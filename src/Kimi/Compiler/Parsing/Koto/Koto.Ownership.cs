@@ -40,7 +40,7 @@ public abstract partial class Koto
             }
 
             this.ChangeModule(value);
-            this.codeContext.CopyRecoveryTo(this, value);
+            this.ReplaceProvenance(value);
             this.codeContext = value;
         }
     }

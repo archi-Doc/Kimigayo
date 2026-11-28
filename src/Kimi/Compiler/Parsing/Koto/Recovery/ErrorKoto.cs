@@ -36,4 +36,7 @@ public sealed class ErrorKoto : ExpressionKoto
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
         => builder.Append("Error");
+
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+        => this.Cause = keys.Key(this.Cause);
 }
