@@ -13512,27 +13512,30 @@ resumed by R4-M86 (2026-10-20).
 - **BU-112 Parsing bounds syntax nesting at L = 1,024: `SyntaxNesting` and `NestingLimit_Kd`** (2026-11-06; PLAN G444 U2a, unit
   bu191; Major, G444's design (a) reviewed; the owner (board O-20), verbatim 「推奨どおり承認」: Q1 a new Resource code, Q2 L = 1,024
   on R4-M178's S) IMPL A.4, 21.3.2; SPEC 23.1.1, 23.1.2.
-  - Parsing's contract: every tree a parse publishes has depth at most L (a node's distance from its module root), so no later walk
-    guards its own depth. `SyntaxNesting.Bound`, at the end of both parse entries (`Kotonoha.ParseSource`, `CodeContext.Parse`), cuts
-    a node at depth L that has a child: an `ErrorKoto` in its slot, or in its parent's slot where the slot holds only its own form (a
-    body, a name, an attribute). One `NestingLimit_Kd` record per cut (`limit:Number`, the cut's span), which the `ErrorKoto` rests
-    on; nothing under a cut is walked or recorded. A later document's walk visits its own nodes and the module's merge points
-    (declaration containers, the generated function and its body).
+  - Parsing's contract: every tree a parse publishes has depth at most L (a node's distance from its module root), so no later
+    walk guards its own depth. `SyntaxNesting.Bound`, at the end of both parse entries (`Kotonoha.ParseSource`,
+    `CodeContext.Parse`), cuts a node at depth L that has a child: an `ErrorKoto` in its slot, or in its parent's slot where the
+    slot holds only its own form (a body, a name, an attribute); a declaration container at depth L, whose enclosing slots take
+    only containers, is emptied in place and is the cut (BU-286). One `NestingLimit_Kd` record per cut (`limit:Number`, the cut's
+    span), which the `ErrorKoto` rests on; nothing under a cut is walked or recorded. A later document's walk visits its own nodes
+    and the module's merge points (declaration containers, the generated function and its body).
   - Margin rule: 3.5 x L is at most the least crash depth on S over G444's shapes, Debug and Release, measured as L is (syntax depth).
     U1-m's crash levels (labeled `do` 4,864 / 2,944, calls 6,400 / 4,096, `if` 9,216 / 6,400, `+` 19,456 / 10,240) at 4, 1, 2 and 1
     nodes per level are 19.0 / 11.5, 6.3 / 4.0, 18.0 / 12.5 and 19.0 / 10.0 x L; the least, calls in Debug, is 4.0 x L. PLAN G444's
     "2.9 x" compared levels with depth. The JIT tier moves a boundary by one or two levels.
-  - Not covered: the parser's own recursion (on S about ten times L in Debug, G444's triage), U2b's count; declaration containers
-    nested past L, whose slots take only containers, keep their depth and are recorded at the outermost (U2b decides their cut);
-    the library's trees, which KimiLibraryShapeTest checks and the run time does not walk (compiler-owned source fixed at build time;
-    a walk costs about 2 ms per compilation; F's option (c)). A later document's walk visits each earlier member
-    of the root and of merged containers once, so its cost grows with documents times members (PLAN G444).
+  - Not covered: a Type's Semantics prefix, whose recursion the parser does not count yet (PLAN G444, tw-sem-100k); the library's
+    trees, which KimiLibraryShapeTest checks and the run time does not walk (compiler-owned source fixed at build time; a walk
+    costs about 2 ms per compilation; F's option (c)). A later document's walk visits each earlier member of the root and of
+    merged containers once, so its cost grows with documents times members (PLAN G444).
   - Amended by BU-277 (G144x U2b, 85399e99a5): the depth is IMPL A.4's count. A directive's marker and the generated function with its Body count no level, so a root item stands at depth 1 and a later walk recurses at most L + 2 levels; a marker's Source (its Conditions and excluded parts) is walked at the marker's depth. The parser's right-nesting chains (prefix operators and `try`, `->`, assignments) are loops (G444 U2b commit 1); the rest of "Not covered" stands.
   - The margin rests on U1-m's four shapes; the depth-L forms of ten families (parentheses, `+`, calls, `if`, labeled `do`, `Option<`,
     grouping Patterns, Closures, `.me()` chains, groups) run through Debug `emit` on S without a crash (U2a's review).
   - Rejected: a node at depth L + 1 as the cut (its `ErrorKoto` leaves depth L + 1, and a left-deep chain's innermost node gives two
     records); walking the whole module at each document (quadratic in documents); folding the walk into `SyntaxTable.Number` (it runs
     at Bind and would edit syntax there).
+  - Amended by BU-286 (commit 78aa105666) and BU-289 (commit afd7fecab2): the parser counts a lower bound of the depth and reads a
+    recursive construct past L without nodes (a Type's Semantics prefix not yet, PLAN G444), a container at L is emptied and cut,
+    and a tree formed at parse time is marked at the parser's count before its parse-time walk, unrecorded.
 
 - **BU-113 A raw layer steps by its position: the cap reads the declared signature, any other layer its Origin's binder**
   (2026-11-07; PLAN G487, G493, G501; units bu206-U1 (restructuring, behavior unchanged), bu206-U2 and its fix round 1, one window;
@@ -20395,7 +20398,9 @@ resumed by R4-M86 (2026-10-20).
   - Parser (commit 1): the three chains that nest to the right without a delimiter (prefix operators and `try`, a Function Type's `->`, the right-associative assignment rows) are read in a loop and nested from the last link, so a chain takes no recursion; within L the nodes, records, Hover entries and their order are as before. `ch-pre-100k` and `ch-fn-100k` (100,000 links) end in one `NestingLimit_Kd` instead of a compile-stack overflow.
   - Moves (Q13): class 1 acceptances: a root function or statement within 2 levels of L (rootfn-1019/1020, rootstmt-1021/1022), a Condition or an excluded part that passes L now has its one `NestingLimit_Kd` where dev accepted it (54 + 22 V rows); class 4: cuts in a root function or statement two levels deeper, the Condition family's added record on rejected programs, A3's I rows. No I row is accepted, no V row within L moves. The Middle consented to these moves under Q23 rule 2 (RP17, 11-28 06:11, `artifacts/units/g144/m-rp17-u2.md` and `m-rp17-u2-judge.md`: 131 rows, 92 moves, each expected by its label or a named family, 0 unexpected).
   - Rejected: a column published for the depth (the generated pair is held by identity); counting the pair and the marker (IMPL A.4 measures the distance from the root, and SPEC 19.4 gives excluded syntax the same location as selected syntax); a nested marker per directive (recursion with no depth growth: N8).
-  - Not decided here: the effect of a Condition past L on selection and on the semantic checks (the excluded-syntax rule, IMPL 21.3.2); it waits for the owner's O-549 (PLAN G144/G348/G444, U3).
+  - Decided by BU-287 and BU-288 (G144x U3, O-551 (a)): a directive outside excluded syntax that cannot complete its selection,
+    because a Condition is an Error only through cut parts and no other part of it is in error, rests its Compilation, which
+    analyzes no semantic check (IMPL 21.3.2); excluded syntax rests nothing.
 - **BU-278 A result unties only where its own value states an Origin no input reaches, outside a `during self` storage, with the
   walk's authority (RetentionUntie; PLAN G396 (11), G415-N3)** (Front, 2026-11-28; Binding; Q-856, D-1375; Major)
   SPEC 15.6, 15.6.4, 5.2.1 condition 3, 5.7 Calls, 15.3.5, 15.4.3 rule 3; the owner's O-529 (a) and O-13 Q3 (a); the Middle's
@@ -20636,6 +20641,96 @@ resumed by R4-M86 (2026-10-20).
       `NoApplicableOverload_Kd` as its Tuple twin `ku((1, 2))` does (SPEC 10.2).
   - Rejected: a Dictionary row in `AwaitingAggregateSource` (G980's fix2; it loses djn's independent record, Q13); the names
     `CallablePartCount`/`CallablePart` (SPEC 10.5.1 calls them parts, G980-2 C4).
+- **BU-286 Parsing bounds its own recursion by the syntax depth it reads: `TokenReader.Depth`; a container at L is emptied in
+  place; a lookup that fails in a recovery scope reads it** (2026-11-28; PLAN G444 U2b, G144, G348, landed with G144x U3; Major;
+  design `artifacts/units/g144/design.md` Revision 1, F's rulings G144-1 to G144-8) IMPL A.4, 21.3.2; SPEC 23.1.1, 23.1.2.
+  - Representation: `TokenReader.Depth`, at most the syntax depth of the node the reader reads next (BU-112's L). Each recursive
+    cycle of the parser raises it once, at a child slot of a node it makes. A parse starts it at its destination's depth
+    (`CodeContext.Parse`, from `SyntaxNesting.DepthOf(destination)`, the walk's level rule; the member list raises it once), and
+    an interpolation's nested reader at its node's depth + 1. Past L, the child slot reads the rest of its list, line or grouping
+    content without nodes (`TokenReader.SkipPastLimit`; an expression body's item alone, `TokenReader.SkipExpressionPastLimit`)
+    and leaves one `ErrorKoto` with `IsSkip`, with no record. Both pass through the one item skip, `TokenReader.SkipListItem`,
+    which a blamed item's recovery also uses: delimiters balance; a `<` that opens Type arguments balances to its `>`, a packed
+    `>>` closing one list per `>` as `TryConsumeTypeClose` splits it; the item ends at its comma or `!`, the grouping content's
+    end, a Type argument list's `>`, or, in an if's body region (SPEC F.4.4), an `else` at balance 0 past the skip's entry that
+    none of the item's own `if` and `require` takes. SyntaxNesting's cut covers the mark; a mark under no cut is
+    `InternalInvariant_Kd`. The chains whose operand ends by precedence (prefix operators and `try`, a Function Type's `->`, the
+    right-associative rows) are loops (commit 1); the `->` loop raises it once per link (the rest of the chain lies one level
+    below its link), and the prefix and right-associative loops raise nothing per link, so their count stays below the syntax
+    depth and SyntaxNesting's walk cuts them.
+  - A declaration container at depth L that has a child is emptied in place (`DeclarationContainerKoto.ClearChildren`) and is the
+    cut, recorded as a recovery at its span; a container recorded where it stands (a typed slot under it refused the cut) stays an
+    ordinary node. SyntaxNesting stays the one writer of `NestingLimit_Kd`. A directive's Condition and a runtime type test's
+    target are marked at that count before the parse-time walk that reads them (BU-289).
+  - Binding (rule W, SPEC 23.1.2): a lookup that fails in a scope left unresolved or kept as a recovery rests on that scope's
+    record. ResolvePath, the owner of the searched scope, publishes it: `ResolvedPath.Searched` and a Qualifier step's `Searched`,
+    set on a member step's Unresolved ends and written by every construction. `PublishUse`, the one publisher of a use's
+    Unresolved end, records it as the use's one read; a member access's Type reading consults its left (`Member`, as
+    `ValueSideMember` does for the value reading); a value member lookup's failure reads its qualifier's container
+    (`SelectMember`), and an arity record reads its declaration (`RecordArity`: an emptied container's lost parameters rest on its
+    record). The four share one form, `Binding.ReadForFailure`, which FailBaseRule also calls.
+  - Rejected: the parser recording its own cut (two writers of one record); an explicit-stack parser (size, speed); iterative
+    container walks (an open family); a reader mode that drops records past L; an iterative condition evaluator (a second walk shape
+    where the owner's bound suffices); keeping a container chain past L at its depth (K: a later document reads it whole); a list of
+    skips on the reader instead of `IsSkip` (a side table); an `IsRecovery` or NestingLimit test at the lookup site, or an
+    `End == Unresolved` test before Member's consultation (a consumer deciding what its owner publishes).
+- **BU-287 A directive outside excluded syntax that cannot complete its selection because of a cut Condition is a published fact:
+  `Kotonoha.RestingSelection`** (2026-11-28; PLAN G144/G348/G444, G144x U3; Major; `artifacts/units/g144/design-u3.md` r1, F's
+  rulings G144-23, G144-33 to G144-38; the owner's O-551 (a)) IMPL 21.3.2, A.4; SPEC 19.3, 19.4, 23.1.2.
+  - Fact: `Kotonoha.RestingSelection` (`[IgnoreMember]`, cleared in `OnDeserialized`), the module's first marker of a directive
+    whose selection did not complete because a Condition is an Error only through parts the syntax depth limit cut (SPEC 19.3: an
+    Error in a Condition selects nothing). Its one writer is the directive selection (Parser.Directives, `RecordRestingSelection`;
+    the first write is kept); its one reader is `Compilation.RestsOnSelection` (BU-288).
+  - Where selection happens: `TokenReader.InSelectedSyntax => !InExcludedSyntax && !IsExcluded`, read by both rest rules, the
+    non-exhaustive `#switch` test and `TokenReader.Hover` (the same conjunction, named). A directive in excluded syntax, in a body
+    or member list there too, selects nothing and never rests (SPEC 19.4); an orphan `#case` and the library never rest.
+  - One predicate, `RestOnCutSelection` (Parser.Directives), read by the `#if` and `#switch` sites once the directive's parts are
+    read, decides a rest. The directive lies in selected syntax, some Condition's cause (BU-290) is a skip mark, no Condition has
+    another cause, the `#if` header is valid and its target present (SPEC F.11; `HasCompileTimeIfTarget`, read at header time),
+    and each `#switch` arm's header and body are present and valid. Its marker then takes no recovery cause, never the reader's
+    earlier last error (R1). A failure inside the target's items, an inner directive's Condition included, is those items' own
+    and does not stop the rest (G144-37 N5, r11). An item prefix that begins the target counts as its present item, so `public`
+    before the end rests and its missing declaration is the item's record (e11). A directive with any other recorded failure, a
+    missing target included, keeps its records, and the semantic checks run (C, D, r12).
+  - Not yet: a Condition that only IMPL A.4's count cuts, not the parser's lower-bound count (as in a function body), is
+    evaluated uncut and selects, so no rest is recorded (PLAN G1512; G144-38 supersedes G144-35's Case 3 reading).
+  - Rejected: the directive's own-marker test (ParseItemList clears `ExcludingMarker` for a nested list, so a directive in a body
+    inside excluded syntax places its own marker; review-design-u3 B1); a fourth Condition value; the literal reading of O-549
+    (a Condition past L rests, which would rest a directive in excluded syntax and one beside another failure).
+- **BU-288 A Compilation resting on a selection analyzes no semantic check: `Compilation.Check`'s first statement** (2026-11-28;
+  G144x U3; Major; design-u3 §2, G144-33 P1; O-551 (a)) IMPL 21.3.2; SPEC 23.2.2.
+  - `Compilation.RestsOnSelection => Array.Exists(SourceModules, m => m.RestingSelection is not null)`, beside
+    `AnalyzesNoModule`. `Check()` returns false at once when it holds: Binding does not run, so the records are the sources'
+    checks, the cut's `NestingLimit_Kd` among them; the result is Completed and rejected. The sources are read and parsed first,
+    so `AnalyzesNoModule`'s branch before any source read does not fit.
+  - Readers of the resting Compilation: the check service, as before (test presence from the root module's sources: Yes when a
+    marker is found, else Unknown when they hold a syntax-partition Error, the cut's record when the rest is there, else No);
+    hover over unbound syntax gives syntax entries or none, without a fault. No other reader gates on the fact.
+  - Rejected: the gate at `Project.CheckFrontEnd` (direct callers of `Check` would bind resting syntax; P1).
+- **BU-289 A tree a parse-time walk reads first is marked at the parser's count, unrecorded: `SyntaxNesting.MarkPastLimit`**
+  (2026-11-28; G144-21 F-I, G144x U3; Major; design-u3 §4 P2) IMPL A.4; SPEC 19.3.
+  - A directive's Condition and a runtime type test's target are read by a parse-time walk (the Condition evaluator,
+    WrittenOrigin) before the module's walk sees them. `MarkPastLimit(tree, depth)`, its own walk, counts from `depth`
+    (`TokenReader.Depth`, at most the root's depth in the module) by SyntaxNesting's level rule and replaces each first node past
+    L by an `ErrorKoto.IsSkip` mark, or marks its parent where the slot takes no `ErrorKoto`; siblings within L stay; nothing is
+    recorded. Each mark records how many levels it stands above the first node past L it stands for (`ErrorKoto.SkipReach`: 0 for
+    the parser's marks and for a mark of the past node itself, one more at each refusing slot). The module's walk, at least as
+    deep, cuts at or above each mark and records it once (BU-112's one writer): a mark met at depth d with d <= L < d + reach
+    stands for a node with a child past L and is cut as one; d + reach <= L is `InternalInvariant_Kd` (G144-39).
+  - The slot's type decides which node a cut replaces. Where the slot refuses the mark, the node itself is the cut: its own
+    invalid-form record rests on the cut's `NestingLimit_Kd` (Q13 rule W), as for an interpolated string at L. Where the slot
+    takes the mark, the node stays and keeps its own record beside its child's cut, as `os.x` at L does (G144-40 N3).
+  - Replaces commit 2's `SyntaxNesting.Bound(tree, depth)`, which cut such a tree whole at its root and recorded it there.
+  - Rejected: a second `Bound`; a Visit/Cut mode on SyntaxNesting's walk; for a mark a refusing slot moves to depth L, dropping
+    the guard (a parser count past the module's depth would be recorded, not thrown) or a guard by syntax.
+- **BU-290 A Condition's Error names one cause: its first recorded part, else its first skip mark** (2026-11-28; G144-23, G144x U3;
+  Major; design-u3 §4) SPEC 19.3, 23.1.2.
+  - `CompileTimeConditionEvaluator.Evaluate(compilation, condition, out Koto? cause)` stays three-valued (True, False, Error). For
+    Error it gives the first failing part it records, in source order (a recovery node or a parser ErrorKoto, an unknown name, a
+    Type mismatch, a form outside the Condition grammar, a non-`bool` Condition), or else the first `ErrorKoto.IsSkip` mark it meets; a recorded part replaces an earlier skip mark.
+  - The two rest rules (BU-287) read it: a skip-mark cause means the Condition is an Error only through the cut. An Error operand of
+    `and` or `or` still absorbs the other, so `(cut) and false` rests.
+  - Rejected: a fourth `Evaluate` value; a list of causes (only the first is read).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
