@@ -9246,7 +9246,7 @@ resumed by R4-M86 (2026-10-20).
   rooted in a `let` binding or an owned parameter, or reached through a shared layer, cannot be (SPEC 15.1.5, 15.6.2). One predicate
   decides it, `ExclusivelyAcquirable` (`Binding.PlaceAuthority.cs`): the receiver's path continued through its own layers is not shared
   (`ReferentAuthority`) and its binding permits it (`AcquirableByBinding`: an exclusive reference, also held in a `let`; a writable
-  Place; an inline part of a writable root, `ElementAccess.WritableRoot`; a Temporary Value). The `indexUniq` binding
+  Place; an inline part of a writable root, by the fold's `Writable` since R7-M137; a Temporary Value). The `indexUniq` binding
   (`Binding.Indexers.cs`) and the exclusive view (`Binding.Views.cs`, whose copy goes) select by it; `PathAuthority`'s user-index and
   owned-`Array`-element arms apply its binding half and let the rest of their walk decide the path, so a denied selection shares the
   element (Ref). `PathAuthority`'s member arm reads every member's receiver through all layers of the receiver's own Type
@@ -9323,7 +9323,7 @@ resumed by R4-M86 (2026-10-20).
   `uniq/Self` (`self@ref` would borrow the slot; changes MIR, the old path and generation); extending the constructor clause of
   `CompleteTransfer` to the destructor; Uniq for the construction row (refuses a Copy Field's `@move`, which 6.3.4 forbids only for
   Non-Copy values); granting the construction row now (the review's B1 to B3). Open: PLAN G163 (capture of the helper borrow; every
-  borrow in a `drop` body has the Origin `Projection[drop#0]`), G164 (writes below a receiver's Field, `ElementAccess.WritableRoot`),
+  borrow in a `drop` body has the Origin `Projection[drop#0]`), G164 (closed by R7-M137),
   G165 (old-path acceptance of Field borrow conflicts in `drop`), G166.
 - **BU-16** (2026-10-21; PLAN G147 (2)'s generic pair parameter; design v3) A Place selected through a layer of a receiver's own Type
   gets each capability by every case the layer admits (SPEC 15.1.5, 13.5.5), decided by the capability's existing owner. Take: no path
@@ -9350,7 +9350,7 @@ resumed by R4-M86 (2026-10-20).
   v2's pair-only Take flag (one case of the open family: object payloads kept it); a fourth `PathAuthority` outcome (BU-13's B).
   Default pipeline: these forms get Binding's code in place of the old path's `Unsupported_Kd` or `TransferRequired_Kd`; `let r =
   p.v@uniq` (`s is uniq`) passes Binding and gets the old path's `Unsupported_Kd` (D5). Tuple and fixed-array elements through a pair
-  layer stay Binding's `Unsupported_Kd` (`Binding.Elements`). Open: PLAN G164 (valid element writes below a pair-layer receiver) and
+  layer stay Binding's `Unsupported_Kd` (`Binding.Elements`). Open: PLAN G164 (closed by R7-M137) and
   G179 (a user index through a pair layer). Not temporary.
   - Amendment (2026-11-03; PLAN G179, the owner's option (a), verbatim 「2すべてa」 and 「3案の通り」): a user index through a followable pair
     layer (`x: s/Collection<i32>`: `x[0] = 5`, `let y = x[0]`) is Binding's located `Unsupported_Kd` at the index expression, no longer
@@ -27371,6 +27371,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     `WritableOwner` with a second test at `CheckDestination` (a second walk to the temporary); accepting the whole Temporary Place
     write (no lowering).
   - Closes PLAN G1068 and G203's first half (BU-21's `pair().0@uniq` limit).
+  - Amendment (2026-11-28; R7-M137): `WritablePlace` is deleted; the whole-Place question is the fold's `Writable`, and `WritableOwner` is it or `WritableTemporary`.
 - **R7-M51 A body's call positions are judged by A5 alone; Binding forms their rows** (Middle, 2026-11-19; R7-O1 b1, Q-537; Major, a
   record mover by class (Q18), no acceptance move; design `r7-o1-design.md` Revision 2 §2.1-§2.3, the Front's design review and
   re-check C-410 ACCEPT WITH CONDITIONS; R7 plan revision 99) SPEC 15.6.1, 15.6.4, 15.6.5, 23.1.2.
@@ -31616,6 +31617,23 @@ Closure row of `MirCases.Branch`).
     Closure, and moved by PLAN G300's opening); the Closure arm alone (the held Item would need a second copy in the Item arm);
     the holder before the signature (two Types of one definition already differ in their last ` in H`; the suffix follows
     ` during `'s precedent); no Origins in Hover's held part (a mode carried down that part's subtree).
+- **R7-M137 Writability is PlaceAuthority's fold alone** (Back, 2026-11-28; R7-P9 U1, PLAN G164; Major, an acceptance mover; design
+  `artifacts/units/r7p9/design-u1.md` draft 2, the Front's P9-F1) SPEC 4.7.1, 11.2.1, 13.5.5, 15.1.5.
+  - Rule: each prefix's Write comes from its owner prefix's, and a stored Field's from its own permission (`PathFold`, `Writes`;
+    D-941). `Writable` is the whole-Place question an assignment's whole target and a pair layer's owner-case operand ask;
+    `WritableOwner` is it or `WritableTemporary` (R7-M49).
+  - Deleted: `ElementAccess.WritableRoot`, a walk to a `var` Local or Capture root that read no Field's permission, so a `let`
+    Field below it passed wherever no Property check came first; `WritablePlace`; `IsExclusiveArrayElement`'s through-borrow
+    disjunct (PLAN G59); `Writes`' through-layers Field clause (a second read of `ReceiverThroughLayers`' verdict); the
+    borrowed-Tuple-base clause, with `BorrowedPathRoot` and `FollowedReference` (unreachable).
+  - Rejected: a Dictionary row (a Dictionary index is always a user index, `TryBindIndexer`).
+  - The commit's Q13 list: the class of a part reached through a `let` stored Field below a `var` local, a `var` Pattern body local
+    or a Capture root (assigned or updated), or below two or more exclusive layers: an obj payload's part
+    (`InvalidAssignment_Kd`), a pair layer's owner case (`InvalidAssignment_Kd`), the Follow of a `uniq` stored in an Array element
+    (`InvalidAssignment_Kd`) and a bare exclusive Reborrow of such a stored `uniq` (`TransferRequired_Kd`, PairCases' BareAcquire
+    gives a Move). Counted by code: an update through a user index of a `let` Field's element loses the receiver's record
+    (`InvalidAssignment_Kd` −1), and a Follow through a `let` Dictionary Field's entry moves its record from the receiver to the
+    target (net 0). No valid program moves. Closes PLAN G164.
 - **R7-M138 `MirDefKey` stays keyed by `BindingSymbol`; R7-V3 retires with no code change** (2026-11-28; Middle, R7-V3; no code
   change; the owner's O-558 (c) 「O-558 は (c)」; design `artifacts/units/r7-v3/design.md` §2; plan revision 127) Supersedes R3-6's
   "until R7's declaration table".
