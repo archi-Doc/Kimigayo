@@ -188,7 +188,8 @@ public sealed partial class Binding
 
         if (whole.Kind == BoundTypeKind.Parameter)
         {
-            return whole.Symbol!.Kind == BindingSymbolKind.SemanticsTarget ? whole.Symbol.Type! : this.types.Intern(BoundTypeKind.TargetProjection, whole.Symbol, SemanticsKind.Owner, []);
+            return whole.Symbol!.Kind == BindingSymbolKind.SemanticsTarget ? whole.Symbol.Type!
+                : this.IsAbstractBinding(whole) ? this.types.Intern(BoundTypeKind.TargetProjection, whole.Symbol, SemanticsKind.Owner, []) : whole;
         }
 
         return this.FormsUnder(whole) ? whole : this.Unformed();
