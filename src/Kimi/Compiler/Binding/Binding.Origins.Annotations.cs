@@ -125,12 +125,35 @@ public sealed partial class Binding
         return false;
     }
 
+    // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
+    private static ConversionKoto? AdaptationTargetOf(Koto syntax)
+    {
+        for (var current = syntax; current.Parent is { } parent; current = parent)
+        {
+            if (parent is ConversionKoto conversion)
+            {
+                return ReferenceEquals(conversion.Right, current) ? conversion : null;
+            }
+        }
+
+        return null;
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
             : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index)?.BoundType;
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
+    {
+        // SPEC 15.4.2, 13.5.1: a conversion target where the declaration's row has no omission rule for a body expression (Explicit,
+        // InstanceStorage) reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), StaticStorage, Result and Parameter keep their rows.
+        var row = this.DeclarationContext(syntax, scope);
+        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage && AdaptationTargetOf(syntax) is { } conversion
+            ? new(TypePosition.AdaptationTarget, conversion) : row;
+    }
+
+    private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
@@ -629,6 +652,19 @@ public sealed partial class Binding
         if (use is TypeSemanticsKoto repeated && RepeatedSet(repeated))
         {
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
+        }
+
+        if (context.Position == TypePosition.AdaptationTarget)
+        {
+            // SPEC 13.5.1, 15.4.2, 15.3.6: an open stand-in of the body, which the conversion's Copy or typed borrow replaces by the operand's
+            // Origin (NamesOperand) and a reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203).
+            if (TakesOperandOrigins((ConversionKoto)context.Owner))
+            {
+                return this.OpenOrigin(use, aggregateSlot);
+            }
+
+            _ = this.Fail(use, BindingFailure.Unsupported);
+            return null;
         }
 
         this.Record(use, BindingFailure.MissingOrigin, []);

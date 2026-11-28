@@ -215,7 +215,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1: a form outside the subset, located at the part that shows it, such as one capture entry or a callee; its own record
     // beside any other failure of its node (SPEC 23.1.2).
-    private void RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
+    private BoundType? RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
         => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)], unresolved: unresolved);
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a located limit beside its node, which keeps its state, Type and rows: a problem that sets no slot,
