@@ -72,6 +72,39 @@ public sealed class NativeToolchainTest : IDisposable
         }
     }
 
+    // T-M41 (G1353): a staging call that took a hold releases it on its own failure, since a throw returns no copy for a caller to
+    // release. On the reuse branch StageInput holds the intact staged copy and then deletes its temporary; when that delete throws (the
+    // temporary made read-only while the input is copied into it, which its FileShare.None admits: attributes are outside the share
+    // check), the failure propagates unchanged and the copy is no longer held, so a foreign writer opens it. Fail-before (G1353): the
+    // lost handle, which shares read only, refuses that writer until a collection finalizes it.
+    [Fact]
+    public void AStagedCopyIsReleasedWhenItsTemporaryIsNotDeleted()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), Windows); // The hold's read-only sharing and the refused delete are Windows'.
+        var folder = Path.Combine(this.directory, "output.native");
+        var bytes = Encoding.UTF8.GetBytes("first");
+        string staged;
+        using (var input = new MemoryStream(bytes))
+        using (var held = NativeToolchain.StageInput(input, folder, ".lib", out _))
+        {
+            staged = held.Name;
+        }
+
+        try
+        {
+            using var readOnly = new ReadOnlyTemporaryInput(bytes);
+            Assert.Throws<UnauthorizedAccessException>(() => NativeToolchain.StageInput(readOnly, folder, ".lib", out _));
+            new FileStream(staged, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose(); // A foreign writer.
+        }
+        finally
+        {
+            foreach (var temporary in Directory.EnumerateFiles(folder, "*.tmp"))
+            {
+                File.SetAttributes(temporary, FileAttributes.Normal); // Before Dispose deletes the directory.
+            }
+        }
+    }
+
     // IMPL 20.4 (Tatara B6a, B7b4; one representation since B7b7, C-469 n1): the compiler carries every row's supplies' bytes, one record
     // per (row, supply) with its files. windows-x64's are the two reserved names in Ordinal order, one file each (a COFF file's place is
     // Library); linux-x64's c is musl's startup files and C library in the Linux catalog's order, its link order (crt1.o and crti.o
@@ -2641,5 +2674,15 @@ public sealed class NativeToolchainTest : IDisposable
         project.Directory = this.directory;
         project.AddSource("main.kimi", source);
         return project;
+    }
+
+    // An input whose copy leaves its destination, StageInput's temporary, read-only, so that the temporary's delete is refused (G1353).
+    private sealed class ReadOnlyTemporaryInput(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override void CopyTo(Stream destination, int bufferSize)
+        {
+            base.CopyTo(destination, bufferSize);
+            File.SetAttributes(((FileStream)destination).Name, FileAttributes.ReadOnly);
+        }
     }
 }
