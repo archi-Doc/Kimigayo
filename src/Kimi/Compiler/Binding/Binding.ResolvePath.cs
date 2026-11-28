@@ -967,8 +967,8 @@ public sealed partial class Binding
     private ResolvedPath TypeStage(BindingScope current, BindingScope scope, Koto use, string name, LookupRole role, int arity, int step)
     {
         var candidates = default(TypeCandidates);
-        this.AddTypeCandidates(ref candidates, current.Types.GetValueOrDefault(name), scope, role, arity);
-        this.AddTypeCandidates(ref candidates, current.Parameters?.Types.GetValueOrDefault(name), scope, role, arity);
+        this.AddTypeCandidates(ref candidates, current.Types.GetValueOrDefault(name), scope, role, arity, use);
+        this.AddTypeCandidates(ref candidates, current.Parameters?.Types.GetValueOrDefault(name), scope, role, arity, use);
         return candidates.First is not null ? this.SelectedPath(candidates, use, step) : new(PathEnd.Unresolved, null, use);
     }
 
@@ -1065,7 +1065,7 @@ public sealed partial class Binding
         var candidates = default(TypeCandidates);
         if (this.scopes.TryGetValue(left.Declaration, out var members))
         {
-            this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity);
+            this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity, member);
             if (candidates.Ambiguous)
             {
                 return new(PathEnd.Ambiguous, null, member);
@@ -1082,7 +1082,7 @@ public sealed partial class Binding
         {
             this.nameSteps.Add(new(NameStepKind.InheritedMember, member, inherited, left, default, default, default, null, null));
             candidates = default;
-            this.AddTypeCandidates(ref candidates, inherited, scope, role, arity);
+            this.AddTypeCandidates(ref candidates, inherited, scope, role, arity, member);
             if (candidates.Ambiguous)
             {
                 return new(PathEnd.Ambiguous, null, member);
@@ -1123,7 +1123,7 @@ public sealed partial class Binding
             this.scopes.TryGetValue(qualifier.Declaration, out var members) && TypeSpelling(member.Right) is { } rightName)
         {
             var candidates = default(TypeCandidates);
-            this.AddTypeCandidates(ref candidates, MemberTypes(members, rightName), root, role, arity);
+            this.AddTypeCandidates(ref candidates, MemberTypes(members, rightName), root, role, arity, member);
             var selected = candidates.Ambiguous ? null : candidates.Match ?? candidates.First;
             this.nameSteps.Add(new(NameStepKind.RootMember, member, selected, qualifier, default, default, default, null, null));
             if (candidates.Ambiguous)
