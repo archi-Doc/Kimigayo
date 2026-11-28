@@ -1534,6 +1534,8 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   C3-1 and C3d (DECISIONS R7-M63, R7-M108)"; the census row "source-state `Invalid` writers" reads "stay (the validation's
   published verdict, read by the consult; R7-M63)"; the proof census row reads `PathEvidence` (R7-M63) in place of
   `ResolveConformance`'s Invalid walk. No SPEC or IMPL text. Nothing frozen.
+- Revision 131 (2026-11-29, plan §14; the Middle's R7-C7, `artifacts/units/m-c579/design-c7.md`): §5.1's C7 row records its
+  landing (DECISIONS R7-M133). No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

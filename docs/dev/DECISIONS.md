@@ -32039,6 +32039,20 @@ Closure row of `MirCases.Branch`).
   - **Parameter symbols after a partial Origin completion (a2-0).** When a header's result alone is pending and its Origin
     contract is ready, `BindFunctionHeader` completes the Origin declaration and the parameter symbols take the completed Types,
     in the completion's one path (SPEC 15.4.1), so a named function's parameter symbol and its node agree in every state.
+- **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
+  Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
+  or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
+  callers are `DispatchBounds`, `EffectObligations` and `SemanticQuery` (ArchitectureRulesTest's row "Every pass's effect bounds
+  are read after the Bind"), so it takes no `QuerySite` parameter and no node overload. It reads the premises' rows
+  (`FirstRows`, each row's Contract at the subject's Origin arguments, R7-C2c2 c2-2), ImplTable's verified paths under their
+  conditions at `QuerySite.AfterPass`, and each Contract's bound table; a negative answer over a Limited reading reaches the
+  identity limit with no node (R7-M38's identity limit; e2-7 5c-3, G1406-18 C1). The virtual branch reads its column without a pass-state guard, as the
+  requirement branch reads its own (an edit's Invalidate already makes a stale column absent; F's B1). Hover's guard for a
+  positive answer without evidence is removed: every `Add` that sets `confined` captures its entries, and the virtual branch
+  always adds its slot. Rejected: splitting the virtual slot out (the `IsVirtual` test copied into `DispatchBounds` and Hover);
+  replacing the bounded-requirement index by each row's `HasEffectBounds` (`FirstRows` on every unbounded dispatching call,
+  A4's hot path). Its Contract-reference comparison waits for R7-C3's judge (PLAN G302); its effect state byte for R7-C9
+  (R7-V2f).
 - **R7-M134 An 8.3.3 cut in a contract's walk is a part past a bound (R7-M125, BU-274), and a call's record rests on the checks that
   read it (PLAN G1406, E27; the Middle's a5-calllimit)** (2026-11-28). SPEC 8.3.3 keeps every identity obtained before a limit and
   makes only a dependent Refuted or Unknown judgment a resource failure; SPEC 15.6.4 makes retention a may-fact whose unproven absence
