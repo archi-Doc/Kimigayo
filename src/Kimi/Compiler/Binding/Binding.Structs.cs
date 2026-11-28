@@ -86,7 +86,7 @@ public sealed partial class Binding
     internal BoundType? StorageInstance(BoundType type, Subst subst)
     {
         var binder = subst.Binder;
-        var originBinder = binder is FunctionKoto function ? function.OriginBinder : binder;
+        var originBinder = binder is FunctionKoto function ? OriginBinder(function) : binder;
         var result = this.Substitute(type, new CallSubstitution(originBinder, subst.Types, subst.Lengths, subst.Origins) { SlotOwner = binder, Images = subst.Inputs, Declaring = subst.Declaring });
         if (result is not null)
         {

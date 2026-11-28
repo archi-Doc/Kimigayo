@@ -266,7 +266,7 @@ internal sealed partial class TyCtxt
             { IsVirtual: true } or { IsOverride: true } => types?.Declaring,
             _ => null,
         };
-        return self?.HasAbstractPart == true ? callee.OriginBinder : null;
+        return self?.HasAbstractPart == true ? Binding.OriginBinder(callee) : null;
     }
 
     // A callee's declared parameter and result Types, in its own terms.

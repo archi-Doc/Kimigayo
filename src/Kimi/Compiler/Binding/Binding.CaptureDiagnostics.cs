@@ -187,7 +187,7 @@ public sealed partial class Binding
                 var self = name == "self";
                 var contextual = self ? "Contextual self is never captured implicitly; an anonymous function without a capture list captures only ordinary bindings (SPEC 7.7.2)"
                     : "A setter's value is never captured implicitly; an anonymous function without a capture list captures only ordinary bindings (SPEC 7.7.2)";
-                var declaring = declaration is FunctionKoto { Accessor.Declaration: { } accessor } ? accessor : declaration!;
+                var declaring = declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : declaration!;
                 node.ReportIn(store, requirement, code, note: self && prepared ? $"{contextual}; {PreparedNote}" : contextual, span: at, related: [("declaration", declaring, null)], condition: condition);
                 break;
             case CaptureProblem.Repeat or CaptureProblem.ParameterRepeat:

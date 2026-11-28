@@ -123,7 +123,7 @@ public sealed partial class Binding
 
     // The definition a call's callee stands for: a getter's accessor syntax for its execution view (its inputs and its own clauses are
     // there), else the function itself.
-    private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)function.Accessor?.Declaration ?? function;
+    private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
