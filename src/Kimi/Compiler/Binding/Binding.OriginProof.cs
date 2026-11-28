@@ -606,7 +606,17 @@ public sealed partial class Binding
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
     private void AddTypeClauseObligations(BoundType type, Koto occurrence)
-        => this.ClauseObligationPart(type, occurrence, this.clauseParts.Begin(this.storageVersion));
+    {
+        var query = this.clauseParts.Begin(this.storageVersion);
+        try
+        {
+            this.ClauseObligationPart(type, occurrence, query);
+        }
+        finally
+        {
+            this.clauseParts.End(query);
+        }
+    }
 
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
     {

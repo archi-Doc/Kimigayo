@@ -157,7 +157,14 @@ public sealed partial class Binding
     private bool DependentType(BoundType type, bool unresolvedProjection = true, bool contractSelf = false, bool includeOrigins = true)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
-        return Dependent(type);
+        try
+        {
+            return Dependent(type);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
         bool Dependent(BoundType part)
         {
@@ -847,7 +854,17 @@ public sealed partial class Binding
 
     // A proof's Type with its parameter identities substituted and its projections' images formed in the scope (proofParts' query).
     private BoundType NormalizeProofType(BoundType type, BindingScope scope, out Completion completion)
-        => this.NormalizeProofTypeCore(type, scope, this.proofParts.Begin(this.storageVersion), out completion);
+    {
+        var query = this.proofParts.Begin(this.storageVersion);
+        try
+        {
+            return this.NormalizeProofTypeCore(type, scope, query, out completion);
+        }
+        finally
+        {
+            this.proofParts.End(query);
+        }
+    }
 
     private BoundType NormalizeProofPart(BoundType type, BindingScope scope, uint query, out Completion completion)
     {

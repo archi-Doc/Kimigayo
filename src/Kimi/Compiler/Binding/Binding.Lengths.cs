@@ -438,7 +438,17 @@ public sealed partial class Binding
     // Whether every length of a Type's parts is proven in `function` (ProveLength); an existence walk for an unproven one, each distinct
     // part visited once (DECISIONS BU-19, BU-55).
     private bool ProveTypeLengths(BoundType type, FunctionKoto? function)
-        => this.ProveTypeLengths(type, function, this.visitedParts.Begin(this.storageVersion));
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ProveTypeLengths(type, function, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private bool ProveTypeLengths(BoundType type, FunctionKoto? function, uint query)
     {
