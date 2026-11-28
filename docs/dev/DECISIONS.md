@@ -10192,6 +10192,10 @@ resumed by R4-M86 (2026-10-20).
   - Superseded in part by R7-M105 (R7-C4, 2026-11-25): the staging of `Inadmissible (G172)` (G172's flow-back is the per-binding request) and
     ruling 2's "`FrozenDefinition` joins `ViewOf` at C3" (the request holds no frozen definition in `ViewOf`); OQ1's one shared limit
     record is `AnalysisLimit_Kd`, and OQ2's items limit (65,536) is the held states of one component.
+  - Superseded in part by R7-M63 (R7-C3 C3-1, 2026-11-21): ruling 1's `Evidence.Invalid` and ProveProposition's early Error went
+    with `InvalidEnvironment`; its removal condition is met by R7-M24's classes, R7-M63's Failed state and R7-M108's record site: a
+    request reaching a premise error reads the class's error or the Failed premise as its proof's limit, and the judges' exits
+    answer Error where a Failed premise speaks (`SpokenVerdict`). R7-C2e2 e2-4 is closed by them with nothing of its own.
 
 - **BU-30** (2026-10-23, redone 2026-10-24; superseded in part by BU-34, BU-35, BU-36, BU-40, BU-52, BU-66 and R4-M131; PLAN G160's
   G160-2c, unit bu32, under G160-4's owner-approved design B′ §3.2 as its re-review amended it, R-B2 to R-B5 (DECISIONS R4-M116); the
