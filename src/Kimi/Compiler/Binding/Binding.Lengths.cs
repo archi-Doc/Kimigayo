@@ -77,7 +77,7 @@ public sealed partial class Binding
     // A length in the instance a substitution makes, as StorageInstance makes a Type (TyCtxt.Compose's lengths): an interpolation term over
     // its value Types' instance (declaring Type, slots, Self and normalization), folded again (TyCtxt.Refold); any other length by its slots.
     internal BoundLength? InstanceLength(BoundLength length, Subst subst)
-        => length.Values is not { } values ? this.SubstituteLength(length, subst.Binder, subst.Types, subst.Lengths)
+        => length.Values is not { } values ? this.SubstituteLength(length, this.SubstitutionOf(subst))
             : this.StorageInstance(values, subst) is { } image ? this.types.Refold(length, image) : null;
 
     // The one interning of a length: a commutative operation's operands in CompareLength's order, then one instance per key.
@@ -284,13 +284,14 @@ public sealed partial class Binding
         return result;
     }
 
-    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, and its value Types under the
-    // substitution's Type and length columns and its declaring occurrence.
+    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, else its chain's (R7-M<m>), and its
+    // value Types under the substitution's Type and length columns, chain and declaring occurrence.
     private BoundLength? SubstituteLength(BoundLength expression, in CallSubstitution substitution)
     {
         if (expression.Parameter is { } parameter)
         {
-            return ReferenceEquals(parameter.Scope.Owner, substitution.SlotOwner) ? substitution.Lengths[parameter.Slot] : expression;
+            return ReferenceEquals(parameter.Scope.Owner, substitution.SlotOwner) ? substitution.Lengths[parameter.Slot]
+                : substitution.ChainSlot(parameter, substitution.Lengths.Length) is >= 0 and var at ? substitution.Lengths[at] : expression;
         }
 
         if (expression.IsConstant)
@@ -303,7 +304,7 @@ public sealed partial class Binding
             // A term's rebuilt slots carry no open substitution: Refold substitutes declared parameter patterns only,
             // and a term forms only in MIR build. If an open substitution ever reaches this arm (G814's rule, folded
             // into R7-I2), an unbound slot must keep itself here.
-            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring };
+            var slots = new CallSubstitution(substitution.SlotOwner, substitution.Types, substitution.Lengths) { SlotOwner = substitution.SlotOwner, Declaring = substitution.Declaring, Chain = substitution.Chain };
             return this.Substitute(values, slots) is { } image ? this.types.Refold(expression, image) : null;
         }
 
