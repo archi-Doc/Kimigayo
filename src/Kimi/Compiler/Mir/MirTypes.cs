@@ -30,6 +30,7 @@
 // facts.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
@@ -446,4 +447,25 @@ internal static class MirDepths
     /// <summary>Notes a meeting past the bound, where the walk does not enter the slot's Type.</summary>
     /// <param name="at">The slot, Past where never met.</param>
     internal static void Meet(ref byte at) => at = at == 0 ? Past : at;
+
+    /// <summary>Gets whether the walk enters a Type it meets within the bound (<see cref="Enter(ref byte, int)"/>), over the destruction
+    /// walk's per-query slots, one for each Type it meets.</summary>
+    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
+    /// <param name="type">The Type met.</param>
+    /// <param name="depth">The depth of the meeting.</param>
+    /// <returns>Whether the walk enters it.</returns>
+    internal static bool Enter(Dictionary<BoundType, byte> slots, BoundType type, int depth)
+        => Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _), depth);
+
+    /// <summary>Notes a meeting past the bound (<see cref="Meet(ref byte)"/>), over the destruction walk's per-query slots.</summary>
+    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
+    /// <param name="type">The Type met past the bound.</param>
+    internal static void Meet(Dictionary<BoundType, byte> slots, BoundType type)
+        => Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _));
+
+    /// <summary>Gets, at the walk's end, whether a slot stays <see cref="Past"/>: a Type met past the bound is never entered within it, so
+    /// the walk's answer is Deep (DECISIONS R4-M153).</summary>
+    /// <param name="slots">The walk's slots by Type, read after the walk.</param>
+    /// <returns>Whether a slot stays Past.</returns>
+    internal static bool StaysPast(Dictionary<BoundType, byte> slots) => slots.ContainsValue(Past);
 }

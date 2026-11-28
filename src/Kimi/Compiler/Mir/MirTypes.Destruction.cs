@@ -2,7 +2,6 @@
 
 #pragma warning disable SA1402 // The walk's visitor belongs to the Type facts.
 
-using System.Runtime.InteropServices;
 using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
 namespace Kimi.Compiler.Mir;
@@ -50,7 +49,7 @@ internal static partial class MirTypes
         entered.Clear();
         var any = new AnyPart(entered);
         return Destruction(types, type, cases, ref any) ? MirOutcome.Decided
-            : entered.ContainsValue(MirDepths.Past) ? MirOutcome.Deep : MirOutcome.None;
+            : MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None;
     }
 
     /// <summary>Gets whether a value of a Type may own what its destruction releases (SPEC 16.3), the one rule by which the builder drops
@@ -200,13 +199,13 @@ internal static partial class MirTypes
     // Type is never entered within the bound.
     private readonly struct AnyPart(Dictionary<BoundType, byte> entered) : IMirDestruction
     {
-        public bool First(BoundType type, int depth) => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _), depth);
+        public bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
 
         public bool Visit(BoundType type, int depth) => true;
 
         public bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _));
+            MirDepths.Meet(entered, type);
             return false;
         }
     }
@@ -220,12 +219,11 @@ internal static partial class MirTypes
     {
         private readonly ReadOnlySpan<PairCase> cases = cases; // A ref-like parameter is read through a field (CS9110).
 
-        internal readonly MirOutcome Answer => this.Outcome.Join(entered.ContainsValue(MirDepths.Past) ? MirOutcome.Deep : MirOutcome.None);
+        internal readonly MirOutcome Answer => this.Outcome.Join(MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None);
 
         private MirOutcome Outcome { get; set; }
 
-        public readonly bool First(BoundType type, int depth)
-            => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _), depth);
+        public readonly bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
 
         public bool Visit(BoundType type, int depth)
         {
@@ -246,7 +244,7 @@ internal static partial class MirTypes
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _));
+            MirDepths.Meet(entered, type);
             return false;
         }
 

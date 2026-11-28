@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
@@ -632,11 +631,11 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     {
         public int Entered { get; private set; }
 
-        public readonly bool Past => entered.ContainsValue(MirDepths.Past);
+        public readonly bool Past => MirDepths.StaysPast(entered);
 
         public bool First(BoundType type, int depth)
         {
-            var enters = MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _), depth);
+            var enters = MirDepths.Enter(entered, type, depth);
             this.Entered += enters ? 1 : 0;
             return enters;
         }
@@ -645,7 +644,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _));
+            MirDepths.Meet(entered, type);
             return false;
         }
     }
