@@ -24,18 +24,13 @@ public sealed partial class Binding
         => function?.Declaration is FunctionKoto declaration && this.specializations.TryGetValue(declaration, out var specialization)
             ? specialization.Original : null;
 
-    /// <summary>Gets an Origin of a generic body in the instance a call's substitution makes (TyCtxt.Compose too): the call's Origins and
-    /// inputs, the pair Origins its Type arguments bind and the stored Origins of the Type declaring the callee, in one pass
-    /// (Binding.CallSubstitution).</summary>
+    /// <summary>Gets an Origin of a generic body in the instance a substitution makes (TyCtxt.Compose): its Origins and inputs, the pair
+    /// Origins its Type arguments bind and the stored Origins of the Type declaring its target, in one pass over the binder pair the
+    /// instance's Types are read under (SubstitutionOf(Subst), as StorageInstance; R7-M&lt;m&gt;).</summary>
     /// <param name="origin">The body's Origin.</param>
-    /// <param name="target">The callee.</param>
-    /// <param name="declaring">The instantiated Type declaring the callee.</param>
-    /// <param name="origins">The substitution of the callee's declared Origins.</param>
-    /// <param name="inputs">The input Origins in parameter-slot order.</param>
-    /// <param name="types">The Type arguments by slot.</param>
+    /// <param name="subst">The instance's substitution.</param>
     /// <returns>The Origin in the instance.</returns>
-    internal BoundOrigin ForwardOrigin(BoundOrigin origin, BindingSymbol target, BoundType? declaring, ReadOnlySpan<BoundOrigin> origins, ReadOnlySpan<BoundOrigin> inputs, ReadOnlySpan<BoundType?> types)
-        => this.Substitute(origin, SubstitutionOf(target.Declaration, declaring, types, default, origins, inputs));
+    internal BoundOrigin ForwardOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
     /// <summary>Lists the verified specializations of a generic original (SPEC 8.13).</summary>
     /// <param name="original">The original generic function.</param>

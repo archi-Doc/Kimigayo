@@ -533,13 +533,70 @@ public partial class AssociatedInferenceTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
     // SPEC 8.5.5 Completion (PLAN G1384): two declaration results of differing Types for the merged conformance's one Tag are a conflict.
+    // R7-N6 (SPEC 8.6, 23.1.2; Q13, a record added on a rejected program): the conformance's walk continues past its first identity, so
+    // each of Q's two requirement paths to Tag records its own conflict.
     [Fact]
     public void AMergedConformancesDifferingResultsConflict()
     {
-        var record = Assert.Single(CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(MergedIter.Replace("-> Self.Tag\n", "-> Self.Tag\n    func tag2(self: ref/Self) -> Self.Tag\n", StringComparison.Ordinal) +
-            "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()")));
-        Assert.Equal((nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<S.Item>.Tag: declaration results supply conflicting complete Types"), (record.Code, record.Label));
+        var records = CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(MergedIter.Replace("-> Self.Tag\n", "-> Self.Tag\n    func tag2(self: ref/Self) -> Self.Tag\n", StringComparison.Ordinal) +
+            "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()"));
+        Assert.Equal(
+            [(nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<S.Item>.Tag: declaration results supply conflicting complete Types"),
+                (nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<R.Item>.Tag: declaration results supply conflicting complete Types")],
+            records.Select(static x => (x.Code, x.Label)));
     }
+
+    // R7-N6 (SPEC 8.3.3 Limits, 8.5.4, 23.1.2): in a ring whose component reaches its limit at R0, each Ri's own InvalidAssociatedType
+    // for P(a), never inferred and unspecified, stays beside the one AnalysisLimit; R1-R8's limit rests and the results' InvalidConstraint
+    // records rest on reported failures (rule W, DECISIONS Q13: -48 InvalidConstraint_Kd). The controls report the limit alone.
+    [Theory]
+    [InlineData("t-s3", "    associate P(a)\n", "", "1*AnalysisLimit_Kd 9*InvalidAssociatedType_Kd")]
+    [InlineData("t-s3c", "", "", "1*AnalysisLimit_Kd")]
+    [InlineData("t-s3v", "    associate P(a)\n", "    associate RC.P(a) is View{view}\n        origin view.source == a\n", "1*AnalysisLimit_Kd")]
+    public void AConformancesOwnRecordStaysBesideItsComponentsLimit(string form, string contract, string conformance, string records)
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(Ring(contract, conformance), "Application"));
+
+    // R7-N6 (SPEC 8.5.4, 15.3.3, 23.1.2): B's absence rests on its failed specification (its rest's own input), and Item(a)'s own record,
+    // which reads nothing of B's specification, stays direct beside it (t-s4m); without Item(a) only the specification's records stand.
+    [Theory]
+    [InlineData("t-s4mc", "", "InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    [InlineData("t-s4m", "    associate Item(a)\n", "InvalidAssociatedType_Kd: Self is K | InvalidConstraint_Kd: associate K.B is [2 of Missing] | UnresolvedBinding_Kd: associate K.B is [2 of Missing]")]
+    public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
+
+    // R7-N6 (SPEC 8.5.5, 8.6.3, 23.1.2; design §1a): Item's failed specification keeps put's own Missing (t-k7); get's parameter over
+    // the failed Item still refutes its identification (t-k7g, a dependent record dev does not show, counted under Q13; PLAN G1551
+    // drops it); get's result over the failed Item rests on it, as the identity verdict does (t-k10, B's ruling on F1's review C3).
+    // An explicit Item over put and a parameter is valid (t-k7v).
+    [Theory]
+    [InlineData("t-k10", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is Missing\n    public func get(self: ref/Self) -> i32 => 1\n", "UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7g", "    func get(self: ref/Self, x: Self.Item) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7v", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is i32\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n    public func put(self: ref/Self) -> i32 => 2\n", "")]
+    public void WitnessesOverAFailedSpecificationKeepTheirIndependentRecords(string form, string requirements, string members, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n    associate Item\n" + requirements + "struct S\n    Self is K\n" + members + "public func main() => ()\n", records);
+
+    // R7-N6 (SPEC 8.5.1, 23.1.2; F's N6-7): Outer's binding compares Number's specification with the Contract's `Option<Inner>`, Inner
+    // inferred as i32. Another Type is the conformance's own InvalidAssociatedType_Kd, relating the requirement and the specification
+    // (dev: fact-less); `Option<i32>` is valid. SPEC 8.5.1's example, whose Inner is not inferred, is VerifiedSpecExampleTest's row.
+    [Theory]
+    [InlineData("i64", "InvalidAssociatedType_Kd(requirement, specification)")]
+    [InlineData("Option<i32>", "")]
+    public void AnOuterSpecificationIsJudgedAgainstItsInferredInner(string outer, string records)
+    {
+        var result = DiagnosticCorpus.Check(
+            "contract Wrapped\n    associate Inner\n    associate Outer is Option<Inner>\n    func inner(self: ref/Self) -> Self.Inner\nstruct Number\n    Self is Wrapped\n" +
+            "    associate Wrapped.Outer is " + outer + "\n    public func inner(self: ref/Self) -> i32 => 0\npublic func main() => ()");
+        Assert.Equal(outer + ": " + records, outer + ": " + string.Join(" | ", result.Diagnostics.Select(static x => x.Code + "(" + string.Join(", ", x.Related?.Select(static r => r.Role) ?? []) + ")")));
+    }
+
+    // The ring R0..R8: each conforms to RC through the next one's X and Y (design R7-N6 §2, t-s3).
+    private static string Ring(string contract, string conformance)
+        => "struct View {source}\n    public let value: ref/i32 during source\ncontract RC\n    associate X\n    associate Y\n" + contract +
+            "    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" +
+            string.Concat(Enumerable.Range(0, 9).Select(i => $"struct R{i}\n    Self is RC\n{conformance}    public func a(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"a\")\n" +
+                $"    public func b(self: ref/Self) -> R{(i + 1) % 9}.(RC).Y => $abort(\"b\")\n    public func c(self: ref/Self) -> i32 => 0\n    public func d(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"d\")\n")) +
+            "public func main() => ()\n";
 
     private static Compilation Bound(string source)
     {
