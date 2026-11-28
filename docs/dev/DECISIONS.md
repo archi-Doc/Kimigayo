@@ -31910,6 +31910,27 @@ Closure row of `MirCases.Branch`).
   - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
   - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
     own-only columns); a second walk.
+- **R7-M154 A5-F7 closed: 2c-7's records on the ledger's successors** (2026-11-29, Middle; R7-Z10; Minor; A5 Step 2 plan 2c-7,
+  2c-D's D-10). SPEC 15.8.2, 15.6.3, 15.6.4, 15.6.5, 8.15.2.
+  - **Done condition restated.** 2c-7's "the 5 blocking rows 2x-T2 assigned are gone and no closure signature is unclassified" read
+    the difference ledger, deleted at R6-check H10a (R5-M188) with `classification.tsv` and its `Landed`. On the successors: the five
+    programs (4037bfa952e2, a46e125d3817, 358748d9dfcc, 24028725b625, 40f3cbe34df1, as the ledger wrote them) are rejected on the MIR
+    at their stated operations, four pinned (MirBorrowsTest.Closures' exchangeBad, holderBad, holderMovedBad; ClosureEnvironmentOriginTest's
+    G147 (3) row); no closure signature atom is unclassified by construction (R7-M148 removed `OriginAtomKind.Unclassed`); `Landed +=
+    F7` is VerifiedSpecExampleTest's `Families` (H5 S).
+  - **Corpus target sides.** The pair cases A3-closure(-ok) (E7), A5-tuple, A5-array, A5-field (E6) and A9-tuple(-ok) (from `Limit`
+    to U4) are judged: each rejected side names the value retaining the Loan at its later use, the corpus convention (A8-capture,
+    A9-tuple-move, A6-keep); A3-closure's owner case and A3-closure-ok's owner and uniq cases are their `Mir` sides, rule G's records
+    (PLAN G148 (2)).
+  - **Closing review.** P1-P10, P12, F1-F6 and 2c-6 hold on dev; P11 is moot (the old Emission is deleted); the closure `Unsupported`
+    families outside F7 are gone (Z1's `InternalInvariant_Kd`, R7-M55) or staged (PLAN G1355, G170); R4-M133's open body-local store
+    (`var r = p[0]@uniq; q@follow = r`) is Binding's `UnprovenOriginRelation_Kd`; STATUS's `Array<ref/i32 during p>` limit is gone (a
+    moved-in environment array over `during p` is accepted, a body-local Borrow stored into it is `UnsatisfiedOriginRelation_Kd`).
+    ZC2-1 stays an R7 exit item as G396 (1a).
+  - **Owners (K, 2026-11-29).** G75's unprobed residuals (B7 `u/V<U>`, bare exclusive elements, `objuniq` input roots) and G229's six
+    forms are the Middle's (A5).
+  - **Rejected:** keeping 2c-7's ledger condition as written (its ledger is gone); rewriting the corpus rows' SPEC sides to the MIR's
+    records (the `Mir` side states differences); closing G75 whole (B7, bare exclusive elements and `objuniq` roots were not probed).
 - **R7-M155 A `let` declaration marks the call regions it fixes; a marked region with no bound recorded once no body is being bound
   has no candidate. The region's key stays its identity**
   (2026-11-29; Front, Binding; PLAN G1544 (S2), G450; Major, a record mover; F's G1544-2 to G1544-5 and G1544-6)
