@@ -140,6 +140,7 @@ public sealed partial class Binding
         this.failedCause = null;
         this.dependence = int.MaxValue;
         this.heldObligations = 0;
+        this.evidenceQuery = 0;
         this.contractHeadersReady = false;
         this.conformancesDecided = false;
         this.bindingConstraintTypes = false;
@@ -171,6 +172,7 @@ public sealed partial class Binding
             shape.ClauseStorage.Clear();
             shape.EffectBoundStorage.Clear();
             shape.EffectState = 0;
+            shape.HoldsIdentity = false;
             shape.Seen.Clear();
             shape.SeenRequirements.Clear();
             foreach (var members in shape.MembersByName.Values)
@@ -205,6 +207,58 @@ public sealed partial class Binding
                 this.contractShapes.Add(contract.BoundSymbol!.Contract!);
             }
         }
+    }
+
+    // G1406-17 (e2-7 R3.5 form (ii), G1406-16 C5; SPEC 8.2.3's grounds): each of the pass's Contract declarations publishes once
+    // whether it holds a Type-identity clause (BoundContract.HoldsIdentity), the least fixpoint over its edges: its own bound clauses
+    // (an identity clause holds; a Contract clause, an associate's bound included, holds where its Contract's declaration does; `and`
+    // through its parts), and its ancestors. Rounds over the pass's Contracts until none changes; an earlier pass's Contract keeps its
+    // own (a library or earlier-layer Contract never refers to a later one). Once per BindConstraints, after every Contract clause is
+    // bound and before the supply (ExpandContractPremises), so ConstraintEnvironment.Add reads it for every supplied fact; a written
+    // Contract premise added before it is read through its supply's facts.
+    private void PublishIdentityClauses()
+    {
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            for (var c = 0; c < this.contractShapes.Count; c++)
+            {
+                var shape = this.contractShapes[c];
+                if (!shape.HoldsIdentity && Holds(shape))
+                {
+                    shape.HoldsIdentity = changed = true;
+                }
+            }
+        }
+
+        static bool Holds(BoundContract shape)
+        {
+            for (var i = 0; i < shape.Ancestors.Count; i++)
+            {
+                if (shape.Ancestors[i].Declaration.BoundSymbol?.Contract is { HoldsIdentity: true })
+                {
+                    return true;
+                }
+            }
+
+            for (var i = 0; i < shape.ClauseStorage.Count; i++)
+            {
+                if (shape.ClauseStorage[i].BoundConstraint is { } clause && HoldsClause(clause))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool HoldsClause(BoundConstraint clause) => clause.Kind switch
+        {
+            ConstraintKind.TypeIdentity => clause.RequiredType is not null,
+            ConstraintKind.Contract => clause.Contract?.Declaration.BoundSymbol?.Contract is { HoldsIdentity: true },
+            ConstraintKind.And => HoldsClause(clause.Left!) || HoldsClause(clause.Right!),
+            _ => false,
+        };
     }
 
     private void DeclareAssociatedType(Koto declaration, ContractKoto contract)
@@ -277,7 +331,7 @@ public sealed partial class Binding
                 if (parent is null)
                 {
                     var site = this.UnselectedTypeSite(name);
-                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType);
+                    this.FailMissing(site, this.scopes[contract], BindingFailure.MissingType, null);
                     if (!ReferenceEquals(name, site))
                     {
                         this.CompleteDependent(name, site);
@@ -468,21 +522,42 @@ public sealed partial class Binding
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
     {
+        var completion = Completion.Provisional; // these callers read no Completion (unthreaded); the supply's reader does (ContractSupply)
+        return this.ContractConstraint(constraint, scope, self, normalize, reference, ref completion);
+    }
+
+    // W4: `completion` meets each part's (InstantiatedContract; the reference's substitution and ContractTypeAnswer for each Type).
+    private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize, BindingSymbol? reference, ref Completion completion)
+    {
         if (constraint.Kind == ConstraintKind.Not)
         {
-            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference));
+            return this.NegateConstraint(this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion));
         }
 
         if (constraint.Kind is ConstraintKind.And or ConstraintKind.Or)
         {
-            return this.InternConstraint(new(constraint.Kind, left: this.ContractConstraint(constraint.Left!, scope, self, normalize, reference), right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference)));
+            var left = this.ContractConstraint(constraint.Left!, scope, self, normalize, reference, ref completion);
+            return this.InternConstraint(new(constraint.Kind, left: left, right: this.ContractConstraint(constraint.Right!, scope, self, normalize, reference, ref completion)));
         }
 
-        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference) : null;
-        return constraint.Subject is null ? constraint : this.InternConstraint(new(constraint.Kind, Instantiate(constraint.Subject), constraint.RequiredType is { } required ? Instantiate(required) : null, contract, constraint.Mask));
+        var contract = constraint.Contract is { } written ? this.InstantiatedContract(written, scope, self, normalize, reference, ref completion) : null;
+        if (constraint.Subject is null)
+        {
+            return constraint;
+        }
 
-        BoundType Instantiate(BoundType type)
-            => this.ContractType(reference is null ? type : this.SubstituteContractReference(type, reference, out _), scope, self, normalize);
+        var subject = Instantiate(constraint.Subject, ref completion);
+        var required = constraint.RequiredType is { } stated ? Instantiate(stated, ref completion) : null;
+        return this.InternConstraint(new(constraint.Kind, subject, required, contract, constraint.Mask));
+
+        BoundType Instantiate(BoundType type, ref Completion met)
+        {
+            var substituted = met;
+            var bound = reference is null ? type : this.SubstituteContractReference(type, reference, out substituted);
+            var (image, _, formed) = this.ContractTypeAnswer(bound, scope, self, normalize);
+            met = Meet(met, Meet(substituted, formed));
+            return image;
+        }
     }
 
     private void ValidateConformances(BindingMode mode, bool final)

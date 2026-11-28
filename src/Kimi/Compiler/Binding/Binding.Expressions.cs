@@ -157,7 +157,11 @@ public sealed partial class Binding
     // The state Complete gives: an invalid node stays invalid, any other is resolved with a Type and unresolved without one; the
     // recorder gives it to a dependent of a module the pass does not bind in its entry (CompleteDependent).
     private static BindingState CompletedState(BindingState state, BoundType? type)
-        => state == BindingState.Invalid ? state : type is null ? BindingState.Unresolved : BindingState.Resolved;
+        => type is null && state != BindingState.Invalid ? BindingState.Unresolved : ResolvedState(state);
+
+    // The state a resolution gives (Complete with a Type; a callee its call resolves, its Generics and parentheses included): a node
+    // failed in its own binding stays invalid, so its failure stands (G1406-54: a refusal its lookup settles is never overwritten).
+    private static BindingState ResolvedState(BindingState state) => state == BindingState.Invalid ? state : BindingState.Resolved;
 
     // DECISIONS BU-240 (temporary with BoundTypeKind.Open; rule W): an unbound part other than an anonymous function at a position a split
     // binding decides as a whole: every check of it reads the position, so it rests, unbound, as a part awaiting its position does,
@@ -523,8 +527,8 @@ public sealed partial class Binding
                 if (this.TakesGenericLiterals(expected, scope, node))
                 {
                     // SPEC 12.3.1, 8.7.4: a generic literal position takes integer literals only (a floating-point literal adopts only an
-                    // expected f32 or f64); the mismatch names both sides.
-                    return !number.IsInteger ? this.RecordTypeMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!) : FitsGenericInteger(number, false) ? Complete(node, expected) : this.Record(node, BindingFailure.InvalidLiteral, []);
+                    // expected f32 or f64); the mismatch names both sides and compares no Type (RecordDecidedMismatch, G1406-61).
+                    return !number.IsInteger ? this.RecordDecidedMismatch(node, node, new(null, MismatchForm.FloatingPointLiteral), expected!) : FitsGenericInteger(number, false) ? Complete(node, expected) : this.Record(node, BindingFailure.InvalidLiteral, []);
                 }
 
                 var numberType = DefaultLiteralType(number, expected);
@@ -566,7 +570,7 @@ public sealed partial class Binding
                 var memberSymbol = this.Member(member, scope, expected);
                 if (memberSymbol is null)
                 {
-                    return this.FailMissing(member, scope, BindingFailure.MissingName);
+                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member));
                 }
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
