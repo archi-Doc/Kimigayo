@@ -82,7 +82,7 @@ public sealed partial class TyCtxtTest
             "layer" => c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Parameter, [BoundType.I32]),
             _ => c.Types.Intern(BoundTypeKind.Nominal, group, SemanticsKind.Owner, []),
         };
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.Holdings(type, null, null, [], [])).Message, StringComparison.Ordinal);
     }
 
     // SPEC 5.7, 5.2.1 condition 3, 8.1.1: a raw layer's entries through its stored part, by the step StoredStep's path query reads (rows 12,
@@ -158,7 +158,7 @@ public sealed partial class TyCtxtTest
         var c = MinimalEmissionTest.Analyze("struct N<X>\n    public var next: raw/N<(X, X)>\nfunc probe(n: N<i32>) -> ()\n    return ()\npublic func main() => ()\n");
         var n = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
         var into = new List<Hold>();
-        Assert.False(c.Types.Holdings(n, null, null, into));
+        Assert.False(c.Types.Holdings(n, null, null, [], into));
         Assert.Equal("i32 Loan Its; raw/N<(i32, i32)> Inline Its written holder", Shown(into));
     }
 
@@ -184,7 +184,7 @@ public sealed partial class TyCtxtTest
             }
 
             into.Clear();
-            Assert.True(types.Holdings(type, null, null, into), type.Name);
+            Assert.True(types.Holdings(type, null, null, [], into), type.Name);
             foreach (var entry in into)
             {
                 pending.Push(entry.Part!);
@@ -217,11 +217,11 @@ public sealed partial class TyCtxtTest
             foreach (var form in forms)
             {
                 into.Clear();
-                _ = types.Holdings(form, null, null, into);
+                _ = types.Holdings(form, null, null, [], into);
             }
 
             into.Clear();
-            _ = types.Holdings(dictionary, null, null, into);
+            _ = types.Holdings(dictionary, null, null, [], into);
         }));
     }
 
@@ -248,7 +248,7 @@ public sealed partial class TyCtxtTest
         {
             var step = types.StoredStep(instance, part, positions);
             into.Clear();
-            Assert.True(types.Holdings(type, written, instance, into));
+            Assert.True(types.Holdings(type, written, instance, [], into));
             Assert.Equal(step, into[0].Step);
             Assert.Equal(step == HoldStep.Address && TyCtxt.RawStated(type), into[0].Holds == HoldContent.Any);
             return 1;
@@ -275,7 +275,7 @@ public sealed partial class TyCtxtTest
     private static List<Hold> Entries(Compilation c, BoundType? type, BoundType? written, BoundType? holder)
     {
         var into = new List<Hold>();
-        Assert.True(c.Types.Holdings(type, written, holder, into));
+        Assert.True(c.Types.Holdings(type, written, holder, [], into));
         return into;
     }
 

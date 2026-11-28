@@ -54,8 +54,16 @@ public sealed partial class Binding
     // once (DECISIONS BU-19).
     private BoundType? Substitute(BoundType type, in CallSubstitution substitution)
     {
-        var result = this.SubstitutePart(type, substitution, this.substitutedParts.Begin(this.storageVersion));
-        return OverHeight(result) ? this.RefuseHeight() : result; // IMPL A.4: no Type higher than the limit is formed.
+        var query = this.substitutedParts.Begin(this.storageVersion);
+        try
+        {
+            var result = this.SubstitutePart(type, substitution, query);
+            return OverHeight(result) ? this.RefuseHeight() : result; // IMPL A.4: no Type higher than the limit is formed.
+        }
+        finally
+        {
+            this.substitutedParts.End(query);
+        }
     }
 
     // An Origin of the callee's declared relations (SPEC 15.6.4 step 3) under the substitution, in the same one pass.

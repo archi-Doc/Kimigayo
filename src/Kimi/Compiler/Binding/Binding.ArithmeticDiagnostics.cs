@@ -86,34 +86,41 @@ public sealed partial class Binding
         var classes = this.RequestClasses(scope, null); // before the query: a build of the view's classes may begin queries of its own
         var start = this.directionSeeds.Count;
         var query = this.visitedParts.Begin(this.storageVersion);
-        for (var stating = scope; stating is not null; stating = stating.Parent)
+        var unique = start;
+        try
         {
-            if (stating.Constraints is not { } environment)
+            for (var stating = scope; stating is not null; stating = stating.Parent)
             {
-                continue;
+                if (stating.Constraints is not { } environment)
+                {
+                    continue;
+                }
+
+                foreach (var fact in environment.Facts)
+                {
+                    if (this.AvailableConstraintFact(environment, fact, out _))
+                    {
+                        this.AbstractParts(fact, query, this.directionSeeds);
+                    }
+                }
             }
 
-            foreach (var fact in environment.Facts)
+            // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
+            // row (5)), so the seeds are kept once per key (a second state bit of the same query).
+            for (var i = start; i < this.directionSeeds.Count; i++)
             {
-                if (this.AvailableConstraintFact(environment, fact, out _))
+                var key = this.RequestKey(this.directionSeeds[i], classes);
+                this.visitedParts.TryGet(key, query, out var met);
+                if ((met & 2) == 0)
                 {
-                    this.AbstractParts(fact, query, this.directionSeeds);
+                    this.visitedParts.Set(key, query, (byte)(met | 2));
+                    this.directionSeeds[unique++] = this.directionSeeds[i];
                 }
             }
         }
-
-        // One request per class key, the requests' own (RequestKey): mates of one identity class have that class's rows (PLAN G881's
-        // row (5)), so the seeds are kept once per key (a second state bit of the same query).
-        var unique = start;
-        for (var i = start; i < this.directionSeeds.Count; i++)
+        finally
         {
-            var key = this.RequestKey(this.directionSeeds[i], classes);
-            this.visitedParts.TryGet(key, query, out var met);
-            if ((met & 2) == 0)
-            {
-                this.visitedParts.Set(key, query, (byte)(met | 2));
-                this.directionSeeds[unique++] = this.directionSeeds[i];
-            }
+            this.visitedParts.End(query);
         }
 
         (PremiseRow Row, PremiseRow Other)? pair = null;

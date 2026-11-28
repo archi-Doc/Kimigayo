@@ -26,7 +26,17 @@ public sealed partial class Binding
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
     private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
-        => this.PublishedParts(function, body, type, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.PublishedParts(function, body, type, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (PublishedResult); a leaf is cheaper to rewrite again than to record.
     private BoundType PublishedPart(FunctionKoto function, ExecutableBody body, BoundType part, uint query)

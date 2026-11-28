@@ -162,9 +162,18 @@ public sealed partial class Binding
     {
         var parts = this.fitParts;
         var start = parts.Count;
-        var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts) { Rows = this.comparisonRows, RawFits = this.rawFits };
-        _ = walk.Fits(actual, expected, polarity == OriginVariance.Invariant);
-        (actual, expected) = walk.Root; // F's C2 ruling 315: its parts are parts of the pair it walked, which the decomposition reads.
+        var query = this.enteredParts.Begin(this.storageVersion);
+        try
+        {
+            var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, query) { Rows = this.comparisonRows, RawFits = this.rawFits };
+            _ = walk.Fits(actual, expected, polarity == OriginVariance.Invariant);
+            (actual, expected) = walk.Root; // F's C2 ruling 315: its parts are parts of the pair it walked, which the decomposition reads.
+        }
+        finally
+        {
+            this.enteredParts.End(query);
+        }
+
         cursor.Next = start;
         var fits = this.CheckTypeUseCore(actual, expected, use, polarity, ref cursor);
         parts.RemoveRange(start, parts.Count - start);

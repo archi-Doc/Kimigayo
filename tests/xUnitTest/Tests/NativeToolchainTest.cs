@@ -1527,25 +1527,27 @@ public sealed class NativeToolchainTest : IDisposable
 
     // LinkRoots (IMPL 20.4: an unsupported native dependency is an error; LinkRoots design §1, Revision 1a, its labels and base cells,
     // R-E, §2.4, §2.8 and T's ruling 67a; fail-before: artifacts\tatara\linkroots\fail-before.txt): a library whose loaded unit carries
-    // /entry: (E: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
+    // /entry: (D: lld-link keeps or replaces the program's entry by the pass that loads the unit) or is LLVM bitcode (B: LTO's code
     // generation adds references no symbol table lists) fails the build before the link with its line, a pick's or a whole input's (34w,
     // 34we, 35w, 35wp) alike. The unit still joins, so its own references are resolved (34x, 35x), and rule P judges its library beside
     // the line (34p, 35p, 34w, 35wp); the /entry: name itself is not resolved (R-D: no ambiguity line for ent2, which alpha and codec
-    // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (E and B begin with "Native library '"). On the base
+    // define in 34). Every line of the row, AssertFailsBeforeTheLink counting each (D and B begin with "Native library '"). On the base
     // 34 and 34we built and ran "ok", 34b built and started at ent2 (exit 11), 35 and 35w built (LTO's floor call taking the first
-    // library's), and the other rows gave only their second line.
+    // library's), and the other rows gave only their second line. G1412 (DECISIONS T-M67): a loaded member's /subsystem: and /stack:
+    // are D tokens too, a line each (36); on the base 36 built a GUI image with a 4 MiB stack.
     [Theory]
-    [InlineData("34", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
-    [InlineData("34b", "lcfge", "Native library 'lcfge' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
-    [InlineData("34x", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
-    [InlineData("34p", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34w", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
-    [InlineData("34we", "carrier", "Native library 'carrier' sets the entry point to 'ent2' in a linker directive of an object that the link would load, which is not supported.")]
+    [InlineData("34", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+    [InlineData("34b", "lcfge", "Native library 'lcfge' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
+    [InlineData("34x", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries alpha and codec.")]
+    [InlineData("34p", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+    [InlineData("34w", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.\nNative function 'carrier_g' is imported from carrier, which does not define 'carrier_g'; zeta defines 'carrier_g'.")]
+    [InlineData("34we", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
     [InlineData("35", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
     [InlineData("35w", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.")]
     [InlineData("35x", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nAmbiguous native symbol 'zz': defined by the libraries codec and zeta.")]
     [InlineData("35p", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
     [InlineData("35wp", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
+    [InlineData("36", "carrier", "Native library 'carrier' holds the linker directive '/stack:4194304,65536' in an object that the link would load, which is not supported.\nNative library 'carrier' holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported.")]
     public async Task AnUnsupportedLibraryFailsBeforeTheLink(string row, string name, string lines)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1620,7 +1622,8 @@ public sealed class NativeToolchainTest : IDisposable
     // defines (28's twin) are no ambiguous dependency: each builds and runs. NamedProvider's p24a (provider-design.md §1 row 24's first
     // half): codec's m2 and m3 define codec_add and its pick, the member its index names (m3), defines it, so codec defines its import.
     // LinkRoots' valid rows (LinkRoots design §1): 31b's carrier alone, whose loaded member defines the foo it exports (31t), one
-    // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1). G1378:
+    // library's load configuration (33t), and an /entry: member and a bitcode member that no reference loads (34t, 35t: KR1); a loaded
+    // member carrying only admitted directives (36a; DECISIONS T-M67: /failifmismatch: and /editandcontinue list nothing). G1378:
     // no build leaves an import library beside its executable (lld-link writes <stem>.<guid>.lib beside an image that exports a
     // symbol, 31t's, unless /noimplib; the staged copies are in <stem>.native\).
     [Theory]
@@ -1636,6 +1639,7 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("33t")]
     [InlineData("34t")]
     [InlineData("35t")]
+    [InlineData("36a")]
     public async Task AnUnambiguousDependencyBuilds(string row)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -2198,7 +2202,8 @@ public sealed class NativeToolchainTest : IDisposable
     // state; p14 is k8's program at the level, its codec lacking codec_add), each codec of them but p24a's lacking codec_add (Other).
     // Rows 31-35 with their letters, k3x, k11lc and k11lcb are LinkRoots' (LinkRoots design §1, Revision 1a, as their theories state):
     // a member named *.bc is LLVM bitcode (Archive compiles it with -flto), and Lone makes one member's object a library's whole input
-    // (k6's form); LC is the probes' 0x140-byte load configuration, EntryLine a member's /entry:ent2 directive.
+    // (k6's form); LC is the probes' 0x140-byte load configuration, EntryLine a member's /entry:ent2 directive. Rows 36 and 36a are
+    // G1412's (DECISIONS T-M67), Settings a member's /subsystem: and /stack: directives.
     private async Task<Project> Dependency(string row, string name, string level)
     {
         const string Add = "int codec_add(void) { return 3; }\n";
@@ -2209,6 +2214,7 @@ public sealed class NativeToolchainTest : IDisposable
         const string Carrier = "int carrier_f(void) { return 3; }\n";
         const string Ent2 = "int ent2(void) { return 11; }\n";
         const string EntryLine = "#pragma comment(linker, \"/entry:ent2\")\n";
+        const string Settings = "#pragma comment(linker, \"/subsystem:windows\")\n#pragma comment(linker, \"/stack:4194304,65536\")\n";
         const string Floor = "volatile double alpha_g = 2.5;\nint alpha_fl(void) { return (int)__builtin_floor(alpha_g); }\n";
         const string Helper = "int helper(void);\nint codec_add(void) { return helper(); }\n";
         const string Directive = "#pragma comment(linker, \"/alternatename:a=b\")\nint a(void);\nint codec_add(void) { return a(); }\n";
@@ -2488,6 +2494,10 @@ public sealed class NativeToolchainTest : IDisposable
                 await (row == "35wp" ? Lone("alpha", "m1.bc", AlphaB) : Archive("alpha", ("m1.bc", AlphaB)));
                 await Archive("zeta", ("m1", Z + "int alpha_g(void) { return 2; }\n"));
                 (imports, libraries) = ([("alpha", "alpha_b"), ("alpha", "alpha_g"), ("zeta", "zeta_x")], ["alpha", "zeta"]);
+                break;
+            case "36" or "36a":
+                await Archive("carrier", ("m1", (row == "36" ? Settings : "#pragma comment(linker, \"/failifmismatch:k=v /editandcontinue\")\n") + Carrier));
+                (imports, libraries) = ([("carrier", "carrier_f")], ["carrier"]);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(row));

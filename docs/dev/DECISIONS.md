@@ -4454,6 +4454,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Size: presized to 384: the library's 339 distinct case Types and a program's own; a larger program grows it once.
   - Rejected: a cache in `MirTypes` (static, wrong across compilations) or in `TyCtxt` (a MIR fact on Binding's representation); keying
     the walk's own memo by stored part and positions (more code, a walk per local stays).
+  - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): the key is the case Type with the view's cases restricted to
+    the pair binders it mentions (`(BoundType, PairCase[])` by reference, `TyCtxt.CasesOf`). `HoldsLoans` takes the cases and reads
+    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) is
+    re-measured at PLAN G1514's commit 3, when the cases first take effect.
 - **R4-M141 Own-step entries make a view a producer only where an access may depart one (G258 D2)** (2026-10-26; the owner's 「D1・D2 を採用
   (推奨)」 of 2026-10-26; the G258 report's §4 D2, option (a)). Supersedes R4-M124's State clause "and its view a producer (D5)" and adds
   a term to R4-M98's D5 producer list.
@@ -8495,6 +8499,13 @@ and migration obligations remain in force; no numeric cap changes are authorized
     target in a pair slot forms no Type under the caller's premises, BU-240, so `tests\mir\cases.kimi`'s valid `peek(x)` got a Limit)
     and (P), a pair-slot branch in `CaseSubst` through `PairBinding` (`PairBinding` of `Form` is `Form`: it moves nothing); a new key
     representation for the view (`CaseSubst` already tells views apart exactly where a Type changes).
+  - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): `CaseSubst` and its key sentence are deleted. `RetentionKey`
+    holds the call's case-free Subst and a `RetentionView`: its scope, and the view's cases restricted to the pair binders its Self,
+    Declaring and Types mention (`TyCtxt.CasesOf`). A Value-path key holds the same restriction over its signature, and an erased
+    destruction's over its receiver. The rejected "new key representation for the view" is adopted. Its reason ("`CaseSubst` already
+    tells views apart") ends when PLAN G1514's commit 3 keeps a pair slot formed in `CaseType` (BU), since a cased Subst then no longer
+    tells views apart. Commit 1 lands the key first; it tells the same views apart as `CaseSubst` until then. The Remainder's
+    destruction sentence stands until commit 3 (PLAN G1396).
 - **R4-M247 G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided**
   (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews)
   SPEC 15.6 Holders, 15.6.4, 5.2, 5.2.2, 5.7 Calls; IMPL 21.1.
@@ -10192,6 +10203,10 @@ resumed by R4-M86 (2026-10-20).
   - Superseded in part by R7-M105 (R7-C4, 2026-11-25): the staging of `Inadmissible (G172)` (G172's flow-back is the per-binding request) and
     ruling 2's "`FrozenDefinition` joins `ViewOf` at C3" (the request holds no frozen definition in `ViewOf`); OQ1's one shared limit
     record is `AnalysisLimit_Kd`, and OQ2's items limit (65,536) is the held states of one component.
+  - Superseded in part by R7-M63 (R7-C3 C3-1, 2026-11-21): ruling 1's `Evidence.Invalid` and ProveProposition's early Error went
+    with `InvalidEnvironment`; its removal condition is met by R7-M24's classes, R7-M63's Failed state and R7-M108's record site: a
+    request reaching a premise error reads the class's error or the Failed premise as its proof's limit, and the judges' exits
+    answer Error where a Failed premise speaks (`SpokenVerdict`). R7-C2e2 e2-4 is closed by them with nothing of its own.
 
 - **BU-30** (2026-10-23, redone 2026-10-24; superseded in part by BU-34, BU-35, BU-36, BU-40, BU-52, BU-66 and R4-M131; PLAN G160's
   G160-2c, unit bu32, under G160-4's owner-approved design B′ §3.2 as its re-review amended it, R-B2 to R-B5 (DECISIONS R4-M116); the
@@ -19040,6 +19055,10 @@ resumed by R4-M86 (2026-10-20).
     Type refuted at its formation site". Records (Q13): the root's restating UnsatisfiedConstraint_Kd/UnprovenConstraint_Kd go;
     the arms' own records return (a body's member record, a `try` operand's TransferRequired_Kd); an arm binding typed with a part
     of the refuted Subject Type is compared as any binding (F's G1278-3 F2 (a): drain's TypeMismatch_Kd 7:42, gtrymin's 6:18).
+  - Amended by R7-M145 (R7-P10 A, 2026-11-28; the Front's ruling on its draft 2): D2's "its Pattern's syntax and bindings rest on
+    the Subject" and D4's "the Case Pattern with what no position bound rests on that payload Pattern" hold except at a qualified
+    Case Pattern whose qualifier names no enum (`CaseQualifier`): it keeps the record a bound position gives it, and its parts rest
+    on it.
 - **BU-252 A part checked against the expected Type is checked at each candidate's Type, closed or open, once per distinct Type
   (PLAN G924 AF-3b)** (Front, 2026-11-24; Binding; Major, an acceptance mover (Q-731, D-1215); designs
   `front\notes\ArgFlow\design-af3.md` Revision 2 with its short check ACCEPT WITH NOTES (C1-C3, F's ArgFlow ruling 42),
@@ -20462,6 +20481,81 @@ resumed by R4-M86 (2026-10-20).
     writer: the inferred arm needs an inference batch, which only an inference hole makes, every library conformance binds each
     parameterless associated identity explicitly, and a program adds no conformance to a library Type (SPEC 8.6.1), so a library hole
     would first need the freeze classification.
+- **BU-283 A Type names its pair binders; Binding retention keys and carries a view's cases (PLAN G1514 commits 1 and 2; the Binding half of R7-M141)**
+  (2026-11-28; Front, Binding; Major; commits 139dea65ee and 11a70f3a21, no record move) SPEC 8.15.2, 15.6.4.
+  - **The key (R7-M141), permanent, its contract at the code.** `BoundType.PairLayerBinders` is the pair binders a Type mentions:
+    each once, by the symbol `PairCase.Target` names (`IsPairLayer`'s layers), over its components and BU-60's held context, in
+    first-occurrence order. It is computed at construction with the other subtree summaries and replaces `containsPairLayer`
+    (`ContainsPairLayer` is `PairLayerBinders.Length != 0`). A Type reuses its contributing component's array and allocates only
+    where distinct sets merge (`MergeBinders`). `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and `CasesOf(in PlaceKey,
+    cases)` read the view's case of each binder (`PairCase.Of`; no recursion, so no mode and no layer arm shared with CaseType)
+    through one `Restrict` and intern the list by content. The array is a key only, never a Type. `CaseSubst` and its `caseTypes`
+    table are deleted.
+  - **Retention reads stored parts in a view through one pure producer.** `HeldRun(type, written, holder, cases, out complete)`
+    (with `BodyRun`, 5, and `StoredRun(type, holder, cases)`, its sibling over `StoredHoldings`) reads each entry it appends to
+    `retentionHeld` (`Part`, `Written`, `Holder`) by `CaseType` in its `cases` parameter, in one rewrite (`CaseEntries`). It reads no
+    field. `TyCtxt.Holdings` takes the cases and ends in the same rewrite. Component loops read through one reader beside it
+    (`RetentionType`, in Instantiated's cases). `InstanceRetention` reads the walk's roots by `CaseType` once, as before;
+    `Instantiation` keeps the case-free Subst.
+  - **The carrier (R7-M141).** `RetentionView(BindingScope? Premises, PairCase[] Cases)`; `retentionViews` is `(RetentionView Kept,
+    RetentionView Instantiated)`.
+    - Kept's cases are `[]` for a declared callee and Instantiated's for a Closure (DeclareSignature's null target). RetainsErased's
+      Kept is `new(null, [])`.
+    - `Binding.Retains`' sixth parameter is the instantiated view in place of its premises. `RetainsErased` takes `PairCase[] cases`
+      (5). Only these two set `retentionViews`, inside the `try`, and `EndRetention` resets it.
+    - The walk's direct producer calls pass `retentionViews.Instantiated.Cases`, or the `view` a walk position takes (the `view`
+      parameters of Takes, Returns, Writes, WrittenThrough, Occurs and Identical are the `RetentionView`). A declared reading
+      (`DeclaredRun`, `HiddenKind`) passes Kept's cases, and A5's `OwnParts` passes `[]` to `DeclaredRun`.
+    - `retentionPast` and `retentionHolders` hold `(Type, Cases)` entries, each writer storing its own reading's cases (`Handed`
+      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with `[]`, its callers' view through
+      commit 2: a Closure's cased signature, whose `held` is `[]` while MIR passes case Types, and a declared callee's subjects
+      (CI-F3). Commit 3 takes the cases from its callers.
+    - `MayCarry(type, cases)` (2) reads each entry in its own, and `retentionCarried` is keyed by (Type, cases).
+    - The Value-callee `TyCtxt.Retains` (4) and `RetainsErasedDestruction` (3) take the cases. A5's key path (`Select`, `Base`,
+      `OwnLayers`, `OwnParts`, `Leading`, `RawPlaces`) takes them as a parameter; `OwnParts(in PlaceKey part, cases, into)` (3) reads
+      each part's entries through `HeldRun` and sets no storage-walk state.
+  - **Commits 1 and 2.** Commit 1's computation entries pass `[]`, so each producer, `MayCarry` and key reads as before; commit 2's
+    pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
+    `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
+    Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
+- **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
+  Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
+  stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
+  - **Fact.** Every TypeMemo query ends. Each Begin site has its End, in LIFO order per table, so a table's live stamps are a stack
+    (`live`, `depth` in `Binding.TypeMemo.cs`).
+    - A lexical site is `var query = t.Begin(this.storageVersion); try { … } finally { t.End(query); }`. FixedAtoms' three entry
+      Begins share one entry overload that begins and ends its query.
+    - A held site ends its stamp at its owner's end point:
+      - clearParts at EndClearParts, which ends a non-zero stamp; BeginClearParts calls EndClearParts first.
+      - Formation's openFormation query in its finally.
+      - WellFormedPremises: a layer's old stamp, if non-zero, before a new layer begins; Dispose ends the layer, then its own query.
+      - LocalBorrowType's rewrittenParts query and its lazily begun merged query after Open, before CheckTypeUse.
+      - enteredParts: CheckTypeUseParts begins it, passes it to the RelationWalk root constructor (6 parameters, CR-R2) and ends it
+        after `walk.Root`.
+      - evidenceQuery at EndEvidence.
+      - fitQuery in a finally on the root Fits call, the one that runs Intake.
+  - **Contract** (the head of `Binding.TypeMemo.cs`).
+    - Begin(pass) returns a stamp unique in the table: NextQuery skips 0 and wraps to 1. A new pass or the wrap clears the table.
+      Begin pushes the stamp.
+    - End(q) requires q to be the innermost live stamp and pops it.
+    - TryGet and Set require a live stamp. TryGet also requires a live enclosing stamp where that stamp is non-zero and is not the query.
+  - **Prohibitions.**
+    - Each of these breaks the contract (`InvalidOperationException`, InternalInvariant), without recovery:
+      - a read or write under a stamp that is not live;
+      - an End of a query that is not the innermost live one;
+      - an emptying Begin (a new pass or the wrap) under a live query.
+    - No site reads TypeMemo under a stamp after its End.
+  - **Unchanged by C1a:**
+    - the single dictionary per table and the stamp values;
+    - a nested query's eviction of the outer query's entries (PLAN G309's G300 clause);
+    - the two fields that keep a stamp for equality only, `AssociatedBinding.Evidence` and the batch's Normalized table.
+    So no record, HIR or MIR changes.
+  - **C1b's part (not landed by C1a):**
+    - frames, each keyed by what its visit depends on;
+    - the per-table lines (design §3.3);
+    - the fallback: a table whose line fails keeps C1a's single dictionary as a temporary second form, chosen by its own
+      declaration, with its line as the removal condition and G309-R (R7-C8) as its stage.
+  - Tests: none new (kind R). Every Binding run exercises the stack's checks.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -31826,6 +31920,68 @@ Closure row of `MirCases.Branch`).
   - Stage (F 21:32): such a join reaches MIR only as R7-M64's temp of no Type (`?`); it stays while OP-2 rests the join (BU-78,
     T1) and goes with OP-2's resting, if Binding ever publishes a Type for a join no source supplied a candidate to (not planned;
     G500 restores the call's record, not the join's Type).
+- **R7-M141 A case view is data of every walk over parts and of Binding retention, keyed by the pair binders a Type mentions (PLAN G1514, commits 1 and 2: the representation and CI-F3's readings)**
+  (2026-11-28; the Middle; Major; design `artifacts\units\caseinstance\design.md` §0 and §6 "r7", `design-c23.md` §1; its Binding
+  half BU-283; supersedes in part R4-M140 and R4-M246; commits 139dea65ee and 11a70f3a21, no record move; PLAN G1514's commit 3
+  makes the rule take effect) SPEC 8.15.2, 15.6.4.
+  - **Walks.** Every walk over parts takes the view's cases as data (`ReadOnlySpan<PairCase>`, as `TyCtxt.Retains` does) and reads
+    each Type it enters by `CaseType`: `MirTypes.Destruction`/`Parts` with `MayNeedDrop` and `Observation` (its `Observer` a ref
+    struct holding the cases); `MirTypes.HoldsLoans`/`WritesPast` (`Holding` likewise); `MirDropTable.Level`/`Destroyed` and its
+    `Walker` (each part and a fixed array's element); A5's key path (`Key`, `Reading`; Binding's `Select`, `Base`, `OwnLayers`,
+    `OwnParts`, `Leading`, `RawPlaces`); and Binding retention's producer (BU-283). A5, A2 and A4 pass their view (`MirCases.View`).
+    Codegen (`DropGlue`, `InstanceCollector.Glue`, `FunctionCodegen.{Drops,Glue,Shims}`), the builder (`MirBuilder.Drops`),
+    `MirMoveData` (it reads the body Type, which a view only narrows), MirValidator and `MirBorrows.Storing` pass `[]`: they read
+    closed or stated Types.
+  - **Key.** Each memo over a view-dependent walk is keyed by the Type with the view's cases restricted to the pair binders it
+    mentions, `(BoundType, PairCase[])` by reference (BoundType's equality is reference; the list is interned).
+    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and
+    `CasesOf(in PlaceKey, cases)` write their cases into a scratch (`caseScratch`) and intern the list by content (`caseLists`): one
+    array per distinct list, `[]` the shared empty one, no allocation on a hit or on a miss after a list's first occurrence.
+    KimiLibraryShapeTest's LibraryLayer rows: `Binding.types.caseScratch` Program, `Binding.types.caseLists` Memo. The array is a key
+    only: never a Type, prepared or substituted. Readers:
+    - A5's holding memo `holding` (R4-M140), Observation memo `destructions` and destruction memo `dropsOf`, each by `(Type,
+      CasesOf(Type, view))`.
+    - Reading's memo `readings` and the pun-key index `punKeyIndex`, by `(PlaceKey, Fold, CasesOf(key, view))`: the binders of the
+      key's Type, Written and Holder. A past key continues in its parent's cases (`PunKey.Cases`), as in its fold. A stated key (A5's
+      `KeyOf`) and an entry key read `[]`.
+    - `TyCtxt.Retains`' `RetentionKey`, which holds a `RetentionView` (its premise scope and the cases) in place of its scope: the
+      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(signature,
+      cases)` in both Value-path keys; `CasesOf(receiver, cases)` for `RetainsErasedDestruction`.
+    Views share an entry exactly where they agree on the binders the Type mentions.
+  - **Carrier.** In Binding retention the view's cases are a member of the computation's own views: `retentionViews`' Kept and
+    Instantiated `RetentionView`s. They are read only through `RetentionView.Cases`, which throws an InternalInvariant when unset
+    (`default`, the state outside a computation, distinct from the empty view `[]`). Only `Binding.Retains` (its sixth parameter, the
+    view) and `RetainsErased` (its cases) set them, inside the computation's `try`, from their own argument; `EndRetention` resets
+    them. Each subject a walk leaves undecided past its bound (`retentionPast`) and each holder the output walks name
+    (`retentionHolders`) carries the cases of the view its writer read it in. `MayCarry` reads each entry in its own (`AnyCarries` per
+    entry), with its visited set `retentionCarried` keyed by (Type, cases). The producer and A5's key path take the cases as a
+    parameter and never read the field.
+  - **Commits 1 and 2.** Commit 1's five computation entries (`TyCtxt.Retention.Calls.cs`: the Value-path `Retains` twice,
+    `RetainsErasedDestruction`, `InstanceRetention` twice) pass `[]` as the view's cases. So every view a computation holds is `[]`
+    (Kept's too), and `CaseType(x, [])` is `x` on every arm. The MIR walks enter case Types that `CaseType` already rebuilt, which keep
+    no pair layer of a binder the view resolves, so each entered read is the identity and each memo entry answers as dev's. Behaviour
+    unchanged. Commit 2 gives the five call-retention entries CI-F3's readings: each entry passes the computation the cases its key
+    holds (`CasesOf(signature, cases)` on the Value path, `CasesOf(receiver, cases)` for `RetainsErasedDestruction`, `CasesOf(types,
+    cases)` for `InstanceRetention`, `[]` without a Subst; Kept still reads `[]` for a declared callee), with no record move.
+  - **Remainder (PLAN G1514).** Commit 3: the rule (`CaseType` keeps a nominal instance's pair slots, BU), Composing and A4's glue
+    over the formed part (PLAN G1396), and the key of a Type containing a nested definition. Until then a Closure key's write Types
+    are read in the walk's whole view (`MirBorrows.PunKeys`, dev's reading). This entry is amended with its rules and moves.
+  - **Supersedes** R4-M140's "a function of the interned case Type" (now of the case Type and its restricted cases) and R4-M246's
+    `CaseSubst` (its key sentence, "`TyCtxt.CaseSubst` (new, beside `TyCtxt.CaseType`, the same owner) is the case key of a call's
+    ...") with its Rejected "a new key representation for the view".
+  - **Rejected:**
+    - A deep case key sharing CaseType's layer arms: the arms recurse into CaseType, which needs a mode or delegate parameter, or a
+      copied loop.
+    - The mentioned binders found by a walk at each lookup: a walk per hot lookup and a second subtree definition.
+    - A key array allocated per miss.
+    - A view-number memo key: it loses R4-M246's cross-view sharing.
+    - The cases as a member of each retention walk-state value (`StorageAt`, `HoldAt`/`HeldIn`, `RetentionAtom`, the `call` tuple,
+      `RetentionPremises`' carrier): one value per computation in several representations, each with its factories and `with` sites.
+    - The cases on `OriginPremiseEnvironment`: two carriers for one value.
+    - The producer reading the field: A5's key path calls it outside any computation, where nothing set it.
+    - A field a caller sets before a call: a state no entry owns.
+    - Every undecided subject read in the instance's cases (a recursive call's contract would differ from another caller's of the
+      same declaration), or in none (a Closure's case-read inputs read in the union).
 - **R7-M142 A closure's filing records the serial it is kept for; `Keeps` is the one keep rule; `WalkComplete` is the request
   boundary's one Completion test** (Front, 2026-11-26; R7-C2e2 e2-7, PLAN G1406; G1406-30 OP-5; Minor within e2-7). The rule is
   R7-M20's keep rule (Complete, and the serial unchanged) for a closure's filing (`Binding.TypeIdentity`'s `IdentityClosure`, written
@@ -31960,6 +32116,64 @@ Closure row of `MirCases.Branch`).
     in order): a second record of the walk's order beside the walk itself (G1406-43 (3)).
   - **Rejected:** keeping the round-0 re-rooting and memoizing R(A) per pair row (a second keep rule for the same fact); a mode
     on ExtendRound for the first round (a steering parameter).
+- **R7-M145 A resting Pattern part keeps a failure that reads no matched Type** (Back, 2026-11-28; R7-P10 A, PLAN G267; Major;
+  amends BU-251 D2 and D4 by the Front's ruling on the design's draft 2 (F3's wording; FR1, FR2), with the Back's design review)
+  SPEC 6.5.2, 9.6, 9.7, 14.8.1, 23.1.2.
+  - Rule: a resting Pattern part that fails a requirement reading no matched Type keeps its record, and its parts rest on it
+    (today `CaseQualifier`: a qualified Case whose qualifier names no enum; PLAN G267 A2 the others). It extends RestOnFailure's
+    "one that failed on its own keeps that failure and its record" to a failure decided without the matched Type.
+  - Scope: a qualified Case Pattern resting on a failure above it: the failed Subject (BindMatch's leaf), a failed position under
+    any Subject (`.Some(Missing.A, _)`, casearityqual), and a Case leaf's unread payload Pattern (casefailqual).
+  - Inputs: a Pattern's requirements read its syntax (the parser), its names (the indexer), its qualifier's path (the enum it
+    names: `CaseQualifier`; its Case's membership, payload count, written arguments and payload Types naming none of the enum's
+    parameters: G267 A2, decided today through the matched Type) or the matched Type (an inferred Case, layers, Unit, Tuple
+    arity, explicit arguments' equality, the Origin slots, a literal's fit at a Type read from it). Only the last rests by rule.
+    `Option.None<i32>` breaks F.10.3's grammar: its record is the parser's (PLAN G1525), and CaseQualifier has no arm for it.
+    A qualifier whose omitted list names several generic references (`P.A` with `P<T>` and `P<T, U>`, SPEC 9.7) is not yet
+    refused by `CaseQualifier`, which asks NamePath at arity 0, where `SelectedPath` keeps a mismatching declaration; it rests
+    under a failure above as on dev (open; the candidate fix is CaseQualifier's lookup taking 9.7's omitted-list selection,
+    `AddTypeCandidates`' `arity < 0`, with its own twins).
+  - Form: `CaseQualifier`, published once by NamePath, is the qualifier row's entry, read by `ResolvePatternCase` and, at a resting
+    qualified Case, by `PatternMarker`, which takes BindPattern's scope; its failure is the Pattern's `InvalidPattern_Kd`, the
+    record a bound position gives it. The marker leaves the plan (already Invalid, or its Subject failed). G267 A2 extends
+    `CaseQualifier`, not the marker.
+  - Reason that no longer holds (BU-251): D2's "the whole Pattern reads the failed Subject" and D4's "what no position bound reads
+    the unread payload": a qualifier's path reads neither. D2's leaf stays one Invalid position with no matched Type; D4's rejected
+    "record at the Case Pattern" never fires at a D4 leaf (a selected Case means CaseQualifier holds). Kept: BU-251 D1, D3 and its
+    rejections (no fabricated Type, no arm without a position, no second walk: the marker skips visited nodes); BU-234 (a binding
+    in a qualifier-failed Case is a failed slot with its cause at that Case's record); R4-M179 (the marker never touches
+    `BoundMatch.Invalid`).
+  - Records (Q13): +1 `InvalidPattern_Kd` at each such Case on rejected programs, equal to its valid twin's record and independent
+    of the failure above, with the path's own record (Ambiguous, QualificationStop) where NamePath makes one, as at an enum
+    position; `Self.Quit` and `i32.A` under a failed Subject gain it too, restating the parser's `ExpectedSyntax_Kd` at their
+    recovered qualifier as their twins do (G1525). No valid program moves. Open: G267 A2, and the arity-overloaded qualifier
+    (Inputs).
+  - Rejected: BindPattern with a null matched Type (a null case in every Type-reading arm, positions formed then dropped); a second
+    walk over a resting Pattern (BU-251's rejection); `UnresolvedBinding_Kd` at the qualifier (a bound position records none
+    there); membership and payload count decided in the marker (a second Case lookup; A2 extends CaseQualifier).
+- **R7-M146 An Origin a record names is displayed by its kind's row; an Open stand-in by its node (PLAN G239; R7-O3)** (2026-11-29;
+  Front; Minor by SE-1's rule? no: the census added rows 4-5, so Major as the O3 row says; F's SE-1 and SE-2) SPEC 23.1, the check
+  output schema's Origin kinds ("omitted: the Type occurrence or pair binder declaration of an unnamed Origin"); amends BU-104 (a
+  call's region, which had no display) and joins BU-28's display row (a local's region as its local). `Binding.OriginDisplay` has one
+  row per kind of Origin and no default:
+  - an Open stand-in (`BoundOrigin.IsOpenStandIn`: Binding.OpenOrigins' `OpenOrigin`, keyed by a call or an argument node) shows as
+    `omitted` with its published Binder node's source text: a call's region ("the omitted Origin of constant()"), a value call's
+    result region ("... of outer(p)") and OpenKnownOrigin's per-argument stand-ins ("... of bounded", "... of func (k: ref/i32) ->
+    ref/i32 => k"). The row reads the Binder; it never tests the node's syntax or the constructor (SE-2: one meaning, an unnamed
+    Origin that occurs at that node, so one row);
+  - Unstated keeps its output as its own row ("a raw pointer without `during`");
+  - any other Origin is a broken contract (`InvalidOperationException`, InternalInvariant): a record names an Origin no row
+    displays. A stand-in without a Binder is one of them; nothing falls back to the kind's name.
+  - Census (the default arm throwing, over the whole suite and the A5 corpus, dev ecf316a658): Unstated (76 hits) and the four
+    stand-in forms (10 hits); no other kind reached it. Deleted: the catch-all and its "Origin of Inference" texts. Records: text only
+    (DECISIONS Q13: none added, removed or moved by code or location).
+  - Rejected: a display per form or separate rows for calls and arguments (one more case of an open family; a similar shape split
+    under one contract); a new display kind `call` (a SPEC schema change and a vocabulary entry, not needed: the node is where the
+    unnamed Origin occurs, as BU-28 reads a local's declaration); text built in Binding (the adapter owns the words; the two Note
+    copies, `Binding.CallableProofs.Phrase` and `Binding.Diagnostics.Conversions.OriginText`, go with E5, R7-M87); keeping the
+    catch-all (it hides an Origin no row displays).
+  - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
+    (an I program each: SE-2's Binding inference row, F's next design).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
@@ -36999,15 +37213,16 @@ current plan's prefix (R7-M* during R7).
   of `-ReuseHours` (12 h), is not run: `results.json` marks it `reused` with this run's two linked builds, and its entry keeps the
   base's log, execution time and run key with this run's fixture key. An entry executed 12-24 h ago is still reused whole when both
   keys are equal, but a rebuild runs it again and refreshes its execution time (O-522 (a2): the daily execution rides on a rebuild
-  window whenever one falls in that band). Every build and its record checks run; an unlinked build or an executable that is not
-  its record's runs as before. Measured: K's kw336, kw338, kw339 and kw340 rebuilt byte-identical executables for 6,330, 6,349,
+  window whenever one falls in that band). Every build and its record checks run; an unlinked build is a
+  failure as before, and a linked build whose executable is not its record's is incomplete and never runs: the parent verifies
+  each build's file once, and the run key and the worker read that hash (PLAN G1351, closed by bundle B-2, 6281b36b16; the
+  Middle's C-530 N-1). Measured: K's kw336, kw338, kw339 and kw340 rebuilt byte-identical executables for 6,330, 6,349,
   6,349 and 6,349 fixtures. Stated cost: a reused run keeps its execution time, so a fixture not rebuilt 12-24 h after its last
   execution expires at 24 h and its next window builds and runs it (design §6 F1, bounded by (a2)). Rejected: keying on the IR or
   the objects (the executable is what runs); the record's hash without the file (IMPL 20.3.2's windows would pass a lost
   executable); a run environment without `test-scalars.ps1` (a run-loop change would land unrun in its window); refreshing the
   execution time on reuse (Q16's daily execution); run reuse for any entry within `-ReuseHours` (O-519 (a) as first decided: the
-  daily execution no longer rode on rebuild windows, F1). Open: PLAN G1351 (the worker runs a linked record's file without the
-  hash check; pre-existing, the Middle's C-530 N-1).
+  daily execution no longer rode on rebuild windows, F1).
 - **T-M41 A native build holds its staged libraries** (Tatara, 2026-11-24; D-1173, Q-740, D-1228; Major; design
   `artifacts\handoff\tatara\units\StagedHold\design.md` Revision 0 with `brief-impl-refresh.md` and T's ruling 18
   (`units\rulings-briefs-20261124.md`); the Middle's implementation review C-531, ACCEPT, which covers the design). Extends T-M17's
@@ -37321,7 +37536,7 @@ current plan's prefix (R7-M* during R7).
     - `/export:`, with the prefixes `/` and `-` only (LLD's fast path). The name is the text before the first `,`; of `<x>=<y>` it
       is `y`, and there is none when `y` holds `.` (a forwarder).
 
-    Kind 6 also gains `E <name>` per `/entry:`, with the four prefixes. A directive naming no symbol is skipped. Kind 4 gains `b`, LLVM
+    Kind 6 also gains `E <name>` per `/entry:`, with the four prefixes. Replaced by T-M67's `D <token>`. A directive naming no symbol is skipped. Kind 4 gains `b`, LLVM
     bitcode (an IR object, which LLD compiles at the link). A whole input is no archive, of form `o` or `b`. The ABI hash moves with
     `tatara.h`. T-M49's stored facts need no regeneration: no compiler supply holds bitcode, `/export:` or `/entry:`, and
     `EachCompilerSupplysFactsAreItsInspection` in read mode, on the `tatara.dll` built from this change, finds every `.facts` file
@@ -37329,7 +37544,7 @@ current plan's prefix (R7-M* during R7).
   - **The link's own root.** `TargetProfile.LoadConfigSymbol` holds `_load_config_used` on windows-x64 and null on linux-x64 (ld.lld
     roots no load configuration). The step references it after `RuntimeReferences`, so a name nothing defines joins nothing. Members
     picked through any of these references are judged for ambiguity and Kind as any pick is.
-  - **Unsupported (R-E).** A library is IMPL 20.4's unsupported native dependency when a loaded unit of it carries `/entry:` or is
+  - **Unsupported (R-E; its /entry: line superseded by T-M67's D line).** A library is IMPL 20.4's unsupported native dependency when a loaded unit of it carries `/entry:` or is
     LLVM bitcode. Under `/entry:`, lld-link's entry point depends on the pass that loads the member. Under bitcode, LTO adds
     references nothing lists. Two lines, each a build line without location or code as T-M45's are (not ruling 64's located
     `Unsupported_Kd`):
@@ -37344,7 +37559,7 @@ current plan's prefix (R7-M* during R7).
   - **Record selection (R-D; ruling 67 (6)).** IMPL 20.4 counts an `/entry:` name as referenced, but the closure does not resolve
     it. An ambiguity record for that name rests on the failed directive, not on its library input (which P still judges).
   - **Malformed directives stay LLD's** (design §5.1; ruling 54 concerns an input's form). The fatal error that ends Tatara for the
-    process is PLAN G1411. A library's `/subsystem:` or `/stack:` directive is PLAN G1412.
+    process is PLAN G1411. A library's `/subsystem:` or `/stack:` directive (PLAN G1412) is unsupported under T-M67.
   - **The import library (G1378).** The windows-x64 link passes `/noimplib`. lld-link wrote `<stem>.<guid>.lib` beside an image that
     exports a symbol; the image is unchanged (the products check: IR, `irSha256` and executables byte-equal).
   - Rejected:
@@ -37973,3 +38188,18 @@ current plan's prefix (R7-M* during R7).
   - Supersedes in part T-M2's session rule: its reason, a session for the plan's stages, ended with the plan. T-M2's Middle review
     stays. Rejected: (a) the Middle (K's recommendation: `src/Kimi/Build` was the Middle's before the plan, and the Middle reviewed
     every Tatara unit); the owner chose the Back, whose code generation and link lie next to Build.
+- **T-M67 A loaded member may carry only the admitted linker directives** (Back, 2026-11-28; PLAN G1412; Major; design and probe
+  artifacts\units\b-build\design-bundle3.md, probe-bundle3.md; the Middle's review artifacts\units\b-build\review-m-bundle3.md; amends T-M50). LLD 22.1.8 applies a loaded
+  member's /subsystem:, /stack:, /merge:, /section:, /release and /manifestdependency: over the link's command line, and kind 6 read
+  only directives that name a symbol, so kimi build linked a GUI image with a 4 MiB stack under a manifest saying console.
+  - Rule: a whitelist, owned by Tatara's readDirectives. A loaded unit may carry /include:, /export: (LLD's fast path) and
+    /alternatename:, which the step reads, and /exclude-symbols: (fast path), /aligncomm:, /arm64xsameaddress:, /defaultlib:,
+    /nodefaultlib:, /failifmismatch:, /guardsym:, /editandcontinue, /throwingnew, /inferasanlibs and /inferasanlibs:no, which root and
+    load nothing and leave the link's settings as its command line states them. Any other token, /entry: among them, is kind 6's
+    "D <token>" (E removed; an ABI change) and makes its library IMPL 20.4's unsupported native dependency: "Native library 'carrier'
+    holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported." The decision is by
+    option; an admitted option's argument stays LLD's grammar (T-M50), so its fatal() remains PLAN G1411's. An LLVM update re-reads
+    parseDirectives for the table.
+  - Rejected: a D per image-setting option (cases of an open family); the list in the step (two owners of LLD's vocabulary); E
+    beside D (two letters for one verdict); checking arguments (T-M50); passing the settings after the libraries (a directive applies
+    as its member loads).

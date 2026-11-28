@@ -238,18 +238,21 @@ public sealed class TataraExecutorTest : IDisposable
     }
 
     // Tatara's inspect reads archives (LinkAmbiguity phase A, design §2 "Tatara's read"): per member in archive order its symbols, its
-    // form (o, i, s, or b: LLVM bitcode), its definitions in sections that admit copies and its .drectve's references (the names
-    // lld-link roots, /include:'s and /export:'s, the /entry: names and the /alternatename: pairs), and the archive's index naming each
-    // entry's member (Describe); an object or a DLL is one member of no archive; a bitcode member, of form b, is read as lld-link links
-    // it (P4), its copies and linker options as LLD's LTO input reads them (its IR symbol table; T's ruling 32: a nodeduplicate
-    // comdat's names are ordinary definitions, and a DEFAULTLIB among its linker options is the default-library flag; C-533 N-2); a
-    // directive's option takes each of LLD's four prefixes, "/", "-", "/?" and "-?" (ruling 32), but /export: only "/" and "-" (LLD's
-    // fast path), whose name is the text before the first ',' and of "<x>=<y>" y, none for a forwarder; a directive naming no symbol,
-    // and every other option, LLD's other options spelling a symbol included, lists nothing (exports; LinkRoots design §2.1a). llvm-lib
-    // writes its members in reverse command-line order (as lib.exe does; its /list reverses them back), so its index, naming the
-    // command line's last definer (P5), names the first in member order; an ELF archive from the llvm-ar copy keeps command-line order
-    // and its index names definers in member order (B7b7, rulings 6 and 7a). A malformed archive fails with LLVM's text and Tatara runs
-    // again; a thin archive fails. Libraries: the compiler's committed ones, or the pinned clang's objects archived by llvm-lib.
+    // form (o, i, s, or b: LLVM bitcode), its definitions in sections that admit copies and its .drectve's references and unsupported
+    // options (the names lld-link roots, /include:'s and /export:'s, the /alternatename: pairs and each token of an option outside the
+    // admitted ones, D: /entry: among them), and the archive's index naming each entry's member (Describe); an object or a DLL is one
+    // member of no archive; a bitcode member, of form b, is read as lld-link links it (P4), its copies and linker options as LLD's LTO
+    // input reads them (its IR symbol table; T's ruling 32: a nodeduplicate comdat's names are ordinary definitions, and a DEFAULTLIB
+    // among its linker options is the default-library flag; C-533 N-2); a directive's option takes each of LLD's four prefixes, "/",
+    // "-", "/?" and "-?" (ruling 32), but /export: and /exclude-symbols: only "/" and "-" (LLD's fast path), /export:'s name is the text
+    // before the first ',' and of "<x>=<y>" y, none for a forwarder; an /include:, /export: or /alternatename: naming no symbol, and an
+    // admitted option (DECISIONS T-M67: one that roots and loads nothing and leaves the link's settings), lists nothing (exports,
+    // admitted; LinkRoots design §2.1a), and every other token is a D (prefixes, exports, admitted: an option that sets the image, one
+    // LLD refuses or does not know, a fast-path option under "/?", a bare token). llvm-lib writes its members in reverse command-line
+    // order (as lib.exe does; its /list reverses them back), so its index, naming the command line's last definer (P5), names the first
+    // in member order; an ELF archive from the llvm-ar copy keeps command-line order and its index names definers in member order (B7b7,
+    // rulings 6 and 7a). A malformed archive fails with LLVM's text and Tatara runs again; a thin archive fails. Libraries: the
+    // compiler's committed ones, or the pinned clang's objects archived by llvm-lib.
     [Theory]
     [InlineData("kernel32")]
     [InlineData("backend")]
@@ -265,6 +268,7 @@ public sealed class TataraExecutorTest : IDisposable
     [InlineData("bitcodedefaultlib")]
     [InlineData("prefixes")]
     [InlineData("exports")]
+    [InlineData("admitted")]
     [InlineData("index")]
     [InlineData("malformed")]
     [InlineData("thin")]
@@ -295,6 +299,11 @@ public sealed class TataraExecutorTest : IDisposable
             #pragma comment(linker, "/export:f /EXPORT:g,DATA -export:h=k /export:fw=other.fn /?export:q /export:,DATA /entry:e /?ENTRY:e2 /aligncomm:al,4 /exclude-symbols:ex /arm64xsameaddress:sa /guardsym:gs")
             int exports(void) { return 0; }
             """;
+        const string Admitted = """
+            #pragma comment(linker, "/aligncomm:al,4 -?ARM64XSAMEADDRESS:sa /defaultlib:libcmt /NODEFAULTLIB:oldnames /failifmismatch:k=v /failifmismatch:bad /guardsym:gs /editandcontinue /?throwingnew -INFERASANLIBS /inferasanlibs:no -exclude-symbols:ex")
+            #pragma comment(linker, "/subsystem:windows /STACK:4194304,65536 /merge:.rdata=.text /section:.data,RWE /release /manifestdependency:dep /dll /bogus:1 -?entry:e /nodefaultlib /editandcontinuex /?exclude-symbols:x lone /merge:bad /entry:")
+            int admitted(void) { return 0; }
+            """;
         await (row switch
         {
             "kernel32" => Expect(Kernel32Facts(), Task.FromResult(Kernel32)),
@@ -320,11 +329,14 @@ public sealed class TataraExecutorTest : IDisposable
                 "archive, default library\nb T:dl\nindex 0:dl",
                 this.Library("defaultlib.lib", ["-flto"], ("defaultlib.c", "#pragma comment(lib, \"foo\")\nint dl(void) { return 0; }\n"))),
             "prefixes" => Expect(
-                "archive\no T:prefixes root:f alternatename:a=b\nindex 0:prefixes",
+                "archive\no T:prefixes root:f alternatename:a=b directive:/??include:x\nindex 0:prefixes",
                 this.Library("prefixes.lib", ["-fms-extensions"], ("prefixes.c", "#pragma comment(linker, \"/?include:f -?ALTERNATENAME:a=b /??include:x\")\nint prefixes(void) { return 0; }\n"))),
             "exports" => Expect(
-                "archive\no T:d root:d\no T:exports root:f root:g root:k entry:e entry:e2\nindex 0:d 1:exports",
+                "archive\no T:d root:d\no T:exports root:f root:g root:k directive:/?export:q directive:/entry:e directive:/?ENTRY:e2\nindex 0:d 1:exports",
                 this.Library("exports.lib", ["-fms-extensions"], ("exports.c", Exports), ("dllexport.c", "__declspec(dllexport) int d(void) { return 0; }\n"))),
+            "admitted" => Expect(
+                "archive, default library\no T:admitted directive:/subsystem:windows directive:/STACK:4194304,65536 directive:/merge:.rdata=.text directive:/section:.data,RWE directive:/release directive:/manifestdependency:dep directive:/dll directive:/bogus:1 directive:-?entry:e directive:/nodefaultlib directive:/editandcontinuex directive:/?exclude-symbols:x directive:lone directive:/merge:bad directive:/entry:\nindex 0:admitted",
+                this.Library("admitted.lib", ["-fms-extensions"], ("admitted.c", Admitted))),
             "index" => this.InspectsTheIndex(),
             "malformed" => this.FailsOnAMalformedArchive(),
             "thin" => this.FailsOnAThinArchive(),
@@ -690,8 +702,8 @@ public sealed class TataraExecutorTest : IDisposable
 
     // An inspection as the archive rows compare it: "archive" or "object", then ", default library" when a member names one; a line per
     // member: its form, "<letter>:<name>" per undefined and per defined symbol, "comdat:<name>" per definition that admits copies and
-    // per directive reference "root:<name>" (a name lld-link roots, I), "entry:<name>" (/entry:'s, E) or "alternatename:<from>=<to>" (A);
-    // then "index" and its "<member>:<name>" entries. NativeToolchainTest's supply facts rows too (SupplyFacts).
+    // per directive reference "root:<name>" (a name lld-link roots, I) or "alternatename:<from>=<to>" (A), and per unsupported option
+    // "directive:<token>" (D); then "index" and its "<member>:<name>" entries. NativeToolchainTest's supply facts rows too (SupplyFacts).
     internal static string Describe(ObjectFacts facts)
     {
         var lines = new List<string> { (facts.IsArchive ? "archive" : "object") + (facts.HasDefaultLibrary ? ", default library" : string.Empty) };
@@ -703,8 +715,8 @@ public sealed class TataraExecutorTest : IDisposable
                 {
                     'I' => "root:" + d.Name,
                     'A' => "alternatename:" + d.Name + "=" + d.Target,
-                    'E' => "entry:" + d.Name,
-                    _ => throw new InvalidOperationException($"Tatara publishes the directive kinds I, A and E, not '{d.Kind}'."),
+                    'D' => "directive:" + d.Name,
+                    _ => throw new InvalidOperationException($"Tatara publishes the directive kinds I, A and D, not '{d.Kind}'."),
                 }));
             lines.Add(member.Form + string.Concat(parts.Select(static part => " " + part)));
         }

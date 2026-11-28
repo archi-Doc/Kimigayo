@@ -15,7 +15,8 @@ namespace Kimi.Compiler.Mir;
 // the call walk's gate (Below). Must not: decide a pun (MirBorrows.PunTypes' judge).
 internal sealed partial class MirBorrows
 {
-    private readonly Dictionary<(PlaceKey Key, int Fold), int> punKeyIndex = []; // The version's keys, indexed by key and fold.
+    // The version's keys, indexed by key, fold and the view's cases of the binders the key mentions (TyCtxt.CasesOf; by reference).
+    private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), int> punKeyIndex = [];
     private readonly List<BoundType[]> punFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
     private readonly List<PunKey> punKeys = []; // By index: a key's folded facts.
     private readonly List<BoundType> punViewTypes = []; // The keys' write Types (PunKey's spans).
@@ -102,18 +103,18 @@ internal sealed partial class MirBorrows
         }
 
         var loan = this.loans[entry];
-        var index = this.Key(this.KeyOf(loan.Place.Root, this.loanSteps.AsSpan(loan.Start, loan.Count)), 0);
+        var index = this.Key(this.KeyOf(loan.Place.Root, this.loanSteps.AsSpan(loan.Start, loan.Count)), 0, []);
         this.entryKeys[entry] = index + 1;
         return index;
     }
 
-    // A Place's key: its root's, stepped along the Place's steps (TyCtxt.Select, TyCtxt.Base).
+    // A Place's key: its root's, stepped along the Place's steps (TyCtxt.Select, TyCtxt.Base), a stated key read in no view's cases.
     private PlaceKey KeyOf(int root, ReadOnlySpan<MirStep> steps)
     {
         var key = PlaceKey.Root(this.body.TypeOf(new MirPlace(root))!);
         foreach (var step in steps)
         {
-            key = step.Kind == MirProjectionKind.Base ? types.Base(key) : types.Select(key, step.Arg);
+            key = step.Kind == MirProjectionKind.Base ? types.Base(key, []) : types.Select(key, step.Arg, []);
         }
 
         return key;
@@ -135,17 +136,20 @@ internal sealed partial class MirBorrows
     // (SomeStated: with Stated false, the layers are partly stated, PunKey.PartlyStated); whether any states an Origin, `static` included
     // (AnyStated, the storing rule's); whether one has no answer (Unsupported); the write Types (the Part past each raw
     // layer and each exclusive borrow) and whether an abstract part leaves them unknown. A key at Binding's Limit is unknown.
-    // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown.
-    private int Key(in PlaceKey key, int fold)
+    // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
+    // cases of the binders the key mentions (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys are read too;
+    // the write Types in the walk's view (MirCases), since a Closure key's parts are its body's (BodySees), whose binders the key omits.
+    private int Key(in PlaceKey key, int fold, ReadOnlySpan<PairCase> view)
     {
         this.PunRun();
-        if (this.punKeyIndex.TryGetValue((key, fold), out var index))
+        var keyCases = types.CasesOf(key, view);
+        if (this.punKeyIndex.TryGetValue((key, fold, keyCases), out var index))
         {
             return index;
         }
 
         this.punLayers.Clear();
-        var complete = types.OwnLayers(key, this.punLayers);
+        var complete = types.OwnLayers(key, keyCases, this.punLayers);
         var facts = new PunKey { RawInline = !complete, Stated = complete, FirstUnknown = !complete, Declared = !complete, Shown = !complete };
         var start = this.punViewTypes.Count;
         var pastStart = this.punPastKeys.Count;
@@ -191,9 +195,9 @@ internal sealed partial class MirBorrows
         this.punKeys.Add(facts with
         {
             FirstStart = start, FirstCount = this.punViewTypes.Count - start, PastStart = pastStart, PastCount = this.punPastKeys.Count - pastStart,
-            Fold = fold,
+            Fold = fold, Cases = keyCases,
         });
-        this.punKeyIndex.Add((key, fold), index);
+        this.punKeyIndex.Add((key, fold, keyCases), index);
         return index;
     }
 
@@ -245,7 +249,7 @@ internal sealed partial class MirBorrows
             below = at.FirstUnknown || this.AnyScalar(at.FirstStart, at.FirstCount);
             for (var p = at.PastStart; !below && p < at.PastStart + at.PastCount; p++)
             {
-                var next = this.Key(this.punPastKeys[p], at.Fold);
+                var next = this.Key(this.punPastKeys[p], at.Fold, at.Cases);
                 if (this.punKeys[next].Stamp != stamp)
                 {
                     this.punKeys[next] = this.punKeys[next] with { Stamp = stamp };
@@ -317,5 +321,8 @@ internal sealed partial class MirBorrows
         internal int Stamp { get; init; } // The last Below walk that reached the key.
 
         internal int Fold { get; init; } // The fold the key was folded under (Fold); its past keys are folded under it too.
+
+        // The view's cases of the binders the key mentions, its memo key's (TyCtxt.CasesOf); its past keys are read in them too.
+        internal PairCase[] Cases { get; init; }
     }
 }

@@ -244,12 +244,13 @@ public sealed partial class Binding
             this.start = facts.Count;
         }
 
-        // CheckTypeUse's root: also one FitPart per part outside every Callable comparison, appended to `parts`, which the root truncates.
-        internal RelationWalk(Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<FitPart> parts)
+        // CheckTypeUse's root: also one FitPart per part outside every Callable comparison, appended to `parts`, which the root truncates;
+        // `partQuery` is its query of enteredParts, which its reader begins and ends (CheckTypeUseParts).
+        internal RelationWalk(Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<FitPart> parts, uint partQuery)
             : this(owner, binding, use, facts)
         {
             this.parts = parts;
-            this.partQuery = binding.enteredParts.Begin(binding.storageVersion);
+            this.partQuery = partQuery;
         }
 
         // The first failure of the walk's last false answer.
@@ -285,7 +286,16 @@ public sealed partial class Binding
         {
             if (!this.formed)
             {
+                // The root's call: the walk's query of fittingParts (Intake) ends with it; a walk is fitted once.
                 (actual, expected) = this.Intake(actual, expected);
+                try
+                {
+                    return this.Fits(actual, expected, invariant, skipOrigin, instance);
+                }
+                finally
+                {
+                    this.owner.fittingParts.End(this.fitQuery);
+                }
             }
 
             if (this.parts is not { } parts || instance.Expected is not null || this.Discharged(actual, expected))

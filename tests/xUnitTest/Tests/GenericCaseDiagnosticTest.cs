@@ -30,6 +30,14 @@ public sealed class GenericCaseDiagnosticTest
 
     private const string Holder = "struct Holder<h/V>\n    h is owner or uniq\n    public var b: V\n    public init(b: V) => self.b = b@move\n    drop => ()\n";
 
+    // 33 nested tuples (ADeepContractInputIsReadInTheCallsCase): the part between them lies 34 entries down, past Binding's
+    // StorageBound and HandedBound.
+    private const string Open = "(i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, ";
+
+    private const string Nest = Open + Open + Open;
+
+    private const string Close = ")))))))))))))))))))))))))))))))))";
+
     [Fact]
     public void AProblemOfOneCaseNamesTheCaseAndItsBinding()
     {
@@ -114,7 +122,7 @@ public sealed class GenericCaseDiagnosticTest
     }
 
     // SPEC 8.14, 8.15.2, 15.6.4, 23.1.2 (DECISIONS R4-M246, Z4-M; the direct-path twins D1, D1c, D2): a direct generic call's contract
-    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CaseSubst). `put`'s
+    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CasesOf). `put`'s
     // `q: t/U` fed `y: s/T` is `uniq/T` under s = uniq, writable storage the body does not own, which carries the Loans of what `e`
     // reaches (`k`'s), so `k`'s storage ends under its Loan; under s = owner `q` is a `T` by value and the call writes nothing the body
     // reads through it. One record, under s = uniq alone, also after a by-case Closure call (Exclusive only where s = uniq) and with `e`
@@ -141,6 +149,42 @@ public sealed class GenericCaseDiagnosticTest
     [InlineData(Holder + "func caller<s/T>(z: T) -> T\n    s is owner or uniq\n    T is Copy\n    let holder = Holder<s/T>.init(z)\n    return holder.b\n")]
     public void ACallInTheCaseKeepsItsInstanceFormed(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() => ()\n").Diagnostics);
+
+    // SPEC 8.15.2, 15.6.4, 23.1.1 (G1514's twins T1-T4, the Front's readings CI-F3): a call whose contract input ends 34 entries down and whose
+    // result may carry a Loan, each call retention computed in the view its key holds. Every program is valid in each case; its permitted
+    // outcomes are acceptance or the OwnershipDepthLimit_Kd record at the call (Resource), and the row asserts this compiler's. T1, a
+    // recursive generic call, and T2, the same callee called from another binder's body: the limit, since f's declared `d` is a Kept
+    // subject read in `[]` (the union), which can carry under uniq. T3, a BU-60 Closure's call: the limit, since the call's `held`
+    // (CasesOf over the case Types the MIR passes) names no pair binder. T4, a generic struct's method: accepted, its declaring Type's
+    // part read in Instantiated's cases.
+    [Theory]
+    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
+    [InlineData(
+        "func f<s/T>(w: s/T, d: " + Nest + "s/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return r\n" +
+        "func g<u/U>(w: u/U, d: " + Nest + "u/i64 during p" + Close + ", r: ref/i32 during q) -> ref/i32 during q\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
+        "f(w, d@move, r)")]
+    [InlineData(
+        "func caller<s/T>(w: s/T, d: " + Nest + "Holder<s/i64 during p>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "    let c = func (e: " + Nest + "Holder<s/i64 during p>" + Close + ", q: ref/i32) -> ref/i32 during q => q\n    return c(d@move, x)@follow\n",
+        "c(d@move, x)")]
+    [InlineData(
+        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref/i32 during q) -> ref/i32 during q => r\n" +
+        "func caller<s/T>(w: s/T, v: W<" + Nest + "s/i64 during p" + Close + ">, r: ref/i32 during q) -> ref/i32 during q\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
+        null)]
+    public void ADeepContractInputIsReadInTheCallsCase(string program, string? limited)
+    {
+        var source = Holder + program + "public func main() => ()\n";
+        var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
+        if (limited is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.OwnershipDepthLimit_Kd), DiagnosticCategory.Resource), (error.Code, error.Category));
+        Assert.Equal(source.IndexOf(limited, StringComparison.Ordinal), error.Span!.Value.Start);
+    }
 
     // The CLI shows the case in the Note and the binding among the related locations; the language server sends the record.
     [Fact]
