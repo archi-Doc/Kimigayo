@@ -148,53 +148,34 @@ public sealed partial class Binding
     private CandidateApplicability ProbeAggregateArgument(Koto source, BoundType expected, BindingScope scope)
     {
         source = KotoHelper.UnwrapParentheses(source);
-        if (source is ArrayLiteralKoto array)
+        if (LiteralPartCount(source) is var count and >= 0)
         {
-            // SPEC 4.3: a call-argument literal fits the candidate's owned fixed array of exactly its length, or its owned Array: the
-            // shape it constructs there (ConstructsAt, the one array length rule).
-            if (!this.ShapeFits(expected.Semantics == SemanticsKind.Owner && this.ConstructsAt(array, expected)))
+            // SPEC 4.3: a call-argument array literal fits the candidate's owned fixed array of exactly its length, or its owned Array:
+            // the shape it constructs there (ConstructsAt, the one array length rule); SPEC 3.8: a Tuple literal a Tuple of its length.
+            if (!this.ShapeFits(source is ArrayLiteralKoto array
+                ? expected.Semantics == SemanticsKind.Owner && this.ConstructsAt(array, expected)
+                : TupleShapeAt((TupleLiteralKoto)source, expected)))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
             var first = this.positionOperations.Count;
-            for (var i = 0; i < array.Elements.Count; i++)
+            for (var i = 0; i < count; i++)
             {
                 var met = this.waitingParts.Count;
-                var result = this.FitElement(array.Elements[i], ExpectedChild(array, i, expected)!, scope);
-                this.WaitingWithin(met, 0);
+                var part = LiteralPart(source, i, out var child);
+                var result = this.FitElement(part, ExpectedChild(source, child, expected)!, scope);
+                this.WaitingWithin(met, child);
                 if (result != CandidateApplicability.Applicable)
                 {
-                    this.argumentMisfit = this.argumentMisfit.Within(0);
+                    this.argumentMisfit = this.argumentMisfit.Within(child);
                     return result;
                 }
             }
 
-            if (array.FillLength is not null)
+            if (source is ArrayLiteralKoto { FillLength: not null })
             {
                 this.positionOperations.RemoveRange(first, this.positionOperations.Count - first); // SPEC 10.4: a fill stays one argument.
-            }
-
-            return CandidateApplicability.Applicable;
-        }
-
-        if (source is TupleLiteralKoto tuple)
-        {
-            if (!this.ShapeFits(TupleShapeAt(tuple, expected)))
-            {
-                return CandidateApplicability.Inapplicable;
-            }
-
-            for (var i = 0; i < tuple.Elements.Count; i++)
-            {
-                var met = this.waitingParts.Count;
-                var result = this.FitElement(tuple.Elements[i], ExpectedChild(tuple, i, expected)!, scope);
-                this.WaitingWithin(met, i);
-                if (result != CandidateApplicability.Applicable)
-                {
-                    this.argumentMisfit = this.argumentMisfit.Within(i);
-                    return result;
-                }
             }
 
             return CandidateApplicability.Applicable;

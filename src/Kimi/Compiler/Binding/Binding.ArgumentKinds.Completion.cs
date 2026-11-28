@@ -264,17 +264,17 @@ public sealed partial class Binding
             return;
         }
 
-        var waitingCase = this.KindOf(node) == PartKind.Case;
-        IReadOnlyList<Koto>? parts = node switch
+        for (int i = 0, count = LiteralPartCount(node); i < count; i++)
         {
-            TupleLiteralKoto tuple => tuple.Elements,
-            ArrayLiteralKoto array => array.Elements,
-            InvocationKoto nested when waitingCase || this.WasDeferred(nested) => nested.ArgumentNodes,
-            _ => null,
-        };
-        for (var i = 0; parts is not null && i < parts.Count; i++)
+            this.CompleteUnselectedPart(LiteralPart(node, i, out _), scope);
+        }
+
+        if (node is InvocationKoto nested && (this.KindOf(node) == PartKind.Case || this.WasDeferred(nested)))
         {
-            this.CompleteUnselectedPart(parts[i], scope);
+            for (var i = 0; i < nested.ArgumentNodes.Count; i++)
+            {
+                this.CompleteUnselectedPart(nested.ArgumentNodes[i], scope);
+            }
         }
     }
 

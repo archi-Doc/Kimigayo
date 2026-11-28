@@ -404,11 +404,11 @@ public sealed partial class Binding
             return;
         }
 
-        if (CallableParts(node) is { } elements)
+        if (LiteralPartCount(node) is var count and >= 0)
         {
-            for (var i = 0; i < elements.Count; i++)
+            for (var i = 0; i < count; i++)
             {
-                this.PrepareWaitingCases(elements[i], scope);
+                this.PrepareWaitingCases(LiteralPart(node, i, out _), scope);
             }
         }
         else if (this.KindOf(node) == PartKind.Join && ControlFlowExpression(node) is { } join)
@@ -706,16 +706,15 @@ public sealed partial class Binding
                 (range.End is null || IsUnfittedLiteral(range.End) || this.PrepareArgument(range.End, scope, default, callableContext: false));
         }
 
-        var elements = source is ArrayLiteralKoto array ? array.Elements : ((TupleLiteralKoto)source).Elements;
         var valid = true;
         if (source is ArrayLiteralKoto { FillLength: { } length } fill)
         {
             valid = (fill.FillCount = this.BindLength(length, scope)) is not null;
         }
 
-        for (var i = 0; i < elements.Count; i++)
+        for (int i = 0, count = LiteralPartCount(source); i < count; i++)
         {
-            valid &= this.PrepareArgument(elements[i], scope, default, callableContext: true);
+            valid &= this.PrepareArgument(LiteralPart(source, i, out _), scope, default, callableContext: true);
         }
 
         return valid;

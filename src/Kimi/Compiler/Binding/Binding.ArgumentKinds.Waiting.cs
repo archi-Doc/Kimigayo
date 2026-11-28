@@ -7,7 +7,7 @@ namespace Kimi.Compiler;
 // SPEC 10.5, 10.5.1, 10.5.4 (DECISIONS BU-2): the waiting-binds-F rule. A waiting callable at a position F, `ref/F` or `uniq/F`, F a slot
 // of the slot owner, binds F: F takes no evidence from it, and it is completed after the other evidence with the call signature S of F's
 // Callable Constraint, or without S when F has none. A position is an argument's or a payload's, or that of a Tuple or array literal
-// element within one. TakeWaiting is the one walk that finds such callables, through the forms CallableParts defines, which also decide
+// element within one. TakeWaiting is the one walk that finds such callables, through the forms LiteralPart defines, which also decide
 // where an anonymous function among a call's join results waits for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType
 // the one test of F; they read a pattern and a slot owner only, so the queries of a call (UnsolvedSlots, WaitingPartsBind) and of a Case
 // construction (UnsolvedPayloadSlots) and the completions over a SlotSolution share them. Whether such an F is fixed with no outer
@@ -30,15 +30,34 @@ public sealed partial class Binding
         return slot.Kind == BoundTypeKind.Parameter && ContainerSlot(owner, slot.Symbol!) >= 0 ? slot : null;
     }
 
-    // SPEC 10.5.1 (DECISIONS BU-43, DR3 C1): the parts of an aggregate at whose own positions its call completes a waiting callable in it,
-    // each classified as an argument there: a Tuple or array literal's elements; a Dictionary literal is typed as a whole, and a callable
-    // in it does not wait. The one definition of the forms both TakeWaiting and the wait (CallableTarget) pass.
-    private static List<Koto>? CallableParts(Koto node) => node switch
+    // SPEC 10.5.1 (DECISIONS BU-43, DR3 C1): a literal argument's parts, each classified as an argument at its own position, where its
+    // call completes a waiting callable in it: a Tuple or array literal's elements; a Dictionary literal is typed as a whole, and a
+    // callable in it does not wait. LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and the
+    // `child` it is checked at: the component of the aggregate's Type (ExpectedChild's index, the ComponentPath step of WaitingWithin
+    // and Within), a Tuple element's its index, an array element's 0. It is not the walks' child position (IndexedChildren,
+    // AddIndexedChild: by index for arrays). The one definition of the forms the part walks (TakeWaiting, the fit, the preparation, the
+    // completion) and the part path (PartHolder, CallableTarget) pass.
+    private static int LiteralPartCount(Koto node) => node switch
     {
-        TupleLiteralKoto tuple => tuple.Elements,
-        ArrayLiteralKoto array => array.Elements,
-        _ => null,
+        TupleLiteralKoto tuple => tuple.Elements.Count,
+        ArrayLiteralKoto array => array.Elements.Count,
+        _ => -1,
     };
+
+    private static Koto LiteralPart(Koto node, int index, out int child)
+    {
+        switch (node)
+        {
+            case TupleLiteralKoto tuple:
+                child = index;
+                return tuple.Elements[index];
+            case ArrayLiteralKoto array:
+                child = 0;
+                return array.Elements[index];
+            default:
+                throw new InvalidOperationException("A literal part belongs to a Tuple or array literal (InternalInvariant).");
+        }
+    }
 
     // The result target at whose position its call completes a waiting callable: the first result target on the part path (PartParent).
     private static Koto? CallableTarget(Koto node)
@@ -68,12 +87,12 @@ public sealed partial class Binding
     // it (PartHolder), else the result target it is a source of (ResultTarget: a selection body, a transfer's operand, a `do` body).
     private static Koto? PartParent(Koto node) => PartHolder(node) ?? ResultTarget(node);
 
-    // The form delivering the part or the aggregate whose part it is (CallableParts), or null.
+    // The form delivering the part or the aggregate whose part it is (LiteralPartCount), or null.
     private static Koto? PartHolder(Koto node)
-        => node.Parent is { } parent && (ReferenceEquals(DeliveredOperand(parent), node) || CallableParts(parent) is not null) ? parent : null;
+        => node.Parent is { } parent && (ReferenceEquals(DeliveredOperand(parent), node) || LiteralPartCount(parent) >= 0) ? parent : null;
 
     // Each waiting callable of the part at an F of the owner, in source order: the part itself, a part of its aggregate at that part's
-    // position (CallableParts, ExpectedChild), or a result of a control-flow part its call classifies at the part's own position
+    // position (LiteralPart, ExpectedChild), or a result of a control-flow part its call classifies at the part's own position
     // (ComposedJoin; DECISIONS BU-43). False when the taker stops.
     private bool TakeWaiting<T>(Koto part, BoundType pattern, Koto owner, in T taker)
         where T : IWaitingTaker, allows ref struct
@@ -98,10 +117,10 @@ public sealed partial class Binding
         }
 
         var aggregate = KotoHelper.UnwrapParentheses(part);
-        var parts = CallableParts(aggregate);
-        for (var i = 0; parts is not null && i < parts.Count; i++)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            if (ExpectedChild(aggregate, i, pattern) is { } position && !this.TakeWaiting(parts[i], position, owner, taker))
+            var element = LiteralPart(aggregate, i, out var child);
+            if (ExpectedChild(aggregate, child, pattern) is { } position && !this.TakeWaiting(element, position, owner, taker))
             {
                 return false;
             }
