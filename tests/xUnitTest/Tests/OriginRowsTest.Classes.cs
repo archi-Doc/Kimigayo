@@ -89,7 +89,7 @@ public sealed partial class OriginRowsTest
     }
 
     // Rows 1, 2' and 8 on the shorter ends: B's contract and static are Fixed, a meet with a Finite operand an Inferred node, a local's
-    // inference Inferred, and a call's meet of its call regions Inferred (MeetTrans' `t@uniq`; Unclassed while they were the callee's
+    // inference Inferred, and a call's meet of its call regions Inferred (MeetTrans' `t@uniq`; classed by no row while they were the callee's
     // Parameter atoms, U3-design.md's twelfth amendment); an end a Binding failure left Unbound, a slot a local's failed clause names
     // (FailedClause), is Dependent (DECISIONS R4-M118). RepeatedSet's `k`, whose clause names no bound Origin, is no row (H11b-0 B1).
     [Theory]
@@ -115,31 +115,26 @@ public sealed partial class OriginRowsTest
         Assert.False(Has(c, Bodies(c).First(static x => x.Key.Decl?.Name == "run").Key, "k"));
     }
 
-    // DECISIONS R4-M118's precedence: a meet with an Unclassed operand (row 9, a located limit) is Unclassed whatever its Dependent
-    // operands and their order, so the limit stays when the failure is repaired. No program forms such a meet: it is built in one
-    // compilation from FailedClause's Unbound end and an Unclassed atom that sorts before it (`put`'s own Parameter atom, taken from its
-    // declaration, since a caller's rows name call regions instead) or after it (an anchor formed in another body, `mt`), since a canonical meet
-    // orders its operands by kind.
+    // DECISIONS BU-102, R4-M118 (Z9 c2): in an incomplete compilation a meet with an operand no row classes (row 1, another declaration's
+    // atom; row 9, another body's root) is the placeholder Dependent whatever its other operands and their order, here f's own Fixed atom
+    // (`a`'s Input Origin), so only the unclassed operand makes it Dependent. No program forms such a meet: it is built in one compilation
+    // from FailedClause's failure and an operand no row classes that sorts before f's atom (`put`'s own Parameter atom, taken from its
+    // declaration, since a caller's rows name call regions instead) or after it (an anchor formed in another body, `mt`), since a canonical
+    // meet orders its operands by kind. The operands' own classes are ABrokenContractThrowsInACompleteCompilationOnly's.
     [Fact]
-    public void AnUnclassedOperandDecidesBeforeADependentOne()
+    public void AnAtomNoRowClassesIsDependentInAnIncompleteCompilation()
     {
         var c = MirBuildTest.Compile(MirOriginsTest.FailedClause + MeetTrans + Main);
+        Assert.False(c.Binding.Result.IsComplete);
         var f = Bodies(c).Single(static x => x.Key.Decl?.Name == "f").Key.Body;
-        var slice = c.Types.OriginRows(f);
-        var row = slice.Rows.First(x => Site(c, x) == "local@ref");
-        var (unbound, site) = (slice.Atoms[row.Shorter].Atom, c.SyntaxOf(row.Site));
-        var mtBody = Bodies(c).Single(static x => x.Key.Decl?.Name == "mt").Key.Body;
-        var mt = c.Types.OriginRows(mtBody);
-        var put = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "put");
-        var foreign = put.Parameters[1].Type.TypeOf()!.Origin!.Operands[0];
-        var anchor = new BoundOrigin(OriginKind.Anchor, c.SyntaxOf(mt.Rows[0].Site)) { Body = mtBody };
-        Assert.Equal(OriginKind.Unbound, unbound.Kind);
-        Assert.Equal((OriginKind.Parameter, OriginAtomKind.Unclassed), (foreign.Kind, Atom(c, f, foreign, site).Kind));
-        Assert.Equal(OriginAtomKind.Unclassed, Atom(c, f, anchor, site).Kind);
-        foreach (var (other, order) in new[] { (foreign, "Parameter Unbound"), (anchor, "Unbound Anchor") })
+        var site = c.SyntaxOf(c.Types.OriginRows(f).Rows.First(x => Site(c, x) == "local@ref").Site);
+        var own = ((FunctionKoto)f.Definition!.Declaration!).Parameters[0].Type.TypeOf()!.Origin!;
+        var (foreign, anchor) = NoRowClasses(c);
+        Assert.Equal((OriginKind.Input, OriginAtomKind.Fixed), (own.Kind, Atom(c, f, own, site).Kind));
+        foreach (var (other, order) in new[] { (foreign, "Parameter Input"), (anchor, "Input Anchor") })
         {
-            var meet = Atom(c, f, new BoundOrigin(OriginKind.Intersection, operands: [unbound, other]), site);
-            Assert.Equal((order, OriginAtomKind.Unclassed), (string.Join(' ', meet.Atom.Operands.Select(static x => x.Kind)), meet.Kind));
+            var meet = Atom(c, f, new BoundOrigin(OriginKind.Intersection, operands: [own, other]), site);
+            Assert.Equal((order, OriginAtomKind.Dependent), (string.Join(' ', meet.Atom.Operands.Select(static x => x.Kind)), meet.Kind));
         }
     }
 
@@ -252,7 +247,6 @@ public sealed partial class OriginRowsTest
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         Assert.DoesNotContain(Rows(c, false), static x => x.Use is TypeKoto);
         var slice = c.Types.OriginRows(Bodies(c).Single(x => x.Key.Decl?.Name == body).Key.Body);
-        Assert.DoesNotContain(slice.Atoms, static x => x is { Kind: OriginAtomKind.Unclassed, Atom.Kind: OriginKind.Input });
         TheViewBuilds(c);
         if (omitted)
         {
@@ -306,20 +300,22 @@ public sealed partial class OriginRowsTest
 
     // DECISIONS BU-102: the view is its own validator. Its contract holds by construction (a body stamps every non-declaration atom it
     // forms; only a Binding failure leaves an Unbound one, but for BU-102's two unverified cases), so MIR's input is built directly: an
-    // atom MIR reads that no precedence row classes (E5: a Place atom formed outside every body) or a Dependent one (an Unbound end,
-    // R4-M118) throws in a complete compilation, and again on a later read, as nothing is stored; in an incomplete one it rests on a
-    // Binding failure, and the view keeps it, Unclassed or Dependent.
+    // atom MIR reads that no precedence row classes (E5: a Place atom formed outside every body; row 1, another declaration's atom; row 9,
+    // another body's root) or a Dependent one (an Unbound end, R4-M118) throws in a complete compilation, and again on a later read, as
+    // nothing is stored; in an incomplete one it rests on a Binding failure, and the view keeps it as Dependent (an atom no row classes:
+    // the placeholder, Z9 c2).
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ABrokenContractThrowsInACompleteCompilationOnly(bool complete)
     {
-        var c = MirBuildTest.Compile("func f(x: ref/i32) -> i32 => x@follow\n" + (complete ? string.Empty : "func g() -> i32 => missing\n") + Main);
+        var c = MirBuildTest.Compile("func f(x: ref/i32) -> i32 => x@follow\n" + MeetTrans + (complete ? string.Empty : "func g() -> i32 => missing\n") + Main);
         Assert.Equal(complete, c.Binding.Result.IsComplete);
         var f = Bodies(c).Single(static x => x.Key.Decl?.Name == "f").Key.Body;
         var site = ((FunctionKoto)f.Definition!.Declaration!).ExpressionBody!;
-        var atoms = new[] { (new BoundOrigin(OriginKind.Unbound, site), OriginAtomKind.Dependent), (new BoundOrigin(OriginKind.Projection, site), OriginAtomKind.Unclassed) };
-        foreach (var (atom, kind) in atoms)
+        var (foreign, anchor) = NoRowClasses(c);
+        Assert.Equal(OriginKind.Parameter, foreign.Kind);
+        foreach (var atom in new[] { new BoundOrigin(OriginKind.Unbound, site), new BoundOrigin(OriginKind.Projection, site), foreign, anchor })
         {
             if (complete)
             {
@@ -328,7 +324,7 @@ public sealed partial class OriginRowsTest
             }
             else
             {
-                Assert.Equal(kind, Atom(c, f, atom, site).Kind);
+                Assert.Equal(OriginAtomKind.Dependent, Atom(c, f, atom, site).Kind);
             }
         }
     }
@@ -340,6 +336,16 @@ public sealed partial class OriginRowsTest
         var key = Bodies(c).First(x => (body.Length == 0 ? IsProgramClosure(x) : x.Key.Decl?.Name == body) && Has(c, x.Key, site)).Key;
         var slice = c.Types.OriginRows(key.Body);
         return (slice, slice.Rows.First(x => Site(c, x) == site));
+    }
+
+    // MeetTrans' atoms no row of another body classes: `put`'s own Parameter atom, taken from its declaration (row 1; a caller's rows name
+    // call regions instead), and an anchor formed in `mt` (row 9).
+    private static (BoundOrigin Foreign, BoundOrigin Anchor) NoRowClasses(Compilation c)
+    {
+        var mt = Bodies(c).Single(static x => x.Key.Decl?.Name == "mt").Key.Body;
+        var put = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "put");
+        var anchor = new BoundOrigin(OriginKind.Anchor, c.SyntaxOf(c.Types.OriginRows(mt).Rows[0].Site)) { Body = mt };
+        return (put.Parameters[1].Type.TypeOf()!.Origin!.Operands[0], anchor);
     }
 
     private static bool Has(Compilation c, MirDefKey key, string site) => c.Types.OriginRows(key.Body).Rows.Any(x => Site(c, x) == site);

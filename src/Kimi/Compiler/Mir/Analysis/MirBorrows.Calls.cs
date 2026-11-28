@@ -29,8 +29,7 @@ namespace Kimi.Compiler.Mir;
 // untied result; into E what the call may store through its own pointer at a raw layer of its result (KeepResult, DECISIONS R4-M245);
 // in the checks replay, whether a store is undecided,
 // two facts: the limit, where its W reached a
-// holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's pair whose Origins the view's Origin class does not class
-// where its Value would store one (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
+// holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's input past the mask's 64 (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
 // change what W writes; the location records their join (MirBorrows.Locations). A record's pairs
 // (StorageRetention.Pairs: Origins of the call's Type arguments) are judged by MirOrigins.Outlives under the view's class: one that holds
 // makes its input Value (Solved, memoized per record, body, view and site for the program version).
@@ -264,12 +263,11 @@ internal sealed partial class MirBorrows
     }
 
     // The inputs a record's pairs make Value at the call (DECISIONS R4-M154, Revisions 2 and 10), a bit per input: those with a conjunction
-    // whose every pair is proven under the view's Origin class (MirOrigins.Outlives at the call's site, Holds). A conjunction with a pair
-    // the class leaves Undecided and none refuted, or of an input past the mask's 64, leaves its input undecided: a limit at the call where
-    // its Value would store a Loan or an address; one resting on a recorded failure (MirRelation.Rests) is neither proven nor undecided,
-    // so it stores as an undecided one does and the call records nothing of its own. Memoized per record, body, view and site for the
-    // program version:
-    // Outlives resolves the pair's Origins at the site (OriginAtUse), so two calls sharing a record are judged apart.
+    // whose every pair is proven under the view's Origin class (MirOrigins.Outlives at the call's site, Holds). An input past the mask's 64
+    // is undecided: a limit at the call where its Value would store a Loan or an address; one resting on a recorded failure
+    // (MirRelation.Rests) is neither proven nor undecided, so it stores as an undecided one does and the call records nothing of its own.
+    // Memoized per record, body, view and site for the program version: Outlives resolves the pair's Origins at the site (OriginAtUse), so
+    // two calls sharing a record are judged apart.
     private ulong Solved(ulong[] state, in MirTerminator call, StorageRetention record)
     {
         if (record.Pairs.IsEmpty)
@@ -292,9 +290,8 @@ internal sealed partial class MirBorrows
                 }
 
                 var bit = 1UL << Math.Min(input, 63);
-                var holds = input >= 63 ? MirRelation.Undecided : this.Holds(pairs[start..end], site);
-                entry.Proven |= holds == MirRelation.Holds ? bit : 0;
-                entry.Undecided |= holds == MirRelation.Undecided ? bit : 0; // A resting or failing input is neither (no record of its own).
+                entry.Undecided |= input >= 63 ? bit : 0; // A resting or failing input is neither (no record of its own).
+                entry.Proven |= input < 63 && this.Holds(pairs[start..end], site) == MirRelation.Holds ? bit : 0;
                 start = end;
             }
         }
@@ -310,7 +307,7 @@ internal sealed partial class MirBorrows
     }
 
     // Whether one conjunction of a record's pairs holds at the call's site (MirOrigins.Outlives): its pairs' greatest answer (Fails over
-    // Undecided over Rests over Holds).
+    // Rests over Holds).
     private MirRelation Holds(ReadOnlySpan<(int Input, BoundOrigin Longer, BoundOrigin Shorter, bool Joined)> conjunction, SourceRef site)
     {
         var holds = MirRelation.Holds;
