@@ -32160,6 +32160,41 @@ Closure row of `MirCases.Branch`).
   - Rejected:
     - an ask in the loop (a third `CaseQualifier` caller, a second copy of the marker's rule);
     - an unconditional `InvalidPattern_Kd` at the child (B70's form: a dependent record at `.A(E.B)`).
+- **R7-M157 A MIR Place's Type is the identical Type its body's scope makes it (PLAN G355; R7-C3e with R7-Y5)**
+  (2026-11-29, Middle with the Front; Major, an acceptance mover)
+  SPEC 8.2.3 ("All Type checking in the scope treats identical Types as one Type").
+  - **Rule:** `MirBody` forms each Type at the point it enters a Place: a local's Type (`AddLocal`) and a projection's part (the end of
+    `Selects`, the one projection rule), by `MirTypes.Premised` (R8-M9's one premising, `TyCtxt.Premised`). `SelectsPart` stays
+    Selects' body-free arms; the destruction walk's declared parts below a formed root stay unformed (no body; the Backend's closed
+    Types), and a runtime Drop whose tree would write an Open row with a child step naming no part of the row's walk Type is A2's
+    located `Unsupported_Kd` at the Drop's subject (`MirDrops.Tree`, from the walk's one reading of a part, `MirDropTable.Part`; at
+    a check-only Drop the row is Keep with no record; C3E-3, C3E-4), a named remaining limit (PLAN G355 (a)). A signature's Types are not
+    Places and are compared by `MirTypes.Agrees`; a Const operand keeps the validator's premising and `MirTypes.IsNever` keeps it for a call's published
+    result (G355 (b)). A forming point's Type is a fixed point of `MirTypes.Premised` (the validator's `PremisedTerminal`,
+    `MirValidator.Types.cs:189`, still premises formed Place Types), and the target Type Binding names for a consumer is formed
+    (OperandTerminal through `CallableContractType`), so `FollowTo` images no target; G355 (b) is the one published Type that is not
+    formed. R4-M251's list as R7-M131 (`MirMoveData.ViewDependent`'s Drop row) and R7-M149 (the storing rule's landing clause,
+    W-409's G1471) extend it reads `MirCases.TypeOf`: the merge 43f6326818 moves R7-M149's new read with the rest.
+  - **PLAN row:** G355's limit (a) (the destruction walk's declared parts); no new PLAN row.
+  - **Plan mapping (N6):** the plan's §5.1 C3 row reads "identity Places published to HIR"; HIR already publishes formed node Types
+    (`BindAndAdaptNode`, Expressions.cs:327-336), so the unit forms MIR's Places instead. The mapping goes where the plan's revision
+    table takes it.
+  - **Deleted:** BU-72 (writer, reset, reader); `MirBuilder.Identical`, `Unidentified` and G168's Field arm (R7-M53's B9-B11); the premise-only
+    readings of R4-M251, R7-M131, R8-M9's `Viewed` retype and G647's FollowTo images (commit 3).
+  - **Supersedes:** BU-72 (a short line naming this entry); R5-M84's G168 and G168b amendments; R8-M9's "MIR Types keep a premised
+    parameter" and its rejection of "projecting through a premise-only layer in `MirBody.ProjectedType` (every analysis classifies a
+    `Deref` by the Place's own Type)": with formed Places the Place's own Type has the layer, so the reason no longer holds; R4-M251's
+    premised-reader list, with its R7-M131 and R7-M149 additions, and its Removal and "Remaining until Y5" (executed for Keeps'
+    operand and the roots; the walk's parts named as the remaining limit).
+  - **Rejected:** forming at each reader (G355's interim: ten readers, each a second copy of the rule); forming at `SelectsPart` (it is
+    body-free by contract, and the walk and the Backend call it with no body); a second forming entry in the walk in this unit (C3E-2,
+    C3E-3: it widens C3e into the walk; the PLAN row's removal); an `InternalInvariant_Kd` for an Open row over an empty walk level
+    (C3E-3: a user program never yields one); a MirMoveData column naming a path's move site for the refusal's location (C3E-4:
+    a side table for one record); a view retype (`held/g697`'s option A, rejected by G697's design review 1: it cannot serve 10.2's argument
+    rows); forming in Binding's HIR alone (MIR builds Places from symbols' declared Types); a guard "the scope has identity premises"
+    (R8-M9's OT2 rejection: `ContractType` normalizes completed projections too).
+  - **Moves, rows, cost:** class 3: s4 (`q.v = make()`, a valid program the base rejects), refusedV (rejected on base and head alike);
+    t3's records moved from `p.v.k` to `S<H>` (counted, Q13); RP8's numbers as M records them.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
