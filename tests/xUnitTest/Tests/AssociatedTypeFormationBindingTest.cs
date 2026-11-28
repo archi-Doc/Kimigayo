@@ -123,6 +123,17 @@ public class AssociatedTypeFormationBindingTest
         Assert.All(Definition(c).Paths, path => Assert.True(path.IsVerified));
     }
 
+    // R7-N6 (PLAN G726; SPEC 8.5.4, 23.1.2): a specification whose selector names nothing still binds its specified Type, so that Type's
+    // own arity record stands beside the selector's InvalidAssociatedType_Kd (dev: lost); the control's selector names K.
+    [Theory]
+    [InlineData("Nope", "1*AssociatedTypeInferenceFailed_Kd 1*InvalidAssociatedType_Kd 1*InvalidTypeFormation_Kd")]
+    [InlineData("K", "1*InvalidTypeFormation_Kd")]
+    public void ASpecifiedTypeBindsBesideItsFailedSelector(string selector, string records)
+    {
+        var source = "struct Box<T>\ncontract K\n    associate Item\nstruct S\n    Self is K\n    associate " + selector + ".Item is Box<i32, i32>\npublic func main() => ()";
+        Assert.Equal(selector + ": " + records, selector + ": " + DiagnosticCorpus.RecordProfile(source, "Application"));
+    }
+
     [Fact]
     public void InvalidUnrelatedDefinitionDoesNotPoisonValidConformance()
     {

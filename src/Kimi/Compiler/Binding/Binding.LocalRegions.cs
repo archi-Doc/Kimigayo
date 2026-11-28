@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // one with its value), the bounds recorded on them (RecordLocalRegionBound, RecordRegionBound) and the lower bounds a slot region is
 // recorded to outlive (RecordRegionTarget), their finite sources (LocalRegionSources) and the value that brought a source in
 // (LocalRegionSourceUse), and the relations judged through those sources (RegionContains, JudgeLocalRegion). A row is read through one
-// find (Region) and written through one create (WrittenRegion).
+// find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -21,13 +21,16 @@ namespace Kimi.Compiler;
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
 // (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
 // readers at a use: RegionValueAtUse (an Origin; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
-// RegionalAt and the typed borrow's identity test (SPEC 13.5.6) through it. RegionValue is the
+// RegionalAt, the typed borrow's identity test (SPEC 13.5.6) and NamesOperand (a typed borrow's or a pointer conversion's operand
+// reading, 13.5.6, 5.4) through it. RegionValue is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its row's candidate
 // over its recorded bounds (SPEC 15.3.6's table); a body that carries the region (CarriedRegion) reads it so (the view's row 6, the
 // body's oracle, StaticOrigin through ValueIn). ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
-// (LocalRegion.Merged, LocalBorrowType), read by the name limit alone (PLAN G922 U1).
+// (LocalRegion.Merged, LocalBorrowType), read by the name limit alone (PLAN G922 U1). A call's region that a published value names,
+// itself or a meet's operand, is marked fixed by that declaration (LocalRegion.FixedByDeclaration; SPEC 15.3.6, 15.4.4), read by
+// OriginClasses' FormingCallRegion alone, once no body is being bound.
 // FixDeclaredRegions (R7-O2 A4-L) reads a local's declaration once its last bound is recorded (its fit, its Type's well-formedness, its
 // clauses, which it records itself as region bounds) and publishes each of a `let` local's regions with no value with its own
 // candidate, or leaves it without one; a sibling region that reads back to it stays that variable (FixWaiting; the owner's O-544 (b)).
@@ -205,7 +208,7 @@ public sealed partial class Binding
             ? this.ResolveReceiver(this.CompletedOrigin(region.Parents[index])) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
-        => IsLocalRegion(origin) || this.Region(origin) is { Parents.Count: not 0 };
+        => IsLocalRegion(origin) || this.HasRecordedBound(origin);
 
     // The value that brought `source` into the region graph `region` reads, by LocalRegionSources' walk (each parent as stored, its
     // receivers resolved at its bound's value, meet operands expanded, a meet `region` through its region operands): the value of the bound
@@ -678,15 +681,27 @@ public sealed partial class Binding
     // A `let` region's value (RegionValueAtUse), published by its declaration once per binding of it, read through the earlier regions of
     // the same body; also the region's one bound, so a nested body that reads the region through its sources (DECISIONS BU-127) reads
     // that value's. A re-binding publishes the same region again (the same slot) with its value read anew. Published as an inclusion;
-    // FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
+    // FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality). Each call region the value names, itself or a meet's
+    // operand, is marked fixed by this declaration (LocalRegion.FixedByDeclaration); whether it has a bound is read once no body is
+    // being bound (OriginClasses' FormingCallRegion), when the pass's bounds are all recorded.
     private LocalRegion PublishRegionValue(BoundOrigin region, BoundOrigin value, Koto evidence)
     {
         var record = this.WrittenRegion(region);
         record.Body = BodyOwner(region.Binder!);
         (record.Value, record.Equality, record.Merged) = (null, false, false);
-        record.Value = this.RegionValueIn(value, record.Body);
+        var read = this.RegionValueIn(value, record.Body);
+        record.Value = read;
+        for (var i = 0; i < (read.Kind == OriginKind.Intersection ? read.Operands.Count : 1); i++)
+        {
+            var atom = read.Kind == OriginKind.Intersection ? read.Operands[i] : read;
+            if (IsCallRegion(atom))
+            {
+                this.WrittenRegion(atom).FixedByDeclaration = true;
+            }
+        }
+
         this.regionValues++;
-        this.RecordRegionBound(record.Value, region, evidence);
+        this.RecordRegionBound(read, region, evidence);
         return record;
     }
 
@@ -890,7 +905,7 @@ public sealed partial class Binding
             region.Sources.Clear();
             region.Row = OriginVariance.Unused;
             region.Version = -1;
-            (region.Value, region.Equality, region.Merged) = (null, false, false);
+            (region.Value, region.Equality, region.Merged, region.FixedByDeclaration) = (null, false, false, false);
             region.Body = null;
             region.Solved = null;
             (region.Solution, region.SolutionVersion) = (null, -1);
@@ -908,6 +923,11 @@ public sealed partial class Binding
         _ = PassPart.Find(PassPart.Parts(this.Library.Layer.Part.Regions, this.localRegions), origin, out var region);
         return region;
     }
+
+    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
+    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use, and OriginClasses' FormingCallRegion
+    // once no body is being bound, read it.
+    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -1105,6 +1125,11 @@ public sealed partial class Binding
         // by the name limit alone (UnmergedSelection, the owner's O-534 (a) interim; PLAN G922 U1). Written with the value (PublishRegionValue
         // resets it).
         internal bool Merged { get; set; }
+
+        // SPEC 15.3.6's `let` sentence, 15.4.4 (DECISIONS R8-M56): a call's region that a `let` declaration fixes as the Origin it fixes
+        // for a region (PublishRegionValue). Set when a value naming it is published; reset with the values (ResetLocalRegions); read by
+        // FormingCallRegion alone, once no body is being bound.
+        internal bool FixedByDeclaration { get; set; }
 
         internal Koto? Body { get; set; }
 

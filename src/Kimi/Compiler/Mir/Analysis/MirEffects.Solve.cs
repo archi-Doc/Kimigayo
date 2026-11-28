@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
@@ -46,7 +45,7 @@ internal sealed partial class MirEffects
 
     // The current evaluation's classes: what it found, with Deep where its destruction walks met a part past the bound whose Type they
     // never entered within it (MirDepths: a slot left Past).
-    private byte Found => (byte)(this.found | (this.glued.ContainsValue(MirDepths.Past) ? Deep : 0));
+    private byte Found => (byte)(this.found | (MirDepths.StaysPast(this.glued) ? Deep : 0));
 
     /// <summary>Solves the summaries of the nodes <see cref="Local"/> recorded (driver step 3, a round) and judges each obligation whose
     /// subject is in the root range (the library's are the library check's, PLAN G951 E3): per view of its target an effect that fails its
@@ -687,7 +686,7 @@ internal sealed partial class MirEffects
     // The destruction walk's visitor: each part reached, and past the walk's depth bound a part this implementation does not follow (Deep).
     private readonly struct Glue(MirEffects owner) : IMirDestruction
     {
-        public bool First(BoundType type, int depth) => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.glued, type, out _), depth);
+        public bool First(BoundType type, int depth) => MirDepths.Enter(owner.glued, type, depth);
 
         public bool Visit(BoundType type, int depth)
         {
@@ -697,7 +696,7 @@ internal sealed partial class MirEffects
 
         public bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.glued, type, out _));
+            MirDepths.Meet(owner.glued, type);
             return false;
         }
     }

@@ -90,6 +90,15 @@ public class UnknownAttributeCertificateBindingTest
         }));
     }
 
+    // R7-N6 (SPEC 6.7, 9, 23.1.2): a parameter's Attribute chain binds as a declaration's does, so its unknown Name reports at itself
+    // (dev: the function's PrerequisiteUnavailable_Kd over the unbound chain); the controls attribute the declaration, or nothing.
+    [Theory]
+    [InlineData("func add(#Unknown x: i32) -> i32 => x", "1*UnresolvedBinding_Kd")]
+    [InlineData("#Unknown\nfunc add(x: i32) -> i32 => x", "1*UnresolvedBinding_Kd")]
+    [InlineData("func add(x: i32) -> i32 => x", "clean")]
+    public void AParametersUnknownAttributeReportsAtItsName(string declaration, string records)
+        => Assert.Equal(declaration + ": " + records, declaration + ": " + DiagnosticCorpus.RecordProfile(declaration + "\npublic func main() => ()", "Application"));
+
     private static BoundConformance Definition(Compilation c)
     {
         var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
