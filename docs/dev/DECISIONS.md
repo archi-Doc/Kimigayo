@@ -9465,7 +9465,7 @@ resumed by R4-M86 (2026-10-20).
   (`StaticOnly`, `OverInputs` (both removed by BU-221), `FixedInBody`, `HasUnsubstitutedInput`,
   `HasEnvironmentOrigin`, `ContainsOrigin`, `ReceiverDependentPart`, `CallLocalOrigin`,
   `MentionsOrigin`, `FirstUnownedOrigin`), the summary-gated ones over shared
-  Origin-carrying or open parts (`SubstituteStoredOrigins`, `SubstituteIdentity` among them) and the pairwise walks; each adopts the
+  Origin-carrying or open parts (`SubstituteStoredOrigins`, `SubstituteIdentity` among them) and the pairwise walks other than the relation's (`RelationWalk`, below); each adopts the
   table or an exact gate in the unit whose reproducer first reaches it. Rejected: new `BoundType` summaries as the fix (a held shared
   representation); a memo across queries (one `Apply` still walks its DAG as a tree); a cap on a Type's tree size (narrows accepted
   programs); waiting for R6 and R7; a per-query `Clear` (very many small substitution queries would pay the table's capacity); one
@@ -9490,6 +9490,21 @@ resumed by R4-M86 (2026-10-20).
     frame fixed; a part met again forms only rows the obligation set holds, since the premises at the occurrence only grow during the
     walk), with its own table `clauseParts`, since each clause's proof builds premise environments whose walks are queries of
     `visitedParts`. It leaves the Open list.
+  - Amended by R7-C2e2 e2-5b 3b3 (CC-83, 2026-11-28): `RelationWalk` (the Type relation's one walk, `Binding.TypeRelations.Walk.cs`) is a
+    user, with its own table `fittingParts`, keyed by the pair and its invariance; its value is the Callable comparison the pair was
+    related under (`CallableInstance`, compared by `Same`), the input its visit also depends on (TypeMemo's contract), and a query is one
+    walk, begun at its one intake (Intake), whose use, binding and Origin part are fixed. A repeat is skipped only where its first visit
+    held, the pair is composite and not discharged (`Discharged`, the walk's identity test), and neither side carries an Origin
+    (`CarriesAnyOrigin`): such a visit fits no Origin and appends no fact, row or raw fit, a held pair's count already rose (`heldPairs`,
+    read only against an earlier mark) and an open atom's mark is already set (`MetOpenSlot`); a failing pair is never kept. The
+    Origin-carrying pairs stay PLAN G309's. Reproducer: TypeDagScalingTest `AnInferredBindingsWalksTakeEachDistinctPartOnce` (3b3's
+    CompatibleRequirement, an evidence, keeps the held leaves, so the two sides share no identical part and Relate walked both diamonds as
+    trees, 2^(2n+2) visits of one pair; past 600 s before, about the base's time after). CheckTypeUse's parts walk keeps its own table
+    (`enteredParts`, FitPart's answers). InferredEvidence's read pairs and JoinEvidence's joins are users too (`evidencePairs`,
+    `evidenceJoins`, `Binding.AssociatedInference.cs`), one query per InferredEvidence call; an answer formed inside another evicts only
+    entries the outer reads again, which repeats what it added (a join is idempotent). Reproducer: AssociatedInferenceTest
+    `WarmInferenceAndRetainedWitnessesAllocateNothing` (CC-84 (2): 3b3's CompatibleRequirement evidence reaches InferredEvidence on every
+    warm pass, whose per-call sets allocated 400 B per warm Bind).
 - **BU-20** (2026-10-21; A5 step 2 plan 2x-R14 under R4-M89) The intrinsic Contract table is a canonical table. `IntrinsicContract.Of`
   (`Binding/KimiLibraryKinds.cs`) has one row per `IntrinsicKind` and the columns Judged, Declaration, SelfRequirement and
   ConformanceJudged. `ProveConstraint`, a Contract's Self clause, `Register`, the conditional Self clause and `VerifyConformance` read
@@ -20391,6 +20406,50 @@ resumed by R4-M86 (2026-10-20).
   (invalid, SPEC 8.8.1) conformance Block reads that Block: the function is a requirement of the detached Contract host, so the
   clause takes no placement record beside InvalidConstraint_Kd (SC-5). Rejected: an excluded-syntax walk in Binding; a second
   condition on the requirement arm (`Parent: ContractKoto`).
+- **BU-282 An inferred binding keeps its evidence answer for every evidence or for one, within its capability epoch** (2026-11-28;
+  R7-C2e2 e2-5b 3b3a, CC-77 P1, CC-78, CC-79; PLAN G1497) SPEC 8.5.5, 8.6.3, 8.3.3.
+  - **Fact.** `AssociatedBinding.Evidence` is InferredEvidence's answer `(Image, Evidence, Epoch)`: its image (null: a kept pending
+    answer), the evidence it is kept for (0: every evidence; else `evidenceQuery`, the contractParts query of the innermost
+    requirement's evidence, for that evidence alone) and the capability epoch it was formed in (`capabilityEpoch`). None is no entry
+    (null: a miss, or a cleared slot), never a default `(null, 0)`, which would read as a pending answer kept for every evidence.
+  - **One writer and reader:** ResolveAssociated's inferred arm, past its formation-read return. A hit needs the epoch it was written
+    in and Evidence 0 or the current `evidenceQuery`; a per-evidence hit raises `evidenceReads`. Otherwise the arm reads both counters
+    around InferredEvidence and writes the value with Evidence 0 where neither rose, with `evidenceQuery` where only `evidenceReads`
+    rose, and nothing otherwise. The arm runs only inside an evidence (`heldObligations > 0`), so `evidenceQuery` is nonzero there.
+  - **Clears.** Every writer of Inferred and EvidenceSources clears it: Reset (each run), PublishInferred (before its writes) and
+    DecideAtLimit (before its writes and its limit reset). ClearCapabilityResults ends the epoch (`capabilityEpoch`, which component
+    summaries follow too), so a value formed over one round's capability results is not read after them (SourceStates: no answer
+    computed from a Pending read outlives its round). The epoch test covers both tiers. Without it (the commit's mutant) kept values are read across
+    ClearCapabilityResults, though no program found changes a record; the epoch stays by that contract.
+  - **Two counters; no site raises both.**
+    - `unkeyedReads` counts the reads no key carries: a projection not yet inferred, the guard's hit, the batch's or a call's kept
+      entry, every hit on an open obligation (held or not) and the body's binding.
+    - `evidenceReads` counts the reads that are the same throughout the evidence in progress: an obligation opened fresh
+      (OpenObligation's open arm), a contractParts entry stamped with that evidence's query, and this value kept for it.
+  - **Why the value carries no dependence.** A computation that raised no `unkeyedReads` made no hit on an open obligation, so the
+    kept answer depends on none, EndAnswer stays the one test of dependence, and a hit replays nothing into `dependence`. The cached
+    reads inside such a computation (an evidence-stamped contractParts entry, this value, IsVerified, a binding's Result) make no hit
+    by induction on formation time: each was formed earlier and itself made no hit.
+  - Amends e2-5b design R3.1.4's held-hit rule (proto): a hit held by the innermost evidence is unkeyed too, since that evidence can
+    begin inside a computation kept for an enclosing one. Supersedes CC-76's request list and the value's Dependence, CC-71's form 2,
+    CC-72 (b) and its rejection of (c), and CC-73 (d) (`artifacts/units/r7-c-chain/next.md`).
+  - **Rejected:**
+    - a held test against the innermost evidence (the reason above);
+    - the outermost evidence's held count as a new field saved across formations (P2), taken only if the counter split slows a row;
+    - the every-evidence tier alone (a generic-constrained ladder stays exponential);
+    - a Dependence member replayed on a hit (EndAnswer's test written twice);
+    - a fourth clearing writer at ClearCapabilityResults (the epoch is the lifecycle component summaries already follow);
+    - not counting an open whose subproof raised nothing (an open family);
+    - reading a final verdict before the open (declaration order would decide the cost).
+  - Tests: TypeDagScalingTest `ARequirementLadderFormsEachInferredEvidenceOnce` (linear) and
+    `AGenericConstrainedLadderFormsEachInferredEvidenceOncePerEvidence` (polynomial, n^2); ConformanceConvergenceTest's `cep1` row
+    (the epoch's twin) and `InlineCycleInferredForARequirement` (an inline cycle's binding read by its requirement).
+  - 3b3 (CC-80 N1, N2, N5): ConformanceConvergenceTest's `cep1` is a value read across a round (it passes without the epoch test);
+    `cer5` is the epoch's row, and the epoch is pinned by SourceStates.cs's contract (no answer computed from a Pending read outlives its
+    round), not by a record. The value adds 24 B to each AssociatedBinding (measured). No library AssociatedBinding reaches the value's
+    writer: the inferred arm needs an inference batch, which only an inference hole makes, every library conformance binds each
+    parameterless associated identity explicitly, and a program adds no conformance to a library Type (SPEC 8.6.1), so a library hole
+    would first need the freeze classification.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
