@@ -154,9 +154,7 @@ public sealed partial class Binding
 
         return node switch
         {
-            TupleLiteralKoto tuple => this.PartsAwait(tuple.Elements),
-            ArrayLiteralKoto array => this.PartsAwait(array.Elements),
-            DictionaryLiteralKoto dictionary => this.EntriesAwait(dictionary.Entries),
+            _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
             _ when DeliversResult(node) => this.resultContexts.TryGetValue(node, out var context)
                 ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context) // DECISIONS BU-87: published.
                 : Awaiting.None,
@@ -165,23 +163,13 @@ public sealed partial class Binding
         };
     }
 
-    private Awaiting PartsAwait(List<Koto> parts)
+    // A literal's parts (LiteralPart), each as AwaitsFor reads a part.
+    private Awaiting PartsAwait(Koto aggregate)
     {
         var awaiting = Awaiting.None;
-        for (var i = 0; i < parts.Count; i++)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            awaiting |= this.PartAwaits(parts[i]);
-        }
-
-        return awaiting;
-    }
-
-    private Awaiting EntriesAwait(List<DictionaryLiteralEntry> entries)
-    {
-        var awaiting = Awaiting.None;
-        for (var i = 0; i < entries.Count; i++)
-        {
-            awaiting |= this.PartAwaits(entries[i].Key) | this.PartAwaits(entries[i].Value);
+            awaiting |= this.PartAwaits(LiteralPart(aggregate, i, out _));
         }
 
         return awaiting;
@@ -316,7 +304,7 @@ public sealed partial class Binding
             return part.BindingFailure != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
         }
 
-        if (part is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto)
+        if (LiteralPartCount(part) >= 0)
         {
             return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
         }
