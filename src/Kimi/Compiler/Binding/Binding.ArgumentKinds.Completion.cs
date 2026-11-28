@@ -187,8 +187,9 @@ public sealed partial class Binding
     // would wait stay unbound, and the parts of a Tuple or array literal, a contextual Case and a waiting nested call are completed
     // alike, as is a Typed part no preparation reached (after a value call's or a construction's stop). The call was decided before and
     // reads no result of these parts, so they are bound with its consultation suspended: none is its prerequisite, and its own record
-    // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. Anonymous functions stay
-    // unbound (PLAN R1e); no candidate is selected again (SPEC 10.1); a deferred call is completed by its outer call.
+    // (a failed callee's) stays direct. A control-flow part already bound in this pass is not bound again. An anonymous function's body
+    // is checked by Binding.Closures, unpublished and undecided (CheckUnselectedClosure, with the innermost call whose argument it is;
+    // PLAN R1e); no candidate is selected again (SPEC 10.1); a deferred call is completed by its outer call.
     private BoundType? CompleteUnselected(InvocationKoto call, BindingScope scope, BoundType? type)
     {
         if (type is not null || this.IsCheckedCall(call))
@@ -201,7 +202,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
-                this.CompleteUnselectedPart(call.ArgumentNodes[i], scope);
+                this.CompleteUnselectedPart(call.ArgumentNodes[i], call, scope);
             }
         }
         finally
@@ -230,7 +231,7 @@ public sealed partial class Binding
         this.ResumeConsultation(consultation);
     }
 
-    private void CompleteUnselectedPart(Koto part, BindingScope scope)
+    private void CompleteUnselectedPart(Koto part, InvocationKoto call, BindingScope scope)
     {
         var node = KotoHelper.UnwrapParentheses(part);
         if (node.BoundType is not null)
@@ -247,7 +248,7 @@ public sealed partial class Binding
 
             if (this.KindOf(node) == PartKind.Join)
             {
-                this.CompleteJoinResults(flow, scope);
+                this.CompleteJoinResults(flow, call, scope);
             }
 
             if (this.resultContexts.ContainsKey(flow))
@@ -264,6 +265,12 @@ public sealed partial class Binding
             return;
         }
 
+        if (this.KindOf(node) == PartKind.Function)
+        {
+            this.CheckUnselectedClosure((FunctionKoto)PartCore(node), call, scope);
+            return;
+        }
+
         var waitingCase = this.KindOf(node) == PartKind.Case;
         IReadOnlyList<Koto>? parts = node switch
         {
@@ -274,19 +281,19 @@ public sealed partial class Binding
         };
         for (var i = 0; parts is not null && i < parts.Count; i++)
         {
-            this.CompleteUnselectedPart(parts[i], scope);
+            this.CompleteUnselectedPart(parts[i], node as InvocationKoto ?? call, scope);
         }
     }
 
     // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a Tuple's
     // or array's parts, and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's `(.Some(undefinedName), 3)`).
-    private void CompleteJoinResults(Koto join, BindingScope scope)
+    private void CompleteJoinResults(Koto join, InvocationKoto call, BindingScope scope)
     {
         var start = this.positionParts.Count;
         this.AddResults(join);
         for (var i = start; i < this.positionParts.Count; i++)
         {
-            this.CompleteUnselectedPart(this.positionParts[i], scope);
+            this.CompleteUnselectedPart(this.positionParts[i], call, scope);
         }
 
         this.ClosePosition(start);

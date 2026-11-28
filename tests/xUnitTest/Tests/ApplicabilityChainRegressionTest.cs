@@ -388,18 +388,20 @@ public partial class ApplicabilityChainRegressionTest
         Assert.Equal([call + " " + use, "UnresolvedBinding_Kd v"], shown);
     }
 
-    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a)): an unselected call's anonymous function stays unbound, so a
-    // later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply, rests on
-    // the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is not reported while the call is
-    // unselected (an open issue; it was reported while ruling 49 (a) bound the anonymous function on its own).
+    // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a); PLAN R1e): an unselected call's anonymous function stays
+    // unbound, so a later attempt of the call reads what the first read; its omitted parameter Type, which the call's slot would supply,
+    // rests on the call's record (rule W), so `v` gives none. An independent failure in its body (`missing`) is reported beside the
+    // call's record: the body is checked once in the pass, unpublished (Binding.Closures' CheckUnselectedClosure; F's ruling R1E-6). A
+    // failure that reads `v`, whose Type no selection gave, rests on that input (`v.missing`: none, SPEC 23.1.2).
     [Theory]
-    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))")]
+    [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))", "UnresolvedBinding_Kd missing")]
     [InlineData("keep((func [] (v) => v, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v, x))")]
-    public void AnUnselectedCallsClosureStaysUnbound(string use, string call)
+    [InlineData("keep((func [] (v) => v.missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v.missing, x))")]
+    public void AnUnselectedCallsClosureStaysUnbound(string use, params string[] records)
     {
         var source = ControlFlowDeclarations + use + "\n";
         var shown = DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + source.Substring(x.Span!.Value.Start, x.Span.Value.Length)).Order();
-        Assert.Equal([call], shown);
+        Assert.Equal(records.Order(), shown);
     }
 
     // SPEC 23.1.2, 10.4 (U1.6h-3'): a join of Tuple results fits `take(i64)` whatever its failed part is, so the call's

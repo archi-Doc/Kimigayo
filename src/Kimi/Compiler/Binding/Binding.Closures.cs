@@ -7,7 +7,8 @@
 //   FormNestedResult), each binding of the written header in the scope Binding.Captures' ClosureHeaderScope gives (R7-O2 O2-H); its
 //   capture entries, body and result, and the published Signature and EnvironmentType
 //   (BindConcreteClosure, by FormClosure's BindClosureHeader and FormEnvironment, BindClosureBody, ClassifyReceiver and
-//   PublishClosure); a Closure argument bound under a consultation (BindClosureArgument); for TryCandidate, the one Closure
+//   PublishClosure); a Closure argument bound under a consultation (BindClosureArgument); the body of a literal whose call ends with
+//   no selection, checked unpublished and undecided (CheckUnselectedClosure, PLAN R1e); for TryCandidate, the one Closure
 //   argument whose receiver a candidate's Callable Constraint does not permit (ClosureReceiverMismatch, permitClosureReceivers,
 //   PermittedClosureReceiver).
 // - Inputs: the literal, its scope, an expected Type and its open parts (OpenParts), the capture sources it looks up; capture
@@ -646,6 +647,55 @@ public sealed partial class Binding
         }
 
         left.Clear();
+    }
+
+    // SPEC 10.5.4, 23.1.2 (PLAN R1e; DECISIONS BU-224): the body of a literal whose call ends with no selection (CompleteUnselectedPart's
+    // function leaf, `call` the innermost call whose argument it is) is checked once in the pass, so its own failures are reported beside
+    // the call's record.
+    // - Inputs: the literal, the call and the scope; the body's per-pass state (Unvisited: not yet checked in the pass).
+    // - Outputs: the body's records; the literal's omitted parameter Types resting on `call` (MarkOmittedHeaders) on every exit.
+    // - Invariants: nothing the call's next try reads is written at the literal (its Type, state, failure or prerequisite range, its
+    //   part record): the check runs in the literal's own consultation frame, dropped (DropConsultation), and a literal's FinishResult,
+    //   which decides its result, is the selected binding's alone (BindClosureBody). It starts from the pass's reset (BoundClosure.ResetPass)
+    //   and FormClosure's receiver reset; it leaves the literal Classified with an undecided result context, both of which BindClosure
+    //   clears before any later binding. A literal of a Property's initializer whose header is running or failed (InitializerHeader,
+    //   TypedByHeader's Property condition) and a literal with written entries (they record at the literal) are skipped.
+    // - Prohibitions: no expectation, result decision, Signature or publication (FinishResult, TypedByHeader, PublishClosure, Complete).
+    //   The one exception: under an omitted list, a use whose capture Binding.Captures' interim rows refuse fails the literal (PLAN R1e (6)).
+    private void CheckUnselectedClosure(FunctionKoto closure, InvocationKoto call, BindingScope scope)
+    {
+        var body = closure.Body ?? closure.ExpressionBody;
+        if (body is { BindingState: not BindingState.Unvisited })
+        {
+            return; // SPEC 10.5.4: a body is never retried; this pass checked it.
+        }
+
+        var parent = this.BeginConsultation(closure);
+        try
+        {
+            if (body is null || this.InitializerHeader(closure) is not null || closure.Captures is { Length: > 0 } ||
+                this.FormClosure(closure, null, default) is DeclState.Error or DeclState.NotStarted)
+            {
+                return;
+            }
+
+            var saved = this.EnterBody(new(this.symbols[closure]));
+            try
+            {
+                _ = this.BindBodyIn(closure, body, this.NodeScope(closure, scope)); // Undecided: the selected check decides (BindClosureBody).
+            }
+            finally
+            {
+                this.formingBody = saved;
+            }
+
+            this.ClassifyReceiver(closure, closure.ClosureStorage!);
+        }
+        finally
+        {
+            this.DropConsultation(parent);
+            this.MarkOmittedHeaders(closure, call);
+        }
     }
 
     // The body and its result (SPEC 14.9, 15.3.4): the selected binding's check, the one that decides a literal's inferred result.

@@ -124,14 +124,20 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         Assert.Equal((nameof(DiagnosticCode.AmbiguousBinding_Kd), call), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
 
+    // SPEC 10.5.4, 23.1.2 (PLAN R1e): the call is ambiguous before any body is looked at; the unselected call's body is then checked
+    // on its own, unpublished, so its independent failure (`missing`) is reported beside the call's record.
     [Fact]
     public void DifferentContextsNeverProbeBodiesToSelect()
     {
-        var c = MinimalEmissionTest.Analyze(First.Replace("action: F)", "action: F, other: bool = false)", StringComparison.Ordinal) +
-            Second.Replace("(i32) -> i32", "(bool) -> bool", StringComparison.Ordinal) + "let result = apply(func [] (x) => missing)");
+        var source = First.Replace("action: F)", "action: F, other: bool = false)", StringComparison.Ordinal) +
+            Second.Replace("(i32) -> i32", "(bool) -> bool", StringComparison.Ordinal) + "let result = apply(func [] (x) => missing)";
+        var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
-        Assert.Equal("AmbiguousBinding_Kd", Assert.Single(TestDiagnostics.Of(c)).Code);
+        var errors = TestDiagnostics.Of(c);
+        Assert.Equal(2, errors.Length);
+        Assert.Contains(errors, static x => x.Code == "AmbiguousBinding_Kd");
+        Assert.Equal("missing", source.Substring(Assert.Single(errors, static x => x.Code == "UnresolvedBinding_Kd").Span.Start, "missing".Length));
         Assert.Null(Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous).ClosureOf());
     }
 
@@ -148,8 +154,10 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize(rejected: true);
-        var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("AmbiguousBinding_Kd", error.Code);
+        Assert.Equal(2, result.Diagnostics.Length); // SPEC 23.1.2 (PLAN R1e): the body's own UnresolvedBinding_Kd beside the call's.
+        var unresolved = Assert.Single(result.Diagnostics, static x => x.Code == "UnresolvedBinding_Kd");
+        Assert.Equal("missing", source.Substring(unresolved.Span!.Value.Start, unresolved.Span.Value.Length));
+        var error = Assert.Single(result.Diagnostics, static x => x.Code == "AmbiguousBinding_Kd");
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(DiagnosticCategory.Language, error.Category);
         Assert.Equal("no unique best candidate among 2 candidates", error.Label);
@@ -165,8 +173,9 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
         {
-            var sent = Assert.Single(WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity]);
-            Assert.Contains(error.Label, sent.Message, StringComparison.Ordinal);
+            var placed = WorkspaceCheck.Place(new(CheckOutcome.Completed, false, TestPresence.No, result), [identity], identity, related)[identity];
+            Assert.Equal(result.Diagnostics.Length, placed.Length);
+            var sent = Assert.Single(placed, x => x.Message.Contains(error.Label!, StringComparison.Ordinal));
             Assert.Equal(error.Display!.Range, sent.Range);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }
