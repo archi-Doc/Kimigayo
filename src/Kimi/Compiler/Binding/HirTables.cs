@@ -1,7 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the Binding facts and published HIR columns indexed by a module's SyntaxId, and Binding's private node families (NodeColumns).
-// Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers.
+// Input: Binding's decisions and syntax identity. Output: reusable columns and PlanRows for readers; a node's row facts are read and
+// written through HirTables.Slots.cs, which states each Koto class's plan-row slots.
 // Column rows move with renumbered nodes and are cleared for the current pass; a node family's kept rows move with their nodes too,
 // and a pass or edit family's rows read absent once the counter its column follows advances, until its first write (StampedColumn).
 // Must not let consumers reconstruct semantic facts from syntax; no file outside Compiler/Binding names NodeColumns (DECISIONS BU-220).
@@ -22,7 +23,7 @@ namespace Kimi.Compiler;
 /// The published columns, <see cref="Ops"/>, <see cref="Completions"/>, <see cref="Adjusts"/> and <see cref="Places"/>, are
 /// empty until <see cref="Publish"/> fills them for a pass.
 /// </summary>
-internal struct HirTables
+internal partial struct HirTables
 {
     internal BindingState[] States;
     internal BindingFailure[] Failures;
@@ -60,36 +61,6 @@ internal struct HirTables
         this.Plans = new PlanRow[plans + 1];
     }
 
-    internal static BindingState State(Koto node) => node.SyntaxOwner is { } table ? table.Hir.States[node.SyntaxId] : default;
-
-    internal static BindingFailure Failure(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Failures[node.SyntaxId] : default;
-
-    internal static object? Meaning(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Meanings[node.SyntaxId] : null;
-
-    // The node's resolved Type: its Meaning when that is a Type, else null (an Origin, an unresolved node).
-    internal static BoundType? TypeOf(Koto node) => Meaning(node) as BoundType;
-
-    internal static BindingSymbol? Symbol(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Symbols[node.SyntaxId] : null;
-
-    internal static PathEnd LookupOf(Koto node) => node.SyntaxOwner is { } table ? table.Hir.Lookups[node.SyntaxId] : default;
-
-    // The Symbols column's one writer and its contract (R7-N1e2-1R): a use whose published lookup selected keeps its selection
-    // (Binding.NamePath), so a later write must be equal; and no node's entry is a bound Contract reference, which is a use's Type
-    // (Binding.CompleteQualifier, SPEC 8.6.1, 9.7.1). Another meaning is written where it belongs, never over a selection.
-    internal static void WriteSymbol(Koto node, BindingSymbol? symbol)
-    {
-        ref var hir = ref Of(node);
-        if ((hir.Lookups[node.SyntaxId] == PathEnd.Selected && !ReferenceEquals(hir.Symbols[node.SyntaxId], symbol)) ||
-            (symbol is { Declaration: ContractKoto, Type: { } bound } && !ReferenceEquals(bound.Symbol, symbol)))
-        {
-            throw new InvalidOperationException($"`{node}` held {hir.Symbols[node.SyntaxId]}, then was written {symbol} (InternalInvariant; R7-N1e2-1R).");
-        }
-
-        hir.Symbols[node.SyntaxId] = symbol;
-    }
-
-    internal static BoundType? ErasedType(Koto node) => node.SyntaxOwner is { } table ? table.Hir.ErasedTypes[node.SyntaxId] : null;
-
     // A node the latest publish did not reach, such as one synthesized after it, reads as unpublished.
     internal static HirOp Op(Koto node) => node.SyntaxOwner?.Hir.Ops is { } ops && node.SyntaxId < ops.Length ? ops[node.SyntaxId] : default;
 
@@ -111,47 +82,6 @@ internal struct HirTables
     internal static HirAdjust AdjustOf(Koto node) => node.SyntaxOwner?.Hir.Adjusts is { } adjusts && node.SyntaxId < adjusts.Length ? adjusts[node.SyntaxId] : default;
 
     internal static HirPlace PlaceOf(Koto node) => node.SyntaxOwner?.Hir.Places is { } places && node.SyntaxId < places.Length ? places[node.SyntaxId] : default;
-
-    /// <summary>Gets the Type identity a member access or an element access was resolved through (SPEC 8.2.3; DECISIONS BU-72):
-    /// <c>P is U</c>, whose Subject P is the Type parameter its receiver's Type has through its Semantics layers and whose RequiredType U
-    /// is the identical complete Type Binding resolved the access on; null for any other node.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The interned identity, or null.</returns>
-    [Transitional("R7", Reason = "DECISIONS BU-72: removed when G170's identity query lands (C3), when TyCtxt answers the identical Type under premises.")]
-    internal static BoundConstraint? IdentityPremise(Koto node) => PlanOf(node).Second as BoundConstraint;
-
-    /// <summary>Gets the decider of a node whose acquisition is by case, through which consumers read either stored decider (the HIR
-    /// publisher, which writes the index's row and walks an invocation's calls, and HasFacts read the stored members); null for any other
-    /// node.
-    /// <list type="bullet">
-    /// <item>A published user index whose selection is by case (SPEC 4.7.1 step 3, 8.14, 13.5.5; R7 plan Z23): its plan row's Mode 2,
-    /// which the HIR publisher writes where the element's use needs exclusive capability only in the admitted cases where a standing take
-    /// Reborrows and <c>indexUniq</c> is bound, with the Type of the Place whose take is by case (the element's, or a Field's or Tuple
-    /// element's below it) in the row's Plan. In each admitted case the selection is <c>indexUniq</c> where that Type's case Type is an
-    /// exclusive reference or object view (the case in which the take Reborrows) and <c>index</c> otherwise; the index's ExpansionPlan
-    /// names both calls, and both calls' inputs are published, a receiver's two takes in its two rows (DECISIONS R4-M145). A selection that
-    /// is one call in every case (Mode 0 <c>index</c>, Mode 1 <c>indexUniq</c>) has none; no reader reads Mode 2 otherwise.</item>
-    /// <item>A value call whose Closure receiver is by case (SPEC 7.7.3, 8.15.2; PLAN G13): its CallPlan's
-    /// <see cref="CallPlan.CaseDecider"/>, the callee's Closure Type. In each admitted case the call acquires the callee exclusively
-    /// (<see cref="CallPlan.ReceiverOperation"/>, the column's take) where that Type's case receiver is Exclusive and shared
-    /// (<see cref="CallPlan.SharedReceiver"/>, the plan row's take) otherwise. No invocation Mode is written.</item>
-    /// </list></summary>
-    /// <param name="binding">The reader's Binding, whose current pass's calls are read (<see cref="CallPlan.Of"/>).</param>
-    /// <param name="node">An index expression or an invocation.</param>
-    /// <returns>The decider, or null.</returns>
-    internal static BoundType? CaseDecider(Binding binding, Koto node) => node switch
-    {
-        IndexKoto => PlanOf(node) is { Mode: 2, Plan: BoundType decider } ? decider : null,
-        InvocationKoto => CallPlan.Of(binding, node)?.CaseDecider,
-        _ => null,
-    };
-
-    /// <summary>Gets whether an explicit discard destroys its operand's Place in place, transferring nothing (SPEC 14.2.4, 5.2.3): its
-    /// operand is a Transfer whose Take OffersTake allowed through its raw branch (Binding.IsRawPlace; Binding.DestroysInPlace),
-    /// the discard's plan row Flag.</summary>
-    /// <param name="discard">The explicit discard.</param>
-    /// <returns>Whether it destroys in place, transferring nothing.</returns>
-    internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
 
     /// <summary>Gets the take by which the form of the Error a kept operand belongs to reads the operand's whole Place, default where it
     /// does not (DECISIONS D-986; <see cref="PlanRow.KeptAdjust"/>): its <see cref="HirAdjust.Reads"/> is whether the form reads it. Read
@@ -689,7 +619,8 @@ internal struct NodeColumns
 /// The plan slots of one node (the planIndex column): its kind's retained plan, a second plan, its formatting plan, a folded
 /// constant (a conversion's, or a number literal's value, a ConstIndex position and a Tuple element's position, which
 /// <see cref="HirTables.Publish"/> writes), a mode and a flag (an explicit discard's: <see cref="HirTables.DestroysInPlace"/>). Each Koto
-/// class fixes what its slots hold; a class reads them by type, so a slot it does not use reads as absent.
+/// class fixes what its Plan, Second, Mode and Flag hold (HirTables.Slots.cs states the map, with each slot's accessor and writer); a
+/// class reads them by type, so a slot it does not use reads as absent.
 /// </summary>
 internal struct PlanRow
 {
@@ -753,7 +684,4 @@ internal struct PlanRow
         readonly get => this.folded ? new Int128(this.foldedHigh, this.foldedLow) : null;
         set => (this.folded, this.foldedHigh, this.foldedLow) = value is { } constant ? (true, (ulong)(constant >> 64), (ulong)constant) : (false, 0UL, 0UL);
     }
-
-    /// <summary>Gets a conversion's kind, which its row's Mode holds.</summary>
-    internal readonly ConversionBinding Conversion => (ConversionBinding)this.Mode;
 }

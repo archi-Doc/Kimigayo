@@ -267,8 +267,8 @@ public sealed class FunctionKoto : DeclarationKoto
     [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BoundClosure? ClosureStorage
     {
-        get => HirTables.PlanOf(this).Plan as BoundClosure;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.ClosureStorage(this);
+        set => HirTables.WriteClosureStorage(this, value);
     }
 
     /// <summary>Gets or sets the end of the header, the closing parenthesis of the parameter list (SPEC 23.1 relates a closure end there).</summary>
