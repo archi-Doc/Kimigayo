@@ -206,55 +206,17 @@ internal sealed partial class MirBuilder
     {
         var receiver = this.Place(member.Left, input);
         return HirTables.PlanOf(member).Folded is { } element
-            ? this.Selected(receiver, member.Left, MirProjectionKind.Field, (int)element, member) : this.Field(receiver, HirTables.Symbol(member), member);
-    }
-
-    // A projection of a receiver's Place a node selects, or the identity premise's Unsupported where Binding selected on the premise's Type
-    // (Identical).
-    private MirPlace Selected(MirPlace receiver, Koto receiverNode, MirProjectionKind kind, int arg, Koto node)
-        => this.Identical(receiver, receiverNode, node) ? this.Unidentified(receiver, node) : this.body.Project(compilation.Types, receiver, kind, arg);
-
-    // SPEC 8.2.3 (DECISIONS BU-72): whether Binding resolved a selection through an identity premise whose subject is the Type parameter the
-    // receiver's Place has, on exactly the premise's Type: the receiver node's published Type through its Layers (TyCtxt.Layer, as FollowLayers).
-    // A MIR Place keeps the parameter, from which no projection selects; any other typeless projection is formed, a broken contract
-    // MirValidator reports. Temporary (PLAN G168b): G170's identity query, giving the Place the identical Type, removes it and its callers'
-    // branches.
-    private bool Identical(MirPlace receiver, Koto receiverNode, Koto node)
-    {
-        if (this.body.TypeOf(receiver) is not { Kind: BoundTypeKind.Parameter } parameter || HirTables.IdentityPremise(node) is not { } premise ||
-            !ReferenceEquals(premise.Subject, parameter))
-        {
-            return false;
-        }
-
-        var published = HirTables.TypeOf(receiverNode);
-        for (var layers = HirTables.PlaceOf(receiverNode).Layers; layers > 0 && TyCtxt.Layer(published, out var below, out _) != HirPlaceKind.Value; layers--)
-        {
-            published = below;
-        }
-
-        return published is not null && MirTypes.Agree(published, premise.RequiredType);
-    }
-
-    // The located Unsupported of a selection on an identity premise's Type (Identical): an Opaque in an Opaque temp of its Type whose site
-    // names only the receiver's root, as Field's (R5-M63, R5-M84).
-    private MirPlace Unidentified(MirPlace receiver, Koto node)
-    {
-        var temp = this.Temp(TypeOf(node), node);
-        this.opaqueTemps.Add(temp.Root);
-        this.SiteUses(receiver);
-        this.Unsupported(node, temp, node);
-        return temp;
+            ? this.body.Project(compilation.Types, receiver, MirProjectionKind.Field, (int)element) : this.Field(receiver, HirTables.Symbol(member), member);
     }
 
     // The stored Field of a symbol in a struct Place, in the layer that stores it (AdtDef.FieldOwner); else an Opaque in an Opaque temp
-    // whose site names only the receiver's root, a part built already, never the node's syntax (R5-M63, R5-M84): the located Unsupported
-    // of a Place whose Type stores no such Field or has none (a Place of a Type parameter an identity premise makes a struct, SPEC 8.2.3),
-    // or the value derived from the error of a part its instance does not store (Stored, or a base part, AdtDef.BaseNotStored: FieldOwner's
-    // Index none; SPEC 23.1.2) or of a receiver of no Type (a
-    // failed slot or a value derived from one, rule W, PLAN G1073: an accessor's `storage` through its failed self, Body). The temp holds
-    // the node's known Type (KnownType, rule W: the builder's one reading of a node that may have no Type): none for a Field Place over a
-    // failed slot (PLAN G1184) whose receiver Place this step cannot index, such as a Type parameter an identity premise makes the struct.
+    // whose site names only the receiver's root, a part built already, never the node's syntax (R5-M63, R5-M84): the broken contract of a
+    // Place whose Type stores no such Field or has none, since the Place's Type is the Type Binding resolved the member on (SPEC 8.2.3,
+    // MirBody.AddLocal and Selects; DECISIONS R7-M53), or the value derived from the error of a part its instance does not store (Stored,
+    // or a base part, AdtDef.BaseNotStored: FieldOwner's Index none; SPEC 23.1.2) or of a receiver of no Type (a failed slot or a value
+    // derived from one, rule W, PLAN G1073: an accessor's `storage` through its failed self, Body). The temp holds the node's known Type
+    // (KnownType, rule W: the builder's one reading of a node that may have no Type): none for a Field Place over a failed slot (PLAN
+    // G1184) whose receiver Place this step cannot index.
     private MirPlace Field(MirPlace receiver, BindingSymbol? field, Koto node)
     {
         var known = this.body.TypeOf(receiver);
@@ -269,7 +231,7 @@ internal sealed partial class MirBuilder
         this.SiteUses(receiver);
         if (owner is null && known is not null)
         {
-            this.Unsupported(node, temp, node);
+            this.Invariant(node, temp, Completes(node));
         }
         else
         {

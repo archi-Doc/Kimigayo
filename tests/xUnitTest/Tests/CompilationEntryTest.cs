@@ -17,12 +17,10 @@ namespace XunitTest;
 /// records generates nothing, and <c>kimi test</c> publishes its records as <c>kimi build</c> does.</summary>
 public sealed class CompilationEntryTest
 {
-    // The MIR's one Unsupported record here, at the selection `Call`: a selection through an identity premise (MirBuildTest.Unbuilt;
-    // PLAN G168b).
-    private const string Call = "s.0";
+    // The MIR's one construction record here, ExpansionLimit_Kd at g's second `Call` (MirBuildTest.Refused).
+    private const string Call = "f12()";
 
-    private static readonly string Unbuilt = MirBuildTest.Unbuilt.Declarations +
-        $"func same<T>(s: ref/T) -> i32\n    {MirBuildTest.Unbuilt.Premise}\n    return {Call}.a\nlet x = 1\n";
+    private static readonly string Unbuilt = MirBuildTest.Refused + "let x = 1\n";
 
     // R5 K1, C0b1 (DECISIONS R5-M65, R5-M146): the checked set exists after check; MIR code generation writes the module of each output
     // form, an Application's (with its entry), a test build's (the test runtime's entry; C10a, DECISIONS R5-M136) or a Library's, never
@@ -72,7 +70,7 @@ public sealed class CompilationEntryTest
             Assert.True(c.Prepare(TargetProfile.Windows.Target));
             c.Kotonoha.AddSource(new SourceDocument("Hello.kimi", Unbuilt));
             Assert.False(Analyze(c, OutputKind.Application));
-            Assert.Equal(DiagnosticCode.Unsupported_Kd, Assert.Single(c.Problems).Code);
+            Assert.Equal(DiagnosticCode.ExpansionLimit_Kd, Assert.Single(c.Problems).Code);
             c.Project.Directory = directory;
             c.Project.Name = "Hello";
             c.Project.ProjectFile.OutputPath = "out/Hello.ll";
@@ -185,7 +183,7 @@ public sealed class CompilationEntryTest
         Assert.False(c.Diagnostics.HasErrorsIn(DiagnosticPartition.Emission));
     }
 
-    // DECISIONS R5-M156 (superseding R3-1): check publishes the MIR's construction records, here the unbuilt selection's (Unbuilt), as the
+    // DECISIONS R5-M156 (superseding R3-1): check publishes the MIR's construction records, here the refused copy's (Unbuilt), as the
     // analysis's problems, control-flow Errors that reject the program and block generation.
     [Fact]
     public void CheckPublishesTheMirRecords()
@@ -198,11 +196,11 @@ public sealed class CompilationEntryTest
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         Assert.False(c.Analyze().IsVerified);
         var problem = Assert.Single(c.Problems);
-        Assert.Equal((DiagnosticCode.Unsupported_Kd, Call), (problem.Code, c.SyntaxOf(problem.Subject).ToString()));
+        Assert.Equal((DiagnosticCode.ExpansionLimit_Kd, Call), (problem.Code, c.SyntaxOf(problem.Subject).ToString()));
         Assert.Equal((false, 1), (c.Analysis.IsVerified, c.Analysis.ErrorCount));
         c.ReportAnalysis();
         var record = Assert.Single(TestDiagnostics.Of(c), x => x.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(("Unsupported_Kd", Call), (record.Code, record.Text));
+        Assert.Equal(("ExpansionLimit_Kd", Call), (record.Code, record.Text));
         Assert.False(c.Generate(TextWriter.Null)); // the gate's step 1: the MIR's record, which check published, adds no Emission record
         Assert.False(c.Diagnostics.HasErrorsIn(DiagnosticPartition.Emission));
     }

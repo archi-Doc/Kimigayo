@@ -287,6 +287,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
     private bool[] flagged = []; // Each path a judged row tests.
     private int[] before = []; // Each path's flag: the flagged paths before it.
     private BoundType?[] types = []; // The Type of each depth of the tree judged.
+    private BoundType?[] walkTypes = []; // The destruction walk's Type of each depth (MirDropTable.Part), its declared parts unformed.
     private int[] counts = []; // The block cursors of a counting sort.
     private MirDropRow[] rowOrder = [];
     private MirFlagPoint[] pointOrder = [];
@@ -458,7 +459,10 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
     // A Drop's tree under the view: the Types top-down from the Drop's case Type as the body's identity premises make it (MirCases'
     // PremisedTypeOf, the Type the builder's drop rule reads; PLAN G355's interim until R7-Y5); a node whose Type needs no drop is Elide
     // with its subtree, and an Open layer whose Type declares a drop may be incomplete where that drop would run (SPEC 15.1.3, 16.3.2): MovedPlace_Kd at a
-    // runtime Drop. A check-only Drop is read here alone: not judged and flagless (R4-M6a), so Flag's state reads as Keep, no row has a
+    // runtime Drop. The destruction walk reads a declared part as the instance gives it (MirDropTable.Part), so an Open row with a child
+    // step that names no part of its walk Type (a move below `v: H.Item` under `H.Item is Pair`) is Keep with no child rows, at a runtime
+    // Drop a located Unsupported_Kd at the Drop's subject (C3E-3; PLAN G355's remaining limit, removed when the walk reads each part as the
+    // reader's scope makes it). A check-only Drop is read here alone: not judged and flagless (R4-M6a), so Flag's state reads as Keep, no row has a
     // flag, and such a layer is destroyed whole (Keep, its drop included). Only an Open row has child rows. Returns the next tree.
     private int Tree(int first, ulong views)
     {
@@ -479,8 +483,11 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
 
             var step = node.Path < 0 ? default : moves.Paths[node.Path];
             MirDataflow.Grow(ref this.types, node.Depth + 1);
+            MirDataflow.Grow(ref this.walkTypes, node.Depth + 1);
             var type = this.types[node.Depth] = node.Depth == 0 ? cases.PremisedTypeOf(drop.Terminator.Place)
                 : this.body.ProjectedType(typeContext, this.types[node.Depth - 1], step.Kind, step.Arg);
+            this.walkTypes[node.Depth] = node.Depth == 0 ? type : this.walkTypes[node.Depth - 1] is { } whole &&
+                MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null;
             var state = node.State == MirDropVerdict.Flag && !runtime ? MirDropVerdict.Keep : node.State;
             var verdict = MirTypes.MayNeedDrop(typeContext, type, cases.View, this.walked) ? state : MirDropVerdict.Elide;
             if (verdict == MirDropVerdict.Open && AdtDef.Destructor(type!) is not null)
@@ -497,6 +504,18 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
                 }
             }
 
+            if (verdict == MirDropVerdict.Open && this.Unnamed(trees, next))
+            {
+                if (runtime)
+                {
+                    var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.Unsupported);
+                    var subject = this.body.Subject(drop.Terminator.Source);
+                    this.Problem(new(DiagnosticCode.Unsupported_Kd, requirement, subject, this.body.Ordinal, views), drop.Terminator.Source);
+                }
+
+                verdict = MirDropVerdict.Keep;
+            }
+
             skipped = verdict == MirDropVerdict.Open ? int.MaxValue : node.Depth;
             var flag = verdict == MirDropVerdict.Elide || !runtime ? -1 : node.Flag;
             if (flag >= 0)
@@ -509,6 +528,24 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
 
         this.Merge(block, start);
         return next;
+    }
+
+    // Whether a direct child of a tree's node has a step that names no part of the node's walk Type (MirDropTable.Part), which the walk's
+    // contract, a child row names a direct part of its row's Type, forbids under an Open row (C3E-3; PLAN G355).
+    private bool Unnamed(ReadOnlySpan<Node> trees, int at)
+    {
+        var depth = trees[at].Depth;
+        var whole = this.walkTypes[depth];
+        for (var child = at + 1; child < trees.Length && trees[child].Depth > depth; child++)
+        {
+            var step = moves.Paths[trees[child].Path];
+            if (trees[child].Depth == depth + 1 && (whole is null || !MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out _)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A group equal but for its views to the Drop's previous group is merged into it (R4-M6a); lookups are by view (MirDropTable.Group).

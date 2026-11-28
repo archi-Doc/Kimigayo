@@ -1519,6 +1519,34 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.Equal(reported, Validate(body, c.Types).Any(static x => x.Rule == MirViolation.Operation));
     }
 
+    // SPEC 5.3, 13.3.4, 8.2.3 (PLAN G355, G697; R7-C3e): a raw pointer's displacement takes an isize count, and a local spelled T under
+    // `T is raw/i32` is the raw/i32 the body's premises make it (MirBody.AddLocal): p + n and p - n stand, as the built body does; another
+    // operator, a count of another Type and a pointer count are reported (fail-before: the valid rows reported, the pointer read from the
+    // parameter's own Type). The count: 0 an isize, 1 an i32, 2 the pointer.
+    [Theory]
+    [InlineData((int)MirBinaryOp.Add, 0, false)]
+    [InlineData((int)MirBinaryOp.Sub, 0, false)]
+    [InlineData((int)MirBinaryOp.Add, 1, true)]
+    [InlineData((int)MirBinaryOp.Mul, 0, true)]
+    [InlineData((int)MirBinaryOp.Add, 2, true)]
+    public void ARawDisplacementReadsItsPremisedPointer(int op, int count, bool reported)
+    {
+        var c = MirBuildTest.Compile("func same<T>(p: T) -> T\n    T is raw/i32\n    unsafe\n        return p + 2\n");
+        Assert.Empty(c.BuildMir().Findings);
+        var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "same");
+        var pointer = function.Parameters.First().Type.TypeOf()!;
+        var body = new MirBody();
+        body.Reset(new(function.SymbolOf()!, MirBodyKind.Fn), default);
+        body.AddLocal(c.Types, new(pointer, MirLocalKind.Return, At));
+        var p = MirModelTest.Local(c.Types, body, pointer, MirLocalKind.Arg);
+        var block = body.AddBlock();
+        var second = count == 2 ? MirOperand.Move(p) : MirOperand.Const(body.Const(new(MirConstKind.Integer, count == 0 ? BoundType.ISize : BoundType.I32)));
+        var operands = AddOperands(body, [MirOperand.Move(p), second]);
+        body.Push(block, MirStatement.Assign(MirModelTest.Local(c.Types, body, pointer), MirRvalue.Binary((MirBinaryOp)op, operands, proven: true), At));
+        body.Terminate(block, MirTerminator.Return(At));
+        Assert.Equal(reported, Validate(body, c.Types).Any(static x => x.Rule == MirViolation.Operation));
+    }
+
     // SPEC 8.2.3, 13.4 (C-159, the Front's refuting form; G157 (29)): a Field whose Type is a projection bound in its struct's scope compares
     // as the premises of the comparison's scope make it, string under H.Item is string, also as ref/string under a layer-adding premise and
     // inside a Closure: each comparison is the witness's call, so every body validates and holds no equality BinaryOp. Binding.OperandTerminal
@@ -1648,9 +1676,10 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         Assert.DoesNotContain(findings, static x => x.Rule == MirViolation.Const);
     }
 
-    // G644 (BU-72, SPEC 8.2.3, 12.3.1, 14.8.1): Binding types a literal it fits through an identity premise at the complete Type, while
-    // MIR keeps the premised parameter: `T is i32`'s 200 and -1, as values and as Literal Patterns, are i32 constants, and `T is u128`'s
-    // maximum a u128 one, which hold by their width, not as generic literals (0 through 127), so the bodies validate.
+    // G644 (SPEC 8.2.3, 12.3.1, 14.8.1; R7-C3e): Binding types a literal it fits through an identity premise at the complete Type, and a
+    // MIR local spelled T is that Type too (MirBody.AddLocal; before, MIR kept the premised parameter, BU-72): `T is i32`'s 200 and -1, as
+    // values and as Literal Patterns, are i32 constants, and `T is u128`'s maximum a u128 one, which hold by their width, not as generic
+    // literals (0 through 127), so the bodies validate.
     [Theory]
     [InlineData("func f<T>(x: T) -> T\n    T is i32\n    let y: T = 200\n    let z: T = -1\n    return y + z + x\n", "i32", 200)]
     [InlineData("func f<T>(x: T) -> i32\n    T is i32\n    return match x\n        200 => 1\n        -1 => 2\n        _ => 0\n", "i32", -1)]
@@ -1662,7 +1691,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
-        Assert.Equal(BoundTypeKind.Parameter, f.Locals[1].Type!.Kind);
+        Assert.Same(BoundType.Primitives[type], f.Locals[1].Type);
         Assert.Contains(f.Consts.ToArray(), x => x.Kind == MirConstKind.Integer && ReferenceEquals(x.Type, BoundType.Primitives[type]) && x.Bits == bits);
     }
 
