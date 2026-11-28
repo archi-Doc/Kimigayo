@@ -860,7 +860,8 @@ public sealed partial class Binding
         {
             for (var i = 0; i < binding.Candidates.Count; i++)
             {
-                if (this.ContractType(binding.Candidates[i], root.Scope, self) is var formed && this.PendingAssociatedType(formed) && Hole(formed) is { } hole)
+                if (this.ContractType(binding.Candidates[i], root.Scope, self) is var formed && this.PendingAssociatedType(formed) &&
+                    Hole(formed, this.visitedParts.Begin(this.storageVersion)) is { } hole)
                 {
                     return hole;
                 }
@@ -873,7 +874,8 @@ public sealed partial class Binding
 
         return null;
 
-        BoundRequirement? Hole(BoundType type)
+        // An existence walk, each distinct part once per candidate (DECISIONS BU-19): a part met again found no hole at its first meet.
+        BoundRequirement? Hole(BoundType type, uint query)
         {
             if (this.InferenceHoleOf(path, type) is { } hole && !path.AssociatedStorage.ContainsKey(hole))
             {
@@ -882,7 +884,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < type.Components.Count; i++)
             {
-                if (Hole(type.Components[i]) is { } inner)
+                if (this.FirstVisit(type.Components[i], query) && Hole(type.Components[i], query) is { } inner)
                 {
                     return inner;
                 }
