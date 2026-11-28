@@ -13300,6 +13300,9 @@ resumed by R4-M86 (2026-10-20).
     by step 3's clause judge (`VisitTypeClause`), as an input's are; a Type derived from it rests on that row. Every other class of
     a result Type's declared relation stays the formation proof's.
   - Superseded in part by R7-M66 (D-944): the record of a call's fixed-fixed input; Binding records no body relation.
+  - Superseded in part by R7-M155 (PLAN G1544, 2026-11-29): the twelfth amendment's call-region clause: "without a candidate" means
+    unsolved by the candidate's solve, and whether the region has a candidate (SPEC 15.3.6) is read from the bounds recorded on it in
+    its body, once no body is being bound.
 
 - **BU-102 The C1-F4 view is its own validator: a broken contract throws in a complete compilation** (2026-11-05; PLAN G423, G263's
   item 3: R4's recommendation (c), accepted in G263's review N5; R4's consent C-20 for the MIR lines; supersedes in part R4-M101 E2 and
@@ -17553,6 +17556,10 @@ resumed by R4-M86 (2026-10-20).
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
   - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetStandIn`); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
+  - Amended by R7-M155 (PLAN G1544, 2026-11-29; D1's run sentence, not superseded): every run of the candidate writes the same spelling
+    and records its bounds on the one row of (call, Origin) while the call's body is bound; `CallRegion(use, RegionKey(..))` stays
+    the region's identity, and G1544's mark reads the row once no body is being bound, so it never asks which writer opened the
+    region in which run. R7-M113 is unchanged.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -31876,6 +31883,55 @@ Closure row of `MirCases.Branch`).
   - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
   - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
     own-only columns); a second walk.
+- **R7-M155 A `let` declaration marks the call regions it fixes; a marked region with no bound recorded once no body is being bound
+  has no candidate. The region's key stays its identity**
+  (2026-11-29; Front, Binding; PLAN G1544 (S2), G450; Major, a record mover; F's G1544-2 to G1544-5 and G1544-6)
+  SPEC 15.3.6, 15.4.4, 15.6.5, 14.10.3. Amends BU-104 and BU-223.
+  - **Rule:**
+    - A `let` region's value is published by PublishRegionValue (R8-M56). Each call region the value names, itself or as a meet's
+      operand, is marked `LocalRegion.FixedByDeclaration` (15.3.6's `let` sentence, "the Origin its declaration fixes"). The mark is
+      set-only and cleared only with the rows (ResetLocalRegions).
+    - Whether a marked region has a candidate (15.3.6: "If its row has no candidate") is read once, where the pass's region graph is
+      final: once no body is being bound. That is RegionBounded's first clause and O-471 (a)'s moment.
+      - The reader is OriginClasses' FormingCallRegion, at the C1-F4 view's row 6.
+      - A marked region with `HasRecordedBound` false is not forming. `HasRecordedBound` reads the row's `Parents`, whose one writer
+        is RecordRegionBound.
+      - A5 then records a failing chain at that region in a Closure body as `UnprovenOriginRelation_Kd` (15.6.5's Closure sentence),
+        not as the nested-body limit.
+    - Every RecordRegionBound on a call region runs while that region's own body is being bound, so no bound arrives after the read.
+      The callers are:
+      - PublishRegionValue;
+      - an obligation stamped with the forming body (a nested body never bounds it, BU-28);
+      - the selected call's RecordOpening;
+      - a waited variable's `Solved`.
+    - `HasRecordedBound` is one named read with three readers: HasRegionBounds and CallRegionComplete, each at a use by its own
+      contract, and FormingCallRegion once no body is being bound.
+  - **BU-104 (amended):** OpenUnsolvedOrigins' "without a candidate" means unsolved by the candidate's solve. Whether the region has a
+    candidate (15.3.6) is read from the bounds recorded on it in its body (the waiting part's fit, J2's E or a premise), once no body
+    is being bound.
+  - **BU-223 D1's run sentence (amended, not superseded):**
+    - Every run of the candidate (the first, the re-run after CompleteWaiting and 10.8.1's fixed re-check) writes the same spelling.
+      Each run records its bounds on the one row of (call, Origin) while the call's body is bound.
+    - `CallRegion(use, RegionKey(..))` stays the region's identity, one per (call, Origin) with BU-104's region. G1544's mark reads
+      the row once no body is being bound, so it never asks which writer (J2 or OpenUnsolvedOrigins) opened the region in which run.
+      jo4n's `b` is opened by both and gets one answer.
+    - R7-M113 is unchanged.
+  - **Rejected:**
+    - The read at the declaration (d3, G1544-4): a later solve in the same body records a bound after it. `pick(v, ..)` does so in
+      r1a-fill-later, -inv and -before, so the read depends on order (G1544-5).
+    - Copying the bound fact into the mark at each body's end: a second representation of one fact.
+    - A fixed-point loop, and re-running a solve to explain a record.
+    - J2's own key range, a fact set by the opener, and the WIP's `!IsSlotRegion`, as in d3.
+    - A CallRegionComplete gate at the use: that is R1-a's answer at a use (15.4.4), not the Closure class after Bind.
+    - Marking every call region with no bound, with no `let` mark: it would move `var` forms (P1, R7-O2) and the hole9 family.
+  - **Witnesses:**
+    - g239-a and g239-j (`none0(.None)`) move to `UnprovenOriginRelation_Kd` at `k`. g239-i stays valid.
+    - g239-jo4n (`hb(.None, $abort(..))`) gives `UnprovenOriginRelation_Kd` at `k` (14.10.3's assumed path).
+    - cap8, cap12 and cap12v keep their records. cap12v is valid: its waiting fit is a recorded bound.
+    - r1a-fill-later, -inv and -before keep dev's records.
+    - MirOriginsTest's typed-`let` row and its `choose`-operand row each give `UnprovenOriginRelation_Kd`.
+    - g239-k (design §D4.6, not a test) keeps the located limit. A bound that is recorded but reaches nothing is G450's remaining
+      under-read.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
