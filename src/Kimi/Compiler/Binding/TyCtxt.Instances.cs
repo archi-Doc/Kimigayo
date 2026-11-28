@@ -254,7 +254,7 @@ internal sealed partial class TyCtxt
     }
 }
 
-/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M&lt;m&gt;).</summary>
+/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M153).</summary>
 internal sealed class EnclosingChain
 {
     /// <summary>The chain of a member or a top-level declaration: no level.</summary>
