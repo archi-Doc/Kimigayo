@@ -846,9 +846,9 @@ public sealed partial class Binding
     // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
     // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with
     // Inner not inferred), so the verdict comparing its candidates reads it directly. Read only where the check found no Type. A
-    // candidate naming an identity whose specification fixes none (TypeHole's other fact) defers nothing: that identity's verdict is
-    // its specification's (the identity loop's SpecificationPart branch), and specifications naming each other would otherwise each
-    // wait on the other (ConformanceConvergenceTest's cyc1 and c1-g).
+    // candidate whose first identity with no Type (TypeHole's walk order) is one whose specification fixes none defers nothing, even
+    // beside an inference hole: that identity's verdict is its specification's (the identity loop's SpecificationPart branch), and
+    // specifications naming each other would otherwise each wait on the other (ConformanceConvergenceTest's cyc1 and c1-g).
     private BoundRequirement? CandidateHole(BoundConformancePath path, BoundRequirement associated)
     {
         if (this.AssociatedBindingOf(path.RootPath, associated) is not { Candidates.Count: > 0 } binding)
