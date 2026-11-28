@@ -564,6 +564,18 @@ public partial class AssociatedInferenceTest
     public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
 
+    // R7-N6 (SPEC 8.5.5, 8.6.3, 23.1.2; design §1a): Item's failed specification keeps put's own Missing (t-k7, get's input rests on
+    // Item); get's result compared over the failed Item adds an Incompatible, counted under Q13 (t-k10, F's N6 ruling). Item bound
+    // explicitly or inferred is valid (t-k10v, t-k10vi, t-k7v).
+    [Theory]
+    [InlineData("t-k10", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is Missing\n    public func get(self: ref/Self) -> i32 => 1\n", "IncompatibleContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k10v", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is i32\n    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    [InlineData("t-k10vi", "    func get(self: ref/Self) -> Self.Item\n", "    public func get(self: ref/Self) -> i32 => 1\n", "")]
+    [InlineData("t-k7", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7v", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is i32\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n    public func put(self: ref/Self) -> i32 => 2\n", "")]
+    public void WitnessesOverAFailedSpecificationKeepTheirIndependentRecords(string form, string requirements, string members, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n    associate Item\n" + requirements + "struct S\n    Self is K\n" + members + "public func main() => ()\n", records);
+
     // R7-N6 (SPEC 8.5.1, 23.1.2; F's N6-7): Outer's binding compares Number's specification with the Contract's `Option<Inner>`, Inner
     // inferred as i32. Another Type is the conformance's own InvalidAssociatedType_Kd, relating the requirement and the specification
     // (dev: fact-less); `Option<i32>` is valid. SPEC 8.5.1's example, whose Inner is not inferred, is VerifiedSpecExampleTest's row.

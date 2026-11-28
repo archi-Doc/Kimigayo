@@ -369,7 +369,7 @@ public sealed partial class Binding
     }
 
     // The inference hole `type` names for `path` (SPEC 8.5.5: a missing associated Type of the definition, by its identity), or none: the
-    // walk's, ContainsInferenceHole's, CandidateHole's and the evidence's one hole test.
+    // walk's, ContainsInferenceHole's, TypeHole's and the evidence's one hole test.
     private BoundRequirement? InferenceHoleOf(BoundConformancePath path, BoundType type)
         => type.Kind == BoundTypeKind.AssociatedProjection && ReferenceEquals(type.Components[0].Symbol, path.Type) &&
             this.AssociatedInPath(path.RootPath, type.Components[0], type.Symbol!, type.Components.Count == 2 ? type.Components[1] : null, path.Scope, path.Use) is { } identity &&

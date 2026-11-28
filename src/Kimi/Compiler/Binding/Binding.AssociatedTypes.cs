@@ -860,8 +860,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < binding.Candidates.Count; i++)
             {
-                if (this.ContractType(binding.Candidates[i], root.Scope, self) is var formed && this.PendingAssociatedType(formed) &&
-                    Hole(formed, this.visitedParts.Begin(this.storageVersion)) is { } hole)
+                if (this.TypeHole(path, this.ContractType(binding.Candidates[i], root.Scope, self)) is { } hole)
                 {
                     return hole;
                 }
@@ -873,8 +872,15 @@ public sealed partial class Binding
         }
 
         return null;
+    }
 
-        // An existence walk, each distinct part once per candidate (DECISIONS BU-19): a part met again found no hole at its first meet.
+    // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that `formed` names, else null, a failed part a
+    // verdict reading `type` reads directly: CandidateHole's test of a candidate and CompatibleRequirement's of a requirement's result.
+    private BoundRequirement? TypeHole(BoundConformancePath path, BoundType formed)
+    {
+        return this.PendingAssociatedType(formed) ? Hole(formed, this.visitedParts.Begin(this.storageVersion)) : null;
+
+        // An existence walk, each distinct part once per query (DECISIONS BU-19): a part met again found no hole at its first meet.
         BoundRequirement? Hole(BoundType type, uint query)
         {
             if (this.InferenceHoleOf(path, type) is { } hole && !path.AssociatedStorage.ContainsKey(hole))
