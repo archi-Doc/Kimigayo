@@ -260,7 +260,17 @@ public sealed partial class Binding
         }
 
         var site = this.OpenQuerySite(declaration);
-        var completed = this.CompletedParts(part, declaration, this.completedParts.Begin(this.storageVersion));
+        var query = this.completedParts.Begin(this.storageVersion);
+        BoundType? completed;
+        try
+        {
+            completed = this.CompletedParts(part, declaration, query);
+        }
+        finally
+        {
+            this.completedParts.End(query);
+        }
+
         this.CloseQuerySite(site);
         return completed;
     }
@@ -352,7 +362,18 @@ public sealed partial class Binding
     // dependent, is not marked. A declared part is never a Semantics family (a family
     // comes only from an expression's adaptation): one is a broken contract. A part's result depends on the part alone, so each distinct
     // part is marked once per call (DECISIONS BU-19, BU-58).
-    private BoundType WithUnstatedOrigins(BoundType declared) => this.MarkedParts(declared, this.rewrittenParts.Begin(this.storageVersion));
+    private BoundType WithUnstatedOrigins(BoundType declared)
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.MarkedParts(declared, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (WithUnstatedOrigins), each distinct one with components marked once per query; a leaf is cheaper to mark
     // again than to record.
@@ -414,7 +435,22 @@ public sealed partial class Binding
     // MIR local states Unstated (MirValidator's Local row). Only a part carrying a raw Origin is walked, and a part's result depends on the
     // part alone, so each distinct part is rewritten once per call (DECISIONS BU-19, PLAN G309).
     private BoundType? WithoutUnstated(BoundType? kept)
-        => kept is null || !kept.CarriesRawOrigin ? kept : this.UnmarkedParts(kept, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (kept is null || !kept.CarriesRawOrigin)
+        {
+            return kept;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.UnmarkedParts(kept, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (WithoutUnstated), each distinct one carrying a raw Origin, so with components, rewritten once per query.
     private BoundType UnmarkedPart(BoundType part, uint query)
@@ -634,7 +670,18 @@ public sealed partial class Binding
     // stay bounded by the headers times the parts.
     // Temporary (DECISIONS BU-267): deleted with its gate when the proof's stored-Type reads demand the Signature query during the headers (R7-D2
     // d2 / C2 b, PLAN G381's removal).
-    private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope) => this.DemandHeaders(type, kind, scope, this.headerParts.Begin(this.storageVersion));
+    private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope)
+    {
+        var query = this.headerParts.Begin(this.storageVersion);
+        try
+        {
+            this.DemandHeaders(type, kind, scope, query);
+        }
+        finally
+        {
+            this.headerParts.End(query);
+        }
+    }
 
     private void DemandHeaders(BoundType type, IntrinsicKind kind, BindingScope scope, uint query)
     {
@@ -831,8 +878,22 @@ public sealed partial class Binding
     // part alone, so each distinct part is substituted once per call (DECISIONS BU-19, PLAN G309).
     private BoundType SubstituteStoredOrigins(
         BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, Koto? correspondingBinder = null)
-        => arguments.IsEmpty && images.IsEmpty && correspondingBinder is null
-            ? type : this.StoredOriginParts(type, binder, arguments, images, correspondingBinder, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (arguments.IsEmpty && images.IsEmpty && correspondingBinder is null)
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredOriginParts(type, binder, arguments, images, correspondingBinder, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (SubstituteStoredOrigins); a leaf is cheaper to substitute again than to record.
     private BoundType StoredOriginPart(BoundType part, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, Koto? correspondingBinder, uint query)

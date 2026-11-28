@@ -65,7 +65,14 @@ public sealed partial class Binding
         }
 
         var query = this.contractParts.Begin(this.storageVersion);
-        return this.Batched ? this.BatchedContractType(type, scope, self, normalize, query) : this.ContractTypeCore(type, scope, self, normalize, query);
+        try
+        {
+            return this.Batched ? this.BatchedContractType(type, scope, self, normalize, query) : this.ContractTypeCore(type, scope, self, normalize, query);
+        }
+        finally
+        {
+            this.contractParts.End(query);
+        }
     }
 
     // SPEC 8.4, 8.3.2: a Contract reference written in a Contract's declaration (a clause's Contract, an ancestor) for the conforming Type

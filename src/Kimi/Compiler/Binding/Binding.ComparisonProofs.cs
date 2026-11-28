@@ -22,8 +22,16 @@ public sealed partial class Binding
     private ConstraintProof ComparisonProof(
         BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, bool operators, out BoundConstraint? failedRequirement)
     {
-        (var proof, failedRequirement) = this.ComparisonProof(type, contract, scope, site, operators, this.comparedParts.Begin(this.storageVersion));
-        return proof;
+        var query = this.comparedParts.Begin(this.storageVersion);
+        try
+        {
+            (var proof, failedRequirement) = this.ComparisonProof(type, contract, scope, site, operators, query);
+            return proof;
+        }
+        finally
+        {
+            this.comparedParts.End(query);
+        }
     }
 
     private (ConstraintProof Proof, BoundConstraint? Failed) ComparisonProof(
