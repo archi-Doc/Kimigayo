@@ -3189,6 +3189,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R4-M222 (PLAN G492-a (iii), 2026-11-19): the census's S3 demo is accepted
     (`LocalRegionInferenceTest.TheS3DemosComparisonIsItsBodysRow`): its Function value's comparison needs `k.source outlives s`, a
     region at the longer end, which is the body's row.
+  - Amended by R7-M147 (BU's N2 sites): a default-argument template's and a Field initializer's conversion target takes AdaptationTarget: a pointer conversion's or a typed borrow's omitted Origin comes from the operand, any other target's below its outer layer is the located `Unsupported_Kd`; a call qualifier keeps `MissingOriginBinding_Kd`.
 - **R4-M113 MirOrigins, A5's Origin stratum (Refuted part)** (2026-10-23; unit 2a-1a, under R4-M94's package §6.1-§6.3, D13-D16, D18,
   D19)
   - Contract: per body and class of views (equal active rows, a row's case mask within the view's borrow binders `MirCases.Borrows`,
@@ -17549,6 +17550,7 @@ resumed by R4-M86 (2026-10-20).
   - Amended by R7-M73 (G1128, Q-618): a slot's contravariant and invariant Origins are valued by the call's solve as slot variables,
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
+  - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetStandIn`); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -32236,6 +32238,52 @@ Closure row of `MirCases.Branch`).
     catch-all (it hides an Origin no row displays).
   - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
     (an I program each: SE-2's Binding inference row, F's next design).
+- **R7-M147 An adaptation target's omitted Origins outside a local come from the operand; an Origin undecided at the use is the
+  located Unsupported_Kd** (2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
+  (b) not taken; the Middle's A5 consent) SPEC 5.4, 13.5.1, 13.5.6, 15.3.6, 15.4.2.
+  - **Row.** `TypePosition.AdaptationTarget` is a conversion target's row where the declaration's row is Explicit or
+    InstanceStorage (default arguments and Field initializers included); Owner is the conversion. Below the target's outer layer
+    its omission is an open stand-in for `@raw/U`, `@ref/U` and `@uniq/U`, and the located `Unsupported_Kd` for any other
+    conversion. The outer layer's own Origin is the operation's (13.5.1; a Borrow's new Loan, 13.5.6), which only the conversion's
+    binding forms (SuppressOuter, `IsBorrowTarget`); outside a local the result survey takes no Type from such a target
+    (`IndependentTargetType`), as dev's `MissingOriginBinding_Kd` target gave none.
+  - **NamesOperand** reads both Types at the use (`RegionValuesAt`, R8-M56), compares each layer as `BoundType.SameExceptOrigins`
+    does (a raw layer's Origin exactly, BU-24; the judge's SameStructure) and each borrow-role Origin with the operand's:
+    - identical: the same;
+    - a target stand-in: taken;
+    - either Origin holds a local region or a pending atom (`HasLocalRegion`, as RegionalAt reads): undecided;
+    - otherwise: they differ.
+  - **NamesOperand's results.** A pair that differs decides the result. The result is:
+    - the same: a Copy (5.4) or the stored Type (13.5.6);
+    - they differ: a reinterpretation, or Conversions.cs's identity test's `TypeMismatch_Kd`;
+    - undecided: the located `Unsupported_Kd` at the target, carried by the conversion, which is then Invalid and final:
+      RegionValuesAt reads only values fixed at a declaration, so binding it again decides nothing. (This drops the `unresolved: true`
+      that the first bullet of P9-F6 accepted; the Front marks that bullet superseded.)
+  - **Survey.** A conversion whose target holds the stand-in supplies no Type before its operand is bound (`IndependentTargetType`,
+    ResultEvidence's conversion arm; SPEC 14.9.2), as its `MissingOriginBinding_Kd` target supplied none on dev. Every reader of
+    that arm (a join's expected Type, a call's argument survey, a local initializer's evidence) gets dev's input for exactly these
+    targets.
+  - **PLAN G464's rows** (the Front's agreement, 11-29 03:39). G464's row keeps its rule, "a failed conversion target rests the
+    conversion" (unchanged by U3a). GenericCallFormationBindingTest's `AFailedConversionTargetRestsTheConversion` keeps that rule
+    with a target failing at its own binding (`@move@objref/Missing`, SPEC 9.2: 2*UnresolvedBinding_Kd at the targets, none at the
+    conversion). G464's program `own(if flag => a@move@objref/Base else => b@move@objref/Base)` moves to
+    `ABorrowOfASelectionSourcesTemporaryCannotLeaveTheSource`, expecting A5's 2*ComparisonLoanConflict_Kd (SPEC 3.6), a Q13 move
+    against C2 with d2's 2*MissingOriginBinding_Kd and equal to dev before G464. Its V twin (`a@objref/Base`, 14.9.2 step 3) is clean.
+  - **Domain.** These steps and the case-selecting guards run only where the target holds a stand-in (`HoldsTargetStandIn`).
+    `IsTargetOmission` frees only stand-ins. On dev every such target is `MissingOriginBinding_Kd`, so no dev-accepted program moves.
+    A `usize`, integer-literal or `null` operand (Typed Null Formation) never reaches NamesOperand's undecided arm: its target keeps the
+    stand-in, inferred in the body (SPEC 15.3.6). The identity test and Local rows are unchanged (R7-P9 U3b).
+  - **Rejected:**
+    - Erase-equal pointees as a Copy, which ignores written Origins (rev3).
+    - Written Origins compared as written, not as read at the use (l2 a TypeMismatch, l1 accepted).
+    - FillOpenOrigins, which by contract takes no Inference atom.
+    - A Local-owner reuse, or a flag on Explicit (a mode).
+    - Mapping StaticStorage (s3 and s4c would move).
+    - **A list of operand kinds** (`let` and parameters): a shape allowlist that misses decided forms such as equality-fixed `var`s
+      (BU-262).
+    - **A fourth identity case** (the `var` region after the `let` value and the written Origin). Q13 says a rule broken twice is not
+      refined: the operand's Origins at the use are an open family, closed here by the representation RegionalAt reads.
+  - Amends R4-M112's N2, R8-M56 and BU-223 (lines below).
 - **R7-M148 `OriginAtomKind.Unclassed` removed: rows 1 and 9 are the view's broken contracts; A5 loses its Unclassed arms (PLAN G396
   (1), Z9 c2)** (Middle, 2026-11-29; R7-O3's A5 side, O3-B c2; Major, a representation shared by Binding and A5; supersedes in part
   R4-M113 row 9, R4-M118's class and meet precedence, BU-102's part-rule lines, R7-M57's A5 item and "Not removed" item, R7-M96's
@@ -35207,6 +35255,7 @@ Closure row of `MirCases.Branch`).
     region of its own body that publishes a value; a `var` region of its own body that it holds (a `let` initializer, or an equality,
     naming a `var` local) is read by its candidate, whose `var` regions that do not reach back descend the body's order of definitions,
     so each step moves down that body's definitions or at least one body outward" (C-554).
+  - Amended by R7-M147 (PLAN G203): NamesOperand joins the readers through RegionValuesAt: a pointer conversion's Copy test and a typed borrow's step at a target holding AdaptationTarget's stand-in read both Types at the use; a pair in which either Origin still holds a local region or a pending atom there (`HasLocalRegion`, as RegionalAt reads) is undecided, and the conversion is the located `Unsupported_Kd` (PLAN G203 (4)). The identity test (Conversions.cs) keeps its reading.
 - **R8-M57 A fixed array without an element destroys nothing: the destruction walk's Type fact (SPEC 4.1)** (Back, 2026-11-22;
   R8-X1 U3, Q-654; the owner's O-486 part 4 (a), verbatim 「3a 4a（推奨）」; Major: a Type fact of Mir changes its contract, with
   acceptance moves in A4 and A5; the Middle's consent C-454 with C1-C3, and RP17).
