@@ -2293,6 +2293,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     (non-exhaustive, Pending, a `try` whose operand failed or is not Option/Result); a match Binding resolves through its result
     join is outside the owner reservation, by R4-M179's precedent.
   - Superseded in part by the owner's decision of 2026-11-26 (PLAN G103 R1, census question (7) (b), option C): the Rejected item "Binding publishing the Expression Type now (option C: owner and BU scope)" no longer holds, since the owner chose it; Binding publishes a construct's Expression Type wherever SPEC 14.9.2 forms one (the Front's unit), Part 3's "Temporary" builder choice and Residual R1 go with it, and the construct exception narrows to a construct that has no Expression Type (G121 (2), past R7's exit).
+  - Superseded in part by R7-M140 (the Middle's G103 builder deletion, 2026-11-28): Part 3's builder choice is deleted, not narrowed: a node Binding gave no Type that is no Error (a join no source supplied a candidate to) is held at no Type, an Error node at its consumer's expected Type (R4-M109 (b)); Residual R1 closes. Its 'wherever SPEC 14.9.2 forms one' does not include a join no source supplied a candidate to, which rests (BU-78, T1). Rule 2's construct exception stays for a construct with no published Type under an Error parent (G121 (2), past R7's exit).
 - **R4-M89 A5-F5's design package (2b-D) approved** (owner, 2026-10-21, verbatim 「推奨どおり承認 (推奨)」 to the package with OQ-F5-1 to OQ-F5-6
   at their recommendations; R4-M74 OQ2) The package is `draft/Sketches/A5 Step 2/2b-D-package.md`. In short:
   - err(effect) is an access in `MirBorrows` (`AccessKind` rows `EffectRead`, `EffectWrite`; three effect fact kinds); the Call's
@@ -3059,6 +3060,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     `Unsupported(node, derived, expected)`; temporary with Part 3, it goes with residual R1 when Binding publishes the Expression Type
     (option C)." (`MirBuilder.Value`, `SiteRoots`.)
   - Superseded in part by the owner's decision of 2026-11-26 (PLAN G103 R1, option C): this Type rule's construct clause (a construct Binding left unresolved, held at the Type its consumer expects) goes when the Front's unit publishes the Expression Type, with the Middle's builder deletion; an Error node's derived value at its consumer's expected Type stays (invariant (b); a Conflict join has no Expression Type, G121 (2)).
+  - Superseded in part by R7-M140: Part 3's construct clause (a value Binding gave no Type, held at the Type its consumer expects) is deleted: such a value is held at no Type. The Error half (invariant (b), L1, L2) stays.
   - `PlanRow.Adjust` (one owner, the publisher; an existing per-node row): the Adjust by which the earlier of two calls of one consumer
     takes the node where the two take it by different Adjusts, the column keeping the later's; default otherwise, written at each call
     input of each pass (`HirPublisher.Write` under `callOrdinal`). Its one reader is an update's receiver, which exactly its getter and
@@ -28318,6 +28320,8 @@ Closure row of `MirCases.Branch`).
     prints `?`.
   - Rejected: a placeholder Type with a marker role; per-delivery resting rows; a `BoundType.Error` sentinel; `MirCases.Type`/`TypeOf`
     nullable for every case reader (a 46-reader family in A4 and A5); builder-side checks at each borrow site.
+  - Amended by R7-M140: a temp also has no Type where it holds a node Binding gave no Type that is no Error (a join no source
+    supplied a candidate to), its value its failed sources' Opaques.
 - **R7-M65 The cause contract of derived values and the one `Keeps` rule** (Front with the Middle's builder half, 2026-11-21; R7
   plan stream Z, Z16 (PLAN G396 (4)), Q-583; Major; Z15 2g-D Revision 2 D1-D3; the owner's O-447 (a) and (i); F's G147 rulings 2, 5
   and 27) SPEC 3.4, 12, 13.4, 14, 23.1.2. Amends R4-M88, R5-M63 and BU-106 (their keep rules become cases of `Keeps`); supersedes the
@@ -31766,6 +31770,22 @@ Closure row of `MirCases.Branch`).
   - Rejected: a builder arm fact (a side table restating the switch); a per-arm Drop of the Downcast Place (a Drop contract no
     validator checks, O1); Moved for the excluded Cases (a whole use after a failed test would be MovedPlace_Kd); narrowing only
     at single-predecessor blocks (misses `next`); a Case path per payload Case (paths no Type needs). Not temporary.
+- **R7-M140 A node Binding gave no Type is held at no Type** (Middle, 2026-11-28; PLAN G103, G396 (5); OQ-1 (b), F's ruling of
+  2026-11-28 21:32 within PLAN G103, no owner question; supersedes R4-M88 Part 3 and R4-M109's construct clause) SPEC 14.9.2,
+  23.1.2.
+  - Cause: `MirBuilder.Held` held a non-Error node of no Type at its consumer's expected Type, temporary until Binding published
+    the Expression Type (option C); after option C the nodes left are joins no source supplied a candidate to, which rest (OP-2),
+    as a `return`'s or an `exit`'s operand (`return if c => missing else => missing2`).
+  - Rule: `Held` holds a node at the Type Binding published, an Error node at its consumer's expected Type (else its own; R4-M109
+    (b), L2); a node of no Type that is no Error is held in a temp of no Type (R7-M64), as the statement and discard hold already
+    held it: its sources' Opaques define it (the validator's Unknown mask), and the jump's delivery is a Use (`Bounded`).
+  - Records: none move; MIR: such a temp prints `?` (tests/mir/rejected.mir); generated code: none (every such node is in a
+    rejected program).
+  - Rejected: keeping the clause for a join without a candidate (a builder choice of a Type Binding does not publish, with no
+    removal stage); Binding publishing step 1's Type for it (OQ-1 (a): OP-2 and G500).
+  - Stage (F 21:32): such a join reaches MIR only as R7-M64's temp of no Type (`?`); it stays while OP-2 rests the join (BU-78,
+    T1) and goes with OP-2's resting, if Binding ever publishes a Type for a join no source supplied a candidate to (not planned;
+    G500 restores the call's record, not the join's Type).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
