@@ -318,7 +318,7 @@ internal sealed partial class MirEffects
         {
             var glue = new Glue(this);
             this.found |= type is null ? Deep : (byte)0; // An instance past Binding's storage bound (R4-M153), as A5 reads retention's.
-            MirTypes.Destruction(types, type, ref glue);
+            MirTypes.Destruction(types, type, cases.View, ref glue);
             return;
         }
 
@@ -559,7 +559,7 @@ internal sealed partial class MirEffects
             var glue = new Glue(this);
             var payload = MirTypes.SealedPayload(type, types, this.definition);
             this.found |= payload is null ? Unknown : (byte)0;
-            MirTypes.Destruction(types, payload, ref glue, depth + 1);
+            MirTypes.Destruction(types, payload, cases.View, ref glue, depth + 1);
         }
         else if (AdtDef.DestructorSymbol(type) is { } destructor)
         {

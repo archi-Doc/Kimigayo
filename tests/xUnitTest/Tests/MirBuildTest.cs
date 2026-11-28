@@ -864,7 +864,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         for (var local = 0; local < body.Locals.Length; local++)
         {
             if (body.Locals[local].Kind == MirLocalKind.Temp && live.Contains(local) && written.Contains(local) && !dropped.Contains(local) &&
-                MirTypes.MayNeedDrop(types, body.Locals[local].Type, []))
+                MirTypes.MayNeedDrop(types, body.Locals[local].Type, [], []))
             {
                 return local;
             }

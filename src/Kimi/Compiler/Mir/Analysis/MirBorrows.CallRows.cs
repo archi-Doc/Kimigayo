@@ -123,7 +123,7 @@ internal sealed partial class MirBorrows
         var item = call.Callee.Kind == MirCalleeKind.Value ? types.CalledItem(cases.TypeOf(call.Operand)) : null;
         var (symbol, subst) = call.Callee.Kind != MirCalleeKind.Value ? (call.Callee.Symbol, call.Callee.Subst)
             : item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
-        if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), this.ownLayers))
+        if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), [], this.ownLayers))
         {
             return;
         }
@@ -183,7 +183,7 @@ internal sealed partial class MirBorrows
     // case after the call's substitution, never through a cased substitution (MirCases; SPEC 7.7.3, 8.14, 15.8.2, as a destruction's
     // contract is read over its case Type): a Value call's callee and declared signature, already its instance's Types; a direct call's
     // instance inputs, result, destruction receiver and bound signatures, which Retains reads in the view's cases (MirCases.View), keyed by
-    // its substitution's case (TyCtxt.CaseSubst). So a Closure callee's call receiver input is the receiver its case admits
+    // the view's cases of the binders its substitution mentions (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
     // (TyCtxt.ClosureReceiverIn), and an input of a pair layer is its case's Type, by value in the owner case, so the call writes nothing
     // through it there (SPEC 15.6.4); none for another terminator, an intrinsic without a declaration or a default template's call. Its
     // Limit, a genuine limit, retains nothing the stratum follows, and a Deep contract's rows are followed beside its Deep part: the checks
@@ -198,7 +198,7 @@ internal sealed partial class MirBorrows
         }
 
         return callee.Kind == MirCalleeKind.Value
-            ? types.Retains(cases.TypeOf(call.Operand), cases.Type(this.body.Consts[callee.Arg].Type), this.body.Key.Decl)
+            ? types.Retains(cases.TypeOf(call.Operand), cases.Type(this.body.Consts[callee.Arg].Type), this.body.Key.Decl, cases.View)
             : types.Retains(callee.Symbol!, callee.Subst, this.body.Key.Decl, cases.View);
     }
 }

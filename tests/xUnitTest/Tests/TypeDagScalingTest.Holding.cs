@@ -81,7 +81,7 @@ public partial class TypeDagScalingTest
 
         var d = With(c, p["d"], doubled[40]);
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
-        _ = MirTypes.HoldsLoans(reference ? Uniq(c, d) : d, c.Types, seen, [], []).Loan;
+        _ = MirTypes.HoldsLoans(reference ? Uniq(c, d) : d, [], c.Types, seen, [], []).Loan;
         var stored = seen.Where(static x => x.Key.Stored).ToArray();
         Assert.Equal(
             [.. Enumerable.Range(past, 41 - past).Select(k => new MirHoldingKey(doubled[k], true, null, null))],
@@ -254,7 +254,7 @@ public partial class TypeDagScalingTest
             var f = p[$"f{20 * (i + 1)}"];
             var counter = new Meetings();
             var seen = new Dictionary<MirHoldingKey, MirModeDepths>(counter);
-            var holding = MirTypes.HoldsLoans(Tuple(c, With(c, p["d"], f), Uniq(c, f)), c.Types, seen, [], []);
+            var holding = MirTypes.HoldsLoans(Tuple(c, With(c, p["d"], f), Uniq(c, f)), [], c.Types, seen, [], []);
             Assert.True(holding.Loan);
             Assert.Equal(MirWrites.Through, holding.Writes);
             (meetings[i], keys[i]) = (counter.Count, seen.Count); // 402, 1229 and 1569 over 26, 46 and 66 keys on dev 5f5a3c67a.
@@ -297,7 +297,7 @@ public partial class TypeDagScalingTest
     private static string Holding(Compilation c, BoundType type, out Dictionary<MirHoldingKey, MirModeDepths> seen)
     {
         seen = new();
-        var (holds, writes, _, _) = MirTypes.HoldsLoans(type, c.Types, seen, [], []);
+        var (holds, writes, _, _) = MirTypes.HoldsLoans(type, [], c.Types, seen, [], []);
         return $"{holds} {writes}"; // HoldsLoans gives None where the value holds no Loan.
     }
 

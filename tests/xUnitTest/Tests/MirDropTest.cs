@@ -579,7 +579,7 @@ public sealed partial class MirDropTest
             }
 
             steps.Clear();
-            program.Drops.Destroyed(types, body.Ordinal, group, body.TypeOf(terminator.Place)!, steps);
+            program.Drops.Destroyed(types, body.Ordinal, group, body.TypeOf(terminator.Place)!, [], steps);
             for (var open = 0; open < steps.Count; open++)
             {
                 if (steps[open].Kind == MirDropStepKind.Open)
@@ -587,7 +587,7 @@ public sealed partial class MirDropTest
                     var array = steps[open].Type is { Kind: BoundTypeKind.FixedArray } fixedArray ? fixedArray : null;
                     Assert.True(array is null || MirTypes.LevelPart(types, array, 0) == (MirProjectionKind.ConstIndex, array.Length - 1));
                     level.Clear();
-                    MirDropTable.Level(types, steps[open].Type, level);
+                    MirDropTable.Level(types, steps[open].Type, [], level);
                     var (all, at) = (Places(level, 0), 0);
                     foreach (var place in Places(steps, open))
                     {
@@ -598,7 +598,7 @@ public sealed partial class MirDropTest
             }
 
             level.Clear();
-            MirDropTable.Level(types, steps[0].Type, level);
+            MirDropTable.Level(types, steps[0].Type, [], level);
             lines.Add(Text(program, body, steps));
             lines.Add(Text(program, body, level));
         }

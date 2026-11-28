@@ -110,8 +110,9 @@ public sealed partial class Binding
     // layer; nothing for a part with no entry or a Type argument. A Case key walks the payload's components with the Case's written Types,
     // as Holdings does. A Closure call receiver's referent (the key past the receiver borrow, ReceiverClosure) walks its environment
     // bindings as OwnParts walks a Closure's, each in the walk state of its binding's mark (ownLet: BoundClosure.Captures by component
-    // index, as RootWalk reads them). False at Binding's Limit, the storage walk's.
-    internal bool OwnLayers(PlaceKey at, List<OwnLayer> into)
+    // index, as RootWalk reads them). False at Binding's Limit, the storage walk's. `cases`: the view the key is read in (SPEC 8.15.2),
+    // which the walk passes on; it never reads the retention computation's views.
+    internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into)
     {
         this.ownSeen.Clear();
         if (at.Type is null)
@@ -125,7 +126,7 @@ public sealed partial class Binding
         for (var j = 0; at.Case >= 0 && complete && j < at.Type.Components.Count; j++)
         {
             var signature = Below(payload, DeclaredComponent(payload, at.Type, j));
-            complete = this.OwnParts(at.Type.Components[j], WrittenAt(at.Holder!, at.Case, [j], out _), at.Holder, signature, at, into);
+            complete = this.OwnParts(new(at.Type.Components[j], WrittenAt(at.Holder!, at.Case, [j], out _), at.Holder, -1, at.Through, signature), cases, into);
         }
 
         if (at.Through is { } through && this.BorrowReferent(through, out var outer, out _) is not null && ReceiverClosure(outer, at.Type) is { } receiver)
@@ -134,22 +135,23 @@ public sealed partial class Binding
             for (var i = 0; complete && bindings is not null && i < bindings.Components.Count; i++)
             {
                 this.ownLet = !captures[i].Environment.MutableCapture;
-                complete = this.OwnParts(bindings.Components[i], null, null, signature, at, into); // Holdings' Closure entries: no Written, no Holder.
+                complete = this.OwnParts(new(bindings.Components[i], null, null, -1, at.Through, signature), cases, into); // Holdings' Closure entries: no Written, no Holder.
             }
 
             this.ownLet = false;
             return complete && bindings is not null;
         }
 
-        return at.Case >= 0 ? complete : this.OwnParts(at.Type, at.Written, at.Holder, at.Signature, at, into);
+        return at.Case >= 0 ? complete : this.OwnParts(at, cases, into);
     }
 
     // SPEC 5.7 (C-189): the key of the Place `part` selects from `at`'s Place, one step of a path, `part` numbered as MIR numbers it (a
     // struct's Field, an enum's Case, a Tuple's or Closure's component; read nowhere else). Inline parts keep the path's dereference: a
     // struct's Field (its kept part: a slot is replaced by the holding value's binding), an enum's Case payload (Case), a component, a fixed
     // array's element. Any other Type has one Place at or past its own address, which Holdings names (a raw pointer's pointee, a borrow's
-    // or view's referent, an owning handle's payload, a collection's element, a pair layer's target), reached with PastThrough.
-    internal PlaceKey Select(PlaceKey at, int part)
+    // or view's referent, an owning handle's payload, a collection's element, a pair layer's target), reached with PastThrough; its
+    // entries read in the view `cases` (CaseEntries).
+    internal PlaceKey Select(PlaceKey at, int part, ReadOnlySpan<PairCase> cases)
     {
         if (at.Type is not { } type)
         {
@@ -166,7 +168,7 @@ public sealed partial class Binding
         if (AdtDef.IsStruct(type) || AdtDef.IsEnum(type))
         {
             var parts = this.Instance(type).Parts;
-            var stored = (uint)part < (uint)parts.Length ? parts[part] : null;
+            var stored = (uint)part < (uint)parts.Length && parts[part] is { } kept ? this.CaseType(kept, cases) : null;
             var field = Same(declared, type) && this.Instance(declared!).Parts is var written && (uint)part < (uint)written.Length ? written[part] : null;
             var signature = Below(declared, field);
             return AdtDef.IsStruct(type) ? at with { Type = stored, Written = WrittenAt(type, part, [], out _), Holder = type, Signature = signature }
@@ -183,6 +185,7 @@ public sealed partial class Binding
 
         var start = this.retentionHeld.Count;
         _ = this.Holdings(type, at.Written, at.Holder, this.retentionHeld);
+        this.CaseEntries(this.retentionHeld, start, cases);
         var past = new PlaceKey(null, null, null, -1, at.Through);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
@@ -198,14 +201,15 @@ public sealed partial class Binding
     }
 
     // SPEC 5.7 (C-189): the key of a struct's base Place (MIR's Base, once per depth): its kept base (StoredParts' parent), inline, the
-    // path's dereference kept, the declared base where the constructors agree (Select's rule); Type null for any other Type.
-    internal PlaceKey Base(PlaceKey at)
+    // path's dereference kept, the declared base where the constructors agree (Select's rule); Type null for any other Type. The kept
+    // base is read in the key's view `cases` (SPEC 8.15.2); its declared counterpart in its own.
+    internal PlaceKey Base(PlaceKey at, ReadOnlySpan<PairCase> cases)
     {
         var (parent, declared) = ((BoundType?)null, this.View(at.Signature));
         BoundType? written = null;
         if (at.Type is { } type && AdtDef.IsStruct(type))
         {
-            parent = this.Instance(type).PartsBase;
+            parent = this.Instance(type).PartsBase is { } stored ? this.CaseType(stored, cases) : null;
             written = Same(declared, type) ? this.Instance(declared!).PartsBase : null;
         }
 
@@ -223,11 +227,12 @@ public sealed partial class Binding
     // function's view, View; paired by the storage walk's rule, DeclaredRun and SignaturePast; kept inside a hidden binding, Below), each
     // (Type, Written, Holder, Signature) once per call, per whether it lies past a Loan's Type argument (OwnLayer.Loan, marked on
     // every part listed there: ByValue's Loan row, until G416 U3a) and per its walk state's `let` mark (OwnLayer.Let, stamped on every part
-    // listed); retentionHeld is read as a stack (each run removed). It reads Holdings only, never HeldRun, so it sets no storage-walk state
-    // (retentionLimit).
-    private bool OwnParts(BoundType type, BoundType? written, BoundType? holder, BoundType? signature, in PlaceKey at, List<OwnLayer> into)
+    // listed); retentionHeld is read as a stack (each run removed). `part`: the part's Place key (Case -1: OwnParts reads no Case; its
+    // Through is the walked key's), `cases` the key's view, passed on. It reads Holdings only, never HeldRun, so it sets no storage-walk
+    // state (retentionLimit).
+    private bool OwnParts(in PlaceKey part, ReadOnlySpan<PairCase> cases, List<OwnLayer> into)
     {
-        signature = this.View(signature);
+        var (type, written, holder, signature) = (part.Type!, part.Written, part.Holder, this.View(part.Signature));
         if (!this.ownSeen.Add((type, written, holder, signature, this.ownLoans > 0, this.ownLet)))
         {
             return true;
@@ -240,24 +245,24 @@ public sealed partial class Binding
         if (raw && complete)
         {
             var layer = this.retentionHeld[start];
-            var past = new PlaceKey(layer.Part, layer.Written, layer.Holder, -1, this.PastThrough(type, layer, at), this.SignaturePast(signature, type, layer));
-            into.Add(new(type, this.LayerStep(layer.Step, at), past) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
+            var past = new PlaceKey(layer.Part, layer.Written, layer.Holder, -1, this.PastThrough(type, layer, part), this.SignaturePast(signature, type, layer));
+            into.Add(new(type, this.LayerStep(layer.Step, part), past) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
         }
 
-        var declared = raw || !complete ? default : this.DeclaredRun(signature, type, run);
+        var declared = raw || !complete ? default : this.DeclaredRun(signature, type, run, []);
         for (var i = start; !raw && complete && i < run.End; i++)
         {
             var entry = this.retentionHeld[i];
-            if (this.ByValue(type, entry) && entry.Part is { } part)
+            if (this.ByValue(type, entry) && entry.Part is { } inner)
             {
                 var loan = entry.Step == HoldStep.Loan ? 1 : 0; // A Loan's Type argument, walked by value until G416 U3a (ByValue).
                 this.ownLoans += loan;
-                complete = this.OwnParts(part, entry.Written, entry.Holder, this.DeclaredPart(signature, declared, run, i), at, into);
+                complete = this.OwnParts(new(inner, entry.Written, entry.Holder, -1, part.Through, this.DeclaredPart(signature, declared, run, i)), cases, into);
                 this.ownLoans -= loan;
             }
             else if (entry.Step != HoldStep.Loan || entry.Part is null)
             {
-                var (through, reached) = (this.PastThrough(type, entry, at), this.SignaturePast(signature, type, entry));
+                var (through, reached) = (this.PastThrough(type, entry, part), this.SignaturePast(signature, type, entry));
                 into.Add(new(null, entry.Step, new(entry.Part, entry.Written, entry.Holder, -1, through, reached)) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
             }
         }

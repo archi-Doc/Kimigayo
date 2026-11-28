@@ -101,11 +101,11 @@ public sealed partial class TyCtxtTest
         var key = PlaceKey.Root(root.Contains('.') ? locals[(root.Split('.')[0], root.Split('.')[1])] : p[root]);
         foreach (var step in path.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step));
+            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step), []);
         }
 
         var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(key, into));
+        Assert.True(c.Types.OwnLayers(key, [], into));
         Assert.Equal(expected, Describe(into));
     }
 
@@ -148,12 +148,12 @@ public sealed partial class TyCtxtTest
         var key = PlaceKey.Root(p[root]);
         foreach (var step in path.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step));
+            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step), []);
         }
 
         var rows = new List<string>();
-        var part = c.Types.Leading(key, out var element);
-        for (; part.Type is not null; part = c.Types.Leading(part, out element))
+        var part = c.Types.Leading(key, [], out var element);
+        for (; part.Type is not null; part = c.Types.Leading(part, [], out element))
         {
             Assert.Same(key.Through, part.Through);
             rows.Add($"{(element ? "E" : "F")} {Binding.DiagnosticTypeName(part.Type)}");
@@ -168,7 +168,7 @@ public sealed partial class TyCtxtTest
     public void C211AnUnboundKeyLeadsNowhere()
     {
         var (c, _, _) = PunForms();
-        Assert.Null(c.Types.Leading(new PlaceKey(null, null, null, -1, null), out var element).Type);
+        Assert.Null(c.Types.Leading(new PlaceKey(null, null, null, -1, null), [], out var element).Type);
         Assert.False(element);
     }
 
@@ -182,7 +182,7 @@ public sealed partial class TyCtxtTest
         {
             foreach (var form in forms)
             {
-                for (var part = t.Leading(PlaceKey.Root(form), out _); part.Type is not null; part = t.Leading(part, out _))
+                for (var part = t.Leading(PlaceKey.Root(form), [], out _); part.Type is not null; part = t.Leading(part, [], out _))
                 {
                 }
             }
@@ -201,10 +201,10 @@ public sealed partial class TyCtxtTest
         string Past(string root)
         {
             into.Clear();
-            Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[root]), into));
+            Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[root]), [], into));
             var past = into[0].Past;
             into.Clear();
-            Assert.True(c.Types.OwnLayers(past, into));
+            Assert.True(c.Types.OwnLayers(past, [], into));
             return Describe(into);
         }
 
@@ -223,13 +223,13 @@ public sealed partial class TyCtxtTest
         string Steps(PlaceKey key)
         {
             into.Clear();
-            Assert.True(c.Types.OwnLayers(key, into));
+            Assert.True(c.Types.OwnLayers(key, [], into));
             return string.Join("; ", into.Where(static x => x.Layer is not null).Select(static x => $"{Binding.DiagnosticTypeName(x.Layer!)} {x.Step}"));
         }
 
         var root = PlaceKey.Root(p["ce"]);
-        var payload = c.Types.Select(root, 0);
-        Assert.Equal(["raw/i32 Shared", "raw/i32 Shared", "raw/i32 Shared"], [Steps(root), Steps(payload), Steps(c.Types.Select(payload, 0))]);
+        var payload = c.Types.Select(root, 0, []);
+        Assert.Equal(["raw/i32 Shared", "raw/i32 Shared", "raw/i32 Shared"], [Steps(root), Steps(payload), Steps(c.Types.Select(payload, 0, []))]);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed partial class TyCtxtTest
             foreach (var a in forms)
             {
                 into.Clear();
-                _ = t.OwnLayers(PlaceKey.Root(a), into);
+                _ = t.OwnLayers(PlaceKey.Root(a), [], into);
                 foreach (var b in forms)
                 {
                     _ = t.SameStructure(a, b);
@@ -296,17 +296,17 @@ public sealed partial class TyCtxtTest
             }
 
             into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(h), 0), 0), 0), into);
+            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(h), 0, []), 0, []), 0, []), [], into);
             into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(PlaceKey.Root(o), 1), 0), into);
+            _ = t.OwnLayers(t.Select(t.Select(PlaceKey.Root(o), 1, []), 0, []), [], into);
             into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(ha), 0), 0), 0), into);
+            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(ha), 0, []), 0, []), 0, []), [], into);
             into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(t.Select(PlaceKey.Root(via), 0), 0), 0), 0), into);
+            _ = t.OwnLayers(t.Select(t.Select(t.Select(t.Select(PlaceKey.Root(via), 0, []), 0, []), 0, []), 0, []), [], into);
             into.Clear();
-            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(pr), 0), 0), 0), into);
+            _ = t.OwnLayers(t.Select(t.Select(t.Select(PlaceKey.Root(pr), 0, []), 0, []), 0, []), [], into);
             into.Clear();
-            _ = t.OwnLayers(t.Select(PlaceKey.Root(ce), 0), into);
+            _ = t.OwnLayers(t.Select(PlaceKey.Root(ce), 0, []), [], into);
         }
 
         Read();
