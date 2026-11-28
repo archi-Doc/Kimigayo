@@ -393,16 +393,18 @@ public sealed partial class Binding
     // The one rule of what a use of a Place needs of it (SPEC 4.7.1, 7.7.3, 8.14, 13.5.6, 15.1.5, 15.1.6): the strongest of its takes that
     // stand (the two rows, Take) and its parent's own operation on it, which no row states: an explicit adaptation that borrows it
     // exclusively in some admitted case (BorrowsExclusively: an exclusive borrow, an object view upcast, a case adaptation), an assignment
-    // or update target, or an Exclusive-mode `for` or `match` Subject. The HIR publisher reads it for indexUniq (ExclusiveUse), ClosureEffects
-    // for a Closure's receiver (DECISIONS R7-Y2); neither decides a use's need itself.
-    private PlaceUse UseOf(Koto child, HirAdjust last, HirAdjust earlier, Koto? parent, HirOp parentOp)
+    // or update target (its form's write role, IsWriteTarget, whatever Binding's verdict on the write: a write or update whose destination
+    // resolves is a resolved operation, SPEC 7.7.3, whatever its permission or route; R7-M<m>), or an Exclusive-mode `for` or `match`
+    // Subject. The HIR publisher reads it for indexUniq (ExclusiveUse), ClosureEffects for a Closure's receiver (DECISIONS R7-Y2); neither
+    // decides a use's need itself.
+    private PlaceUse UseOf(Koto child, HirAdjust last, HirAdjust earlier, Koto? parent)
     {
         var own = parent switch
         {
             ConversionKoto conversion => ReferenceEquals(conversion.Left, child) && this.BorrowsExclusively(conversion),
             ForKoto loop => ReferenceEquals(loop.Iterable, child) && loop.Mode == SubjectMode.Exclusive,
             MatchKoto match => ReferenceEquals(match.Expression, child) && BoundMatch.Of(this, match) is { Mode: SubjectMode.Exclusive },
-            _ => parentOp is HirOp.Assign or HirOp.CompoundAssign && ReferenceEquals(Operand(parent), child),
+            _ => !IsGroup(parent) && IsWriteTarget(child, out _),
         };
 
         // An own operation never moves its operand (an assignment target, a borrow's operand and a Subject are not moved), so Consuming
@@ -476,10 +478,10 @@ public sealed partial class Binding
         // How a node's takes claim it (Claimed), of the rows this record wrote.
         internal readonly PlaceUse Claimed(Koto node) => this.Owns(node) ? binding.Claimed(node, HirTables.AdjustOf(node), HirTables.PlanOf(node).Adjust) : PlaceUse.Shared;
 
-        // What a node's use needs (Binding.UseOf), of the rows this record wrote and its parent's operation.
-        internal readonly PlaceUse UseOf(Koto node, Koto? parent, HirOp parentOp) => this.Owns(node)
-            ? binding.UseOf(node, HirTables.AdjustOf(node), HirTables.PlanOf(node).Adjust, parent, parentOp)
-            : binding.UseOf(node, default, default, parent, parentOp);
+        // What a node's use needs (Binding.UseOf), of the rows this record wrote and its parent's own operation on it.
+        internal readonly PlaceUse UseOf(Koto node, Koto? parent) => this.Owns(node)
+            ? binding.UseOf(node, HirTables.AdjustOf(node), HirTables.PlanOf(node).Adjust, parent)
+            : binding.UseOf(node, default, default, parent);
 
         // Whether a node is of the module being published.
         internal readonly bool Owns(Koto? node) => node is not null && ReferenceEquals(node.SyntaxOwner, table) && node.SyntaxId < table.Hir.Adjusts!.Length;
@@ -564,7 +566,7 @@ public sealed partial class Binding
         // ruling 3 on R7 plan Z23).
         private UseNeed NeedOf(Koto node, Koto? parent, HirOp parentOp, PlaceUse claimed, UseNeed reaching, ref bool? rooted)
         {
-            var own = UseNeed.Of((PlaceUse)Math.Max((byte)claimed, (byte)Capability(this.uses.UseOf(node, parent, parentOp))), node);
+            var own = UseNeed.Of((PlaceUse)Math.Max((byte)claimed, (byte)Capability(this.uses.UseOf(node, parent))), node);
             var selection = parentOp == HirOp.Call && parent is IndexKoto; // A user or view index, which passes the need its selection takes.
             if (reaching.Use == PlaceUse.Shared ||
                 !(parentOp is HirOp.Field or HirOp.Index or HirOp.Deref || parent is ParenthesizedKoto || (selection && binding.SelectionMode(parent!, reaching.Use) != 0)) ||

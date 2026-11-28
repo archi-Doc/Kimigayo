@@ -13,8 +13,8 @@ public sealed partial class Binding
     private readonly PropertyUpdateInputRows propertyUpdateInputs;
 
     // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment,
-    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult (UseOf reads the same role from the
-    // parent's HirOp: D-827).
+    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult, and a target's own operation, read
+    // by UseOf whatever the write's verdict (SPEC 7.7.3; R7-M<m>).
     internal static bool IsWriteTarget(Koto node, out bool write)
     {
         var target = Grouped(node);
