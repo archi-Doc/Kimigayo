@@ -112,8 +112,7 @@ public sealed partial class Binding
         this.resolvedSlices = new(this);
         this.matchPlans = new(this);
         this.indexedPatterns = new(this);
-        this.prerequisites = new(this);
-        this.partPrerequisites = new(this);
+        this.rests = new(this);
         this.prerequisiteVisits = new(this);
         this.duplicateDeclarations = new(this);
         this.resolvingTypes = new(this);

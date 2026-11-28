@@ -418,7 +418,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.partPrerequisites[function] = part;
+            this.Rest(function, RestRole.Part, part);
             this.Fail(function, BindingFailure.Unsupported, true);
             return true;
         }
