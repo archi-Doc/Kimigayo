@@ -52,7 +52,22 @@ public sealed partial class Binding
     // A Type with every raw layer's Origin dropped: AdtDef's view of an instance's stored Types (Instance; design-final §15; DECISIONS
     // BU-41). A part's result depends on the part alone, so each distinct part is erased once per call (DECISIONS BU-19, BU-58).
     internal BoundType? WithoutRawOrigins(BoundType? type)
-        => type is null || !type.CarriesRawOrigin ? type : this.ErasedParts(type, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (type is null || !type.CarriesRawOrigin)
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ErasedParts(type, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // SPEC 15.2.3, 5.7: a layer's member of OwnedOrigins: its Origin, or its raw Origin other than `self`.
     private static BoundOrigin? OwnedOrigin(BoundType type) => type.Origin ?? (type.RawOrigin is { Kind: not OriginKind.Holder } raw ? raw : null);

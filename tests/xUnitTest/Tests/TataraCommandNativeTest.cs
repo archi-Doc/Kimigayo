@@ -219,9 +219,10 @@ public sealed class TataraCommandNativeTest : IDisposable
 
     // The fatal row, run by AFatalErrorEndsTheSessionOfItsProcess in a child test process of its own: a line whose link hits LLD's
     // fatal() ends the session with 1 and its one sentence; the next line does not run. Its static library is an object the dependency
-    // step reads (a whole file defining f) and LLD fatals on: its .drectve's /merge:bad (LinkAmbiguity design §5.1 (a), P-F1), emitted
-    // here by Tatara from IR with the Windows row's values, no tool (a malformed archive now fails its line in the read:
-    // AMalformedLibraryFailsOnlyItsLine). Its folder is its parent's (named by Folder, removed by the parent).
+    // step reads (a whole file defining f) and LLD fatals on: its .drectve's /alternatename:bad (LinkAmbiguity design §5.1 (a), P-F1;
+    // /merge:bad until /merge: became no admitted option, DECISIONS T-M67, while an admitted option's argument is still LLD's
+    // grammar), emitted here by Tatara from IR with the Windows row's values, no tool (a malformed archive now fails its line in the
+    // read: AMalformedLibraryFailsOnlyItsLine). Its folder is its parent's (named by Folder, removed by the parent).
     public sealed class Fatal
     {
         internal const string Folder = "KIMI_TATARA_SESSION_FATAL_FOLDER";
@@ -232,14 +233,14 @@ public sealed class TataraCommandNativeTest : IDisposable
             var directory = Environment.GetEnvironmentVariable(Folder)!;
             Write(directory);
             var ir = Path.Combine(directory, "fatal.ll");
-            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/merge:bad\"}}\n");
+            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/alternatename:bad\"}}\n");
             var row = TargetProfile.Windows;
             var context = new TataraContext((_, _) => { }, TestContext.Current.CancellationToken, row.Target, row.Cpu, row.Features, row.RelocationModel, row.CodeModel);
             WriteF(directory, "fatal.lib", Tatara.Instance.Emit(context, ir, Path.Combine(directory, "fatal.obj"), 0));
             var (code, text) = await Session(directory, [("build F/F.kimiproj", null), ("build A/A.kimiproj", null)]);
             Assert.True(code == 1, text);
             Assert.Contains("Tatara cannot run again in this process (", text, StringComparison.Ordinal);
-            Assert.Contains("/merge: invalid argument", text, StringComparison.Ordinal);
+            Assert.Contains("/alternatename: invalid argument: bad", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Project: A", text, StringComparison.Ordinal);
         }
     }

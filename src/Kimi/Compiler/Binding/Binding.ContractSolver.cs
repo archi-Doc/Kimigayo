@@ -76,47 +76,19 @@
 //   on its own judgment supplies nothing; no coinduction), in at most the (link, row) pairs plus one rounds. A key never leaves the supply: no
 //   reader receives it as a Type (on a class match AppliedAssociatedContract reads the fact's own subject). Not yet supplied: a
 //   subject only a binding completes beyond Reading's one level (ProjectionSpecification; c2-4), and a leaf row's fact (a Callable
-//   fact, a negation) whose subject only its reading, not its class, makes the subject (IndexNormalized reads Contract facts; c2-4). A missing row rejects, but where it
-//   is the evidence against a written premise it accepts: a positive identity clause at depth is no row (TypeIdentity is no row kind;
-//   c2-2's identity rows reach only an extending refinement request) and the identity judge reads the view's classes, so a written
-//   negated identity premise against it is accepted (nts2c-rev); PLAN G1406.
-// - Extension (R7-C2c2 c2-2; SPEC 8.2.3's grounds include the identity Constraints a Contract premise supplies at every depth): the
-//   walk records the TypeIdentity clause instances of its available Contract rows, but a deferred mate's walk (PLAN G881b: a
-//   cycle's mate, walked from the top) records none, so an extension rests on the chains a request walks without a cycle, as
-//   before G881b: a cycle's mate is deeper than the link it is identical with, and under a recursive Contract whose clause
-//   identifies a deeper projection with a shallower one (`Self.(Mk).Next.(Mk).Up is Self`) each of its links supplies one more
-//   identity, so rows recorded there would never end. The implementation's limit, not SPEC's rule: an identity a Contract supplies
-//   only at a prefix of a cycle's mate joins no extension. An outermost refinement request (PremiseRefines)
-//   whose walk is not positive for its demanded Contract and recorded rows builds its own classes over the view's premises and
-//   those rows (ExtendedClassesOf: request-local, the rows Provisional),
-//   re-keys its subject and its view's facts and walks again while a round adds a row, at most PremiseClosureLimit rounds (SPEC 8.3.3
-//   Limits; the owner's O-321 (b)): a mate's chain may be deeper than the link it is identical with (row (5)), so under a path
-//   equation to a deeper projection (`Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up`, allowed) each round supplies a deeper
-//   identity and the rounds have no end of their own. R7-C2c2 c2-4b (DECISIONS R4.13; the owner's O-345 (b)): the extension is the
-//   class's closure (ExtendClosed): from its root over the declaration's grounds (ConstraintEnvironment.Declares) and its own rows,
-//   re-rooted to a lower key, its rounds counted from the root's first walk, so an extending request's rounds and verdict are a
-//   function of (its root, Contract, the declaration's grounds), never of a use's supply or an earlier request; whether a request
-//   extends is not: its first walk reads the view's table, which holds the supply of every use bound before it (a Type spelled
-//   anywhere in the declaration, a body statement checked earlier), so whether the bound is reached can depend on spelling and on
-//   the order of checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (the owner's
-//   O-413 (a)). A request still unproven at the bound is refused (RefuseProof:
-//   PremiseClosureLimit, a Resource record, SPEC 23.1.1, at the use whose check asked, else at the owner of the request's scope)
-//   and the proof that asked rests on the refusal, so a judgment that fails on it is a resource failure, never Unknown by
-//   exhaustion; a judgment other evidence proves stands, a request proven within the bound is proven, and a query made after the
-//   pass has counted its failures (a lint, MIR, emission) keeps Unknown (PLAN G651 U2's outcome). Nothing computed under an
-//   extension is kept (no
-//   kept row, no key column of the view's table), and a kept row answers only where it decides: a refinement among the rows, or rows
-//   whose walk recorded no identity row, which no extension reaches; else the request walks and extends as if nothing were kept
-//   (whether a walk extends depends on the Contract asked, the rows do not). So an answer is a function of (subject, view) (SPEC
-//   8.3.3). A candidate reader (PremiseRows) demands no Contract, so it never extends: it reads the first walk's rows, kept or
-//   fresh, also a function of (subject, view). The implementation's limit, not SPEC's rule: a member or an associated Type that only
-//   an identity clause at depth gives its subject is not found (dm1), as on base, until R7-C2e2's Closure(view) holds the view's
-//   identity closure. Under an extension the view's entry is the request's (Closure(view) below). Only depth-1 requests extend: a
-//   nested request reads written facts alone (a1's leaf rule), so its answer can be Unknown where a depth-1 one is Proven, never the
-//   reverse. Its reach (R7-C2e2 e2-3b): no table kept here (no Complete reading reads a judgment), no kept path verdict (only a
-//   Proven one, which a nested request answers alike, or Invalid is kept), but a capability work evaluated inside a nested request
-//   can keep for its epoch an Unknown a depth-1 evaluation would prove (no program shows it; removal: R7-C2c2 c2-4's request by
-//   identity class, which every depth reads alike).
+//   fact, a negation) whose subject only its reading, not its class, makes the subject (IndexNormalized reads Contract facts; c2-4).
+// - Closure (R7-C2e2 e2-7; SPEC 8.2.3, 8.3.3; G1406-11): a reader closes the roots it asks at entry (CloseRoot's rounds, ExtendRound,
+//   once per root and publication) over the declaration's grounds (ConstraintEnvironment.DeclaredIdentityFacts) and the root's own
+//   rows, every supply with its source (a deferred mate's walk keeps its rows: the cycle stop bounds them), a lower key of its own round
+//   table restarting it, at most PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
+//   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
+//   Limited closure is filed for the publication as a Complete one is. Each reading reads one table, R(A) (Binding.TypeIdentity's
+//   ReadingOf: the grounds, the use supply and its asked closures' pair rows and rows joining their keys' classes, G1406-16 B1), Limited
+//   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
+//   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a
+//   closed root's, and it answers. What it proves reads the use supply bound before it, so it can depend on spelling and the order of
+//   checks: a known limit against SPEC 8.3.3 (STATUS) until R7-C3 removes the syntax-triggered supply (O-413 (a)). A nested request,
+//   walk or build reads the base table, the grounds and the use supply alone (G1406-16 C1).
 // - Prohibitions: no judgment, lookup, normalization or inference rule here but the request boundary's normalization of a fact, which
 //   only Reading calls (temporary until R7-C2c3 removes its binding completion), and of a leaf row's atom, which only the reader
 //   normalizes (ExactAssumption: as the proposition's intake reads it, NormalizeProofConstraint);
@@ -138,7 +110,9 @@
 //   ArchitectureRulesTest): NormalizeProofConstraint, NormalizeProofType (W1); ClassForm (as MemberOf: Complete without an identity
 //   premise in the view, else the view's table's W7; a re-entered build answers the Type itself, Provisional, and keeps nothing; forms
 //   are kept by their table alone; R7-C2c2 c2-4b, whose deletion of SubstituteIdentity and IdentityPremise left W7 for W2 and W3);
-//   ContractType, ContractPart, ContractTypeCore, ContractLength, ApplyContractEnvironment, SubstituteContractReference (W4);
+//   ContractType, ContractPart, ContractTypeCore, ContractLength, ApplyContractEnvironment, SubstituteContractReference, and
+//   InstantiatedContract and the ContractConstraint overload taking a `ref Completion`, each meeting its parts' into it (W4; G1406-31:
+//   the walk's supply memo keeps a Complete supply alone, SupplyOf, from ContractSupply's empty meet);
 //   ProjectionSpecification, ResolveAssociated(receiver), BuiltinArithmeticOutput's and FixedArrayIteratorType's gates (W5);
 //   AvailableConstraintFact and AvailableContractPremise (W6: the meet of every source state read; a failed or unresolved
 //   declaration context Provisional; a failed premise and a Refuted source read as the proof's limit Complete, its table keeping the
@@ -205,7 +179,10 @@
 //   entry's serial, per link, with whether that walk recorded an identity row or deferred a mate (c2-2, PLAN G881b: such rows answer
 //   only a refinement among them) and the first proof limit the walk wrote (W6, Not replayed below; a walk that wrote one keeps
 //   its request's subject and key links alone); and, in a table of their own, a Contract's head depth. Rows are kept only in a
-//   Kept entry (both need final keys and every reading kept), so a row lives no longer than its entry.
+//   Kept entry (both need final keys and every reading kept), so a row lives no longer than its entry. A view's T(G) entry
+//   (GroundsEntry) keeps no request's rows: a closure's first walk over it keeps its root's whole walk there (e2-7 (ii), G1406-43
+//   (3): the root's rows and the identity rows the walk recorded, ViewIndex.Walks), which a later walk over the entry replays at its
+//   memo miss on the root (Enumerate).
 // - Where: the kept region (KeptRegion, R7-M20's rule, which Reading asks and both keepers, PremiseRefines and FirstRows, ask
 //   through RowsRequest), an outermost request, a preparation that formed no reading, final keys (no identity premise, or a Final
 //   identity table), and a Complete walk: every availability read it made was Complete (W6, W8). Nested demands never read or fill
@@ -246,7 +223,9 @@
 //   or a Refuted source read, each published and final), is replayed (DECISIONS R7-M122): each link's kept rows hold the first
 //   limit their walk wrote (SetAsideLimit), and a read of them joins it as the walk did (ScopeReads.Limit ??= it), as a read of a
 //   memoized identity table joins its build's (ClassesOf, W7; R7-C2c2 c2-5b2's b1-r2-failed: a capability work that read rows
-//   another reader kept lost the limit its cause rests on). The limit is the walk's, so a walk that wrote one keeps its request's
+//   another reader kept lost the limit its cause rests on), and as a read of a closure's filing joins the first limit its closure's
+//   frame wrote (CloseRoot, CloseAsked; e2-7), and as a replay of a closure's kept whole walk joins its walk's (Enumerate; e2-7
+//   (ii)). The limit is the walk's, so a walk that wrote one keeps its request's
 //   subject and key links alone (KeepRows): the subject's own request reads that walk, and the key's walks the key's class, which
 //   covers it, so at most its first cause differs (record selection, Q13). A prefix or mate link is formed again by its own
 //   request: kept with the walk's limit, it would rest an independent record on another link's failure (F's CC-66 B1; P-res1).
@@ -301,8 +280,9 @@ public sealed partial class Binding
         internal bool Negative { get; init; }
     }
 
-    // C1 §5: whether an answer rests only on what is final in the pass (Complete) or not (Provisional, the zero).
-    private enum Completion : byte
+    // C1 §5: whether an answer rests only on what is final in the pass (Complete) or not (Provisional, the zero). Internal as
+    // IdentityRow is.
+    internal enum Completion : byte
     {
         Provisional,
         Complete,
@@ -593,7 +573,11 @@ public sealed partial class Binding
     // The rows of `subject` in the view (the contract above): its chain is walked from the root up, each link once per request and
     // view and round; a link's rows are closed before a taller link reads them, and a prefix stays active while its height plus its
     // rows' head depth reaches the link. No chain holding an open link is walked (row (5) defers such a mate), so a link is never
-    // demanded while open. A link that closes with rows that are not its last round's is noted (EnumerateClosed's stop test).
+    // demanded while open. A link's identity rows are recorded at its memo computation, still open (RecordLinkIdentities), or, for a
+    // link a closure's kept whole walk over the entry started from (a T(G) entry's Walks, CloseRoot; e2-7 (ii), G1406-43 (3)), its
+    // rows are that walk's and its identity rows are replayed under the walk's dedupe (RecordIdentity), its limit joined (W6): a
+    // closure's walk is a function of (root, G), so the rows are the ones its own walk would record. Only a closure's first round
+    // walks a T(G) entry, at depth 1. A link that closes with rows that are not its last round's is noted (EnumerateClosed's stop test).
     private List<PremiseRow>? Enumerate(BoundType subject, EvidenceView view, ViewIndex index)
     {
         var serial = index.Serial;
@@ -624,8 +608,22 @@ public sealed partial class Binding
 
                 if (!this.enumerateMemo.TryGetValue((link, view, serial), out var rows))
                 {
-                    this.enumerateMemo[(link, view, serial)] = null; // Open: row (5) walks no chain holding it.
-                    rows = this.EnumerateLink(link, view, index, activeStart);
+                    if (index.Walks.TryGetValue(link, out var walk))
+                    {
+                        (rows, var limit) = index.Rows[link]; // a closure's kept whole walk from the link (e2-7 (ii))
+                        this.ScopeReads.Limit ??= limit;
+                        for (var w = 0; w < walk.Count; w++)
+                        {
+                            this.RecordIdentity(walk[w]);
+                        }
+                    }
+                    else
+                    {
+                        this.enumerateMemo[(link, view, serial)] = null; // Open: row (5) walks no chain holding it.
+                        rows = this.EnumerateLink(link, view, index, activeStart);
+                        this.RecordLinkIdentities(rows, link, view);
+                    }
+
                     this.enumerateMemo[(link, view, serial)] = rows;
                     this.enumerateMoved |= this.enumerateSeed.Count == 0 ? rows.Count != 0 : RowWeight(rows) != RowWeight(this.enumerateSeed.GetValueOrDefault((link, view, serial)));
                 }
@@ -742,10 +740,11 @@ public sealed partial class Binding
     // Row (2) for one source row (SPEC 8.3.2 Contract refinement, 8.2.3 grounds): what `source`'s Contract supplies at `root`
     // (ContractSupply, Self being `root`), as the premise intake reads it: each ancestor, and each clause instance as its conjuncts
     // (AddConjuncts). An ancestor (stating `root`) or an atom (RowAtom; a negation states its atom's subject) stating `subject` or a
-    // Type of its class is a row of `subject`, its availability and Stated `source`'s; an identity atom of an available source is an
-    // identity row (c2-2). A leaf source (no Contract) supplies nothing. The environment's intake drops a fact with an unresolved part
-    // whole (AddConstraintFact); this one rows the resolved conjuncts of such a clause, whose Contract is then an invalid declaration:
-    // `source` is unavailable, so its rows give no evidence and record no identity (a use rests on the reported failure, rule W).
+    // Type of its class is a row of `subject`, its availability and Stated `source`'s. It records no identity row: a link's own are
+    // recorded at its memo computation (RecordLinkIdentities, e2-7). A leaf source (no Contract) supplies nothing. The environment's
+    // intake drops a fact with an unresolved part whole (AddConstraintFact); this one rows the resolved conjuncts of such a clause, whose
+    // Contract is then an invalid declaration: `source` is unavailable, so its rows give no evidence (a use rests on the reported
+    // failure, rule W).
     private void AddSupplyRows(List<PremiseRow> rows, PremiseRow source, BoundType root, BoundType subject, EvidenceView view)
     {
         if (source.Symbol?.Contract is not { } shape)
@@ -753,46 +752,113 @@ public sealed partial class Binding
             return;
         }
 
-        foreach (var (ancestor, declaration, item, _) in new ContractSupply(this, shape, root, view.Premises))
+        var supply = this.SupplyOf(shape, root, view.Premises);
+        for (var i = supply.Start; i < supply.Start + supply.Count; i++)
         {
-            if (item is null)
+            var (ancestor, declaration, premise, _) = this.enumerateSupplied[i];
+            if (premise is null)
             {
                 if (ancestor >= 0 && (AssociatedIdentityMatches(root, subject) || this.SameClass(root, subject)))
                 {
                     AddRow(rows, 0, new(declaration.Symbol, source.Available) { Stated = source.Stated });
                 }
+            }
+            else if (RowAtom(premise) is { Subject: { } stated } &&
+                ((AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
+            {
+                var contract = premise.Kind == ConstraintKind.Contract;
+                var available = source.Available && (!contract || this.WalkAvailable(this.AvailableContractPremise(premise.Contract!, out var premiseRead), premiseRead));
+                PremiseRow row = contract
+                    ? new(this.RowContract(premise, subject, states), available) { Stated = source.Stated }
+                    : new(null, available) { Clause = premise, Stated = source.Stated };
+                AddRow(rows, 0, row);
+            }
+        }
 
+        this.DropSupply(supply);
+    }
+
+    // e2-7 (G1406-12 (b), design-p0 C1; SPEC 8.2.3 grounds): a link's identity rows, recorded at its memo computation (Enumerate) while
+    // it is open, from its own rows as row (2) reads them at the link (AddSupplyRows, which rows each Contract row's supply; this
+    // records its TypeIdentity conjuncts): each available Contract row's supply at `link` (ContractSupply), one row per (pair, source):
+    // every supply with its supplier, the Contract and the clause, as AddContractPremises files a supply (IdentityRow; G1406-11 C-f),
+    // which the premise error's recorder reads by source; a table reads the pair alone. An unavailable Contract premise supplies no
+    // ground (SPEC 8.3.1). Only the outermost request records (a nested demand's rows are dropped); a deferred mate's walk keeps its
+    // rows (EnumerateClosed; the class header's Closure). Each is a row of a closure (CloseRoot). A prefix's supply at a taller link
+    // records nothing: the prefix's own link recorded it, so the rows and their order are row (2)'s.
+    private void RecordLinkIdentities(List<PremiseRow> rows, BoundType link, EvidenceView view)
+    {
+        if (this.enumerateDepth != 1)
+        {
+            return;
+        }
+
+        for (var r = 0; r < rows.Count; r++)
+        {
+            if (rows[r] is not { Available: true, Symbol.Contract: { } shape })
+            {
                 continue;
             }
 
-            var start = this.conjuncts.Count;
-            AddConjuncts(this.conjuncts, item);
-            for (var c = start; c < this.conjuncts.Count; c++)
+            var at = this.enumerateClasses is { } round ? this.ClassKey(link, round) : link; // E27-BOUND (K): the instance at the link's class key
+            var supply = this.SupplyOf(shape, at, view.Premises);
+            for (var i = supply.Start; i < supply.Start + supply.Count; i++)
             {
-                var premise = this.conjuncts[c];
-
-                // An identity row is an available row's clause: an unavailable Contract premise supplies no ground (SPEC 8.3.1). A
-                // deferred mate's walk keeps none (EnumerateClosed; the class header's Extension).
-                if (premise is { Kind: ConstraintKind.TypeIdentity, Subject: { } left, RequiredType: { } right } && this.enumerateDepth == 1 &&
-                    source.Available && !this.enumerateIdentities.Contains((left, right)))
+                if (this.enumerateSupplied[i] is { Conjunct: { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null } premise, Clause: var clause })
                 {
-                    this.enumerateIdentities.Add((left, right)); // c2-2: an identity row (SPEC 8.2.3 grounds), for the request's classes
-                }
-
-                if (RowAtom(premise) is { Subject: { } stated } &&
-                    ((AssociatedIdentityMatches(stated, subject) is var states && states) || this.SameClass(stated, subject)))
-                {
-                    var contract = premise.Kind == ConstraintKind.Contract;
-                    var available = source.Available && (!contract || this.WalkAvailable(this.AvailableContractPremise(premise.Contract!, out var premiseRead), premiseRead));
-                    PremiseRow row = contract
-                        ? new(this.RowContract(premise, subject, states), available) { Stated = source.Stated }
-                        : new(null, available) { Clause = premise, Stated = source.Stated };
-                    AddRow(rows, 0, row);
+                    this.RecordIdentity(new(premise, null, shape.Symbol, clause, Completion.Provisional));
                 }
             }
 
-            this.conjuncts.RemoveRange(start, this.conjuncts.Count - start);
+            this.DropSupply(supply);
         }
+    }
+
+    // A walk's identity row, if the walk has not recorded it (its pair and source; interned Types, by reference): RecordLinkIdentities'
+    // and a kept whole walk's replay (Enumerate), so a replayed row joins the round's classes as a recorded one does (RowJoins).
+    private void RecordIdentity(IdentityRow row)
+    {
+        var (left, right) = (row.Fact.Subject!, row.Fact.RequiredType!);
+        if (this.enumerateIdentityKeys.Add((left, right, row.Source!)))
+        {
+            this.enumerateIdentities.Add(row);
+            this.enumerateJoined += this.RowJoins(left, right) ? 1 : 0;
+        }
+    }
+
+    // O-533 (a) (SPEC 8.3.3 Limits): whether a closure's row joins two classes as it is added, the classes of the round's table (its
+    // sides' class keys, ClassKey) and of the rows the round added before it (a union-find over the keys' numbers, JoinRoot), so
+    // PremiseClosureLimit counts the rows that add an identity (ExtendRound). Linear in the round's rows (path halving).
+    private bool RowJoins(BoundType left, BoundType right)
+    {
+        var (a, b) = (this.JoinRoot(left), this.JoinRoot(right));
+        if (a == b)
+        {
+            return false;
+        }
+
+        this.enumerateJoins[b] = a;
+        return true;
+    }
+
+    // A row side's root in RowJoins' union-find: its class key in the round's table (the side itself without one), numbered at its first row.
+    private int JoinRoot(BoundType side)
+    {
+        var key = this.enumerateClasses is { } round ? this.ClassKey(side, round) : side;
+        if (!this.enumerateJoinKeys.TryGetValue(key, out var n))
+        {
+            n = this.enumerateJoins.Count;
+            this.enumerateJoinKeys.Add(key, n);
+            this.enumerateJoins.Add(n);
+        }
+
+        while (this.enumerateJoins[n] != n)
+        {
+            this.enumerateJoins[n] = this.enumerateJoins[this.enumerateJoins[n]];
+            n = this.enumerateJoins[n];
+        }
+
+        return n;
     }
 
     // Row (5) (PLAN G881; SPEC 8.2.3): the link is one Type with each member of its class in the request's classes, so their rows
@@ -876,6 +942,63 @@ public sealed partial class Binding
     // R7-C2c2: the walk's identity: two Types of one class of the request's view (ClassKey).
     private bool SameClass(BoundType a, BoundType b)
         => this.enumerateClasses is { } classes && ReferenceEquals(this.ClassKey(a, classes), this.ClassKey(b, classes));
+
+    // e2-7 (G1406-30; SPEC 8.3.2): the walk's supply instance, what `root is shape` supplies in `scope` under the active requirement
+    // Contract, as a range of enumerateSupplied: ContractSupply's items in its order, each clause instance as its conjuncts
+    // (AddConjuncts, split once), a declaration item one entry with no conjunct. It is a function of (shape, root, scope, requirement)
+    // alone (ContractTypeCore, normalize off, reads the scope chain's ConformancePath, the Self and the requirement), so a Complete one
+    // is kept for HeadDepth's lifetime (enumerateSupplies, ForgetHeads). A Provisional one (W4: StoredType's null at a height refusal,
+    // the batched route) is formed again where it is read, so a refusal records at each open site. Every reader of a supply at a link
+    // reads it here and keeps its own filter (AddSupplyRows, RecordLinkIdentities; a mate's walk through Enumerate), so the rows and
+    // their order are ContractSupply's. An unkept range is its reader's to drop (DropSupply).
+    private (int Start, int Count, bool Kept) SupplyOf(BoundContract shape, BoundType root, BindingScope scope)
+    {
+        var key = (shape, root, scope, this.activeRequirementContract);
+        if (this.enumerateSupplies.TryGetValue(key, out var kept))
+        {
+            return (kept.Start, kept.Count, true);
+        }
+
+        var start = this.enumerateSupplied.Count;
+        var supply = new ContractSupply(this, shape, root, scope);
+        while (supply.MoveNext())
+        {
+            var (ancestor, declaration, item, clause) = supply.Current;
+            if (item is null)
+            {
+                this.enumerateSupplied.Add((ancestor, declaration, null, clause));
+                continue;
+            }
+
+            var first = this.conjuncts.Count;
+            AddConjuncts(this.conjuncts, item);
+            for (var c = first; c < this.conjuncts.Count; c++)
+            {
+                this.enumerateSupplied.Add((ancestor, declaration, this.conjuncts[c], clause));
+            }
+
+            this.conjuncts.RemoveRange(first, this.conjuncts.Count - first);
+        }
+
+        var count = this.enumerateSupplied.Count - start;
+        var complete = supply.Completion == Completion.Complete;
+        if (complete)
+        {
+            this.enumerateSupplies.Add(key, (start, count));
+        }
+
+        return (start, count, complete);
+    }
+
+    // A read supply's end (SupplyOf): an unkept range goes while it is the list's tail; one with a supply formed above it while it was
+    // read stays until the lifetime's end (ForgetHeads).
+    private void DropSupply((int Start, int Count, bool Kept) supply)
+    {
+        if (!supply.Kept && supply.Start + supply.Count == this.enumerateSupplied.Count)
+        {
+            this.enumerateSupplied.RemoveRange(supply.Start, supply.Count);
+        }
+    }
 
     // The deepest Self-rooted head among a Contract's and its ancestors' Self-dependent clauses; int.MaxValue when a clause's subject is
     // not rooted at Self (it may name any Type, so its prefix stays active).
@@ -1138,15 +1261,20 @@ public sealed partial class Binding
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
     // of its clause constraints that is not closed (DependentConstraint with the Contract's Self) as `self`, `scope` and that reference
-    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk and SPEC
-    // 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
+    // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)
+    // and SPEC 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
     {
         private int ancestor = -1;
         private int next; // The declaration's next item: 0 the declaration itself, i + 1 its clause i.
+        private Completion completion = Completion.Complete; // the empty meet, before the first instance
 
         // Clause: the clause Premise instantiates (its origin, a premise of the declaration's environment; R7-C3, ruling 282).
         public (int Ancestor, BoundContract Declaration, BoundConstraint? Premise, IsKoto? Clause) Current { get; private set; }
+
+        // W4: the meet of the Completions of the instances formed so far (InstantiatedContract, ContractConstraint); what the walk keeps
+        // (SupplyOf: a Complete supply alone, G1406-30).
+        public readonly Completion Completion => this.completion;
 
         // The shape's declaration, whose ancestors are written in its own terms.
         private readonly BoundContract Origin => shape.Symbol.Declaration.BoundSymbol?.Contract ?? shape;
@@ -1159,7 +1287,7 @@ public sealed partial class Binding
             {
                 if (this.next == 0)
                 {
-                    var instantiated = this.ancestor < 0 ? shape : binding.InstantiatedContract(this.Origin.Ancestors[this.ancestor], scope, self, normalize: false, shape.Symbol).Contract!;
+                    var instantiated = this.ancestor < 0 ? shape : binding.InstantiatedContract(this.Origin.Ancestors[this.ancestor], scope, self, normalize: false, shape.Symbol, ref this.completion).Contract!;
                     (this.next, this.Current) = (1, (this.ancestor, instantiated, null, null));
                     return true;
                 }
@@ -1170,7 +1298,7 @@ public sealed partial class Binding
                     if (declaration.ClauseStorage[this.next - 1].BoundConstraint is { } constraint &&
                         binding.DependentConstraint(constraint, contractSelf: true))
                     {
-                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(constraint, scope, self, false, declaration.Symbol), declaration.ClauseStorage[this.next - 1]);
+                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(constraint, scope, self, false, declaration.Symbol, ref this.completion), declaration.ClauseStorage[this.next - 1]);
                         this.next++;
                         return true;
                     }

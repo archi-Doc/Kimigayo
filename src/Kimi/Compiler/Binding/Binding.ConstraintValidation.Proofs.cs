@@ -445,7 +445,7 @@ public sealed partial class Binding
 
             foreach (var (named, namedContract) in inputs)
             {
-                if (ReferenceEquals(namedContract, contract) && (ReferenceEquals(named, subject) || this.IdentityProven(subject, named, scope)))
+                if (ReferenceEquals(namedContract, contract) && (ReferenceEquals(named, subject) || this.IdentityProven(subject, named, scope, out _)))
                 {
                     return failure;
                 }
@@ -480,12 +480,16 @@ public sealed partial class Binding
     // every proof the node's own check reads the answer as a decision, so the node is failed at once. A candidate trial's settle is
     // held for its selection (Refusal.Settle): only the selected candidate's Unknown judgments are obligations (SPEC 10.1). All of it
     // while the pass produces its failures (producing): a query after the pass (a lint, MIR, emission, the editor) fails no node, so
-    // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome).
-    private void RefuseProof(BindingScope scope, BindingFailure limit)
+    // its request answers Unknown, as without the analysis (PLAN G651 U2 gives the after-run queries their outcome). Returns the
+    // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
+    // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
+    // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit and
+    // TypeHeightLimit alone (ArchitectureRulesTest).
+    private Koto? RefuseProof(BindingScope scope, BindingFailure limit)
     {
         if (!this.producing)
         {
-            return;
+            return null;
         }
 
         var owner = scope.Declaration;
@@ -502,10 +506,13 @@ public sealed partial class Binding
         if (this.proofNesting != 0 || this.capabilityConsumer is not null)
         {
             this.ReadVerdict(ConstraintProof.Unknown, refusal, null);
-            return;
+        }
+        else
+        {
+            refusal.Settle();
         }
 
-        refusal.Settle();
+        return refusal.Recorded ? refusal.Use : null;
     }
 
     private void ClearProofScopes()
@@ -632,6 +639,9 @@ public sealed partial class Binding
         public ICheckCause? Next => null;
 
         public ICheckCause? ReentrySite => null;
+
+        // Whether the run recorded the limit at Use (Settle), so a node may rest on it (RefuseProof's answer).
+        internal bool Recorded => this.recorded == binding.storageVersion;
 
         public void Rest()
         {

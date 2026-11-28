@@ -12,8 +12,9 @@
 //   is"). P9 makes no Unbound image (R4-M118): an Unbound atom a result names is a deferred result slot's atom Final proved, which the
 //   intakes complete (CompletedOrigin, R7-O2 O2-F). A Closure value
 //   returned from its maker's call is called through its Type's signature (ClosureSignature, DECISIONS R4-M159), and declares its
-//   definition's (CallPlan.DeclaredSignature); a result still naming an atom of a Closure that does not enclose the call is F1's located
-//   Unsupported_Kd.
+//   definition's (CallPlan.DeclaredSignature). A Closure's atoms reach a value call's result only through that Closure's own call, which
+//   images them, so a result naming an atom of a Closure that does not enclose the call is a broken contract, the located
+//   InternalInvariant_Kd (F1's former limit; C-488 C3, R7-M53).
 // - Inputs: the call, the callee's call signature (TryCallable; a Closure Type's definition, BoundClosure.Of) and its receiver mode.
 //   Outputs: the call's plan (CallPlan.SetValue, SetCaseReceiver) and its result Type, or a failure at the call.
 // - Invariants: a bound call's result names no input or reserved atom of its callee's binder (otherwise the call is Unsupported_Kd);
@@ -212,10 +213,10 @@ public sealed partial class Binding
     }
 
     // The atoms of Closures a value call's result names in its Origin positions, raw layers included (SPEC 15.8.2, 5.7; DECISIONS R4-M152,
-    // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's located limit, an atom
-    // of another Closure that does not enclose the call, which no image reached: a Closure value returned from its maker's call reads that
-    // call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call without passing its
-    // maker's call can still name one (the owner's 「2c-5 F1: (c')」). The atoms of its Origin summary's Nodes and RawNodes
+    // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
+    // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
+    // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
+    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes and RawNodes
     // (Binding.OriginSummaries), a meet's operands each a node.
     private CallAtoms CallAtomsOf(BoundType type, FunctionKoto closure, Koto call)
     {
@@ -257,7 +258,7 @@ public sealed partial class Binding
         return ReferenceEquals(normalized, owner) ? null : this.CallableClosure(normalized, scope);
     }
 
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _);
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _);
 
     // SPEC 7.3.3, 3.4.3: a callee is called below its acquisition layers (CallableCore) and an object layer in every case (ObjectCases).
     private BoundType CalledThrough(BoundType type, BindingScope scope)
@@ -268,10 +269,12 @@ public sealed partial class Binding
 
     // SPEC 8.10, 10.5: the one call signature of a callable value. Distinct Callable signatures on one F are call candidates
     // (`several`); with them there is no single signature S. A Closure Type's signature and receiver are its definition's
-    // (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63, R4-M152).
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several)
+    // (BoundClosure.Of), whatever its literal's creation outcome (DECISIONS R5-M63, R4-M152). `read` is the premise rows' reading
+    // (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses nothing (G1406-64).
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
     {
         several = false;
+        read = null;
         var owner = this.CalledThrough(type, scope);
         if (this.FunctionItemSignature(owner) is { } itemSignature)
         {
@@ -297,7 +300,7 @@ public sealed partial class Binding
         var normalizedOwner = this.CallableContractType(owner, scope);
         if (!ReferenceEquals(normalizedOwner, owner))
         {
-            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several);
+            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read);
         }
 
         // SPEC 8.10, 8.3.2: the Callable Constraints on the callee are the available Callable rows its premises supply, at every
@@ -305,7 +308,7 @@ public sealed partial class Binding
         signature = null!;
         receiver = SemanticsKind.Owner;
         var start = this.premiseRows.Count;
-        this.FirstRows(owner, scope, this.premiseRows);
+        read = this.FirstRows(owner, scope, this.premiseRows);
         for (var i = start; i < this.premiseRows.Count; i++)
         {
             if (this.premiseRows[i] is not { Available: true, Clause: { Kind: ConstraintKind.Callable } fact })
@@ -767,7 +770,7 @@ public sealed partial class Binding
     // over a fixed Origin of the calling body stays as written. A Closure's result naming its call receiver ρ takes the receiver
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
-    // image built only where the result names its atom; one naming another Closure's atom is F1's located limit.
+    // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
     private BoundType? ValueCallResult(
         InvocationKoto call,
         BoundType signature,
@@ -781,7 +784,7 @@ public sealed partial class Binding
         var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
         if ((atoms & CallAtoms.Foreign) != 0)
         {
-            return this.Fail(call, BindingFailure.Unsupported); // F1's located limit (DECISIONS R4-M152): the owner's (c').
+            return this.Fail(call, BindingFailure.Internal); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
         }
 
         if (ownBinder is null)

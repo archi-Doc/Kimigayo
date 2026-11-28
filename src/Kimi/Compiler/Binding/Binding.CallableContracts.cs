@@ -13,6 +13,7 @@ public sealed partial class Binding
             return ConstraintProof.Refuted;
         }
 
+        var held = this.heldPairs; // The held sink's mark (RestsOnHeld): a judgment of the comparison that read a held pair is Unknown.
         var inference = this.BeginOriginInference(this.RentInference(requirement.Binder, implementation.Binder));
         var demanded = this.RentTypes(requirement.InputCount);
         var written = this.RentTypes(requirement.InputCount);
@@ -22,8 +23,8 @@ public sealed partial class Binding
         {
             for (var i = 0; i < requirement.InputCount; i++)
             {
-                var required = requirement.Input(i);
-                var actual = implementation.Input(i);
+                var required = this.WrittenSignaturePart(requirement, i); // R7-C2e2 e2-5b: both sides as written, formed in the comparison (design R3.2).
+                var actual = this.WrittenSignaturePart(implementation, i);
                 if (required is null || actual is null)
                 {
                     if (required != actual)
@@ -53,11 +54,11 @@ public sealed partial class Binding
                     return ConstraintProof.Refuted;
                 }
 
-                written[count] = actual;
+                written[count] = this.ContractType(actual, scope);
                 demanded[count++] = required;
             }
 
-            var expected = requirement.Result is { } requiredOutput ? this.ContractType(requiredOutput, scope, self) : null;
+            var expected = this.WrittenSignaturePart(requirement, requirement.InputCount) is { } requiredOutput ? this.ContractType(requiredOutput, scope, self) : null;
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
             // well-formedness of the requirement as substituted (Self, the Type's arguments), as 10.7's does (ContractFits).
@@ -71,9 +72,9 @@ public sealed partial class Binding
                 this.CollectOriginInference(written[i], demanded[i], inference, site);
             }
 
-            if (implementation.Result is { } produced && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
+            if (this.WrittenSignaturePart(implementation, implementation.InputCount) is { } produced && expected is not null && this.ProjectCallableType(produced, declaringType) is { } projected)
             {
-                this.CollectOriginInference(projected, expected, inference, site, result: true);
+                this.CollectOriginInference(this.ContractType(projected, scope), expected, inference, site, result: true);
             }
 
             // SPEC 15.3.7: only the implementation's call Origins are solved, also under its result premises.
@@ -81,7 +82,9 @@ public sealed partial class Binding
                 ? this.SolveCallOriginInference(inference, origins, inputs, [], declaringType)
                 : this.SolveOriginInference(inference, origins, inputs, [], declaringType)))
             {
-                return ConstraintProof.Refuted;
+                // SPEC 15.3.6: no candidate or a conflict may rest on a skipped held pair. An early verdict (R7-C2e2 e2-5b R2.1): every
+                // later part reads the solution (the Origins bound here).
+                return this.RestsOnHeld(held, ConstraintProof.Refuted);
             }
 
             for (int i = 0, j = 0; i < requirement.InputCount; i++)
@@ -92,7 +95,7 @@ public sealed partial class Binding
                 }
 
                 var required = demanded[j++];
-                var actual = Translate(implementation.Input(i)!);
+                var actual = Translate(this.WrittenSignaturePart(implementation, i)!);
                 if (actual is null || !this.IsSubtypeAt(this.ClassForm(required, scope, out _), this.ClassForm(actual, scope, out _), requirement.Binder, comparison) ||
                     !this.ProvesInputPremises(actual, required, requirement.Binder, comparison))
                 {
@@ -102,10 +105,10 @@ public sealed partial class Binding
 
             if (!this.CheckCallOriginRelations(implementation.Binder, origins, inputs, requirement.Binder, declaringType, comparison))
             {
-                return ConstraintProof.Refuted;
+                return this.RestsOnHeld(held, ConstraintProof.Refuted); // It reads the solution above.
             }
 
-            var result = implementation.Result is { } output ? Translate(output) : null;
+            var result = this.WrittenSignaturePart(implementation, implementation.InputCount) is { } output ? Translate(output) : null;
             if (result is not null && implementation.Binder is FunctionKoto function &&
                 !this.ProvesResultPremises(function, result, requirement.Binder, comparison))
             {
@@ -122,7 +125,7 @@ public sealed partial class Binding
             // above and the Origin inference read the Types as given.
             var (formedResult, formedExpected) = (this.ClassForm(result, scope, out _), this.ClassForm(expected, scope, out _));
             var fits = this.IsSubtypeAt(formedResult, CompatibleResult(formedResult, formedExpected), requirement.Binder, comparison);
-            return fits ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            return fits ? this.RestsOnHeld(held, ConstraintProof.Proven) : ConstraintProof.Refuted;
         }
         finally
         {
@@ -153,6 +156,7 @@ public sealed partial class Binding
     // premises and its pair binders their admitted sets (Binding.RelationScope; PLAN G801). The one producer of a comparison's scope:
     // a callable implementation's comparison (CompareCallableContracts) and a stored Field's bridge (MatchPropertyOperation) form theirs here.
     // It has no row sink (CallableInstance.Rows): a contract match is no reader of region conjuncts, so its premises alone decide (B-3).
+    // Its scope gives its relations the held arm (heldPairs), which its readers read.
     private CallableInstance RequirementComparison(ReadOnlySpan<BoundType> inputs, BoundType? result, Koto binder, BindingScope scope)
     {
         var demanded = inputs.Length == 0 ? BoundType.Unit : this.types.Tuple(inputs);

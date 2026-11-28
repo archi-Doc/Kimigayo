@@ -639,11 +639,12 @@ internal static partial class NativeToolchain
         // library files the link loads whole (DependencyClosure; a loaded unit references its strong undefined symbols and the names its
         // directives root, I); a symbol it references that two or more libraries define, a library input that is no library (no archive
         // and no object: a linked image or a bare import member, an unsupported native dependency whatever its Kind; T's rulings 24 and
-        // 54), a library whose loaded unit carries /entry: or is LLVM bitcode (an unsupported native dependency; LinkRoots), a unit it
-        // loads that its library's Kind does not admit and a declared import that its named library does not define (P:
-        // an input of that library the link loads whole, or its pick, defines the referenced form; NamedProvider, PLAN G1333), unless
-        // the library has an input reported as no library or as an archive without an index, whose record P's would rest on (T's ruling
-        // 61), fail the build before the link, every line in one failure: the native build's input failure, the record left incomplete.
+        // 54), a library whose loaded unit carries a linker directive Tatara does not admit (D, /entry: among them) or is LLVM bitcode
+        // (an unsupported native dependency; LinkRoots, T-M67), a unit it loads that its library's Kind does not admit and a declared
+        // import that its named library does not define (P: an input of that library the link loads whole, or its pick, defines the
+        // referenced form; NamedProvider, PLAN G1333), unless the library has an input reported as no library or as misindexed (an
+        // archive whose symbol index does not agree with its members; T-M68), whose record P's would rest on (T's ruling 61), fail the
+        // build before the link, every line in one failure: the native build's input failure, the record left incomplete.
         private void CheckDependencies(Tatara tatara, ObjectMember module, List<StagedLibrary> libraries, Dictionary<string, (string Library, string Form)> declared)
         {
             var inputs = new (string Name, LinkClass Admits, LinkInput Input)[libraries.Count];
@@ -739,15 +740,16 @@ internal static partial class NativeToolchain
 
     /// <summary>A staged input's facts as the dependency step reads them (LinkAmbiguity, design §2): Tatara's inspection, live or stored
     /// (<c>Facts</c>; ReadInputFacts); an archive's <c>Picks</c>, for each symbol its index names, the member the first entry names, and whether that
-    /// member's definition of it is a copy (text kind 5): one rule on every format, since lld-link loads the member the index names and an
-    /// llvm-ar or GNU index lists definers in member order, the member ld.lld loads (T's ruling 48); <c>Whole</c>, an input that is no
+    /// member's definition of it is a copy (text kind 5): one rule on every format, since lld-link loads the member the index names and
+    /// ld.lld 22.1.8 the first member defining it, one member when the index agrees (Agrees; T-M68); <c>Whole</c>, an input that is no
     /// archive and of form o or b (LLVM bitcode), the forms either linker loads whole (lld-link refuses a short import file and a linked
     /// image given as inputs, ld.lld's static link a shared object; the step reports each as no library before the link; T's rulings 53,
     /// 54 and 56);
     /// <c>Classes</c>, each member's class (Kind, kind-design.md §2);
-    /// <c>Unindexed</c>, an archive whose index is empty while a member defines an external symbol, of which the step has no pick while a
-    /// linker may still load members (T's rulings 48 and 51).</summary>
-    internal sealed record LinkInput(ObjectFacts Facts, Dictionary<string, (int Member, bool Copy)> Picks, bool Whole, LinkClass[] Classes, bool Unindexed)
+    /// <c>Misindexed</c>, an archive whose symbol index does not agree with its members (Agrees; an empty index while a member defines an
+    /// external symbol among them), whose <c>Picks</c> are empty: the step has no pick while a linker may still load members (T's
+    /// rulings 48 and 51; T-M68).</summary>
+    internal sealed record LinkInput(ObjectFacts Facts, Dictionary<string, (int Member, bool Copy)> Picks, bool Whole, LinkClass[] Classes, bool Misindexed)
     {
         /// <summary>Reads an input's facts once.</summary>
         /// <param name="facts">Tatara's inspection of the staged input, live or stored.</param>
@@ -769,8 +771,36 @@ internal static partial class NativeToolchain
                 's' => LinkClass.Image,
                 _ => x.DefinedExternal.Any(static s => s.Kind == 'I') ? LinkClass.Import : LinkClass.Code,
             });
-            var unindexed = facts.IsArchive && facts.Index.Count == 0 && facts.Members.Any(static x => x.DefinedExternal.Count > 0);
-            return new(facts, picks, !facts.IsArchive && facts.Members[0].Form is 'o' or 'b', [.. classes], unindexed);
+            var misindexed = facts.IsArchive && !Agrees(facts, picks);
+            if (misindexed)
+            {
+                picks.Clear();
+            }
+
+            return new(facts, picks, !facts.IsArchive && facts.Members[0].Form is 'o' or 'b', [.. classes], misindexed);
+        }
+
+        // Whether an archive's symbol index agrees with its members (IMPL 20.4; DECISIONS T-M68): for each external symbol a member defines
+        // (text kind 2), the index's first entry for it (picks) names the first member in archive order that defines it, the member both
+        // lld-link (the index's first entry) and ld.lld 22.1.8 (member order; it ignores the index) load for it, and every name the index
+        // lists is one a member defines. The index's later entries for a name are not judged: for them neither linker loads a member the
+        // step does not join. The verdict is the archive's, whatever names the program references.
+        private static bool Agrees(ObjectFacts facts, Dictionary<string, (int Member, bool Copy)> picks)
+        {
+            var named = new HashSet<string>(StringComparer.Ordinal);
+            for (var member = 0; member < facts.Members.Count; member++)
+            {
+                var defined = facts.Members[member].DefinedExternal;
+                for (var i = 0; i < defined.Count; i++)
+                {
+                    if (named.Add(defined[i].Name) && !(picks.TryGetValue(defined[i].Name, out var pick) && pick.Member == member))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return picks.Count == named.Count;
         }
     }
 
@@ -799,13 +829,13 @@ internal static partial class NativeToolchain
     // Each whole library input and each pick is judged against its library's Kind, which admits one class (Admits); an inconsistent
     // pick still joins, so every other failure is found (Kind, kind-design.md §2 with its corrections 1-3). A library input that is no
     // archive and not of form o or b is no library, whatever its Kind, and is reported before the link (T's rulings 24, 53 and 54). An
-    // archive without a symbol index that defines a symbol has a line of its own and no pick (T's ruling 48). A joined unit of LLVM
-    // bitcode (b) or carrying /entry: (E) gives its library a line (B, E; LinkRoots R-E and design 2.4) and still joins; an /entry: name
-    // is IMPL 20.4's reference, but its records would rest on that failed directive, so it is not resolved (R-D). Each declared import's
-    // named library must define its referenced form in an input the link loads whole or in its pick (P, Provide; NamedProvider), over
-    // every input staged under that name (T's ruling 62), unless one of them was reported as no library or as an archive without an
-    // index (T's ruling 61); a B or E line judges a loaded unit, not the input, so P still judges its library (ruling 67a). P reads
-    // neither the object nor the closure, so its verdict is the same at every level and in any order.
+    // archive whose index does not agree with its members has a line of its own and no pick (T's ruling 48; T-M68). A joined unit of LLVM
+    // bitcode (b) or carrying a directive Tatara does not admit (D; /entry: among them) gives its library a line (B, D; LinkRoots R-E,
+    // T-M67) and still joins; an /entry: name is IMPL 20.4's reference, but its records would rest on that failed directive, so it is
+    // not resolved (R-D). Each declared import's named library must define its referenced form in an input the link loads whole or in
+    // its pick (P, Provide; NamedProvider), over every input staged under that name (T's ruling 62), unless one of them was reported
+    // as no library or as misindexed (T's ruling 61; T-M68); a B or D line judges a loaded unit, not the input, so P still judges its
+    // library (ruling 67a). P reads neither the object nor the closure, so its verdict is the same at every level and in any order.
     private sealed class DependencyClosure
     {
         private readonly (string Name, LinkClass Admits, LinkInput Input)[] inputs;
@@ -814,8 +844,8 @@ internal static partial class NativeToolchain
         private readonly Stack<string> pending = new();
         private readonly HashSet<(int Input, int Member)> joined = [];
         private readonly List<(string From, string To)> alternates = []; // The joined units' unused /alternatename: pairs.
-        private readonly HashSet<string> failed = new(StringComparer.Ordinal); // The libraries with an input reported as no library or unindexed.
-        private readonly List<(string Library, string Head, string? Symbol)> libraryLines = []; // K's, the index's, E's and B's: head, symbols.
+        private readonly HashSet<string> failed = new(StringComparer.Ordinal); // The libraries with an input reported as no library or misindexed.
+        private readonly List<(string Library, string Head, string? Symbol)> libraryLines = []; // K's, the index's, D's and B's: head, symbols.
         private readonly List<(string Symbol, string Line)> symbols = []; // The ambiguous symbols' and P's lines.
 
         // The whole files: their definitions first, then their references; each whole library input judged (K). A library input that
@@ -823,7 +853,7 @@ internal static partial class NativeToolchain
         // the link, on both formats. For a linked image (s) that is T's ruling 24 (LLD refuses it with an ordinary error and Tatara runs
         // again: lld-link a DLL, "unknown file type"; ld.lld's static link a shared object, "attempted static link of dynamic object",
         // T's ruling 56); a bare import member (i, COFF's only) must never reach LLD, which refuses it with a fatal() that ends Tatara
-        // for the process (T's rulings 53 and 54). Each archive without an index that defines a symbol is recorded (ruling 48).
+        // for the process (T's rulings 53 and 54). Each misindexed archive is recorded (Agrees; ruling 48, T-M68).
         internal DependencyClosure((string Name, LinkClass Admits, LinkInput Input)[] inputs, ObjectMember module)
         {
             this.inputs = inputs;
@@ -850,9 +880,9 @@ internal static partial class NativeToolchain
                     this.libraryLines.Add((name, Declared(name, admits) + $"its input is {form}, not a library", null));
                     this.failed.Add(name);
                 }
-                else if (input.Unindexed)
+                else if (input.Misindexed)
                 {
-                    this.libraryLines.Add((name, $"Native library '{name}' is an archive that has no symbol index, which is not supported", null));
+                    this.libraryLines.Add((name, $"Native library '{name}' is an archive whose symbol index does not agree with its members, which is not supported", null));
                     this.failed.Add(name);
                 }
             }
@@ -863,8 +893,8 @@ internal static partial class NativeToolchain
 
         // P (NamedProvider; SPEC 22.6, IMPL 21.2): a declared import's named library defines its referenced form (Defines); otherwise
         // one line, keyed by the symbol, naming the libraries that define the form and, for an import form, those that define the
-        // symbol. A library with an input reported as no library or as an archive without an index is not judged: P would read that
-        // failed input, so its line would rest on that record (T's ruling 61).
+        // symbol. A library with an input reported as no library or as misindexed is not judged: P would read that failed input, so its
+        // line would rest on that record (T's ruling 61).
         internal void Provide(string symbol, string library, string form)
         {
             if (this.failed.Contains(library) || this.Defines(library, form))
@@ -877,7 +907,7 @@ internal static partial class NativeToolchain
             this.symbols.Add((symbol, $"Native function '{symbol}' is imported from {library}, which does not define '{form}'{clause}."));
         }
 
-        // The closure, then every line (design §3; Kind §3; NamedProvider §3; LinkRoots §3): the libraries' (K's, the index's, E's and
+        // The closure, then every line (design §3; Kind §3; NamedProvider §3; LinkRoots §3): the libraries' (K's, the index's, D's and
         // B's) in Ordinal library order, each line's symbols in Ordinal order, then the ambiguous symbols' and P's in Ordinal symbol
         // order (for one symbol the ambiguity line first), libraries in Ordinal order.
         internal string[] Failures()
@@ -972,9 +1002,9 @@ internal static partial class NativeToolchain
         }
 
         // A unit joins once: its strong references and rooted names (I) are referenced, its /alternatename: pairs kept, and a bitcode
-        // unit or an /entry: gives its library's line (B, E: an unsupported native dependency; LinkRoots R-E and design 2.4). The unit
-        // still joins, so its own references are resolved; an /entry: name is not, since its records would rest on that failed
-        // directive (R-D).
+        // unit or a directive Tatara does not admit gives its library's line (B, D: an unsupported native dependency; LinkRoots R-E and
+        // design 2.4; T-M67). The unit still joins, so its own references are resolved; an /entry: name is not, since its records would
+        // rest on that failed directive (R-D).
         private void Join(int input, int member)
         {
             if (!this.joined.Add((input, member)))
@@ -1007,11 +1037,11 @@ internal static partial class NativeToolchain
                     case 'A':
                         this.alternates.Add((directive.Name, directive.Target!));
                         break;
-                    case 'E':
-                        this.libraryLines.Add((name, $"Native library '{name}' sets the entry point to '{directive.Name}' in a linker directive of an object that the link would load, which is not supported", null));
+                    case 'D':
+                        this.libraryLines.Add((name, $"Native library '{name}' holds the linker directive '{directive.Name}' in an object that the link would load, which is not supported", null));
                         break;
                     default:
-                        throw new InvalidOperationException($"No directive kind '{directive.Kind}': Tatara publishes I, A and E.");
+                        throw new InvalidOperationException($"No directive kind '{directive.Kind}': Tatara publishes I, A and D.");
                 }
             }
         }

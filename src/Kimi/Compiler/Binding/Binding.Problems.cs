@@ -166,9 +166,33 @@ public sealed partial class Binding
     private BoundType? RecordNumbered(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
         => this.Record(node, failure, facts, this.report.Condition(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 0), facts), unresolved);
 
-    // SPEC 23.3: the sides a mismatch compared and the syntax that shows them; a node's further mismatch with other sides takes its own
-    // key (RecordNumbered).
+    // SPEC 23.3: a mismatch of a check that compared its sides' Types. e2-7 (G1406-11 C-a, G1406-12; SPEC 8.3.3 Limits, R2.1's Mismatch
+    // writers row): it rests on the limit only where the identity judge's reading of its sides (IdentityRead: none where known heads
+    // differ, a form meets a known head or a premise error is read; G1406-58/-59/-60) is Limited. Then it is the analysis limit, not a
+    // Type mismatch: the reading's one refusal (ReadIdentityLimit, in a site frame at the node where none is open), the declaration's
+    // AnalysisLimit_Kd once per run (RefuseProof), on which the node rests as its asking node (rule W) where the record stands at another
+    // node, only once it is recorded (RefuseProof answers null while a trial holds it, G1406-16 C4); it records nothing of its own.
+    // Otherwise the mismatch is decided (RecordDecidedMismatch). A form side, either side (a literal's or a closure's actual, a position's
+    // expected), is the reading's form side.
     private BoundType? RecordTypeMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected)
+    {
+        var scope = this.ConstraintScope(node);
+        var read = HasTypeIdentity(scope)
+            ? this.IdentityRead(scope, expected.Type is null ? null : actual.Type, expected.Type ?? actual.Type!, this.ClassesOf(scope, [actual.Type, expected.Type], out _))
+            : null;
+        var frame = this.OpenQuerySite(node);
+        var limited = this.ReadIdentityLimit(node, scope, read);
+        this.CloseQuerySite(frame);
+        return limited ? null : this.RecordDecidedMismatch(node, at, actual, expected);
+    }
+
+    // SPEC 23.3 (G1406-61): the record of a decided mismatch: the sides it compared and the syntax that shows them, with the record's
+    // dependence on a premise error its sides read (rule W, G1406-60); a node's further mismatch with other sides takes its own key
+    // (RecordNumbered). RecordTypeMismatch reaches it once its reading is not Limited. A check whose mismatch compares no Type calls it
+    // with no reading: a floating-point literal at a generic literal position (BindNodeCore's and BindUnary's; SPEC 12.3.1, 8.7.4),
+    // which the literal decides alone once TakesGenericLiterals holds, a Proven that stands at a limit (SPEC 8.3.3). A check that reads
+    // the Type side's head (a literal's category at DefaultLiteralType's Type, a closure's shape and arity) asks RecordTypeMismatch.
+    private BoundType? RecordDecidedMismatch(Koto node, Koto at, in MismatchSide actual, in MismatchSide expected)
     {
         if (this.IdentityPremiseErrorRead(this.ConstraintScope(node), actual.Type, expected.Type) is { } premise)
         {
@@ -191,7 +215,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1: a form outside the subset, located at the part that shows it, such as one capture entry or a callee; its own record
     // beside any other failure of its node (SPEC 23.1.2).
-    private void RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
+    private BoundType? RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
         => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)], unresolved: unresolved);
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a located limit beside its node, which keeps its state, Type and rows: a problem that sets no slot,
@@ -216,7 +240,10 @@ public sealed partial class Binding
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
     // node's recorded inputs (IsDerived, rule W), else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
-        => (this.IsDerived(node, failure, code) ? this.derivedIssues : this.issues).Add(new(node, code) { Failure = failure, Problem = problem });
+    {
+        BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
+        (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
+    }
 
     // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of
     // its own, direct or derived by its own requirement (CollectProblem), except an Origin record outside Binding.Issues (OutsideIssues).
@@ -353,6 +380,22 @@ public sealed partial class Binding
                 // Role 0: the tentative selection or group contract, 1: the constructor the check found or the corresponding declaration.
                 this.ReportConstructionCheck(node, store, index, problem);
                 break;
+            case BindingFailure.MissingImplementation or BindingFailure.IncompatibleImplementation or BindingFailure.Ambiguous or BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
+                // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
+                node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
+                break;
+            case BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification, { Kind: ProblemFactKind.Cause }]:
+                // Role 1, "requirement", and role 0, "specification": a specified Type its binding does not form (RestOnSpecification's own
+                // record, VerifyConformance, R7-N6); the Cause is never shown.
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null), ("specification", this.compilation.SyntaxOf(specification.Site), null)],
+                    condition: problem.Condition);
+                break;
             case BindingFailure.InvalidAssociatedType or BindingFailure.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Instance) is not null:
                 this.ReportDisagreement(node, store, index, problem);
                 break;
@@ -455,7 +498,7 @@ public sealed partial class Binding
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);
                 break;
-            case var _ when this.report.Facts(index).IsEmpty:
+            case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:

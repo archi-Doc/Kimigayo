@@ -260,7 +260,18 @@ public sealed partial class Binding
     // SPEC 15.6.5 (R7-O2 A1): the Closure's fact of the regions it carries (BoundClosure.Carried): each local region an entry's Type names
     // (the source's: an entry's binding holds it, by value or under a borrow of its slot) that the evaluating body reads as its value, a
     // region of that body or one it carries, kept once; each distinct part of the Type once (DECISIONS BU-19).
-    private void CarryRegions(BoundClosure plan, BoundType type) => this.CarryPart(plan, type, this.visitedParts.Begin(this.storageVersion));
+    private void CarryRegions(BoundClosure plan, BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.CarryPart(plan, type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private void CarryPart(BoundClosure plan, BoundType type, uint query)
     {

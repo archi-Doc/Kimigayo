@@ -593,7 +593,7 @@ internal sealed class MirMoveData(TyCtxt types)
         var run = this.Open();
         for (var c = 0; c < payloads.Length; c++)
         {
-            if (MirTypes.MayNeedDrop(types, payloads[c], this.walked))
+            if (MirTypes.MayNeedDrop(types, payloads[c], [], this.walked))
             {
                 var path = this.Child(found >> 2, MirProjectionKind.Downcast, c);
                 this.named[path] = true;
