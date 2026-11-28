@@ -874,11 +874,25 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that `formed` names, else null, a failed part a
-    // verdict reading `type` reads directly: CandidateHole's test of a candidate and CompatibleRequirement's of a requirement's result.
+    // SPEC 23.1.2 (R7-N6, F's N6-7, t-k10): the inference hole of `path` with no Type (absent from its AssociatedStorage) that `formed`
+    // names, else null: a failed part a verdict reading `formed` reads directly. CandidateHole tests each candidate with it, and
+    // CompatibleRequirement a requirement's written result.
     private BoundRequirement? TypeHole(BoundConformancePath path, BoundType formed)
     {
-        return this.PendingAssociatedType(formed) ? Hole(formed, this.visitedParts.Begin(this.storageVersion)) : null;
+        if (!this.PendingAssociatedType(formed))
+        {
+            return null;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return Hole(formed, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
         // An existence walk, each distinct part once per query (DECISIONS BU-19): a part met again found no hole at its first meet.
         BoundRequirement? Hole(BoundType type, uint query)
