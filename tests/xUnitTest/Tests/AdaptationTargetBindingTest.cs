@@ -97,5 +97,14 @@ public class AdaptationTargetBindingTest
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.Unsupported_Kd || x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }
 
+    // SPEC 13.5.1, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147): outside a local, only a pointer conversion's and a typed borrow's target
+    // take the operand's Origins; another target's omitted Origin is the located Unsupported_Kd at the omission of a valid program
+    // (rev7v, also d3-q2 B; rev7, whose `during c` names takeO's fresh region, which meets b as `Option` is covariant, 15.6.4, 15.3.6).
+    [Theory]
+    [InlineData("func takeO(c: ref/i32, o: Option<ref/i32 during c>) => ()\nfunc f(b: ref/i32, o: Option<ref/i32 during b>)\n    takeO(b, o@Option<ref/i32>)")] // rev7v
+    [InlineData("func takeO(c: ref/i32, o: Option<ref/i32 during c>) => ()\nfunc f(b: ref/i32, c: ref/i32, o: Option<ref/i32 during b>)\n    takeO(c, o@Option<ref/i32>)")] // rev7
+    public void AnotherTargetsOmittedOriginIsUnsupported(string declarations)
+        => Assert.Equal(["Unsupported_Kd: ref/i32"], RawPointerSyntaxTest.Records(declarations));
+
     private static string Describe(Compilation c) => string.Join("; ", c.Binding.Issues);
 }

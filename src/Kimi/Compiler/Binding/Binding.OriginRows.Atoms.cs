@@ -50,8 +50,8 @@ public sealed partial class Binding
         return this.InternAtom(slice, meet, this.compilation.SyntaxOf(site), PartOf(meet, slice));
     }
 
-    // The view's rows 1 and 9 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its binder is B's contract
-    // (its or an enclosing declaration's), else another declaration's atom, Unclassed: an end no row of B judges (ClassifyAtom). Obligation
+    // The view's row 1 for a declaration's atom, a universal or per-call Origin: Fixed in body B when its binder is B's contract (its or an
+    // enclosing declaration's), else another declaration's atom, which no row of B judges (a broken contract, ClassifyAtom). Obligation
     // formation reads the same predicate: a relation with such an end is its nested signature's declaration row, in no body (ForeignEnd).
     internal bool ForeignDeclarationAtom(BoundOrigin atom, ExecutableBody body)
         => atom.Kind is OriginKind.Parameter or OriginKind.Input && !this.InContract(atom.Binder, body);
@@ -126,7 +126,7 @@ public sealed partial class Binding
 
     // An atom's index in the slice's table, classed and given its part on its first appearance, as the unit of part `unit` names it (a
     // row's, or for an atom MIR reads its own); a class no precedence row gives, or a Dependent one, is a broken contract (BrokenContract),
-    // checked before the atom is stored.
+    // checked before the atom is stored; in an incomplete compilation an atom no row classes rests on a Binding failure and is Dependent.
     private int InternAtom(OriginRowSet slice, BoundOrigin atom, Koto site, byte unit)
     {
         atom = this.CompletedOrigin(atom); // R7-O2 O2-F: a deferred slot's atom Final proved enters the view as its completion.
@@ -141,7 +141,7 @@ public sealed partial class Binding
 
             index = builder.Atoms.Count;
             builder.Index.Add(atom, index);
-            builder.Atoms.Add(entry ?? new(atom, OriginAtomKind.Unclassed, RoleOf(atom)));
+            builder.Atoms.Add(entry ?? new(atom, OriginAtomKind.Dependent, RoleOf(atom)));
             builder.Parts.Add(PartOf(atom, slice));
         }
 
@@ -155,7 +155,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 and 2a0-D §3's precedence (E4, E5): an atom's class in body B, the first row matching; null when none does (a broken
-    // contract). Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other.
+    // contract): rows 1 and 9, another declaration's atom or another body's root, which Binding forms in no row of B (U-O3: a nested
+    // signature's per-call row is its declaration's, ForeignEnd; DECISIONS BU-263: a function declares in the body it is declared in).
+    // Roots, their order given by role (rows 3, 4, 5, 7, 7', 8), and atoms of an enclosing body (row 6) exclude each other.
     private OriginAtomEntry? ClassifyAtom(BoundOrigin atom, OriginRowSet slice)
     {
         switch (atom.Kind)
@@ -166,7 +168,7 @@ public sealed partial class Binding
                 // DECISIONS BU-100: fixed in every body; its callers prove every choice, so only `static` can carry it into one.
                 return new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Parameter or OriginKind.Input:
-                return new(atom, this.ForeignDeclarationAtom(atom, slice.Body) ? OriginAtomKind.Unclassed : OriginAtomKind.Fixed, ProjectionRole.None);
+                return this.ForeignDeclarationAtom(atom, slice.Body) ? null : new(atom, OriginAtomKind.Fixed, ProjectionRole.None);
             case OriginKind.Intersection:
                 return this.ClassifyMeet(atom, slice);
             case OriginKind.Unbound:
@@ -198,12 +200,13 @@ public sealed partial class Binding
 
         if (EnclosingAtom(atom, slice.Body))
         {
-            // Row 6: an enclosing body's atom, whether it is a call region, and for a region B carries, in turn included, its value
-            // (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's (PLAN G492-a (ii)).
-            return new(atom, OriginAtomKind.Fixed, role, IsCallRegion(atom), this.CarriedRegion(atom, slice.Body.Definition?.Declaration, out var value) ? value : null);
+            // Row 6: an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for a region B carries,
+            // in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's
+            // (PLAN G492-a (ii)).
+            return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom), this.CarriedRegion(atom, slice.Body.Definition?.Declaration, out var value) ? value : null);
         }
 
-        return new(atom, OriginAtomKind.Unclassed, role); // Row 9: another body's root seen from B.
+        return null; // Row 9: another body's root seen from B.
     }
 
     // A root's class: an inference or anchor of B Inferred (row 8); a Borrow of static storage formed in B, a site's or an accessor's
@@ -229,9 +232,9 @@ public sealed partial class Binding
         return role == ProjectionRole.Storage || this.ReadsReferent(atom.Binder) ? OriginAtomKind.Inferred : OriginAtomKind.Finite;
     }
 
-    // Rows 2, 2' and 9: a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
-    // R4-M118), an Inferred meet node otherwise, and forms no edge when an operand is Unclassed, a located limit that decides first; it is
-    // an enclosing body's call region when an operand is.
+    // Rows 2 and 2': a meet is one Fixed node when every operand is Fixed, a Dependent node when an operand is Dependent (DECISIONS
+    // R4-M118), an Inferred meet node otherwise, and no class when an operand has none; it is an enclosing body's call region when an
+    // operand is.
     private OriginAtomEntry? ClassifyMeet(BoundOrigin meet, OriginRowSet slice)
     {
         var (kind, region) = (OriginAtomKind.Fixed, false);
@@ -240,11 +243,6 @@ public sealed partial class Binding
             if (this.ClassifyAtom(meet.Operands[i], slice) is not { } operand)
             {
                 return null;
-            }
-
-            if (operand.Kind == OriginAtomKind.Unclassed)
-            {
-                return new(meet, OriginAtomKind.Unclassed, ProjectionRole.None);
             }
 
             kind = kind == OriginAtomKind.Dependent || operand.Kind == OriginAtomKind.Dependent ? OriginAtomKind.Dependent

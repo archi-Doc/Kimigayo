@@ -116,7 +116,7 @@ public sealed partial class Binding
             else if (use.BindingFailure is BindingFailure.MissingName or BindingFailure.MissingType && this.FindAssociated(type, scope, name, qualifier, use) is not null)
             {
                 use.BindingFailure = BindingFailure.None;
-                this.prerequisites.Remove(use);
+                this.ClearRests(use);
                 this.Fail(use, BindingFailure.Unsupported, true);
             }
         }
