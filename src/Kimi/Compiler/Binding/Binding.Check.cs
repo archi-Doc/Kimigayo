@@ -120,7 +120,7 @@ public sealed partial class Binding
 
             if (mode == BindingMode.Final && node.BindingFailure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.UnformedFieldRead(node) is { } unformed)
             {
-                this.partPrerequisites[node] = unformed; // Derived from the Field's formation failure (IsDerived).
+                this.Rest(node, unformed, RestRole.Part); // Derived from the Field's formation failure (IsDerived).
             }
 
             if (node.BindingState == BindingState.Unvisited)

@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -11,16 +10,21 @@ namespace Kimi.Compiler;
 // Owns a node's direct failure (Fail), consultation and declaration-part prerequisites, their derived failures and published diagnostic keys,
 // and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16).
 // Checks record the parts they read; publication follows those records without binding or proving them again.
-// A node's consultation range and part (PrerequisiteRows, PartPrerequisiteRows: Work pass families, DECISIONS BU-220) hold the running
+// A node's rests (R7-E5 rest-0, DECISIONS R7-M<e5>): the failed inputs a problem-less failed node rests on, each a Cause fact of its rest
+// row (RestRows, a Work pass family, DECISIONS BU-220) that holds the input's Koto and its role, the rule that wrote it (RestRole: a read,
+// an identity site, a part). Rest is the row's one writer and ClearRests its one removal; a rest is read on valid programs too, so the
+// row numbers no node (a site is numbered only where a record is written). A row is a union: a rest it holds is not added again, and no
+// writer replaces another's rest. Its readers read a rest's input state through IsUnresolvedRest and its order only by role
+// (PushPrerequisites); until R7-E5 c2-con and the last c2-arm<k>, the part readers read one part, FirstRest. The row holds the running
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
 // BindType: BeginConsultation, EndConsultation); a judgment frame (BeginConsultation(use) before a validation check's proof,
 // RequireConstraintInFrame after it); a site frame (BeginConsultation(element) around a pass element whose reads explain no outcome,
 // DropConsultation after it; where none is open, OpenQuerySite's at a judgment's proof query or at a pass element that forms Types
-// outside a proof, PLAN G651 a1, a2). A node's range has three writers: EndConsultation (a frame's reads), ConsultedFor (a check's one
-// read inside a frame) and RecordRead (a check's one read: inside its node's unheld frame, a read of that frame; the range until the
-// frame's end). The range rule (SPEC 23.1.2) holds for a frame's reads:
+// outside a proof, PLAN G651 a1, a2). A node's read rests have three writers: EndConsultation (a frame's reads), ConsultedFor (a check's
+// one read inside a frame) and RecordRead (a check's one read: inside its node's unheld frame, a read of that frame too). The range rule
+// (SPEC 23.1.2) holds for a frame's reads:
 // a check's reads explain only a failure first written by that check, so a failure first written inside a frame, its own proof's write
 // at the use included, takes the frame's reads, never a later check's one read in it (the proof's named cause, which the outcome's check
 // reads: ConsultedFor); a failure the node held when the check began (an earlier check's record: a declaration's validation before the
@@ -38,9 +42,8 @@ public sealed partial class Binding
     // when consulted (BindNode, failures of other nodes, symbol uses), never searched in the tree afterwards. The storage is
     // reused across passes, so neither resolving nodes nor a warm rebind of invalid code allocates.
     private readonly List<Koto> consulted = [];
-    private readonly List<Koto> prerequisiteStore = [];
-    private readonly PrerequisiteRows prerequisites;
-    private readonly PartPrerequisiteRows partPrerequisites;
+    private readonly List<RestCause> restStore = [];
+    private readonly RestRows rests;
     private readonly List<DiagnosticKey> prerequisiteKeys = [];
     private readonly PrerequisiteVisitRows prerequisiteVisits;
     private readonly Stack<Koto> prerequisitePending = new();
@@ -69,6 +72,20 @@ public sealed partial class Binding
 
     // The running pass's part (PassPart.DerivedIssues), which its Check writes (EnterPass).
     private List<BindingIssue> derivedIssues;
+
+    // R7-E5 rest-0 (F's E5-10 Q2): the rule a rest was written by, a fact of the rest: the walk pushes a node's rests by it in dev's order
+    // (PushPrerequisites), so they pop as the range, the identity site and the part did.
+    private enum RestRole : byte
+    {
+        /// <summary>A check's or a frame's read: CompleteDependent, RecordRead and EndConsultation.</summary>
+        Read,
+
+        /// <summary>A declaration resting on its premise error's site, the first record's (RecordErrorGroups).</summary>
+        Identity,
+
+        /// <summary>A declaration-level check's part: AddPrerequisite, RestOnPart, AddPendingPrerequisite and the checks that name one.</summary>
+        Part,
+    }
 
     /// <summary>Gets final problems that are explained by failed prerequisites, each by its own requirement; they are reported as derived
     /// problems.</summary>
@@ -112,12 +129,12 @@ public sealed partial class Binding
     internal bool HasRestingCauses(Koto node) => this.RestingSource(node, out _, out _);
 
     /// <summary>Gets whether Binding recorded a cause for a node it did not resolve: the node is a recovery, failed, rests on an
-    /// unresolved prerequisite (a dependent, SPEC 23.1.2), or is a declaration resting on its premise error's site (IdentityErrorSite).</summary>
+    /// unresolved prerequisite (a dependent, SPEC 23.1.2), its identity site included (a declaration resting on its premise error's site).</summary>
     /// <param name="node">The node.</param>
     /// <returns>Whether a check that reads the node rests on a Binding cause.</returns>
     internal bool HasFailureCauses(Koto node)
         => this.RecordedState(node) != BindingState.Resolved &&
-            (IsRecovery(node, out _) || this.RecordedFailure(node) != BindingFailure.None || this.HasUnresolvedPrerequisite(node) || this.IdentityErrorSite(node) is not null);
+            (IsRecovery(node, out _) || this.RecordedFailure(node) != BindingFailure.None || this.HasUnresolvedPrerequisite(node));
 
     // SPEC 23.1.2 (PLAN G1073): the declaration part that gives a slot its Type, where Binding records that Type's failure: a
     // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
@@ -256,8 +273,8 @@ public sealed partial class Binding
     }
 
     // A node's pass fact, stored by the recorder's one decision (DECISIONS G949 S1 as R7-N5 B4 and E amend it): the fact a failure
-    // carries (a failure-fact family's row, such as `qualificationFailures`' stop), a node's dependence rows (PrerequisiteRows' range
-    // and PartPrerequisiteRows' part, which a rest with no failure carries too) and a walk's visit mark (PrerequisiteVisitRows). A node
+    // carries (a failure-fact family's row, such as `qualificationFailures`' stop), a node's rest row (RestRows, which a rest with no
+    // failure carries too) and a walk's visit mark (PrerequisiteVisitRows). A node
     // of a module the running pass binds keeps it in its module's column at its SyntaxId, any other node in the part's foreign columns at
     // its entry's index (PassPart.ForeignFacts), the row its entry names; its readers read it as RecordedFailure reads the failure, so
     // no caller chooses a store. A node of another module without the pass's entry reads its own module's column: a frozen library's
@@ -397,7 +414,7 @@ public sealed partial class Binding
     }
 
     private Koto? UnresolvedPart(Koto node)
-        => this.partPrerequisites.TryGetValue(node, out var part) && this.IsUnresolvedPrerequisite(part) ? part : null;
+        => this.FirstRest(node) is { } part && this.IsUnresolvedPrerequisite(part) ? part : null;
 
     // A dependent takes Complete's state for no Type; a node of a module the pass does not bind takes it in its entry and keeps its
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
@@ -451,9 +468,9 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: a check's one read (CompleteDependent's cause and each Place it rests, RestOnRepeatedSet's set, a failed base rule's
-    // part) is its node's prerequisite range. Inside the node's own frame, unless the frame is held, it is also a read of that frame, taken
-    // unfiltered as Fail's: the frame's end replaces the range with the frame's reads, which hold it. The range is written in either case,
-    // for the readers inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in CheckConformance).
+    // part) is its node's read rest. Inside the node's own frame, unless the frame is held, it is also a read of that frame, taken
+    // unfiltered as Fail's: the frame's end writes the frame's reads, which hold it. The rest is written in either case, for the readers
+    // inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in CheckConformance).
     private void RecordRead(Koto node, Koto read)
     {
         if (ReferenceEquals(node, this.consultationNode) && !this.consultationHeld)
@@ -461,8 +478,7 @@ public sealed partial class Binding
             this.consulted.Add(read);
         }
 
-        this.prerequisites[node] = (this.prerequisiteStore.Count, 1);
-        this.prerequisiteStore.Add(read);
+        this.Rest(node, read, RestRole.Read);
     }
 
     // SPEC 23.1.2: a check's one read inside the open frame, taken before the check writes its record at `node` (RequireConstraint's
@@ -475,19 +491,26 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2: a frame's reads become its node's prerequisites when the node did not resolve, by the range rule (none for a node held
-    // when the frame began, whose frame is dropped).
+    // SPEC 23.1.2: a frame's reads become its node's rests when the node did not resolve, by the range rule (none for a node held when the
+    // frame began, whose frame is dropped). Until c4-node (R7-E5), the named exception of the frames' implicit reads: each read the row did
+    // not hold before the frame's end is added as Fail and Consulted collected it, so the write is linear in the frame's reads.
     private void EndConsultation(Koto node, (int Start, Koto? Node, bool Held) parent)
     {
-        var start = this.consultationStart;
-        var count = this.consulted.Count - start;
-        if (count != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
+        var from = this.consultationStart;
+        var reads = this.consulted.Count - from;
+        if (reads != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
         {
-            this.prerequisites[node] = (this.prerequisiteStore.Count, count);
-            for (var i = start; i < start + count; i++)
+            var (start, count) = this.rests[node];
+            start = this.RestRowAtEnd(start, count);
+            for (var i = from; i < from + reads; i++)
             {
-                this.prerequisiteStore.Add(this.consulted[i]);
+                if (!this.HoldsRest(start, count, this.consulted[i], RestRole.Read))
+                {
+                    this.restStore.Add(new(this.consulted[i], RestRole.Read));
+                }
             }
+
+            this.rests[node] = (start, this.restStore.Count - start);
         }
 
         this.DropConsultation(parent);
@@ -579,15 +602,15 @@ public sealed partial class Binding
         => (!JudgedByDeclaredNames(failure) && (IsRecovery(node, out _) || this.RestsOnRecoveryOrLimit(node, code))) ||
             (failure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported &&
             this.RestsOnReported(node)) ||
-            (failure is BindingFailure.InvalidConstraint or BindingFailure.Unsupported && this.partPrerequisites.TryGetValue(node, out var part) &&
+            (failure is BindingFailure.InvalidConstraint or BindingFailure.Unsupported && this.FirstRest(node) is { } part &&
             (this.RecordedState(part) == BindingState.Invalid || this.HasFailureCauses(part))) ||
-            (failure == BindingFailure.InvalidOrigin && node is IsKoto { IsAssociatedConstraint: true } && this.partPrerequisites.TryGetValue(node, out var occurrence) &&
+            (failure == BindingFailure.InvalidOrigin && node is IsKoto { IsAssociatedConstraint: true } && this.FirstRest(node) is { } occurrence &&
             this.formationCauses.ContainsKey(occurrence)) ||
-            (failure == BindingFailure.InvalidAssociatedType && this.partPrerequisites.TryGetValue(node, out var specification) &&
+            (failure == BindingFailure.InvalidAssociatedType && this.FirstRest(node) is { } specification &&
             (this.RecordedState(specification) == BindingState.Invalid || this.FailureReported(specification))) ||
-            (failure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.partPrerequisites.TryGetValue(node, out var read) &&
+            (failure is BindingFailure.NoApplicableCandidate or BindingFailure.TypeMismatch && this.FirstRest(node) is { } read &&
             this.formationCauses.ContainsKey(read)) ||
-            (failure == BindingFailure.TypeMismatch && this.partPrerequisites.TryGetValue(node, out var premise) &&
+            (failure == BindingFailure.TypeMismatch && this.FirstRest(node) is { } premise &&
             this.KeepsPremiseErrorContext(premise));
 
     // SPEC 23.1.2, 8.3.3 (Limits): a check whose evidence read, directly or through failures resting on it, a recovery node or a node
@@ -636,9 +659,9 @@ public sealed partial class Binding
     private void AddPrerequisite(Koto node, Koto part)
     {
         // A recovery part explains the failure even when a Type was formed for it (a length slot binds as isize).
-        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && !this.partPrerequisites.ContainsKey(node)))
+        if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && this.FirstRest(node) is null))
         {
-            this.partPrerequisites[node] = part;
+            this.Rest(node, part, RestRole.Part);
         }
     }
 
@@ -661,7 +684,13 @@ public sealed partial class Binding
     /// bodies (DECISIONS BU-61): the first part is kept whatever its state now, and UnresolvedPart reads its state at publication.</summary>
     /// <param name="node">The failed node.</param>
     /// <param name="part">The part its failure rests on when that part fails.</param>
-    private void AddPendingPrerequisite(Koto node, Koto part) => this.partPrerequisites.TryAdd(node, part);
+    private void AddPendingPrerequisite(Koto node, Koto part)
+    {
+        if (this.FirstRest(node) is null)
+        {
+            this.Rest(node, part, RestRole.Part);
+        }
+    }
 
     // A node whose failure is a reached implementation limit: its record's category is Resource (SPEC 23.1.1).
     private bool ResourceFailed(Koto node)
@@ -690,7 +719,7 @@ public sealed partial class Binding
     }
 
     // A consulted operand can resolve after it was consulted, such as a callee completed by overload selection; only
-    // operands still unresolved when Binding ends are prerequisites.
+    // operands still unresolved when Binding ends are prerequisites. The part is read as FirstRest, the other rests by IsUnresolvedRest.
     private bool HasUnresolvedPrerequisite(Koto node)
     {
         if (this.UnresolvedPart(node) is not null)
@@ -698,19 +727,24 @@ public sealed partial class Binding
             return true;
         }
 
-        if (this.prerequisites.TryGetValue(node, out var range))
+        var (start, count) = this.rests[node];
+        for (var i = start; i < start + count; i++)
         {
-            for (var i = range.Start; i < range.Start + range.Count; i++)
+            if (this.restStore[i] is { Role: not RestRole.Part } rest && this.IsUnresolvedRest(node, rest))
             {
-                if (this.IsUnresolvedPrerequisite(this.prerequisiteStore[i]))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
         return false;
     }
+
+    // R7-C3 C3d (F's C2/C3 ruling 331 (B); R7-E5 E5-10 Q3): whether a rest's input is still unresolved, the one reader of a rest's input
+    // state. An identity rest holds only while its declaration has no failure of its own: a declaration that records one later (another
+    // check's) has that record as its cause, whose derivation reads its own inputs (RestsOnReported), not the site. The context reader
+    // (InvalidDeclarationCause) reads no rest, so the declaration keeps its context (KeepsPremiseErrorContext).
+    private bool IsUnresolvedRest(Koto node, RestCause rest)
+        => (rest.Role != RestRole.Identity || this.RecordedFailure(node) == BindingFailure.None) && this.IsUnresolvedPrerequisite(rest.Input);
 
     /// <summary>Gets the check keys that explain why a node did not resolve: its own failure, or what it rests on.</summary>
     /// <param name="node">The unresolved node.</param>
@@ -804,8 +838,9 @@ public sealed partial class Binding
         return keys;
     }
 
-    // A node's causes in a walk: its unresolved part, its premise error's site (a declaration resting on its records, IdentityErrorSite)
-    // and its unresolved consulted operands.
+    // A node's causes in a walk, its unresolved rests pushed by role in dev's order (F's E5-10 Q2): its part (FirstRest), its premise
+    // error's site (a declaration resting on its records) and its reads, each role's in reverse, so they pop reads first in row order,
+    // then the site, then the part.
     private bool PushPrerequisites(Koto node, Stack<Koto> pending)
     {
         var count = pending.Count;
@@ -814,24 +849,113 @@ public sealed partial class Binding
             pending.Push(part);
         }
 
-        if (this.IdentityErrorSite(node) is { } site)
+        var (start, size) = this.rests[node];
+        this.PushRests(node, start, size, RestRole.Identity, pending);
+        this.PushRests(node, start, size, RestRole.Read, pending);
+        return pending.Count != count;
+    }
+
+    private void PushRests(Koto node, int start, int count, RestRole role, Stack<Koto> pending)
+    {
+        for (var i = start + count - 1; i >= start; i--)
         {
-            pending.Push(site);
+            if (this.restStore[i] is var rest && rest.Role == role && this.IsUnresolvedRest(node, rest))
+            {
+                pending.Push(rest.Input);
+            }
+        }
+    }
+
+    // SPEC 23.1.2 (R7-E5 rest-0): the rest row's one writer: `node` rests on `input` by the rule `role` names, added to its row unless the
+    // row holds it. The caller writes the node's state as it did over dev's range and part (Complete's for a dependent, Invalid for an
+    // owner over a part, RecordErrorGroups' for an identity site).
+    private void Rest(Koto node, Koto input, RestRole role)
+    {
+        var (start, count) = this.rests[node];
+        if (this.HoldsRest(start, count, input, role))
+        {
+            return;
         }
 
-        if (this.prerequisites.TryGetValue(node, out var range))
+        start = this.RestRowAtEnd(start, count);
+        this.restStore.Add(new(input, role));
+        this.rests[node] = (start, count + 1);
+    }
+
+    // A row at the store's end, where its writer adds to it: one already there stays, any other is copied there (the store is the pass's,
+    // reused between passes, ResetPrerequisites).
+    private int RestRowAtEnd(int start, int count)
+    {
+        if (start + count == this.restStore.Count)
         {
-            for (var i = range.Start + range.Count - 1; i >= range.Start; i--)
+            return start;
+        }
+
+        var moved = this.restStore.Count;
+        for (var i = start; i < start + count; i++)
+        {
+            this.restStore.Add(this.restStore[i]);
+        }
+
+        return moved;
+    }
+
+    private bool HoldsRest(int start, int count, Koto input, RestRole role)
+    {
+        for (var i = start; i < start + count; i++)
+        {
+            if (ReferenceEquals(this.restStore[i].Input, input) && this.restStore[i].Role == role)
             {
-                var cause = this.prerequisiteStore[i];
-                if (this.IsUnresolvedPrerequisite(cause))
-                {
-                    pending.Push(cause);
-                }
+                return true;
             }
         }
 
-        return pending.Count != count;
+        return false;
+    }
+
+    // Whether a node has a rest of `role`: a temporary's rest on a read in BindAndAdaptNode, a conformance's use resting on its part or
+    // its proof's reads (VerifyConformance).
+    private bool HasRest(Koto node, RestRole role)
+    {
+        var (start, count) = this.rests[node];
+        for (var i = start; i < start + count; i++)
+        {
+            if (this.restStore[i].Role == role)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The part dev's part column held (r3's first-failed-input reading): every writer that keeps the first part writes one only to a
+    // row without a part (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses), so the row's last part is the one a writer that
+    // replaces it left (a recovery part, SettleSpecificationLinks). The part arms of IsDerived, FailConstraint's part read, UnresolvedPart
+    // and the part writers' own tests read it.
+    [Transitional("R7", Reason = "The part readers' one part, until R7-E5 c2-con converts IsDerived's part arms 1 and 5 and FailConstraint's part read, and the last c2-arm<k> (or its PLAN row's unit) arms 2-4 and the other part readers.")]
+    private Koto? FirstRest(Koto node)
+    {
+        var (start, count) = this.rests[node];
+        for (var i = start + count - 1; i >= start; i--)
+        {
+            if (this.restStore[i].Role == RestRole.Part)
+            {
+                return this.restStore[i].Input;
+            }
+        }
+
+        return null;
+    }
+
+    // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier rests off: the row reads absent. Writes
+    // only over a present row, so a node without rests numbers no node, carves no page and makes no foreign entry.
+    private void ClearRests(Koto node)
+    {
+        if (this.rests[node].Count != 0)
+        {
+            this.rests[node] = default;
+        }
     }
 
     /// <summary>PLAN G651 a1 (R7-C6 a, F's C8 rulings 9 and 13): where a proof query is asked from, an input of every proof entry and
@@ -862,71 +986,29 @@ public sealed partial class Binding
         public static implicit operator QuerySite(Koto node) => new(node);
     }
 
-    // R7-N5 E (DECISIONS BU-220 as R7-N5 B2a-2 and B4 amend it): the Prerequisites family's one accessor, a node's consultation range in
-    // prerequisiteStore (Count 0: none). Work: the running pass's dependence store, read by its checks and its publication only, released
-    // at the freeze (on dev the program pass's ResetPass emptied the library pass's rows before any reader ran). The recorder decides the
-    // store (RecordedFact, SetRecordedFact), so a node of a module the running pass does not bind, which CompleteDependent rests, keeps its
-    // range in the pass's foreign columns at its entry, never in a frozen table.
-    private readonly struct PrerequisiteRows(Binding binding)
+    // R7-E5 rest-0 (F's E5-10 Q1, Q2): a rest, one Cause fact of a node's rest row: the input the node rests on, as its Koto (dev's range
+    // stored it so; a FactSite is formed only where a record is written, ProblemFact's own conversion, so a Work pass of a valid program
+    // numbers no node and writes no frozen table), and its role (RestRole).
+    private readonly struct RestCause(Koto input, RestRole role)
+    {
+        internal Koto Input { get; } = input;
+
+        internal RestRole Role { get; } = role;
+    }
+
+    // R7-N5 E (DECISIONS BU-220 as R7-N5 B2a-2 and B4 amend it; R7-E5 rest-0 re-types it): the Prerequisites family's one accessor, a
+    // node's rest row in restStore (Count 0: none). Work: the running pass's dependence store, read by its checks and its publication only,
+    // released at the freeze (on dev the program pass's ResetPass emptied the library pass's rows before any reader ran). The recorder
+    // decides the store (RecordedFact, SetRecordedFact), so a node of a module the running pass does not bind, which CompleteDependent
+    // rests, keeps its row in the pass's foreign columns at its entry, never in a frozen table. Rest writes it and ClearRests removes it.
+    private readonly struct RestRows(Binding binding)
     {
         internal static ref StampedColumn<(int Start, int Count), PassCounter> Family(ref NodeColumns columns) => ref columns.Prerequisites;
 
         internal (int Start, int Count) this[Koto node]
         {
+            get => binding.RecordedFact(node, Family);
             set => binding.SetRecordedFact(node, Family, value);
-        }
-
-        internal bool TryGetValue(Koto node, out (int Start, int Count) range) => (range = binding.RecordedFact(node, Family)).Count != 0;
-
-        internal bool ContainsKey(Koto node) => binding.RecordedFact(node, Family).Count != 0;
-
-        // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier range off: the row reads absent.
-        // Writes only over a present row, so a node without a range numbers no node, carves no page and makes no foreign entry.
-        internal void Remove(Koto node)
-        {
-            if (this.ContainsKey(node))
-            {
-                this[node] = default;
-            }
-        }
-    }
-
-    // R7-N5 E: the PartPrerequisites family's one accessor, the part a declaration-level check read outside a frame (AddPrerequisite,
-    // AddPendingPrerequisite, and the checks that name a part: ContractMatching, AssociatedInference, AssociatedOrigins, OwnedConversions,
-    // Specializations, and Check's Final-mode unformed Field read); null: none. Work, stored by the recorder's decision, as
-    // PrerequisiteRows.
-    private readonly struct PartPrerequisiteRows(Binding binding)
-    {
-        internal static ref StampedColumn<Koto?, PassCounter> Family(ref NodeColumns columns) => ref columns.PartPrerequisites;
-
-        internal Koto this[Koto node]
-        {
-            set => binding.SetRecordedFact(node, Family, value);
-        }
-
-        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out Koto? part) => (part = binding.RecordedFact(node, Family)) is not null;
-
-        internal bool ContainsKey(Koto node) => binding.RecordedFact(node, Family) is not null;
-
-        // The first part stays (AddPendingPrerequisite); a caller that writes only an absent row tests it first (OwnedConversions).
-        internal bool TryAdd(Koto node, Koto part)
-        {
-            if (this.ContainsKey(node))
-            {
-                return false;
-            }
-
-            this[node] = part;
-            return true;
-        }
-
-        // Dictionary.Add's contract: a second part at one node is a caller's broken contract (both callers test ContainsKey first).
-        internal void Add(Koto node, Koto part)
-        {
-            if (!this.TryAdd(node, part))
-            {
-                throw new InvalidOperationException($"`{node}` already has a part prerequisite in this pass (InternalInvariant; R7-N5 E).");
-            }
         }
     }
 
@@ -934,7 +1016,7 @@ public sealed partial class Binding
     // AddPrerequisiteKeys), a walk's scratch: written and read only inside one walk, empty again at its end. Work (DECISIONS BU-220 as
     // R7-N5 B6b and D-986 amend it): a row carries the walk's number (prerequisiteWalk), a row of another walk absent, so Clear is the
     // number's advance (NextQuery), never a walk over the rows; released at the freeze. Stored by the recorder's decision, as
-    // PrerequisiteRows. Premise: a walk meets a node of a module the pass does not bind only where the pass made its entry (a cause it
+    // RestRows. Premise: a walk meets a node of a module the pass does not bind only where the pass made its entry (a cause it
     // failed or rested), so a mark is that entry's row; the whole suite counts no mark that made an entry (R7-N5 E's probe, C2). A mark
     // at such a node without an entry would make its entry with the node's own state and failure, which CountStates counts with
     // Before equal to State and CollectIssue skips (no failure): count-neutral, and every read through it the node's own.

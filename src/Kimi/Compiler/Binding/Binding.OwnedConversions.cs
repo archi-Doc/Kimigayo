@@ -276,24 +276,24 @@ public sealed partial class Binding
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
             var (use, candidate, next, site) = uses[i];
-            while (candidate is not null && !this.partPrerequisites.ContainsKey(use))
+            while (candidate is not null && this.FirstRest(use) is null)
             {
                 if (candidate.BindingState == BindingState.Invalid)
                 {
-                    this.partPrerequisites.Add(use, candidate);
+                    this.Rest(use, candidate, RestRole.Part);
                 }
 
                 candidate = next?.Use;
                 next = next?.Next;
             }
 
-            if (site is not null && !this.partPrerequisites.ContainsKey(use))
+            if (site is not null && this.FirstRest(use) is null)
             {
                 this.Fail(site.Use, BindingFailure.Unsupported);
-                this.partPrerequisites.Add(use, site.Use);
+                this.Rest(use, site.Use, RestRole.Part);
             }
 
-            if (!(this.partPrerequisites.TryGetValue(use, out var part) && part.BindingState == BindingState.Invalid))
+            if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })
             {
                 this.ClearFailure(use);
                 this.Fail(use, BindingFailure.Internal);
