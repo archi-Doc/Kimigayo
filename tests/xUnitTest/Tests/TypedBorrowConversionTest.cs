@@ -66,7 +66,7 @@ public class TypedBorrowConversionTest
     public void ATypedBorrowReadsARegionAsItsValue(string source, string records)
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
-    // SPEC 13.5.6, 13.5.1, 15.4.2 (PLAN G203, DECISIONS R7-M<m>): a typed borrow's target outside a local omits its referent's Origins,
+    // SPEC 13.5.6, 13.5.1, 15.4.2 (PLAN G203, DECISIONS R7-M147): a typed borrow's target outside a local omits its referent's Origins,
     // which come from the stored Type read at the borrow (a parameter, a `let` read as its value, a `var` whose Origins the target
     // omits): n7, n7r, rev2s, l2, nv1; a kept Origin meets another argument's at the call's fresh region, since `ref` is covariant in
     // its target (15.6.4, 15.3.5, 15.3.6: x7, nv1i). A written Origin differing from the stored one is the identity test's

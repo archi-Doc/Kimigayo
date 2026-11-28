@@ -377,7 +377,7 @@ public sealed class BoundOrigin
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
     // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
     // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. It is also read by an adaptation target's step, which
-    // frees only a stand-in (IsTargetOmission, HoldsTargetStandIn; DECISIONS R7-M<m>). `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // frees only a stand-in (IsTargetOmission, HoldsTargetStandIn; DECISIONS R7-M147). `HasOpenOrigin` and Fill's `supplied.Open` ask
     // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 

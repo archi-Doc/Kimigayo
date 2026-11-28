@@ -637,7 +637,7 @@ public class PathCapabilityDiagnosticTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified && generated, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M<m>): a typed borrow whose operand's pair layer selects a case keeps its
+    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147): a typed borrow whose operand's pair layer selects a case keeps its
     // target's omitted Origin as a stand-in only NamesOperand completes, so the case-selecting route is the located Unsupported_Kd at the
     // target, valid (pc1o: under `owner` v stores `ref/i32 during b`) or not (pc1: under `ref` v stores `ref/(ref/i32 during b)`, and a
     // written V must be exactly the stored Type, 13.5.6).

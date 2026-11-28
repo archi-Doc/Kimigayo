@@ -414,7 +414,7 @@ public class RawPointerSyntaxTest
         Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd)], c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
 
-    // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M<m>): a pointer conversion's target outside a local omits its borrow layers'
+    // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147): a pointer conversion's target outside a local omits its borrow layers'
     // Origins, which come from the operand: a Copy keeps them (a4, also d3-q2 A), a reinterpretation infers them (n3, x4, x9, k1), and a
     // `usize`, an integer literal or `null` leaves them inferred (15.3.6), in a statement, a result, a Field initializer or a default
     // argument. A Copy that keeps an Origin the destination refuses is that relation's record (x2 to ne1); a nested omission of a
