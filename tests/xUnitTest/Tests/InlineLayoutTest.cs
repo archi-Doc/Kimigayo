@@ -328,7 +328,7 @@ public class InlineLayoutTest
             "struct S4\n    Self is Src3\n    associate Src3.Val is S5\n", "struct S5\n    Self is Src2\n    associate Src2.Val2 is D\n",
             "struct D\n    let x: X<K<S4>>\n"], "D"),
 
-        // A projection of a pair target is a summary part (PLAN G327: W's Field is also reported UnprovenConstraint_Kd).
+        // A projection of a pair target is a summary part.
         ["pair target"] = ([Src, "struct W<s/T>\n    T is Src\n    let b: T.Item\n", "struct S\n    Self is Src\n    associate Src.Item is D\n",
             "struct D\n    let w: W<rc/S>\n"], "D"),
     };

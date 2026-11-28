@@ -301,7 +301,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var type = this.BindType(receiver, scope);
+        var type = this.SubjectType(receiver, receiverSymbol, scope);
         if (type is null || type.Semantics != SemanticsKind.Owner)
         {
             return null;

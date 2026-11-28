@@ -333,6 +333,19 @@ public sealed class HoverProjectionTest
         Assert.Contains("T is Copy", parameter.Details);
     }
 
+    // SPEC 8.2.3 (PLAN G202): a projection's receiver names the pair target's own Type whatever `s` admits, so it hovers as the target.
+    [Theory]
+    [InlineData("    s is owner\n")]
+    [InlineData("")]
+    public void APairTargetReceiverHoversAsItsTarget(string restriction)
+    {
+        var text = "contract Has\n    associate Out\nstruct EQ<s/T>\n" + restriction + "    T is Has\n    let v: T.(Has).Out\n";
+        var info = At(Project(text), text.LastIndexOf("T.(", StringComparison.Ordinal));
+        Assert.Equal(
+            $"EQ\n\ns/T\n\nConstraints in declaration:\n{restriction.TrimStart()}T is Has\n\nType: T\nSemantics: Undetermined for T. See the declared constraints.\n\nCopy: Unknown (T)\n\n(main.kimi)",
+            HoverRenderer.Render(info, false, HoverPlacement.Canonical).Body);
+    }
+
     [Fact]
     public void TypeDisplayPreservesGroupingAndBoundsDepthAndRepeatedExpansion()
     {
