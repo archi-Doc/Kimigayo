@@ -411,13 +411,11 @@ public sealed partial class Binding
             }
 
             var takes = this.TakesOf(place, exclusive: false) ?? default;
-            return binding.UseOf(place, takes.Last, takes.Earlier, place.Parent, this.OpOf(place.Parent!));
+            return binding.UseOf(place, takes.Last, takes.Earlier, place.Parent);
         }
 
         // A node's evaluated Op (Binding.OpOf), read once per Classify: a call's Op reads its N argument operations, so every capture use
         // of its consumer reads it once.
-        private HirOp OpOf(Koto node) => this.OpOf(node, ref this.FactsOf(node));
-
         private HirOp OpOf(Koto node, ref Facts facts)
         {
             if ((facts.Marks & Marks.Op) == 0)
