@@ -15378,6 +15378,8 @@ resumed by R4-M86 (2026-10-20).
     FunctionTypes' `ContractFits.Bound` (with a slot frame) apply the one `CallSubstitution`; `Bound`'s Origin step stays (PLAN G457
     (R2)); `InferReferenceSlots` and `PerCallReferenceSlot`'s result read stay two-step pattern reads, rechecked by the one-pass
     `Bound`.
+  - Amended by R7-M153 (R7-P7a phase 1, 2026-11-29): the one pass reads the own column, then the slot owner's chain column, then
+    `Declaring`; a pair's image reads the column the same pass picks.
 
 - **BU-180 A list is read by index, a node's children by the one walk (PLAN G609)** (2026-11-11; Front, Binding and Parsing; Major;
   redesigned one level up by its first review's B1; design `front\G609\design-r2.md` and its review ACCEPT, implementation review
@@ -31854,6 +31856,26 @@ Closure row of `MirCases.Branch`).
     that is a union of its writes (S6: it kept reads a later range write replaced, and added a frame's reads twice or not at all); B,
     the union with its moves counted (a behaviour change no reader asks for); a dedupe filter in or after EndConsultation's loop (a
     symptom fix: the duplicates come from adding to a row the write should replace).
+- **R7-M153 A substitution reads a slot in one pass over its own column, its slot owner's chain and its declaring occurrence (PLAN
+  G149, G149-w; R7-P7a phase 1)** (Back, 2026-11-29; Q-874, W-407, d42bc259b4; design artifacts\units\r7p7\design-a.md; behaviour
+  unchanged) SPEC 6.1.3, 9.7.3, 15.6.4.
+  - Chain: `TyCtxt.Chain` is the one walk of a definition's enclosing declarations: `EnclosingDeclaration` (BU-60), then each
+    `NextEnclosing` (moved there from Binding.CapabilityParts), innermost first, up to and including the first Container; empty for
+    a member or a top-level declaration. It numbers the columns: the definition's own slots, then each function or accessor level's
+    (an accessor or a specialization adds none). A Container's slots have no column: its occurrence, a substitution's `Declaring`,
+    holds them. `InheritedArguments` and `CallSubstitution`'s pass read this walk.
+  - Published substitution: a substitution that Binding builds for a call or a frame holds its slot owner's own columns and the
+    empty chain. Only the builder from a Subst, `SubstitutionOf(Subst)` (StorageInstance, InstanceLength; `ForwardOrigin` builds
+    through it), sets `Chain`: the slot owner's `TyCtxt.Chain`, derived there and never passed in.
+  - One pass (BU-182): `Slot` reads a slot's own column, then the slot owner's chain column (`ChainSlot`, only below the column's
+    length), then the declaring occurrence. A chain column at or past the column picks none. Lengths (`SubstituteLength`) and a
+    family's arguments take the same steps, and an atom's pair image reads the column the same pass picks (`PairOuterImage`
+    through `Slot`; `DeclaringImage`'s pair arm is removed).
+  - Behaviour unchanged: before phase 2 no interned Subst has columns past its target's own, so every chain index gives -1, as
+    `ContainerSlot` did; Binding's frames have the empty chain.
+  - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
+  - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
+    own-only columns); a second walk.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
