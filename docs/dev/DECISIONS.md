@@ -31818,6 +31818,42 @@ Closure row of `MirCases.Branch`).
     second owner of accessor access, and an Operators edit beside U1's); for d1: a ClosureEffects case for a refused write, or
     CheckDestination recording its refusal on the target instead of the write (a second decider of a write's role; the write's Op
     stays Error for DerivedWrite, R4-M88).
+- **R7-M152: R7-E5 rest-0, the rest row.** A *rest* is one failed input a problem-less failed node rests on (SPEC 23.1.2). It is a
+  Cause fact of the node's **rest row**: the Prerequisites Work family (BU-220) re-typed, one `(Start, Count)` per node into the pass's
+  rest store, stored by the recorder's decision (RecordedFact) as before. Each fact holds the input's `Koto` and its **role**, the rule
+  that wrote it: `Read` (CompleteDependent, RecordRead, EndConsultation), `Identity` (RecordErrorGroups: a declaration resting on its
+  premise error's first record site) or `Part` (AddPrerequisite, RestOnPart, AddPendingPrerequisite and the checks that name a part).
+  - **One writer, one removal; each write keeps its writer's own rule (F's E5-11).** `Rest(node, role, inputs)` replaces the node's
+    rests of `role` with `inputs`, in their order, and keeps its other rests, as the range and part columns were written: a range write
+    (RecordRead's one read, EndConsultation's frame reads, the frames' named exception until c4-node) replaces the reads; a part write
+    replaces the part, and a writer that keeps the first part (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses) writes only
+    to a row without one. The caller writes the node's state as before. `ClearRests(node)` is the one removal (VerifyEarlyReads,
+    VerifyEarlyProjections: BaseLayers, Contracts.Registration); it takes the reads off, as the range's removal did.
+  - **The input is stored as its `Koto`, not as a `FactSite` (F's E5-10 Q1).** Reason: a rest is read on valid programs too (Work
+    passes with pending nodes), and a site is numbered only where a record is written, at ProblemFact's own conversion. So a valid
+    program's Work pass numbers no node (`IdlessFactSites` stays 0, MinimalEmissionTest), MIR's SourceRef ids stay as before, and the
+    frozen library table is never written. This supersedes the design's `ProblemFact(Cause, FactSite(input), -1)` in the row.
+  - **The role is a fact of the rest (F's E5-10 Q2),** not a side table. The walk (PushPrerequisites) pushes a node's unresolved rests by
+    role in the order the part, the identity site and the range were pushed before, so they pop reads first in row order, then the site,
+    then the part. The role stays because a reader is order-dependent: PrerequisiteKeys lists the keys in walk order, and that list is a
+    derived record's published key order. (RestsOnRecoveryOrLimit, FailureReported and RestsOnReported are order-free; they answer
+    whether any input qualifies.)
+  - **The identity rest (F's E5-10 Q3)** is read under its one condition at its one reader, IsUnresolvedRest: it holds only while its
+    declaration has no failure of its own and its site is not resolved. A declaration that records a failure later has that record as
+    its cause, whose derivation reads its own inputs. The context reader reads no rest, so the declaration keeps its context.
+  - **Temporary, named: `FirstRest(node)`**, the one part the part readers read: the part the deleted part column held (a row holds at
+    most one). Its readers: IsDerived's five part arms, FailConstraint's part read, UnresolvedPart (and through it
+    PushPrerequisites, HasUnresolvedPrerequisite, MarkUnresolved, ConstraintOperands, ConstraintValidation), and the part writers' own
+    tests (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses, SettleSpecificationLinks). It goes with c2-con (arms 1 and 5,
+    FailConstraint's read) and the last `c2-arm<k>` (arms 2-4 and the other part readers), or stays under a kept arm's PLAN row.
+  - **Deletes:** `PartPrerequisiteRows` (the `NodeColumns.PartPrerequisites` column) and `IdentityErrorSite`.
+  - **Amends:** BU-220 (the Prerequisites family now holds the rest row); R7-M61 ("Resting on a part ... records nothing": it records no
+    problem, and its part is its rest).
+  - **Rejected:** a `FactSite` in the row (it numbers id-less reads on valid programs and writes the frozen library table); a row
+    without roles (the published key order would change); the identity site computed at each read (a second store of one fact); a row
+    that is a union of its writes (S6: it kept reads a later range write replaced, and added a frame's reads twice or not at all); B,
+    the union with its moves counted (a behaviour change no reader asks for); a dedupe filter in or after EndConsultation's loop (a
+    symptom fix: the duplicates come from adding to a row the write should replace).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
