@@ -411,6 +411,11 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Rule 3 (seats): the Front has three implementer seats; the Back drops to one once R8's W family no longer needs two (plan §3.3).
   - Division (plan revision 50): the Front designs and reviews R7's cores (C2, C3, D2 d3, I2, P3); the Middle takes Y2-Y5, O1-O3 and P5
     and implements Front-designed units; the Back takes P7 and T1 and lends implementers to Front-designed units after R8's W family.
+  - Superseded in part by the R7 plan's revisions 96 (the owner, 2026-11-19) and 124 (the owner's O-553 (b), 2026-11-28): the
+    Division is the plan's §3.1 and §5.1, which name each R7 unit's session: the Back R7-T2, N5, T1, E2 and P2 (revision 96) and the
+    P stream, P6, P3, P7 to P11, and T3 (revision 124); the Middle O1 and O2 (revision 96) and, after its own R7 units, C5, C7 and C9
+    (revision 124); the Front the rest, Y4 included, its reviewer reading each moved unit's design and implementation. Seats are
+    `artifacts/teamwork/teamwork.md` §1's.
 - **Q19 No line, character or size limits** (2026-11-14, the owner in K's dialog, verbatim
   「行数・文字数の上限は、全て撤廃します。各種文書を修正してください。PLAN、コミットメッセージの上限も撤廃します。」 and, for the 60-statement member limit, 「Remove it too」; AGENTS,
   WORKFLOW, COMPILER_ARCHITECTURE, STYLE, GUIDE).
