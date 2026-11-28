@@ -33,7 +33,7 @@ public readonly record struct TokenContext(AttributeKoto? AttributeKoto, Modifie
 }
 
 /// <summary>
-/// The restrictions of the region the parser is in (SPEC F.4.1): a new delimiter region lifts them, a body or header adds one, and
+/// The restrictions of the region the parser is in (SPEC F.4.4): a new delimiter region lifts them, a body or header adds one, and
 /// each enter method of <see cref="TokenReader"/> returns the region to restore afterwards.
 /// </summary>
 /// <param name="SingleBody">Whether the position lies in an expression body after <c>=&gt;</c>.</param>
@@ -152,7 +152,7 @@ public ref partial struct TokenReader
     internal bool ConstraintRequirement { get; set; }
 
     /// <summary>
-    /// Enters a new delimiter region (SPEC F.4.1), which lifts every restriction of the enclosing one: a grouped expression, each
+    /// Enters a new delimiter region (SPEC F.4.4), which lifts every restriction of the enclosing one: a grouped expression, each
     /// argument or element in parentheses or brackets, an indented body, whose items are regions of their own, and a match arm.
     /// </summary>
     /// <returns>The region to restore afterwards.</returns>
