@@ -314,7 +314,8 @@ public sealed partial class Binding
         var types = this.typeScratch.Rent(candidates.Length * slotStride);
         // Per candidate and slot: bits 1, 2 and 4 the collected modes, 8 differing witnesses, 16 the expected result's fill reached it.
         var modes = this.indexScratch.Rent(candidates.Length * slotStride);
-        var bindings = this.infer.Rent(slotStride, call, scope);
+        var bindings = this.infer.Rent(Math.Max(slotStride, explicitCount), call, scope); // The seeding copies the explicit arguments (FixCallSlots).
+        // Per candidate and slot: the frame's Fixed at its seeding, kept for the pairs compared below, when the frame holds the last one's.
         var fixedSlots = this.flagScratch.Rent(candidates.Length * slotStride);
         var savedAcquisition = this.acquisitionFailure;
         try
@@ -335,7 +336,7 @@ public sealed partial class Binding
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
                 {
-                    fixedSlots[(c * slotStride) + g] = bindings.Types[g] is not null;
+                    fixedSlots[(c * slotStride) + g] = bindings.Fixed(g);
                     if (bindings.Types[g] is { } fixedType)
                     {
                         modes[(c * slotStride) + g] = (int)this.ShapeOf(fixedType, function, true).Modes;
@@ -430,7 +431,7 @@ public sealed partial class Binding
                     if (pattern.Kind == BoundTypeKind.Parameter && pattern.Symbol is { } parameter && ContainerSlot(owner, parameter) is var slot && slot >= 0 && slot < count)
                     {
                         var at = (c * slotStride) + slot;
-                        if (fixedSlots[at] || (fillOnly && modes[at] != 0))
+                        if (bindings.Fixed(slot) || (fillOnly && modes[at] != 0))
                         {
                             return;
                         }

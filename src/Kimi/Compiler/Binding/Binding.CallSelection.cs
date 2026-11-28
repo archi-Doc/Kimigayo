@@ -315,7 +315,8 @@ public sealed partial class Binding
             Winner = -1,
             PremisesOnly = true,
         };
-        evaluation.Frames = this.RentFrames(candidateCount, shape.Generics, call, scope);
+        // Each frame holds the call's explicit arguments too, which a candidate's seeding copies before their count is checked (FixCallSlots).
+        evaluation.Frames = this.RentFrames(candidateCount, Math.Max(shape.Generics, explicitCount), call, scope);
         evaluation.ExplicitTypes = this.typeScratch.Rent(explicitCount);
         evaluation.ExplicitLengths = this.lengthScratch.Rent(explicitCount);
         evaluation.Mapping = this.indexScratch.Rent(candidateCount * argumentCount);
