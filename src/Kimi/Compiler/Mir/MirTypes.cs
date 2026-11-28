@@ -464,7 +464,7 @@ internal static class MirDepths
         => Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _));
 
     /// <summary>Gets, at the walk's end, whether a slot stays <see cref="Past"/>: a Type met past the bound is never entered within it, so
-    /// the walk's answer is Deep (DECISIONS R4-M153).</summary>
+    /// the parts past the bound give Deep, which the walk's reader joins (DECISIONS R4-M153's revision 3).</summary>
     /// <param name="slots">The walk's slots by Type, read after the walk.</param>
     /// <returns>Whether a slot stays Past.</returns>
     internal static bool StaysPast(Dictionary<BoundType, byte> slots) => slots.ContainsValue(Past);
