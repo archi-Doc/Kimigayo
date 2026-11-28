@@ -26,23 +26,18 @@ public sealed partial class Binding
                 : this.Fail(reference, BindingFailure.Unsupported, true);
         }
 
+        // SPEC 23.1.2, 10.5 (R7-N6, G535): every explicit Type argument binds; the reference rests on the first failed one.
+        Koto? failed = null;
         for (var i = 0; i < reference.TypeArguments.Count; i++)
         {
             var syntax = reference.TypeArguments[i];
-            if (this.IsLengthArgument(syntax, scope))
-            {
-                if (this.BindLength(syntax, scope) is null)
-                {
-                    return this.CompleteDependent(reference, syntax);
-                }
+            var bound = this.IsLengthArgument(syntax, scope) ? this.BindLength(syntax, scope) is not null : this.BindType(syntax, scope) is not null;
+            failed ??= bound ? null : syntax;
+        }
 
-                continue;
-            }
-
-            if (this.BindType(syntax, scope) is null)
-            {
-                return this.CompleteDependent(reference, syntax);
-            }
+        if (failed is not null)
+        {
+            return this.CompleteDependent(reference, failed);
         }
 
         reference.BoundSymbol = group;
