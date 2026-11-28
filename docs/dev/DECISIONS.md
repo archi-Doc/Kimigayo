@@ -37044,7 +37044,7 @@ current plan's prefix (R7-M* during R7).
   keys are equal, but a rebuild runs it again and refreshes its execution time (O-522 (a2): the daily execution rides on a rebuild
   window whenever one falls in that band). Every build and its record checks run; an unlinked build is a
   failure as before, and a linked build whose executable is not its record's is incomplete and never runs: the parent verifies
-  each build's file once, and the run key and the worker read that hash (PLAN G1351, closed by bundle B-2; the
+  each build's file once, and the run key and the worker read that hash (PLAN G1351, closed by bundle B-2, 6281b36b16; the
   Middle's C-530 N-1). Measured: K's kw336, kw338, kw339 and kw340 rebuilt byte-identical executables for 6,330, 6,349,
   6,349 and 6,349 fixtures. Stated cost: a reused run keeps its execution time, so a fixture not rebuilt 12-24 h after its last
   execution expires at 24 h and its next window builds and runs it (design §6 F1, bounded by (a2)). Rejected: keying on the IR or
