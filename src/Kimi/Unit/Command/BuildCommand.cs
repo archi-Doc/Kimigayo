@@ -24,6 +24,16 @@ public class BuildCommand : ISimpleCommand
     {
         Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
         {
+            if (options.Native is { } native)
+            {
+                if (args.Length != 1 || options.Manifest is not null || options.Target.Length != 0 || options.Debug || options.Locked)
+                {
+                    throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
+                }
+
+                return this.solution.LoadProject(this.logger, args[0]) is { } project ? await Build.NativeToolchain.BuildForCaller(project, native, cancellationToken) : 1;
+            }
+
             if (options.Manifest is { } manifest)
             {
                 if (args.Length != 0 || options.Target.Length != 0 || options.Debug || options.Locked)

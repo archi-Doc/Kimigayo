@@ -141,6 +141,15 @@ public sealed class TataraCommandNativeTest : IDisposable
         await FreshProcess.RunExplicit(typeof(Fatal), nameof(Fatal.AFatalErrorEndsTheSession), (Fatal.Folder, this.directory));
     }
 
+    // PLAN G1411: in a child test process of its own (Fatal), a solution whose first project's link hits LLD's fatal() builds its
+    // later valid project, in a fresh compiler process (NativeToolchain.Build), and reports the first failure once.
+    [Fact]
+    public async Task AFatalErrorLeavesTheSolutionsLaterProjectOfItsProcess()
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(Fatal), nameof(Fatal.ALaterProjectBuilds), (Fatal.Folder, this.directory));
+    }
+
     private static void Write(string root)
     {
         foreach (var (name, source) in new[] { ("A", "Hello.kimi"), ("B", "Hello.kimi") })
@@ -232,16 +241,46 @@ public sealed class TataraCommandNativeTest : IDisposable
         {
             var directory = Environment.GetEnvironmentVariable(Folder)!;
             Write(directory);
-            var ir = Path.Combine(directory, "fatal.ll");
-            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/alternatename:bad\"}}\n");
-            var row = TargetProfile.Windows;
-            var context = new TataraContext((_, _) => { }, TestContext.Current.CancellationToken, row.Target, row.Cpu, row.Features, row.RelocationModel, row.CodeModel);
-            WriteF(directory, "fatal.lib", Tatara.Instance.Emit(context, ir, Path.Combine(directory, "fatal.obj"), 0));
+            WriteFatal(directory);
             var (code, text) = await Session(directory, [("build F/F.kimiproj", null), ("build A/A.kimiproj", null)]);
             Assert.True(code == 1, text);
             Assert.Contains("Tatara cannot run again in this process (", text, StringComparison.Ordinal);
             Assert.Contains("/alternatename: invalid argument: bad", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Project: A", text, StringComparison.Ordinal);
+        }
+
+        [Fact(Explicit = true)]
+        public async Task ALaterProjectBuilds()
+        {
+            var directory = Environment.GetEnvironmentVariable(Folder)!;
+            Write(directory);
+            WriteFatal(directory);
+            File.WriteAllText(Path.Combine(directory, "S.kimisln"), "Projects = { \"F/F.kimiproj\", \"A/A.kimiproj\" }\n");
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var code = await InFolder(directory, async () =>
+            {
+                await product.Execute("build S.kimisln", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                return Environment.ExitCode;
+            });
+            Environment.ExitCode = 0;
+            var text = console.Text;
+            var a = Path.Combine(directory, "A", "bin", TargetProfile.Windows.Target, "A.O0.exe");
+            Assert.True(code == 1, text);
+            Assert.Equal(1, TataraCommandTest.Count(text, "/alternatename: invalid argument: bad"));
+            Assert.DoesNotContain("Tatara cannot run again", text, StringComparison.Ordinal);
+            Assert.Contains("Built: " + a, text, StringComparison.Ordinal);
+            Assert.True(File.Exists(a), text);
+            Assert.NotNull(Tatara.FirstRefusal());
+        }
+
+        private static void WriteFatal(string directory)
+        {
+            var ir = Path.Combine(directory, "fatal.ll");
+            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/alternatename:bad\"}}\n");
+            var row = TargetProfile.Windows;
+            var context = new TataraContext((_, _) => { }, TestContext.Current.CancellationToken, row.Target, row.Cpu, row.Features, row.RelocationModel, row.CodeModel);
+            WriteF(directory, "fatal.lib", Tatara.Instance.Emit(context, ir, Path.Combine(directory, "fatal.obj"), 0));
         }
     }
 }

@@ -282,7 +282,7 @@ SolutionLoaed:
     }
 
     // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
-    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject.
+    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
     {
         if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
