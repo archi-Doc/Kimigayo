@@ -299,6 +299,36 @@ std::optional<StringRef> optionValue(StringRef token, StringRef option)
         : std::nullopt;
 }
 
+// The value of a token naming the option through LLD's .drectve fast path (/export:, /include: and /exclude-symbols:): optionValue's,
+// after "/" or "-" only.
+std::optional<StringRef> fastValue(StringRef token, StringRef option)
+{
+    return token.substr(1).starts_with("?") ? std::nullopt : optionValue(token, option);
+}
+
+// LLD 22.1.8's .drectve options that root and load nothing and leave the link's settings as its command line states them (DECISIONS
+// T-M67; LinkRoots design 2.1a): /aligncomm: (a common symbol's alignment), /arm64xsameaddress: (ARM64EC's; a warning on windows-x64),
+// /defaultlib: and /nodefaultlib: (nothing under the link's /nodefaultlib), /failifmismatch: (a check that only fails the link) and
+// the ignored /guardsym:, /editandcontinue, /throwingnew, /inferasanlibs and /inferasanlibs:no, after optionValue's four prefixes (a
+// name ending in ':' takes a value, any other is the whole token); and the fast path's /exclude-symbols: (MinGW's automatic export).
+bool admitted(StringRef token)
+{
+    static constexpr StringRef options[] = {"aligncomm:", "arm64xsameaddress:", "defaultlib:", "nodefaultlib:", "failifmismatch:",
+        "guardsym:", "editandcontinue", "throwingnew", "inferasanlibs", "inferasanlibs:no"};
+    if (fastValue(token, "exclude-symbols:")) {
+        return true;
+    }
+
+    for (StringRef option : options) {
+        std::optional<StringRef> value = optionValue(token, option);
+        if (value && (option.ends_with(":") || value->empty())) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 // Whether a name can be listed: the texts are lines and an empty line ends a member's block (tatara.h; kind 5's lines are bare
 // names), so an empty name or one holding a line break fails the input (1) with llvm-nm's message naming the member (C-533 N-1, C1),
 // never a misaligned block.
@@ -314,13 +344,13 @@ bool listable(StringRef text, StringRef name, raw_ostream& message)
     return false;
 }
 
-// A .drectve's references (tatara.h's text kind 6), its text split as lld-link splits it (the Windows command-line tokenizer), in its
-// order: "I <name>" per name lld-link roots, /include:'s and /export:'s; "E <name>" per /entry:; "A <from>=<to>" per /alternatename:.
-// /export: as LLD's .drectve fast path reads it: the prefixes / and - only, any case; its spec's text before the first ',', and of
-// "<x>=<y>" y, none when y holds '.' (a forwarder). The others after optionValue's four prefixes. A directive naming no symbol is
-// skipped (LLD reports it when it links the member); every other option is LLD's, and of LLD 22.1.8's options that spell a symbol the
-// others root and load nothing on windows-x64 (LinkRoots design 2.1a). LLD's own parser (lld::coff) is not in the archive's headers.
-// False when a name cannot be listed.
+// A .drectve's references and unsupported options (tatara.h's text kind 6; DECISIONS T-M67), its text split as lld-link splits it
+// (the Windows command-line tokenizer), in its order: "I <name>" per name lld-link roots, /include:'s and /export:'s; "A <from>=<to>"
+// per /alternatename:; "D <token>" per token of any other option that admitted does not name. /export: as LLD's fast path reads it
+// (fastValue): its spec's text before the first ',', and of "<x>=<y>" y, none when y holds '.' (a forwarder); the others after
+// optionValue's four prefixes. An /include:, /export: or /alternatename: naming no symbol, and an empty token (LLD skips it), lists
+// nothing; an admitted option's argument is LLD's grammar (LinkRoots design 2.5). LLD's own parser (lld::coff) is not in the archive's
+// headers. False when a name or token cannot be listed.
 bool readDirectives(StringRef text, StringRef name, std::string& references, raw_ostream& message)
 {
     BumpPtrAllocator allocator;
@@ -345,8 +375,8 @@ bool readDirectives(StringRef text, StringRef name, std::string& references, raw
             continue;
         }
 
-        if (token.starts_with_insensitive("/export:") || token.starts_with_insensitive("-export:")) {
-            StringRef spec = token.drop_front(8).split(',').first;
+        if (std::optional<StringRef> value = fastValue(token, "export:")) {
+            StringRef spec = value->split(',').first;
             if (spec.contains('=')) {
                 auto [external, internal] = spec.split('=');
                 spec = internal.contains('.') ? StringRef() : internal;
@@ -359,20 +389,20 @@ bool readDirectives(StringRef text, StringRef name, std::string& references, raw
             continue;
         }
 
-        if (std::optional<StringRef> entry = optionValue(token, "entry:")) {
-            if (!single('E', *entry)) {
-                return false;
+        if (std::optional<StringRef> alternate = optionValue(token, "alternatename:")) {
+            auto [from, to] = alternate->split('=');
+            if (!from.empty() && !to.empty()) {
+                references += "A " + from.str() + "=" + to.str() + "\n";
+                if (!listable(from, name, message) || !listable(to, name, message)) {
+                    return false;
+                }
             }
 
             continue;
         }
 
-        auto [from, to] = optionValue(token, "alternatename:").value_or("").split('=');
-        if (!from.empty() && !to.empty()) {
-            references += "A " + from.str() + "=" + to.str() + "\n";
-            if (!listable(from, name, message) || !listable(to, name, message)) {
-                return false;
-            }
+        if (!admitted(token) && !single('D', token)) {
+            return false;
         }
     }
 
@@ -451,8 +481,8 @@ bool readSymbols(const SymbolicFile& file, CopyTest isCopy, StringRef name, Tata
 }
 
 // An object's sections: every COFF .drectve section's text, as llvm-readobj --coff-directives prints it, for DEFAULTLIB in any case
-// (flag kind 1) and its references (kind 6, readDirectives); ELF, an SHT_LLVM_DEPENDENT_LIBRARIES section (.deplibs). False with
-// llvm-readobj's message when a section cannot be read.
+// (flag kind 1) and its references and unsupported options (kind 6, readDirectives); ELF, an SHT_LLVM_DEPENDENT_LIBRARIES section
+// (.deplibs). False with llvm-readobj's message when a section cannot be read.
 bool readSections(const ObjectFile& file, StringRef name, TataraResult& outcome, raw_ostream& message)
 {
     bool elf = isa<ELFObjectFileBase>(&file);
@@ -501,7 +531,7 @@ bool isBrokenImport(const SymbolicFile& file)
 // A bitcode member's copies and linker options as LLD's LTO input reads them, from its IR symbol table (irsymtab; T's ruling 32): the
 // names it defines in a comdat selecting any, exact match, largest or same size (no deduplicate is an ordinary definition, as COFF's
 // no duplicates), and its COFF linker options, the text lld-link reads as the member's .drectve: DEFAULTLIB in any case (flag kind 1)
-// and its references (kind 6, readDirectives). False with llvm-nm's message when the table cannot be read.
+// and its references and unsupported options (kind 6, readDirectives). False with llvm-nm's message when the table cannot be read.
 bool readBitcode(const IRObjectFile& file, StringRef name, StringSet<>& copies, TataraResult& outcome, raw_ostream& message)
 {
     Expected<IRSymtabFile> symtab = readIRSymtab(file.getMemoryBufferRef());
