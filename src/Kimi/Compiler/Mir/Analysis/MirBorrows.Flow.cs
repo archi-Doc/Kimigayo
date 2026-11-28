@@ -108,6 +108,7 @@ internal sealed partial class MirBorrows
                 JoinedThrough => State(Placed(state[slot]), this.sets.Union(Shared(state[slot]), value)),
                 _ => State(this.sets.Union(Placed(state[slot]), value), Shared(state[slot])),
             };
+            this.Hold(state, slot); // E8's held-slot index (MirBorrows.Solve).
             if (this.replaying && this.contract is not null)
             {
                 this.must[slot] = op == Replaced ? this.mustKept : 0; // M (MirBorrows.Storing): a whole store keeps its value's, any other change none.
