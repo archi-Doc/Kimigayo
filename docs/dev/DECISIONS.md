@@ -32113,6 +32113,29 @@ Closure row of `MirCases.Branch`).
   - Rejected: BindPattern with a null matched Type (a null case in every Type-reading arm, positions formed then dropped); a second
     walk over a resting Pattern (BU-251's rejection); `UnresolvedBinding_Kd` at the qualifier (a bound position records none
     there); membership and payload count decided in the marker (a second Case lookup; A2 extends CaseQualifier).
+- **R7-M146 An Origin a record names is displayed by its kind's row; an Open stand-in by its node (PLAN G239; R7-O3)** (2026-11-29;
+  Front; Minor by SE-1's rule? no: the census added rows 4-5, so Major as the O3 row says; F's SE-1 and SE-2) SPEC 23.1, the check
+  output schema's Origin kinds ("omitted: the Type occurrence or pair binder declaration of an unnamed Origin"); amends BU-104 (a
+  call's region, which had no display) and joins BU-28's display row (a local's region as its local). `Binding.OriginDisplay` has one
+  row per kind of Origin and no default:
+  - an Open stand-in (`BoundOrigin.IsOpenStandIn`: Binding.OpenOrigins' `OpenOrigin`, keyed by a call or an argument node) shows as
+    `omitted` with its published Binder node's source text: a call's region ("the omitted Origin of constant()"), a value call's
+    result region ("... of outer(p)") and OpenKnownOrigin's per-argument stand-ins ("... of bounded", "... of func (k: ref/i32) ->
+    ref/i32 => k"). The row reads the Binder; it never tests the node's syntax or the constructor (SE-2: one meaning, an unnamed
+    Origin that occurs at that node, so one row);
+  - Unstated keeps its output as its own row ("a raw pointer without `during`");
+  - any other Origin is a broken contract (`InvalidOperationException`, InternalInvariant): a record names an Origin no row
+    displays. A stand-in without a Binder is one of them; nothing falls back to the kind's name.
+  - Census (the default arm throwing, over the whole suite and the A5 corpus, dev ecf316a658): Unstated (76 hits) and the four
+    stand-in forms (10 hits); no other kind reached it. Deleted: the catch-all and its "Origin of Inference" texts. Records: text only
+    (DECISIONS Q13: none added, removed or moved by code or location).
+  - Rejected: a display per form or separate rows for calls and arguments (one more case of an open family; a similar shape split
+    under one contract); a new display kind `call` (a SPEC schema change and a vocabulary entry, not needed: the node is where the
+    unnamed Origin occurs, as BU-28 reads a local's declaration); text built in Binding (the adapter owns the words; the two Note
+    copies, `Binding.CallableProofs.Phrase` and `Binding.Diagnostics.Conversions.OriginText`, go with E5, R7-M87); keeping the
+    catch-all (it hides an Origin no row displays).
+  - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
+    (an I program each: SE-2's Binding inference row, F's next design).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
