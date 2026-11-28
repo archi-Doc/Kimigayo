@@ -72,7 +72,8 @@ public sealed partial class Binding
                     case null:
                         return this.RecordLocated(conversion, conversion.Right.Span);
                     case true:
-                        target = this.types.Rebuild(target, [source.Components[0]], null, []); // the target's raw Origin kept (TyCtxt.Rebuild, BU-24)
+                        // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
+                        target = this.types.Rebuild(target, [source.Components[0]], null, []);
                         break;
                 }
             }

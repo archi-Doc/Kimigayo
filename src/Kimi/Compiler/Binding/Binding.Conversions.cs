@@ -81,6 +81,11 @@ public sealed partial class Binding
     private static bool TakesOperandOrigins(ConversionKoto conversion)
         => ConversionTargetSyntax(conversion) is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Raw or SemanticsKind.Ref or SemanticsKind.Uniq };
 
+    // SPEC 13.5.1, 13.5.6, 13.6.1: a typed borrow's target. Its outer layer's Origin is the Borrow's new Loan, which only BindConversion's
+    // borrow arm forms, after the operand (SuppressOuter); the arm and IndependentTargetType read this.
+    private static bool IsBorrowTarget(Koto syntax)
+        => syntax is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq };
+
     // SPEC 13.5.1: AdaptationTarget's open stand-in, bound inside the target `conversion.Right`. A written Origin and a Local row's
     // variable (R4-M112) are not one (PLAN G203 (2)).
     private static bool IsTargetOmission(BoundOrigin? origin, ConversionKoto conversion)
@@ -258,9 +263,14 @@ public sealed partial class Binding
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
 
     // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): its written target, or none
-    // where the target holds AdaptationTarget's stand-in, whose Origins only the conversion's binding takes from the operand.
+    // where the target holds AdaptationTarget's stand-in or is a typed borrow's outside a local (13.5.6: its outer Origin is the
+    // Borrow's Loan), whose Origins only the conversion's binding forms. On dev both were MissingOriginBinding_Kd and gave none.
     private BoundType? IndependentTargetType(ConversionKoto conversion, BindingScope scope)
-        => this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right, scope)) is { } target && !HoldsTargetStandIn(target, conversion) ? target : null;
+    {
+        var context = this.TypeContext(conversion.Right, scope);
+        return context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(ConversionTargetSyntax(conversion)) ? null
+            : this.BindConversionTarget(conversion.Right, scope, context) is { } target && !HoldsTargetStandIn(target, conversion) ? target : null;
+    }
 
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
@@ -323,7 +333,7 @@ public sealed partial class Binding
             return this.BindAddress(conversion, scope);
         }
 
-        if (syntax is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq })
+        if (IsBorrowTarget(syntax))
         {
             var pattern = this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right, scope) with { SuppressOuter = true });
             var actual = this.BindNode(conversion.Left, scope);

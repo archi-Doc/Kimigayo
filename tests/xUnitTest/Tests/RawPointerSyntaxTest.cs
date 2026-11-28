@@ -415,7 +415,8 @@ public class RawPointerSyntaxTest
     }
 
     // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147): a pointer conversion's target outside a local omits its borrow layers'
-    // Origins, which come from the operand: a Copy keeps them (a4, also d3-q2 A), a reinterpretation infers them (n3, x4, x9, k1), and a
+    // Origins, which come from the operand: a Copy keeps them (a4, also d3-q2 A), a reinterpretation infers them (n3, x4, x9, k1; a raw layer
+    // in the Core (13.5.1) stating another Origin than the operand's, compared exactly (BU-24), even one undecided at the use: nr-reinterp), and a
     // `usize`, an integer literal or `null` leaves them inferred (15.3.6), in a statement, a result, a Field initializer or a default
     // argument. A Copy that keeps an Origin the destination refuses is that relation's record (x2 to ne1); a nested omission of a
     // parameter stays its own record (a1). A written target Origin compared with one undecided at the use (a `var` region, a captured
@@ -431,6 +432,7 @@ public class RawPointerSyntaxTest
     [InlineData("func takeC64(c: ref/i32, p: raw/(ref/i64 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/(ref/i32 during b))\n    takeC64(c, p@raw/ref/i64)", null)] // x4
     [InlineData("func takeR(c: ref/i32, q: raw/(ref/Option<ref/i32 during c> during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/(ref/Option<ref/i32 during b> during b))\n    takeR(c, p@raw/(ref/Option<ref/i32 during c>))", null)] // x9
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/(ref/i32 during b), s: raw/(ref/i64 during c))\n    use2(p@raw/ref/i64, s)", null)] // k1
+    [InlineData("struct Cursor {at}\n    public let item: ref/i32 during at\n    public init(item: ref/i32 during at) => self.item = item\nfunc sink<T>(x: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/(ref/Option<raw/i32 during b> during b))\n    var k0: Cursor{k} = Cursor.init(c)\n    sink(p@raw/(ref/Option<raw/i32 during k.at>))", null)] // nr-reinterp
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, p: raw/(ref/i32 during b))\n    use2(p@raw/ref/i32, p)", null)] // rev4v
     [InlineData("func take(b: ref/i32, p: raw/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, p: raw/(ref/i32 during b), flag: bool)\n    take(b, if flag => p@raw/ref/i32 else => p)", null)] // rev6
     [InlineData("func take(b: ref/i32, p: raw/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, p: raw/(ref/i32 during b), flag: bool)\n    take(b, if flag => (if flag => p else => p@raw/ref/i32) else => p)", null)] // rev6n
