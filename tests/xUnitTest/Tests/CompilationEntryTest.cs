@@ -305,11 +305,9 @@ public sealed class CompilationEntryTest
     [InlineData("r1-src-I", "NestingLimit_Kd@1:5 | UnknownCompileTimeName_Kd@4:5")]
     [InlineData("r4-false-and-I", "NestingLimit_Kd@1:16")]
     [InlineData("r11-stacked-missing-I", "NestingLimit_Kd@1:5 | UnknownCompileTimeName_Kd@2:5")]
-    // Pinned, not SPEC's record: SPEC 19.4 lists modifier placement among the source checks, so ProtectedPlacement_Kd@5:20 is owed.
-    // It is lost through a check owned outside the source phase (Binding), removed by the open issue PLAN G1511 (G144-37): "SPEC 19.4
-    // source checks owned by Binding are skipped in excluded syntax (an invalid program accepted: r1-prot-excl) and in a resting
-    // Compilation (r1-prot)".
-    [InlineData("r1-prot-I", "NestingLimit_Kd@1:5")]
+    // SPEC 19.4 lists modifier placement among the source checks, so the resting Compilation keeps ProtectedPlacement_Kd@5:20, the
+    // parser's placement check (SRCCHK, G144-43; the merge that lands second takes r1-prot's move, SC-6).
+    [InlineData("r1-prot-I", "NestingLimit_Kd@1:5 | ProtectedPlacement_Kd@5:20")]
     public void ADirectiveThatCannotCompleteItsSelectionRestsTheCompilation(string row, string records)
         => Assert.Equal(records, CheckedSites(Resting(row)));
 
