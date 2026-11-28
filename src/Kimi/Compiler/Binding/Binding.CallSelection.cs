@@ -38,17 +38,16 @@ public sealed partial class Binding
 
     // The scratch sizes a candidate set needs, read from the bound headers of its accessible candidates (RentCandidates). Origins are
     // solved when the caller or the enclosing Type can carry them, or when a candidate declares one, returns one or takes one. Receiver:
-    // the group has a receiver shape (SPEC 7.3.2), some candidate taking a receiver (ReceiverIndex), so a value-qualified call acquires its
-    // Receiver Expression by the Name before selection.
+    // the group's receiver shape (FunctionGroup.ReceiverShape, SPEC 7.3.2), so a value-qualified call acquires its Receiver Expression by
+    // the Name before selection.
     private static CandidateShape MeasureCandidates(FunctionGroup candidates, bool solveOrigins)
     {
-        var shape = new CandidateShape { SolveOrigins = solveOrigins };
+        var shape = new CandidateShape { SolveOrigins = solveOrigins, Receiver = candidates.ReceiverShape };
         foreach (var candidate in candidates)
         {
             if (candidate.Declaration is FunctionKoto function)
             {
                 shape.Count++;
-                shape.Receiver |= candidate.ReceiverIndex >= 0;
                 shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
                 shape.Generics = Math.Max(shape.Generics, CallSlotCount(function));
                 shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
