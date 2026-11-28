@@ -78,8 +78,9 @@ internal readonly record struct OriginRow(
     Koto? FixedBy,
     BoundOrigin Supplier);
 
-/// <summary>An atom of a body's table with its class there; <c>EnclosingCallRegion</c>: the atom is an enclosing body's call region, or a meet
-/// with such an operand (row 6), which A5's failing chains read (the nested-body limit); <c>Value</c>: an enclosing body's local region's solved
+/// <summary>An atom of a body's table with its class there; <c>EnclosingCallRegion</c>: the atom is an enclosing body's call region still
+/// forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// <c>Value</c>: an enclosing body's local region's solved
 /// value (row 6; PLAN G492-a (ii), DECISIONS BU-127, O-422 (a)), whose operands A5 judges where the region fails at a longer end, null for
 /// any other atom.</summary>
 internal readonly record struct OriginAtomEntry(BoundOrigin Atom, OriginAtomKind Kind, ProjectionRole Role, bool EnclosingCallRegion = false, BoundOrigin? Value = null)
