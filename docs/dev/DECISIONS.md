@@ -20363,6 +20363,26 @@ resumed by R4-M86 (2026-10-20).
     MirBorrowsTest (layerRef and layerEnded V, accepted where dev rejected them: family-1 moves under O-529 (a); layerOutlived I,
     dev's record kept), the probe column (n3OArgSharedProbe accepted; n3BufPushOk, I by 15.6.6 since Buffer declares `drop`, stays
     rejected at `z = 5` as on dev; n3OriginArgBad keeps its two dev ends, 22:5 and 23:5).
+- **BU-281 SPEC 19.4 source checks move from Binding to Parsing: protected forms, effect-item placement, the receiver shorthand
+  (PLAN G1511)** (2026-11-28; Major; `artifacts/units/srcchk`, F's rulings SC-1 to SC-5) SPEC 7.3.1, 7.5, 8.11.1, 9.4.1, 19.4.
+  Excluded syntax and a resting Compilation skipped Binding's 9.4 and 7.5/8.11.1 checks, and a bare `self` without a receiver place
+  got only a Name record. Each check now reads position, written modifiers and the declaring Container's kind and Name. A detached
+  container records the container it parses for (`detachedFrom`), and `DeclarationContainerKoto.Declaring` resolves it; it is
+  `FunctionKoto.DeclaringContainer`'s one value (N-a). Protected forms: one ItemPrefixes row (`Parser.JudgeProtectedPlacement`,
+  under the `Syntax` requirement), no recovery. Effect items: one row every reader calls (`Parser.ParseEffectItem`, the holder its
+  input, the `Syntax` requirement), publishing `EffectBoundKoto.Misplacement`; a member list's item is judged from
+  `ExcludedOwner.Container` (N-b). Receiver shorthand: FunctionForm's `Member` row (a struct or enum host); a Function refuses the
+  shorthand with ExpectedSyntax_Kd (ParameterType), and an Override keeps F.6.3's reading whatever the host (SC-3 C1). SC-4: a
+  protected stored `var` in a group keeps its independent Unsupported_Kd beside the placement record (SPEC 23.1.2). Removed:
+  `BindingFailure.ProtectedPlacement` (88), Binding's protected check, `Misplaced`, its three kinds and their arms, and
+  `EffectOwner`. Remaining (G1511): `virtual`/`override` admission in excluded syntax (NoBase reads declaration merging, 6.1.2).
+  Both placement records report under the existing `Syntax` requirement, not a new SyntaxForm row (a departure from design
+  Revision 1's "new row", SC-5): a SyntaxForm is the form an ExpectedSyntax_Kd, MissingSyntax_Kd or MisplacedSyntax_Kd record
+  names, stated as its Requirement reason and its Phrase, so a row for a code-specific record would be a second meaning. A
+  misplaced item's failing selector is Binding's one problem of the item (condition 0). A clause in a function of a Contract's
+  (invalid, SPEC 8.8.1) conformance Block reads that Block: the function is a requirement of the detached Contract host, so the
+  clause takes no placement record beside InvalidConstraint_Kd (SC-5). Rejected: an excluded-syntax walk in Binding; a second
+  condition on the requirement arm (`Parent: ContractKoto`).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
