@@ -119,8 +119,8 @@ internal sealed partial class TyCtxt
         internal static long ArenaWords(int components, int finiteSources, int fixedSources)
             => ((long)components * Math.Max((finiteSources + 63) >> 6, (fixedSources + 63) >> 6)) + ((fixedSources + 63) >> 6);
 
-        /// <summary>Indexes a graph's edges by a key (their tails or their heads; a negative key indexes none), a counting sort: node v's
-        /// edges are index[start[v]..start[v + 1]), in edge order.</summary>
+        /// <summary>Indexes a graph's edges by a key (their tails or their heads), a counting sort: node v's edges are
+        /// index[start[v]..start[v + 1]), in edge order.</summary>
         /// <param name="keys">The edges' keys.</param>
         /// <param name="nodes">The node count.</param>
         /// <param name="start">Each node's start.</param>
@@ -134,7 +134,7 @@ internal sealed partial class TyCtxt
             start.AsSpan(0, nodes + 1).Clear();
             foreach (var key in keys)
             {
-                start[key + 1] += key >= 0 ? 1 : 0;
+                start[key + 1]++;
             }
 
             for (var v = 0; v < nodes; v++)
@@ -145,10 +145,7 @@ internal sealed partial class TyCtxt
             start.AsSpan(0, nodes).CopyTo(cursors);
             for (var e = 0; e < keys.Length; e++)
             {
-                if (keys[e] >= 0)
-                {
-                    index[cursors[keys[e]]++] = e;
-                }
+                index[cursors[keys[e]]++] = e;
             }
         }
 

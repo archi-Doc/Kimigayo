@@ -1535,6 +1535,8 @@ public sealed class NativeToolchainTest : IDisposable
     // 34 and 34we built and ran "ok", 34b built and started at ent2 (exit 11), 35 and 35w built (LTO's floor call taking the first
     // library's), and the other rows gave only their second line. G1412 (DECISIONS T-M67): a loaded member's /subsystem: and /stack:
     // are D tokens too, a line each (36); on the base 36 built a GUI image with a 4 MiB stack.
+    // G1394 (DECISIONS T-M68): p24b, codec.lib with an m2 defining codec_add appended after the index that names m1 only, is an archive
+    // whose symbol index does not agree with its members: its line alone, P not judging codec (T's ruling 61); on the base P's line.
     [Theory]
     [InlineData("34", "carrier", "Native library 'carrier' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
     [InlineData("34b", "lcfge", "Native library 'lcfge' holds the linker directive '/entry:ent2' in an object that the link would load, which is not supported.")]
@@ -1548,6 +1550,7 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("35p", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
     [InlineData("35wp", "alpha", "Native library 'alpha' holds LLVM bitcode that the link would load, which is not supported.\nNative function 'alpha_g' is imported from alpha, which does not define 'alpha_g'; zeta defines 'alpha_g'.")]
     [InlineData("36", "carrier", "Native library 'carrier' holds the linker directive '/stack:4194304,65536' in an object that the link would load, which is not supported.\nNative library 'carrier' holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported.")]
+    [InlineData("p24b", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
     public async Task AnUnsupportedLibraryFailsBeforeTheLink(string row, string name, string lines)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1596,9 +1599,9 @@ public sealed class NativeToolchainTest : IDisposable
     // named library neither has an input the link loads whole defining its referenced form (__imp_X for an import library, X for a
     // static one) nor picks it fails the build before the link with one line, naming the libraries that define the form and, for an
     // import form, those that define the symbol, at every level alike (P reads the declarations, never the object: p14's only call O2
-    // removes). Row p<n> is design row n (p2i: row 2 with codec an import library; p24b: row 24's member that codec's index does not
-    // name, appended after the index); k8, k8o2, k13 and k13p are Kind's rows (design rows 5 and 4), whose K2 line P replaces. On the
-    // base p2, p3, p2i and p14 at O2 built, p6, p14 at O0 and p24b failed in LLD (an undefined codec_add), and the k rows had K2's line.
+    // removes). Row p<n> is design row n (p2i: row 2 with codec an import library); k8, k8o2, k13 and k13p are Kind's rows (design rows 5
+    // and 4), whose K2 line P replaces. On the base p2, p3, p2i and p14 at O2 built, p6 and p14 at O0 failed in LLD (an undefined
+    // codec_add), and the k rows had K2's line.
     [Theory]
     [InlineData("p2", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
     [InlineData("p3", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'; zlib defines 'codec_add'.")]
@@ -1610,7 +1613,6 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("p6", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     [InlineData("p14", "codec", "O0", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     [InlineData("p14", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
-    [InlineData("p24b", "codec", "O2", "Native function 'codec_add' is imported from codec, which does not define 'codec_add'.")]
     public async Task AnImportItsLibraryDoesNotDefineFailsBeforeTheLink(string row, string name, string level, string lines)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -1869,13 +1871,20 @@ public sealed class NativeToolchainTest : IDisposable
     // pass). Fail-before: B7b7a's head had no ELF link writer, and the base no index line. NamedProvider's p12 (provider-design.md §1 row
     // 12): codec imports strlen, which codec.a lacks and c's libc.a defines (on the base: a silent link with libc's strlen, P-P3).
     // LinkRoots' L35 (LinkRoots design §1, §2.4): codec.a's one member is LLVM bitcode (on the base: a link through ld.lld's LTO).
+    // G1394's g1, g2 and g4 (DECISIONS T-M68): codec.a's index rewritten (Reindex) to name m2 first for codec_add, which m1 defines first
+    // (g1; on the base a link with ld.lld's m1, the step having judged m2), to omit m2's codec_add (g2; on the base P's line, while
+    // ld.lld links m2), or to name codec_ghost, which no member defines (g4; on the base it builds): each is an archive whose index does
+    // not agree with its members.
     [Theory]
     [InlineData("1", "codec", "Ambiguous native symbol 'write': defined by the libraries c and codec.")]
     [InlineData("1", "zlib", "Ambiguous native symbol 'write': defined by the libraries c and zlib.")]
     [InlineData("22", "alpha", "Native library 'zlib' is declared static, but its input is a linked image (a DLL or shared object), not a library.\nAmbiguous native symbol 'codec_add': defined by the libraries alpha and codec.")]
     [InlineData("k22", "codec", "Native library 'codec' is declared static, but its input is a linked image (a DLL or shared object), not a library.")]
     [InlineData("c2", "codec", "Native library 'codec' holds a linked image (a DLL or shared object) as an archive member.")]
-    [InlineData("r48", "codec", "Native library 'codec' is an archive that has no symbol index, which is not supported.")]
+    [InlineData("r48", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g1", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g2", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
+    [InlineData("g4", "codec", "Native library 'codec' is an archive whose symbol index does not agree with its members, which is not supported.")]
     [InlineData("p12", "codec", "Native function 'strlen' is imported from codec, which does not define 'strlen'; c defines 'strlen'.")]
     [InlineData("L35", "codec", "Native library 'codec' holds LLVM bitcode that the link would load, which is not supported.")]
     public async Task ALinuxDependencyFailsBeforeTheLink(string row, string name, string lines)
@@ -1895,6 +1904,7 @@ public sealed class NativeToolchainTest : IDisposable
     // both picks are GRP_COMDAT copies counting as one): each builds a static ELF at crt1.o's _start. NamedProvider's p10
     // (provider-design.md §1 row 10): c's write, which c defines through one of its four inputs (libc.a; T's ruling 62). LinkRoots'
     // L32t (LinkRoots design §1): alpha.a and codec.a each define _load_config_used, which an ELF link never roots.
+    // G1394's g3 (T-M68): codec.a's index gains a later codec_add entry naming m2, which the agreement does not judge.
     [Theory]
     [InlineData("18")]
     [InlineData("11")]
@@ -1902,6 +1912,7 @@ public sealed class NativeToolchainTest : IDisposable
     [InlineData("21")]
     [InlineData("p10")]
     [InlineData("L32t")]
+    [InlineData("g3")]
     public async Task AnUnambiguousLinuxDependencyBuilds(string row)
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
@@ -2120,6 +2131,42 @@ public sealed class NativeToolchainTest : IDisposable
     private static string LinuxSource((string Library, string Symbol)[] imports)
         => "group Native\n" + string.Concat(imports.Select(static (x, i) => $"    #LibraryImport(\"{x.Library}\", \"{x.Symbol}\")\n    public unsafe func i{i}() -> i32\n")) +
             "public func main()\n    var v: i32 = 0\n" + string.Concat(imports.Select(static (_, i) => $"    unsafe => v = Native.i{i}()\n")) + "    Console.writeLine(\"ok\")\n";
+
+    // G1394's index edit (bundle 3's probe's edit_index.py): rewrites a GNU archive's symbol index, its first member, to the entries
+    // given, each a member's position from 0 among the members after the index (their names fit their headers) and a name, the
+    // members' bytes and order kept: a big-endian count, the members' header offsets and the names, padded with zeros to the old
+    // index's size and to an even size.
+    private static void Reindex(string archive, params (int Member, string Name)[] index)
+    {
+        var data = File.ReadAllBytes(archive);
+        var old = int.Parse(Encoding.ASCII.GetString(data, 56, 10), System.Globalization.CultureInfo.InvariantCulture);
+        var members = data.AsSpan(68 + old + (old & 1));
+        var names = Encoding.ASCII.GetBytes(string.Concat(index.Select(static x => x.Name + "\0")));
+        var size = Math.Max(4 + (4 * index.Length) + names.Length, old);
+        size += size & 1;
+        var starts = new List<int>();
+        var at = 0;
+        while (at < members.Length)
+        {
+            starts.Add(68 + size + at);
+            var length = int.Parse(Encoding.ASCII.GetString(members.Slice(at + 48, 10)), System.Globalization.CultureInfo.InvariantCulture);
+            at += 60 + length + (length & 1);
+        }
+
+        var body = new byte[size];
+        BinaryPrimitives.WriteInt32BigEndian(body, index.Length);
+        for (var i = 0; i < index.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(body.AsSpan(4 + (4 * i)), starts[index[i].Member]);
+        }
+
+        names.CopyTo(body, 4 + (4 * index.Length));
+        using var output = File.Create(archive);
+        output.Write(data, 0, 56);
+        output.Write(Encoding.ASCII.GetBytes($"{size,-10}`\n"));
+        output.Write(body);
+        output.Write(members);
+    }
 
     // The dependency step fails the build before the link with exactly these lines in this order (LinkAmbiguity, Kind, NamedProvider):
     // the record incomplete, no executable.
@@ -2571,6 +2618,7 @@ public sealed class NativeToolchainTest : IDisposable
     // rcS), a shared object (LinuxPair.SharedObject) or an archive of one (c2: LinuxPair.ImageArchive). NamedProvider's rows p10 and p12
     // (provider-design.md §1 rows 10 and 12): c's write with no program library, and codec's strlen, which only c's libc.a defines.
     // LinkRoots' L35 and L32t (LinkRoots design §1): a bitcode member (m1.bc) and Dependency's load configuration (LC) in two libraries.
+    // G1394's g1 to g4: codec.a with its index rewritten by Reindex.
     private async Task<ArtifactPaths> LinuxDependency(string row, string name)
     {
         const string Add = "int codec_add(void) { return 3; }\n";
@@ -2598,6 +2646,18 @@ public sealed class NativeToolchainTest : IDisposable
                 break;
             case "r48":
                 await LinuxPair.Archive(this.directory, "codec", "rcS", ("m1", Add));
+                break;
+            case "g1":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", Add)), (1, "codec_add"), (0, "codec_add"));
+                break;
+            case "g2":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", X), ("m2", Add)), (0, "alpha_x"));
+                break;
+            case "g3":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", X)), (0, "codec_add"), (1, "alpha_x"), (1, "codec_add"));
+                break;
+            case "g4":
+                Reindex(await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", X)), (0, "codec_add"), (1, "alpha_x"), (0, "codec_ghost"));
                 break;
             case "18":
                 await LinuxPair.Archive(this.directory, "codec", "rcs", ("m1", Add), ("m2", "void _start(void) { }\n"));
