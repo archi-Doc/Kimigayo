@@ -202,7 +202,7 @@ public sealed partial class Binding
                 }
 
                 var function = (FunctionKoto)candidates[candidate].Symbol!.Declaration;
-                var pattern = function.Parameters[operation.ParameterIndex].Type.BoundType!;
+                var pattern = this.ParameterOf(candidates[candidate].Signature, operation.ParameterIndex)!;
                 SemanticsKind? mode = pattern.SafeReferent is not null ? pattern.Semantics : null;
                 // SPEC 10.5: a waiting reference, like an anonymous body, never ranks the outer candidates; once their ordinary
                 // inputs and defaults select one, its fixed call signature selects the reference, even when the signatures differ.
@@ -413,11 +413,16 @@ public sealed partial class Binding
     // HeldRefusal: the refusal its trial read and held (TakeTrialRefusal), settled only if it is selected (SettleSelected).
     // Acquisition: the absent spelling of a bare Place that alone kept an otherwise Applicable trial from applying (SPEC 15.1.5), read by
     // a NoneApplicable selection through LastAcquisition.
-    // A call's row is written in place, each field once: RentCandidates writes Symbol and Accessible, the evaluation (EvaluateCallCandidate)
-    // ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A continuation's trial (CheckDefaulted,
-    // the waiting re-trial, the fixed re-check) writes a local row; CheckDefaulted takes back only State and Unsolved.
+    // A call's row is written in place, each field once: RentCandidates writes Symbol, Signature and Accessible, the evaluation
+    // (EvaluateCallCandidate) ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A
+    // continuation's trial (CheckDefaulted, the waiting re-trial, the fixed re-check) writes a local row; CheckDefaulted takes back only
+    // State and Unsolved.
     private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false)
     {
+        // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
+        // function row, an inaccessible one's included.
+        internal FnSig Signature { get; set; }
+
         internal Refusal? HeldRefusal { get; set; }
 
         internal AcquisitionFailure? Acquisition { get; set; }

@@ -429,7 +429,7 @@ public sealed partial class Binding
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
             if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto { ClosureDefinition: { } closure } &&
-                this.TryCallable(selected.Parameters[mapping[i]].Type.BoundType!, this.ConstraintScope(selected), out _, out var required) &&
+                this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
                 !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
             {
                 receivers = (closure.Receiver, required, -1);
@@ -563,15 +563,15 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
         }
 
-        if (RefusedReceiver(this.CallReceiver(callee)))
+        if (RefusedReceiver(evaluation.Receiver))
         {
             // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
-            return this.CompleteDependent(call, this.CallReceiver(callee)!);
+            return this.CompleteDependent(call, evaluation.Receiver!);
         }
 
         var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
         RequireOriginWidths(selected, evaluation.OriginSlots, evaluation.InputSlots);
-        (call.CallStorage ??= new()).Set(this, executed, result, this.CallReceiver(callee), evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
+        (call.CallStorage ??= new()).Set(this, executed, result, evaluation.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
         call.CallStorage.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
         if (selected.IsRequirement)
         {
@@ -697,7 +697,7 @@ public sealed partial class Binding
                 if (slots.Contains(i))
                 {
                     var parameter = function.Parameters[i];
-                    if (parameter.DefaultValue is not { } expression || parameter.Type.BoundType is not { } pattern ||
+                    if (parameter.DefaultValue is not { } expression || this.ParameterOf(solution.Signature, i) is not { } pattern ||
                         solution.Type(pattern) is not { } parameterType)
                     {
                         return false;
