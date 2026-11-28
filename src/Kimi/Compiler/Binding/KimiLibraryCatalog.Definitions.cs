@@ -29,16 +29,16 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.TestTempDirectory),
         new(KimiDeclarationId.Option),
         new(KimiDeclarationId.Result),
-        new(KimiDeclarationId.Never, ManagedRepresentation: true),
-        new(KimiDeclarationId.Array, ManagedRepresentation: true),
+        new(KimiDeclarationId.Never, Flags: EntryFlags.ManagedRepresentation),
+        new(KimiDeclarationId.Array, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.FromEnd),
-        new(KimiDeclarationId.Wrapping, ManagedRepresentation: true),
+        new(KimiDeclarationId.Wrapping, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.ResolvedRange),
         new(KimiDeclarationId.Range),
         new(KimiDeclarationId.ClosedRange),
-        new(KimiDeclarationId.Slice, ManagedRepresentation: true),
-        new(KimiDeclarationId.UniqSlice, ManagedRepresentation: true),
-        new(KimiDeclarationId.Dictionary, ManagedRepresentation: true),
+        new(KimiDeclarationId.Slice, Flags: EntryFlags.ManagedRepresentation),
+        new(KimiDeclarationId.UniqSlice, Flags: EntryFlags.ManagedRepresentation),
+        new(KimiDeclarationId.Dictionary, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.Equatable),
         new(KimiDeclarationId.Comparable),
         new(KimiDeclarationId.Addable),
@@ -67,7 +67,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.MakeRc),
         new(KimiDeclarationId.MakeArc),
         new(KimiDeclarationId.Clone),
-        new(KimiDeclarationId.Weak, ManagedRepresentation: true),
+        new(KimiDeclarationId.Weak, Flags: EntryFlags.ManagedRepresentation),
         // SPEC 4.9.3, 4.9.5: the Array mutation operations, Kimigayo bodies declared inside the Array struct; SPEC 4.9.6 gives `reserve`,
         // `append`, `insert`, `pop`, `remove`, `swap` and `shrinkToFit` no user-code effect and `clear` the destruction of its elements.
         new(KimiDeclarationId.ArrayReserve, Row: None),
@@ -141,7 +141,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.RawInitialize),
         new(KimiDeclarationId.RawSlice),
         // SPEC 15.3.5: the zero-sized dependency Field Core.
-        new(KimiDeclarationId.Loan, ManagedRepresentation: true),
+        new(KimiDeclarationId.Loan, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.ArrayAppendCopies, Row: None),
         // SPEC 4.9.6: `truncate` destroys its receiver's elements from `length` on; `removeAll` calls `matching`, destroys the removed
         // elements and destroys `matching`.
@@ -157,7 +157,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.ArrayReverse, Row: None),
         // SPEC 5.3, 8.15.3 (the owner's O-490 (a)): a view's first element's address from a raw pointer, which the MIR builder writes
         // as a Storage keyed by the start and the range's Type (MirBuilder.First), never a Call.
-        new(KimiDeclarationId.ViewStart, Form: true),
+        new(KimiDeclarationId.ViewStart, Flags: EntryFlags.Form),
         new(KimiDeclarationId.RawReadVolatile), // SPEC 5.6: its storage's NoStore row (KimiLibraryCatalog.Rows.cs).
         // SPEC 22.4.5: the platform a freestanding program supplies; Binding's startup check selects it by this identity.
         new(KimiDeclarationId.Platform),

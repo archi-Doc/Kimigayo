@@ -414,7 +414,7 @@ public sealed partial class KimiLibrary
     // KimiLibraryShapeTest checks.
     private static IntrinsicDisposition DefinitionOf(Koto declaration, KimiDeclarationId? item)
     {
-        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Form)
+        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && (KimiLibraryCatalog.Entries[index].Flags & KimiLibraryCatalog.EntryFlags.Form) != 0)
         {
             return new(DispositionKind.Form);
         }
