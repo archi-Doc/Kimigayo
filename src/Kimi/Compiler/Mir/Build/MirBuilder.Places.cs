@@ -86,43 +86,24 @@ internal sealed partial class MirBuilder
 
     // SPEC 3.4.3, 13.5.5, 8.2: the Place of the target Type Binding names for a consumer, below the layers selection follows implicitly, or,
     // no target named (null), the value Place below every layer (TyCtxt.Layer's Value). Each step descends into a part of the Place's Type,
-    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as MirTypes.Agrees
-    // decides, as it is or as the body's premises make both (Image), and no step premises the whole remaining Type (PLAN G647): the target
-    // and the first Type that does not agree as it is are premised once, and the image of the Type below a layer is its image's component
-    // where the image keeps the layer's head, as premising rebuilds a Type over its parts' images (Binding.ContractType, then the identity
-    // premises); below a head a premise rewrote, the Type is premised afresh.
+    // so the walk ends within the Type's height (IMPL A.4) and needs no count. A step's Type agrees with the target as it is: both are
+    // formed by the body's scope (Binding's operand terminal; the Place's Type, MirBody.AddLocal and MirBody.Selects, SPEC 8.2.3).
     private MirPlace FollowTo(MirPlace place, BoundType? target)
     {
         var type = this.body.TypeOf(place);
-        BoundType? goal = null, image = null; // The images, null until premised.
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
-            if (target is not null && (MirTypes.Agree(target, type) || MirTypes.Agree(goal ??= this.Image(target), image ??= this.Image(type))))
+            if (target is not null && MirTypes.Agree(target, type))
             {
                 break;
             }
 
             place = this.Layer(place, kind);
-            var below = this.body.TypeOf(place);
-            image = image is { Components: [var part] } && type is { Components: [var component] } && ReferenceEquals(component, below) &&
-                image.Kind == type.Kind && image.Semantics == type.Semantics && ReferenceEquals(image.Symbol, type.Symbol) ? part : null;
-            type = below;
+            type = this.body.TypeOf(place);
         }
 
         return place;
-    }
-
-    // SPEC 8.2: a Type's image under the body's premises (MirTypes.Premised, which leaves a Type without an abstract part its own), a premised
-    // Type counted as layer-walk work.
-    private BoundType? Image(BoundType? type)
-    {
-        if (type is { HasAbstractPart: true })
-        {
-            this.program.LayerWalkWork += type.Height + 1;
-        }
-
-        return MirTypes.Premised(compilation.Types, this.body, type);
     }
 
     // A name by its Res: a local, parameter, prepared parameter or environment binding, a static after its first-access check, or the

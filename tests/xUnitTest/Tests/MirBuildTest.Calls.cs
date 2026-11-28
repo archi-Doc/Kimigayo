@@ -492,6 +492,29 @@ public sealed partial class MirBuildTest
         Assert.Contains(text, dump.ToString()[dump.ToString().IndexOf("fn f @", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
+    // SPEC 8.2.3, 13.5.5, 3.4.3 (R7-C3e commit 3, design 8 point 3; R8-M9): a method of a conditional conformance's block reads the block's
+    // premise and its own in one scope, so `l: T` under the block's `T is U` and the method's `U is objref/string during o` is the handle
+    // `@follow` walks, and Binding's target agrees with the Place below it as it is (V): `check` accepts, and the comparison reads the
+    // handle's referent.
+    [Fact]
+    public void AFollowUnderABlockAndAMethodPremiseReachesItsTargetAsItIs()
+    {
+        const string Source = "contract C\nstruct S<T, U>\n    var n: i32 = 0\n    Self is C when T is U\n" +
+            "        public func f(self, l: T, w: ref/i32 during o) -> bool\n            U is objref/string during o\n" +
+            "            return l@follow == \"a\"\npublic func main() => ()\n";
+        var c = Compile(Source);
+        Assert.Empty(c.Binding.Issues);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Subject.Module == 0);
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(Source));
+        var dump = new StringBuilder();
+        MirDump.Write(program, 0, dump);
+        var f = dump.ToString()[dump.ToString().IndexOf("fn f @", StringComparison.Ordinal)..];
+        Assert.Contains("_2: objref/string arg l", f, StringComparison.Ordinal);
+        Assert.Contains("= &(*_2): ref/string", f, StringComparison.Ordinal);
+    }
+
     // SPEC 7.7.3, 15.6.4 (DECISIONS R4-M41): a Value callee names the Callable signature its callee declares, a TypeToken constant: the
     // Function Type with its own Origins, not the call's, whose result is bound to the argument.
     [Fact]

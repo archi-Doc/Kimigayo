@@ -114,9 +114,9 @@ internal sealed partial class MirBuilder
         return local;
     }
 
-    // The drop rule (MirTypes.MayNeedDrop) over a Type as the body's identity premises make it (MirTypes.Premised; PLAN G355's interim,
-    // removed at R7-Y5), so no Drop is built of a value only the premised parameter's row would destroy. Every Drop site reads it.
-    private bool MayNeedDrop(BoundType? type) => MirTypes.MayNeedDrop(compilation.Types, MirTypes.Premised(compilation.Types, this.body, type), [], this.walked);
+    // The drop rule (MirTypes.MayNeedDrop) over a Place's Type, which the body's scope forms (MirBody.AddLocal and MirBody.Selects,
+    // SPEC 8.2.3), so no Drop is built of a value only the premised parameter's row would destroy. Every Drop site reads it.
+    private bool MayNeedDrop(BoundType? type) => MirTypes.MayNeedDrop(compilation.Types, type, [], this.walked);
 
     // A local's value created, dropped with the scope at an index, before what the scope registered earlier, where its Type may need drop;
     // the Drop at an offset of its document where that is its declaration's start (MirTerminator.Offset), else -1.

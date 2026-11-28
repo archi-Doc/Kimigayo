@@ -14,9 +14,9 @@
 // R4-M6a, R4-M102), which both record through Problem, the one path of their Language problems to MirReport: one inside an inline
 // default copy is its template's check and is not added (SPEC 7.2.3, R4-M69); A1's broken contract and storage limit reach MirReport
 // directly; and MovedPlace_Kd through Problem where a layer with its own drop may be incomplete at a runtime Drop. Elide where the Type
-// of the Drop's Place in the view, as the body's identity premises make it (MirCases.PremisedTypeOf; PLAN G355's interim until R7-Y5),
-// needs no drop (MirTypes.MayNeedDrop) or nothing is initialized on any path; Keep where the whole is initialized on every path or the
-// Place has no Move Path, and in a check-only group
+// of the Drop's Place in the view (MirCases.TypeOf; the body's scope forms a Place's Type, SPEC 8.2.3) needs no drop
+// (MirTypes.MayNeedDrop) or nothing is initialized on any path; Keep where the whole is initialized on every path or the Place has no
+// Move Path, and in a check-only group
 // also where Flag or an incomplete layer with its own drop would be; Flag where it is complete or wholly absent on every path, the flag
 // mirroring the path's own bit; Open where a part may be missing: the components without a child path follow the own bit, each child
 // path its own verdict. The states are per solve, recorded as Type-free trees; the Type rule is per view. Flags are numbered in path
@@ -287,7 +287,9 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
     private bool[] flagged = []; // Each path a judged row tests.
     private int[] before = []; // Each path's flag: the flagged paths before it.
     private BoundType?[] types = []; // The Type of each depth of the tree judged.
-    private BoundType?[] walkTypes = []; // The destruction walk's Type of each depth (MirDropTable.Part), its declared parts unformed.
+    // The destruction walk's Type of each depth (MirDropTable.Part), its declared parts unformed; removed with C3E-3's refusal when the
+    // walk's declared parts are formed (PLAN G355's remaining limit), when `types` is the walk's.
+    private BoundType?[] walkTypes = [];
     private int[] counts = []; // The block cursors of a counting sort.
     private MirDropRow[] rowOrder = [];
     private MirFlagPoint[] pointOrder = [];
@@ -456,8 +458,8 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
         }
     }
 
-    // A Drop's tree under the view: the Types top-down from the Drop's case Type as the body's identity premises make it (MirCases'
-    // PremisedTypeOf, the Type the builder's drop rule reads; PLAN G355's interim until R7-Y5); a node whose Type needs no drop is Elide
+    // A Drop's tree under the view: the Types top-down from the Drop's case Type (MirCases.TypeOf, the formed Place Type the builder's
+    // drop rule reads); a node whose Type needs no drop is Elide
     // with its subtree, and an Open layer whose Type declares a drop may be incomplete where that drop would run (SPEC 15.1.3, 16.3.2): MovedPlace_Kd at a
     // runtime Drop. The destruction walk reads a declared part as the instance gives it (MirDropTable.Part), so an Open row with a child
     // step that names no part of its walk Type (a move below `v: H.Item` under `H.Item is Pair`) is Keep with no child rows, at a runtime
@@ -479,7 +481,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
             var node = trees[next];
             var step = node.Path < 0 ? default : moves.Paths[node.Path];
             MirDataflow.Grow(ref this.types, node.Depth + 1);
-            var type = this.types[node.Depth] = node.Depth == 0 ? cases.PremisedTypeOf(drop.Terminator.Place)
+            var type = this.types[node.Depth] = node.Depth == 0 ? cases.TypeOf(drop.Terminator.Place)
                 : this.body.ProjectedType(typeContext, this.types[node.Depth - 1], step.Kind, step.Arg);
             var state = node.State == MirDropVerdict.Flag && !runtime ? MirDropVerdict.Keep : node.State;
             var verdict = MirTypes.MayNeedDrop(typeContext, type, cases.View, this.walked) ? state : MirDropVerdict.Elide;
