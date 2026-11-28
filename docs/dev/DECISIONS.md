@@ -20518,6 +20518,44 @@ resumed by R4-M86 (2026-10-20).
     pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
     `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
     Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
+- **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
+  Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
+  stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
+  - **Fact.** Every TypeMemo query ends. Each Begin site has its End, in LIFO order per table, so a table's live stamps are a stack
+    (`live`, `depth` in `Binding.TypeMemo.cs`).
+    - A lexical site is `var query = t.Begin(this.storageVersion); try { … } finally { t.End(query); }`. FixedAtoms' three entry
+      Begins share one entry overload that begins and ends its query.
+    - A held site ends its stamp at its owner's end point:
+      - clearParts at EndClearParts, which ends a non-zero stamp; BeginClearParts calls EndClearParts first.
+      - Formation's openFormation query in its finally.
+      - WellFormedPremises: a layer's old stamp, if non-zero, before a new layer begins; Dispose ends the layer, then its own query.
+      - LocalBorrowType's rewrittenParts query and its lazily begun merged query after Open, before CheckTypeUse.
+      - enteredParts: CheckTypeUseParts begins it, passes it to the RelationWalk root constructor (6 parameters, CR-R2) and ends it
+        after `walk.Root`.
+      - evidenceQuery at EndEvidence.
+      - fitQuery in a finally on the root Fits call, the one that runs Intake.
+  - **Contract** (the head of `Binding.TypeMemo.cs`).
+    - Begin(pass) returns a stamp unique in the table: NextQuery skips 0 and wraps to 1. A new pass or the wrap clears the table.
+      Begin pushes the stamp.
+    - End(q) requires q to be the innermost live stamp and pops it.
+    - TryGet and Set require a live stamp. TryGet also requires a live enclosing stamp where that stamp is non-zero and is not the query.
+  - **Prohibitions.**
+    - Each of these breaks the contract (`InvalidOperationException`, InternalInvariant), without recovery:
+      - a read or write under a stamp that is not live;
+      - an End of a query that is not the innermost live one;
+      - an emptying Begin (a new pass or the wrap) under a live query.
+    - No site reads TypeMemo under a stamp after its End.
+  - **Unchanged by C1a:**
+    - the single dictionary per table and the stamp values;
+    - a nested query's eviction of the outer query's entries (PLAN G309's G300 clause);
+    - the two fields that keep a stamp for equality only, `AssociatedBinding.Evidence` and the batch's Normalized table.
+    So no record, HIR or MIR changes.
+  - **C1b's part (not landed by C1a):**
+    - frames, each keyed by what its visit depends on;
+    - the per-table lines (design §3.3);
+    - the fallback: a table whose line fails keeps C1a's single dictionary as a temporary second form, chosen by its own
+      declaration, with its line as the removal condition and G309-R (R7-C8) as its stage.
+  - Tests: none new (kind R). Every Binding run exercises the stack's checks.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
