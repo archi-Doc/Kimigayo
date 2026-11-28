@@ -31739,6 +31739,52 @@ Closure row of `MirCases.Branch`).
     rows to AddTypeClauseObligations' walk (it would form FormNestedResult's layers twice or need a mode); a sole member lower bound
     as a candidate (the sentence has no exception); a member upper bound that reaches back read as an atom (the members' values
     would name each other).
+- **R7-M150 One continuation rule: every part bound, a use rests on the first failed part** (2026-11-28, Front; R7-N6; Major). SPEC
+  23.1.2, 7.7.2, 8.6, 8.11.1, 10.5, 6.7, 22.6.
+  - **Rule.** A construct binds each part whatever an earlier part's verdict. Its own checks that read no failed part record beside the
+    parts' records. A check reading a failed part, and the construct's value, rest on the first failed part (`HasFailureCauses`; the
+    rest forms `CompleteDependent`, `RestOnPart`, `RestOnSpecification`, `RestOnFailure`). A part that reads another node is a node;
+    one that reads only syntax may be a condition. Owner: `Binding.Diagnostics.Prerequisites.cs`.
+  - **A problem is judged by its own inputs.** A rest's problem names its part (a `Cause` fact). One owner, `InputPart`, gives the
+    node's part to every problem at the node, except where a problem there names it; then to that problem alone. Every reader that
+    holds a problem reads the part only through it: `IsDerived`'s part rows, the recovery-or-limit walk, `RestsOnReported` and
+    ReportDerived's `PrerequisiteKeys`. Readers of a node's verdict (`UnresolvedPart` and its callers) keep the node's part.
+  - **Conformance records.** A conformance's own checks each record, keyed by their requirement (`Related`, role 1), and its identity
+    verdict comes last. The verdict compares a binding's candidates: one naming an inference hole of the conformance with no Type
+    (SPEC 8.5.1's `associate Outer is Option<Inner>`, Inner not inferred) is a failed part it reads, so it rests on that hole's own
+    verdict at the same use (`CandidateHole`). An identity whose explicit specification fixes none (SPEC 15.3.3, `SpecificationPart`)
+    rests on that specification unless a candidate of it names an inference hole first (`CandidateHole`); a candidate whose first
+    identity with no Type (`TypeHole`'s walk order) is one defers nothing, even beside a hole, so specifications naming each other
+    never wait on each other (ConformanceConvergenceTest's cyc1 and c1-g). The conformance's comparison of a function requirement
+    whose written result, formed in the witness premises, names an identity of the conformance that no Type fills, of either kind,
+    reads that failed part and compares nothing (`CompatibleRequirement`); the fact is `TypeHole`'s (the binding's owner,
+    Binding.AssociatedTypes.cs; a `visitedParts` existence walk of BU-19, each distinct part once per query, its reproducer
+    TypeDagScalingTest's `hole: true` cycle row), and the shared Callable comparison keeps no shape test. A property witness
+    (`MatchPropertyOperation`), a parameter's identification (t-k7g: get's MissingContractImplementation_Kd over the failed Item, a
+    dependent record pinned until then) and a result another part of which refutes whatever the identity is (`-> Option<Self.Item>`
+    against `-> i32`) are outside this read, in the Front's open issue (PLAN G1551), which replaces it. A specified Type that does not
+    satisfy the requirement, nothing it reads failed, is the conformance's own record with the requirement and the specification (F's
+    N6-7). The check continues past the hole to the other requirements (rid-i's MissingContractImplementation_Kd, SPEC 8.6.3, its
+    label; PLAN G1530).
+  - **Rows (N6a):** function reference, associated specification, conformance, a parameter's attribute chain and a Case Pattern's
+    payloads. G747 is the first application. N6b adds the Closure literal and its entries (a capture entry becomes a node); N6c the
+    import requirements. The effect selector (G533) and the requirement Type (G686 h2) stay open.
+  - **Records:** on rejected programs only (Q13); no acceptance move. Counted by code: a comparison reading a failed identity only
+    through a requirement's premise records (reqcx, +1 IncompatibleContractImplementation_Kd), since `TypeHole`'s fact is the
+    conformance's own identities; casefailqual's `.Some` over A's failed payload Type rests (rule W, -1 InvalidPattern_Kd); t-k7g's
+    parameter over the failed Item keeps get's identification record (+1 MissingContractImplementation_Kd, a dependent record). The
+    relation-owned rule (an identity with no Type read as a held one, part by part: Unknown, no evidence) would drop reqcx's record
+    and replace `CompatibleRequirement`'s read; it is the Front's open issue (PLAN G1551).
+  - **Rejected:**
+    - a "bind the rest" flag;
+    - suppressing records afterwards;
+    - a pass-end sweep;
+    - a `FirstFailedPart` helper;
+    - a function parameter as a node;
+    - an entry's failure at its literal;
+    - a fact-count test for a rest's record (a later fact breaks it; N6-3);
+    - a write condition on one rest, and dropping a rest beside an own record (N6-4 (b), (b'));
+    - an all-problems test in `UnresolvedPart`, and a per-writer `Cause` exception in `InputPart` (N6-5).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
