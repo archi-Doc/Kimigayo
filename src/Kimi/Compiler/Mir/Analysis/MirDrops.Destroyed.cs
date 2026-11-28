@@ -104,8 +104,10 @@ internal sealed partial class MirDropTable
     /// the level of <see cref="Destroyed"/> with no row.</summary>
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
     /// <param name="type">The Type, an aggregate move paths name the parts of.</param>
+    /// <param name="cases">The view's cases, in which each part is read (<see cref="TyCtxt.CaseType"/>; `[]` for a closed Type).</param>
     /// <param name="into">The list the steps are appended to.</param>
-    internal static void Level(TyCtxt types, BoundType type, List<MirDropStep> into) => new Walker(types, default, default, into).Level(type, -1, -1, default, -1);
+    internal static void Level(TyCtxt types, BoundType type, ReadOnlySpan<PairCase> cases, List<MirDropStep> into)
+        => new Walker(types, default, default, cases, into).Level(type, -1, -1, default, -1);
 
     /// <summary>Appends the walk of what destroying a value by a row of a body's drop table destroys, in destruction order: a Keep or a
     /// Flag row the value Whole; an Elide row no step; an Open row an Open step, each direct part of its Type by the part's child row
@@ -115,8 +117,9 @@ internal sealed partial class MirDropTable
     /// <param name="body">The ordinal of the body whose rows the walk reads.</param>
     /// <param name="row">The row, a group's first or a row below it.</param>
     /// <param name="type">The row's Type in the reader's view.</param>
+    /// <param name="cases">The reader's view's cases, in which each part is read (`[]` for a closed Type).</param>
     /// <param name="into">The list the steps are appended to.</param>
-    internal void Destroyed(TyCtxt types, int body, int row, BoundType type, List<MirDropStep> into)
+    internal void Destroyed(TyCtxt types, int body, int row, BoundType type, ReadOnlySpan<PairCase> cases, List<MirDropStep> into)
     {
         var rows = this.RowsOf(body);
         var (count, indexed) = (0, 0);
@@ -127,7 +130,7 @@ internal sealed partial class MirDropTable
 
         if (count == 0)
         {
-            new Walker(types, rows, default, into).Step(type, -1, row, default, -1); // No row below: no index (the common Drop).
+            new Walker(types, rows, default, cases, into).Step(type, -1, row, default, -1); // No row below: no index (the common Drop).
             return;
         }
 
@@ -137,7 +140,7 @@ internal sealed partial class MirDropTable
         _ = Index(rows, row, index, ref indexed);
         index.Sort();
         this.WalkReads += count + indexed;
-        new Walker(types, rows, index, into).Step(type, -1, row, default, -1);
+        new Walker(types, rows, index, cases, into).Step(type, -1, row, default, -1);
         if (rented is not null)
         {
             ArrayPool<Int128>.Shared.Return(rented);
@@ -165,11 +168,12 @@ internal sealed partial class MirDropTable
     }
 
     // A walk: the rows of the body and the index of those below the walked row (none for a level no row governs) and the steps it
-    // appends, which every step shares.
-    private readonly ref struct Walker(TyCtxt types, ReadOnlySpan<MirDropRow> rows, Span<Int128> index, List<MirDropStep> into)
+    // appends, which every step shares; each part is read in the view's cases (TyCtxt.CaseType).
+    private readonly ref struct Walker(TyCtxt types, ReadOnlySpan<MirDropRow> rows, Span<Int128> index, ReadOnlySpan<PairCase> cases, List<MirDropStep> into)
     {
         private readonly ReadOnlySpan<MirDropRow> rows = rows;
         private readonly Span<Int128> index = index;
+        private readonly ReadOnlySpan<PairCase> cases = cases;
 
         // A part's walk by its governing row under its parent: an Open row's level, nothing for an Elide row, else the part whole.
         internal void Step(BoundType type, int parent, int row, MirProjectionKind step, long arg)
@@ -204,7 +208,7 @@ internal sealed partial class MirDropTable
                 var (kind, at) = MirTypes.LevelPart(types, type, rank);
                 if (MirBody.SelectsPart(types, type, kind, (int)at, out var part) && part is not null)
                 {
-                    this.Step(part, row, this.Child(row, kind, at), kind, at);
+                    this.Step(types.CaseType(part, this.cases), row, this.Child(row, kind, at), kind, at);
                 }
             }
 
@@ -233,7 +237,7 @@ internal sealed partial class MirDropTable
         // no level of one is walked (the header's invariant).
         private void Elements(BoundType type, int row, long count)
         {
-            var element = type.Components[0];
+            var element = types.CaseType(type.Components[0], this.cases);
             var children = this.Children(row);
             var end = MirTypes.LevelPart(types, type, count - 1).Arg - 1; // Below the last position destroyed.
             for (var at = MirTypes.LevelPart(types, type, 0).Arg; ; at--)

@@ -20,6 +20,7 @@ public sealed partial class Binding
     private CapabilityWork? capabilityConsumer;
     private bool capabilitiesReady;
     private BindingMode capabilityMode;
+    private int capabilityEpoch; // The capability results' lifecycle: ClearCapabilityResults ends each epoch.
 
     /// <summary>Gets the capability evaluations (both steps) run in this compilation, which the scaling rows read.</summary>
     internal int CapabilityEvaluationWork { get; private set; }
@@ -261,7 +262,9 @@ public sealed partial class Binding
 
     private void ClearCapabilityResults()
     {
-        this.summaryEpoch++; // Component summaries follow the capability results' lifecycle.
+        // Its followers, component summaries (ComponentSummary.Epoch) and inferred bindings' kept evidence answers (AssociatedBinding.Evidence):
+        // an answer formed over these results ends with them.
+        this.capabilityEpoch++;
         this.capabilityQueue.Clear();
         this.capabilityEdges.Clear();
         this.dependentCapabilities.Clear();

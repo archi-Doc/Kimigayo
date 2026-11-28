@@ -381,18 +381,23 @@ public sealed partial class Binding
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
         => semantics == SemanticsKind.Owner ? target : this.types.Intern(BoundTypeKind.Semantics, null, semantics, [target], origin: IsBorrow(semantics) ? origin : null);
 
-    /// <summary>Binds the outer Origin <c>o</c> of one of <paramref name="binder"/>'s pairs through its Type argument (SPEC 8.1.1,
-    /// 8.1.2): the outer Origin of a borrow binding, nothing for a value binding (static, the identity of a meet, which no exclusive
-    /// slot accepts), and the outer-Origin slot of an abstract binding.</summary>
+    /// <summary>Binds the outer Origin <c>o</c> of a pair through its Type argument in the column the one pass picks for its slot
+    /// (SPEC 8.1.1, 8.1.2, 15.6.4; <c>CallSubstitution.Slot</c>, R7-M&lt;m&gt;): the outer Origin of a borrow binding, nothing for a value
+    /// binding (static, the identity of a meet, which no exclusive slot accepts), and the outer-Origin slot of an abstract binding.</summary>
     /// <param name="origin">An Origin atom.</param>
-    /// <param name="binder">The declaration whose Type arguments are given.</param>
-    /// <param name="arguments">The Type arguments by slot.</param>
-    /// <returns>The image, or null when <paramref name="origin"/> is no bound <c>o</c> of the binder.</returns>
-    private BoundOrigin? PairOuterImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundType?> arguments)
-        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && ReferenceEquals(origin.Binder, binder) &&
-            declaration.BoundSymbol is { } target && ContainerSlot(binder, target) is >= 0 and var slot && slot < arguments.Length && arguments[slot] is { } bound
+    /// <param name="substitution">The substitution.</param>
+    /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of the binder owning that column or the column does not
+    /// bind its slot (an own slot past its column stays unbound).</returns>
+    private BoundOrigin? PairOuterImage(BoundOrigin origin, in CallSubstitution substitution)
+        => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && declaration.BoundSymbol is { } target &&
+            substitution.Slot(target, out var arguments, out var owner) is >= 0 and var slot && ReferenceEquals(origin.Binder, owner) &&
+            slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static : this.OuterOrigin(bound) ?? BoundOrigin.Static
             : null;
+
+    // A pair's `o` under a binder's own Type arguments (SlotImage's), the same one pass over the binder's own substitution.
+    private BoundOrigin? PairOuterImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundType?> arguments)
+        => this.PairOuterImage(origin, new CallSubstitution(binder, arguments) { SlotOwner = binder });
 
     // BareAcquire's rows under a case assignment, the cases of the enclosing pair layers whose owner case stores this Type (SPEC 8.15.2).
     private HirAcquire BareAcquire(BoundType type, Koto node, ReadOnlySpan<PairCase> assignment, out ConstraintProof proof, out SemanticsMask reborrow)

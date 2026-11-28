@@ -12,21 +12,69 @@ public sealed partial class Binding
 {
     // Whether an Origin of the Type's parts, a raw layer's included, is a local region or a pending atom; a Function or Function Item part
     // keeps its own, so no Origin summary answers it, and each distinct part is visited once per query (DECISIONS BU-19, BU-63).
-    internal bool HasLocalRegion(BoundType type) => this.LocalRegionPart(type, this.visitedParts.Begin(this.storageVersion));
+    internal bool HasLocalRegion(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.LocalRegionPart(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // SPEC 15.6, 15.6.5: the Origin, read at a use, through which a value of a Type carries `origin`, judged without flow: one the Type
     // names (a meet operand included) or a local region with `origin` among its sources; null when the value does not carry it. Each
     // distinct part is visited once per query (DECISIONS BU-19, BU-63): a part met again carried nothing, since a carrier ends the walk.
-    internal BoundOrigin? CarrierOf(BoundType type, BoundOrigin origin, Koto use) => this.CarrierPart(type, origin, use, this.visitedParts.Begin(this.storageVersion));
+    internal BoundOrigin? CarrierOf(BoundType type, BoundOrigin origin, Koto use)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.CarrierPart(type, origin, use, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // Whether an Origin of the Type's parts has region bounds; each distinct part is visited once per query (DECISIONS BU-19).
-    internal bool HasRegionBounds(BoundType type) => this.RegionBoundsPart(type, this.visitedParts.Begin(this.storageVersion));
+    internal bool HasRegionBounds(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RegionBoundsPart(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // SPEC 15.3.6, 15.4.4, 10.8 (PLAN G492-a (ii) revision 2): a Type as a selection reads it at `use`, an argument's Type its evidence,
     // with each `let` region of the use's own body read as its value (RegionValueAtUse); one call is one query of rewrittenParts, each
     // distinct part rebuilt once. A Function or Function Item part is a contract and keeps its own Origins.
     internal BoundType RegionValuesAt(BoundType type, Koto use)
-        => this.regionValues == 0 || !this.HasLocalRegion(type) ? type : this.RegionValuesPart(type, use, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (this.regionValues == 0 || !this.HasLocalRegion(type))
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RegionValuesPart(type, use, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // SPEC 15.4.4, 15.6.5 (PLAN G492-a (ii) revision 2): whether a local region of a body takes part in a fit at `use`, each Type read
     // there (RegionValuesAt), so a `let` region of the use's own body takes part as its value: the fit then leaves its Origin positions
@@ -168,7 +216,24 @@ public sealed partial class Binding
 
         var query = IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion);
         var merged = 0u; // MarkMerged's visitedParts query, begun at the first part met again.
-        var result = Open(type, OriginVariance.Covariant);
+        BoundType result;
+        try
+        {
+            result = Open(type, OriginVariance.Covariant);
+        }
+        finally
+        {
+            if (merged != 0)
+            {
+                this.visitedParts.End(merged);
+            }
+
+            if (query != 0)
+            {
+                this.rewrittenParts.End(query);
+            }
+        }
+
         _ = this.CheckTypeUse(type, result, value, out _);
         return result;
 
@@ -318,7 +383,17 @@ public sealed partial class Binding
     // rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct
     // part is resolved once (PLAN G492-a (ii)).
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
-        => this.ResolveLocalResultOrigins(type, body, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ResolveLocalResultOrigins(type, body, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, uint query)
     {

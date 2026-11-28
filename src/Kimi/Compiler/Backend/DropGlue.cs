@@ -152,7 +152,7 @@ internal static class DropGlue
         if (Row(type) == DropGlueRow.Parts && AdtDef.Destructor(type) is null && !AdtDef.IsInlineStorage(type))
         {
             var first = walk.Count;
-            MirDropTable.Level(types, type, walk);
+            MirDropTable.Level(types, type, [], walk);
             _ = Glue(types, walk, first, null, 0, into);
             walk.RemoveRange(first, walk.Count - first);
             return;
@@ -187,7 +187,7 @@ internal static class DropGlue
     internal static void Destroyed(TyCtxt types, MirDropTable drops, int body, int row, BoundType type, List<MirDropStep> walk, List<DropStep> into)
     {
         var start = walk.Count;
-        drops.Destroyed(types, body, row, type, walk);
+        drops.Destroyed(types, body, row, type, [], walk);
         for (var i = start; i < walk.Count;)
         {
             i = Glue(types, walk, i, null, 0, into);
@@ -207,7 +207,7 @@ internal static class DropGlue
             // A payload destroyed whole has no glue of its own: the parts of Mir's level of the payload Tuple, which no row governs,
             // each mapped under the Case's ordinal, then governed as the payload is (its row, or its parent's own bit).
             var (level, mapped) = (walk.Count, into.Count);
-            MirDropTable.Level(types, type, walk);
+            MirDropTable.Level(types, type, [], walk);
             for (var i = level + 1; walk[i].Kind != MirDropStepKind.End;)
             {
                 i = Glue(types, walk, i, type, (int)step.Arg, into);

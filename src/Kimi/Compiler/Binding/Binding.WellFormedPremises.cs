@@ -134,8 +134,15 @@ public sealed partial class Binding
             return false;
         }
 
+        // Ends the enumeration's queries: its last layer's, if any, then its own.
         public readonly void Dispose()
         {
+            if (this.layer.Query != 0)
+            {
+                this.binding.storedParts.End(this.layer.Query);
+            }
+
+            this.binding.wellFormedParts.End(this.query);
             this.binding.wellFormedFrames.Return(this.frames, clearArray: true);
             this.session?.Close();
         }
@@ -250,6 +257,11 @@ public sealed partial class Binding
                 var at = new UseScope(this.use);
                 if (pattern.Components.Count != 0 && pattern.Origin is { } outer && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
+                    if (this.layer.Query != 0)
+                    {
+                        this.binding.storedParts.End(this.layer.Query); // The previous layer's stored walk has ended.
+                    }
+
                     this.layer = (outer, formed.Outer, RequiredCondition(formed.Condition), this.binding.storedParts.Begin(this.binding.storageVersion));
                     this.EnterStored(pattern.Components[0], formed.Target, frame.Argument?.Components[0]); // The frame moves.
                 }

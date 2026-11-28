@@ -5,7 +5,7 @@
 // storage agreement with their Origins erased (StorageMatches), a function's parameter Types under a call (Signature, whose requirement
 // receiver slot reads the dispatch view TyCtxt.Dispatch.cs's RequirementImplementation through ProjectedReceiver), and the lifetime of
 // TyCtxt's views (ResetViews); substitutions are
-// TyCtxt.Substitutions.cs's (a call's in a Semantics case, CaseSubst, beside CaseType), the raw-layer views TyCtxt.Raw.cs's, the values of the interpolation terms (SPEC 22.10.5's bounds and rule L's stack limit: FormatBound, StackBound, HintBound) TyCtxt.Formatting.cs's,
+// TyCtxt.Substitutions.cs's (a Type in a Semantics case, CaseType, beside the key of its reading, CasesOf), the raw-layer views TyCtxt.Raw.cs's, the values of the interpolation terms (SPEC 22.10.5's bounds and rule L's stack limit: FormatBound, StackBound, HintBound) TyCtxt.Formatting.cs's,
 // and R4-M118's chain judgment of one Origin graph, a pure function family A5 and the declaration judge read (OriginChains),
 // TyCtxt.OriginChains.cs's.
 // Input: immutable Type shapes and the compilation's Binding, whose facts its members read. Output: canonical Types and derived views.
@@ -32,6 +32,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // are LibraryLayer.Types, found first (Intern).
     private readonly Dictionary<int, List<BoundType>> types = new();
 
+    // CasesOf's interned lists by content: one array per distinct restricted list for this TyCtxt's lifetime.
+    private readonly Dictionary<PairCase[], PairCase[]> caseLists = new(CaseListComparer.Instance);
+
     // DECISIONS BU-220: the last id this compilation gave a Type (Intern, Parameter), numbering on from the library's L once its layer is
     // sealed (U4), so every Type of the compilation's level has an id above L.
     private int typeCount = Math.Max(BoundType.StaticCount, library.Layer.TypeCount);
@@ -41,6 +44,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // The Components PairBindings binds, reused by every Intern (nothing interned while it is filled reaches PairBindings).
     private BoundType[] pairScratch = [];
+
+    // CasesOf's scratch, before interning (caseLists).
+    private PairCase[] caseScratch = [];
 
     // SPEC 3.1.2 (DECISIONS R4-M154, r2.2): the stored content of a built-in Core Type, whose layout is hidden, the one fact such a Type
     // publishes to retention's walks (Binding.Holdings, read for the positions and the sources alike): a `string`'s value holds its text's
@@ -203,35 +209,35 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // over its direct target, which the MIR's case views give every Type by.
     internal BoundType CaseType(BoundType type, ReadOnlySpan<PairCase> cases) => binding.CaseType(type, cases);
 
-    // SPEC 8.15 (DECISIONS R4-M246, Z4-M): the case key of a call's substitution in one Semantics case, its Self, declaring Type and Types
-    // each read by CaseType (a null slot kept), its lengths, Origins and inputs the call's: the call itself without a case or a pair layer,
-    // and Intern's own where no Type changes, so nothing is allocated then. Retains keys a direct call's contract by it, one entry per
-    // distinct case reading, which is complete since an instance reads every view binder through its Self, declaring Type and Types: two
-    // readings with the same cased Subst read the same instance Types. Must not be substituted through: a pair slot holds its binder's
-    // whole Type, and a case form placed there is judged by Binding's substitution under the caller's premises, not the case (DECISIONS
-    // BU-240); a contract instantiates with the call's own substitution and reads its Types in the case after it (Retains).
-    internal Subst CaseSubst(Subst call, ReadOnlySpan<PairCase> cases)
+    // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140): the key of a reading in a view, the view's cases of the pair binders `type` mentions
+    // (BoundType.PairLayerBinders), in that order, binders the view does not resolve left out. Interned for this TyCtxt's lifetime, so two
+    // results are equal exactly when they are the same array; [] (the shared empty array) for a Type without a pair layer or an empty
+    // view. A memo over a case Type keys `(Type, CasesOf(Type, view))` by reference; the array is never a Type, so nothing prepares,
+    // substitutes or reads it as one. No allocation on a hit or a miss after a list's first occurrence. Permanent: the canonical key.
+    internal PairCase[] CasesOf(BoundType type, ReadOnlySpan<PairCase> cases)
+        => cases.IsEmpty || !type.ContainsPairLayer ? [] : this.InternCases(this.Restrict(type, cases, 0));
+
+    // The same key over a call's substitution (Retains): the binders its Self, declaring Type and Types mention, each once; a call's
+    // instance reads every view binder through them, so two calls with the same Subst and key read the same instance Types.
+    internal PairCase[] CasesOf(Subst call, ReadOnlySpan<PairCase> cases)
     {
-        var paired = call.Self?.ContainsPairLayer == true || call.Declaring?.ContainsPairLayer == true;
+        if (cases.IsEmpty)
+        {
+            return [];
+        }
+
+        var count = this.Restrict(call.Declaring, cases, this.Restrict(call.Self, cases, 0));
         foreach (var type in call.Types)
         {
-            paired |= type?.ContainsPairLayer == true;
+            count = this.Restrict(type, cases, count);
         }
 
-        if (cases.IsEmpty || !paired)
-        {
-            return call;
-        }
-
-        var types = Fit(ref this.caseTypes, call.Types.Length);
-        for (var i = 0; i < types.Length; i++)
-        {
-            types[i] = call.Types[i] is { } type ? this.CaseType(type, cases) : null;
-        }
-
-        var self = call.Self is { } conforming ? this.CaseType(conforming, cases) : null;
-        return this.Intern(call.Target, self, call.Declaring is { } owner ? this.CaseType(owner, cases) : null, types, call.Lengths, call.Origins, call.Inputs);
+        return this.InternCases(count);
     }
+
+    // The same key over a Place key (A5's key path, MirBorrows.Key and Reading): the binders its Type, Written and Holder mention.
+    internal PairCase[] CasesOf(in PlaceKey key, ReadOnlySpan<PairCase> cases)
+        => cases.IsEmpty ? [] : this.InternCases(this.Restrict(key.Holder, cases, this.Restrict(key.Written, cases, this.Restrict(key.Type, cases, 0))));
 
     // A Type parameter's own Type, which no interning shares: a generic parameter's whole Type and a pair parameter's target
     // projection (Binding.Indexing), a Contract's Self (Binding.ContractSelfType); each is made once and kept on its symbol.
@@ -529,5 +535,90 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
         return folded >= 0 ? binding.InternLength(LengthOperation.Constant, folded) : binding.InternLength(operation, literal, values: this.Erase(values));
+    }
+
+    // Appends to caseScratch's first `count` entries the view's case of each binder `type` mentions that the view resolves and the
+    // list does not hold yet; the new count.
+    private int Restrict(BoundType? type, ReadOnlySpan<PairCase> cases, int count)
+    {
+        foreach (var binder in type is null ? [] : type.PairLayerBinders)
+        {
+            if (PairCase.Of(cases, binder) is { } semantics && PairCase.Of(this.caseScratch.AsSpan(0, count), binder) is null)
+            {
+                if (count == this.caseScratch.Length)
+                {
+                    Array.Resize(ref this.caseScratch, Math.Max(4, count * 2));
+                }
+
+                this.caseScratch[count++] = new(binder, semantics);
+            }
+        }
+
+        return count;
+    }
+
+    // caseScratch's first `count` entries as the interned list (caseLists).
+    private PairCase[] InternCases(int count)
+    {
+        if (count == 0)
+        {
+            return [];
+        }
+
+        var lookup = this.caseLists.GetAlternateLookup<ReadOnlySpan<PairCase>>();
+        if (lookup.TryGetValue(this.caseScratch.AsSpan(0, count), out var known))
+        {
+            return known;
+        }
+
+        var list = this.caseScratch.AsSpan(0, count).ToArray();
+        this.caseLists.Add(list, list);
+        return list;
+    }
+
+    // CasesOf's content comparer: the same binders, by reference, with the same Semantics, in order; a span looks up without a copy.
+    private sealed class CaseListComparer : IEqualityComparer<PairCase[]>, IAlternateEqualityComparer<ReadOnlySpan<PairCase>, PairCase[]>
+    {
+        internal static readonly CaseListComparer Instance = new();
+
+        public bool Equals(PairCase[]? x, PairCase[]? y) => x is not null && y is not null && Same(x, y);
+
+        public int GetHashCode(PairCase[] obj) => Hash(obj);
+
+        public bool Equals(ReadOnlySpan<PairCase> alternate, PairCase[] other) => Same(alternate, other);
+
+        public int GetHashCode(ReadOnlySpan<PairCase> alternate) => Hash(alternate);
+
+        public PairCase[] Create(ReadOnlySpan<PairCase> alternate) => alternate.ToArray();
+
+        private static bool Same(ReadOnlySpan<PairCase> x, ReadOnlySpan<PairCase> y)
+        {
+            if (x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (!ReferenceEquals(x[i].Target, y[i].Target) || x[i].Semantics != y[i].Semantics)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int Hash(ReadOnlySpan<PairCase> list)
+        {
+            var hash = default(HashCode);
+            foreach (var entry in list)
+            {
+                hash.Add(RuntimeHelpers.GetHashCode(entry.Target));
+                hash.Add(entry.Semantics);
+            }
+
+            return hash.ToHashCode();
+        }
     }
 }

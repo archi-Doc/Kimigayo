@@ -41,9 +41,6 @@ internal sealed partial class TyCtxt
     // A function item's own Type arguments before interning, reused.
     private BoundType?[] itemTypes = [];
 
-    // CaseSubst's case Types before interning, reused.
-    private BoundType?[] caseTypes = [];
-
     // The lengths of a substitution whose binder has no length slot; never written, so every entry is null.
     private BoundLength?[] noLengths = [];
 
@@ -299,7 +296,7 @@ internal sealed partial class TyCtxt
         for (var i = 0; i < origins.Length; i++)
         {
             origins[i] = (i < inner.Origins.Length ? inner.Origins[i] : inner.Inputs[i - inner.Origins.Length]) is { } origin
-                ? binding.ForwardOrigin(origin, outer.Target, outer.Declaring, outer.Origins, outer.Inputs, outer.Types) : null!;
+                ? binding.ForwardOrigin(origin, outer) : null!;
         }
 
         return (this.Intern(inner.Target, self, declaring, types, lengths, origins[..inner.Origins.Length], origins[inner.Origins.Length..]), cause);

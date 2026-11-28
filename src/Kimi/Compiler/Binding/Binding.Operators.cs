@@ -76,7 +76,7 @@ public sealed partial class Binding
             {
                 if (!number.IsInteger)
                 {
-                    return this.RecordTypeMismatch(unary, unary, new(null, MismatchForm.FloatingPointLiteral), expected!); // SPEC 12.3.1, 8.7.4.
+                    return this.RecordDecidedMismatch(unary, unary, new(null, MismatchForm.FloatingPointLiteral), expected!); // SPEC 12.3.1, 8.7.4.
                 }
 
                 if (!FitsGenericInteger(number, unary.Akind == KotoKind.PrefixMinus))
@@ -297,7 +297,7 @@ public sealed partial class Binding
         }
 
         var write = operation is BinaryKoto { Akind: KotoKind.Equals };
-        if (!this.WritablePlace(target, this.PathFold(target, [])) &&
+        if (!this.Writable(target) &&
             !(write && (CanInitializeLocal(target, scope) || (IsSpecialField(target, out var constructor) && constructor.IsConstructor))))
         {
             this.FailWrite(operation, target);

@@ -154,6 +154,10 @@ public sealed partial class Binding
         return (BoundOrigin[])owner.OriginArguments;
     }
 
+    // R7-C2e2 e2-5b (SPEC 8.6.3, 8.3.1): a judgment's verdict as its reader reads it against the held sink: Unknown when a relation the
+    // judgment read held a pair since `mark` (heldPairs grew: the verdict may rest on a part no evidence decides yet), else `verdict`.
+    private ConstraintProof RestsOnHeld(int mark, ConstraintProof verdict) => this.heldPairs != mark ? ConstraintProof.Unknown : verdict;
+
     // The required signature an implementation's is compared against (CompatibleResult): the required one, its result replaced.
     private BoundType CompatibleSignature(BoundType implementation, BoundType required)
     {
@@ -234,22 +238,21 @@ public sealed partial class Binding
         return result;
     }
 
-    // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only.
+    // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only, through the one
+    // pass's column (PairOuterImage; R7-M<m>).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
         => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
-            this.PairOuterImage(origin, substitution.SlotOwner, substitution.Types) ??
-            (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.SlotOwner, substitution.Declaring));
+            this.PairOuterImage(origin, substitution) ??
+            (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));
 
     // SPEC 15.6.4 (PLAN G457, G707): an atom's image under the occurrence of the Type declaring the binder, the second binder of the one
-    // pass: its Origin arguments' (OccurrenceOrigins) and, where the binder does not own its Type slots (a constructor's structure does),
-    // a pair's `o` through its Type argument.
-    private BoundOrigin? DeclaringImage(BoundOrigin origin, Koto binder, BoundType declaring)
+    // pass: its Origin arguments' (OccurrenceOrigins). A pair's `o` reads the column the one pass picks, the occurrence's included
+    // (PairOuterImage through CallSubstitution.Slot).
+    private BoundOrigin? DeclaringImage(BoundOrigin origin, BoundType declaring)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        var outer = declaring.Symbol!.Declaration;
         var origins = OccurrenceOrigins(declaring, single);
-        return (origins.IsEmpty ? null : this.SlotImage(origin, outer, origins, default, default)) ??
-            (ReferenceEquals(outer, binder) ? null : this.PairOuterImage(origin, outer, (BoundType[])declaring.Components));
+        return origins.IsEmpty ? null : this.SlotImage(origin, declaring.Symbol!.Declaration, origins, default, default);
     }
 
     // A part of a substitution query. Without length arguments a part with neither an abstract part nor an Origin is its own image: every
@@ -278,7 +281,7 @@ public sealed partial class Binding
 
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
     {
-        var slot = substitution.Slot(type.Symbol, out var slotArguments);
+        var slot = substitution.Slot(type.Symbol, out var slotArguments, out _);
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
         {
             if (selection.Kind == BoundTypeKind.SemanticsAdaptation)

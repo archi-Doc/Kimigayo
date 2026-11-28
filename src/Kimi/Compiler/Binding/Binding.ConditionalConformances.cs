@@ -25,12 +25,14 @@ public sealed partial class Binding
     // reader asks at its boundary (BeginAnswer, EndAnswer).
     private int dependence = int.MaxValue;
 
-    // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4): how many of the open obligations the innermost requirement's evidence holds
-    // pending: those open when it began (ProveRequirement); 0 in a formation read (a verification's body, the binding cache's formation,
-    // the inferred bindings' collection: what it forms is judged where written, after the conformance holds). A projection whose route's
+    // SPEC 8.6.3, 8.3.3 Finality (R7-C2e2 e2-3b Revision 4, e2-5b): how many of the open obligations the innermost evidence holds pending:
+    // those open when it began (BeginEvidence: a requirement's evidence, and an implementation's identification and compatibility, 8.6.3's
+    // table); 0 in a formation read (a verification's body, the binding cache's formation, the inferred bindings' collection outside
+    // identification: what it forms is judged where written, after the conformance holds). A projection whose route's
     // evidence depends on a held obligation names no Type in that evidence (EndHeldAnswer): its part stays the projection, so exactly the
-    // judgments that read the part read the obligation pending. Written only by this file's brackets (BeginEvidence, BeginVerification,
-    // BeginFormation and their ends) and ResetContracts; read only through HeldPending.
+    // judgments that read the part read the obligation pending; PathConditions publishes that part as the held mark (ProjectionOutcome.Held,
+    // EvidenceProjection, R7-C2e2 e2-5b), which answers inside an evidence bracket only. Written only by this file's brackets (BeginEvidence,
+    // BeginVerification, BeginFormation and their ends) and ResetContracts; read only through HeldPending.
     private int heldObligations;
 
     // An open obligation's key: an instance's (Type, Contract), or a declaration path being verified.
@@ -477,20 +479,27 @@ public sealed partial class Binding
         return read && verdict == ConstraintProof.Unknown;
     }
 
-    // SPEC 8.6.3: the start of a requirement's evidence, an answer holding pending every obligation open when it began (heldObligations).
-    private (int Depth, int Enclosing, int Held) BeginEvidence()
+    // SPEC 8.6.3: the start of an evidence, an answer holding pending every obligation open when it began (heldObligations): a requirement's
+    // (ProveRequirement), or an implementation's identification or compatibility with a requirement (R7-C2e2 e2-5b: MatchesRequirement,
+    // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
+    // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
+    // end ends (EndEvidence, in its caller's finally).
+    private (int Depth, int Enclosing, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
-        var held = this.heldObligations;
+        var (held, evidence) = (this.heldObligations, this.evidenceQuery);
         this.heldObligations = mark.Depth;
-        return (mark.Depth, mark.Enclosing, held);
+        this.evidenceQuery = this.contractParts.Begin(this.storageVersion);
+        return (mark.Depth, mark.Enclosing, held, evidence);
     }
 
-    // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer), since it then supplies none.
-    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held) mark, ConstraintProof verdict)
+    // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
+    private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
-        this.heldObligations = mark.Held;
-        return this.EndAnswer((mark.Depth, mark.Enclosing), verdict) ? ConstraintProof.Unknown : verdict;
+        this.contractParts.End(this.evidenceQuery);
+        (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
+        held = this.EndAnswer((mark.Depth, mark.Enclosing), verdict);
+        return held ? ConstraintProof.Unknown : verdict;
     }
 
     // Whether the evidence in progress holds pending the obligation at `depth` (int.MaxValue: none).
@@ -515,16 +524,22 @@ public sealed partial class Binding
         if (open)
         {
             this.dependence = Math.Min(this.dependence, depth);
+            this.unkeyedReads++; // Held or not: the evidence holding it can begin inside the formation that reads it.
             return false;
         }
 
         depth = this.openObligations.Count - 1;
+        this.evidenceReads++; // A fresh open: the same throughout the evidence in progress (CC-77 P1).
         return true;
     }
 
     // The answers in progress read a local region with no answer yet, or a program path's pending Unknown: they depend on the body's
-    // binding (BodyBinding).
-    private void ReadBodyBinding() => this.dependence = Math.Min(this.dependence, BodyBinding);
+    // binding (BodyBinding), which moves on apart from every evidence, so an image over it holds for its call only (unkeyedReads).
+    private void ReadBodyBinding()
+    {
+        this.dependence = Math.Min(this.dependence, BodyBinding);
+        this.unkeyedReads++;
+    }
 
     // Whether a request reaching `key` finds it open (it then reads no evidence, and the answers in progress read it).
     private bool ReadOpen(Obligation key)
@@ -535,36 +550,39 @@ public sealed partial class Binding
         }
 
         this.dependence = Math.Min(this.dependence, depth);
+        this.unkeyedReads++; // As OpenObligation's open arm.
         return true;
     }
 
-    // SPEC 8.3.3 Recursion, 8.6.3 (R7-C2e2 e2-3b Revision 4): opens a declaration path's verification (VerifyConformance,
-    // VerifyInheritedConformance); false when it is open already. Its body is a formation read (a specification's identity atom,
-    // signatures, normalization: judged where written, after the conformance holds), so it holds no obligation pending (`held`, the
-    // enclosing count, which EndVerification restores); only its requirements' evidence does (BeginEvidence).
-    private bool BeginVerification(BoundConformancePath path, out int held)
+    // SPEC 8.3.3 Recursion, 8.6.3 (R7-C2e2 e2-3b Revision 4, e2-5b): opens a declaration path's verification (VerifyConformance,
+    // VerifyInheritedConformance); false when it is open already. Its body is a formation read (a specification's identity atom, the
+    // signatures' formation: judged where written, after the conformance holds), so it holds no obligation pending (`held`, the enclosing
+    // count, which EndVerification restores); its requirements' evidence and each implementation's identification and compatibility do
+    // (BeginEvidence).
+    private bool BeginVerification(BoundConformancePath path, out (int Held, uint Evidence) held)
     {
         var opened = this.OpenObligation(new(null, null, path));
-        held = opened ? this.BeginFormation() : this.heldObligations;
+        held = opened ? this.BeginFormation() : (this.heldObligations, this.evidenceQuery);
         return opened;
     }
 
-    private void EndVerification(BoundConformancePath path, int held)
+    private void EndVerification(BoundConformancePath path, (int Held, uint Evidence) held)
     {
         this.openObligations.Remove(new(null, null, path));
         this.EndFormation(held);
     }
 
     // SPEC 8.6.3: a formation read inside whatever answer reads it (a verification's body, the binding cache's formation, the inferred
-    // bindings' collection): what it forms is judged where written, so it holds no obligation pending; EndFormation restores the count.
-    private int BeginFormation()
+    // bindings' collection outside identification): what it forms is judged where written, so it holds no obligation pending and reads
+    // no evidence query (evidenceQuery: each ContractType call its own, as outside every evidence); EndFormation restores both.
+    private (int Held, uint Evidence) BeginFormation()
     {
-        var held = this.heldObligations;
-        this.heldObligations = 0;
+        var held = (this.heldObligations, this.evidenceQuery);
+        (this.heldObligations, this.evidenceQuery) = (0, 0);
         return held;
     }
 
-    private void EndFormation(int held) => this.heldObligations = held;
+    private void EndFormation((int Held, uint Evidence) held) => (this.heldObligations, this.evidenceQuery) = held;
 
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));
@@ -600,12 +618,13 @@ public sealed partial class Binding
             for (var i = 0; i < bindings.Count; i++)
             {
                 if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.StoredType(formal, type) is { } instance &&
-                    !this.IdentityRefuted(instance, required, scope, type))
+                    !this.IdentityRefuted(instance, required, scope, type, out var read))
                 {
                     for (var p = 0; p < this.impls.PathsOf(bindings[i]).Count; p++)
                     {
                         if (this.ProveConformanceConditions(this.impls.PathsOf(bindings[i])[p], type, scope, site) != ConstraintProof.Refuted)
                         {
+                            this.ReadIdentityLimit(null, scope, read); // G1406-11 C-a: an answer resting on a Limited reading's Unknown is refused
                             return true;
                         }
                     }

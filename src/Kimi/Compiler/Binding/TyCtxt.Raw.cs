@@ -141,7 +141,8 @@ internal sealed partial class TyCtxt
     // never "empty". Total, a function of the key; allocates nothing warm.
     // Must not: list an enum's Case payload or a Closure's environment (Holdings' by-value reading, the holder and written side, keeps
     // them); read a size, an offset or a length; decide a pun, typed or none (the reader's).
-    internal RawPlacesAnswer RawPlaces(PlaceKey at, List<RawPlace> into) => this.RawPlaces(at, on: true, into);
+    // `cases`: the view the key is read in (SPEC 8.15.2; [] for a stated key), as for every key-path member below.
+    internal RawPlacesAnswer RawPlaces(PlaceKey at, ReadOnlySpan<PairCase> cases, List<RawPlace> into) => this.RawPlaces(at, on: true, cases, into);
 
     // SPEC 5.2.1 condition 3 (design-final §15, R4's conditions; the owner's 「Loan 要求で上限 (推奨)」): the step of a raw layer an instance
     // stores, the one reader of one: a struct's Field `part`, or an enum's Case `part` whose first position selects the payload's component,
@@ -205,7 +206,7 @@ internal sealed partial class TyCtxt
     // every MIR Type is), so MIR reads no Origin from it but through the readers the raw Origin role ratchet covers (review N14). False at
     // Binding's Limit. Total over what Binding accepts, a function of the key, allocating nothing warm. Must not decide a covering or a pun
     // (A5's), read a call's arguments or solved Origins, or test a Type's Kind or Semantics to restrict a form.
-    internal bool OwnLayers(PlaceKey at, List<OwnLayer> into) => binding.OwnLayers(at, into);
+    internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 
     // SPEC 15.6.4 (PLAN G935, C-370): the Type that names the Reached entry of the storage past a layer of `output`, at `key`, its
     // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys Select, Base, Leading and OwnLayers give past
@@ -228,11 +229,11 @@ internal sealed partial class TyCtxt
     // one rule (Binding.Dereferenced over Reached), a `during self` layer first read as ReadHolder reads it. A struct's base is selected
     // by Base. Total: an unbound part gives Type null. A function of (at, part); allocates nothing warm. Must not decide a pun or
     // covering (A5's).
-    internal PlaceKey Select(PlaceKey at, int part) => binding.Select(at, part);
+    internal PlaceKey Select(PlaceKey at, int part, ReadOnlySpan<PairCase> cases) => binding.Select(at, part, cases);
 
     // SPEC 5.7 (C-189): the key of a struct's base Place (MIR's Base, once per depth): its kept base (StoredParts' parent), inline, the
     // path's dereference kept, on a parameter path the declared base (Binding.Retention.PlaceKeys' one rule); Type null for any other Type.
-    internal PlaceKey Base(PlaceKey at) => binding.Base(at);
+    internal PlaceKey Base(PlaceKey at, ReadOnlySpan<PairCase> cases) => binding.Base(at, cases);
 
     // SPEC 4.1, 6.7.1, IMPL 21.1.2, 21.1.3 (C-211, PLAN G667c, G808): the key of the part the specification places at a Place's own
     // address, the one step of a Place's leading chain: a fixed array's element, whatever the array's length (element i is at offset
@@ -246,16 +247,16 @@ internal sealed partial class TyCtxt
     // `element` false. Reads no length: whether an array has an element is its reader's (A5's Sized). The answer's Type is a function of
     // the key's Type, so a reader steps a Type that has no path (a written or stride Type, a chain row) as PlaceKey.Root of it. Total, a
     // function of the key; allocates nothing warm. Must not decide a pun, a covering or a designation (A5's).
-    internal PlaceKey Leading(PlaceKey at, out bool element)
+    internal PlaceKey Leading(PlaceKey at, ReadOnlySpan<PairCase> cases, out bool element)
     {
         element = at is { Case: < 0, Type.Kind: BoundTypeKind.FixedArray };
         if (element || (at is { Case: < 0, Type: { } type } && AdtDef.IsStruct(type) && type.Symbol!.Adt is { IsCLayout: true }))
         {
-            return binding.Select(at, 0);
+            return binding.Select(at, 0, cases);
         }
 
         return at.Case < 0 && this.NonnullSome(at.Type) is var some and >= 0
-            ? binding.Select(binding.Select(at, some), 0) : at with { Type = null, Written = null, Holder = null, Case = -1 };
+            ? binding.Select(binding.Select(at, some, cases), 0, cases) : at with { Type = null, Written = null, Holder = null, Case = -1 };
     }
 
     // IMPL 21.1.3 (G808): the nonnull Option: `Option<R>`, R a `ref`, `uniq`, `obj`, `rc`, `arc`, `objref` or `objuniq` layer, is one
@@ -325,7 +326,7 @@ internal sealed partial class TyCtxt
     }
 
     // RawPlaces' rows and answer; `on`: the raw Place is at the address its reader starts from (false for a base's rows).
-    private RawPlacesAnswer RawPlaces(PlaceKey at, bool on, List<RawPlace> into)
+    private RawPlacesAnswer RawPlaces(PlaceKey at, bool on, ReadOnlySpan<PairCase> cases, List<RawPlace> into)
     {
         if (at.Type is not { } type)
         {
@@ -339,7 +340,7 @@ internal sealed partial class TyCtxt
         }
 
         var answer = decided ? RawPlacesAnswer.Listed : RawPlacesAnswer.Undecided;
-        var lead = this.Leading(at, out var element);
+        var lead = this.Leading(at, cases, out var element);
         if (element)
         {
             into.Add(new(lead, on, Element: true));
@@ -347,7 +348,7 @@ internal sealed partial class TyCtxt
         }
 
         // A base is a struct, listed unless its own storage is undecided; no base gives none.
-        if (AdtDef.IsStruct(type) && this.Base(at) is { Type: not null } parent && this.RawPlaces(parent, on: false, into) != RawPlacesAnswer.Listed)
+        if (AdtDef.IsStruct(type) && this.Base(at, cases) is { Type: not null } parent && this.RawPlaces(parent, on: false, cases, into) != RawPlacesAnswer.Listed)
         {
             answer = RawPlacesAnswer.Undecided;
         }
@@ -355,7 +356,7 @@ internal sealed partial class TyCtxt
         var count = AdtDef.IsStruct(type) ? AdtDef.Count(type) : type.Components.Count;
         for (var i = 0; i < count; i++)
         {
-            into.Add(new(binding.Select(at, i), on && i == 0 && lead.Type is not null, Element: false));
+            into.Add(new(binding.Select(at, i, cases), on && i == 0 && lead.Type is not null, Element: false));
         }
 
         return answer;

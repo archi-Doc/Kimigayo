@@ -157,7 +157,14 @@ public sealed partial class Binding
     private bool DependentType(BoundType type, bool unresolvedProjection = true, bool contractSelf = false, bool includeOrigins = true)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
-        return Dependent(type);
+        try
+        {
+            return Dependent(type);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
         bool Dependent(BoundType part)
         {
@@ -260,13 +267,20 @@ public sealed partial class Binding
         if (proposition.Kind == ConstraintKind.TypeIdentity)
         {
             var (subject, required) = (proposition.Subject!, proposition.RequiredType!);
-            if (this.IdentityProven(subject, required, scope))
+            if (this.IdentityProven(subject, required, scope, out var read))
             {
                 return ConstraintProof.Proven;
             }
 
-            return this.DependentType(subject) || this.DependentType(required) ||
-                (this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, null))
+            if (this.DependentType(subject) || this.DependentType(required))
+            {
+                // G1406-11 C-a (SPEC 8.3.3): a Limited reading is refused; an erroneous class reads its error instead (IdentityProven),
+                // and its answer reads no table (IdentityRead, G1406-60).
+                this.ReadIdentityLimit(null, scope, read);
+                return ConstraintProof.Unknown;
+            }
+
+            return this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, null, out _)
                 ? ConstraintProof.Unknown : ConstraintProof.Refuted;
         }
 
@@ -283,7 +297,15 @@ public sealed partial class Binding
             var signature = this.ClosureSignature(subject) ?? this.FunctionItemSignature(subject) ?? (subject.Kind == BoundTypeKind.Function ? subject : null);
             if (signature is null)
             {
-                return this.DependentType(subject) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
+                if (!this.DependentType(subject))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
+                // G1406-65 12a (i) (SPEC 8.3.3): the judge's own Unknown reads the subject's reading, the one MemberOf formed above (a memo
+                // hit: ReadingOf's), on this arm alone; a Limited one is refused.
+                this.ReadIdentityLimit(null, scope, HasTypeIdentity(scope) ? this.ClassesOf(scope, [subject], out _) : null);
+                return ConstraintProof.Unknown;
             }
 
             var receiver = closure?.Receiver ?? SemanticsKind.Ref;
@@ -309,9 +331,14 @@ public sealed partial class Binding
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
                 // stand-in decides an open region's (PerCallCallables).
-                return TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, null)
-                    ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+                if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
+                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, null, out var read))
+                {
+                    return ConstraintProof.Refuted;
+                }
+
+                this.ReadIdentityLimit(null, scope, read); // G1406-11 C-a: an Unknown over a Limited reading is refused
+                return ConstraintProof.Unknown;
             }
 
             this.ScopeReads.Unknown ??= new(proposition, failure) { Epoch = this.frameEpoch };
@@ -452,6 +479,7 @@ public sealed partial class Binding
             }
         }
 
+        this.PublishIdentityClauses();
         this.ExpandContractPremises();
         this.PublishSourceStates();
         this.PrepareAssociatedBindings();
@@ -826,7 +854,17 @@ public sealed partial class Binding
 
     // A proof's Type with its parameter identities substituted and its projections' images formed in the scope (proofParts' query).
     private BoundType NormalizeProofType(BoundType type, BindingScope scope, out Completion completion)
-        => this.NormalizeProofTypeCore(type, scope, this.proofParts.Begin(this.storageVersion), out completion);
+    {
+        var query = this.proofParts.Begin(this.storageVersion);
+        try
+        {
+            return this.NormalizeProofTypeCore(type, scope, query, out completion);
+        }
+        finally
+        {
+            this.proofParts.End(query);
+        }
+    }
 
     private BoundType NormalizeProofPart(BoundType type, BindingScope scope, uint query, out Completion completion)
     {
