@@ -140,7 +140,7 @@ public sealed partial class MirBorrowsTest
 
         // Invalid and silent, named limits (O-62 (a); DECISIONS, STATUS): a join, a part read, a loop head, an exposed holder, a call
         // result, a redirect later in the body, a value read back, Binding's joined record, an `unsafe` scope, and an owned input's Drop
-        // A2 keeps (its destruction may run code).
+        // A2 keeps whose need is decided (its destruction may run code).
         ["join"] = "func st(t: uniq/(uniq/(raw/u8) during a), c: bool)\n    var v: raw/u8 = null\n    if c\n        v = t@follow@raw@raw/u8\n" +
             "    else\n        v = t@follow@raw@raw/u8\n    t@follow@follow = v",
         ["partRead"] = "func st(t: uniq/(uniq/(raw/u8) during a), u: uniq/(raw/u8))\n    let q = (t@follow@raw@raw/u8, u@follow@raw@raw/u8)\n" +
@@ -181,6 +181,11 @@ public sealed partial class MirBorrowsTest
         // Invalid and silent, the owner's O-190 (b): at a destination with a stated layer (here a mixed one) the own step is not applied,
         // so the payload reads as the layer's referent and i's own value stored into the unstated layer passes as a self-link (PLAN G581).
         ["mixedUnstated"] = MixedType + "    t@follow.pair = (null, t@follow@raw@raw/u8)",
+
+        // Invalid, the depth limit (AStoreWhoseLandingRestsOnADropPastTheBoundIsTheDepthLimit): "direct" beside a local e that may hold a
+        // pointer (its raw/u8) and whose drop at st's exit needs what lies past the bound (an i64 34 entries down); st's contract is exact.
+        ["localPast"] = "func mk() -> (raw/u8, " + string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33) +
+            ") => $abort(\"x\")\nfunc st(t: uniq/(uniq/(raw/u8) during a))\n    let e = mk()\n    t@follow@follow = t@follow@raw@raw/u8",
     };
 
     [Theory]
@@ -296,13 +301,13 @@ public sealed partial class MirBorrowsTest
     // SPEC 5.2.1, 15.6.4 rule A (the Middle's G408-B A5 ruling C5, twin (d), and its consent amendment 2, superseding consent ruling 3's
     // five records): st's store of t's own part past t is invalid, as "direct"; its input d holds an i64 34 entries down, past
     // StorageBound, and t's written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17). d is by
-    // value, so it is dropped at st's exit, and its drop is undecided past the bound (MayNeedDrop fails closed): Redirects' drop clause
-    // caps the landing, so st's store is silent on dev and the head (O-62 (a)'s named silence; an open issue). st's raw layer states no
+    // value, so it is dropped at st's exit; its need lies past the bound (MirTypes.Need: Deep), so Redirects does not apply its redirect
+    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M<m>, PLAN G1471). st's raw layer states no
     // Origin and st writes it, so by SPEC 15.6.4 each call retains every argument, d included, and d's first component borrows x within
     // the bound: x's Loan lives in t's referent past x, `var x = 1`'s ComparisonLoanConflict_Kd, a decided row's record beside the call's
     // Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's at h's call. Each caller's records stand.
     [Fact]
-    public void ABodyWhoseContractIsDeepStoresSilentlyAndEachCallerRecords()
+    public void ABodyWhoseByValueInputPassesTheBoundRecordsTheLimitAtItsStoreAndEachCallerRecords()
     {
         var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
         var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
@@ -312,6 +317,7 @@ public sealed partial class MirBorrowsTest
             "public func main() => ()\n";
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
         Assert.Equal(
+            "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8; " +
             "ComparisonLoanConflict_Kd var x = 1; OwnershipDepthLimit_Kd st(t, make(x@ref)); " +
             "ComparisonLoanConflict_Kd var y = 2; OwnershipDepthLimit_Kd st(u, make(y@ref))",
             Records(source));
@@ -321,9 +327,9 @@ public sealed partial class MirBorrowsTest
     // StoringForms body with an input d past StorageBound (an i64 34 entries down) beside the storage it writes, so its own contract is
     // Deep, and no call of it. d is a borrow, which needs no drop. Its referent's parts are no sources of their own (SPEC 15.6.3), so
     // the input fold asks past the bound only at an exclusive layer. d's referent holds one 33 entries down, the first meeting past
-    // StorageBound, so d's sources are undecided there and st's own contract is Deep. A by-value d is dropped at st's exit, where
-    // MayNeedDrop fails closed, so Redirects caps the landing and the store is silent (O-62 (a); twin (d)); with scalars alone past the
-    // bound d is exact (dstU0). "direct" and "field" store t's (h's) own
+    // StorageBound, so d's sources are undecided there and st's own contract is Deep. A by-value d's drop is undecided past the bound,
+    // so its store is the depth limit too (DECISIONS R7-M<m>, the next Theory); these rows keep d a borrow, which needs no drop, so the
+    // contract's Deep alone decides; with scalars alone past the bound d is exact (dstU0). "direct" and "field" store t's (h's) own
     // part past it, invalid: the rule refuses on the decided rows, a missing row of a lower bound, so the store is the depth limit, its
     // one record (a Q13 class 4 move from dev's UnretainedRawStore_Kd at the same store). "other" stores u's part, other storage (rule A
     // holds): valid, no record.
@@ -338,6 +344,35 @@ public sealed partial class MirBorrowsTest
         var header = body.IndexOf('\n', body.IndexOf("func st(", StringComparison.Ordinal));
         var source = body[..(header - 1)] + $", d: uniq/(ref/i32 during q, {nest}))" + body[header..] + "\npublic func main() => ()\n";
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
+        Assert.Equal(expected, Records(source));
+    }
+
+    // SPEC 5.2.1, 15.6.4 rule A, 8.3.3, 23.1.1 (DECISIONS R7-M<m>, PLAN G1471; twins dst0, dstField0, dstOther0, dstReached0, dstNoPtr0,
+    // dstRuns0, dstRunsOther0, dstElide0, dstLocal0): a StoringForms body beside a by-value input d (the format, its {0} an i64 34 entries
+    // down) or a local (localPast) that may hold a pointer and is dropped at st's exit. Where that drop's need lies past the bound
+    // (MirTypes.Need: Deep) Redirects does not apply its redirect, so a refusal at a landing past depth 1 rests on the bound:
+    // OwnershipDepthLimit_Kd at the store, its one record ("direct", "field"; d of scalars, whose pointer answer rests on the bound too;
+    // localPast, whose contract is exact). Where the need is decided within the bound (d also holds a string) the drop caps the landing:
+    // silent, O-62 (a)'s decided cap. "other" and "reached" store no own part past t: valid, no record. With an (i32, i64) beside the
+    // nest every Type d meets past the bound is entered within it, so d needs no drop and no Drop is built: nothing caps the landing,
+    // and the exact rule refuses the store (st's contract is exact: d's Types are all entered within the bound).
+    [Theory]
+    [InlineData("direct", "(ref/i32 during q, {0})", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("field", "(ref/i32 during q, {0})", "OwnershipDepthLimit_Kd h@follow.r@follow = h@follow@raw@raw/u8")]
+    [InlineData("other", "(ref/i32 during q, {0})", "")]
+    [InlineData("reached", "(ref/i32 during q, {0})", "")]
+    [InlineData("direct", "(i32, {0})", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("direct", "(ref/i32 during q, string, {0})", "")]
+    [InlineData("other", "(ref/i32 during q, string, {0})", "")]
+    [InlineData("direct", "(ref/i32 during q, {0}, (i32, i64))", "UnretainedRawStore_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("localPast", "", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    public void AStoreWhoseLandingRestsOnADropPastTheBoundIsTheDepthLimit(string form, string d, string expected)
+    {
+        var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
+        var body = StoringForms[form];
+        var header = body.IndexOf('\n', body.IndexOf("func st(", StringComparison.Ordinal));
+        var input = string.Format(System.Globalization.CultureInfo.InvariantCulture, d, nest);
+        var source = (d.Length == 0 ? body : body[..(header - 1)] + $", d: {input})" + body[header..]) + "\npublic func main() => ()\n";
         Assert.Equal(expected, Records(source));
     }
 
