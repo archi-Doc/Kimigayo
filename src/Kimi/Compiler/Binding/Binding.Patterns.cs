@@ -111,8 +111,9 @@ public sealed partial class Binding
         }
     }
 
-    // A pattern left unbound rests on the failure that left it so (PatternMarker): the failed Subject `failure`, when there is one, or
-    // the payload Pattern of its Case whose Type was not read (BindPattern's Case leaf). `scope` is the one BindPattern binds it in.
+    // A pattern left unbound rests on the failure that left it so (PatternMarker): the failed Subject `failure`, when there is one, the
+    // payload Pattern of its Case whose Type was not read (BindPattern's Case leaf), or the failed declared Type of its Case's payload
+    // (BindPattern's unread payload Pattern). `scope` is the one BindPattern binds it in.
     private void MarkPatternTree(Koto pattern, Koto? failure, BindingScope scope)
         => (this.patternMarker ??= new(this)).Mark(pattern, failure, scope);
 
@@ -471,7 +472,7 @@ public sealed partial class Binding
                         plan.Invalid = true;
                         if (this.HasFailureCauses(selected.Payload[i]))
                         {
-                            this.RestOnFailure(children[i], selected.Payload[i]); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
+                            this.MarkPatternTree(children[i], selected.Payload[i], outer); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
                         }
                         else
                         {
@@ -819,10 +820,10 @@ public sealed partial class Binding
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it
-    // starts from, the failed Subject or a Case leaf's unread payload Pattern (RestOnFailure). SPEC 23.1.2 (R7-M145): a qualified Case
-    // Pattern resting there whose qualifier names no enum (CaseQualifier, which reads no matched Type) failed on its own: it keeps the
-    // record a bound position gives it, and its parts rest on it. Under such a failure the plan is already Invalid or its Subject
-    // failed, so the marker leaves the plan.
+    // starts from, the failed Subject, a Case leaf's unread payload Pattern or, at that Pattern itself, its payload's failed declared
+    // Type (RestOnFailure). SPEC 23.1.2 (R7-M145): a qualified Case Pattern resting there whose qualifier names no enum (CaseQualifier,
+    // which reads no matched Type) failed on its own: it keeps the record a bound position gives it, and its parts rest on it. Under
+    // such a failure the plan is already Invalid or its Subject failed, so the marker leaves the plan.
     private sealed class PatternMarker(Binding binding) : KotoVisitor
     {
         private Koto? failure;
