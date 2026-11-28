@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // Owns a node's direct failure (Fail), consultation and declaration-part prerequisites, their derived failures and published diagnostic keys,
 // and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16).
 // Checks record the parts they read; publication follows those records without binding or proving them again.
-// A node's rests (R7-E5 rest-0, DECISIONS R7-M<e5>): the failed inputs a problem-less failed node rests on, each a Cause fact of its rest
+// A node's rests (R7-E5 rest-0, DECISIONS R7-M152): the failed inputs a problem-less failed node rests on, each a Cause fact of its rest
 // row (RestRows, a Work pass family, DECISIONS BU-220) that holds the input's Koto and its role, the rule that wrote it (RestRole: a read,
 // an identity site, a part). Rest is the row's one writer and ClearRests its one removal; a rest is read on valid programs too, so the
 // row numbers no node (a site is numbered only where a record is written). Each write keeps its writer's own rule (F's E5-11), the rule
