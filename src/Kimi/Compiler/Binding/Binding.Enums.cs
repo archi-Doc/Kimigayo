@@ -492,12 +492,19 @@ public sealed partial class Binding
             // reads them. An inferred qualifier fixes its environment and leaves its own slots open, each as its own parameter (FixedSlots);
             // otherwise the qualifier and the expected Type each supply every slot (SPEC 8.1.3); none fixed is no Types. A slot or an Origin
             // they leave open is inferred, so the acquisition forms its Type (BoundEnumConstruction.FormsType; an open Origin slot below).
+            // An own slot left open is marked in the frame here, where it is decided (SlotFrame.Open, R7-M40).
             frame.Lengths[..slots].CopyTo(fixedLengths);
             var anyFixed = false;
             var forms = false;
             for (var i = 0; i < slots; i++)
             {
-                fixedTypes[i] = frame.Types[i] ?? (inferred ? owner!.Components[i] : null);
+                var open = frame.Types[i] is null && inferred;
+                fixedTypes[i] = open ? owner!.Components[i] : frame.Types[i];
+                if (open)
+                {
+                    frame.SetOpen(i);
+                }
+
                 anyFixed |= frame.Types[i] is not null;
                 forms |= frame.Types[i] is not { } fixedSlot || IsOpenAtom(fixedSlot);
             }

@@ -527,10 +527,11 @@ public sealed partial class Binding
             return binding.ErasureSignatureFits(actual, type, node);
         }
 
-        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots): an explicit Type argument, or a constructor's slot
-        // that its declaring Type gives (an open construction slot is its own parameter there).
+        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
+        // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
+        // (SlotFrame.Open), whatever Type its binding is.
         private readonly bool FixedSlot(int slot)
-            => slot < this.Fixed.Types.Length && this.Fixed.Types[slot] is { } bound && OwnSlot(bound, this.SlotOwner) != slot;
+            => slot < this.Fixed.Types.Length && this.Fixed.Types[slot] is not null && !this.Frame.Open(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.

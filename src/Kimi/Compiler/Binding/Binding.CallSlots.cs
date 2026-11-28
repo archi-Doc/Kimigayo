@@ -24,9 +24,10 @@ namespace Kimi.Compiler;
 //   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `relateLater` or `evidence` an Origin never
 //   fails a structurally equal binding, and a function reference's met bindings stay its Origin conflict or limit: Infer meets
 //   Origins (CommonOriginType) only at a function reference's slot, which no late solve values (SPEC 10.5.3), until a reference's
-//   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). An open
-//   slot in FixedSlots has one encoding, its own parameter, and only an inferred construction (a structure's `.init` or a Case's
-//   qualifier with its own list omitted, SPEC 9.7) leaves one beside fixed slots; none fixed is no Types. An argument's adaptation is
+//   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Only an
+//   inferred construction (a structure's `.init` or a Case's qualifier with its own list omitted, SPEC 9.7) leaves an own slot open
+//   beside fixed slots; its seeding marks it in the frame where it decides it (SlotFrame.Open, R7-M40), and FixedSlots holds it as its
+//   own parameter, the value FixedPattern.Of keeps, never read as the open fact; none fixed is no Types. An argument's adaptation is
 //   planned only at a FixedPattern made by Of (a pattern under a solution's FixedSlots, an open slot staying a slot) or Open (a
 //   completed or slot-free Type, stated at the call), so the build names every reader of the adaptation entry. A candidate's part
 //   adapts, and its Function signature is read, at one pattern (SlotSolution.AdaptationPattern): Of over FittedPattern's, each
@@ -167,7 +168,8 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.8.1, 8.1.3: seeds a candidate's frame with the slot bindings fixed before any evidence and returns them (FixedSlots):
     // a function's explicit Type arguments and lengths, which supply every own slot, or a constructor's declaring Type, whose enclosing
-    // slots are always fixed and whose own slots are open only where an inferred construction leaves them its own parameters.
+    // slots are always fixed and whose own slots are open only where an inferred construction leaves them its own parameters; it marks
+    // each such slot open in the frame where it decides it (SlotFrame.Open).
     private FixedSlots FixCallSlots(
         InvocationKoto call,
         FunctionKoto function,
@@ -209,6 +211,10 @@ public sealed partial class Binding
             if (!OpenConstructionSlot(owner, declaringType, inferred, i))
             {
                 slots.SetType(i, declaringType.Components[i]);
+            }
+            else
+            {
+                slots.SetOpen(i);
             }
         }
 
@@ -781,8 +787,9 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.8.1, 6.5.2 step 2 (DECISIONS: the fixed bindings): a solution's slot bindings fixed before any evidence, over the slot
     // owner's slots (FixCallSlots for a candidate, ConstructionSlots for a construction Type, a Case construction's seeding): each slot's
-    // binding, an open slot as its own parameter (only an inferred construction, a structure's or a Case's, leaves one beside fixed ones),
-    // and the lengths, null where none is fixed; no Types when no slot is fixed. The adaptation reads it through FixedPattern; whether a
+    // binding, an open slot as its own parameter (only an inferred construction, a structure's or a Case's, leaves one beside fixed ones;
+    // whether a slot is open is the seeding's mark, SlotFrame.Open, never this value), and the lengths, null where none is fixed; no Types
+    // when no slot is fixed. The adaptation reads it through FixedPattern; whether a
     // pattern is complete under it is read from the frame before any evidence instead (the contract above). Its spans live as long as
     // the call's explicit Types, the declaring Type or the Case's scratch.
     private readonly ref struct FixedSlots(Koto owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
