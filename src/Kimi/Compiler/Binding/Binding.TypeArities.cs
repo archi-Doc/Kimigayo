@@ -8,8 +8,7 @@ namespace Kimi.Compiler;
 // - Inputs: each source of one stage adds its same-name candidates (AddTypeCandidates) into one stack-local TypeCandidates, with the
 //   use and its own-list row: a count is 9.7 ¶1's exact filter; `Omitted` is ¶2 before `.init` (ConstructorMember) or a Case Pattern's
 //   Name (CaseQualifier: F.10.3 makes a qualified Pattern Name a Case reference); `OmittedBeforeMember` is an expression's member-access
-//   left, ¶2 when the member after it (MemberAfter) is a Case of every admitted candidate of the stage, else ¶1's zero (branch W,
-//   temporary until O-568, PLAN G<c>, as CaseMissed).
+//   left, ¶2 when the member after it (MemberAfter) is a Case of some admitted candidate of the stage, else ¶1's zero.
 // - Outputs: the stage's answer, Match, Ambiguous and Import, read where the stage ends (SelectedPath, ResolveMember,
 //   EvaluateRootPath, the Qualify repair); First only says the stage is populated.
 // - Invariants: candidates are counted after the role and access filter; a stage settles once.
@@ -44,9 +43,6 @@ public sealed partial class Binding
         internal bool BeforeMember;
         internal bool CaseSeen;
 
-        // Branch W, temporary until O-568 (PLAN G<c>): a stage whose candidates disagree on the Case answers as ¶1's zero.
-        internal bool CaseMissed;
-
         internal readonly BindingSymbol? Match => this.Exact ? null : this.Kept;
 
         internal readonly bool Ambiguous => !this.Exact && this.Several;
@@ -54,7 +50,7 @@ public sealed partial class Binding
         internal readonly AliasImport Import => this.Exact ? default : this.Witness;
 
         // ¶1's zero for a left before no Case reference: with no zero-arity candidate nothing matches 0, and with one ¶2 keeps the same.
-        private readonly bool Exact => this.BeforeMember && !this.NonGeneric && (!this.CaseSeen || this.CaseMissed);
+        private readonly bool Exact => this.BeforeMember && !this.NonGeneric && !this.CaseSeen;
     }
 
     private void AddTypeCandidates(
@@ -77,11 +73,9 @@ public sealed partial class Binding
             }
 
             result.First ??= candidate;
-            if (member is not null)
+            if (member is not null && !result.CaseSeen)
             {
-                var isCase = this.CaseIn(candidate, member);
-                result.CaseSeen |= isCase;
-                result.CaseMissed |= !isCase;
+                result.CaseSeen = this.CaseIn(candidate, member);
             }
 
             var count = candidate.GenericArity;

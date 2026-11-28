@@ -126,7 +126,8 @@ public class TypeArityBindingTest
     // Pattern, a nested, inherited or rooted path or through an alias import, selects the zero-own-arity references, else the single
     // generic one; several are ambiguous whatever the declaration order, the expected Type or the arguments. A Case Pattern keeps its
     // record beside its qualifier's (R7-M145), a value whose own path succeeds is the sole success (9.6 ¶2), and a non-Case member
-    // stays ¶1's exact zero. Branch W keeps the mixed stage's zero-row answer (m1, m1s) until O-568 (PLAN G<c>).
+    // stays ¶1's exact zero. A member that is a Case of some candidate of the stage makes the stage ¶2's (O-568 (a)), where a
+    // zero-own-arity candidate still decides first.
     [Theory]
     [InlineData(TwoGeneric + "func f() -> ()\n    let x = ::A.B(1)", "AmbiguousBinding_Kd A")]
     [InlineData(TwoGeneric + "func f() -> ()\n    let x = A.B(1)", "AmbiguousBinding_Kd A")]
@@ -163,8 +164,10 @@ public class TypeArityBindingTest
     [InlineData(TwoGeneric + "func g(a: A) -> ()\n    ()", "InvalidTypeFormation_Kd A")]
     [InlineData("enum A<T>\n    B(T)\n    public func f() -> i32 => 0\nenum A<T, U>\n    B(T)\n    public func f() -> i32 => 0\nfunc h() -> ()\n    let x = A.f()", "InvalidTypeFormation_Kd A")]
     [InlineData("struct S<T>\n    func f() -> i32 => 0\nstruct S<T, U>\n    func f() -> i32 => 0\nfunc h() -> ()\n    let x = S.f()", "InvalidTypeFormation_Kd S")]
-    [InlineData("enum A<T, U>\n    B(T, U)\nenum A<T>\n    C(T)\nfunc f() -> ()\n    let x = A.B(1, 2)", "UnresolvedBinding_Kd A.B")] // Branch W until O-568.
-    [InlineData("enum A<T>\n    C(T)\nenum A<T, U>\n    B(T, U)\nfunc f() -> ()\n    let x = A.B(1, 2)", "")] // Branch W until O-568.
+    [InlineData("enum A<T, U>\n    B(T, U)\nenum A<T>\n    C(T)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A<T>\n    C(T)\nenum A<T, U>\n    B(T, U)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("alias G\nalias H\ngroup G\n    public enum A<T, U>\n        B(T, U)\ngroup H\n    public enum A<T>\n        C(T)\nfunc f() -> ()\n    let x = A.B(1, 2)", "AmbiguousBinding_Kd A")]
+    [InlineData("enum A\n    C\nenum A<T>\n    B(T)\nfunc f() -> ()\n    let x = A.B(1)", "UnresolvedBinding_Kd A.B")]
     public void AnOmittedListBeforeACaseSelectsByParagraphTwo(string source, string records)
         => AssertRecords(source, records);
 
