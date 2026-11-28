@@ -129,7 +129,15 @@ public sealed partial class Binding
     // or not the caller reads premises (`binding`). Read by a Closure Type's argument variance and a local region's row (LocalRegionSlot).
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin atom, Binding? binding)
     {
-        return Occurrences(type, atom, OriginVariance.Covariant, binding, OriginVariance.Unused, this, this.visitedParts.Begin(this.storageVersion));
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return Occurrences(type, atom, OriginVariance.Covariant, binding, OriginVariance.Unused, this, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
 
         static OriginVariance Occurrences(BoundType type, BoundOrigin atom, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
         {

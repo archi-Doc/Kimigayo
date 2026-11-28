@@ -482,7 +482,8 @@ public sealed partial class Binding
     // SPEC 8.6.3: the start of an evidence, an answer holding pending every obligation open when it began (heldObligations): a requirement's
     // (ProveRequirement), or an implementation's identification or compatibility with a requirement (R7-C2e2 e2-5b: MatchesRequirement,
     // CompatibleRequirement, VerifyPropertyRequirement). Inside a formation read it raises that read's 0 to the open count; its end restores it.
-    // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues.
+    // It begins its query of contractParts (evidenceQuery, design R3.1.1), which every ContractType call inside it continues and its
+    // end ends (EndEvidence, in its caller's finally).
     private (int Depth, int Enclosing, int Held, uint Evidence) BeginEvidence()
     {
         var mark = this.BeginAnswer();
@@ -495,6 +496,7 @@ public sealed partial class Binding
     // The evidence's verdict: Unknown when it depends on an obligation it held pending (EndAnswer; `held`), since it then supplies none.
     private ConstraintProof EndEvidence((int Depth, int Enclosing, int Held, uint Evidence) mark, ConstraintProof verdict, out bool held)
     {
+        this.contractParts.End(this.evidenceQuery);
         (this.heldObligations, this.evidenceQuery) = (mark.Held, mark.Evidence);
         held = this.EndAnswer((mark.Depth, mark.Enclosing), verdict);
         return held ? ConstraintProof.Unknown : verdict;

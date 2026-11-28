@@ -147,8 +147,7 @@ public sealed partial class Binding
         }
 
         var count = 0;
-        var query = this.visitedParts.Begin(this.storageVersion);
-        var reached = this.FixedAtoms(inferred, property.Declaration, BinderClass.EnclosingContainer, null, ref count, query);
+        var reached = this.FixedAtoms(inferred, property.Declaration, BinderClass.EnclosingContainer, null, ref count);
         if (reached is not { Symbol.Declaration: FunctionKoto literal })
         {
             return null;
