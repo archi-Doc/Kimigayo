@@ -11063,7 +11063,7 @@ resumed by R4-M86 (2026-10-20).
     never repeats a Type); a mode on the completion for the read form (the read form is the kept part without its marks).
 
 - **BU-43 Where no source supplies a candidate, a join's Type is formed part by part; a call classifies such a join's results by
-  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79 and BU-97; PLAN G159 (2), unit bu47; SPEC
+  position; Never supplies nothing at any position** (2026-10-26; superseded in part by BU-78, BU-79, BU-97 and BU-284; PLAN G159 (2), unit bu47; SPEC
   14.9.2 step 2 (R4-M134) and 10.5.1 as R4's SPEC revision 2 writes ② and ③; the owner's answers of 2026-10-26 in BU's dialog,
   verbatim: fills 「(a) 配列リテラルと同様 (推奨)」, a control-flow argument's results 「(b) 要素ごとに統一 (推奨)」, the scalar rule 「(a) どの位置でも Never は供給なし
   (推奨)」, its consequences 「はい、Tuple 引数に揃える (推奨)」)
@@ -11108,8 +11108,8 @@ resumed by R4-M86 (2026-10-20).
     `first<T>((T, i64))`, its capture, nested and `else => (stop(), stop())` forms, and `applyArg(if c => (func [] (v) => v, x) else =>
     (stop(), x))`, typed or not, bind as their Tuple-argument twins; a value read beside the function reads at the formed Type (`(func
     .., r)` beside `(stop(), x)`: i64); two anonymous functions at one `T` or `F` are one `TypeMismatch_Kd` at the join. Its part b:
-    the forms through which a call completes a waiting anonymous function are one definition, `CallableParts` (a Tuple or array
-    literal's elements; a Dictionary literal is typed as a whole, DR3 C1), which both the wait (`CallableTarget`) and `TakeWaiting`
+    the forms through which a call completes a waiting anonymous function are one definition, `LiteralPartCount`/`LiteralPart` (a
+    Tuple or array literal's elements; a Dictionary literal's keys and values since BU-284), which both the wait (`CallableTarget`) and `TakeWaiting`
     pass, so `takeD(if c => ["k": func [] (v: i64) -> i64 => v] else => stop())` is valid. A join whose typed parts conflict fails at
     once also when nested (the formation visits every position for its conflicts, also after one it cannot form), and a part Binding
     rejected, a failed nested join included, is no waiting part (`AddResultPart`; `PartsConflict.Rejected`): its outer join stays
@@ -11130,7 +11130,7 @@ resumed by R4-M86 (2026-10-20).
     `let t = if c => (if d => 5 else => 2.5) else => 2.5`, its triple and Tuple forms keep one `TypeMismatch_Kd`, which moves from the
     inner join (dev) to the outer (B5). A completed source awaits nothing but its join's decision (`SourcesAwait`, `LateType`), and a
     call that completes conflicting functions fails their join at once (`DecideTaken`, `TypedConflict`). The walks to waiting callables
-    read one definition, `CallableParts` (`TakeWaiting`, `CallableTarget`, `Completed`). Supersedes fix round 1's "A part Binding
+    read one definition, `LiteralPartCount`/`LiteralPart` (`TakeWaiting`, `CallableTarget`, `Completed`). Supersedes fix round 1's "A part Binding
     rejected is no waiting part (IsAggregatePart, CommonTypeByParts, PositionKind)", fix round 2's `Completed` list (Tuple, array and
     dictionary literals) and its part b's "a part Binding rejected, a failed nested join included, is no waiting part (AddResultPart;
     PartsConflict.Rejected)": now `PartFailed` and `PartsConflict.Failed`, and `PositionKind`'s row is deleted (a classified join holds
@@ -11242,6 +11242,9 @@ resumed by R4-M86 (2026-10-20).
     leaf inside a Tuple argument was rebound by the Tuple's own binder: `mkT2(identity(1), (mkNone(), 2))` checked clean and failed
     to emit).
   - Amended by BU-203 (PLAN G729): a call's typed position: evidence at its typed parts' adapted common Type, fit by the typed row.
+  - Amended by BU-284 (PLAN G980, F's rulings G980-1 to G980-4): DR3 C1 is deleted. A Dictionary literal argument is not typed
+    whole, and a join whose results are Dictionaries is classified by its call as one with Tuple or array results is; the call
+    part's "unless its results are Dictionaries, typed as a whole as a Dictionary literal argument is" no longer holds.
 - **BU-47 A destruction retains as a call of its drops: a `drop`'s receiver at input 0, `TyCtxt.RetainsErasedDestruction`**
   (2026-10-27; PLAN G264, its unit U0, BU's, unit bu51; the owner's 「はい、G86 の後に (推奨)」 of 2026-10-26, R4-M150 (G264's R4 side)) SPEC
   15.6.4 (the owner's sentence of 2026-10-26): a destruction retains as a call of each `drop` it runs, whose `self` is a `uniq/Self`
@@ -17584,8 +17587,8 @@ resumed by R4-M86 (2026-10-20).
     (`ProbeAggregateArgument`), `WholeEvidence`, the shape evidence, the late Types (`LateTupleType`, `LateArrayType`,
     `LateDictionaryType`), the range binder and the enum binder. A form gains a row, not a reader's case. So the expected Type
     reaches every part (literal parts, a range's boundaries, join sources, generic call results) at a call and at every fixed
-    expected Type (O-333 R2 (a): a declared Type as a parameter's); a Dictionary literal at a call stays typed whole (BU-43 C1,
-    below).
+    expected Type (O-333 R2 (a): a declared Type as a parameter's); a Dictionary literal's keys and values are its parts at a call
+    too (BU-284, which deleted BU-43 C1).
   - **Materialization (rule B; SPEC 3.6's word, 10.2 row 2).** `Binding.Materialization` decides, at every position (an argument's
     fit, `BindAndAdaptNode` at any expected Type, the evidence walk, a value call's solve), whether a part at `ref/U` is the owner
     temporary of U, materialized once and shared-borrowed: an owner value of a literal form (a Tuple literal with elements, an array
@@ -17640,7 +17643,7 @@ resumed by R4-M86 (2026-10-20).
     by its call (`WaitsForItsCall` in `Binding.ControlFlow`, through the one classifier `ClassifiedByCall`), no longer decided at its
     typed sources' Type by 14.9.2 step 3, and a list literal source there waits whatever its elements establish
     (`BindIndependentArrayLiteral`): 10.5.1's first paragraph and 4.3.1 Places. **Temporary path** (F's ruling 48): a Tuple literal
-    source keeps step 3 at its typed sources' Type (`AwaitingAggregateSource` classifies array literal sources only), since
+    source keeps step 3 at its typed sources' Type (`AwaitingAggregateSource` classifies array literal sources only; a Dictionary literal source stays out too, BU-284's temporary path), since
     classifying it gives g586h3 `g(if c => (y, u@ref) else => (2, v@ref))` (valid) `NoApplicableOverload_Kd` instead of BU-156's
     located `Unsupported_Kd`. Removal condition: PLAN G443's landing (R7-I2 d), which classifies Tuple sources too.
   - **Ranking (SPEC 10.4 step 1; F's rulings 4, 11, 12 (a)).** `ArgumentAdaptation.Literal` is renamed `ExpectedTypeFitting` (SPEC's
@@ -17670,9 +17673,8 @@ resumed by R4-M86 (2026-10-20).
     `ExpectedTypeFitting`, and its open Literal arm reads `Materialization` at `met` for its class, as `ExpectedTypeClass` would.
     BU-43's U2.1 r2-3 and BU-79's G455 amendment (C19: the rule-W row took only a failed part that kept its Type): the row takes a
     failed argument whose failure is final (their amendment lines).
-    BU-43 C1 (a Dictionary literal typed whole at a call) stays: its deletion lands with or after D-661's "does not complete" rule
-    for a Dictionary literal's parts (PLAN G980; F's ruling 54), since alone it fits each entry at its key or value Type, where Never
-    fits, and accepts `takeD([1: fail()])` (C27i1, invalid).
+    BU-43 C1 (a Dictionary literal typed whole at a call) stayed until D-661's "does not complete" rule for a Dictionary literal's
+    parts (PLAN G980; F's ruling 54); BU-284 deletes it, `takeD([1: fail()])` (C27i1) giving R4-M206's `UninitializedPlace_Kd`.
   - **Moves** (labels from SPEC first, K's revision 10; census 477 and the Middle's sets against dev; Q13 for records). Valid, newly
     accepted: the census's 82 rule-A/B forms (among them `kf([2 of idf(1)])`, `kr(idf(1)..3)`, s-u1, s-b1, j-elem-call,
     tw-ovl-fill); the Case constructions at `ref/U` (`kr1(.Some(idf(1)))`, `kr1(Option.Some(idf(1)))`,
@@ -17720,7 +17722,7 @@ resumed by R4-M86 (2026-10-20).
     that awaits its call (R3 (a)) with `Materialization`'s call and Case rows, a construction under two or more candidates at
     `ref/U` (`AmbiguousBinding_Kd` until then, STATUS) and a join's waiting source completed at the step-1 Type (jw1, jw1-1, n6,
     n6-r, q1, x.i3-gen); K's R10-N1 (an `s/T` result whose `s` evidence binds to `owner` while `T` stays unbound) has no row yet.
-    PLAN G443 (item (1), the Tuple step-3 path, BU-156's interim), G954, G957, G973, G977-G980 and R1e.
+    PLAN G443 (item (1), the Tuple step-3 path, BU-156's interim), G954, G957, G973, G977-G979 and R1e (G980: BU-284).
   - Amended by the owner's O-492 (a) (2026-11-22, verbatim 「O-492 a」; D-1072, SPEC 10.5.1 bullet 2), for AF-3b: a nested call
     that is ambiguous at a remaining candidate's expected Type does not check there, so that candidate is inapplicable, one rule
     with a nested call none of whose candidates fits there (P5-3: `ko2(b@ref, pick(1))` selects `ko2` and returns 1, where dev
@@ -19193,7 +19195,7 @@ resumed by R4-M86 (2026-10-20).
     nested fills (a second store beside the owners' frames and InferCtxt's log), a synthetic Parameter (O-499 (b)), BU-240's `Open`
     (another contract, temporary), a binding mode steering the walk, an owner carried into a query (ruling 158's (a) and (b)) and a
     (part, member, E) memo key; no B1 clause (ruling 175's B1 is PLAN G1322's, rulings 176 (c), 177 C1).
-  - Open: PLAN G1345-G1350, G1239, G1270, G1322, G957 (an anonymous function's or a reference's join), G980's rows and G1019 (1).
+  - Open: PLAN G1345-G1350, G1239, G1270, G1322, G957 (an anonymous function's or a reference's join) and G1019 (1) (G980's rows: BU-284).
 - **BU-253 An erasure's Origin and Loan contract is the conversion's alone, a Function Item's as a Closure's; before selection a
   waiting join position's part is fitted by the structural part (PLAN G924 AF-3b, G379 (b)'s Item arm)** (Front, 2026-11-24;
   Binding's argument fit and selection; Q-731, D-1213, D-1215; Major, an acceptance mover; R7-P4 T2's first part; designs
@@ -20581,6 +20583,59 @@ resumed by R4-M86 (2026-10-20).
     - the fallback: a table whose line fails keeps C1a's single dictionary as a temporary second form, chosen by its own
       declaration, with its line as the removal condition and G309-R (R7-C8) as its stage.
   - Tests: none new (kind R). Every Binding run exercises the stack's checks.
+- **BU-284 BU-43 C1 deleted: a Dictionary literal argument's keys and values are its parts, one definition with a Tuple's and an
+  array's elements (`LiteralPartCount`/`LiteralPart`)** (2026-11-28; PLAN G980, G814-D; Front, Binding; Major, an acceptance mover;
+  F's rulings G980-1 to G980-4, `artifacts/units/g980`) SPEC 10.5.1, 10.8, 12.4.1, 12.4.3, 23.1.2. Supersedes BU-43's DR3 C1 (a
+  Dictionary literal argument typed whole; a join with Dictionary results not classified by its call) and BU-224's "a Dictionary
+  literal at a call stays typed whole" and "BU-43 C1 ... stays".
+  - The reason that no longer holds: C1 stayed until D-661's "does not complete" rule for a Dictionary literal's parts (BU-224, F's
+    ArgFlow ruling 54). That rule is on dev (R4-M206, Q-442): a key or value that never completes gives `UninitializedPlace_Kd` at
+    the call, so without C1 `takeD([1: fail()])` (C27i1, invalid) is still rejected.
+  - The rule (`Binding.ArgumentKinds.Waiting`): `LiteralPartCount`/`LiteralPart` (SPEC 10.5.1's parts) is the one definition of a
+    literal argument's parts, entry by entry and key first for a Dictionary, and of the `child` each part is checked at
+    (`LiteralPartChild`): the component of the aggregate's Type (`ExpectedChild`'s index, the ComponentPath step of `WaitingWithin`
+    and `Within`): a Tuple element's index, an array element's 0, a key's 0 and a value's 1. It is not the walks' child position
+    (`IndexedChildren`, `AddIndexedChild`, by index for arrays). Every walk over a literal argument's parts reads it: TakeWaiting,
+    PartHolder (CallableTarget, PositionTarget), AllBoundSince, PrepareWaitingCases, ProbeAggregateArgument, PrepareComposite (any
+    other form is an `InternalInvariant`), CompleteUnselectedPart, AwaitsFor, AppendHeldParts, HoldsNever, PartFailed,
+    IsAggregatePart and the shape evidence's CollectArgument (SPEC 7.4.4: a Dictionary literal's parts are correlation evidence, as
+    a Tuple's are; G980-5); FitsPosition reads a position's component from its shape through `LiteralPartChild`. The per-form
+    walks left (`IndexedChildren`, `ShapeChildren`/`SameShape`/`AddPartsAt`, the late Types, the literal's own binding, HIR
+    adjustment) are under other contracts. A form adds a row, not a case: `IsAggregateArgument`
+    (`[:]` is an aggregate as `[]` is), `ExpectedChild`, `ChildPositions`/`AddIndexedChild`, and the shape rows of FitsPosition and
+    ProbeAggregateArgument. C1's sites are deleted: Materialization's `|| core is DictionaryLiteralKoto`, ResultPropagation's
+    `is not DictionaryLiteralKoto` filters and its "taken whole" case, FitsPosition's child-count filter and LateFits comment, and
+    ResultSurvey's extra test; `ClassifiedByCall`'s Join row reads `shape is not null`.
+  - **Temporary path** (G980-1 (b)): a Dictionary literal source stays out of `AwaitingAggregateSource` (`Binding.ControlFlow`),
+    which names array literal sources only. So twn, `kd64(if c => ["a": idf(1)] else => ["b": true])` with
+    `kd64(x: ref/Dictionary<string, i64>)`, and twnv (`kdv(x: Dictionary<string, i64>)`) each keep one added dependent
+    `NoApplicableOverload_Kd` at `idf(1)`, counted. A Dictionary row there would lose djn's independent `TransferRequired_Kd` at
+    `dm`, as the array path loses ajn's on dev. Removal condition: PLAN G1566 (one rule at `AwaitingAggregateSource`'s owner for
+    every aggregate source).
+  - **Moves** (labels from SPEC first, `labels.md`; Q13, Q17; against dev 5b04b1bec, the final head 72b08cde6a, G980's merge of
+    ecf316a65 after commit 4 0fc1ced6f1, which moves no record: its 83 CLI twins equal 68abe93440's):
+    - class 1 fixed (invalid, accepted on dev): d2, d2r, d3, dn, d2gl, d2j (`AmbiguousBinding_Kd`); A4 (`UnboundTypeArgument_Kd`);
+    - class 3 fixed (valid, rejected on dev): d1, d4, dnv, d5, d5r, takeDictI, tw-dict-ref, tw-dict-ref-r, r3, G814-D's g1-g4
+      (`fd(["k": 1])` at `Dictionary<string, i64>`, `fd([7: 1])` at `Dictionary<i64, i64>`, `takeEntry((1, ["a": identity(1)]))`
+      and SPEC 12.4.1's `inspectWideTable(["a": identity(1)])` at `ref/Dictionary<string, i64>`) and G814-D's twin
+      v3-dict-held (`fdk((["k": identity(1)], v))` beside the generic `fdk<T>`: the non-generic is selected), and the Middle's
+      RP17 twins e-dupkey (`countK([1: "a", 2: "b"])` at `Dictionary<i64, string>`: the second key's duplicate-key lookup) and
+      e-dupkey-t (the same literal in a Tuple), each `NoApplicableOverload_Kd` on dev;
+    - counted (invalid on both): A3 (`NoApplicableOverload_Kd` to `UnboundTypeArgument_Kd`; SPEC 10.8: a completed Closure fills
+      no slot), C27i1-C27i4 and c27i4y (`UnresolvedBinding_Kd` to `UninitializedPlace_Kd` at the call), twnd, d6c and r6 (`TypeMismatch_Kd`
+      to `NoApplicableOverload_Kd` at the call), dj3n (`TypeMismatch_Kd` to `NoApplicableOverload_Kd` at 5:24), twn and twnv (one
+      added dependent record each, the temporary path), and G980-3's u1 and u2 (the dependent `UnresolvedBinding_Kd` at `v`
+      removed) and u3 (`v`'s record becomes the call's `UnboundTypeArgument_Kd`): a Dictionary value's anonymous function waits for
+      the call (SPEC 10.8, as A3), so its omitted parameter Type rests on the failed call's own record, as its Tuple twin
+      `keep((func [] (v) => v, x))` does (F's ruling 90; SPEC 23.1.2).
+    - Unchanged: a Tuple's, an array's and a Dictionary's unbound failed part each give the part's record alone, the call's
+      UnboundTypeArgument resting on it (BU-79's G455 amendment): `applyArg((["k": missing], x))` as `applyArg((missing, x))`.
+      A Dictionary literal's parts are correlation evidence as a Tuple's are (G980-5): acq-dict, `C.init(n, 0, ["k": p])` at two
+      inits whose Dictionary values place `T` at another path, gives `UnprovenAcquisitionCorrelation_Kd` at the call on dev and
+      the head. An owned Dictionary literal at `uniq/Dictionary<i64, i32>` (`ku([1: 2])`) gives the call's
+      `NoApplicableOverload_Kd` as its Tuple twin `ku((1, 2))` does (SPEC 10.2).
+  - Rejected: a Dictionary row in `AwaitingAggregateSource` (G980's fix2; it loses djn's independent record, Q13); the names
+    `CallablePartCount`/`CallablePart` (SPEC 10.5.1 calls them parts, G980-2 C4).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
