@@ -130,7 +130,9 @@ public sealed partial class Binding
             ? this.closureHeaderInputs!.Components[index]
             : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index)?.BoundType;
 
-    private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
+    private TypeBindingContext TypeContext(Koto syntax, BindingScope scope) => this.DeclarationContext(syntax, scope);
+
+    private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
