@@ -654,11 +654,13 @@ public sealed partial class Binding
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
 
-        if (context.Position == TypePosition.AdaptationTarget)
+        if (context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && (aggregateSlot >= 0 || !ReferenceEquals(use, ConversionTargetSyntax(conversion))))
         {
-            // SPEC 13.5.1, 15.4.2, 15.3.6: an open stand-in of the body, which the conversion's Copy or typed borrow replaces by the operand's
-            // Origin (NamesOperand) and a reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203).
-            if (TakesOperandOrigins((ConversionKoto)context.Owner))
+            // SPEC 13.5.1, 15.4.2, 15.3.6: below the target's outer layer, an open stand-in of the body, which the conversion's Copy or typed
+            // borrow replaces by the operand's Origin (NamesOperand) and a reinterpretation leaves inferred (SPEC 5.4); another conversion's
+            // target is not supported yet (PLAN G203). The outer layer's own Origin is the operation's (13.5.6: a Borrow's new Loan), which only
+            // the conversion's binding forms (SuppressOuter), so a target bound alone (the result survey, 14.9.2) keeps the record below.
+            if (TakesOperandOrigins(conversion))
             {
                 return this.OpenOrigin(use, aggregateSlot);
             }

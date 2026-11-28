@@ -72,7 +72,7 @@ public sealed partial class Binding
                     case null:
                         return this.RecordLocated(conversion, conversion.Right.Span);
                     case true:
-                        target = this.types.Pointer(source.Components[0], target.RawOrigin);
+                        target = this.types.Rebuild(target, [source.Components[0]], null, []); // the target's raw Origin kept (TyCtxt.Rebuild, BU-24)
                         break;
                 }
             }

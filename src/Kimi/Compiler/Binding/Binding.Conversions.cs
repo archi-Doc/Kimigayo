@@ -130,22 +130,22 @@ public sealed partial class Binding
         => ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.String) || ReferenceEquals(type, BoundType.Never);
 
     // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
-    // DECISIONS R8-M56's readers). Each target Origin is compared with the operand's: identical, the same; AdaptationTarget's stand-in,
-    // taken; either holding a local region or a pending atom (HasLocalRegion, the predicate RegionalAt reads), undecided (null; PLAN G203
-    // (4)); otherwise, they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal.
+    // DECISIONS R8-M56's readers). Each layer is compared as BoundType.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
+    // the judge's SameStructure), and each borrow-role Origin with the operand's: identical, the same; AdaptationTarget's stand-in, taken;
+    // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
+    // they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal.
     private bool? NamesOperand(BoundType target, BoundType operand, ConversionKoto conversion)
     {
-        var (written, stored) = (this.RegionValuesAt(target, conversion), this.RegionValuesAt(operand, conversion));
-        return ReferenceEquals(this.types.Erase(written), this.types.Erase(stored)) ? Same(written, stored) : false;
+        return Same(this.RegionValuesAt(target, conversion), this.RegionValuesAt(operand, conversion));
 
         bool? Same(BoundType t, BoundType o)
         {
-            if (ReferenceEquals(t, o))
+            if (!t.SameExceptOrigins(o))
             {
-                return true;
+                return false;
             }
 
-            var same = Taken(t.Origin ?? t.RawOrigin, o.Origin ?? o.RawOrigin); // a nested raw layer's raw Origin is compared too
+            var same = Taken(t.Origin, o.Origin);
             for (var i = 0; i < t.OriginArguments.Count; i++)
             {
                 same &= Taken(t.OriginArguments[i], o.OriginArguments[i]);
