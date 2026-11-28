@@ -272,7 +272,7 @@ public sealed partial class Binding
         var container = this.ReferenceContainer(use, single);
         this.failedCause = null;
         var function = (FunctionKoto)single.Declaration;
-        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use), this.ReferenceArgumentProof(function, [], scope, container, use), true);
+        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use, null), this.ReferenceArgumentProof(function, [], scope, container, use), true);
         if (proof != ConstraintProof.Proven)
         {
             this.RequireClauses(use, proof, this.capabilityMode);
@@ -398,7 +398,7 @@ public sealed partial class Binding
 
             var container = this.ReferenceContainer(use, selected);
             this.failedCause = null;
-            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
+            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use, null), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireClauses(use, proof, this.capabilityMode);

@@ -456,7 +456,7 @@ internal sealed partial class MirEffects
         }
 
         var start = this.targets.Count;
-        var runs = types.Witness(requirement, contract, call ?? types.Synthesized(requirement, type, TyCtxt.Contract(requirement).Type!), this.definition);
+        var runs = types.Witness(requirement, contract, call ?? types.Synthesized(requirement, type, null), this.definition);
         switch (runs.Kind)
         {
             case RequirementTargetKind.Body:

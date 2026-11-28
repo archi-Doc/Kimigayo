@@ -303,7 +303,7 @@ public sealed partial class Binding
                 }
 
                 var place = binding.positionParts.Count;
-                var exact = binding.SubstituteType(slot, this.SlotOwner, this.Types, this.Lengths);
+                var exact = this.FrameType(slot);
                 for (var j = i; j < wholes.Count; j++)
                 {
                     if (ReferenceEquals(wholes[j].Slot, slot))

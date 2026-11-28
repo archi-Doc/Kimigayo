@@ -9,6 +9,10 @@ namespace XunitTest;
 
 public class GenericCallFormationBindingTest
 {
+    private const string SelfCallContainers = "struct P<A, B>\n    public var n: i32 = 0\nstruct G<T>\n    public var n: i32 = 0\n";
+
+    private const string AssociatedOverloads = "contract Source\n    associate Item\n    func item(self: ref/Self) -> Item\n\nstruct C\n    Self is Source\n    associate Source.Item is i32\n    public func item(self: ref/Self) -> i32 => 1\n\nstruct W<T>\n    T is Source\n";
+
     // PLAN G464, E3e ruling 13 (SPEC 23.1.2, 15.3.4, 8.3): a use whose own syntax holds a written Type with a failed occurrence inside a
     // Function Type rests on it, as an explicit argument's call does (below): a reference's explicit Type argument (t5), a constructor's
     // (t6), a Case's (t6e) and a payload-less Case's (t10) Type-application qualifier, a member call's explicit Type argument (t7). Each
@@ -160,6 +164,50 @@ public class GenericCallFormationBindingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
+
+    // SPEC 9.7.1, 10.8 (selfcall F1): a method's call slots are its own, then its container's, the container's fixed by the receiver
+    // before any evidence: in a call of put3 or put4 from its own body through `gu: ref/G<U>`, T is the caller's U and only the own U
+    // is inferred, so a parameter naming both (`p: ref/P<T, U>`) is matched under T's binding (c1-meth, c1-pair, c1-pair-sel-a/-b, c1-wait-a/-b, m_cross_ok).
+    [Theory]
+    [InlineData("    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        gu.put3(gu, n, gi, gi, n)\n")] // c1-meth
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        gu.put4(pu, gi, pii, pii, gi)\n")] // c1-pair
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        gu.put4(pu, gi, pii, pii, gi)\n    public func put4<U>(self: ref/Self, p: ref/P<U, T>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>) => ()\n")] // c1-pair-sel-a
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        let ready = true\n        gu.put4(if ready => pu else => pu, gi, pii, pii, gi)\n")] // c1-pair-sel-b
+    [InlineData("    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, v: U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        gu.put3(gu, n, 1, gi, gi, n)\n")] // c1-wait-a
+    [InlineData("    public func get3<U>(self: ref/Self, t: ref/G<T>) -> Option<U>\n        let gu = G<U>.init()\n        let r: Option<i32> = gu.get3(gu)\n        return .None\n")] // c1-wait-b
+    [InlineData("    public func m<U>(self: ref/Self, u: U, t: T)\n        let b: G<U> = G<U>.init()\n        b.m<i32>(1, u@move)\n")] // m_cross_ok
+    public void AMethodCallsContainerSlotsAreFixedByItsReceiver(string method)
+    {
+        var c = MinimalEmissionTest.Analyze(SelfCallContainers + method);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
+    }
+
+    // SPEC 8.2.3, 10.8 (selfcall F1): the receiver `gu` fixes T to the caller's U, which `gi: ref/G<i32>` does not meet at `t: ref/G<T>`
+    // (c1-methw), nor `gu` at `gi` (c1-methx): the one candidate is inapplicable; c1-methu keeps its unbound own slot until commit C.
+    [Theory]
+    [InlineData("gu.put3(gi, n, gi, gi, n)", "1*NoApplicableOverload_Kd")] // c1-methw
+    [InlineData("gu.put3(gu, n, gu, gi, n)", "1*NoApplicableOverload_Kd")] // c1-methx
+    [InlineData("gu.put3(gu, u, gu, gi, n)", "1*UnboundTypeArgument_Kd")] // c1-methu
+    public void AMethodCallsMismatchUnderItsReceiversBinding(string use, string profile)
+        => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(SelfCallContainers + "    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        " + use + "\n"));
+
+    // SPEC 7.4.1-7.4.4, 10.1 (selfcall F1, c1-assoc-ovr and c1-assoc-ovr1): under `W<C>` the overloads `x: ref/T.(Source).Item` and
+    // `x: ref/bool` differ in shape, and each call has one applicable candidate: the receiver fixes T before the parameter is read.
+    [Fact]
+    public void AContainerSlotsProjectionSelectsUnderTheReceiversBinding()
+    {
+        var c = MinimalEmissionTest.Analyze(AssociatedOverloads + "    public func take(self: ref/Self, x: ref/T.(Source).Item) -> i32 => 1\n    public func take(self: ref/Self, x: ref/bool) -> i32 => 2\nfunc pick(w: ref/W<C>) -> i32\n    let b = true\n    let i: i32 = 1\n    return w.take(b) + w.take(i)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 7.4.4 step 3 (selfcall F1, c1-assoc-ovl and c1-assoc-ovl1; SF-14 item 3): `x: T.(Source).Item` and `x: bool` have one shape,
+    // so the second declaration's parameter is the one record, and neither call records one of its own (dev's set, unmoved).
+    [Theory]
+    [InlineData("w.take(true)")]
+    [InlineData("w.take(1)")]
+    public void ByValueOverloadsOverAContainerSlotsProjectionShareOneShape(string use)
+        => Assert.Equal("1*ParameterShapeMismatch_Kd", DiagnosticCorpus.RecordProfile(AssociatedOverloads + "    public func take(self: ref/Self, x: T.(Source).Item) -> i32 => 1\n    public func take(self: ref/Self, x: bool) -> i32 => 2\nfunc pick(w: ref/W<C>) -> i32\n    return " + use + "\n"));
 
     [Fact]
     public void InvalidDeclarationContextCannotSupplyArgument()

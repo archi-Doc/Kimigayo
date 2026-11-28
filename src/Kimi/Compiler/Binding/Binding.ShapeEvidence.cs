@@ -347,9 +347,9 @@ public sealed partial class Binding
                 for (var a = 0; a < call.ArgumentNodes.Count; a++)
                 {
                     var mapped = mapping[a];
-                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern && this.CallMemberPattern(pattern, function, declaring) is { } memberPattern)
+                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern)
                     {
-                        CollectArgument(memberPattern, call.ArgumentNodes[a], candidateSlots);
+                        CollectArgument(this.CallMemberPattern(pattern, declaring), call.ArgumentNodes[a], candidateSlots);
                     }
                 }
 

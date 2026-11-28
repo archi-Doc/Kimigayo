@@ -354,7 +354,6 @@ public sealed partial class Binding
 
             var winner = evaluated[winnerIndex].Symbol!;
             var selected = (FunctionKoto)winner.Declaration;
-            this.activeRequirementContract = evaluation.RequirementContractOf(winnerIndex); // Reset by the finally block.
             var selectedType = evaluated[winnerIndex].DeclaringType;
             var solveFrame = frames[winnerIndex];
             var selectedMapping = evaluation.MappingOf(winnerIndex);
@@ -537,7 +536,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.activeRequirementContract = null;
             if (defaults is not null)
             {
                 this.defaultArgumentScratch.Return(defaults, clearArray: true);

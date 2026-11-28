@@ -162,6 +162,17 @@ public class ContractBindingTest
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
+    // SPEC 8.6.4, 10.1 step 5 (selfcall F1): a requirement call under `M is Maker<i32>` reads the Contract's T as the reference's i32
+    // (c1-req; `true` is no i32, c1-reqx), and a requirement candidate forms no owner clause, so `key` adds no record of its own: the
+    // premise `M is Keyed<Plain>` is the only failure (c1-reqform, c1-reqformx).
+    [Theory]
+    [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(1)\n", "clean")] // c1-req
+    [InlineData("contract Maker<T>\n    func make(self: ref/Self, x: T) -> T\nfunc use<M>(m: ref/M) -> i32\n    M is Maker<i32>\n    return m.make(true)\n", "1*NoApplicableOverload_Kd")] // c1-reqx
+    [InlineData("contract Keyed<K>\n    Self is Copy\n    K is Copy\n    func key(self: ref/Self) -> K\nstruct Box\n    Self is Copy\n    Self is Keyed<i32>\n    var v: i32\n    public func key(self: ref/Self) -> i32 => self.v\nfunc keyOf<M>(m: ref/M) -> i32\n    M is Keyed<i32>\n    return m.key()\n", "clean")] // c1-reqform
+    [InlineData("contract Tag\n    func tag(self: ref/Self) -> i32\ncontract Keyed<K>\n    K is Tag\n    func key(self: ref/Self) -> K\nstruct Plain\n    var v: i32\nfunc keyOf<M>(m: ref/M) -> Plain\n    M is Keyed<Plain>\n    return m.key()\n", "2*InvalidConstraint_Kd")] // c1-reqformx
+    public void RequirementCallsReadTheirContractReference(string source, string profile)
+        => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(source));
+
     [Fact]
     public void DiamondRefinementRetainsOneRequirementIdentity()
     {
