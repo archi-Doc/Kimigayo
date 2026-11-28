@@ -143,7 +143,7 @@ public partial class KimiLibraryShapeTest
     // runs first in each pass: ArchitectureRulesTest's row), ends the capability epoch, so no entry of a per-epoch memo is current after
     // it. Each pass's start ends the epoch of the stores it reads: the shared ones and its own part's (the closure index, PassPart), so
     // the row starts each pass in turn, the library pass's and the program pass's (G949 S1-r1b). Every component summary is stale (its
-    // Epoch is not summaryEpoch); every capability work holds CapabilityWork.Reset's state, its Fact included; every other epoch store is
+    // Epoch is not capabilityEpoch); every capability work holds CapabilityWork.Reset's state, its Fact included; every other epoch store is
     // empty, Enumerate's view index among them, whose entries hold its kept rows (ViewIndex.Rows, R7-C2e2 e2-3a). Reset leaves only a
     // work's Site (review N2): the limit site of the work's own Closure signature, its Use that signature's
     // binder and its Needed flag cleared by ResetCapabilities (ClearNeededSites); only the work's own evaluation reads it. Fact, the U fact
@@ -172,7 +172,7 @@ public partial class KimiLibraryShapeTest
             typeof(Binding).GetMethod("ResetCapabilities", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(binding, [binding.Result.Mode]);
         }
 
-        var epoch = (int)LibraryLayer.ValueAt(binding, "Binding.summaryEpoch");
+        var epoch = (int)LibraryLayer.ValueAt(binding, "Binding.capabilityEpoch");
         string[] reset = ["Result", "Assumed", "Evaluated", "Queued", "Depends", "Cause", "OwnCause", "Fact", "Origin", "Parts", "Reads", "Dependents"];
         foreach (var store in LibraryLayer.StoresOf(LibraryLayer.Rule.Epoch))
         {
@@ -200,6 +200,19 @@ public partial class KimiLibraryShapeTest
     [Theory]
     [MemberData(nameof(LayerPrograms))]
     public void TheLibraryLayerIsIndependentOfTheProgram(string program) => SameLayerAsTheEmptyPrograms(program);
+
+    // CC-60 (R7-C2e2 e2-5b 3a-req; DECISIONS BU-220's frozen layer): a program's conformance to a library Contract reads the requirement's
+    // signature parts as written (WrittenSignaturePart: Equatable.equals' receiver, input and result); from the freeze each is a row of
+    // the program's part (programParts), so the library layer is the empty program's. Before CC-60 they were three writtenParts rows at
+    // the library function's symbol, library-layer facts a program step made.
+    [Fact]
+    public void AProgramsConformanceWritesNoLibraryRowOfTheWrittenParts()
+    {
+        var c = CompilationTestHelper.Parse("struct Key\n    Self is Equatable\n    public let v: i32\n    public init(v: i32) => self.v = v\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n");
+        Assert.True(c.Bind().IsComplete);
+        SameLayer("Key is Equatable", EmptyProgramLayer.Value, LibraryLayer.Dump(c), c.Library.Layer.TypeCount);
+        Assert.NotEmpty((IDictionary)LibraryLayer.ValueAt(c.Binding, "Binding.programParts"));
+    }
 
     // ContractSolver's request tables (Rows.cs): the outermost request empties, capacity kept, the pooled link lists it lent (LeaveRows;
     // PLAN x41n, F's ruling 188 X1), so no row outlives its request and Enumerate's pool is empty after every Bind; the library-layer row
@@ -392,7 +405,9 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.erasedTypes"] = Rule.Memo, // A Type's erased form, structural.
             ["Binding.types.erasedSubsts"] = Rule.Memo, // A substitution's erased form, structural.
             ["Binding.types.substs"] = Rule.Memo, // The substitution interner: a row is its own key, keyed by no Type (constraints' class).
+            ["Binding.types.caseLists"] = Rule.Memo, // CasesOf's case list interner: a row is its own key, keyed by no Type (substs' class).
             ["Binding.programAtoms"] = Rule.Memo, // The program's atoms at library binders (ruling 203 (4)): a function of the binder, kind and slot, kept as the item contexts holding them are, until an edit (ruling 205 N4).
+            ["Binding.programParts"] = Rule.Memo, // The program's signature parts as written at frozen library signatures (CC-60, programAtoms' rule): a function of the signature and position, kept until an edit.
 
             // Memos of one capability epoch (ClearCapabilityResults): component summaries, capability works, Enumerate's view index, whose
             // entries hold its kept rows (ViewIndex.Rows, R7-C2e2 e2-3a), and a Contract's head depths.
@@ -483,7 +498,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's Callable bounds.
             ["Binding.types.composedTypes"] = Rule.Program, // Compose's bindings before interning.
             ["Binding.types.composedOrigins"] = Rule.Program,
-            ["Binding.types.caseTypes"] = Rule.Program, // CaseSubst's case Types before interning.
+            ["Binding.types.caseScratch"] = Rule.Program, // CasesOf's case list before interning.
             ["Binding.types.witnessOrigins"] = Rule.Program, // A witness instance's Origins before interning.
         };
 

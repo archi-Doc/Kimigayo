@@ -74,12 +74,15 @@ __declspec(dllexport) int32_t TATARA_CALL tatara_link(const TataraText* argument
 // which LLD compiles at the link); 5 the names of kind 2 that admit copies, "<name>\n" each in kind 2's order (COFF: in an
 // IMAGE_SCN_LNK_COMDAT section selecting any, same size, exact match or largest; ELF: in a section of an SHT_GROUP with GRP_COMDAT;
 // bitcode: in a comdat selecting any, exact match, largest or same size, as its IR symbol table states); 6 a COFF member's .drectve
-// references (a bitcode member's: its COFF linker options') in their order, split as lld-link splits it: "I <name>\n" per name
-// lld-link roots, /include:'s (the prefixes /, -, /? and -?) and /export:'s (the prefixes / and - only, LLD's fast path; the text
-// before the first ',', and of "<x>=<y>" y, none when y holds '.': a forwarder); "E <name>\n" per /entry: (the four prefixes); "A
-// <from>=<to>\n" per /alternatename: (the four prefixes); any case; one naming no symbol is skipped; every other option is LLD's; ELF:
-// none. 7 the archive's symbol index, "<member> <name>\n" per entry in its order, <member> the position (from 0) of the member it
-// names; empty for an object or an archive without an index.
+// references and unsupported options (a bitcode member's: its COFF linker options') in their order, split as lld-link splits it:
+// "I <name>\n" per name lld-link roots, /include:'s (the prefixes /, -, /? and -?) and /export:'s (the prefixes / and - only, LLD's
+// fast path; the text before the first ',', and of "<x>=<y>" y, none when y holds '.': a forwarder); "A <from>=<to>\n" per
+// /alternatename: (the four prefixes); "D <token>\n" per token of any other option but the admitted ones, which list nothing:
+// /exclude-symbols: (the prefixes / and - only), /aligncomm:, /arm64xsameaddress:, /defaultlib:, /nodefaultlib:, /failifmismatch:
+// and /guardsym: (with a value), and /editandcontinue, /throwingnew, /inferasanlibs and /inferasanlibs:no (the whole token), after
+// the four prefixes; any case; an /include:, /export: or /alternatename: naming no symbol, and an empty token, lists nothing; an
+// admitted option's argument is LLD's; ELF: none. 7 the archive's symbol index, "<member> <name>\n" per entry in its order, <member>
+// the position (from 0) of the member it names; empty for an object or an archive without an index.
 // Optimize and emit: 3 the output, set by a successful call only. Another kind, or a kind the operation does not set: an empty text.
 __declspec(dllexport) TataraText TATARA_CALL tatara_text(const TataraResult* result, int32_t kind);
 // Inspect, kind 1 (a library the object, or an archive's member, names for the link): COFF, 1 when a .drectve section (a bitcode

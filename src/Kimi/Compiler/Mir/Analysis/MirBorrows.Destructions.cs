@@ -22,8 +22,8 @@ namespace Kimi.Compiler.Mir;
 // the rows it stores through, is the depth limit at the location (R4-M153).
 // A published operation's cleanup is the destruction its row lists (SPEC 4.9.6; PublishedRow.Destroys, DECISIONS BU-70), composed at the
 // call after its own rows over the destroying argument's value (Destroying), which replaces C3's referent guard (R4-M143).
-// Input: the view's kept Drops, A2's verdicts (Dropping), Binding's drop retention, the published rows and A4's Type below a parameter
-// (MirEffects.Below).
+// Input: the view's kept Drops, what A2's groups destroy (Droppings), Binding's drop retention, the published rows and A4's Type below
+// a parameter (MirEffects.Below).
 // Output: by block, the Drop's receiver entry (Reborrowed past a Deref, -1: none); at the Drop's or the Call's plan, the drops' stores.
 // Invariants: the retentions of a case Type are walked once per definition and program version (the destructions memo's key).
 // Must not derive retention (TyCtxt), compute W (MirBorrows.Reach) or record a problem (MirBorrows.Locations).
@@ -31,7 +31,8 @@ internal sealed partial class MirBorrows
 {
     private const int Reborrowed = -2; // receivers: a Drop past a borrow or raw Deref, whose receiver is its Place's Reborrow (Destroyed).
 
-    private readonly Dictionary<BoundType, (int Start, int Count)> dropsOf = new(ReferenceEqualityComparer.Instance); // By case Type.
+    // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
     private readonly List<CallRetention> dropRows = []; // The composed retentions, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's receiver entry, Reborrowed past a Deref, -1 for none.
@@ -46,7 +47,7 @@ internal sealed partial class MirBorrows
             ref readonly var data = ref this.body.Blocks[block];
             this.receivers[block] = -1;
             var site = this.OpenAt(this.Location(block, data.Count));
-            if (data.Terminator is { Kind: MirTerminatorKind.Drop, Place: { Root: >= 0 } place } && this.Dropping(block, place) == AccessKind.Observe)
+            if (data.Terminator is { Kind: MirTerminatorKind.Drop, Place: { Root: >= 0 } place } && this.Dropping(block) == AccessKind.Observe)
             {
                 this.receivers[block] = this.Through(place) ? Reborrowed : this.Address(new(place.Root), ~0, this.Location(block, data.Count));
             }
@@ -57,8 +58,9 @@ internal sealed partial class MirBorrows
         this.Work += this.body.Blocks.Length;
     }
 
-    // A Drop's stores (SPEC 15.6.4, 16.3.1): its destruction composed over the receiver, the value a Reborrow of the destroyed Place
-    // carries: the destroyed root's address, or past a Deref the Reborrow's parents.
+    // A Drop's stores (SPEC 15.6.4, 16.3.1, 16.3.2): the destruction of each Type its group destroys whole (Droppings: the parts R5
+    // destroys) composed over the receiver, the value a Reborrow of the destroyed Place carries: the destroyed root's address, or past a
+    // Deref the Reborrow's parents.
     private void Destroyed(ulong[] state, in MirTerminator drop, int block)
     {
         var entry = this.receivers[block];
@@ -66,7 +68,11 @@ internal sealed partial class MirBorrows
         {
             var call = drop with { Operand = MirOperand.Copy(drop.Place) };
             var receiver = entry == Reborrowed ? this.Issued(state, drop.Place, reborrow: false, -1).Value : this.sets.Add(0, this.loanBase + entry);
-            this.Compose(state, call, receiver, cases.TypeOf(drop.Place));
+            var (_, start, count) = this.droppings[block];
+            for (var i = start; i < start + count; i++)
+            {
+                this.Compose(state, call, receiver, this.droppedTypes[i]);
+            }
         }
     }
 
@@ -120,13 +126,13 @@ internal sealed partial class MirBorrows
             this.dropRows.Clear();
         }
 
-        ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(this.dropsOf, type, out var known);
+        ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(this.dropsOf, (type, types.CasesOf(type, cases.View)), out var known);
         if (!known)
         {
             var start = this.dropRows.Count;
             this.entered.Clear();
             var composer = new Composer(this);
-            MirTypes.Destruction(types, type, ref composer);
+            MirTypes.Destruction(types, type, cases.View, ref composer);
             range = (start, this.dropRows.Count - start);
         }
 
@@ -149,7 +155,7 @@ internal sealed partial class MirBorrows
         {
             if (MirTypes.SealedPayload(type, types, definition) is { } payload)
             {
-                return MirTypes.Destruction(types, payload, ref composer, depth + 1);
+                return MirTypes.Destruction(types, payload, cases.View, ref composer, depth + 1);
             }
 
             erased = type.Components[0];
@@ -158,13 +164,13 @@ internal sealed partial class MirBorrows
         {
             this.Work++;
             this.dropRows.Add(types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []));
-            return MirTypes.Parts(types, type, ref composer, depth);
+            return MirTypes.Parts(types, type, cases.View, ref composer, depth);
         }
 
         if (erased is not null)
         {
             this.Work++;
-            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition));
+            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition, cases.View));
         }
 
         return false;

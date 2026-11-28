@@ -130,10 +130,11 @@ public sealed partial class MirBuildTest
 
     // SPEC 23.1.2 (DECISIONS R4-M88): an operation Binding left unresolved (a built-in operator, `and`/`or`, a runtime Type test, a
     // selection whose index Type it rejected, PLAN G95) is an Error node whose value is the derived Opaque, never a form built from a Type
-    // that does not exist, and a construct it left unresolved is held at the Type its position fixes (SPEC 14.9.2), so each body validates
-    // without a record (fail-before: Type and Projection findings); a selection keeps no `if` index without a Type, also in parentheses
-    // (built at `()`, it would be a finding): an index join no source supplies a candidate to (G103 C: one with a candidate, as
-    // `if c => i else => missing`, is typed by it, so its selection resolves, as `if c => 1 else => missing` does).
+    // that does not exist, and a join Binding left without a Type (no source supplies a candidate) is held at no Type, its value its
+    // sources' Opaques, so each body validates without a record (fail-before: Type and Projection findings); a selection keeps no `if`
+    // index without a Type, also in parentheses (built at `()`, it would be a finding): an index join no source supplies a candidate to
+    // (G103 C: one with a candidate, as `if c => i else => missing`, is typed by it, so its selection resolves, as
+    // `if c => 1 else => missing` does).
     [Theory]
     [InlineData("'A' == 65\n", "'A' == 65")]
     [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x + 128\n", "x + 128")]
@@ -145,6 +146,8 @@ public sealed partial class MirBuildTest
     [InlineData("func f(c: bool) -> i32\n    return if c => 1 else => missing\n", "missing")]
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[if c => missing else => missing2]\n", "v[if c => missing\nelse => missing2]")]
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[(if c => missing else => missing2)]\n", "v[(\n    if c => missing\n    else => missing2\n    )]")]
+    [InlineData("func f(c: bool) -> i32\n    return if c => missing else => missing2\n", "missing")]
+    [InlineData("func f(c: bool) -> i32\n    var x: i32 = 0\n    x = label l: do\n        exit to l (if c => missing else => missing2)\n    return x\n", "missing")]
     public void OperationsBindingDidNotResolveAreDerived(string source, string opaque)
     {
         var c = Compile(source);
@@ -500,7 +503,7 @@ public sealed partial class MirBuildTest
     {
         var c = Compile(
             "func result() -> i32 => 1\nfunc param(x: i32, n: i32 = 1) -> i32 => x\nfunc kept(x: i32, n: i32 = 1) -> i32 => x\n" +
-            "group G\n    protected func guarded(x: i32) -> i32 => x\nfunc local() -> i32\n    let x = 1\n    return x\n" +
+            "group G\n    public virtual func guarded(x: i32) -> i32 => x\nfunc local() -> i32\n    let x = 1\n    return x\n" +
             "func pick(o: Option<i32>) -> i32\n    match o\n        .Some(let v) => return v\n        _ => return 0\n" +
             "func sum(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        total += value\n    return total\n" +
             "func closures() -> i32\n    let p = func [] (v: i32) -> i32 => v\n    let r = func [] () -> i32 => 1\n    return p(1) + r()\n");
@@ -513,7 +516,7 @@ public sealed partial class MirBuildTest
         var read = nodes.OfType<IdentifierNameKoto>().Single(x => x.Parent is ReturnKoto && ReferenceEquals(HirTables.Symbol(x), HirTables.Symbol(local)));
         HirTables.Symbol(functions["result"])!.Type = null; // After Binding the Types go with no cause recorded; CheckBound publishes them.
         c.Binding.ParameterSymbol(functions["param"], 0).Type = null;
-        c.Binding.ParameterSymbol(functions["guarded"], 0).Type = null; // Rejected by Binding (a protected function in a group, SPEC 9.4).
+        c.Binding.ParameterSymbol(functions["guarded"], 0).Type = null; // Rejected by Binding (a virtual function in a group, SPEC 6.4.1).
         HirTables.Symbol(local)!.Type = null;
         BoundMatch.Of(c.Binding, match)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;
         BoundMatch.Of(c.Binding, loop)!.Positions.Single(static x => x.BodySymbol is not null).BodySymbol!.Type = null;

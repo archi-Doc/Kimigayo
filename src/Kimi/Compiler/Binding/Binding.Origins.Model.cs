@@ -324,7 +324,8 @@ public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] ori
     public IReadOnlyList<OriginParameter> Origins { get; } = origins;
 }
 
-/// <summary>Immutable Origin expression. Identity belongs to its binder, never its spelling.</summary>
+/// <summary>Immutable Origin expression. Identity belongs to its binder, or to the root occurrence of the Borrow it names
+/// (<see cref="BorrowRoot"/>), never its spelling.</summary>
 public sealed class BoundOrigin
 {
     internal BoundOrigin(OriginKind kind, Koto? binder = null, int slot = 0, string? name = null, BoundOrigin[]? operands = null)
@@ -358,6 +359,10 @@ public sealed class BoundOrigin
     internal static BoundOrigin Unstated { get; } = new(OriginKind.Unstated, name: "a raw pointer without `during`");
 
     internal Koto? Occurrence { get; init; }
+
+    // SPEC 15.6.5: the root occurrence of the one Borrow a Place atom names (Binding.PlaceAtom), its identity beside its binder, which
+    // stays the Place's declaration: the owner-keyed interner and CompareOrigins read `BorrowRoot ?? Binder`. Null for every other atom.
+    internal Koto? BorrowRoot { get; init; }
 
     internal int TargetSlot { get; init; }
 
@@ -450,6 +455,11 @@ internal readonly struct CallableInstance
 
     internal BoundType? Actual => this.actual;
 
+    // The binders of the two signatures' generic parameters (SignatureEquals' slots); null where the comparison has no such signature.
+    internal Koto? ActualBinder => this.actualBinder;
+
+    internal Koto? ExpectedBinder => this.expectedBinder;
+
     // The required signature whose own well-formedness the comparison's proofs assume; null outside a comparison.
     internal BoundType? Expected => this.expected;
 
@@ -469,6 +479,12 @@ internal readonly struct CallableInstance
     // The comparison with its sides exchanged, nested in the same comparisons and judged in the same scope: the second half of an
     // invariant position's two-way relation (SPEC 3.8, 15.3.5; RelationWalk.Fits).
     internal CallableInstance Exchanged => new(this.expected, this.expectedBinder, this.actual, this.actualBinder, this.outer) { Scope = this.Scope, Rows = this.Rows };
+
+    // Whether `other` is this comparison: the same signatures, binders, enclosing comparisons, scope and row sink (without a boxing Equals).
+    internal bool Same(in CallableInstance other)
+        => ReferenceEquals(this.actual, other.actual) && ReferenceEquals(this.actualBinder, other.actualBinder) && ReferenceEquals(this.expected, other.expected) &&
+            ReferenceEquals(this.expectedBinder, other.expectedBinder) && ReferenceEquals(this.outer, other.outer) && ReferenceEquals(this.Scope, other.Scope) &&
+            ReferenceEquals(this.Rows, other.Rows);
 
     // A direct input whose outer Origin the implementation binds at that input's own position.
     internal bool IsQuantifiedInput(BoundType input, int position)

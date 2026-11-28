@@ -12,7 +12,7 @@ namespace Kimi.Compiler.Mir;
 // in the view's case) and the intrinsic table's retained operand beyond a declaration (MirDescriptors); a default template's call
 // (MirCalleeKind.Fn, Arg > 0) needs neither.
 // Output: Planned, in reused scratch (MirBorrows.Holders reads the result's kinds before the forward solve): the result's kinds by
-// operand position (resultKinds) and whether it is untied, the contract's retention whose Writes the Call stores through (planned), its
+// operand position (resultKinds) and its untie (StorageRetention.Untie), the contract's retention whose Writes the Call stores through (planned), its
 // slots' operand positions (slotPositions) and the outputs the call writes only where their receiver refers to (its referent stores,
 // CallRetention.ReferentStores, by position); Retaining, the CallRetention of a callee's contract; Broken, a Value call whose declared
 // signature does not number its operands; Cover, a written input's covering inputs by position (covering).
@@ -57,8 +57,8 @@ internal sealed partial class MirBorrows
     // A Call's records into the scratch (A3 E14): its callee's contract (Retaining), slots to positions, the result's kinds with an
     // intrinsic's Value for the operand the builder adds beyond its declaration (MirDescriptors), which ties the result unless it is a
     // constant (SPEC 4.8.4, 5.6; R4-M40); a default template's call P9's (SPEC 7.2.3, R4-M93): its inputs are the prologue's shared borrows
-    // of the slots, and each input's Content, its slot's value, reaches the untied result; no store. Whether the result is untied.
-    private bool Planned(in MirTerminator call)
+    // of the slots, and each input's Content, its slot's value, reaches the untied result (Writable); no store. The result's untie.
+    private RetentionUntie Planned(in MirTerminator call)
     {
         var callee = call.Callee;
         (this.referentCount, this.planned) = (0, null);
@@ -67,12 +67,12 @@ internal sealed partial class MirBorrows
         if (callee is { Kind: MirCalleeKind.Fn, Arg: > 0 })
         {
             this.resultKinds.AsSpan(0, call.Count).Fill(RetentionKind.Content);
-            return true;
+            return RetentionUntie.Writable;
         }
 
         var receiver = this.Receiver(call);
         var retention = !this.Broken(call) && this.Retaining(call) is { IsLimit: false } contract ? contract : null;
-        var untied = false;
+        var untie = RetentionUntie.None;
         if (retention is not null)
         {
             var result = retention.Result;
@@ -89,16 +89,16 @@ internal sealed partial class MirBorrows
                 this.referentStores[this.referentCount++] = this.slotPositions[slot];
             }
 
-            (this.planned, untied) = (retention, result.Untied);
+            (this.planned, untie) = (retention, result.Untie);
         }
 
         if (callee.Kind == MirCalleeKind.Intrinsic && MirDescriptors.Of((IntrinsicId)callee.Arg).Retained is >= 0 and var added)
         {
             this.resultKinds[added] |= RetentionKind.Value;
-            untied &= this.body.Operands[call.Start + added].Kind == MirOperandKind.Const;
+            untie = this.body.Operands[call.Start + added].Kind == MirOperandKind.Const ? untie : RetentionUntie.None;
         }
 
-        return untied;
+        return untie;
     }
 
     // The position of a Call's call receiver input, call.Count, where its callee is a Value callee whose contract has one
@@ -123,7 +123,7 @@ internal sealed partial class MirBorrows
         var item = call.Callee.Kind == MirCalleeKind.Value ? types.CalledItem(cases.TypeOf(call.Operand)) : null;
         var (symbol, subst) = call.Callee.Kind != MirCalleeKind.Value ? (call.Callee.Symbol, call.Callee.Subst)
             : item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
-        if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), this.ownLayers))
+        if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), [], this.ownLayers))
         {
             return;
         }
@@ -183,7 +183,7 @@ internal sealed partial class MirBorrows
     // case after the call's substitution, never through a cased substitution (MirCases; SPEC 7.7.3, 8.14, 15.8.2, as a destruction's
     // contract is read over its case Type): a Value call's callee and declared signature, already its instance's Types; a direct call's
     // instance inputs, result, destruction receiver and bound signatures, which Retains reads in the view's cases (MirCases.View), keyed by
-    // its substitution's case (TyCtxt.CaseSubst). So a Closure callee's call receiver input is the receiver its case admits
+    // the view's cases of the binders its substitution mentions (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
     // (TyCtxt.ClosureReceiverIn), and an input of a pair layer is its case's Type, by value in the owner case, so the call writes nothing
     // through it there (SPEC 15.6.4); none for another terminator, an intrinsic without a declaration or a default template's call. Its
     // Limit, a genuine limit, retains nothing the stratum follows, and a Deep contract's rows are followed beside its Deep part: the checks
@@ -198,7 +198,7 @@ internal sealed partial class MirBorrows
         }
 
         return callee.Kind == MirCalleeKind.Value
-            ? types.Retains(cases.TypeOf(call.Operand), cases.Type(this.body.Consts[callee.Arg].Type), this.body.Key.Decl)
+            ? types.Retains(cases.TypeOf(call.Operand), cases.Type(this.body.Consts[callee.Arg].Type), this.body.Key.Decl, cases.View)
             : types.Retains(callee.Symbol!, callee.Subst, this.body.Key.Decl, cases.View);
     }
 }

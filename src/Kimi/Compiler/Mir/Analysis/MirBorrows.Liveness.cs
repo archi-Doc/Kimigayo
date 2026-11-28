@@ -145,6 +145,8 @@ internal sealed partial class MirBorrows
             }
         }
 
+        public readonly bool Edge(int block, int edge, Span<ulong> into) => false; // A backward problem.
+
         public readonly bool Join(Span<ulong> target, ReadOnlySpan<ulong> incoming)
         {
             owner.Work += target.Length;
@@ -181,7 +183,7 @@ internal sealed partial class MirBorrows
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
-                owner.Dropped(place.Root, owner.Dropping(this.block, place));
+                owner.Dropped(place.Root, owner.Dropping(this.block));
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {
