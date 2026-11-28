@@ -767,7 +767,8 @@ public sealed partial class Binding
 
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (ReportConstraint). Later validators still see an invalid node. The guard above leaves RecordConstraint's read always passing.
+        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node. The guard above leaves RecordConstraint's
+        // read always passing.
         this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
     }
 
@@ -778,20 +779,18 @@ public sealed partial class Binding
         return problem >= 0 && this.FactOf(problem, ProblemFactKind.Cause) is { } cause ? this.compilation.SyntaxOf(cause.Site) : null;
     }
 
-    // The adapter's InvalidConstraint row (F's C2 ruling 306): derived from a cause that is missing information, else direct; a
-    // declaration's premise error relates the premises that linked it (SPEC 8.2.3), read from their published Failed state
-    // (FailedPremiseClauses), never proved again.
-    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition, Koto? cause)
-    {
-        if (cause is not null && IsMissingInformation(cause))
-        {
-            node.ReportDerivedIn(store, requirement, [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))]);
-        }
-        else
-        {
-            node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
-        }
-    }
+    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one fact names its cause (FailConstraint's record, a requirement's named
+    // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
+    // any other problem. CollectProblem tests it after IsDerived, and ReportDerived keys such a record by it.
+    private Koto? MissingInformationCause(in BindingIssue issue)
+        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Facts(issue.Problem) is [{ Kind: ProblemFactKind.Cause } named] &&
+            this.compilation.SyntaxOf(named.Site) is { } cause && IsMissingInformation(cause) ? cause : null;
+
+    // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record (a missing-information cause's derived record is
+    // ReportDerived's, MissingInformationCause): a declaration's premise error relates the premises that linked it (SPEC 8.2.3), read
+    // from their published Failed state (FailedPremiseClauses), never proved again.
+    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
+        => node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
 
     private Koto? ConformanceDiagnosticCause(Koto owner)
         => owner is StructKoto or EnumKoto && this.RecordedFailure(owner) == BindingFailure.InvalidConstraint ? this.ConstraintCause(owner) : null;
