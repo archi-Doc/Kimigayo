@@ -24,9 +24,11 @@ public class BuildCommand : ISimpleCommand
     {
         Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
         {
+            // A target, Debug or lock option: an error with a manifest, which carries the generation settings (IMPL 20.3, 20.3.2).
+            var generationOptions = options.Target.Length != 0 || options.Debug || options.Locked;
             if (options.Native is { } native)
             {
-                if (args.Length != 1 || options.Manifest is not null || options.Target.Length != 0 || options.Debug || options.Locked)
+                if (args.Length != 1 || options.Manifest is not null || generationOptions)
                 {
                     throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
                 }
@@ -36,7 +38,7 @@ public class BuildCommand : ISimpleCommand
 
             if (options.Manifest is { } manifest)
             {
-                if (args.Length != 0 || options.Target.Length != 0 || options.Debug || options.Locked)
+                if (args.Length != 0 || generationOptions)
                 {
                     throw new CommandInputException("Use kimi build --Manifest <path> without source, project, target, debug or lock options; generation settings come from the manifest.");
                 }

@@ -308,23 +308,22 @@ internal static partial class NativeToolchain
         }
     }
 
-    // One line of build --Native's output: a JSON array [kind, message], the kind a DiagnosticSeverity's name (a report) or Failure
-    // (null: the build's failure).
+    // One line of build --Native's output: a JSON array of two strings [kind, message], the kind a DiagnosticSeverity's name (a report)
+    // or Failure (null: the build's failure).
     private static (DiagnosticSeverity? Severity, string Message) Relay(string line, string output)
     {
         try
         {
-            if (JsonNode.Parse(line) is JsonArray and [JsonValue kind, JsonValue message])
+            if (JsonNode.Parse(line) is JsonArray and [JsonValue kind, JsonValue message] && kind.TryGetValue(out string? name) && message.TryGetValue(out string? text))
             {
-                var name = kind.GetValue<string>();
                 if (name == Failure)
                 {
-                    return (null, message.GetValue<string>());
+                    return (null, text);
                 }
 
                 if (Enum.TryParse<DiagnosticSeverity>(name, out var severity))
                 {
-                    return (severity, message.GetValue<string>());
+                    return (severity, text);
                 }
             }
         }
