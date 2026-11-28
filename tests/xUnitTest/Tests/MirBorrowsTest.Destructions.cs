@@ -765,7 +765,7 @@ public sealed partial class MirBorrowsTest
     // - Drop at `=`: localBad (also localDrop2Bad, reset and k2's resetSpecBad, the same source); localReachBad uses slot first and errs
     //   all the same by the whole-holder text (as Raw's viaOk); quietCtorBad errs at its construction, not at a drop (Quiet has none):
     //   Quiet.init may put its own pointer in p and store q through it in storage the body does not own (15.6.4 "a nominal Type's Fields
-    //   included", the owner's O-365 (a); PLAN G841 (3)); so does quietCtorU8Bad, whose p is a raw/u8: p is a layer QuietU8 states, and
+    //   included", the owner's O-365 (a); DECISIONS R4-M245); so does quietCtorU8Bad, whose p is a raw/u8: p is a layer QuietU8 states, and
     //   through such a layer the call may store what a raw layer it writes retains, whatever its pointee (SPEC 5.7 Calls and its example
     //   throughField; R4-M241); quietFieldOk is the valid twin for the destruction rule: the constructors receive only null, w's address
     //   enters x by a body write and the old x is replaced without a drop; nullQOk's drop stores null; statedBad and
@@ -896,6 +896,24 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(DropShapes + Form(DropForms, form));
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]))}]");
+    }
+
+    // SPEC 15.6.6, 16.3.2, 15.1.6 (PLAN G220): a Drop observes only what its group destroys (A2's walk, MirDropTable.Destroyed, as A4
+    // reads it). S's drop writes through its r, so destroying an S observes y's Loan. A case-tested Subject's `.None` arm destroys no S
+    // (a5Dropping), nor does an Open group whose S was moved out, leaving an i32 (a5Partial): `y = 2` there is valid. A `_` that keeps
+    // the S in the Subject destroys it at the arm's exit, after `y = 2` while y's Loan is live (iA5Dropping, iA5Partial).
+    [Theory]
+    [InlineData("a5Dropping", "S", "S.init(y@uniq)", "        .Some(let s) => return 0\n        .None\n            y = 2\n            return y\n", "")]
+    [InlineData("iA5Dropping", "S", "S.init(y@uniq)", "        .Some(_)\n            y = 2\n            return y\n        .None => return 0\n", "iA5Dropping: y = 2")]
+    [InlineData("a5Partial", "(S, i32)", "(S.init(y@uniq), 3)", "        .Some((let s, _))\n            consume(s@move)\n            y = 2\n            return y\n        .None => return 0\n", "")]
+    [InlineData("iA5Partial", "(S, i32)", "(S.init(y@uniq), 3)", "        .Some((_, let n))\n            y = 2\n            return y + n\n        .None => return 0\n", "iA5Partial: y = 2")]
+    public void ADropObservesOnlyWhatItsGroupDestroys(string form, string item, string made, string arms, string expected)
+    {
+        var c = MirBuildTest.Compile(
+            "struct S {a}\n    let r: uniq/i32 during a\n    public init(r: uniq/i32 during a) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
+            $"func consume<T>(value: T) => ()\nfunc {form}(flag: bool) -> i32\n    var y = 1\n    let o: Option<{item}> = if flag\n" +
+            $"        yield .Some({made})\n    else => .None\n    match o@move\n{arms}");
+        Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
     // SPEC 4.1, 15.6.6 (R8-X1 U3): a destruction that observes no Origin adds no requirement. Pair has no drop, and a `[0 of Guard]` it
