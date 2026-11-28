@@ -437,14 +437,15 @@ public sealed partial class Binding
     // no row: it publishes each to its query's row sink (CallableInstance.Rows), whose reader forms or drops them; a query without one
     // (a Constraint's proof, conformance, specialization, a contract match) reads the conjunct as not proven: premises alone.
     // A row's every end is one A5 judges in the body (the Middle's option (b), board C-400), so a shorter end that is another
-    // declaration's atom (the view's row 9, ForeignDeclarationAtom) keeps the comparison's own record (SPEC 15.6.1, premises alone) where
-    // the comparison decides it by SPEC: a Function Item's universal or an anonymous function's per-call Origin, both of which it solves
-    // (SPEC 15.3.7, DefinitionContractFits; board D-822), or an enclosing comparison's required per-call Origin, which is rigid (a30:
-    // g's result compared under the outer required j0). A required per-call Origin of this comparison is the L1 lift's. A condition
+    // declaration's atom (one no row of the view classes, ForeignDeclarationAtom) keeps the comparison's own record (SPEC 15.6.1, premises
+    // alone) where the comparison decides it by SPEC: a Function Item's universal or an anonymous function's per-call Origin, both of which
+    // it solves (SPEC 15.3.7, DefinitionContractFits; board D-822), or an enclosing comparison's required per-call Origin, which is rigid
+    // (a30: g's result compared under the outer required j0). A required per-call Origin of this comparison is the L1 lift's. A condition
     // naming a deferred result slot's atom not yet completed, at either end (DeferredIn, R7-O2 O2-F), is one row before that guard: its
     // premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it with the atom completed or reads a refuted atom's Dependent
-    // end, and where A5 cannot class the other end its located limit stands, never a record judged without the fact. The ends arrive
-    // as written; the comparison instantiates them here.
+    // end, never a record judged without the fact; a row with another declaration's end as written is that signature's declaration row
+    // (Stamped), and a deferred end completed to another declaration's atom is O1's latent row 1, a broken contract (Z9 c2). The ends
+    // arrive as written; the comparison instantiates them here.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
@@ -502,7 +503,8 @@ public sealed partial class Binding
 
     // The L1 lift's bound: the meet of the Origins of the body that the comparison's premises entail to outlive the required per-call
     // Origin `slot` (the closure from it; a per-call Origin of a Function Type, a top-like node or an unnamed node is no bound), `static`
-    // when none; `slot` itself where the premises cannot be read (MaxOriginPremiseDepth), so A5 keeps its located limit there.
+    // when none; `slot` itself where the premises cannot be read (MaxOriginPremiseDepth); a row naming it is that signature's declaration
+    // row (Stamped), judged by the declaration judge.
     private BoundOrigin RequiredSlotBound(BoundOrigin slot, Koto use, in CallableInstance comparison, ulong condition)
     {
         if (this.BeginRequest(use, comparison, slot, null) is not { } environment)
@@ -606,7 +608,17 @@ public sealed partial class Binding
     // met again forms nothing new: its rows are a function of the part, the occurrence and the frame (the obligation set keeps one), and
     // the premises at the occurrence only grow during the walk (a row adds a region bound), so a clause its first visit proved stays proven.
     private void AddTypeClauseObligations(BoundType type, Koto occurrence)
-        => this.ClauseObligationPart(type, occurrence, this.clauseParts.Begin(this.storageVersion));
+    {
+        var query = this.clauseParts.Begin(this.storageVersion);
+        try
+        {
+            this.ClauseObligationPart(type, occurrence, query);
+        }
+        finally
+        {
+            this.clauseParts.End(query);
+        }
+    }
 
     private void ClauseObligationPart(BoundType type, Koto occurrence, uint query)
     {

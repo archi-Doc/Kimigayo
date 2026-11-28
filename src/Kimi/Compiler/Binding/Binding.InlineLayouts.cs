@@ -187,16 +187,23 @@ public sealed partial class Binding
     private void WalkInlineStorage(InlineSummary summary)
     {
         var query = this.layoutParts.Begin(this.storageVersion);
-        if (summary.Binding is { } binding)
+        try
         {
-            this.VisitInlinePart(summary, binding, query);
-            return;
-        }
+            if (summary.Binding is { } binding)
+            {
+                this.VisitInlinePart(summary, binding, query);
+                return;
+            }
 
-        var shape = summary.Declaration!.Adt!;
-        for (var i = 0; i < shape.Types.Count; i++)
+            var shape = summary.Declaration!.Adt!;
+            for (var i = 0; i < shape.Types.Count; i++)
+            {
+                this.VisitInlinePart(summary, shape.Types[i].BoundType, query);
+            }
+        }
+        finally
         {
-            this.VisitInlinePart(summary, shape.Types[i].BoundType, query);
+            this.layoutParts.End(query);
         }
     }
 

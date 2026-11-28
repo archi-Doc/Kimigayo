@@ -65,6 +65,10 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Lens = "struct Lens<T> {source}\n    internal let at: ref/T during source\n";
 
+    private const string Constant = "func constant() -> ref/i32 during s => $abort(\"never\")\n";
+
+    private const string Apply = "func apply(f: () -> i32) -> i32 => f()\n";
+
     private const string View = "struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct H2 {a}\n    public var o: objuniq/P during a\n";
 
     // BU's 2c-9 review, B1: a body keeping, past a block, what a call through a Function Type annotation that writes every input returns.
@@ -162,6 +166,25 @@ public partial class OriginRelationDiagnosticTest
         Assert.Equal(("omitted", "Lens<i32>"), (error.Reason![1].Origin, error.Reason[1].Value));
         var related = Assert.Single(error.Related!);
         Assert.Equal(("origin", "Lens<i32>"), (related.Role, Text(source, related.Span)));
+    }
+
+    // SPEC 23.1 (PLAN G239): an Open stand-in is an unnamed Origin that occurs at its node, so it is shown as omitted by that node's text,
+    // never by its kind (Inference): the call constant()'s region, the value call outer(p)'s result region, and the per-call stand-ins of
+    // the function reference bounded and of an anonymous function argument. A result expectation or an argument written `during static`
+    // gives constant()'s `s` the contravariant candidate static (SPEC 15.3.6), so those calls are valid. Each record: its code, primary,
+    // Origin values and the text that names them (its label, else its Note).
+    [Theory]
+    [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static")]
+    [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static")]
+    [InlineData("func bounded(n: ref/i32) -> ref/i32 during s\n    origin n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven")]
+    [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven")]
+    [InlineData(Constant + "func keep(x: ref/i32 during static) -> i32 => 0\nfunc f() -> i32\n    return keep(constant())\n" + Main, "")]
+    [InlineData(Constant + "func f() -> i32\n    let g = func () -> ref/i32 during static => constant()\n    return 0\n" + Main, "")]
+    public void AnOpenStandInIsShownByItsNode(string source, string records)
+    {
+        var errors = DiagnosticCorpus.Check(source).Diagnostics;
+        Assert.Equal(records, string.Join(" | ", errors.Select(x => $"{x.Code} {Text(source, x.Span)}: " +
+            string.Join(", ", x.Reason!.Where(static r => r.Origin is not null).Select(static r => $"{r.Origin} {r.Value}")) + $"; {x.Label ?? x.Note}")));
     }
 
     // SPEC 15.3.4, 15.6.1 (PLAN G216): an omitted Origin of a borrow layer nested in an anonymous function's or a local Function Type's

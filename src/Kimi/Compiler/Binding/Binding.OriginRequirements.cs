@@ -278,7 +278,15 @@ public sealed partial class Binding
         {
             if (collectEdges)
             {
-                this.CollectRequirementEdges(type, work, this.visitedParts.Begin(this.storageVersion));
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
+                {
+                    this.CollectRequirementEdges(type, work, query);
+                }
+                finally
+                {
+                    this.visitedParts.End(query);
+                }
             }
             else
             {
