@@ -469,7 +469,15 @@ public sealed partial class Binding
                     if (payload is null)
                     {
                         plan.Invalid = true;
-                        this.Record(children[i], BindingFailure.InvalidPattern, []);
+                        if (this.HasFailureCauses(selected.Payload[i]))
+                        {
+                            this.RestOnFailure(children[i], selected.Payload[i]); // SPEC 23.1.2 (R7-N6, G52): its declared Type failed.
+                        }
+                        else
+                        {
+                            this.Record(children[i], BindingFailure.InvalidPattern, []);
+                        }
+
                         unread ??= children[i];
                     }
                 }

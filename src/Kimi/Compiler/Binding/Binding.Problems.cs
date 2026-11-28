@@ -217,7 +217,10 @@ public sealed partial class Binding
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
     // node's recorded inputs (IsDerived, rule W), else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
-        => (this.IsDerived(node, failure, code) ? this.derivedIssues : this.issues).Add(new(node, code) { Failure = failure, Problem = problem });
+    {
+        BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
+        (this.IsDerived(node, issue) ? this.derivedIssues : this.issues).Add(issue);
+    }
 
     // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of
     // its own, direct or derived by its own requirement (CollectProblem), except an Origin record outside Binding.Issues (OutsideIssues).
@@ -354,6 +357,22 @@ public sealed partial class Binding
                 // Role 0: the tentative selection or group contract, 1: the constructor the check found or the corresponding declaration.
                 this.ReportConstructionCheck(node, store, index, problem);
                 break;
+            case BindingFailure.MissingImplementation or BindingFailure.IncompatibleImplementation or BindingFailure.Ambiguous or BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
+                // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
+                node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
+                break;
+            case BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification, { Kind: ProblemFactKind.Cause }]:
+                // Role 1, "requirement", and role 0, "specification": a specified Type its binding does not form (RestOnSpecification's own
+                // record, VerifyConformance, R7-N6); the Cause is never shown.
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null), ("specification", this.compilation.SyntaxOf(specification.Site), null)],
+                    condition: problem.Condition);
+                break;
             case BindingFailure.InvalidAssociatedType or BindingFailure.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Instance) is not null:
                 this.ReportDisagreement(node, store, index, problem);
                 break;
@@ -459,7 +478,7 @@ public sealed partial class Binding
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);
                 break;
-            case var _ when this.report.Facts(index).IsEmpty:
+            case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:

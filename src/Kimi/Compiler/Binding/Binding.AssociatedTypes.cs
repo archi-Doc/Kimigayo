@@ -404,15 +404,6 @@ public sealed partial class Binding
     private void BindAssociatedSpecification(IsKoto clause, BindingScope scope, BindingSymbol? owner = null)
     {
         owner ??= scope.Owner.BoundSymbol!;
-        if (IsRecovery(clause, out _) || IsRecovery(clause.Left, out _))
-        {
-            // The head failed (SPEC F.6.2): the specification is judged no further, and its requirement keeps its own records (23.1.2).
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
-            this.BindRequirement(clause.Right, BoundType.Unit, false, this.NodeScope(clause, scope));
-            clause.BoundConstraint = owner.Declaration is ContractKoto ? this.InternConstraint(new(ConstraintKind.Error)) : null;
-            return;
-        }
-
         var requirement = this.BindSpecification(clause, scope, owner);
         if (requirement is not null)
         {
@@ -435,23 +426,26 @@ public sealed partial class Binding
 
     private BoundConstraint? BindSpecification(IsKoto clause, BindingScope scope, BindingSymbol owner)
     {
-        if (clause.FormationType is not null)
+        var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
+        if (recovered)
+        {
+            this.Record(clause, BindingFailure.InvalidConstraint, []); // The head failed (SPEC F.6.2): the specification is judged no further.
+        }
+        else if (clause.FormationType is not null)
         {
             this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
 
-        var projection = this.BindAssociatedName(clause, scope, owner, out var pending);
-        if (pending)
+        var pending = false;
+        var projection = recovered ? null : this.BindAssociatedName(clause, scope, owner, out pending);
+        if (pending || projection is not { Symbol: { } associated })
         {
-            // The requirement binds against no subject and keeps its own records, as under a pending subject (BindConstraint).
+            // SPEC 23.1.2 (R7-N6, G726): a failed head, or a selector pending or naming nothing, leaves the specified Type a part: it binds
+            // against no subject and keeps its own records, as under a pending subject (BindConstraint); only a pending selector is the
+            // clause's open verdict.
             var open = this.BindRequirement(clause.Right, BoundType.Unit, false, this.NodeScope(clause, scope));
-            return open.Kind == ConstraintKind.Error ? open : this.InternConstraint(new(ConstraintKind.Unresolved));
-        }
-
-        if (projection is not { Symbol: { } associated })
-        {
-            return null;
+            return !pending ? null : open.Kind == ConstraintKind.Error ? open : this.InternConstraint(new(ConstraintKind.Unresolved));
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
@@ -793,6 +787,55 @@ public sealed partial class Binding
     // The first candidate of a conformance's binding of `associated` (the identity atom it is formed from), or null.
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
+
+    // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
+    // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with
+    // Inner not inferred), so the verdict comparing its candidates reads it directly. Read only where the check found no Type.
+    private BoundRequirement? CandidateHole(BoundConformancePath path, BoundRequirement associated)
+    {
+        if (this.AssociatedBindingOf(path.RootPath, associated) is not { Candidates.Count: > 0 } binding)
+        {
+            return null;
+        }
+
+        var root = path.RootPath;
+        var self = this.ConformanceSelf(root);
+        var held = this.BeginFormation();
+        try
+        {
+            for (var i = 0; i < binding.Candidates.Count; i++)
+            {
+                if (this.ContractType(binding.Candidates[i], root.Scope, self) is var formed && this.PendingAssociatedType(formed) && Hole(formed) is { } hole)
+                {
+                    return hole;
+                }
+            }
+        }
+        finally
+        {
+            this.EndFormation(held);
+        }
+
+        return null;
+
+        BoundRequirement? Hole(BoundType type)
+        {
+            if (this.InferenceHoleOf(path, type) is { } hole && !path.AssociatedStorage.ContainsKey(hole))
+            {
+                return hole;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (Hole(type.Components[i]) is { } inner)
+                {
+                    return inner;
+                }
+            }
+
+            return null;
+        }
+    }
 
     // SPEC 8.5.1 Qualification: the identity of `associated` in `path`'s shape that `qualifier` (none: any) names at `receiver` in
     // `scope`, else null, also when two do. Identities the root path keys to one binding (JoinMembers) are one associated Type and count

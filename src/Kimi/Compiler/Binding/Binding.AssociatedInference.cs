@@ -555,12 +555,23 @@ public sealed partial class Binding
         };
         var declaration = this.compilation.SyntaxOf(facts[1].Site);
         var name = this.AssociatedIdentityText(facts[2], declaration);
-        var related = new (string Role, Koto At, string? Label)[facts.Length - 2];
-        related[0] = ("associated", declaration, name);
+        var shown = 1;
         for (var f = 3; f < facts.Length; f++)
         {
+            shown += facts[f].Kind == ProblemFactKind.Related ? 1 : 0;
+        }
+
+        var related = new (string Role, Koto At, string? Label)[shown];
+        related[0] = ("associated", declaration, name);
+        for (int f = 3, r = 1; f < facts.Length; f++)
+        {
+            if (facts[f].Kind != ProblemFactKind.Related)
+            {
+                continue; // A Cause (a limit rest's part) is a Binding cause, never shown (the ConstraintCause row).
+            }
+
             var at = this.compilation.SyntaxOf(facts[f].Site);
-            related[f - 2] = facts[f].Value switch
+            related[r++] = facts[f].Value switch
             {
                 1 => ("result", at, "declared result of " + DeclaringFunction(at).Name),
                 2 => (kind == InferenceProblem.Input ? "input" : "binder", at, kind == InferenceProblem.Input ? "undetermined input Type" : "binder outside the conformance scope"),

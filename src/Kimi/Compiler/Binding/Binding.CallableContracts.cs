@@ -58,6 +58,10 @@ public sealed partial class Binding
             }
 
             var expected = requirement.Result is { } requiredOutput ? this.ContractType(requiredOutput, scope, self) : null;
+            if (expected is not null && this.PendingAssociatedType(expected))
+            {
+                return ConstraintProof.Unknown; // SPEC 23.1.2: the result names a failed identity, read directly (as a parameter's, MatchesRequirement).
+            }
 
             // SPEC 15.3.7, 15.6.1, the owner's (a): a whole-contract comparison; each of its proofs, its solve's too, assumes the own
             // well-formedness of the requirement as substituted (Self, the Type's arguments), as 10.7's does (ContractFits).
