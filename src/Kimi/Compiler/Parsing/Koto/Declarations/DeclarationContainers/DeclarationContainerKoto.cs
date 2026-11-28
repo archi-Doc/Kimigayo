@@ -137,6 +137,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
     private DeclarationContainerKoto? nextArity;
 
+    // The container a detached container parses for (CreateDetached), or null.
+    private DeclarationContainerKoto? detachedFrom;
+
     private bool hasBindingHeader;
 
     private int fragmentOrdinal;
@@ -213,7 +216,8 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     /// <param name="genericArguments">The generic parameters, if declared.</param>
     /// <param name="origins">The origin names, if declared.</param>
     /// <param name="attributes">The selected fragment's Attribute chain.</param>
-    internal void AddHeader(TokenKind kind, ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
+    /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
+    internal bool AddHeader(TokenKind kind, ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
     {
         this.fragmentOrdinal++;
         if (attributes is not null)
@@ -252,7 +256,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             }
 
             this.HasIncompatibleBindingHeader |= !same;
-            return;
+            return false;
         }
 
         this.hasBindingHeader = true;
@@ -287,6 +291,8 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
                 this.OriginList.AddRange(origins);
             }
         }
+
+        return true;
     }
 
     /// <inheritdoc/>
@@ -536,8 +542,30 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
     {
         var detached = CreateStandalone(codeContext, this.TokenKind, default, range, string.Empty);
         detached.genericArguments = this.genericArguments;
+        detached.detachedFrom = this;
         return detached;
     }
+
+    /// <summary>Gets the container that declares the items this container parses (SPEC 9.4.1): this container, or for a detached one
+    /// (<see cref="CreateDetached"/>) the container it parses for, followed to the first that is not detached. That is an excluded item's
+    /// list container or a conditional conformance's owner, never a detached host, which has no Name or Parent.</summary>
+    internal DeclarationContainerKoto Declaring
+    {
+        get
+        {
+            var container = this;
+            while (container.detachedFrom is { } from)
+            {
+                container = from;
+            }
+
+            return container;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether this container is detached (<see cref="CreateDetached"/>): a conditional conformance's
+    /// Block or an excluded item's host. Among list containers (<see cref="ExcludedOwner{TContainer}.Container"/>) it is the Block.</summary>
+    internal bool IsDetached => this.detachedFrom is not null;
 
     /// <summary>Moves the parts a detached container (<see cref="CreateDetached"/>) parsed to the marker of the directive whose excluded
     /// syntax they are (SPEC 19.4): its Origin relations, then its children in ChildSlots order. The shared generic parameters stay
@@ -700,7 +728,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
         reader.Document(container, reader.PreviousSyntaxEnd, state.AttributeKoto);
         reader.Hover(container, nameSpan);
-        container.AddHeader(tokenKind, state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto);
+        if (container.AddHeader(tokenKind, state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto))
+        {
+            Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
+        }
+
         container.SetBases(declaration.Bases);
 
         if (reader.CurrentTokenKind == TokenKind.StartBlock)
@@ -739,7 +771,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             var constructor = Parser.ParseFuncDeclaration(ref reader, Parser.FunctionForm.Constructor);
             if (constructor is not null)
             {
-                constructor.DeclaringContainer = this;
+                constructor.DeclaringContainer = this.Declaring;
                 constructor.Parse(ref reader);
                 this.AddLast(constructor);
             }
@@ -792,6 +824,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
                     }
                 }
 
+                Parser.JudgeProtectedPlacement(propertyKoto, this);
                 this.AddLast(propertyKoto);
             }
 
@@ -830,14 +863,20 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
         CheckDeclarationOrder(ref reader, ref declarationOrder, DeclarationOrder.Function, reader.CurrentTokenRange);
         reader.Advance();
-        var form = this is ContractKoto ? Parser.FunctionForm.Requirement : Parser.FunctionForm.Function;
+        var form = this switch
+        {
+            ContractKoto => Parser.FunctionForm.Requirement,
+            StructKoto or EnumKoto => Parser.FunctionForm.Member, // A detached host keeps its container's kind (CreateDetached).
+            _ => Parser.FunctionForm.Function,
+        };
         var functionKoto = Parser.ParseFuncDeclaration(ref reader, form);
         if (functionKoto is null)
         {
             return true;
         }
 
-        functionKoto.DeclaringContainer = this;
+        functionKoto.DeclaringContainer = this.Declaring;
+        Parser.JudgeProtectedPlacement(functionKoto, this);
         if (form == Parser.FunctionForm.Requirement)
         {
             Parser.ParseRequirementBody(ref reader, functionKoto);
@@ -981,8 +1020,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
         return container;
     }
 
+    // list: the container whose list holds the item (ExcludedOwner.Container), which is this container in selected syntax.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ParseMemberItem(ref TokenReader reader, ref MemberParseState state)
+    private void ParseMemberItem(ref TokenReader reader, ref MemberParseState state, DeclarationContainerKoto list)
     {
         // A Contract item takes no attributes (SPEC 6.7, F.6.2 ContractItem): the prefix's are reported and attach to nothing.
         if (this is ContractKoto)
@@ -990,13 +1030,13 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             Parser.ReportPendingAttributes(ref reader);
         }
 
-        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it is kept for Binding to reject. Like the
-        // Constraints and relations below, it takes no attributes (SPEC 6.7).
+        // SPEC 8.11.1: an effect specification is a Contract item; elsewhere it declares no bound, judged from the list's container.
+        // Like the Constraints and relations below, it takes no attributes (SPEC 6.7).
         if (Parser.IsEffectStart(ref reader, specification: true))
         {
             Parser.ReportPendingAttributes(ref reader);
             Parser.RejectAccessWord(ref reader);
-            this.AddLast(Parser.ParseEffectBound(ref reader));
+            this.AddLast(Parser.ParseEffectItem(ref reader, list));
             return;
         }
 
@@ -1161,7 +1201,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
 
         public void ParseItem(ref TokenReader reader)
         {
-            this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state);
+            this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state, this.owner.Container);
             this.owner.Release(ref reader);
         }
 
