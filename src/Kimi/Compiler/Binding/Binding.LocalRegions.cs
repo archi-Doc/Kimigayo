@@ -11,7 +11,7 @@ namespace Kimi.Compiler;
 // one with its value), the bounds recorded on them (RecordLocalRegionBound, RecordRegionBound) and the lower bounds a slot region is
 // recorded to outlive (RecordRegionTarget), their finite sources (LocalRegionSources) and the value that brought a source in
 // (LocalRegionSourceUse), and the relations judged through those sources (RegionContains, JudgeLocalRegion). A row is read through one
-// find (Region) and written through one create (WrittenRegion).
+// find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -205,7 +205,7 @@ public sealed partial class Binding
             ? this.ResolveReceiver(this.CompletedOrigin(region.Parents[index])) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
-        => IsLocalRegion(origin) || this.Region(origin) is { Parents.Count: not 0 };
+        => IsLocalRegion(origin) || this.HasRecordedBound(origin);
 
     // The value that brought `source` into the region graph `region` reads, by LocalRegionSources' walk (each parent as stored, its
     // receivers resolved at its bound's value, meet operands expanded, a meet `region` through its region operands): the value of the bound
@@ -908,6 +908,10 @@ public sealed partial class Binding
         _ = PassPart.Find(PassPart.Parts(this.Library.Layer.Part.Regions, this.localRegions), origin, out var region);
         return region;
     }
+
+    // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
+    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) read it.
+    private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
