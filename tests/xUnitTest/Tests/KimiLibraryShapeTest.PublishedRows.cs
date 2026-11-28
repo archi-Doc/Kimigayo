@@ -11,12 +11,12 @@ namespace XunitTest;
 public partial class KimiLibraryShapeTest
 {
     // SPEC 4.9.6 (PLAN G264 U0′): the catalog recognizes Array `truncate` and `removeAll` and carries their rows, each destroying the Type
-    // below parameter 0, its receiver, not in place, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row): the
-    // destroyed slots exactly (bit i: slot i).
+    // below parameter 0, its receiver, not in place, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row), and
+    // `removeAll` the Type below parameter 1, the `matching` it consumes: the destroyed slots exactly (bit i: slot i).
     // Fail-before: `truncate`'s entry has no row and `removeAll` has no entry.
     [Theory]
     [InlineData("truncate", 0b1)]
-    [InlineData("removeAll", 0b1)]
+    [InlineData("removeAll", 0b11)]
     [InlineData("clear", 0b1)]
     public void ArrayTruncateAndRemoveAllCarryTheirRows(string name, int destroys)
     {

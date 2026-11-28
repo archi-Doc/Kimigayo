@@ -10,13 +10,13 @@ internal static partial class KimiLibraryCatalog
     // The published rows (SPEC 4.9.6, 22.10.1) the entries name: no user code beyond the input accesses; `K` equality; the destruction
     // of the target in place (`replace`) or of its elements (the `clear`s, `truncate`); the calls of the Callable input (parameter 1),
     // then the destruction of the target's removed elements (`removeAll`, SPEC 4.9.7: after the last call) and of the Callable input it
-    // consumes (DECISIONS BU-70); a formatting of the value (first parameter, or second after a writer). Every initializer the entries
+    // consumes (slots 0 and 1); a formatting of the value (first parameter, or second after a writer). Every initializer the entries
     // and the index read is in this file, in order: the order of static initializers across partial files is not defined.
     private static readonly PublishedRow None = new(Runs: null); // Not `default`, which skips the parameter defaults (On 0, Calls 0).
     private static readonly PublishedRow Equality = new(KimiDeclarationId.Equatable, On: 1);
     private static readonly PublishedRow Replace = new(Destroys: 0b1, InPlace: true);
     private static readonly PublishedRow Target = new(Destroys: 0b1);
-    private static readonly PublishedRow CallsThenTarget = new(Destroys: 0b1, Calls: 1);
+    private static readonly PublishedRow CallsThenTarget = new(Destroys: 0b11, Calls: 1);
     private static readonly PublishedRow Formats = new(KimiDeclarationId.Utf8Format, On: 0);
     private static readonly PublishedRow FormatsValue = new(KimiDeclarationId.Utf8Format, On: 1);
 

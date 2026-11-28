@@ -397,10 +397,8 @@ internal sealed partial class MirEffects
 
             if (row.Calls >= 0)
             {
-                var callable = this.Below(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input, called then destroyed.
-                var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Process(signature is null ? null : callable, Shared, signature: signature);
-                this.Process(callable, Drop);
+                var signature = this.CallsSignature(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input's calls.
+                this.Process(signature is null ? null : this.Below(symbol, subst, row.Calls), Shared, signature: signature);
             }
 
             return;

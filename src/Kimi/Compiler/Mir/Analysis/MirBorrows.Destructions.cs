@@ -79,7 +79,8 @@ internal sealed partial class MirBorrows
 
     // A published operation's cleanup (SPEC 4.9.6, 15.6.4; DECISIONS BU-70): the destruction of the Type below each parameter slot its
     // row's Destroys names, composed at the call after its own rows over the argument's value as the receiver: the borrow of the destroyed
-    // target (`clear`, `truncate`, `removeAll`, `replace`), or a by-value input's own value (`insertOrReplace`'s unused key). The slots
+    // target (`clear`, `truncate`, `removeAll`, `replace`), or a by-value input's own value (`insertOrReplace`'s unused key, `removeAll`'s
+    // `matching`, which the callee destroys after its last call, SPEC 16.3.3). The slots
     // compose in ascending order: Compose rewrites argValues[0], which the lowest slot, a receiver at position 0, reads first.
     private void Destroying(ulong[] state, in MirTerminator call)
     {

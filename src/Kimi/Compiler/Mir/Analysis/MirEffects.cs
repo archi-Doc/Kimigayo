@@ -328,11 +328,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             if (row.Calls >= 0)
             {
                 // SPEC 4.9.6, 8.11.4: the row's Callable input, called through a shared borrow of the actual argument with its one
-                // signature and then destroyed.
-                var callable = this.Below(symbol, subst, row.Calls);
+                // signature (its destruction is a Destroys slot).
                 var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Item(signature is null ? null : callable, Shared, signature: signature);
-                this.Item(callable, Drop);
+                this.Item(signature is null ? null : this.Below(symbol, subst, row.Calls), Shared, signature: signature);
             }
 
             return;

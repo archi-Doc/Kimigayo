@@ -498,7 +498,7 @@ public partial class KimiLibraryShapeTest
                 "DictionaryTryGet equals 1 0 False -1", "DictionaryClear  -1 1 False -1", "DictionaryShrinkToFit  -1 0 False -1",
                 "DictionaryIndexUniq equals 1 0 False -1", "StorageArrayCapacity  -1 0 False -1", "DictionaryStorageCapacity  -1 0 False -1",
                 "DictionaryStorageFindEntry equals 1 0 False -1", "ArrayAppendCopies  -1 0 False -1",
-                "ArrayTruncate  -1 1 False -1", "ArrayRemoveAll  -1 1 False 1", "ArrayInsertPosition  -1 0 False -1", "ArrayAppendAll  -1 0 False -1",
+                "ArrayTruncate  -1 1 False -1", "ArrayRemoveAll  -1 3 False 1", "ArrayInsertPosition  -1 0 False -1", "ArrayAppendAll  -1 0 False -1",
                 "ArrayRemovePosition  -1 0 False -1", "ArraySwapPositions  -1 0 False -1", "ArraySwapRemove  -1 0 False -1", "ArrayReverse  -1 0 False -1",
             ],
             rows);

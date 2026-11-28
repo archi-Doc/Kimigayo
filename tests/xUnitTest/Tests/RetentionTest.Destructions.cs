@@ -17,12 +17,13 @@ public sealed partial class RetentionTest
     private const string RawStash = "func stash(p: raw/(raw/u8), q: raw/u8) -> bool\n    unsafe => *p = q\n    return true\n";
 
     // SPEC 4.9.6, 15.6.4 (PLAN G264 U0′): `truncate` and `removeAll` publish 4.9.6's rows as catalog facts that TyCtxt.Published reads as it
-    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, not in place (the destroyed slots exactly,
-    // bit i: slot i). The representation of `removeAll`'s calls of `matching` is the candidates' (no column is pinned here; MirEffectsTest
-    // observes the composition). Fail-before: `truncate` and `removeAll` have no row (Published is null).
+    // reads `clear`'s (the comparison): each destroys the Type below its receiver, parameter 0, not in place, and `removeAll` the Type
+    // below the `matching` it consumes, parameter 1 (the destroyed slots exactly, bit i: slot i). The representation of `removeAll`'s calls
+    // of `matching` is the candidates' (no column is pinned here; MirEffectsTest observes the composition). Fail-before: `truncate` and
+    // `removeAll` have no row (Published is null).
     [Theory]
     [InlineData("truncate", 0b1)]
-    [InlineData("removeAll", 0b1)]
+    [InlineData("removeAll", 0b11)]
     [InlineData("clear", 0b1)]
     public void ATruncateOrRemoveAllRowDestroysBelowItsReceiver(string name, int destroys)
     {

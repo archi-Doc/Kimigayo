@@ -27,8 +27,8 @@ public sealed partial class MirEffectsTest
     }
 
     // SPEC 4.9.6: each Kimi body with a row stays within it in A4's items, with abstract Type parameters: an atom is the row's requirement
-    // on the Type below its parameter, a shared call through its Callable input, or a destruction the row's target or Callable input
-    // reaches or the premises prove Copy (as A4 resolves an atom at the top); an Unknown only a call of the row's requirement on that Type
+    // on the Type below its parameter, a shared call through its Callable input, or a destruction a slot the row destroys (its target,
+    // its consumed Callable input) reaches or the premises prove Copy (as A4 resolves an atom at the top); an Unknown only a call of the row's requirement on that Type
     // (A4 judges a direct requirement call by the premises, SPEC 8.11.3), in the body or a body without a row it enters; no other class.
     // A linked constructor's row is its implementation's.
     [Fact]
@@ -74,7 +74,7 @@ public sealed partial class MirEffectsTest
                 foreach (var atom in effects.Items(body, view, out _))
                 {
                     if (!(atom.Kind == MirEffects.Requires ? ReferenceEquals(atom.Requirement, row.Runs) && ReferenceEquals(atom.Type, on)
-                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type) || ReferenceEquals(atom.Type, calls) || reached.Contains(atom.Type)
+                        : atom.Kind == MirEffects.Drop ? c.Types.Copies(operation).Copy(atom.Type) || reached.Contains(atom.Type)
                         : atom.Kind == MirEffects.Shared && ReferenceEquals(atom.Type, calls)))
                     {
                         outside.Add($"{name}: {(atom.Kind == MirEffects.Drop ? "Drop" : atom.Kind)} {atom.Type.Name}");
