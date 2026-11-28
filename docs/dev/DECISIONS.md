@@ -4454,6 +4454,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Size: presized to 384: the library's 339 distinct case Types and a program's own; a larger program grows it once.
   - Rejected: a cache in `MirTypes` (static, wrong across compilations) or in `TyCtxt` (a MIR fact on Binding's representation); keying
     the walk's own memo by stored part and positions (more code, a walk per local stays).
+  - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): the key is the case Type with the view's cases restricted to
+    the pair binders it mentions (`(BoundType, PairCase[])` by reference, `TyCtxt.CasesOf`). `HoldsLoans` takes the cases and reads
+    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) is
+    re-measured at PLAN G1514's commit 3, when the cases first take effect.
 - **R4-M141 Own-step entries make a view a producer only where an access may depart one (G258 D2)** (2026-10-26; the owner's 「D1・D2 を採用
   (推奨)」 of 2026-10-26; the G258 report's §4 D2, option (a)). Supersedes R4-M124's State clause "and its view a producer (D5)" and adds
   a term to R4-M98's D5 producer list.
@@ -8495,6 +8499,13 @@ and migration obligations remain in force; no numeric cap changes are authorized
     target in a pair slot forms no Type under the caller's premises, BU-240, so `tests\mir\cases.kimi`'s valid `peek(x)` got a Limit)
     and (P), a pair-slot branch in `CaseSubst` through `PairBinding` (`PairBinding` of `Form` is `Form`: it moves nothing); a new key
     representation for the view (`CaseSubst` already tells views apart exactly where a Type changes).
+  - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): `CaseSubst` and its key sentence are deleted. `RetentionKey`
+    holds the call's case-free Subst and a `RetentionView`: its scope, and the view's cases restricted to the pair binders its Self,
+    Declaring and Types mention (`TyCtxt.CasesOf`). A Value-path key holds the same restriction over its signature, and an erased
+    destruction's over its receiver. The rejected "new key representation for the view" is adopted. Its reason ("`CaseSubst` already
+    tells views apart") ends when PLAN G1514's commit 3 keeps a pair slot formed in `CaseType` (BU), since a cased Subst then no longer
+    tells views apart. Commit 1 lands the key first; it tells the same views apart as `CaseSubst` until then. The Remainder's
+    destruction sentence stands until commit 3 (PLAN G1396).
 - **R4-M247 G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided**
   (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews)
   SPEC 15.6 Holders, 15.6.4, 5.2, 5.2.2, 5.7 Calls; IMPL 21.1.
@@ -20470,6 +20481,43 @@ resumed by R4-M86 (2026-10-20).
     writer: the inferred arm needs an inference batch, which only an inference hole makes, every library conformance binds each
     parameterless associated identity explicitly, and a program adds no conformance to a library Type (SPEC 8.6.1), so a library hole
     would first need the freeze classification.
+- **BU-283 A Type names its pair binders; Binding retention keys and carries a view's cases (PLAN G1514 commits 1 and 2; the Binding half of R7-M141)**
+  (2026-11-28; Front, Binding; Major; commits 139dea65ee and 11a70f3a21, no record move) SPEC 8.15.2, 15.6.4.
+  - **The key (R7-M141), permanent, its contract at the code.** `BoundType.PairLayerBinders` is the pair binders a Type mentions:
+    each once, by the symbol `PairCase.Target` names (`IsPairLayer`'s layers), over its components and BU-60's held context, in
+    first-occurrence order. It is computed at construction with the other subtree summaries and replaces `containsPairLayer`
+    (`ContainsPairLayer` is `PairLayerBinders.Length != 0`). A Type reuses its contributing component's array and allocates only
+    where distinct sets merge (`MergeBinders`). `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and `CasesOf(in PlaceKey,
+    cases)` read the view's case of each binder (`PairCase.Of`; no recursion, so no mode and no layer arm shared with CaseType)
+    through one `Restrict` and intern the list by content. The array is a key only, never a Type. `CaseSubst` and its `caseTypes`
+    table are deleted.
+  - **Retention reads stored parts in a view through one pure producer.** `HeldRun(type, written, holder, cases, out complete)`
+    (with `BodyRun`, 5, and `StoredRun(type, holder, cases)`, its sibling over `StoredHoldings`) reads each entry it appends to
+    `retentionHeld` (`Part`, `Written`, `Holder`) by `CaseType` in its `cases` parameter, in one rewrite (`CaseEntries`). It reads no
+    field. `TyCtxt.Holdings` takes the cases and ends in the same rewrite. Component loops read through one reader beside it
+    (`RetentionType`, in Instantiated's cases). `InstanceRetention` reads the walk's roots by `CaseType` once, as before;
+    `Instantiation` keeps the case-free Subst.
+  - **The carrier (R7-M141).** `RetentionView(BindingScope? Premises, PairCase[] Cases)`; `retentionViews` is `(RetentionView Kept,
+    RetentionView Instantiated)`.
+    - Kept's cases are `[]` for a declared callee and Instantiated's for a Closure (DeclareSignature's null target). RetainsErased's
+      Kept is `new(null, [])`.
+    - `Binding.Retains`' sixth parameter is the instantiated view in place of its premises. `RetainsErased` takes `PairCase[] cases`
+      (5). Only these two set `retentionViews`, inside the `try`, and `EndRetention` resets it.
+    - The walk's direct producer calls pass `retentionViews.Instantiated.Cases`, or the `view` a walk position takes (the `view`
+      parameters of Takes, Returns, Writes, WrittenThrough, Occurs and Identical are the `RetentionView`). A declared reading
+      (`DeclaredRun`, `HiddenKind`) passes Kept's cases, and A5's `OwnParts` passes `[]` to `DeclaredRun`.
+    - `retentionPast` and `retentionHolders` hold `(Type, Cases)` entries, each writer storing its own reading's cases (`Handed`
+      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with `[]`, its callers' view through
+      commit 2: a Closure's cased signature, whose `held` is `[]` while MIR passes case Types, and a declared callee's subjects
+      (CI-F3). Commit 3 takes the cases from its callers.
+    - `MayCarry(type, cases)` (2) reads each entry in its own, and `retentionCarried` is keyed by (Type, cases).
+    - The Value-callee `TyCtxt.Retains` (4) and `RetainsErasedDestruction` (3) take the cases. A5's key path (`Select`, `Base`,
+      `OwnLayers`, `OwnParts`, `Leading`, `RawPlaces`) takes them as a parameter; `OwnParts(in PlaceKey part, cases, into)` (3) reads
+      each part's entries through `HeldRun` and sets no storage-walk state.
+  - **Commits 1 and 2.** Commit 1's computation entries pass `[]`, so each producer, `MayCarry` and key reads as before; commit 2's
+    pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
+    `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
+    Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -31834,6 +31882,68 @@ Closure row of `MirCases.Branch`).
   - Stage (F 21:32): such a join reaches MIR only as R7-M64's temp of no Type (`?`); it stays while OP-2 rests the join (BU-78,
     T1) and goes with OP-2's resting, if Binding ever publishes a Type for a join no source supplied a candidate to (not planned;
     G500 restores the call's record, not the join's Type).
+- **R7-M141 A case view is data of every walk over parts and of Binding retention, keyed by the pair binders a Type mentions (PLAN G1514, commits 1 and 2: the representation and CI-F3's readings)**
+  (2026-11-28; the Middle; Major; design `artifacts\units\caseinstance\design.md` §0 and §6 "r7", `design-c23.md` §1; its Binding
+  half BU-283; supersedes in part R4-M140 and R4-M246; commits 139dea65ee and 11a70f3a21, no record move; PLAN G1514's commit 3
+  makes the rule take effect) SPEC 8.15.2, 15.6.4.
+  - **Walks.** Every walk over parts takes the view's cases as data (`ReadOnlySpan<PairCase>`, as `TyCtxt.Retains` does) and reads
+    each Type it enters by `CaseType`: `MirTypes.Destruction`/`Parts` with `MayNeedDrop` and `Observation` (its `Observer` a ref
+    struct holding the cases); `MirTypes.HoldsLoans`/`WritesPast` (`Holding` likewise); `MirDropTable.Level`/`Destroyed` and its
+    `Walker` (each part and a fixed array's element); A5's key path (`Key`, `Reading`; Binding's `Select`, `Base`, `OwnLayers`,
+    `OwnParts`, `Leading`, `RawPlaces`); and Binding retention's producer (BU-283). A5, A2 and A4 pass their view (`MirCases.View`).
+    Codegen (`DropGlue`, `InstanceCollector.Glue`, `FunctionCodegen.{Drops,Glue,Shims}`), the builder (`MirBuilder.Drops`),
+    `MirMoveData` (it reads the body Type, which a view only narrows), MirValidator and `MirBorrows.Storing` pass `[]`: they read
+    closed or stated Types.
+  - **Key.** Each memo over a view-dependent walk is keyed by the Type with the view's cases restricted to the pair binders it
+    mentions, `(BoundType, PairCase[])` by reference (BoundType's equality is reference; the list is interned).
+    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and
+    `CasesOf(in PlaceKey, cases)` write their cases into a scratch (`caseScratch`) and intern the list by content (`caseLists`): one
+    array per distinct list, `[]` the shared empty one, no allocation on a hit or on a miss after a list's first occurrence.
+    KimiLibraryShapeTest's LibraryLayer rows: `Binding.types.caseScratch` Program, `Binding.types.caseLists` Memo. The array is a key
+    only: never a Type, prepared or substituted. Readers:
+    - A5's holding memo `holding` (R4-M140), Observation memo `destructions` and destruction memo `dropsOf`, each by `(Type,
+      CasesOf(Type, view))`.
+    - Reading's memo `readings` and the pun-key index `punKeyIndex`, by `(PlaceKey, Fold, CasesOf(key, view))`: the binders of the
+      key's Type, Written and Holder. A past key continues in its parent's cases (`PunKey.Cases`), as in its fold. A stated key (A5's
+      `KeyOf`) and an entry key read `[]`.
+    - `TyCtxt.Retains`' `RetentionKey`, which holds a `RetentionView` (its premise scope and the cases) in place of its scope: the
+      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(signature,
+      cases)` in both Value-path keys; `CasesOf(receiver, cases)` for `RetainsErasedDestruction`.
+    Views share an entry exactly where they agree on the binders the Type mentions.
+  - **Carrier.** In Binding retention the view's cases are a member of the computation's own views: `retentionViews`' Kept and
+    Instantiated `RetentionView`s. They are read only through `RetentionView.Cases`, which throws an InternalInvariant when unset
+    (`default`, the state outside a computation, distinct from the empty view `[]`). Only `Binding.Retains` (its sixth parameter, the
+    view) and `RetainsErased` (its cases) set them, inside the computation's `try`, from their own argument; `EndRetention` resets
+    them. Each subject a walk leaves undecided past its bound (`retentionPast`) and each holder the output walks name
+    (`retentionHolders`) carries the cases of the view its writer read it in. `MayCarry` reads each entry in its own (`AnyCarries` per
+    entry), with its visited set `retentionCarried` keyed by (Type, cases). The producer and A5's key path take the cases as a
+    parameter and never read the field.
+  - **Commits 1 and 2.** Commit 1's five computation entries (`TyCtxt.Retention.Calls.cs`: the Value-path `Retains` twice,
+    `RetainsErasedDestruction`, `InstanceRetention` twice) pass `[]` as the view's cases. So every view a computation holds is `[]`
+    (Kept's too), and `CaseType(x, [])` is `x` on every arm. The MIR walks enter case Types that `CaseType` already rebuilt, which keep
+    no pair layer of a binder the view resolves, so each entered read is the identity and each memo entry answers as dev's. Behaviour
+    unchanged. Commit 2 gives the five call-retention entries CI-F3's readings: each entry passes the computation the cases its key
+    holds (`CasesOf(signature, cases)` on the Value path, `CasesOf(receiver, cases)` for `RetainsErasedDestruction`, `CasesOf(types,
+    cases)` for `InstanceRetention`, `[]` without a Subst; Kept still reads `[]` for a declared callee), with no record move.
+  - **Remainder (PLAN G1514).** Commit 3: the rule (`CaseType` keeps a nominal instance's pair slots, BU), Composing and A4's glue
+    over the formed part (PLAN G1396), and the key of a Type containing a nested definition. Until then a Closure key's write Types
+    are read in the walk's whole view (`MirBorrows.PunKeys`, dev's reading). This entry is amended with its rules and moves.
+  - **Supersedes** R4-M140's "a function of the interned case Type" (now of the case Type and its restricted cases) and R4-M246's
+    `CaseSubst` (its key sentence, "`TyCtxt.CaseSubst` (new, beside `TyCtxt.CaseType`, the same owner) is the case key of a call's
+    ...") with its Rejected "a new key representation for the view".
+  - **Rejected:**
+    - A deep case key sharing CaseType's layer arms: the arms recurse into CaseType, which needs a mode or delegate parameter, or a
+      copied loop.
+    - The mentioned binders found by a walk at each lookup: a walk per hot lookup and a second subtree definition.
+    - A key array allocated per miss.
+    - A view-number memo key: it loses R4-M246's cross-view sharing.
+    - The cases as a member of each retention walk-state value (`StorageAt`, `HoldAt`/`HeldIn`, `RetentionAtom`, the `call` tuple,
+      `RetentionPremises`' carrier): one value per computation in several representations, each with its factories and `with` sites.
+    - The cases on `OriginPremiseEnvironment`: two carriers for one value.
+    - The producer reading the field: A5's key path calls it outside any computation, where nothing set it.
+    - A field a caller sets before a call: a state no entry owns.
+    - Every undecided subject read in the instance's cases (a recursive call's contract would differ from another caller's of the
+      same declaration), or in none (a Closure's case-read inputs read in the union).
 - **R7-M142 A closure's filing records the serial it is kept for; `Keeps` is the one keep rule; `WalkComplete` is the request
   boundary's one Completion test** (Front, 2026-11-26; R7-C2e2 e2-7, PLAN G1406; G1406-30 OP-5; Minor within e2-7). The rule is
   R7-M20's keep rule (Complete, and the serial unchanged) for a closure's filing (`Binding.TypeIdentity`'s `IdentityClosure`, written
