@@ -3232,6 +3232,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     Binding's name for the borrow, and every probed chain ends at a fit row).
   - Superseded in part by R7-M66 (D-944): "Must not judge a relation Binding judged directly" reads "Binding judges no body relation;
     a relation the premises prove forms no row".
+  - Superseded in part by R7-M148: row 9 is a broken contract, no longer the located limit;
+    BU-263: no reached form is row 9, so the incomplete placeholder hides no limit (the former meet-trans case is Inferred,
+    OriginRowsTest.Classes.cs:92, :99).
 - **R4-M114 MirOrigins: Unknown, the oracle's masks, `Work` and the arena's limit; the view's part of a MIR atom** (2026-10-23; unit
   2a-1b, under R4-M94's package §6.3's Unknown, §6.4, D17 and D20)
   - Rule (SPEC 15.6.5): a chain or edge between fixed Origins is Proven only when the body's premises derive it, else Unknown:
@@ -3457,6 +3460,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R7-M92 (R7-O2 O2-F, 2026-11-23): a deferred result slot's atom is `PendingOrigin`'s own (one source stays), but once
     Final proves it, it stays Unbound in published HIR Types on valid programs and is completed at the intakes; the C1-F4 view keeps
     this entry's invariant (InternAtom completes first).
+  - Superseded in part by R7-M148: no Unclassed class; a meet with an operand no row classes has no class, and A5's row-level
+    Unclassed check is gone.
 - **R4-M119 R4's concurrency by lane, and heavy runs capped across sessions** (owner, 2026-10-24, verbatim 「先ほどの推奨の制約に変更してください。」,
   adopting the recommended rule; supersedes R4-M110's process bullet and the owner's 「1+1 のまま続けてください。」 of the same day;
   amended by Q11; superseded in part by R7-M2: the session names)
@@ -5518,8 +5523,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     argument has no Loan requirement to propagate. Rejected: the schema-less default (invariant: those valid forms get
     `UnprovenOriginRelation_Kd`, and P8's own fit `env0 : ρ` would be Refuted); one covariance rule for every argument (it would
     shorten an Origin a parameter promises, w1's `uniq/(raw/i32 during x)`).
-  - Removes: F1's located `Unsupported_Kd` (R4-M152) on every reachable form: it stays only for an atom no image reached (a value
-    that reaches a non-enclosing call without its maker's call; no form known), and now walks raw layers (R4-M152's first open item)
+  - Removes: F1's located `Unsupported_Kd` (R4-M152) on every reachable form (its residue, an atom no image reached: a value that reaches a non-enclosing call without its maker's call, no form known,
+    C-488 C3's census, is a broken contract, the located `InternalInvariant_Kd` at the call, `BindingFailure.Internal`, R7-M53,
+    R7-M57; R7-M148), and now walks raw layers (R4-M152's first open item)
     through the raw-Origin owner's `OwnedOrigin`, so BU-24's raw-role sites are unchanged. R4-M152's interim limit's cause
     (images reach the Callable proof); the q rows keep PLAN G326's class.
   - Default pipeline (the owner's (a), a larger D5 exception until R6-check, which deletes the old Analysis): the old Analysis stops
@@ -13315,6 +13321,8 @@ resumed by R4-M86 (2026-10-20).
   - Rejected: `InternalInvariant_Kd` at the site. A record after Bind needs the removed channel, or an eager build at Bind's end that
     cannot cover `OriginAtomIn`'s MIR-site atoms, which makes two mechanisms. Also rejected: keeping the list for a later reader, and
     exempting Unclassed atoms from E4's check (a second form of the part rule).
+  - Superseded in part by R7-M148: an atom no row classes is a broken contract (throw when complete, the Dependent placeholder when
+    not); no Unclassed atom remains for the part rule to exempt.
 - **BU-106 A rejected do keeps the parts Binding resolved** (2026-11-05; PLAN G414 (1), R6-check H5's (e) row, the owner 2026-11-04
   「(a) H5 の (e) 一覧に加える」 (board O-5); design `bu/batch/G414/design.md` revision 1, review REVISE, re-check ACCEPT) SPEC 23.1.2,
   14.3. Supersedes R5-M63's residual line ("the operands of other failed forms … stay replaced") for `do`; supersedes R4-M88's
@@ -19634,8 +19642,8 @@ resumed by R4-M86 (2026-10-20).
     differences on the stack's head (5791a84df0, `a5-oracle-unit.sh b-g230h c56616439`).
   - Rejected: a reader exception for a module or accessor body (a second copy of the chain rule); keeping the gate with a whitelist of
     A5's Unclassed arms (the Middle's c2 interim).
-  - Open: PLAN G230-H (N1, N2, G1369's omitted-set-slot and header-order forms); the Middle's c2 removes `OriginAtomKind.Unclassed`,
-    row 9 and A5's Unclassed and Undecided arms, now unreachable for these forms.
+  - Open: PLAN G230-H (N1, N2, G1369's omitted-set-slot and header-order forms). (The
+    Middle's c2 removed `OriginAtomKind.Unclassed`, row 9 and A5's Unclassed and Undecided arms: R7-M148.)
 - **BU-264 A written Origin name of a body local demands the local's declaration, as a value use does (PLAN G230-H, rule D)**
   (Front, 2026-11-26; Binding; Q-806, D-1310; Major, an acceptance and record mover; F's rulings G230H-1..4, G1369-18) SPEC 15.3.4,
   15.4.4, 9.3, 15.3.3, 9.1. Supersedes BU-56's rest (`UnlinkedLocalType`), BU-258's "The name link" item and D-990's remainder.
@@ -28009,6 +28017,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **Rows.** `MirEffectsTest.ABodylessCallWithoutACategoryIsABrokenContract`, `AClosureARejectedStaticLeftWithoutABodyIsItsDependent`,
     `ACallThroughNoCallableIsABrokenContract` and `MirOriginsTest.AnOutlivesQueryOfAnUnclassifiedViewIsABrokenContract`; only
     dependent `Unsupported_Kd` records on rejected programs go (Q13), none in the snapshot corpus.
+  - Superseded in part by R7-M148: `MirRelation.Undecided` and M3c's Unclassed arm are removed ("Undecided is an Unclassed end
+    only", "Not removed").
 - **R7-M58 X3: a capture use no consumer takes is a broken contract** (Middle, 2026-11-20; PLAN G396 (3), stream Z8, Q-561, D-909;
   Minor by the plan, a Binding file: the Front's read, ACCEPT WITH CONDITIONS, C1 taken; the Middle's acceptance of the move, 11-20)
   SPEC 4.7.1, 7.7.3, 13.7.1, 23.1.2.
@@ -30172,6 +30182,7 @@ Closure row of `MirCases.Branch`).
   - Removal that follows: the view's row 1 Unclassed producer for these rows; `OriginAtomKind.Unclassed` and A5's arms go in O3-B c2
     once U2 and U3 are unreached (F's O3-1 (3)(b)). The Middle's trace on c1's head (C-512) still reaches them through other
     producers, so c2 is stopped until the Middle's Z9 remainder design decides per cause (PLAN G216 (b)).
+  - Superseded in part by R7-M148: the removal that follows landed (O3-B c2).
 - **R7-M97 An inherited premise past H is refused at the heir's clause; a reader of a refused heir or of a base part not stored
   rests; a selected call's verdict is two judgments (PLAN G651 a2)** (Front, 2026-11-24; R7-C8, G651 a2-1, a2-1b, a2-2a, a2-2b;
   Major; Q-754, D-1251; design `front\notes\C8\design-g651-a2a4.md` Revision 2 to 2e; F's C8 rulings 15-21, 26, 31-33) SPEC 6.3.3,
@@ -32174,6 +32185,35 @@ Closure row of `MirCases.Branch`).
     catch-all (it hides an Origin no row displays).
   - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
     (an I program each: SE-2's Binding inference row, F's next design).
+- **R7-M148 `OriginAtomKind.Unclassed` removed: rows 1 and 9 are the view's broken contracts; A5 loses its Unclassed arms (PLAN G396
+  (1), Z9 c2)** (Middle, 2026-11-29; R7-O3's A5 side, O3-B c2; Major, a representation shared by Binding and A5; supersedes in part
+  R4-M113 row 9, R4-M118's class and meet precedence, BU-102's part-rule lines, R7-M57's A5 item and "Not removed" item, R7-M96's
+  U-O3 item "Removal that follows", and closes the c2 clause of BU-263's Open item) SPEC 15.3.4, 15.3.6, 15.6.5, 23.1.2.
+  - Rule: the C1-F4 view's classes are SPEC's three kinds and Dependent. `ClassifyAtom`'s rows 1 (another declaration's atom) and 9
+    (another body's root seen from B) class nothing: a broken contract (BU-102), which throws at `InternAtom` in a complete compilation
+    and is stored as the Dependent placeholder in an incomplete one; a meet with an operand that has no class has none (rows 2, 2').
+    A5 (`MirOrigins`) loses Judge's Tail<0 limit, ClassEdges' two Unclassed arms, `Unclassed(int)`, `Outlives`' Unclassed arm and
+    `IsMeet`'s Unclassed case; `MirRelation.Undecided` goes, so M3c's Unclassed arm goes and `MirBorrows.Calls.Solved`' undecided
+    bit is the mask's width limit only (an input past 63, R4-M154). `TyCtxt.OriginChains.Index` loses its negative-key guard (every
+    key a class). F1's residue (a value call's result naming an atom of a Closure that does not enclose the call) is a broken
+    contract, the located `InternalInvariant_Kd` at the call (`BindingFailure.Internal`, R7-M53, R7-M57).
+  - Reason: BU-263 makes a function declared in a module's top-level statements or an accessor body declare in that body (row 6):
+    no reached form is row 9, so the incomplete placeholder hides no limit (the former meet-trans case is Inferred,
+    `OriginRowsTest.Classes.cs:92`, `:99`). R4-M113 kept row 9's limit "whatever Binding's completeness" because reading the
+    completeness would also hide genuine limits in incomplete compilations (meet-trans); that reason no longer holds. O1's masked
+    witness is b_t4b alone (the Closure literal form `let c = func [r] (...)`), unmoved on head; its V rests on SPEC 15.6.5 (the
+    Closure's carried r is fixed equal to its candidate, p's static, 15.3.6).
+  - Open (ZC2-1): O1's deferred-completion path (a deferred end completed to another declaration's atom,
+    `Binding.OriginProof.cs:447`) is now a broken-contract throw, masked on b_t4b by pm2v's default record (T4's
+    `MissingOriginBinding_Kd`). The unit fixing pm2v's default images the completion at the call, with a T4b row in that unit
+    (PLAN G396).
+  - Rejected: the AddObligation whitelist (a second copy of row 9's rule; BU-263's rejected option); a narrowed class kept for one
+    form (a symptom fix).
+  - Unverified: F1's residue has no hand-built test (ZC2-2: rebinding `use` over a captured value given the maker's declared
+    Closure Type records nothing at `a()`, so the arm is unreachable without a seam); R4-M159's AssertSides rows stand for it,
+    with d_f1_captured and d_f1_maker (dev = head, no `InternalInvariant_Kd`) and the rows whose published records are asserted.
+  - Evidence: the commit's (34 probes and the 32 rows of 11-25, dev = head record by record; the 36-class union; the whole
+    suite) and the A5 corpus oracle on the pushed head (1,764 rows, 0 differences).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
