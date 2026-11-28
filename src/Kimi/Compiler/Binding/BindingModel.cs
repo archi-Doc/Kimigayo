@@ -305,8 +305,6 @@ internal enum BindingFailure : byte
     InvalidBitConversion,
     GenericBitConversion,
 
-    // SPEC 9.4: the protected access forms apply only to members of a struct and their accessors.
-    ProtectedPlacement,
     MissingSpecializationTarget,
     SpecializationInputMismatch,
     DuplicateDictionaryKey,
@@ -545,7 +543,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool storesOrigin;
     private readonly bool carriesOriginOrSlot;
     private readonly bool containsParameter;
-    private readonly bool containsPairLayer;
+    private readonly BindingSymbol[] pairLayerBinders = [];
     private readonly bool containsNested;
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
@@ -583,7 +581,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var slot = found || raw || kind == BoundTypeKind.Parameter;
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
-        var pair = this.IsPairLayer;
+        BindingSymbol[] pair = [];
         var stores = found || original;
         var abstractPart = this.IsAbstract;
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
@@ -597,7 +595,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             stores |= components[i].storesOrigin;
             slot |= components[i].carriesOriginOrSlot;
             parameter |= components[i].containsParameter;
-            pair |= components[i].containsPairLayer;
+            pair = MergeBinders(pair, components[i].pairLayerBinders);
             nested |= components[i].containsNested;
             open |= components[i].containsOpen;
             openSlot |= components[i].containsOpenSlot;
@@ -627,12 +625,12 @@ public sealed class BoundType : IEquatable<BoundType?>
         if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
         {
             parameter |= held.containsParameter;
-            pair |= held.containsPairLayer;
+            pair = MergeBinders(pair, held.pairLayerBinders);
             abstractPart |= held.hasAbstractPart;
         }
 
         this.containsParameter = parameter;
-        this.containsPairLayer = pair;
+        this.pairLayerBinders = this.IsPairLayer && !Mentions(pair, symbol!) ? [symbol!, .. pair] : pair;
         this.containsNested = nested;
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
@@ -782,7 +780,14 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this subtree contains a pair layer (SPEC 13.5.5): the original <c>s/T</c>, an
     /// annotated occurrence of it, an application <c>s/U</c> or an adaptation family (<see cref="IsPairLayer"/>); a Semantics case
     /// substitutes only such Types (SPEC 8.15).</summary>
-    internal bool ContainsPairLayer => this.containsPairLayer;
+    internal bool ContainsPairLayer => this.pairLayerBinders.Length != 0;
+
+    /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
+    /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as
+    /// <see cref="IsPairLayer"/> reads), over its components and a Closure's held context (DECISIONS BU-60), in first-occurrence order.
+    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's reading of this Type
+    /// depends only on the view's cases of these binders (TyCtxt.CasesOf).</summary>
+    internal BindingSymbol[] PairLayerBinders => this.pairLayerBinders;
 
     /// <summary>Gets a value indicating whether this Type is itself a pair layer (SPEC 13.5.5: its outer Semantics is a pair binder),
     /// in each of its representations: the original <c>s/T</c> (a Parameter whose symbol is the pair's SemanticsTarget), an
@@ -927,6 +932,52 @@ public sealed class BoundType : IEquatable<BoundType?>
         }
 
         return result;
+    }
+
+    // The pair binders of two subtrees, `into`'s first: either array where the other adds none, else one new array (PairLayerBinders).
+    private static BindingSymbol[] MergeBinders(BindingSymbol[] into, BindingSymbol[] from)
+    {
+        if (into.Length == 0 || ReferenceEquals(into, from))
+        {
+            return from;
+        }
+
+        var added = 0;
+        foreach (var binder in from)
+        {
+            added += Mentions(into, binder) ? 0 : 1;
+        }
+
+        if (added == 0)
+        {
+            return into;
+        }
+
+        var merged = new BindingSymbol[into.Length + added];
+        into.CopyTo(merged, 0);
+        var count = into.Length;
+        foreach (var binder in from)
+        {
+            if (!Mentions(into, binder))
+            {
+                merged[count++] = binder;
+            }
+        }
+
+        return merged;
+    }
+
+    private static bool Mentions(BindingSymbol[] binders, BindingSymbol binder)
+    {
+        foreach (var mentioned in binders)
+        {
+            if (ReferenceEquals(mentioned, binder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

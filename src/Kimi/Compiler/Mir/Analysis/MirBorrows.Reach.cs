@@ -71,8 +71,9 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<MirHoldingKey, MirModeDepths> walked = new(); // HoldsLoans' scratch.
     private readonly List<RawMember> members = []; // HoldsLoans' scratch for a stored raw layer's members.
     private readonly List<Hold> holds = []; // HoldsLoans' scratch for the entries it reads.
-    // Holding's memo: each case Type's answer for the program version holdingVersion names, by reference.
-    private readonly Dictionary<BoundType, MirHolding> holding = new(HoldingCapacity, ReferenceEqualityComparer.Instance);
+    // Holding's memo: each case Type's answer for the program version holdingVersion names, keyed with the view's cases of the binders it
+    // mentions (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirHolding> holding = new(HoldingCapacity);
     // W's reading nodes: a holder (with its root local) read on at a reading Type's key, and the way past it at Through's read tier of
     // the entry that reached it (ViaPast, ViaDecided; DECISIONS R4-M252), which its read-on and the call's own pointer take (OwnPointer).
     private readonly List<(int Slot, int Root, BoundType Type, int Key, byte Via)> nodes = [];
@@ -81,8 +82,9 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(int Id, int Key), byte> nodeSeen = [];
     private readonly Dictionary<(int Id, int Key), byte> nodeParts = [];
     // Reading's memo, by the reading key for the same program version: its raw pointer rows' guard, and the erased case Type whose
-    // Reached entry storage the body does not own takes through them (null: Reached.All).
-    private readonly Dictionary<(PlaceKey Key, int Fold), (MirWrites Guard, BoundType? Record)> readings = [];
+    // Reached entry storage the body does not own takes through them (null: Reached.All); keyed with the view's cases of the binders the
+    // reading key mentions (TyCtxt.CasesOf, by reference).
+    private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), (MirWrites Guard, BoundType? Record)> readings = [];
     private readonly List<PlaceKey> readingRows = []; // Reading's scratch: a reading Type's raw pointer rows (RawPointers).
     private (int Content, int Chain)[] reads = []; // By set: its content and its chain at the location, each plus 1 (0: not read there).
     private int[] queuedBy = []; // By holder: the closure that queued it.
@@ -418,10 +420,10 @@ internal sealed partial class MirBorrows
         }
 
         this.HoldingVersion();
-        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(this.holding, type, out var exists);
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(this.holding, (type, types.CasesOf(type, cases.View)), out var exists);
         if (!exists)
         {
-            known = MirTypes.HoldsLoans(type, types, this.walked, this.members, this.holds);
+            known = MirTypes.HoldsLoans(type, cases.View, types, this.walked, this.members, this.holds);
         }
 
         return known;
@@ -524,7 +526,7 @@ internal sealed partial class MirBorrows
             this.Write(this.argValues[covered], ViaRoot | ViaDecided);
         }
 
-        var facts = this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(output))];
+        var facts = this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View)];
         var punned = this.Punned(set, facts);
         this.Keyed(set, facts, output);
         var (limited, deeps) = (false, false);
@@ -579,7 +581,7 @@ internal sealed partial class MirBorrows
         {
             var (at, reading) = (this.punPastLayers[facts.PastStart + j].Class, this.punViewTypes[facts.FirstStart + j]);
             var rows = at is PastLayer.Its or PastLayer.Stated || (at == PastLayer.Borrow && types.Punnable(reading))
-                ? this.Reading(this.punPastKeys[facts.PastStart + j], facts.Fold) : default;
+                ? this.Reading(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases) : default;
             if (rows.Guard != MirWrites.None && this.PunnedAt(set, reading, on, rows))
             {
                 guard = (MirWrites)Math.Max((byte)guard, (byte)rows.Guard);
@@ -635,11 +637,13 @@ internal sealed partial class MirBorrows
     // is one the walked Type expression writes (HoldContent.Its at HoldStep.Address) and they have one pointee Type; else Reached.All
     // (null: a declaration's own layer, DECISIONS' A5 value redesign entry; a layer stating an Origin, as the declared walk's). Read at
     // the reading key `at`, the key past the reading layer (a call input's: InputKey's, so a row in a binding of the called function's
-    // own Type parameter is hidden: it adds no reach of its own, SPEC 15.6.4, and is no row). Memoized per key for the program version.
-    private (MirWrites Guard, BoundType? Record) Reading(PlaceKey at, int fold)
+    // own Type parameter is hidden: it adds no reach of its own, SPEC 15.6.4, and is no row). Memoized per key for the program version,
+    // read in `view`'s cases of the binders the key mentions (TyCtxt.CasesOf).
+    private (MirWrites Guard, BoundType? Record) Reading(PlaceKey at, int fold, ReadOnlySpan<PairCase> view)
     {
         this.HoldingVersion();
-        if (this.readings.TryGetValue((at, fold), out var known))
+        var keyCases = types.CasesOf(at, view);
+        if (this.readings.TryGetValue((at, fold, keyCases), out var known))
         {
             return known;
         }
@@ -649,19 +653,19 @@ internal sealed partial class MirBorrows
         var shown = 0;
         for (var i = 0; i < this.readingRows.Count; i++)
         {
-            if (!this.punKeys[this.Key(this.readingRows[i], fold)].Hidden)
+            if (!this.punKeys[this.Key(this.readingRows[i], fold, keyCases)].Hidden)
             {
                 this.readingRows[shown++] = this.readingRows[i];
             }
         }
 
         this.readingRows.RemoveRange(shown, this.readingRows.Count - shown);
-        var guard = MirTypes.WritesPast(CollectionsMarshal.AsSpan(this.readingRows), types, this.walked, this.members, this.holds);
+        var guard = MirTypes.WritesPast(CollectionsMarshal.AsSpan(this.readingRows), keyCases, types, this.walked, this.members, this.holds);
         var (record, all) = (default(BoundType), false);
         foreach (var row in this.readingRows)
         {
             var first = this.holds.Count;
-            _ = types.Holdings(row.Type, row.Written, row.Holder, this.holds);
+            _ = types.Holdings(row.Type, row.Written, row.Holder, keyCases, this.holds);
             var pointee = this.holds.Count == first + 1 && this.holds[first] is { Step: HoldStep.Address, Holds: HoldContent.Its, Part: { } part }
                 ? cases.Type(part) : null;
             this.holds.RemoveRange(first, this.holds.Count - first);
@@ -673,7 +677,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        return this.readings[(at, fold)] = (guard, all ? null : record);
+        return this.readings[(at, fold, keyCases)] = (guard, all ? null : record);
     }
 
     // The guard a holder's state is read at by the first step's punned reading: its rows' (Reading) where the walk reached it so (ViaPun).
@@ -702,7 +706,7 @@ internal sealed partial class MirBorrows
                 continue;
             }
 
-            var key = this.Key(past, facts.Fold);
+            var key = this.Key(past, facts.Fold, facts.Cases);
             foreach (var tiered in this.sets.Elements(set))
             {
                 if (this.PunEntry(tiered.Element) is not (var entry and >= 0))
@@ -745,7 +749,7 @@ internal sealed partial class MirBorrows
     {
         foreach (var row in this.readingRows)
         {
-            this.Node(slot, root, cases.Type(row.Type!), this.Key(row, fold), via, output);
+            this.Node(slot, root, cases.Type(row.Type!), this.Key(row, fold, cases.View), via, output);
         }
     }
 
@@ -876,7 +880,7 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        var facts = this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0)];
+        var facts = this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0, cases.View)];
         for (var j = 0; j < facts.PastCount; j++)
         {
             if (this.punPastLayers[facts.PastStart + j].Class == PastLayer.Its)
@@ -899,7 +903,7 @@ internal sealed partial class MirBorrows
     // key). A holder's root is typed: a local of no Type holds nothing (Holding) and is never exposed, MirValidator's Bounded admitting no
     // borrow of it (PLAN G1073).
     private bool RecordSteps(int root, OutputRetention output)
-        => root >= 0 && this.NamedRetains(this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0)], output);
+        => root >= 0 && this.NamedRetains(this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0, cases.View)], output);
 
     // (b2): whether the walk's output retains an input in the storage past a layer of the key (its entry; a missing entry read as All, N3).
     private bool Retains(in PunKey facts, OutputRetention output)
@@ -999,7 +1003,7 @@ internal sealed partial class MirBorrows
 
         for (var j = 0; j < facts.FirstCount; j++)
         {
-            var past = this.Key(this.punPastKeys[facts.PastStart + j], facts.Fold);
+            var past = this.Key(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases);
             if (!this.punKeys[past].Hidden)
             {
                 continue;
@@ -1050,7 +1054,7 @@ internal sealed partial class MirBorrows
         var facts = this.punKeys[node.Key];
         var (type, raw, past, fold) = (this.punViewTypes[facts.FirstStart + layer], this.punPastLayers[facts.PastStart + layer].Class != PastLayer.Borrow,
             this.punPastKeys[facts.PastStart + layer], facts.Fold);
-        var key = part == 0 ? -1 : this.Key(past, fold);
+        var key = part == 0 ? -1 : this.Key(past, fold, facts.Cases);
         if (part == 0 || !Reads(this.nodeParts, (part, key), node.Via))
         {
             return;
@@ -1093,7 +1097,7 @@ internal sealed partial class MirBorrows
                         }
                     }
 
-                    this.Unowned(this.Reading(past, fold), place, via);
+                    this.Unowned(this.Reading(past, fold, facts.Cases), place, via);
                 }
             }
         }

@@ -1517,6 +1517,23 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   (P8a) without E, and marks P8a landed (Q-855, DECISIONS R7-M135); I3, §4.1, §4.3 and the absorbed-issue table drop G356
   from I3 (the table moves it to P2–P11 and drops G396 (9)), and the table drops G343's adapter from E; §5.6's N3 and E2–E4
   row drops P8. No SPEC or IMPL text. Nothing frozen.
+- Revision 127 (2026-11-28, plan §14; the Middle's D-1374, the owner's O-558 (c)): §5.1's V3 row retires with no code change
+  (DECISIONS R7-M138, superseding R3-6's "until R7's declaration table"): `MirDefKey` stays keyed by `BindingSymbol`. §1.1's R7
+  row marks the input retired; §3.1's Middle row, §4.1, §4.2's Middle chain and §4.3 drop V3, §5.6 its row and §6 its
+  `MirDefKey(DeclId)`. No SPEC or IMPL text. Nothing frozen.
+- Revision 128 (2026-11-28, plan §14; the Back's D-1378, R7-P10's census on dev 6ad5db1203, B's runs on dev 5b04b1bec, the
+  Front's yes F 20:33 and its P10-A read F3): §5.1's P10 row is renamed "G267's Binding remainder" and keeps G267's A, B and F
+  (no P3 file); the Dictionary items are G980's and G858's; PLAN G267 drops the annotated arm and the `let` Closure's hidden
+  conflict (both reported on dev) and reads Capture's Type-source fact as BU-234's `TypeSource`. No SPEC or IMPL text. Nothing
+  frozen.
+- Revision 129 (2026-11-28, plan §14; F's SE-1, the R7 small exit seat's `artifacts/units/r7-small-exit/f-ruling.md`): §5.1's Z24 row
+  reads done (its test row landed, 692a320fa4 and 4dcc0c3c0a); SP2's row gains its halves (`cyclic` verified by reading, decision
+  10's half waiting on G302, the MIR half C3 e and Y5's); the E1-E6 row drops G239's display (its one home is the O3 row). No
+  SPEC or IMPL text. Nothing frozen.
+- Revision 130 (2026-11-29, plan §14; F's C2E24-1, `artifacts/units/r7-c2e24/design.md` §4): the C2 row reads "e2-4 closed by R7-C3
+  C3-1 and C3d (DECISIONS R7-M63, R7-M108)"; the census row "source-state `Invalid` writers" reads "stay (the validation's
+  published verdict, read by the consult; R7-M63)"; the proof census row reads `PathEvidence` (R7-M63) in place of
+  `ResolveConformance`'s Invalid walk. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

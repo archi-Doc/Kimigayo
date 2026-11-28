@@ -6,10 +6,10 @@
 # -Parallel lanes, each fixture's lines in one lane, send their build --Manifest lines, one at a time, to a kimi tatara session of
 # their own: one process doing the lines' LLVM and LLD work through Tatara, as kimi build does (NativeBuild: optimize, emit, inspect,
 # link). A line whose pair has no record after its session was not attempted (Tatara's refusal ends a session after its line) and goes
-# to the next round of lanes. Runs: test-scalar-fixture.ps1, -Parallel at a time, reads each pair's record and runs its executable.
+# to the next round of lanes. Runs: test-scalar-fixture.ps1, -Parallel at a time, reads each pair's record and runs its verified executable.
 # Reuse (-ReuseResults; DECISIONS Q16 as amended by the owner's O-519 (a) and O-522 (a2)): a fixture whose environment and fixture
 # keys equal its passed base entry's is neither built nor run; every other fixture is built, and one whose run key then equals its
-# entry's, executed within half of -ReuseHours, is not run; every other built fixture runs.
+# entry's, executed within half of -ReuseHours, is not run; every other built fixture goes to its worker.
 # Writes results.json, native-results.json and each session's log to -LogDirectory.
 [CmdletBinding()]
 param(
@@ -123,7 +123,7 @@ if ($pending.Count -gt 0) {
     foreach ($fixture in $pending) {
         $builds[$fixture.Name] = @(foreach ($level in @('O0', 'O2')) {
             $pair = if ($level -ceq 'O2') { Join-Path $out $fixture.BaseName } else { Join-Path $out "O0/$($fixture.BaseName)" }
-            [pscustomobject]@{ level = $level; manifest = "$pair.link.json"; record = "$pair.link.build.json"; log = $null }
+            [pscustomobject]@{ level = $level; manifest = "$pair.link.json"; record = "$pair.link.build.json"; log = $null; executableSha256 = $null }
         })
         $queue.Add($builds[$fixture.Name])
     }
@@ -185,29 +185,29 @@ if ($pending.Count -gt 0) {
         if (-not $attempted) { break }
         $queue = $left
     }
-    # Each built fixture's verified executables (both records linked, each file the hash its record names), in up to -Parallel
-    # chunks of fixtures; a function crosses into the runspaces as its text.
+    # Each built fixture's verified executables, in up to -Parallel chunks of fixtures: a build's executableSha256 becomes its record's
+    # when the record is linked and the file it names has that hash (IMPL 20.3.2), and stays $null otherwise. Each build is set by its
+    # fixture's chunk alone, before any reader; a function crosses into the runspaces as its text.
     $hashText = ${function:Get-NativeFileHash}.ToString()
-    $verified = @{}
     @(for ($k = 0; $k -lt [Math]::Min($Parallel, $pending.Count); $k++) { , @(for ($i = $k; $i -lt $pending.Count; $i += $Parallel) { $i }) }) | ForEach-Object -Parallel {
         $ErrorActionPreference = 'Stop'
         ${function:Get-NativeFileHash} = $using:hashText
         $pending = $using:pending; $builds = $using:builds
         foreach ($i in $_) {
-            $name = $pending[$i].Name
-            [pscustomobject]@{ fixture = $name; hashes = @(foreach ($build in $builds[$name]) {
+            foreach ($build in $builds[$pending[$i].Name]) {
                 if ([IO.File]::Exists($build.record)) {
                     $record = Get-Content -LiteralPath $build.record -Raw | ConvertFrom-Json
                     if ($record.status -ceq 'linked' -and
-                        (Get-NativeFileHash (Join-Path (Split-Path -Parent $build.record) $record.executable)) -ceq $record.executableSha256) { $record.executableSha256 }
+                        (Get-NativeFileHash (Join-Path (Split-Path -Parent $build.record) $record.executable)) -ceq $record.executableSha256) { $build.executableSha256 = $record.executableSha256 }
                 }
-            }) }
+            }
         }
-    } -ThrottleLimit $Parallel | ForEach-Object { $verified[$_.fixture] = $_.hashes }
+    } -ThrottleLimit $Parallel
     # A fixture with both executables verified has a run key; one whose key equals its entry's, executed within half of -ReuseHours
-    # (O-522 (a2): a rebuild 12-24 h after a run executes it again), is reused with this run's builds. Every other fixture runs.
+    # (O-522 (a2): a rebuild 12-24 h after a run executes it again), is reused with this run's builds. Every other fixture goes to its
+    # worker, which runs only verified builds: the run key and the worker read one verdict per build (G1351).
     foreach ($fixture in $pending) {
-        $hashes = $verified[$fixture.Name]
+        $hashes = @(foreach ($build in $builds[$fixture.Name]) { if ($null -ne $build.executableSha256) { $build.executableSha256 } })
         $runKey = if ($hashes.Count -eq 2) { Get-NativeKey (@($hashes) + $sidecars[$fixture.Name] + $runEnvironment) } else { $null }
         $runKeys[$fixture.Name] = $runKey
         $entry = $null
