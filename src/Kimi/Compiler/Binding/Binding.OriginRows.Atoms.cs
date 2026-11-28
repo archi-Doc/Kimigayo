@@ -200,9 +200,10 @@ public sealed partial class Binding
 
         if (EnclosingAtom(atom, slice.Body))
         {
-            // Row 6: an enclosing body's atom, whether it is a call region, and for a region B carries, in turn included, its value
-            // (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's (PLAN G492-a (ii)).
-            return new(atom, OriginAtomKind.Fixed, role, IsCallRegion(atom), this.CarriedRegion(atom, slice.Body.Definition?.Declaration, out var value) ? value : null);
+            // Row 6: an enclosing body's atom, whether it is a call region still forming (FormingCallRegion), and for a region B carries,
+            // in turn included, its value (CarriedRegion; R7-O2 A1): A5 judges a relation the region fails at a longer end as the value's
+            // (PLAN G492-a (ii)).
+            return new(atom, OriginAtomKind.Fixed, role, this.FormingCallRegion(atom), this.CarriedRegion(atom, slice.Body.Definition?.Declaration, out var value) ? value : null);
         }
 
         return null; // Row 9: another body's root seen from B.
