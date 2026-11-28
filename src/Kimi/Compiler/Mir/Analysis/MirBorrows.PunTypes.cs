@@ -186,7 +186,7 @@ internal sealed partial class MirBorrows
     // written or stride Type, a part of one), so it steps as a root's key: the step is a function of the Type. It reads no length:
     // Sized does.
     private BoundType? Lead(BoundType row, out bool element)
-        => types.Leading(PlaceKey.Root(row), out element).Type is { } part ? cases.Type(part) : null;
+        => types.Leading(PlaceKey.Root(row), cases.View, out element).Type is { } part ? cases.Type(part) : null;
 
     // The chain's next row; `grid`: through an element step only.
     private BoundType? Next(BoundType row, bool grid) => this.Lead(row, out var element) is { } part && (element || !grid) ? part : null;
@@ -297,7 +297,7 @@ internal sealed partial class MirBorrows
         // written parts, the rows Binding's storage states where any is published (a struct, Tuple or fixed array at a Limit or with an
         // unbound part), else the written side; never nothing written.
         var start = this.punRaw.Count;
-        var answer = types.RawPlaces(PlaceKey.Root(type), this.punRaw);
+        var answer = types.RawPlaces(PlaceKey.Root(type), cases.View, this.punRaw);
         if (answer == RawPlacesAnswer.Empty || (answer == RawPlacesAnswer.Undecided && this.punRaw.Count == start))
         {
             return this.WrittenBeside(place, type, result);
@@ -328,7 +328,7 @@ internal sealed partial class MirBorrows
     private PunWrite WrittenBeside(BoundType place, BoundType type, PunWrite result)
     {
         var start = this.punHolds.Count;
-        _ = types.Holdings(type, null, null, this.punHolds);
+        _ = types.Holdings(type, null, null, cases.View, this.punHolds);
         for (var i = start; result != PunWrite.Pun && i < this.punHolds.Count; i++)
         {
             if (this.punHolds[i] is { Step: HoldStep.Inline, Part: { } part })
@@ -352,7 +352,7 @@ internal sealed partial class MirBorrows
         var type = cases.Type(at.Type!);
         var start = this.punRaw.Count;
         if (type is { IsPointer: true } ||
-            (types.RawPlaces(at, this.punRaw) == RawPlacesAnswer.Undecided && this.punRaw.Count == start))
+            (types.RawPlaces(at, cases.View, this.punRaw) == RawPlacesAnswer.Undecided && this.punRaw.Count == start))
         {
             into.Add(at);
             return;
@@ -381,7 +381,7 @@ internal sealed partial class MirBorrows
         // The raw Places within, read by Within's three classes: Listed or Undecided with published rows, the rows; else the written side.
         var found = false;
         var start = this.punRaw.Count;
-        var answer = types.RawPlaces(PlaceKey.Root(type), this.punRaw);
+        var answer = types.RawPlaces(PlaceKey.Root(type), cases.View, this.punRaw);
         if (answer == RawPlacesAnswer.Listed || (answer == RawPlacesAnswer.Undecided && this.punRaw.Count > start))
         {
             for (var i = start; !found && i < this.punRaw.Count; i++)
@@ -396,7 +396,7 @@ internal sealed partial class MirBorrows
 
         // The written side beyond the raw Places (WrittenBeside's parts).
         var held = this.punHolds.Count;
-        _ = types.Holdings(type, null, null, this.punHolds);
+        _ = types.Holdings(type, null, null, cases.View, this.punHolds);
         for (var i = held; !found && i < this.punHolds.Count; i++)
         {
             found = this.punHolds[i] is { Step: HoldStep.Inline, Part: { } part } && this.Scalared(cases.Type(part));

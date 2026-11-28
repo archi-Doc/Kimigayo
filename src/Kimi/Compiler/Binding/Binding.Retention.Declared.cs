@@ -71,7 +71,8 @@ public sealed partial class Binding
     // replacement inside any Type, so an abstract Type of the function's own declaration takes the form its identity class in the
     // function's view fixes (Binding.TypeIdentity, the one judge): a constructed member (then paired as any declared Type: `S.Item is
     // raw/u8` shows the layer), else a member that is no abstract Type of the function (an enclosing Type's parameter: shown), else itself.
-    // Any other Type is itself. A class's constructed members are one Type, so the first in index order is taken.
+    // Any other Type is itself. Each is the least such member by Order (Representative's rule, G1406-47), never the first in the class's
+    // index order, which is the walk's schedule: a class's constructed members are one Type, and so are the members it shows.
     private BoundType? View(BoundType? signature)
     {
         if (OwnAbstract(signature) is not { } function)
@@ -81,19 +82,22 @@ public sealed partial class Binding
 
         this.viewMembers.Clear();
         this.IdentityMembers(signature!, this.ConstraintScope(function), this.viewMembers);
-        var shown = signature;
+        BoundType? constructed = null;
+        BoundType? shown = null;
         for (var i = 0; i < this.viewMembers.Count; i++)
         {
             var member = this.viewMembers[i];
             if (member.Kind is not (BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection))
             {
-                return member;
+                constructed = constructed is null || Order(member, constructed) < 0 ? member : constructed;
             }
-
-            shown = ReferenceEquals(shown, signature) && OwnAbstract(member) is null ? member : shown;
+            else if (OwnAbstract(member) is null)
+            {
+                shown = shown is null || Order(member, shown) < 0 ? member : shown;
+            }
         }
 
-        return shown;
+        return constructed ?? shown ?? signature;
     }
 
     // SPEC 8.2.3 ("identity is closed under replacement inside any Type"; PLAN G935 c3-2): a declared Type as its declaring function's
@@ -197,13 +201,13 @@ public sealed partial class Binding
 
     // The declared counterparts of a run's parts by value, the one pairing (Parts, OwnParts; DECISIONS BU-113): the declared Type's entries
     // (Holdings) on retentionHeld after the run, in the run's order, where the declared Type has the instantiated one's constructor (Same)
-    // and as many entries; none for a Closure's environment or any other declared Type. It reads Holdings only and sets no storage-walk
-    // state (retentionLimit).
-    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run)
+    // and as many entries; none for a Closure's environment or any other declared Type. It reads the producer only (HeldRun, in `cases`:
+    // the declared reading's view, Kept's inside a computation, [] on A5's key path) and sets no storage-walk state (retentionLimit).
+    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run, ReadOnlySpan<PairCase> cases)
     {
         var start = this.retentionHeld.Count;
         if (type.Kind != BoundTypeKind.Closure && Same(declared, type) &&
-            (!this.Holdings(declared!, null, null, this.retentionHeld) || this.retentionHeld.Count - start != run.End - run.Start))
+            (this.HeldRun(declared!, null, null, cases, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }

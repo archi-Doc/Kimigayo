@@ -37,6 +37,7 @@ internal sealed partial class MirBorrows
         this.maybeSet = this.sets.Add(this.sets.Rest(this.escapedSet), Maybe);
         this.builtSet = this.sets.Add(0, Built);
         this.Loans();
+        this.Droppings();
         this.Addresses();
         this.Receivers();
         this.BeginStoring();
@@ -184,6 +185,8 @@ internal sealed partial class MirBorrows
         public readonly void Entry() => owner.Initial(state);
 
         public readonly void Block(int block) => owner.Carry(state, block, this.Checks);
+
+        public readonly bool Edge(int block, int edge, Span<ulong> into) => false;
 
         public readonly bool Join(Span<ulong> target, ReadOnlySpan<ulong> incoming) => owner.Join(target, incoming);
     }

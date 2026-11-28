@@ -263,7 +263,7 @@ internal sealed partial class FunctionCodegen
     // one from its address; a zero-sized input has no parameter. False after a record.
     private bool Replace(BoundType type, ValueLowering lowering, Value address)
     {
-        if (MirTypes.MayNeedDrop(this.typeContext, type, this.seen))
+        if (MirTypes.MayNeedDrop(this.typeContext, type, [], this.seen))
         {
             var targets = this.collector.Set.Targets(this.item);
             if (targets.Length == 0)

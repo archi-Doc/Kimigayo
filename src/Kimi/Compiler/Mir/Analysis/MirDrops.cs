@@ -182,9 +182,8 @@ internal sealed partial class MirDropTable
         return -1;
     }
 
-    /// <summary>Gets whether a Drop destroys nothing under a view: its group is Elide (SPEC 16.2.1, 14.10.3), the one
-    /// statement A5 reads (Dropping, and Storing's Redirects); the walk of a group (<see cref="Destroyed"/>) gives an Elide
-    /// row no step.</summary>
+    /// <summary>Gets whether a Drop destroys nothing under a view: its group is Elide (SPEC 16.2.1, 14.10.3), which A5's
+    /// Storing reads (Redirects); the walk of a group (<see cref="Destroyed"/>) gives an Elide row no step.</summary>
     /// <param name="body">The body's ordinal.</param>
     /// <param name="block">The block whose terminator is the Drop.</param>
     /// <param name="view">The view.</param>
@@ -425,20 +424,21 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
 
     private static bool Any(ulong[] state, int lane, int first, int end) => MirDataflow.Any(state, MirInit.Lanes, lane, first, end);
 
-    // The state verdict of the subtree [path, end).
+    // The state verdict of the subtree [path, end): Elide where nothing of it is initialized on any path, else Open where a part below was
+    // taken out, else Flag where it may be uninitialized, else Keep.
     private static MirDropVerdict Verdict(ulong[] state, int path, int end)
     {
-        if (!Any(state, MirInit.Uninit, path, end))
-        {
-            return MirDropVerdict.Keep;
-        }
-
         if (!Any(state, MirInit.Init, path, end))
         {
             return MirDropVerdict.Elide;
         }
 
-        return Any(state, MirInit.Partial, path + 1, end) ? MirDropVerdict.Open : MirDropVerdict.Flag;
+        if (Any(state, MirInit.Partial, path + 1, end))
+        {
+            return MirDropVerdict.Open;
+        }
+
+        return Any(state, MirInit.Uninit, path, end) ? MirDropVerdict.Flag : MirDropVerdict.Keep;
     }
 
     // A path's state verdict, and under Open each direct child's: Keep where the subtree is initialized on every path, Elide where nothing of
@@ -482,7 +482,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
             var type = this.types[node.Depth] = node.Depth == 0 ? cases.PremisedTypeOf(drop.Terminator.Place)
                 : this.body.ProjectedType(typeContext, this.types[node.Depth - 1], step.Kind, step.Arg);
             var state = node.State == MirDropVerdict.Flag && !runtime ? MirDropVerdict.Keep : node.State;
-            var verdict = MirTypes.MayNeedDrop(typeContext, type, this.walked) ? state : MirDropVerdict.Elide;
+            var verdict = MirTypes.MayNeedDrop(typeContext, type, cases.View, this.walked) ? state : MirDropVerdict.Elide;
             if (verdict == MirDropVerdict.Open && AdtDef.Destructor(type!) is not null)
             {
                 if (runtime)
