@@ -76,6 +76,49 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 13.5.1, 15.4.2: the conversions whose target's omitted Origins come from the operand: a pointer conversion's `raw/U` (5.4) and a
+    // typed borrow's `ref/U` or `uniq/U` (13.5.6). Every other target's omission outside a local is the located Unsupported_Kd (PLAN G203).
+    private static bool TakesOperandOrigins(ConversionKoto conversion)
+        => ConversionTargetSyntax(conversion) is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Raw or SemanticsKind.Ref or SemanticsKind.Uniq };
+
+    // SPEC 13.5.1: AdaptationTarget's open stand-in, bound inside the target `conversion.Right`. A written Origin and a Local row's
+    // variable (R4-M112) are not one (PLAN G203 (2)).
+    private static bool IsTargetOmission(BoundOrigin? origin, ConversionKoto conversion)
+        => origin is { IsOpenStandIn: true, Binder: { } binder } && IsWithin(binder, conversion.Right);
+
+    // SPEC 13.5.1 (PLAN G203): whether `type` holds AdaptationTarget's stand-in, which only NamesOperand completes; an operand's open
+    // Origin, a local input's included, is not one. The two steps' domain and the case-selecting route's guard.
+    private static bool HoldsTargetStandIn(BoundType type, ConversionKoto conversion)
+    {
+        if (!type.CarriesOrigin)
+        {
+            return false;
+        }
+
+        if (IsTargetOmission(type.Origin, conversion))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < type.OriginArguments.Count; i++)
+        {
+            if (IsTargetOmission(type.OriginArguments[i], conversion))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (HoldsTargetStandIn(type.Components[i], conversion))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 13.5.6: @ref, @uniq and the borrow of @raw (SPEC 5.4) borrow the immediately written slot whatever it stores, Never too.
     private static bool BorrowsWrittenSlot(BoundType type)
         => AdtDef.IsStruct(type) || AdtDef.IsEnum(type) || type.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Tuple or BoundTypeKind.Closure or BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Slice or BoundTypeKind.Parameter or BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
@@ -85,6 +128,42 @@ public sealed partial class Binding
     // Unit, string and Never: the intrinsic Types the runtime's records lay out (IMPL 21.1.3), which are no Scalar (BoundType.IsScalar).
     private static bool IsRuntimeRecordType(BoundType type)
         => ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.String) || ReferenceEquals(type, BoundType.Never);
+
+    // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
+    // DECISIONS R8-M56's readers). Each target Origin is compared with the operand's: identical, the same; AdaptationTarget's stand-in,
+    // taken; either holding a local region or a pending atom (HasLocalRegion, the predicate RegionalAt reads), undecided (null; PLAN G203
+    // (4)); otherwise, they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal.
+    private bool? NamesOperand(BoundType target, BoundType operand, ConversionKoto conversion)
+    {
+        var (written, stored) = (this.RegionValuesAt(target, conversion), this.RegionValuesAt(operand, conversion));
+        return ReferenceEquals(this.types.Erase(written), this.types.Erase(stored)) ? Same(written, stored) : false;
+
+        bool? Same(BoundType t, BoundType o)
+        {
+            if (ReferenceEquals(t, o))
+            {
+                return true;
+            }
+
+            var same = Taken(t.Origin ?? t.RawOrigin, o.Origin ?? o.RawOrigin); // a nested raw layer's raw Origin is compared too
+            for (var i = 0; i < t.OriginArguments.Count; i++)
+            {
+                same &= Taken(t.OriginArguments[i], o.OriginArguments[i]);
+            }
+
+            for (var i = 0; i < t.Components.Count; i++)
+            {
+                same &= Same(t.Components[i], o.Components[i]);
+            }
+
+            return same;
+        }
+
+        // The undecided arm follows the stand-in arm, since a stand-in is itself Open, a local region (IsLocalRegion).
+        bool? Taken(BoundOrigin? t, BoundOrigin? o)
+            => ReferenceEquals(t, o) || IsTargetOmission(t, conversion) ? true
+                : (t is not null && HasLocalRegion(t)) || (o is not null && HasLocalRegion(o)) ? null : false;
+    }
 
     // SPEC 14.9.3, 14.10.3 (DECISIONS BU-6): an operand of Type Never that is no Place is a Never value, which a conversion only passes
     // on (Abrupt); an explicit acquisition of a Place of Type Never (a move, a copy, a borrow) keeps its operation and its effect.
@@ -178,6 +257,11 @@ public sealed partial class Binding
     private BoundType? BindConversionTarget(Koto target, BindingScope scope, TypeBindingContext context)
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
 
+    // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): its written target, or none
+    // where the target holds AdaptationTarget's stand-in, whose Origins only the conversion's binding takes from the operand.
+    private BoundType? IndependentTargetType(ConversionKoto conversion, BindingScope scope)
+        => this.BindConversionTarget(conversion.Right, scope, this.TypeContext(conversion.Right, scope)) is { } target && !HoldsTargetStandIn(target, conversion) ? target : null;
+
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
         var syntax = ConversionTargetSyntax(conversion);
@@ -259,11 +343,24 @@ public sealed partial class Binding
                 return Complete(conversion, actual);
             }
 
+            // SPEC 13.5.6, 15.4.2: a target holding AdaptationTarget's stand-in names the stored Type where NamesOperand finds it (PLAN G203 (4)).
+            if (pattern.SafeReferent is { } named && HoldsTargetStandIn(named, conversion))
+            {
+                switch (this.NamesOperand(named, actual, conversion))
+                {
+                    case null:
+                        return this.RecordLocated(conversion, conversion.Right.Span);
+                    case true:
+                        pattern = this.types.Rebuild(pattern, [actual], pattern.Origin, [.. pattern.OriginArguments]); // SPEC 13.5.6: the stored Type.
+                        break;
+                }
+            }
+
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
                 var origin = pattern.SafeReferent is not null ? this.SlotOrigin(conversion.Left) : this.PlaceOrigin(conversion.Left);
                 var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? origin);
-                return this.BindCaseAdaptation(conversion, scope, actual, borrowed);
+                return HoldsTargetStandIn(borrowed, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }
 
             if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { PayloadAuthority: LoanRequirement.Ref })
@@ -507,7 +604,7 @@ public sealed partial class Binding
 
         if (TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _))
         {
-            return this.BindCaseAdaptation(conversion, scope, source, target);
+            return HoldsTargetStandIn(target, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, source, target);
         }
 
         if (target.HandleMode is not null)

@@ -66,6 +66,25 @@ public class TypedBorrowConversionTest
     public void ATypedBorrowReadsARegionAsItsValue(string source, string records)
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
+    // SPEC 13.5.6, 13.5.1, 15.4.2 (PLAN G203, DECISIONS R7-M<m>): a typed borrow's target outside a local omits its referent's Origins,
+    // which come from the stored Type read at the borrow (a parameter, a `let` read as its value, a `var` whose Origins the target
+    // omits): n7, n7r, rev2s, l2, nv1; a kept Origin meets another argument's at the call's fresh region, since `ref` is covariant in
+    // its target (15.6.4, 15.3.5, 15.3.6: x7, nv1i). A written Origin differing from the stored one is the identity test's
+    // TypeMismatch_Kd (nt1); one compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the target
+    // (G203 (4): r3-vl2).
+    [Theory]
+    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    take2(b, r@ref/(ref/i32))", null)] // n7
+    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    let r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // n7r
+    [InlineData("func sink<T>(x: T) => ()\nfunc f(b: ref/i32, r: ref/(ref/i32 during b))\n    let s: ref/(ref/i32) = r\n    sink(s@ref/(ref/(ref/i32)))", null)] // rev2s
+    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    let r2 = r\n    take3(b, r2@ref/(ref/Option<ref/i32 during b>))", null)] // l2
+    [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // nv1
+    [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    take2(c, r@ref/(ref/i32))", null)] // x7
+    [InlineData("func take2(c: ref/i32, q: ref/(ref/i32 during c)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/i32 during b)\n    var r2 = r\n    take2(c, r2@ref/(ref/i32))", null)] // nv1i
+    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, c: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    take3(b, r@ref/(ref/Option<ref/i32 during c>))", "TypeMismatch_Kd: r@ref/(ref/Option<ref/i32 during c>)")] // nt1
+    [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    var r2 = r\n    take3(b, r2@ref/(ref/Option<ref/i32 during b>))", "Unsupported_Kd: ref/(ref/Option<ref/i32 during b>)")] // r3-vl2
+    public void ATypedBorrowTargetTakesTheStoredOrigins(string declarations, string? record)
+        => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
+
     // SPEC 14.9.2 with 8.2.3 (PLAN G1240): a join's conversion source supplies its written target as the conversion forms it, so a
     // Type target or a typed borrow identical by a premise with the other source's Type gives the join one Type.
     [Theory]
