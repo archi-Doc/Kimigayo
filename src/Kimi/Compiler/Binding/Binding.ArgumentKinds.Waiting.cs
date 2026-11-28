@@ -6,8 +6,8 @@ namespace Kimi.Compiler;
 
 // SPEC 10.5, 10.5.1, 10.5.4 (DECISIONS BU-2): the waiting-binds-F rule. A waiting callable at a position F, `ref/F` or `uniq/F`, F a slot
 // of the slot owner, binds F: F takes no evidence from it, and it is completed after the other evidence with the call signature S of F's
-// Callable Constraint, or without S when F has none. A position is an argument's or a payload's, or that of a Tuple or array literal
-// element within one. TakeWaiting is the one walk that finds such callables, through the forms LiteralPart defines, which also decide
+// Callable Constraint, or without S when F has none. A position is an argument's or a payload's, or that of a literal's part within
+// one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such callables, through the forms LiteralPart defines, which also decide
 // where an anonymous function among a call's join results waits for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType
 // the one test of F; they read a pattern and a slot owner only, so the queries of a call (UnsolvedSlots, WaitingPartsBind) and of a Case
 // construction (UnsolvedPayloadSlots) and the completions over a SlotSolution share them. Whether such an F is fixed with no outer
@@ -30,17 +30,18 @@ public sealed partial class Binding
         return slot.Kind == BoundTypeKind.Parameter && ContainerSlot(owner, slot.Symbol!) >= 0 ? slot : null;
     }
 
-    // SPEC 10.5.1 (DECISIONS BU-43, DR3 C1): a literal argument's parts, each classified as an argument at its own position, where its
-    // call completes a waiting callable in it: a Tuple or array literal's elements; a Dictionary literal is typed as a whole, and a
-    // callable in it does not wait. LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and the
-    // `child` it is checked at: the component of the aggregate's Type (ExpectedChild's index, the ComponentPath step of WaitingWithin
-    // and Within), a Tuple element's its index, an array element's 0. It is not the walks' child position (IndexedChildren,
-    // AddIndexedChild: by index for arrays). The one definition of the forms the part walks (TakeWaiting, the fit, the preparation, the
-    // completion) and the part path (PartHolder, CallableTarget) pass.
+    // SPEC 10.5.1, 12.4.1, 12.4.3 (DECISIONS BU-43, G980): a literal argument's parts, each classified as an argument at its own
+    // position, where its call completes a waiting callable in it: a Tuple or array literal's elements, a Dictionary literal's keys and
+    // values (entry by entry, key first). LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and
+    // the `child` it is checked at: the component of the aggregate's Type (ExpectedChild's index, the ComponentPath step of
+    // WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the walks'
+    // child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
+    // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, CallableTarget) pass.
     private static int LiteralPartCount(Koto node) => node switch
     {
         TupleLiteralKoto tuple => tuple.Elements.Count,
         ArrayLiteralKoto array => array.Elements.Count,
+        DictionaryLiteralKoto dictionary => dictionary.Entries.Count * 2,
         _ => -1,
     };
 
@@ -54,8 +55,12 @@ public sealed partial class Binding
             case ArrayLiteralKoto array:
                 child = 0;
                 return array.Elements[index];
+            case DictionaryLiteralKoto dictionary:
+                var entry = dictionary.Entries[index / 2];
+                child = index % 2;
+                return child == 0 ? entry.Key : entry.Value;
             default:
-                throw new InvalidOperationException("A literal part belongs to a Tuple or array literal (InternalInvariant).");
+                throw new InvalidOperationException("A literal part belongs to a Tuple, array or Dictionary literal (InternalInvariant).");
         }
     }
 
@@ -83,8 +88,8 @@ public sealed partial class Binding
         return node;
     }
 
-    // The part path, up: the next node from a part toward its argument, the form that delivers it or the Tuple or array literal holding
-    // it (PartHolder), else the result target it is a source of (ResultTarget: a selection body, a transfer's operand, a `do` body).
+    // The part path, up: the next node from a part toward its argument, the form that delivers it or the literal it is a part of
+    // (PartHolder), else the result target it is a source of (ResultTarget: a selection body, a transfer's operand, a `do` body).
     private static Koto? PartParent(Koto node) => PartHolder(node) ?? ResultTarget(node);
 
     // The form delivering the part or the aggregate whose part it is (LiteralPartCount), or null.

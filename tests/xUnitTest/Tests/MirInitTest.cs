@@ -685,6 +685,11 @@ public sealed class MirInitTest
     [InlineData("takeDS([\"a\": \"b\", \"c\": fail()])", "UninitializedPlace_Kd takeDS([\"a\": \"b\", \"c\": fail()]) 1")]
     [InlineData("h2d([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2d([1: y], [1: y, 2: fail()]) 1")]
     [InlineData("h2([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2([1: y], [1: y, 2: fail()]) 1")]
+    // PLAN G980's C27i1, C27i3 and C27i4: each key and value is a part at its position, so the call binds and its literal lacks the
+    // entry (dev: UnresolvedBinding_Kd at the literal, typed whole with no Type for its Never part).
+    [InlineData("takeD([1: fail()])", "UninitializedPlace_Kd takeD([1: fail()]) 1")]
+    [InlineData("takeD([fail(): y])", "UninitializedPlace_Kd takeD([fail(): y]) 1")]
+    [InlineData("h2([y: y], [y: fail()])", "UninitializedPlace_Kd h2([y: y], [y: fail()]) 1")]
     [InlineData("let d: Dictionary<i32, i32> = [1: fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): y]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
