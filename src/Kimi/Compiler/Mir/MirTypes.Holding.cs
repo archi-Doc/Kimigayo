@@ -119,6 +119,8 @@ internal static partial class MirTypes
     /// Type argument's part never (A5's mode where a parameter forms its reach, MirBorrows.Solve); and whether its own storage holds
     /// storage its Type does not state (<see cref="MirHolding.Unstated"/>): Past's content arms give it (A5's declared step).</summary>
     /// <param name="type">The Type.</param>
+    /// <param name="cases">The view's cases, in which each entered Type's entries are read (<see cref="TyCtxt.Holdings"/>; `[]` for a
+    /// closed or stated Type).</param>
     /// <param name="types">The Type context, whose holdings and stored raw layers' members the walk reads.</param>
     /// <param name="seen">Scratch for the depth each key was entered at in each mode (<see cref="MirModeDepths"/>), cleared first.</param>
     /// <param name="members">Scratch for a stored layer's members, used in stack order and left as given.</param>
@@ -126,10 +128,10 @@ internal static partial class MirTypes
     /// <returns>Whether the value may hold a Loan, what a call may write past it, whether it reaches past its own writable and whether
     /// its own storage holds storage its Type does not state.</returns>
     internal static MirHolding HoldsLoans(
-        BoundType? type, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
+        BoundType? type, ReadOnlySpan<PairCase> cases, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
     {
         seen.Clear();
-        var found = Bounded(new Holding(types, seen, members, entries).Holds(type, null, null, Own, 0), seen);
+        var found = Bounded(new Holding(types, seen, members, entries, cases).Holds(type, null, null, Own, 0), seen);
         return new(found.Loan, found.Loan ? Guard(found) : MirWrites.None, found.Writable, found.Unstated);
     }
 
@@ -138,16 +140,18 @@ internal static partial class MirTypes
     /// part), the keys' facts joined: a raw layer's is its own entry's at that key (SPEC 5.7 Calls: what the layer admits), not that of
     /// the Type holding it. A5 reads it at the raw pointer raw Places of a punned reading (MirBorrows.Reach).</summary>
     /// <param name="keys">The keys.</param>
+    /// <param name="cases">The view's cases, in which each entered Type's entries are read (<see cref="TyCtxt.Holdings"/>).</param>
     /// <param name="types">The Type context.</param>
     /// <param name="seen">Scratch for the depth each key was entered at in each mode, cleared first.</param>
     /// <param name="members">Scratch for a stored layer's members, used in stack order and left as given.</param>
     /// <param name="entries">Scratch for the entries the walk is reading, used in stack order and left as given.</param>
     /// <returns>What a call may write past them.</returns>
     internal static MirWrites WritesPast(
-        ReadOnlySpan<PlaceKey> keys, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
+        ReadOnlySpan<PlaceKey> keys, ReadOnlySpan<PairCase> cases, TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
     {
         seen.Clear();
-        var (holding, found) = (new Holding(types, seen, members, entries), default(Facts));
+        var holding = new Holding(types, seen, members, entries, cases);
+        var found = default(Facts);
         foreach (var key in keys)
         {
             found = found.Join(holding.Holds(key.Type, key.Written, key.Holder, Own, 0));
@@ -246,9 +250,13 @@ internal static partial class MirTypes
     // the walk leaves the stored part (null, null), where a raw layer reads its own Origin. Binding's storage Limit is no fact here: its
     // entries stay published and the walk's own bound covers the growth (DECISIONS R4-M153), so the walk ignores Holdings' answer. Parts
     // compose by Join, and a mode's walk stops only once it has the facts no other part changes (the write fact being the outcome's top),
-    // so a part past the bound it skips adds nothing the answer lacks. `entries` is the walk's scratch, in stack order.
-    private readonly struct Holding(TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries)
+    // so a part past the bound it skips adds nothing the answer lacks. `entries` is the walk's scratch, in stack order; each level's entries
+    // are read in the view's `cases` (TyCtxt.Holdings), the one view of the walk.
+    private readonly ref struct Holding(
+        TyCtxt types, Dictionary<MirHoldingKey, MirModeDepths> seen, List<RawMember> members, List<Hold> entries, ReadOnlySpan<PairCase> cases)
     {
+        private readonly ReadOnlySpan<PairCase> cases = cases; // A ref-like parameter is read through a field (CS9110).
+
         // The facts a part adds in its mode: the Join of its entries'.
         internal Facts Holds(BoundType? type, BoundType? written, BoundType? holder, int mode, int depth)
         {
@@ -259,7 +267,7 @@ internal static partial class MirTypes
             }
 
             var first = entries.Count;
-            _ = types.Holdings(type, written, holder, entries);
+            _ = types.Holdings(type, written, holder, this.cases, entries);
             var last = entries.Count;
             var found = default(Facts);
             var done = (mode & ~LoanOnly) == Own

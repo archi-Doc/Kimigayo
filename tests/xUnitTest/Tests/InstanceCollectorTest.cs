@@ -2090,7 +2090,7 @@ public sealed partial class InstanceCollectorTest
             DropGlue.Level(c.Types, type, [], [], steps); // A glue function's level: Mir's level of an aggregate, the Backend's own parts.
             parts.AddRange(steps.Where(static x => x.Kind is MirDropStepKind.Whole or MirDropStepKind.Run).Select(static x => x.Part));
             var walk = new Descents(descents);
-            _ = MirTypes.Destruction(c.Types, type, ref walk);
+            _ = MirTypes.Destruction(c.Types, type, [], ref walk);
             Assert.Equal(Expected(c.Types, type, descents), parts.Select(static x => x.Type));
             Assert.All(parts, x => Assert.Same(Component(c.Types, type, x), x.Type));
             names.Add(TyCtxt.Name(type));

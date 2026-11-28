@@ -125,7 +125,7 @@ internal sealed partial class MirBorrows
         }
 
         var output = this.OutputAt(position);
-        var index = this.Key(this.InputKey(call, position, input), this.Fold(output)); // The fold Keep's walk of the output reads.
+        var index = this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View); // The fold Keep's walk of the output reads.
         if (output is null)
         {
             this.CarriedInput(state, value, index); // Route 1 where the plan has no output (MirBorrows.Reach).
@@ -315,7 +315,7 @@ internal sealed partial class MirBorrows
 
             for (var p = facts.PastStart; p < facts.PastStart + facts.PastCount; p++)
             {
-                var past = this.Key(this.punPastKeys[p], facts.Fold);
+                var past = this.Key(this.punPastKeys[p], facts.Fold, facts.Cases);
                 if (this.punKeys[past] is { FirstCount: > 0 } or { FirstUnknown: true })
                 {
                     this.scanChildren.Add(this.loans[entry].Named);

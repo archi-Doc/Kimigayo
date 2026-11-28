@@ -391,6 +391,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.erasedTypes"] = Rule.Memo, // A Type's erased form, structural.
             ["Binding.types.erasedSubsts"] = Rule.Memo, // A substitution's erased form, structural.
             ["Binding.types.substs"] = Rule.Memo, // The substitution interner: a row is its own key, keyed by no Type (constraints' class).
+            ["Binding.types.caseLists"] = Rule.Memo, // CasesOf's case list interner: a row is its own key, keyed by no Type (substs' class).
             ["Binding.programAtoms"] = Rule.Memo, // The program's atoms at library binders (ruling 203 (4)): a function of the binder, kind and slot, kept as the item contexts holding them are, until an edit (ruling 205 N4).
 
             // Memos of one capability epoch (ClearCapabilityResults): component summaries, capability works, Enumerate's view index, whose
@@ -466,7 +467,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's Callable bounds.
             ["Binding.types.composedTypes"] = Rule.Program, // Compose's bindings before interning.
             ["Binding.types.composedOrigins"] = Rule.Program,
-            ["Binding.types.caseTypes"] = Rule.Program, // CaseSubst's case Types before interning.
+            ["Binding.types.caseScratch"] = Rule.Program, // CasesOf's case list before interning.
             ["Binding.types.witnessOrigins"] = Rule.Program, // A witness instance's Origins before interning.
         };
 

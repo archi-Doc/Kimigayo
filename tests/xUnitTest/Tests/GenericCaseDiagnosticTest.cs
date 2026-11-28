@@ -114,7 +114,7 @@ public sealed class GenericCaseDiagnosticTest
     }
 
     // SPEC 8.14, 8.15.2, 15.6.4, 23.1.2 (DECISIONS R4-M246, Z4-M; the direct-path twins D1, D1c, D2): a direct generic call's contract
-    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CaseSubst). `put`'s
+    // reads its instance's Types in the view's case after the call's substitution (TyCtxt.Retains, keyed by TyCtxt.CasesOf). `put`'s
     // `q: t/U` fed `y: s/T` is `uniq/T` under s = uniq, writable storage the body does not own, which carries the Loans of what `e`
     // reaches (`k`'s), so `k`'s storage ends under its Loan; under s = owner `q` is a `T` by value and the call writes nothing the body
     // reads through it. One record, under s = uniq alone, also after a by-case Closure call (Exclusive only where s = uniq) and with `e`

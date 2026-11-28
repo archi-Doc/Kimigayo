@@ -136,6 +136,23 @@ internal readonly record struct Hold(BoundType? Part, HoldStep Step, HoldContent
 
 public sealed partial class Binding
 {
+    // SPEC 8.15.2: a run's entries read in a view, the one place an entry is (HeldRun, StoredRun, TyCtxt.Holdings): each entry of `into`
+    // from `start` on has its Part, Written and Holder read by CaseType in `cases`, so a reader reads a part of a formed instance in the
+    // case where it reaches it; the identity on the empty view.
+    internal void CaseEntries(List<Hold> into, int start, ReadOnlySpan<PairCase> cases)
+    {
+        for (var i = start; !cases.IsEmpty && i < into.Count; i++)
+        {
+            var entry = into[i];
+            into[i] = entry with
+            {
+                Part = entry.Part is { } part ? this.CaseType(part, cases) : null,
+                Written = entry.Written is { } written ? this.CaseType(written, cases) : null,
+                Holder = entry.Holder is { } holder ? this.CaseType(holder, cases) : null,
+            };
+        }
+    }
+
     // SPEC 3.3.4: what a value of a Type holds, one level: its entries appended to `into`, stated by the Type or, for a stored part, by the
     // declaration writing it there. False at Binding's Limit.
     internal bool Holdings(BoundType? type, BoundType? written, BoundType? holder, List<Hold> into)

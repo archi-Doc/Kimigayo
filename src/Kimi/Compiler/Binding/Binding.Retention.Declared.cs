@@ -197,13 +197,13 @@ public sealed partial class Binding
 
     // The declared counterparts of a run's parts by value, the one pairing (Parts, OwnParts; DECISIONS BU-113): the declared Type's entries
     // (Holdings) on retentionHeld after the run, in the run's order, where the declared Type has the instantiated one's constructor (Same)
-    // and as many entries; none for a Closure's environment or any other declared Type. It reads Holdings only and sets no storage-walk
-    // state (retentionLimit).
-    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run)
+    // and as many entries; none for a Closure's environment or any other declared Type. It reads the producer only (HeldRun, in `cases`:
+    // the declared reading's view, Kept's inside a computation, [] on A5's key path) and sets no storage-walk state (retentionLimit).
+    private HeldRange DeclaredRun(BoundType? declared, BoundType type, HeldRange run, ReadOnlySpan<PairCase> cases)
     {
         var start = this.retentionHeld.Count;
         if (type.Kind != BoundTypeKind.Closure && Same(declared, type) &&
-            (!this.Holdings(declared!, null, null, this.retentionHeld) || this.retentionHeld.Count - start != run.End - run.Start))
+            (this.HeldRun(declared!, null, null, cases, out var complete) is var held && (!complete || held.End - held.Start != run.End - run.Start)))
         {
             this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         }

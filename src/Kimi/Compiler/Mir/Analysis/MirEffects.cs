@@ -471,7 +471,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         // Each part the group destroys whole (MirDropTable.Destroyed: a Keep or Flag row's, a part's without a row, a fixed array's
         // run of elements). The items are a set: the walk's order and an array's several Runs of one element Type read alike. An Open
         // level has no drop of its own, an Elide row no step.
-        program.Drops.Destroyed(types, body.Ordinal, group, type, this.destroyed);
+        program.Drops.Destroyed(types, body.Ordinal, group, type, cases.View, this.destroyed);
         foreach (var step in this.destroyed)
         {
             if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run)
