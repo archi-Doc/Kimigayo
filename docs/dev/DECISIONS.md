@@ -31576,6 +31576,32 @@ Closure row of `MirCases.Branch`).
     missing row would accept or refuse what the part past the bound may hold); Storing silent on a Deep own contract, as O-62 (a) is
     for the Limit (it accepts an invalid body with no caller that dev rejects); per-input Deep now (above); a new walk (the Deep fact
     rides section 1's gate; its scaling rows cover it, C7).
+- **R7-M149 A store whose landing rests on a drop past the storage bound is the depth limit (PLAN G1471)** (2026-11-29; Middle;
+  Major, an acceptance mover) SPEC 5.2.1, 8.3.3, 15.6.4 rule A, 16.3, 23.1.1-23.1.2.
+  - `MirTypes.Need` is the destruction walk's need answer (`MirOutcome` over `MirDepths`): Decided where a part within the bound runs
+    or releases something, Deep where none does and a Type met past the bound is never entered within it, else none.
+    `MayNeedDrop` is its fail-closed projection (builder, A2, the move data, collector, codegen); its once-per-query visitor goes, so
+    `MirDepths` is the destruction walks' one depth policy.
+  - The storing rule's landing fact applies a kept Drop's redirect (depth 1, every input) where its value may hold a pointer and its
+    need is Decided; where the need is Deep it does not, and a refusal at a landing past depth 1 rests on the bound:
+    `OwnershipDepthLimit_Kd` at the store, through the store's one outcome (`overstoredPast`: the own contract's Deep joined with the
+    landing's), as R7-M125's Deep contract records. The clause reads A2's root Type (`MirCases.PremisedTypeOf`, the view's cases):
+    R4-M251's list of premised readers gains it.
+  - O-62 (a) stands: a decided cap stays silent; a fact undecided past the bound is SPEC 8.3.3's Resource record, not a loss.
+  - Moves (Q13): I accepted -> ODL at the store (dst0, dstField0, dstNoPtr0, dstLocal0); I accepted -> located record: a store the
+    rule refuses past depth 1 beside a value whose destruction builds no Drop (a Type met past the bound before it is entered within;
+    no Drop is built, so no cap): URS on an exact contract (dstElide0), ODL on a Deep one, and codegen elides that drop of nothing (drNothing);
+    ODL added at st's store on dst and dstField (counted); no V program newly rejected (dstRedirectV, V and rejected on dev, gains ODL at its 14:5 store; counted). Cost: a Dictionary slot for a HashSet entry per
+    walked Type; one Need walk per kept pointer-holding Drop of a gated body; no new body walk; O2 kernel A/B T-379 PASS (13 kernels, code differs in 0).
+  - Residual (PLAN G1558, its own unit): a decided need whose value holds a pointer only past the bound keeps the cap
+    (HoldsLoans' tracking yes).
+  - Rejected: Observation as the cap's fact (G1341 narrows it to observed Loans; a destructor runs code either way); a Deep verdict in
+    A2's table (codegen's Keep must stay fail-closed; a new vocabulary entry); a second need walk beside MayNeedDrop (two depth
+    policies); bundling G1468 (Binding's contract granularity, another owner).
+  - Supersedes in part R7-M125 ("A by-value input past the bound ... is silent on dev and here (O-62 (a)'s named silence)") and amends
+    R4-M190's silence ("a call or drop taking a pointer" becomes "a call, or a drop whose need is decided, taking a pointer; beside a
+    drop whose need lies past the bound, a refusal past depth 1 is the depth limit and an acceptance is not re-checked for its
+    redirect"): the reason that no longer holds is that the need walk's Deep was read as decided.
 - **R7-M126 A4 reads TyCtxt.Witness; the legacy comparison composition and A4's Limit class go** (2026-11-28, Middle; R7-P5a, R7
   plan revision 121, D-1324; A-12, G186).
   - Adopted (option (A)): `TyCtxt.Witness` takes the reading definition; a Self with an abstract part that is not abstract resolves
