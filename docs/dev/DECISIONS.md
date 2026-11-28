@@ -37365,7 +37365,7 @@ current plan's prefix (R7-M* during R7).
     - `/export:`, with the prefixes `/` and `-` only (LLD's fast path). The name is the text before the first `,`; of `<x>=<y>` it
       is `y`, and there is none when `y` holds `.` (a forwarder).
 
-    Kind 6 also gains `E <name>` per `/entry:`, with the four prefixes. A directive naming no symbol is skipped. Kind 4 gains `b`, LLVM
+    Kind 6 also gains `E <name>` per `/entry:`, with the four prefixes. Replaced by T-M67's `D <token>`. A directive naming no symbol is skipped. Kind 4 gains `b`, LLVM
     bitcode (an IR object, which LLD compiles at the link). A whole input is no archive, of form `o` or `b`. The ABI hash moves with
     `tatara.h`. T-M49's stored facts need no regeneration: no compiler supply holds bitcode, `/export:` or `/entry:`, and
     `EachCompilerSupplysFactsAreItsInspection` in read mode, on the `tatara.dll` built from this change, finds every `.facts` file
@@ -37373,7 +37373,7 @@ current plan's prefix (R7-M* during R7).
   - **The link's own root.** `TargetProfile.LoadConfigSymbol` holds `_load_config_used` on windows-x64 and null on linux-x64 (ld.lld
     roots no load configuration). The step references it after `RuntimeReferences`, so a name nothing defines joins nothing. Members
     picked through any of these references are judged for ambiguity and Kind as any pick is.
-  - **Unsupported (R-E).** A library is IMPL 20.4's unsupported native dependency when a loaded unit of it carries `/entry:` or is
+  - **Unsupported (R-E; its /entry: line superseded by T-M67's D line).** A library is IMPL 20.4's unsupported native dependency when a loaded unit of it carries `/entry:` or is
     LLVM bitcode. Under `/entry:`, lld-link's entry point depends on the pass that loads the member. Under bitcode, LTO adds
     references nothing lists. Two lines, each a build line without location or code as T-M45's are (not ruling 64's located
     `Unsupported_Kd`):
@@ -37388,7 +37388,7 @@ current plan's prefix (R7-M* during R7).
   - **Record selection (R-D; ruling 67 (6)).** IMPL 20.4 counts an `/entry:` name as referenced, but the closure does not resolve
     it. An ambiguity record for that name rests on the failed directive, not on its library input (which P still judges).
   - **Malformed directives stay LLD's** (design §5.1; ruling 54 concerns an input's form). The fatal error that ends Tatara for the
-    process is PLAN G1411. A library's `/subsystem:` or `/stack:` directive is PLAN G1412.
+    process is PLAN G1411. A library's `/subsystem:` or `/stack:` directive (PLAN G1412) is unsupported under T-M67.
   - **The import library (G1378).** The windows-x64 link passes `/noimplib`. lld-link wrote `<stem>.<guid>.lib` beside an image that
     exports a symbol; the image is unchanged (the products check: IR, `irSha256` and executables byte-equal).
   - Rejected:
@@ -38017,3 +38017,18 @@ current plan's prefix (R7-M* during R7).
   - Supersedes in part T-M2's session rule: its reason, a session for the plan's stages, ended with the plan. T-M2's Middle review
     stays. Rejected: (a) the Middle (K's recommendation: `src/Kimi/Build` was the Middle's before the plan, and the Middle reviewed
     every Tatara unit); the owner chose the Back, whose code generation and link lie next to Build.
+- **T-M67 A loaded member may carry only the admitted linker directives** (Back, 2026-11-28; PLAN G1412; Major; design and probe
+  artifacts\units\b-build\design-bundle3.md, probe-bundle3.md; the Middle's review artifacts\units\b-build\review-m-bundle3.md; amends T-M50). LLD 22.1.8 applies a loaded
+  member's /subsystem:, /stack:, /merge:, /section:, /release and /manifestdependency: over the link's command line, and kind 6 read
+  only directives that name a symbol, so kimi build linked a GUI image with a 4 MiB stack under a manifest saying console.
+  - Rule: a whitelist, owned by Tatara's readDirectives. A loaded unit may carry /include:, /export: (LLD's fast path) and
+    /alternatename:, which the step reads, and /exclude-symbols: (fast path), /aligncomm:, /arm64xsameaddress:, /defaultlib:,
+    /nodefaultlib:, /failifmismatch:, /guardsym:, /editandcontinue, /throwingnew, /inferasanlibs and /inferasanlibs:no, which root and
+    load nothing and leave the link's settings as its command line states them. Any other token, /entry: among them, is kind 6's
+    "D <token>" (E removed; an ABI change) and makes its library IMPL 20.4's unsupported native dependency: "Native library 'carrier'
+    holds the linker directive '/subsystem:windows' in an object that the link would load, which is not supported." The decision is by
+    option; an admitted option's argument stays LLD's grammar (T-M50), so its fatal() remains PLAN G1411's. An LLVM update re-reads
+    parseDirectives for the table.
+  - Rejected: a D per image-setting option (cases of an open family); the list in the step (two owners of LLD's vocabulary); E
+    beside D (two letters for one verdict); checking arguments (T-M50); passing the settings after the libraries (a directive applies
+    as its member loads).
