@@ -7,7 +7,7 @@
 //   arguments, then its Origin parts and the inherited Origin arguments; InheritedArguments, a nested definition's inherited arguments
 //   read through its held instance; EnvironmentTuple, the one form of an environment's parts as a Type, which CapabilityParts reads back.
 // - Inputs: complete Types: a judgment's subject, an erasure's callable; a nested definition's chain of enclosing declarations
-//   (TyCtxt.Chain, the one walk; R7-M<m>) and its held instance as its readers see it (TyCtxt.NestedInstance).
+//   (TyCtxt.Chain, the one walk; R7-M153) and its held instance as its readers see it (TyCtxt.NestedInstance).
 // - Outputs: the parts in one numbering with their members; interned environment Tuples; InheritedArguments' null where the instance
 //   is withheld (PLAN G300, the owner's O-262 (a)) or an image is not readable (TyCtxt.ReadableInstance, DECISIONS R4-M139), which each
 //   reader answers with BU-22's located limit: at the withheld definition (StructuralCapability; ErasureSubject through it), at the

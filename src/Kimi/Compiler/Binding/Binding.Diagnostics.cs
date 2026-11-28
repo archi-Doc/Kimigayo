@@ -656,7 +656,7 @@ public sealed partial class Binding
         this.duplicateOrder.Clear();
         this.specificationLinks?.Clear();
         this.derivedUses?.Clear();
-        this.prerequisiteStore.Clear();
+        this.restStore.Clear();
         this.derivedIssues.Clear();
         this.consulted.Clear();
         this.consultationStart = -1;
@@ -754,7 +754,7 @@ public sealed partial class Binding
 
         // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
         // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
-        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.partPrerequisites.TryGetValue(diagnosticCause, out var part) &&
+        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
             IsMissingInformation(part))
         {
             diagnosticCause = part;

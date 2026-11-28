@@ -127,7 +127,7 @@ internal sealed partial class InstanceCollector
     private readonly Layout layout;
     private readonly HashSet<MonoKey> refused = new(); // The keys refused for growth, each reported once (DECISIONS R5-M170).
     private readonly Dictionary<(MonoKind Kind, MirDefKey Definition), int> counts = new(); // Items per identity (X19, DECISIONS R5-M170).
-    private readonly HashSet<BoundType> seen = new(); // MirTypes.MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> seen = new(); // MirTypes.MayNeedDrop's scratch.
     private readonly List<DropPart> parts = new(); // DropGlue.Parts' scratch.
     private readonly List<DropStep> steps = new(); // DropGlue.Destroyed's and DropGlue.Level's steps.
     private readonly List<MirDropStep> walk = new(); // Their scratch of Mir's steps.
