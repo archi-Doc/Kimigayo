@@ -845,7 +845,10 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
     // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with
-    // Inner not inferred), so the verdict comparing its candidates reads it directly. Read only where the check found no Type.
+    // Inner not inferred), so the verdict comparing its candidates reads it directly. Read only where the check found no Type. A
+    // candidate naming an identity whose specification fixes none (TypeHole's other fact) defers nothing: that identity's verdict is
+    // its specification's (the identity loop's SpecificationPart branch), and specifications naming each other would otherwise each
+    // wait on the other (ConformanceConvergenceTest's cyc1 and c1-g).
     private BoundRequirement? CandidateHole(BoundConformancePath path, BoundRequirement associated)
     {
         if (this.AssociatedBindingOf(path.RootPath, associated) is not { Candidates.Count: > 0 } binding)
@@ -860,7 +863,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < binding.Candidates.Count; i++)
             {
-                if (this.TypeHole(path, this.ContractType(binding.Candidates[i], root.Scope, self)) is { } hole)
+                if (this.TypeHole(path, this.ContractType(binding.Candidates[i], root.Scope, self)) is { } hole && this.InferenceHole(path, hole))
                 {
                     return hole;
                 }
@@ -874,9 +877,10 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2 (R7-N6, F's N6-7, t-k10): the inference hole of `path` with no Type (absent from its AssociatedStorage) that `formed`
-    // names, else null: a failed part a verdict reading `formed` reads directly. CandidateHole tests each candidate with it, and
-    // CompatibleRequirement a requirement's written result.
+    // SPEC 23.1.2 (R7-N6, F's N6-7, t-k10): the identity of `path` that `formed` names and no Type fills, else null: absent from its
+    // AssociatedStorage, an inference hole or one whose explicit specification fixes none (SpecificationPart). A verdict reading
+    // `formed` reads that failed part directly and rests on the identity's own verdict (CheckConformance's identity loop, same use):
+    // CompatibleRequirement's test of a requirement's written result, and CandidateHole's of a candidate (its inference holes only).
     private BoundRequirement? TypeHole(BoundConformancePath path, BoundType formed)
     {
         if (!this.PendingAssociatedType(formed))
@@ -897,7 +901,8 @@ public sealed partial class Binding
         // An existence walk, each distinct part once per query (DECISIONS BU-19): a part met again found no hole at its first meet.
         BoundRequirement? Hole(BoundType type, uint query)
         {
-            if (this.InferenceHoleOf(path, type) is { } hole && !path.AssociatedStorage.ContainsKey(hole))
+            if (this.OwnIdentityOf(path, type) is { } hole && path.InheritedFrom is null && !path.AssociatedStorage.ContainsKey(hole) &&
+                (this.InferenceHole(path, hole) || this.SpecificationPart(path, hole) is not null))
             {
                 return hole;
             }

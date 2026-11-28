@@ -564,12 +564,14 @@ public partial class AssociatedInferenceTest
     public void AnOwnRecordStaysBesideARestOnAFailedSpecification(string form, string identity, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n" + identity + "    associate B\nstruct S\n    Self is K\n    associate K.B is [2 of Missing]\n()", records);
 
-    // R7-N6 (SPEC 8.5.5, 8.6.3, 23.1.2; design §1a): Item's failed specification keeps put's own Missing (t-k7, get's input rests on
-    // Item); get's result compared over the failed Item adds an Incompatible, counted under Q13 (t-k10, F's N6 ruling). An explicit
-    // Item over put and a parameter is valid (t-k7v).
+    // R7-N6 (SPEC 8.5.5, 8.6.3, 23.1.2; design §1a): Item's failed specification keeps put's own Missing (t-k7); get's parameter over
+    // the failed Item still refutes its identification (t-k7g, a dependent record that the Front's open issue on e2-5b's relation
+    // drops, F to K 11-29 02:48); get's result over the failed Item rests on it, as the identity verdict does (t-k10, B's ruling on
+    // F1's review C3). An explicit Item over put and a parameter is valid (t-k7v).
     [Theory]
-    [InlineData("t-k10", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is Missing\n    public func get(self: ref/Self) -> i32 => 1\n", "IncompatibleContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k10", "    func get(self: ref/Self) -> Self.Item\n", "    associate K.Item is Missing\n    public func get(self: ref/Self) -> i32 => 1\n", "UnresolvedBinding_Kd: associate K.Item is Missing")]
     [InlineData("t-k7", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
+    [InlineData("t-k7g", "    func get(self: ref/Self, x: Self.Item) -> i32\n", "    associate K.Item is Missing\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n", "MissingContractImplementation_Kd: Self is K | UnresolvedBinding_Kd: associate K.Item is Missing")]
     [InlineData("t-k7v", "    func get(self: ref/Self, x: Self.Item) -> i32\n    func put(self: ref/Self) -> i32\n", "    associate K.Item is i32\n    public func get(self: ref/Self, x: i32) -> i32 => 1\n    public func put(self: ref/Self) -> i32 => 2\n", "")]
     public void WitnessesOverAFailedSpecificationKeepTheirIndependentRecords(string form, string requirements, string members, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "contract K\n    associate Item\n" + requirements + "struct S\n    Self is K\n" + members + "public func main() => ()\n", records);

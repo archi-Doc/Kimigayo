@@ -715,11 +715,12 @@ public sealed partial class Binding
             }
 
             // SPEC 15.3.7: the implementation's Origins are solved first (CompareCallableContracts), and its clauses are read under the
-            // one substitution its signature is (PLAN G700, G707).
+            // one substitution its signature is (PLAN G700, G707); when the result names an identity no Type fills (below), none is
+            // solved and the clauses read the implementation's own.
             proof = CombineProof(proof, this.ProveMemberConditions(implementation.BoundSymbol!, selection.DeclaringType, premises, conformance.Use), true);
 
-            // SPEC 23.1.2 (R7-N6, t-k10): a result naming an inference hole of the conformance with no Type is compared with nothing; the
-            // comparison rests on that hole, whose verdict is the conformance's own (TypeHole, as CandidateHole's verdict reads a candidate).
+            // SPEC 23.1.2 (R7-N6, t-k10): a result naming an identity of the conformance that no Type fills is compared with nothing; the
+            // comparison rests on that identity, whose verdict is the conformance's own (TypeHole, as CandidateHole's reads a candidate).
             var demanded = new FnSig(requirement);
             var compared = this.WrittenSignaturePart(demanded, demanded.InputCount) is { } result && this.TypeHole(conformance, this.ContractType(result, premises, self)) is not null
                 ? ConstraintProof.Unknown
