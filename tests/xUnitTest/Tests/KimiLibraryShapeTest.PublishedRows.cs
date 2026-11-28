@@ -11,18 +11,19 @@ namespace XunitTest;
 public partial class KimiLibraryShapeTest
 {
     // SPEC 4.9.6 (PLAN G264 U0′): the catalog recognizes Array `truncate` and `removeAll` and carries their rows, each destroying the Type
-    // below parameter 0, its receiver, not in place, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row).
+    // below parameter 0, its receiver, not in place, as `clear`'s does (the comparison; `PublishedRowsAreFixed` lists every row): the
+    // destroyed slots exactly (bit i: slot i).
     // Fail-before: `truncate`'s entry has no row and `removeAll` has no entry.
     [Theory]
-    [InlineData("truncate")]
-    [InlineData("removeAll")]
-    [InlineData("clear")]
-    public void ArrayTruncateAndRemoveAllCarryTheirRows(string name)
+    [InlineData("truncate", 0b1)]
+    [InlineData("removeAll", 0b1)]
+    [InlineData("clear", 0b1)]
+    public void ArrayTruncateAndRemoveAllCarryTheirRows(string name, int destroys)
     {
         var library = Library.Value.Library;
         var entry = Assert.Single(KimiLibraryCatalog.Entries.ToArray(), x => library.GetSymbol(x.Id) is { } symbol && symbol.Name == name && ReferenceEquals(symbol.Declaration.Parent, library.DynamicArray.Declaration));
         Assert.True(entry.Row.HasValue, $"{name}: no row");
-        Assert.Equal((0, false), ((int)entry.Row.Value.Destroys, entry.Row.Value.InPlace));
+        Assert.Equal((destroys, false), ((int)entry.Row.Value.Destroys, entry.Row.Value.InPlace));
     }
 
     // SPEC 5.2 Placement, 5.6, 15.7 (C-189): each parameter slot an operation contract stores no value through (KimiLibraryCatalog.NoStore,

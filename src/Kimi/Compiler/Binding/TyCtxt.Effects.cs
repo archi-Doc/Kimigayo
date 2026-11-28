@@ -38,9 +38,9 @@ internal sealed partial class TyCtxt
         => callee.Scope.Owner.BoundSymbol?.LibraryDeclaration is KimiDeclarationId.Position or KimiDeclarationId.PositionRange;
 
     // SPEC 4.9.6, 12.4.3: an operation's published row in MIR terms (KimiLibraryCatalog.Row): the requirement it runs on the Type below
-    // parameter On, the parameter below which it destroys, -1 for none, whether it destroys that target in place (`replace`), and the
-    // by-value Callable parameter it calls through a shared borrow and then destroys, -1 for none (`removeAll`); null for an operation
-    // without a row.
+    // parameter On, the parameter slots below which it destroys (bit i: slot i, 0 for none), whether it destroys its one target in place
+    // (`replace`), and the by-value Callable parameter it calls through a shared borrow and then destroys, -1 for none (`removeAll`); null
+    // for an operation without a row.
     internal (BindingSymbol? Runs, int On, int Destroys, bool InPlace, int Calls)? Published(BindingSymbol operation)
     {
         if (KimiLibraryCatalog.Row(operation) is not { } row)

@@ -12,11 +12,11 @@ internal static partial class KimiLibraryCatalog
     // then the destruction of the target's removed elements (`removeAll`, SPEC 4.9.7: after the last call) and of the Callable input it
     // consumes (DECISIONS BU-70); a formatting of the value (first parameter, or second after a writer). Every initializer the entries
     // and the index read is in this file, in order: the order of static initializers across partial files is not defined.
-    private static readonly PublishedRow None = new(Runs: null); // Not `default`, which skips the parameter defaults (On 0, Destroys 0).
+    private static readonly PublishedRow None = new(Runs: null); // Not `default`, which skips the parameter defaults (On 0, Calls 0).
     private static readonly PublishedRow Equality = new(KimiDeclarationId.Equatable, On: 1);
-    private static readonly PublishedRow Replace = new(Destroys: 0, InPlace: true);
-    private static readonly PublishedRow Target = new(Destroys: 0);
-    private static readonly PublishedRow CallsThenTarget = new(Destroys: 0, Calls: 1);
+    private static readonly PublishedRow Replace = new(Destroys: 0b1, InPlace: true);
+    private static readonly PublishedRow Target = new(Destroys: 0b1);
+    private static readonly PublishedRow CallsThenTarget = new(Destroys: 0b1, Calls: 1);
     private static readonly PublishedRow Formats = new(KimiDeclarationId.Utf8Format, On: 0);
     private static readonly PublishedRow FormatsValue = new(KimiDeclarationId.Utf8Format, On: 1);
 
@@ -107,7 +107,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.StringWitnessFormat),
         new(KimiDeclarationId.DictionaryReserve, Row: None),
         new(KimiDeclarationId.DictionaryTryInsert, Row: Equality),
-        new(KimiDeclarationId.DictionaryInsertOrReplace, Row: new(KimiDeclarationId.Equatable, On: 1, Destroys: 1)), // `K` equality and the unused input `K`'s destruction.
+        new(KimiDeclarationId.DictionaryInsertOrReplace, Row: new(KimiDeclarationId.Equatable, On: 1, Destroys: 0b10)), // `K` equality and the unused input `K`'s destruction.
         new(KimiDeclarationId.DictionaryRemove, Row: Equality),
         new(KimiDeclarationId.DictionaryTryGet, Row: Equality),
         new(KimiDeclarationId.DictionaryClear, Row: Target),

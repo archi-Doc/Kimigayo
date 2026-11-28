@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
+
 namespace Kimi.Compiler.Mir;
 
 // A5's endings (E8, A3 4's destroying(site); R-a, SPEC 7.2.3, 15.6.7): the Loans each location's destructions in place end, those of a
@@ -68,16 +70,17 @@ internal sealed partial class MirBorrows
         return set;
     }
 
-    // The argument local whose target a Call's published row destroys in place (`replace`), or -1.
+    // The argument local whose target a Call's published row destroys in place (`replace`: its one destroyed slot, the lowest), or -1.
     private int InPlaceTarget(in MirTerminator call)
     {
         if (call is not { Kind: MirTerminatorKind.Call, Callee: { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } } ||
-            types.Published(symbol) is not { InPlace: true, Destroys: >= 0 } row)
+            types.Published(symbol) is not { InPlace: true, Destroys: not 0 and var destroys })
         {
             return -1;
         }
 
-        return this.body.Operands[call.Start + MirCallee.Position(symbol, row.Destroys)].Place is { Root: >= 0 } target ? target.Root : -1;
+        var slot = BitOperations.TrailingZeroCount(destroys);
+        return this.body.Operands[call.Start + MirCallee.Position(symbol, slot)].Place is { Root: >= 0 } target ? target.Root : -1;
     }
 
     // The two-phase Loans issued into an argument holder whose call destroys its target in place: the Ref reads its target where it is

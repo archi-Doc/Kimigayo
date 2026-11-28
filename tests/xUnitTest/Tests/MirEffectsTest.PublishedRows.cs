@@ -64,7 +64,11 @@ public sealed partial class MirEffectsTest
             var row = c.Types.Published(operation)!.Value;
             var (on, calls, reached) = (Below(c.Types, operation, row.On), Below(c.Types, operation, row.Calls), new HashSet<BoundType>(ReferenceEqualityComparer.Instance));
             var walk = new Reached(reached);
-            MirTypes.Destruction(c.Types, Below(c.Types, operation, row.Destroys), [], ref walk);
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+            {
+                MirTypes.Destruction(c.Types, Below(c.Types, operation, System.Numerics.BitOperations.TrailingZeroCount(destroys)), [], ref walk);
+            }
+
             for (var view = 0L; view < MirCases.Count(body); view++)
             {
                 foreach (var atom in effects.Items(body, view, out _))

@@ -41,6 +41,7 @@
 // Binding rejected causes (derived, R4-M10), read a body with a validator finding (Views: derived, R5-M183), or write a local fact
 // in the solve (Item, AddEdge and AddKey are Local's; the solve runs a requirement by Require and keeps an atom by AddAtom).
 
+using System.Numerics;
 using Kimi.Diagnostics;
 using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
@@ -319,9 +320,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
                 this.Item(this.Below(symbol, subst, row.On), Requires, requirement, TyCtxt.Contract(requirement));
             }
 
-            if (row.Destroys >= 0)
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Item(this.Below(symbol, subst, row.Destroys), Drop);
+                this.Item(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys)), Drop);
             }
 
             if (row.Calls >= 0)

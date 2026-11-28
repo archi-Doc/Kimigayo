@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
@@ -76,17 +77,26 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A published operation's cleanup (SPEC 4.9.6, 15.6.4; DECISIONS BU-70): the destruction of the Type below its row's Destroys parameter,
-    // composed at the call after its own rows over the argument's value as the receiver: the borrow of the destroyed target (`clear`,
-    // `truncate`, `removeAll`, `replace`), or a by-value input's own value (`insertOrReplace`'s unused key).
+    // A published operation's cleanup (SPEC 4.9.6, 15.6.4; DECISIONS BU-70): the destruction of the Type below each parameter slot its
+    // row's Destroys names, composed at the call after its own rows over the argument's value as the receiver: the borrow of the destroyed
+    // target (`clear`, `truncate`, `removeAll`, `replace`), or a by-value input's own value (`insertOrReplace`'s unused key). The slots
+    // compose in ascending order: Compose rewrites argValues[0], which the lowest slot, a receiver at position 0, reads first.
     private void Destroying(ulong[] state, in MirTerminator call)
     {
-        if (call.Callee is { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } && types.Published(symbol) is { Destroys: >= 0 } row &&
-            effects.Below(symbol, call.Callee.Subst, row.Destroys) is { } type)
+        if (call.Callee is not { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } || types.Published(symbol) is not { Destroys: not 0 } row)
         {
-            var position = MirCallee.Position(symbol, row.Destroys);
-            var input = call with { Count = 0, Operand = this.body.Operands[call.Start + position] };
-            this.Compose(state, input, this.argValues[position], type);
+            return;
+        }
+
+        for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+        {
+            var slot = BitOperations.TrailingZeroCount(destroys);
+            if (effects.Below(symbol, call.Callee.Subst, slot) is { } type)
+            {
+                var position = MirCallee.Position(symbol, slot);
+                var input = call with { Count = 0, Operand = this.body.Operands[call.Start + position] };
+                this.Compose(state, input, this.argValues[position], type);
+            }
         }
     }
 

@@ -390,9 +390,9 @@ internal sealed partial class MirEffects
                 this.Process(this.Below(symbol, subst, row.On), Requires, requirement, TyCtxt.Contract(requirement));
             }
 
-            if (row.Destroys >= 0)
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Process(this.Below(symbol, subst, row.Destroys), Drop);
+                this.Process(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys)), Drop);
             }
 
             if (row.Calls >= 0)
