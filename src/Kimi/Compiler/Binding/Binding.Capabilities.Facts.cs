@@ -127,8 +127,12 @@ public sealed partial class Binding
         // Every work starts with no evidence (SPEC 8.3.3: no coinduction is assumed); its value only rises in the information order.
         internal ConstraintProof Result { get; set; } = ConstraintProof.Unknown;
 
-        // Owned of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive (Binding.AssumeResidual).
-        internal bool Coinductive { get; } = intrinsic.Intrinsic == IntrinsicKind.Owned && !type.IsAbstract;
+        // A Structural intrinsic of a Type with structure (SPEC 15.3.5): a cycle of such works alone is coinductive (Binding.AssumeResidual).
+        internal bool Coinductive { get; } = IntrinsicContract.Of(intrinsic.Intrinsic).Structural && !type.IsAbstract;
+
+        // An abstract subject with no pair layer, neither a derivation nor an adaptation: its evaluation is its premise rows alone
+        // (Binding.SymbolicCapability), so it needs no fixed point and a read inside an evaluation settles it in place (Binding.RequestCapability).
+        internal bool Symbolic { get; } = !derivation && type.IsAbstract && type.Kind != BoundTypeKind.SemanticsAdaptation && !TryPairLayer(type, out _, out _);
 
         // In the coinductive step, read as Proven by the other assumed works (Binding.AssumeResidual).
         internal bool Assumed { get; set; }
@@ -209,7 +213,7 @@ public sealed partial class Binding
         // that is not Proven is kept with its member, Origin and Type; returns the work's Origin so far.
         internal BoundOrigin? Part(int member, ConstraintProof proof, BoundOrigin? origin, BoundOrigin? first, BoundType? type)
         {
-            if (proof == ConstraintProof.Proven || this.Intrinsic.Intrinsic != IntrinsicKind.Owned)
+            if (proof == ConstraintProof.Proven || !IntrinsicContract.Of(this.Intrinsic.Intrinsic).RecordsParts)
             {
                 return first;
             }

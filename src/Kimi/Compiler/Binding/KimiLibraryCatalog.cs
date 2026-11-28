@@ -35,6 +35,11 @@ internal static partial class KimiLibraryCatalog
     internal static bool ManagesRepresentation(BindingSymbol? symbol)
         => symbol?.LibraryDeclaration is { } id && Index(id) is >= 0 and var index && (Definitions[index].Flags & EntryFlags.ManagedRepresentation) != 0;
 
+    // SPEC 15.2.4 (Transferable): whether a declaration is one of the named library declarations whose raw storage is exempt; by
+    // identity, never by name or shape, so user code cannot claim it.
+    internal static bool IsRawExempt(BindingSymbol symbol)
+        => symbol.LibraryDeclaration is { } id && Index(id) is >= 0 and var index && (Definitions[index].Flags & EntryFlags.RawExempt) != 0;
+
     // The entry of a cataloged lang item, at its ID; -1 for an internal declaration KimiLibrary reads into a member, which has none.
     internal static int Index(KimiDeclarationId id) => (int)id < Definitions.Length ? (int)id : -1;
 
@@ -55,12 +60,14 @@ internal static partial class KimiLibraryCatalog
 
     // An entry's facts, one column (DECISIONS CR-R2: a constructor keeps its optional and `bool` limits): ManagedRepresentation, a Type
     // whose representation the compiler manages (SPEC 22.1, ManagesRepresentation); Form, a bodyless function whose call the MIR builder
-    // writes as a MIR form (DispositionKind.Form).
+    // writes as a MIR form (DispositionKind.Form); RawExempt, a SPEC 15.2.4 declaration whose raw storage Transferable's exclusion skips
+    // (IsRawExempt).
     [Flags]
     internal enum EntryFlags : byte
     {
         None = 0,
         ManagedRepresentation = 1,
         Form = 2,
+        RawExempt = 4,
     }
 }

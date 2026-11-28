@@ -22,15 +22,17 @@ public enum IntrinsicKind : byte
     Sealed,
     ObjectPayload,
     PrimitiveInteger,
+    Transferable,
 }
 
 // The intrinsic Contract table (SPEC 8.7.1; DECISIONS R4-M89, package 2b-D §3.4): how Binding decides each compiler-intrinsic Contract.
 // Input: an IntrinsicKind. Output: its row, which ProveConstraint, a Contract's Self clause, a struct's or enum's Self clause (plain
-// or conditional), conformance verification and inheritance (VerifyConformance, InheritedConformances, VerifyInheritedConformance) and
+// or conditional), conformance verification and inheritance (VerifyConformance, InheritedConformances, VerifyInheritedConformance),
 // KimiLibrary's registration (the judged intrinsics' shapes without members, with their Parents as ancestors, which make them
-// refinement parents) read.
+// refinement parents), the capability engine's sites that differ by intrinsic and the component summary (the structural columns) read.
 // Invariants: one row per IntrinsicKind, None (a declared Contract) included; a new intrinsic adds a row, never a case at a reader.
-// Must not: judge a capability (the capability engine's) or decide a conformance's members (contract matching's).
+// Must not: judge a capability (the capability engine's; the structural columns are rule data) or decide a conformance's members
+// (contract matching's).
 
 /// <summary>A row of the intrinsic Contract table.</summary>
 internal readonly record struct IntrinsicContract
@@ -50,13 +52,30 @@ internal readonly record struct IntrinsicContract
     /// Copy and Owned), the registered shape's ancestors; null when none.</summary>
     internal IntrinsicKind[]? Parents { get; init; }
 
+    /// <summary>Gets a value indicating whether <c>T is K</c> is decided by visiting OwnedOrigins' components, coinductively over
+    /// cycles (SPEC 15.2.3, 15.2.4, 15.3.5).</summary>
+    internal bool Structural { get; init; }
+
+    /// <summary>Gets a value indicating whether every Origin in the components, a callable signature's free Origins included, must be
+    /// <c>static</c> (SPEC 15.2.3).</summary>
+    internal bool StaticOrigins { get; init; }
+
+    /// <summary>Gets a value indicating whether rc, Weak of rc, raw outside the exempt declarations, common Function Types and
+    /// base-object views refute (SPEC 15.2.4).</summary>
+    internal bool ExcludesShared { get; init; }
+
+    /// <summary>Gets a value indicating whether a refutation keeps its non-Proven parts for the erasure rest's reader (DECISIONS
+    /// R4-M161; its readers are Owned's).</summary>
+    internal bool RecordsParts { get; init; }
+
     private static readonly IntrinsicKind[] CopyAndOwned = [IntrinsicKind.Copy, IntrinsicKind.Owned];
 
     internal static IntrinsicContract Of(IntrinsicKind kind) => kind switch
     {
         IntrinsicKind.None => default,
         IntrinsicKind.Copy => new() { Judged = true, SelfRequirement = true }, // Derived Copy (SPEC 3.5.2).
-        IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true }, // A checked assertion.
+        IntrinsicKind.Owned => new() { Judged = true, SelfRequirement = true, Structural = true, StaticOrigins = true, RecordsParts = true }, // A checked assertion.
+        IntrinsicKind.Transferable => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint, Structural = true, ExcludesShared = true }, // SPEC 8.7.1: never declared, never a Contract's Self requirement.
         IntrinsicKind.Callable => new() { Declaration = BindingFailure.InvalidConstraint }, // Bound as a Callable Constraint, never a Contract one.
         IntrinsicKind.Sealed => new() { Judged = true, Declaration = BindingFailure.InvalidConstraint },
         IntrinsicKind.ObjectPayload => new() { Judged = true, Declaration = BindingFailure.InvalidSelfClause, SelfRequirement = true }, // Never granted.

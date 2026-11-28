@@ -27,6 +27,10 @@ public sealed partial class Binding
     /// <summary>Gets the coinductive steps (AssumeResidual with a residual) run in this compilation, which the scaling rows read.</summary>
     internal int CoinductiveStepWork { get; private set; }
 
+    /// <summary>Gets the capability epoch, which every pass begins and ClearCapabilityResults ends; an after-pass memo
+    /// (TyCtxt.Transferable) follows it.</summary>
+    internal int CapabilityEpoch => this.summaryEpoch;
+
     /// <summary>Queries compiler-intrinsic Copy for a complete Type under lexical Constraints.</summary>
     /// <param name="type">The complete Type.</param>
     /// <param name="context">The use site providing assumptions.</param>
@@ -66,6 +70,10 @@ public sealed partial class Binding
         => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Copy)), scope, site);
 
     internal ConstraintProof ProveSealed(BoundType type, BindingScope scope, QuerySite site) => this.RequestCapability(type, this.Library.Sealed, scope, site);
+
+    // SPEC 15.2.4 (TyCtxt.Transferable): Transferable under a scope's premises, a premise `T is Transferable` included.
+    internal ConstraintProof ProveTransferable(BoundType type, BindingScope scope, QuerySite site)
+        => this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, type, contract: this.Library.Transferable)), scope, site);
 
     // SPEC 3.5.2, 8.7.2, 8.7.3: what a set of outer Semantics, other than owner alone, states of an intrinsic capability of a layer
     // whatever its target: a shared or raw layer Copies and an exclusive or object layer does not; a Sealed or ObjectPayload Type has
@@ -222,10 +230,26 @@ public sealed partial class Binding
             return true;
         }
 
-        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && kind == IntrinsicKind.Copy))
+        // SPEC 3.5.2, 15.2.3, 15.2.4: a primitive is Proven for a Structural intrinsic and Copy except `string`; a common Function Type
+        // is Refuted for Copy and for an intrinsic that excludes shared callables.
+        var row = IntrinsicContract.Of(kind);
+        if (type.Kind == BoundTypeKind.Primitive || (type.Kind == BoundTypeKind.Function && (kind == IntrinsicKind.Copy || row.ExcludesShared)))
         {
-            result = kind == IntrinsicKind.Owned || (type.Kind == BoundTypeKind.Primitive && type.Name != "string") ? ConstraintProof.Proven : ConstraintProof.Refuted;
+            result = type.Kind == BoundTypeKind.Primitive && (row.Structural || type.Name != "string") ? ConstraintProof.Proven : ConstraintProof.Refuted;
             return true;
+        }
+
+        if (row.ExcludesShared && type is { Kind: BoundTypeKind.Semantics, Semantics: >= SemanticsKind.Obj and <= SemanticsKind.Raw })
+        {
+            // SPEC 15.2.4: rc and raw refute (a summary walk reads raw as its raw bit); an object layer over a concrete Type is decided by
+            // that Type's Sealed, whose Refuted (a base-object view) refutes and whose Proven continues into the Type.
+            if (type.Semantics is SemanticsKind.Rc or SemanticsKind.Raw)
+            {
+                result = ConstraintProof.Refuted;
+                return true;
+            }
+
+            return !type.Components[0].IsAbstract && this.TryLeafCapability(type.Components[0], IntrinsicKind.Sealed, out result) && result != ConstraintProof.Proven;
         }
 
         if (type.Kind == BoundTypeKind.Semantics && kind == IntrinsicKind.Copy)
@@ -333,7 +357,16 @@ public sealed partial class Binding
             this.capabilityNodes.Add(key, work);
         }
 
-        if (!work.Evaluated && !work.Queued)
+        if (!work.Evaluated && this.capabilityConsumer is { } reader && work.Symbolic)
+        {
+            // Its verdict is its premise rows alone (SymbolicCapability): read inside an evaluation, it is settled here, so the reader's
+            // answer does not depend on the engine's order (SPEC 8.3.3: one verdict in any order); the edge below requeues the reader.
+            var reads = this.ScopeReads;
+            this.EvaluateWork(work);
+            this.capabilityConsumer = reader;
+            this.ScopeReads = reads;
+        }
+        else if (!work.Evaluated && !work.Queued)
         {
             work.Queued = true;
             this.capabilityQueue.Enqueue(work);
@@ -399,37 +432,43 @@ public sealed partial class Binding
     {
         while (this.capabilityQueue.TryDequeue(out var next))
         {
-            next.Queued = false;
-            next.Evaluated = true;
-            this.capabilityEvaluated.Add(next);
-            this.capabilityConsumer = next;
-            this.ScopeReads = default;
-            next.Parts?.Clear();
-            next.Reads.Clear();
-            var mark = this.BeginAnswer();
-            this.CapabilityEvaluationWork++;
-            var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding;
-            next.Depends = this.EndAnswer(mark, result);
-            next.ReadsBodyBinding = next.Depends && bodyBinding;
-            if (next.Depends)
-            {
-                this.dependentCapabilities.Add(next);
-            }
-
-            next.OwnCause = this.ProofCause(result); // Payload of the final iteration, outside the fixpoint's equality, as Fact.
-            next.Fact = this.ProofFact(result);
-            next.Origin = result == ConstraintProof.Proven ? null : this.ScopeReads.Origin;
-            if (result == next.Result)
-            {
-                continue;
-            }
-
-            next.Result = result;
-            this.RequeueDependents(next);
+            this.EvaluateWork(next);
         }
 
         this.capabilityConsumer = null;
+    }
+
+    // One evaluation of a work from the committed verdicts; a changed verdict requeues its readers.
+    private void EvaluateWork(CapabilityWork next)
+    {
+        next.Queued = false;
+        next.Evaluated = true;
+        this.capabilityEvaluated.Add(next);
+        this.capabilityConsumer = next;
+        this.ScopeReads = default;
+        next.Parts?.Clear();
+        next.Reads.Clear();
+        var mark = this.BeginAnswer();
+        this.CapabilityEvaluationWork++;
+        var result = this.ComputeCapability(next);
+        var bodyBinding = this.dependence == BodyBinding;
+        next.Depends = this.EndAnswer(mark, result);
+        next.ReadsBodyBinding = next.Depends && bodyBinding;
+        if (next.Depends)
+        {
+            this.dependentCapabilities.Add(next);
+        }
+
+        next.OwnCause = this.ProofCause(result); // Payload of the final iteration, outside the fixpoint's equality, as Fact.
+        next.Fact = this.ProofFact(result);
+        next.Origin = result == ConstraintProof.Proven ? null : this.ScopeReads.Origin;
+        if (result == next.Result)
+        {
+            return;
+        }
+
+        next.Result = result;
+        this.RequeueDependents(next);
     }
 
     // The nominal obligations open (SPEC 8.3.3 Recursion's one table): an assumption is not read through one opened during the
@@ -756,9 +795,16 @@ public sealed partial class Binding
                 return this.StorageFormation(work, type.Symbol!);
             }
 
-            // A layer's own Origin is its first Origin part (CapabilityPart).
-            var own = OwnedOrigin(type);
+            // A layer's own Origin is its first Origin part (CapabilityPart); an intrinsic that tests no Origin reads none (SPEC 15.2.4). An
+            // object layer over an abstract Type needs that Type's Sealed under the premises (SPEC 15.2.4: a base-object view refutes).
+            var row = IntrinsicContract.Of(work.Intrinsic.Intrinsic);
+            var own = row.StaticOrigins ? OwnedOrigin(type) : null;
             var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope);
+            if (row.ExcludesShared && type is { Kind: BoundTypeKind.Semantics, Semantics: >= SemanticsKind.Obj and <= SemanticsKind.ObjUniq })
+            {
+                origin = this.RequestCapability(type.Components[0], this.Library.Sealed, work.Scope, QuerySite.Nested);
+            }
+
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
             return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));
         }
@@ -825,8 +871,9 @@ public sealed partial class Binding
     private ConstraintProof StructuralCapability(CapabilityWork work)
     {
         // A Function Type is its call signature: only its own quantified Origins are closed, so querying a component separately still
-        // observes its free lifetime dependency.
-        var call = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.CallSignature(work.Type) : null;
+        // observes its free lifetime dependency. Only an intrinsic that tests Origins reads it: a signature alone stores nothing.
+        var row = IntrinsicContract.Of(work.Intrinsic.Intrinsic);
+        var call = row.StaticOrigins ? this.CallSignature(work.Type) : null;
         if (call is { Signature: { } own, Binder: var binder } && ReferenceEquals(own, work.Type))
         {
             var closed = this.ClosedSignature(own, binder);
@@ -840,7 +887,7 @@ public sealed partial class Binding
         if (work.Type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary)
         {
             // SPEC 4.5: collection ownership follows every stored Type, even when empty.
-            if (work.Intrinsic.Intrinsic != IntrinsicKind.Owned)
+            if (!row.Structural)
             {
                 return work.Intrinsic.Intrinsic == IntrinsicKind.Copy ? ConstraintProof.Refuted : ConstraintProof.Unknown;
             }
@@ -869,9 +916,10 @@ public sealed partial class Binding
 
         // Owned records each part that is not Proven with its member and Origin (CapabilityWork.Parts, R4-M161).
         var result = ConstraintProof.Proven;
-        // A nested definition's inherited arguments are OwnedOrigins' parts (SPEC 15.2.3), so Owned reads them; Copy reads a Closure's
-        // captures only (SPEC 3.2.1). An unreadable instance (InheritedArguments) answers BU-22's limit with the definition as the site.
-        var inherited = work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.InheritedArguments(work.Type) : BoundType.Unit;
+        // A nested definition's inherited arguments are OwnedOrigins' parts (SPEC 15.2.3), so a Structural intrinsic reads them; Copy reads
+        // a Closure's captures only (SPEC 3.2.1). An unreadable instance (InheritedArguments) answers BU-22's limit with the definition as
+        // the site.
+        var inherited = row.Structural ? this.InheritedArguments(work.Type) : BoundType.Unit;
         if (inherited is null)
         {
             var saved = this.ScopeReads.Origin;
@@ -887,7 +935,7 @@ public sealed partial class Binding
             var (part, origin, argument) = parts.Current;
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var proof = part is null ? (work.Intrinsic.Intrinsic == IntrinsicKind.Owned ? this.StaticOrigin(origin, work.Scope) : ConstraintProof.Proven)
+            var proof = part is null ? (row.StaticOrigins ? this.StaticOrigin(origin, work.Scope) : ConstraintProof.Proven)
                 : argument ? this.RequestCapability(part, work.Intrinsic, work.Scope, QuerySite.Nested)
                 : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, part, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);

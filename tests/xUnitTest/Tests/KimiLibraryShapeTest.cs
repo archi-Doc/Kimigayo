@@ -156,7 +156,8 @@ public partial class KimiLibraryShapeTest
         // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
         // none-x64's) adds Time.monotonicNanoseconds (B7b6).
         // G1-3b-2: every entry is sourced, the Weak family written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target.
-        Assert.Equal(123, KimiLibraryCatalog.Entries.Length);
+        // G124 T0: Transferable (SPEC 15.2.4) and the six SPEC 22.2.2 iterators its raw exception names (RawExempt).
+        Assert.Equal(130, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -169,7 +170,37 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((123, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((130, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+    }
+
+    // SPEC 15.2.4, 22.2.2 (G124 T0, mechanism (i)): the raw exception names Slice, UniqSlice and the six standard iterators that reach a
+    // raw pointer, by catalog identity (RawExempt), the column the component summary reads; each of the ten SPEC 22.2.2 iterators and the
+    // collections is Transferable at i32 arguments, since the exception covers raw storage only.
+    [Fact]
+    public void TheRawExceptionNamesExactlyTheSpecDeclarations()
+    {
+        var exempt = KimiLibraryCatalog.Entries.ToArray().Where(static x => (x.Flags & KimiLibraryCatalog.EntryFlags.RawExempt) != 0).Select(static x => x.Id).Order().ToArray();
+        KimiDeclarationId[] expected =
+        [
+            KimiDeclarationId.Slice, KimiDeclarationId.UniqSlice, KimiDeclarationId.ArrayIterator, KimiDeclarationId.ArrayUniqIterator,
+            KimiDeclarationId.ArrayOwningIterator, KimiDeclarationId.DictionaryIterator, KimiDeclarationId.DictionaryUniqIterator,
+            KimiDeclarationId.DictionaryOwningIterator,
+        ];
+        Assert.Equal(expected.Order(), exempt);
+
+        string[] types =
+        [
+            "ArrayIterator<i32>", "ArrayUniqIterator<i32>", "ArrayOwningIterator<i32>", "FixedArrayOwningIterator<i32, [2 of i32]>", "SliceIterator<i32>",
+            "DictionaryIterator<i32, i32>", "DictionaryUniqIterator<i32, i32>", "DictionaryOwningIterator<i32, i32>", "RangeIterator<i32>",
+            "ClosedRangeIterator<i32>", "Slice<i32>", "UniqSlice<i32>", "Array<i32>", "Dictionary<i32, i32>",
+        ];
+        var c = CompilationTestHelper.ParseSuccess(string.Concat(types.Select((x, i) => $"func inspect{i}(x: {x}) => ()\n")));
+        Assert.True(c.Bind().IsComplete, string.Join("\n", c.Binding.Issues.Select(static x => $"{x.Code}: {x.Node}")));
+        for (var i = 0; i < types.Length; i++)
+        {
+            var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(f => f.Name == $"inspect{i}");
+            Assert.True(c.Binding.ProveTransferable(function.Parameters[0].Type.TypeOf()!, c.Binding.ConstraintScope(function), function) == ConstraintProof.Proven, types[i]);
+        }
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at

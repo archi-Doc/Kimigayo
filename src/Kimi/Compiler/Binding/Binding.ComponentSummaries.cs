@@ -4,27 +4,30 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Owns the per-declaration component summaries (SPEC 15.2.3, 15.3.5; DECISIONS BU-22): for each struct or enum, what its storage adds,
-// in its own formals, to an instance's Owned beyond the instance's Type and Origin arguments (unit 2b-4 adds Transferable's half), as the
-// least fixed point over the declarations one solve reaches; Owned's judgment of a nominal instance through it; the sites of the located
+// Owns the per-declaration component summaries (SPEC 15.2.3, 15.2.4, 15.3.5; DECISIONS BU-22): for each struct or enum, what its storage
+// adds, in its own formals, to an instance's Owned and Transferable beyond the instance's Type and Origin arguments (Transferable's half:
+// two exclusion bits and the object layers, no site of its own), as the least fixed point over the declarations one solve reaches, in one
+// walk for both; the judgment of a nominal instance through it (the asked intrinsic's fields: SummaryFields); the sites of the located
 // Unsupported_Kd a summary decides (a projection family, F5 (a); the bound; the owner's option 2 for a pair parameter), each a limit (L)
 // a proof carries until its answer is settled (EndProof), and the cause a summary's Error rests on (ICheckCause): the stored Type it
 // reads that failed, that Type's failed operand context, or the hops of a conformance resolution that re-entered itself (SPEC 8.3.3;
 // the steps tested are those the hops resolved, so a step resolved through an identity premise is walked, never a re-entry; DECISIONS
 // BU-22, BU-76), with the site of the stored Type read there, whose Unsupported_Kd a use takes when no hop clause failed (ReentrySite).
-// Input: a declaration's stored shape (AdtDef.Types) with its Binding states; the Owned leaves (TryLeafCapability); the summaries of the
-// declarations its storage names; ContractType's answer and hops, each with the step it resolved, for a mapped projection whose base is
-// not abstract.
-// Output: Summary; SummaryCapability, Owned of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's
-// storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which
-// Binding.Check publishes (FailNeededSites, PublishSites).
+// Input: a declaration's stored shape (AdtDef.Types) with its Binding states; the Owned and Transferable leaves (TryLeafCapability); the
+// catalog's raw exception (KimiLibraryCatalog.IsRawExempt); the summaries of the declarations its storage names; ContractType's answer
+// and hops, each with the step it resolved, for a mapped projection whose base is not abstract; the premise facts DirectTarget's
+// FormsUnder reads for a whole in a pair slot, each a settled symbolic work.
+// Output: Summary; SummaryCapability, Owned or Transferable of D<A, o>, which rests on StorageFormation, the formation of the constrained
+// instances D's storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof
+// needed, which Binding.Check publishes (FailNeededSites, PublishSites).
 // Invariants: storage is walked in the declaration's formals and never instantiated; a summary's projection is based at a formal or the
-// pair target of its declaration; a summary belongs to one capability epoch (ClearCapabilityResults ends it); the declarations one solve
-// reaches are iterated together from no exclusion to their least fixed point, which a family cut keeps finite; a warm rebind allocates
-// nothing; a nested definition's inherited arguments are parts (InheritedArguments), except for a definition the declaration D's own
-// instance holds, read in D's formals: it inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already
-// are, so storage adds nothing for them (InheritedArguments' withheld answer is for a Type read outside its frame, which a summary's walk
-// in D's formals never is).
+// pair target of its declaration, and a layer's target is a formal, the pair target or one of its projections; Transferable's half
+// writes no fact Owned reads; no node is a Proven leaf for one structural intrinsic while the other descends there; a summary belongs
+// to one capability epoch (ClearCapabilityResults ends it); the declarations one solve reaches are iterated together from no exclusion
+// to their least fixed point, which a family cut keeps finite; a warm rebind allocates nothing; a nested definition's inherited
+// arguments are parts (InheritedArguments), except for a definition the declaration D's own instance holds, read in D's formals: it
+// inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already are, so storage adds nothing for them
+// (InheritedArguments' withheld answer is for a Type read outside its frame, which a summary's walk in D's formals never is).
 // Must not instantiate storage, decide Copy, re-derive a leaf rule, record a Language error or cap a result silently.
 public sealed partial class Binding
 {
@@ -51,9 +54,18 @@ public sealed partial class Binding
     // A stored Type's own Type: a Field's annotation, or an inferred Property's.
     private static BoundType? StoredTypeOf(Koto stored) => stored.BoundType ?? (stored as PropertyKoto)?.BoundSymbol?.Type;
 
-    // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the stored Type that
-    // decided it, a site's Unknown on the site (ReadVerdict). Each Type argument (member i), Origin argument and projection, in that
-    // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance.
+    // The one place that names a summarized intrinsic's fields (SPEC 8.7.1's closed set): its exclusion bits and its layer obligations.
+    private static (bool Excluded, List<BoundType>? Layers) SummaryFields(ComponentSummary summary, IntrinsicKind intrinsic) => intrinsic switch
+    {
+        IntrinsicKind.Owned => (summary.ExcludesOwned, null),
+        IntrinsicKind.Transferable => (summary.ExcludesTransferable || summary.TransferableRaw, summary.Layers),
+        _ => throw new InvalidOperationException($"{intrinsic} has no component summary fields (InternalInvariant)."),
+    };
+
+    // Owned or Transferable of D<A, o> (SPEC 15.2.3, 15.2.4): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on
+    // the stored Type that decided it, a site's Unknown on the site (ReadVerdict). Each Type argument (member i), Origin argument (under
+    // StaticOrigins), projection and layer, in that numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is
+    // no part of an instance.
     private ConstraintProof SummaryCapability(CapabilityWork work, DeclarationContainerKoto container)
     {
         if (container.BoundSymbol is not { Adt: not null } symbol)
@@ -67,9 +79,11 @@ public sealed partial class Binding
             return this.ReadVerdict(ConstraintProof.Error, summary, null);
         }
 
-        var result = summary.ExcludesOwned ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
+        var row = IntrinsicContract.Of(work.Intrinsic.Intrinsic);
+        var (excluded, layers) = SummaryFields(summary, work.Intrinsic.Intrinsic);
+        var result = excluded ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
-        var origins = work.Type.OriginArguments;
+        IReadOnlyList<BoundOrigin> origins = row.StaticOrigins ? work.Type.OriginArguments : []; // SPEC 15.2.4: no Origin test.
         for (var i = 0; i < types.Count; i++)
         {
             // Every complete Type argument is retained, including unused and inherited slots.
@@ -89,15 +103,18 @@ public sealed partial class Binding
             this.ScopeReads.Origin = work.Part(types.Count + i, proof, this.ScopeReads.Origin, saved, null);
         }
 
-        for (var i = 0; i < summary.Projections.Count; i++)
+        var obligations = summary.Projections.Count + (layers?.Count ?? 0);
+        for (var i = 0; i < obligations; i++)
         {
+            // A projection of D, then a mapped object layer F/X[A] (SPEC 15.2.4: a base-object view refutes): each is judged at the use as a
+            // proposition, whose intake normalizes a concrete-rooted projection (J1).
             var saved = this.ScopeReads.Origin;
             this.ScopeReads.Origin = null;
-            var projection = this.StoredType(summary.Projections[i], work.Type);
-            var proof = projection is null ? ConstraintProof.Unknown
-                : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, projection, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
+            var stored = this.StoredType(i < summary.Projections.Count ? summary.Projections[i] : layers![i - summary.Projections.Count], work.Type);
+            var proof = stored is null ? ConstraintProof.Unknown
+                : this.ProveConstraint(this.InternConstraint(new(ConstraintKind.Contract, stored, contract: work.Intrinsic)), work.Scope, QuerySite.Nested);
             result = CombineProof(result, proof, true);
-            this.ScopeReads.Origin = work.Part(types.Count + origins.Count + i, proof, this.ScopeReads.Origin, saved, projection);
+            this.ScopeReads.Origin = work.Part(types.Count + origins.Count + i, proof, this.ScopeReads.Origin, saved, stored);
         }
 
         if (result == ConstraintProof.Proven)
@@ -328,7 +345,7 @@ public sealed partial class Binding
     // One walk of a declaration's storage, adding what it finds; the iteration repeats while any summary of the solve grows.
     private bool WalkSummary(ComponentSummary summary)
     {
-        var before = (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
+        var before = (summary.ExcludesOwned, summary.ExcludesTransferable, summary.TransferableRaw, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Layers.Count, summary.Sites.Count);
         var types = summary.Declaration.Adt!.Types;
         var query = this.summaryParts.Begin(this.storageVersion);
         for (var t = 0; t < types.Count; t++)
@@ -356,10 +373,12 @@ public sealed partial class Binding
             }
         }
 
-        return before != (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
+        return before != (summary.ExcludesOwned, summary.ExcludesTransferable, summary.TransferableRaw, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Layers.Count, summary.Sites.Count);
     }
 
-    // A component of D's storage, as the capability engine decomposes Owned (StructuralCapability), in D's formals.
+    // A component of D's storage, as the capability engine decomposes Owned and Transferable (StructuralCapability), in D's formals: one
+    // visit asks both leaves and descends while either is undecided; the parts are OwnedOrigins' components for both. Invariant: no
+    // node is a Proven leaf for one while the other descends there (a Refuted leaf's bit absorbs, so a descent below it decides nothing).
     private void Walk(ComponentSummary summary, BoundType type, int stored, uint query)
     {
         if (this.summaryParts.TryGet(type, query, out _))
@@ -368,9 +387,29 @@ public sealed partial class Binding
         }
 
         this.summaryParts.Set(type, query, true);
-        if (this.TryLeafCapability(type, IntrinsicKind.Owned, out var leaf))
+        var owned = this.TryLeafCapability(type, IntrinsicKind.Owned, out var leaf);
+        var transferable = this.TryLeafCapability(type, IntrinsicKind.Transferable, out var other);
+        if (owned != transferable && (owned ? leaf : other) == ConstraintProof.Proven)
         {
-            summary.ExcludesOwned |= leaf == ConstraintProof.Refuted; // An Owned leaf is never Error.
+            throw new InvalidOperationException($"`{type}` is a Proven leaf for one structural intrinsic while the other descends (InternalInvariant).");
+        }
+
+        summary.ExcludesOwned |= owned && leaf == ConstraintProof.Refuted; // An Owned leaf is never Error.
+        if (transferable && other == ConstraintProof.Refuted)
+        {
+            // SPEC 15.2.4: a raw pointer in storage is the raw bit, which a declaration the raw exception names never sets.
+            if (type is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Raw })
+            {
+                summary.TransferableRaw |= !KimiLibraryCatalog.IsRawExempt(summary.Declaration);
+            }
+            else
+            {
+                summary.ExcludesTransferable = true;
+            }
+        }
+
+        if (owned && transferable)
+        {
             return;
         }
 
@@ -419,13 +458,70 @@ public sealed partial class Binding
                 this.Walk(summary, part, stored, query); // An Origin part is judged by the capability proof (StaticOrigin), not summarized.
             }
         }
+
+        if (!transferable && type is { Kind: BoundTypeKind.Semantics, Semantics: >= SemanticsKind.Obj and <= SemanticsKind.ObjUniq })
+        {
+            this.RecordLayer(summary, type);
+        }
     }
 
-    // A nominal component E<B>: E's bits and sites, each Bj, and E's projections mapped through [E's formals -> B] unless E is cut.
+    // SPEC 15.2.4: an object layer F/X its node left undecided, after X's walk: X a formal, the pair target or one of Projections(D) (the
+    // walk kept it; past the bound or cut it is a site, which decides both) joins Layers(D), judged at each use; a concrete-rooted
+    // projection is judged over its resolution at once (a base-object view refutes; an unresolved answer or a re-entry is already the
+    // descent's Unresolved or Error, shared), and one resolving to D's abstract Type is that Type's layer F/X'.
+    private void RecordLayer(ComponentSummary summary, BoundType layer)
+    {
+        var target = layer.Components[0];
+        var root = target;
+        while (root.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            root = root.Components[0];
+        }
+
+        if (target.Kind == BoundTypeKind.AssociatedProjection && !root.IsAbstract)
+        {
+            var resolved = this.ContractTypeAnswer(target, this.ConstraintScope(summary.Declaration.Declaration)).Image;
+            if (!resolved.IsAbstract)
+            {
+                summary.ExcludesTransferable |= this.TryLeafCapability(resolved, IntrinsicKind.Sealed, out var sealedness) && sealedness == ConstraintProof.Refuted;
+                return;
+            }
+
+            (target, layer) = (resolved, this.types.Reference(layer.Semantics, resolved, layer.Origin)); // Resolved to D's own abstract Type.
+        }
+
+        if (target.IsProofDecided && (target.Kind != BoundTypeKind.AssociatedProjection || summary.Projections.Contains(target)) &&
+            !summary.Layers.Contains(layer))
+        {
+            summary.Layers.Add(layer);
+        }
+    }
+
+    // E's layers under E's arguments (SPEC 15.2.4): one over a formal or the pair target at once, one over a projection of E (over) only
+    // where the projection loop walks that projection's image; an image that cannot be formed records nothing (E<B>'s formation then
+    // fails for both intrinsics).
+    private void MapLayers(ComponentSummary summary, ComponentSummary component, BoundType? over, BoundType type, int stored, uint query)
+    {
+        var count = component.Layers.Count;
+        for (var i = 0; i < count; i++)
+        {
+            var target = component.Layers[i].Components[0];
+            if ((over is null ? target.Kind != BoundTypeKind.AssociatedProjection : ReferenceEquals(target, over)) &&
+                this.StoredType(component.Layers[i], type) is { } image)
+            {
+                this.Walk(summary, image, stored, query);
+            }
+        }
+    }
+
+    // A nominal component E<B>: E's bits and sites, each Bj, and E's projections and layers mapped through [E's formals -> B] unless E is
+    // cut (its family site decides both). E's raw bit is D's unless the raw exception names D.
     private void WalkComponent(ComponentSummary summary, BoundType type, int stored, uint query)
     {
         var component = this.Summary(type.Symbol!);
         summary.ExcludesOwned |= component.ExcludesOwned;
+        summary.ExcludesTransferable |= component.ExcludesTransferable;
+        summary.TransferableRaw |= component.TransferableRaw && !KimiLibraryCatalog.IsRawExempt(summary.Declaration);
         summary.Unresolved |= component.Unresolved;
         if (component.Error)
         {
@@ -445,6 +541,11 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             this.Walk(summary, type.Components[i], stored, query);
+        }
+
+        if (!component.Family)
+        {
+            this.MapLayers(summary, component, null, type, stored, query);
         }
 
         var count = component.Family ? 0 : component.Projections.Count;
@@ -469,6 +570,7 @@ public sealed partial class Binding
             if (this.StoredType(projection, type) is { } mapped)
             {
                 this.Walk(summary, mapped, stored, query);
+                this.MapLayers(summary, component, projection, type, stored, query);
             }
             else
             {
@@ -598,6 +700,13 @@ public sealed partial class Binding
 
         internal bool ExcludesOwned { get; set; }
 
+        // SPEC 15.2.4: an excluding leaf other than raw (rc, Weak of rc, a common Function Type, a base-object view) in its storage or a
+        // component's.
+        internal bool ExcludesTransferable { get; set; }
+
+        // SPEC 15.2.4: a raw pointer in its storage or a component's, never set in a declaration the raw exception names (RawExempt).
+        internal bool TransferableRaw { get; set; }
+
         internal bool Error { get; private set; }
 
         internal bool Unresolved { get; set; }
@@ -606,6 +715,10 @@ public sealed partial class Binding
         internal bool Family { get; set; }
 
         internal List<BoundType> Projections { get; } = [];
+
+        // Transferable's object layers F/X in its formals (SPEC 15.2.4), X a formal, the pair target or one of Projections: judged at
+        // each use; finite, as Projections is.
+        internal List<BoundType> Layers { get; } = [];
 
         // The instances of generic declarations with Constraints that its storage writes, in its formals, and the declarations its
         // storage names: what its storage's formation is judged over, once (StorageFormation). Nothing is mapped in from a component.
@@ -660,10 +773,13 @@ public sealed partial class Binding
         {
             this.Epoch = epoch;
             this.ExcludesOwned = false;
+            this.ExcludesTransferable = false;
+            this.TransferableRaw = false;
             this.Error = false;
             this.Unresolved = false;
             this.Family = false;
             this.Projections.Clear();
+            this.Layers.Clear();
             this.Instances.Clear();
             this.Components.Clear();
             this.Sites.Clear();

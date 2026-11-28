@@ -10,6 +10,8 @@ public contract Sealed
 public contract ObjectPayload
 #Lang("PrimitiveInteger")
 public contract PrimitiveInteger
+#Lang("Transferable")
+public contract Transferable
 
 /// A boundary of a target of length `L` that resolves to an integer in `[0, L]` (SPEC 4.6.1).
 ///

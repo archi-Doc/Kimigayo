@@ -66,6 +66,34 @@ public class IntrinsicCapabilityTest
         Assert.Equal(owned ? ConstraintProof.Proven : ConstraintProof.Refuted, c.Binding.ProveOwned(bound, function));
     }
 
+    // SPEC 15.2.4 (G124 T0, prep §3.1): Transferable at the capability sites, which read the table's columns. Structural visits the
+    // components; ExcludesShared refutes rc, raw outside the exception, a common Function Type (F C3, as Copy refutes it above) and a
+    // base-object view, at a layer or in a component; no Origin is tested (StaticOrigins is Owned's alone), so any borrow is Transferable.
+    [Theory]
+    [InlineData("i32", ConstraintProof.Proven)]
+    [InlineData("string", ConstraintProof.Proven)]
+    [InlineData("ref/i32 during static", ConstraintProof.Proven)]
+    [InlineData("ref/i32 during a", ConstraintProof.Proven)]
+    [InlineData("raw/i32", ConstraintProof.Refuted)]
+    [InlineData("(i32, string)", ConstraintProof.Proven)]
+    [InlineData("[0 of string]", ConstraintProof.Proven)]
+    [InlineData("(i32) -> i32", ConstraintProof.Refuted)]
+    [InlineData("rc/Item", ConstraintProof.Refuted)]
+    [InlineData("obj/Item", ConstraintProof.Proven)]
+    [InlineData("obj/Base", ConstraintProof.Refuted)]
+    [InlineData("arc/Base", ConstraintProof.Refuted)]
+    [InlineData("Array<i32>", ConstraintProof.Proven)]
+    [InlineData("Array<rc/Item>", ConstraintProof.Refuted)]
+    [InlineData("Chain<i32>", ConstraintProof.Proven)]
+    public void TransferableFollowsTheColumnsAtEachSite(string type, ConstraintProof expected)
+    {
+        var c = CompilationTestHelper.ParseSuccess(
+            $"struct Item\n    let x: i32\nopen struct Base\n    let x: i32\nstruct Chain<T>\n    let next: Option<obj/Chain<(T, T)>>\nfunc inspect(x: {type}) => ()");
+        Assert.True(c.Bind().IsComplete, Describe(c));
+        var f = Function(c, "inspect");
+        Assert.Equal(expected, c.Binding.ProveTransferable(f.Parameters[0].Type.TypeOf()!, c.Binding.ConstraintScope(f), f));
+    }
+
     // SPEC 3.1.3: Never is Copy and is not Sealed, ObjectPayload, PrimitiveInteger or Callable, so a call whose only candidate requires
     // `T is not Copy` or one of those has no applicable overload.
     [Theory]

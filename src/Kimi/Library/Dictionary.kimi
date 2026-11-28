@@ -101,6 +101,7 @@ public struct Dictionary<K, V>
 
 /// The standard shared Dictionary iterator: each `next` lends the key and value of the next live entry in insertion order
 /// (SPEC 14.6.2, 22.2.2).
+#Lang("DictionaryIterator")
 public struct DictionaryIterator<K, V> {source}
     Self is Iterator
     associate Iterator.Item is (ref/K during source, ref/V during source)
@@ -111,6 +112,7 @@ public struct DictionaryIterator<K, V> {source}
 
 /// The standard exclusive Dictionary iterator: each `next` lends the next live key for shared access and splits its
 /// value off as a child Loan, so earlier items stay valid (SPEC 14.6.2, 15.6.3, 22.2).
+#Lang("DictionaryUniqIterator")
 public struct DictionaryUniqIterator<K, V> {source}
     Self is Iterator
     associate Iterator.Item is (ref/K during source, uniq/V during source)
@@ -120,6 +122,7 @@ public struct DictionaryUniqIterator<K, V> {source}
         return Storage.splitFirst(self.state@uniq)
 
 /// The standard owning Dictionary iterator: each `next` transfers the next unreturned entry out (SPEC 22.2.2).
+#Lang("DictionaryOwningIterator")
 public struct DictionaryOwningIterator<K, V>
     Self is Iterator
     associate Iterator.Item is (K, V)

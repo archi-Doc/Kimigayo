@@ -71,6 +71,7 @@ public sealed partial class KimiLibrary
         this.Sealed = this.GetSymbol(KimiDeclarationId.Sealed)!;
         this.ObjectPayload = this.GetSymbol(KimiDeclarationId.ObjectPayload)!;
         this.PrimitiveInteger = this.GetSymbol(KimiDeclarationId.PrimitiveInteger)!;
+        this.Transferable = this.GetSymbol(KimiDeclarationId.Transferable)!;
         this.Replace = this.GetSymbol(KimiDeclarationId.Replace)!;
         this.Exchange = this.GetSymbol(KimiDeclarationId.Exchange)!;
         this.Swap = this.GetSymbol(KimiDeclarationId.Swap)!;
@@ -121,6 +122,9 @@ public sealed partial class KimiLibrary
 
     /// <summary>Gets the compiler-intrinsic requirement of the twelve built-in integer Types (SPEC 8.7.4).</summary>
     public BindingSymbol PrimitiveInteger { get; }
+
+    /// <summary>Gets the compiler-intrinsic requirement of a value that may be handed to another worker (SPEC 15.2.4).</summary>
+    public BindingSymbol Transferable { get; }
 
     public BindingSymbol Replace { get; }
 

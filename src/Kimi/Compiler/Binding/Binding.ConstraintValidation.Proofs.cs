@@ -138,8 +138,11 @@ public sealed partial class Binding
         }
 
         // Where the answer is no longer combined, a refusal it rests on is settled (RefuseProof): its node is failed, so the record
-        // exists whoever reads the Error; an answer read after the pass, or held for a selection, rests on none and is its Unknown.
-        if (cause is Refusal refusal && !refusal.Settle())
+        // exists whoever reads the Error; an answer held for a selection rests on none and is its Unknown. After the pass a query
+        // publishes nothing: its answer is Error only where the cause's Use, a candidate along Next or, when none of them failed, its
+        // ReentrySite's Use has a recorded failure (failed by its owner by Final's prologue, ICheckCause); every other cause (a refusal,
+        // a summary site, an OCC-X limit, a re-entry site no judgment needed) leaves its Unknown.
+        if (cause is not null && (this.producing ? cause is Refusal refusal && !refusal.Settle() : !this.RestsOnRecord(cause)))
         {
             cause = null;
         }
@@ -160,6 +163,21 @@ public sealed partial class Binding
 
         this.failedCause ??= cause;
         return ConstraintProof.Error;
+    }
+
+    // Whether an after-pass answer's cause rests on a recorded failure (EndProof): its Use, a candidate along Next or, when none of them
+    // failed, its ReentrySite's Use (DECISIONS BU-22, BU-76). The test reads the record, never the cause's family.
+    private bool RestsOnRecord(ICheckCause cause)
+    {
+        for (var candidate = cause; candidate is not null; candidate = candidate.Next)
+        {
+            if (this.RecordedFailure(candidate.Use) != BindingFailure.None)
+            {
+                return true;
+            }
+        }
+
+        return cause.ReentrySite is { } site && this.RecordedFailure(site.Use) != BindingFailure.None;
     }
 
     // The cause the answer of the proof scope in progress rests on: an Unknown's limit, an Error's cause (EndProof).

@@ -36,8 +36,8 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.ResolvedRange),
         new(KimiDeclarationId.Range),
         new(KimiDeclarationId.ClosedRange),
-        new(KimiDeclarationId.Slice, Flags: EntryFlags.ManagedRepresentation),
-        new(KimiDeclarationId.UniqSlice, Flags: EntryFlags.ManagedRepresentation),
+        new(KimiDeclarationId.Slice, Flags: EntryFlags.ManagedRepresentation | EntryFlags.RawExempt),
+        new(KimiDeclarationId.UniqSlice, Flags: EntryFlags.ManagedRepresentation | EntryFlags.RawExempt),
         new(KimiDeclarationId.Dictionary, Flags: EntryFlags.ManagedRepresentation),
         new(KimiDeclarationId.Equatable),
         new(KimiDeclarationId.Comparable),
@@ -161,6 +161,15 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.RawReadVolatile), // SPEC 5.6: its storage's NoStore row (KimiLibraryCatalog.Rows.cs).
         // SPEC 22.4.5: the platform a freestanding program supplies; Binding's startup check selects it by this identity.
         new(KimiDeclarationId.Platform),
+        new(KimiDeclarationId.Transferable, Intrinsic: IntrinsicKind.Transferable),
+        // SPEC 15.2.4: the standard iterators of SPEC 22.2.2 that reach a raw pointer, exempt from Transferable's raw exclusion with
+        // Slice and UniqSlice (RawExempt).
+        new(KimiDeclarationId.ArrayIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.ArrayUniqIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.ArrayOwningIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryUniqIterator, Flags: EntryFlags.RawExempt),
+        new(KimiDeclarationId.DictionaryOwningIterator, Flags: EntryFlags.RawExempt),
     ];
 
     // The public declaration of each linked implementation, by ID; -1 elsewhere.

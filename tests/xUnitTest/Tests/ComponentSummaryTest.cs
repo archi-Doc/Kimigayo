@@ -10,8 +10,8 @@ namespace XunitTest;
 
 /// <summary>The per-declaration component summaries (SPEC 15.2.3, 15.3.5; docs/dev/DECISIONS.md BU-22): Owned of a nominal instance read
 /// through its declaration's summary, never by instantiating storage; a projection family's or a limit's located Unsupported_Kd at its
-/// stored Type. Rows follow the component-summary prototype's cases (draft/Sketches/A5 Step 2/ComponentSummaryPrototype.md), Owned
-/// column; the Transferable column waits for unit 2b-4.</summary>
+/// stored Type. Rows follow the component-summary prototype's cases (draft/Sketches/A5 Step 2/ComponentSummaryPrototype.md), the Owned
+/// column and Transferable's (SPEC 15.2.4, the G124 T0 prototype), each Transferable row with its Owned answer unchanged.</summary>
 public class ComponentSummaryTest
 {
     private const string SiteNodes = "contract Tree\n    associate Child is Tree\ncontract OTree: Tree, Owned\n    Self.(Tree).Child is OTree\nstruct TreeNode<T>\n    T is Tree\n    let v: T\n    let kids: Array<TreeNode<T.(Tree).Child>>\n";
@@ -54,13 +54,299 @@ public class ComponentSummaryTest
 
     private const string Need = "func need<T>(x: T)\n    T is Owned\n    ()\n";
 
+    // Transferable's object layers (SPEC 15.2.4): HoldObj's obj/T, a raw Field outside the exception, a Contract refining Transferable,
+    // and E1-E6, a chain of six declarations each holding the previous one, so E6's layer is E1's mapped five times.
+    private const string Layered =
+        "struct HoldObj<T>\n    T is ObjectPayload\n    let o: Option<obj/T>\nstruct RawBox\n    let p: raw/i32\ncontract Portable: Transferable\n" +
+        "struct E1<T>\n    T is ObjectPayload\n    let o: Option<obj/T>\nstruct E2<T>\n    T is ObjectPayload\n    let e: E1<T>\n" +
+        "struct E3<T>\n    T is ObjectPayload\n    let e: E2<T>\nstruct E4<T>\n    T is ObjectPayload\n    let e: E3<T>\n" +
+        "struct E5<T>\n    T is ObjectPayload\n    let e: E4<T>\nstruct E6<T>\n    T is ObjectPayload\n    let e: E5<T>\n";
+
+    // The probes of prep §3.2 (artifacts/units/g124-t0/probes.txt), their `//` labels moved to the rows: Lay2 and Fwd2 passing its own
+    // pair whole (sPair2), the object layer kinds (sLayerKinds), the three cases of the layer mapping (sLayerResolve, sPair3,
+    // sPairUnformed), the shared site (Fwd8), a family's finite layers (aFamily2) and the exception by identity (eExempt, eExempt2, eUser).
+    private const string SPair2 = """
+        struct Item
+            public var value: i32 = 7
+        open struct Base
+            public var value: i32 = 0
+        struct Lay2<s/T>
+            T is ObjectPayload
+            let o: Option<obj/T>
+        struct Fwd2<r/U>
+            U is ObjectPayload
+            let l: Lay2<r/U>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/Lay2<Item>, b: ref/Lay2<Base>, c: ref/Fwd2<Item>, d: ref/Fwd2<Base>) -> ()
+            need(a)
+            need(b)
+            need(c)
+            need(d)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(c: ref/Fwd2<Item>) -> ()
+            needO(c)
+        """;
+
+    private const string SLayerKinds = """
+        struct Item
+            public var value: i32 = 7
+        open struct Base
+            public var value: i32 = 0
+        func need2<V>(v: V)
+            V is Transferable
+            ()
+        func use1(a: objref/Item, b: objref/Base, c: objuniq/Item, d: objuniq/Base) -> ()
+            need2(a)
+            need2(b)
+            need2(c@move)
+            need2(d@move)
+        func use2(e: ref/[2 of rc/Item], f: ref/[2 of i32]) -> ()
+            need2(e)
+            need2(f)
+        """;
+
+    private const string SLayerResolve = """
+        struct Item
+            public var value: i32 = 7
+        open struct Base
+            public var value: i32 = 0
+        contract Has
+            associate Out
+        struct CfgI
+            Self is Has
+            associate Has.Out is Item
+        struct CfgB
+            Self is Has
+            associate Has.Out is Base
+        struct Lay3<T>
+            T is Has
+            T.(Has).Out is ObjectPayload
+            let o: Option<obj/T.(Has).Out>
+        struct UseI
+            let l: Lay3<CfgI>
+        struct UseB
+            let l: Lay3<CfgB>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/UseI, b: ref/UseB, c: ref/Lay3<CfgI>, d: ref/Lay3<CfgB>) -> ()
+            need(a)
+            need(b)
+            need(c)
+            need(d)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(a: ref/UseI, b: ref/UseB) -> ()
+            needO(a)
+            needO(b)
+        """;
+
+    // The Middle's ruling 3 (m-ruling-proto-q.md): a concrete-rooted projection resolving to a formal under an obj layer, Lay3's layer
+    // mapped at Wrap<U> (SPEC 8.7.3: the formal's only evidence is a premise; SPEC 15.2.4: Res<Base>'s obj/Base is a base-object view).
+    private const string SLayerFormal = """
+        struct Item
+            public var value: i32 = 7
+        open struct Base
+            public var value: i32 = 0
+        contract Has
+            associate Out
+        struct Wrap<X>
+            Self is Has
+            associate Has.Out is X
+        struct Lay3<T>
+            T is Has
+            T.(Has).Out is ObjectPayload
+            let o: Option<obj/T.(Has).Out>
+        struct Res<U>
+            U is ObjectPayload
+            let l: Lay3<Wrap<U>>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/Res<Item>, b: ref/Res<Base>) -> ()
+            need(a)
+            need(b)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(a: ref/Res<Item>, b: ref/Res<Base>) -> ()
+            needO(a)
+            needO(b)
+        """;
+
+    private const string SPair3 = """
+        struct Item
+            public var value: i32 = 7
+        open struct Base
+            public var value: i32 = 0
+        contract Has
+            associate Out
+        struct CfgI
+            Self is Has
+            associate Has.Out is Item
+        struct CfgB
+            Self is Has
+            associate Has.Out is Base
+        struct Lay2<s/T>
+            T is ObjectPayload
+            let o: Option<obj/T>
+        struct Fwd3<U>
+            U is Has
+            U.(Has).Out is ObjectPayload
+            let l: Lay2<U.(Has).Out>
+        struct Fwd4<r/U>
+            U is ObjectPayload
+            let l: Lay2<U>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/Fwd3<CfgI>, b: ref/Fwd3<CfgB>, c: ref/Fwd4<Item>, d: ref/Fwd4<Base>) -> ()
+            need(a)
+            need(b)
+            need(c)
+            need(d)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(a: ref/Fwd3<CfgB>, c: ref/Fwd4<Base>) -> ()
+            needO(a)
+            needO(c)
+        """;
+
+    private const string SPairUnformed = """
+        struct Item
+            public var value: i32 = 7
+        contract Has
+            associate Out
+        struct CfgI
+            Self is Has
+            associate Has.Out is Item
+        struct Lay2<s/T>
+            T is ObjectPayload
+            let o: Option<obj/T>
+        struct Fwd5<U>
+            U is Has
+            let l: Lay2<U.(Has).Out>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/Fwd5<CfgI>) -> ()
+            need(a)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(a: ref/Fwd5<CfgI>) -> ()
+            needO(a)
+        """;
+
+    private const string Fwd8 = """
+        struct Item
+            public var value: i32 = 7
+        contract Has
+            associate Out
+        struct CfgI
+            Self is Has
+            associate Has.Out is Item
+        struct Lay4<s/T>
+            T is ObjectPayload
+            T is Has
+            T.(Has).Out is ObjectPayload
+            let o: Option<obj/T.(Has).Out>
+        struct Fwd8<r/U>
+            U is ObjectPayload
+            U is Has
+            U.(Has).Out is ObjectPayload
+            let l: Lay4<U>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/Fwd8<CfgI>) -> ()
+            need(a)
+        func needO<V>(v: ref/V)
+            V is Owned
+            ()
+        func use2(a: ref/Fwd8<CfgI>) -> ()
+            needO(a)
+        """;
+
+    private const string AFamily2 = """
+        contract Tree
+            Self is ObjectPayload
+            associate Child is Tree
+        contract STree: Tree, Transferable, Sealed
+            Self.(Tree).Child is STree
+        struct ONode<T>
+            T is Tree
+            let o: Option<obj/T>
+            let kids: Array<ONode<T.(Tree).Child>>
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1<U>(x: ref/ONode<U>) -> ()
+            U is STree
+            need(x)
+        func use2<U>(x: ref/ONode<U>) -> ()
+            U is Tree and Transferable and Sealed
+            need(x)
+        """;
+
+    private const string EExempt = """
+        struct Item
+            public var value: i32 = 7
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/ArrayIterator<i32>, b: ref/ArrayIterator<rc/Item>) -> ()
+            need(a)
+            need(b)
+        func use2(a: ref/UniqSlice<i32>, b: ref/UniqSlice<rc/Item>) -> ()
+            need(a)
+            need(b)
+        func use3(a: ref/Slice<i32>, b: ref/Slice<rc/Item>) -> ()
+            need(a)
+            need(b)
+        func use4(a: ref/Dictionary<i32, i32>, b: ref/Dictionary<i32, rc/Item>) -> ()
+            need(a)
+            need(b)
+        func use5(a: ref/DictionaryOwningIterator<i32, i32>, b: ref/DictionaryOwningIterator<i32, rc/Item>) -> ()
+            need(a)
+            need(b)
+        """;
+
+    private const string EExempt2 = """
+        struct RawBox
+            let p: raw/i32
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/RawBox, b: ref/Text.HeapBuffer) -> ()
+            need(a)
+            need(b)
+        """;
+
+    private const string EUser = """
+        struct ArrayIterator<T>
+            let p: raw/T
+        func need<V>(v: ref/V)
+            V is Transferable
+            ()
+        func use1(a: ref/ArrayIterator<i32>) -> ()
+            need(a)
+        """;
+
     // R7-C2e2 e2-5a's valid twin of an instance family beside a Proof (T is K, Wrap is K): no record (AnIndependentRecordBesideAnInstanceFamilyIsKept).
     private const string MixValid = "contract K\nstruct S2<U, V>\n    U is Owned\n    V is K\n    public var u: U\nstruct Wrap<A>\n    Self is K\n    public var a: A\nstruct R<T>\n    T is Owned\n    T is K\n    let next: Array<S2<R<Wrap<T>>, T>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Wrap<Wrap<i32>>>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
 
     private const string Site = "Unsupported_Kd Array<TreeNode<T.(Tree).Child>>";
 
     // The prototype's id, the queried Type, its premises (U a Type parameter when they name it) and SPEC's Owned, with a projection
-    // family's located U as Error (F5 (a)). The Origin rows name an input Origin `a` or prove `x.a == static`.
+    // family's located U, read after a complete pass that recorded nothing, as Unknown (EndProof's after-pass rule, F C1). The Origin rows
+    // name an input Origin `a` or prove `x.a == static`.
     [Theory]
     [InlineData("c1", "i32", "", ConstraintProof.Proven)]
     [InlineData("c2", "string", "", ConstraintProof.Proven)]
@@ -101,10 +387,10 @@ public class ComponentSummaryTest
     [InlineData("p6", "Fold<U>", "U is OHas", ConstraintProof.Proven)]
     [InlineData("p6b", "Fold<U>", "U is Has and Owned", ConstraintProof.Unknown)] // Fold's summary keeps T.(Has).Out.
     [InlineData("p7", "Fold<Cfg>", "", ConstraintProof.Proven)]
-    [InlineData("f1", "TreeNode<U>", "U is OTree", ConstraintProof.Error)]
-    [InlineData("f2", "TreeNode<U>", "U is Tree and Owned", ConstraintProof.Error)]
-    [InlineData("f5", "Walk<U>", "U is Seq and Owned", ConstraintProof.Error)]
-    [InlineData("fa", "FoldR<U>", "U is RHas and Owned", ConstraintProof.Error)] // F-a: a conformance binding lengthens the projection.
+    [InlineData("f1", "TreeNode<U>", "U is OTree", ConstraintProof.Unknown)]
+    [InlineData("f2", "TreeNode<U>", "U is Tree and Owned", ConstraintProof.Unknown)]
+    [InlineData("f5", "Walk<U>", "U is Seq and Owned", ConstraintProof.Unknown)]
+    [InlineData("fa", "FoldR<U>", "U is RHas and Owned", ConstraintProof.Unknown)] // F-a: a conformance binding lengthens the projection.
     [InlineData("w1", "Whole<Cfg>", "", ConstraintProof.Proven)]
     public void OwnedFollowsTheDeclarationSummaries(string id, string type, string premises, ConstraintProof expected)
     {
@@ -113,6 +399,103 @@ public class ComponentSummaryTest
         Assert.True(c.Bind().IsComplete, id + ": " + Describe(c));
         var f = Function(c, "inspect");
         Assert.Equal(expected, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));
+    }
+
+    // SPEC 15.2.4 (prep §4): Transferable through the same summaries, Owned beside it unchanged. rc, raw outside the exception, a common
+    // Function Type and a base-object view refute, at any depth and in an empty value (c29); a borrow is Transferable whatever its Origin
+    // (c6, c31, r5b); an object layer over a formal needs its target Sealed, which the premises give (l19) or leave Unknown (l18, Q1).
+    [Theory]
+    [InlineData("c1", "i32", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c2", "string", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c3", "rc/Item", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c5", "ref/i32 during static", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c6", "ref/i32 during a", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c7", "arc/Holder", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c12", "raw/i32", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c18", "obj/Base", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c20", "obj/Item", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("c21", "obj/Holder", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c23", "Array<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c24", "Dictionary<i32, rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c29", "[0 of rc/Item]", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c30", "Phantom<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c31", "Phantom<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("c33", "Msg", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c34", "Hook", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c39", "Text.FixedBuffer during a", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c40", "Box<Text.FixedBuffer during a>", "", ConstraintProof.Refuted, ConstraintProof.Refuted)]
+    [InlineData("c41", "Node<i32>", "origin x.a == static", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("c42", "Node<i32>", "", ConstraintProof.Unknown, ConstraintProof.Refuted)]
+    [InlineData("r1", "Nest<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r3", "Nest15<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r4", "Linked<i32>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r5", "Chain<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r5b", "Chain<ref/i32 during a>", "", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("r6", "Chain<rc/Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("r9", "Ping<i32>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("r12", "Grow<Item>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("p5", "PHold<Cfg>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("w1", "Whole<Cfg>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("u2", "U", "U is Transferable", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("u4", "U", "U is not Transferable", ConstraintProof.Unknown, ConstraintProof.Refuted)]
+    [InlineData("u6", "U", "U is Portable", ConstraintProof.Unknown, ConstraintProof.Proven)]
+    [InlineData("l1", "HoldObj<Base>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("l2", "HoldObj<Item>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("l18", "HoldObj<U>", "U is ObjectPayload and Transferable and Owned", ConstraintProof.Proven, ConstraintProof.Unknown)]
+    [InlineData("l19", "HoldObj<U>", "U is ObjectPayload and Transferable and Owned and Sealed", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("rb", "RawBox", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    [InlineData("e6", "E6<Item>", "", ConstraintProof.Proven, ConstraintProof.Proven)]
+    [InlineData("e6b", "E6<Base>", "", ConstraintProof.Proven, ConstraintProof.Refuted)]
+    public void TransferableFollowsTheDeclarationSummaries(string id, string type, string premises, ConstraintProof owned, ConstraintProof transferable)
+    {
+        var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
+        var c = CompilationTestHelper.ParseSuccess(Prelude + Layered + $"func inspect{generic}(x: {type})\n    {(premises.Length == 0 ? "()" : premises + "\n    ()")}");
+        Assert.True(c.Bind().IsComplete, id + ": " + Describe(c));
+        var f = Function(c, "inspect");
+        var t = f.Parameters[0].Type.TypeOf()!;
+        Assert.Equal((owned, transferable), (c.Binding.ProveOwned(t, f), c.Binding.ProveTransferable(t, c.Binding.ConstraintScope(f), f)));
+    }
+
+    // The probes' records (probes.txt's labels): a pair passed whole and its forwarding (sPair2, sPair3), each object layer kind
+    // (sLayerKinds), a layer over a resolved projection (sLayerResolve; resolving to a formal, sLayerFormal), a shared site's one located Unsupported_Kd (Fwd8) and a
+    // family's finite layers resting on its own (aFamily2), and the exception by declaration identity: the library's exempt declarations accept only Transferable elements (eExempt),
+    // a user's raw Field and Text.HeapBuffer refute (eExempt2), and a user declaration of an exempt name is not exempt (eUser).
+    [Theory]
+    [InlineData("sPair2", SPair2, "NoApplicableOverload_Kd@16:5 | NoApplicableOverload_Kd@18:5")]
+    [InlineData("sLayerKinds", SLayerKinds, "NoApplicableOverload_Kd@10:5 | NoApplicableOverload_Kd@12:5 | NoApplicableOverload_Kd@14:5")]
+    [InlineData("sLayerResolve", SLayerResolve, "NoApplicableOverload_Kd@26:5 | NoApplicableOverload_Kd@28:5")]
+    [InlineData("sLayerFormal", SLayerFormal, "NoApplicableOverload_Kd@22:5")]
+    [InlineData("sPair3", SPair3, "NoApplicableOverload_Kd@28:5 | NoApplicableOverload_Kd@30:5")]
+    [InlineData("Fwd8", Fwd8, "Unsupported_Kd@17:12")]
+    [InlineData("aFamily2", AFamily2, "Unsupported_Kd@9:15")]
+    [InlineData("eExempt", EExempt, "NoApplicableOverload_Kd@8:5 | NoApplicableOverload_Kd@11:5 | NoApplicableOverload_Kd@14:5 | NoApplicableOverload_Kd@17:5 | NoApplicableOverload_Kd@20:5")]
+    [InlineData("eExempt2", EExempt2, "NoApplicableOverload_Kd@7:5 | NoApplicableOverload_Kd@8:5")]
+    [InlineData("eUser", EUser, "NoApplicableOverload_Kd@7:5")]
+    public void ATransferableProbeHasItsRecords(string id, string source, string expected)
+    {
+        var c = CompilationTestHelper.ParseSuccess(source);
+        Assert.False(c.Bind().IsComplete, id);
+        Assert.Equal(expected, string.Join(" | ", Errors(c, source)));
+    }
+
+    // F N4 (prep §3.2): where a layer's mapping meets an unformed stored Type (sPairUnformed) or a shared site (Fwd8), Transferable
+    // answers what Owned answers at the same use, both uses take the same records, and the others are the stored Type's.
+    [Theory]
+    [InlineData("sPairUnformed", SPairUnformed, 18, 23, "13:5 | 13:12")]
+    [InlineData("Fwd8", Fwd8, 22, 27, "17:12")]
+    public void TransferableAnswersAsOwnedAtAnUnformedOrSharedLayer(string id, string source, int need, int needO, string stored)
+    {
+        var c = CompilationTestHelper.ParseSuccess(source);
+        Assert.False(c.Bind().IsComplete, id);
+        var errors = Errors(c, source);
+        var f = Function(c, "use1");
+        var t = f.Parameters[0].Type.TypeOf()!.Components[0];
+        Assert.Equal(c.Binding.ProveOwned(t, f), c.Binding.ProveTransferable(t, c.Binding.ConstraintScope(f), f));
+        Assert.Equal(At(need), At(needO));
+        var others = errors.Where(x => !x.Contains($"@{need}:", StringComparison.Ordinal) && !x.Contains($"@{needO}:", StringComparison.Ordinal));
+        Assert.Equal(stored, string.Join(" | ", others.Select(static x => x[(x.IndexOf('@') + 1)..])));
+
+        string At(int line) => string.Join(" | ", errors.Where(x => x.Contains($"@{line}:", StringComparison.Ordinal)).Select(static x => x[..x.IndexOf('@')]));
     }
 
     // F5 (a): a requirement resting on a projection family reports one located Unsupported_Kd at the stored Type naming the family's
@@ -351,11 +734,13 @@ public class ComponentSummaryTest
             MinimalEmissionTest.Problems(destroyed));
     }
 
-    // Immutable after Bind and pooled: a warm rebind that solves the summaries again allocates nothing, a family's settled limit included.
+    // Immutable after Bind and pooled: a warm rebind that solves the summaries again allocates nothing, a family's settled limit and
+    // Transferable's mapped layers included.
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("func f(a: Chain<i32>, b: Ping<i32>, c: Nest<i32>)\n    need(a@move)\n    need(b@move)\n    need(c@move)\nfunc g<U>(a: Fold<U>)\n    U is OHas\n    need(a@move)", true)]
     [InlineData("func f<U>(a: TreeNode<U>, b: Walk<U>)\n    U is OTree and Seq\n    need(a@move)\n    need(b@move)", false)]
+    [InlineData("func needT<V>(v: V)\n    V is Transferable\n    ()\nfunc h(a: Chain<i32>, b: Ping<i32>, c: Grow<Item>)\n    needT(a@move)\n    needT(b@move)\n    need(c@move)", true)]
     public void AWarmRebindSolvesTheSummariesWithoutAllocating(string source, bool complete)
     {
         var c = CompilationTestHelper.ParseSuccess(Prelude + Need + source);
@@ -403,4 +788,11 @@ public class ComponentSummaryTest
     private static FunctionKoto Function(Compilation c, string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(f => f.Name == name);
 
     private static string Describe(Compilation c) => string.Join("\n", c.Binding.Issues.Select(x => $"{x.Code}: {x.Node}"));
+
+    // A bound source's Error records as Code@line:column, in source order.
+    private static string[] Errors(Compilation c, string source)
+    {
+        c.Binding.ReportDiagnostics();
+        return TestDiagnostics.ErrorSites(c, source).Split(" | ");
+    }
 }
