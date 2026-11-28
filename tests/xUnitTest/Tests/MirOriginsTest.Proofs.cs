@@ -54,9 +54,9 @@ public sealed partial class MirOriginsTest
     // invariant one (C, F: a `uniq` target, one record failing both ways, else its failing direction). A substituted clause stands at the
     // first input naming its longer Origin (G); G3 is 15.6.1's "several fixed Origins" sentence, reached through a declared `==`. A pair
     // layer's target is invariant where `uniq` is admitted (H3: the only A5 row for a generic pair layer's invariant target, the verdict's
-    // layer since R7-M66; PairVarianceTest asserts the corpus record), and a case's well-formedness premise serves the case that requires
-    // it (H4, SPEC 15.6.5). Each I row is one record per failing position and nothing else (SPEC 23.1.2); the Unknown part's R7Inv,
-    // Phantom, h0@move, ClauseBound, r7-subst, c2, c22 and j-pick rows hold the other cells.
+    // layer since R7-M66), and a case's well-formedness premise serves the case that requires it (H4, SPEC 15.6.5). Each I row is one
+    // record per failing position and nothing else (SPEC 23.1.2); the Unknown part's R7Inv, Phantom, h0@move, ClauseBound, r7-subst, c2,
+    // c22 and j-pick rows hold the other cells.
     [Theory]
     [InlineData(CovariantCall + "    origin b outlives a\n" + PutMove)]
     [InlineData(CovariantCall + PutMove, "value@move: b > a")]
@@ -80,6 +80,7 @@ public sealed partial class MirOriginsTest
     [InlineData(InvariantFit + "    origin a == b\n" + ReturnMove)]
     [InlineData(InvariantFit + ReturnMove, "value@move: b == a")]
     [InlineData(InvariantFit + "    origin b outlives a\n" + ReturnMove, "value@move: a > b")]
+    [InlineData(InvariantFit + "    origin a outlives b\n" + ReturnMove, "value@move: b > a")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin a outlives b\n    link(p, q)\n")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    link(p, q)\n", "p: a > b")]
     [InlineData(Link + "    origin u outlives w\n" + LinkReturnAndCaller + "    origin b outlives a\n    link(p, q)\n", "p: a > b")]
