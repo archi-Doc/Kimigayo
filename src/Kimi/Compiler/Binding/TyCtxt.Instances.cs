@@ -3,12 +3,14 @@
 // Owns instance identity (DECISIONS R5-M21, R5-M34, R5-M39, R5-M40, R5-M43, BU-60, R4-M180; R5 package F 4.11, K 4.1, X8, X26, X40):
 // whether a definition's body is checked once and generated per closed substitution (Instantiates), the null rule of instance keys, the
 // declaration whose instance the code at a scope holds, which a nested definition's instance holds and whose self a direct base call uses
-// (EnclosingDeclaration), whether a function's calls dispatch (Dispatches), and the Origin-erased form of a Type and a substitution (Erase),
-// the one identity of instance keys, descriptors, glue and layouts (SPEC 3.3.1, 8.13.3), with whether that form has an Origin position
-// (HasOriginPosition).
+// (EnclosingDeclaration), a nested definition's chain of enclosing declarations with its slots' column numbering, the one walk of that
+// chain (Chain, its step NextEnclosing, moved here from Binding.CapabilityParts; R7-M<m>), whether a function's calls dispatch
+// (Dispatches), and the Origin-erased form of a Type and a substitution (Erase), the one identity of instance keys, descriptors, glue and
+// layouts (SPEC 3.3.1, 8.13.3), with whether that form has an Origin position (HasOriginPosition).
 // Input: a definition's BindingSymbol (a named or anonymous function, an accessor's executing function, a property) once the pass has bound
-// its schemas, or for EnclosingDeclaration a scope; for Erase, an interned Type or substitution. Output: whether a definition instantiates,
-// kept across passes with no edit and discarded at an edit (Binding.Invalidate); an interned erased value, memoized like the interning.
+// its schemas, or for EnclosingDeclaration a scope; for Erase, an interned Type or substitution. Output: whether a definition instantiates
+// and its chain, kept across passes with no edit and discarded at an edit (Binding.Invalidate); an interned erased value, memoized like the
+// interning.
 // Erase: every Origin becomes static (a reference's or a Slice's, written or inferred, and every Origin argument), a substitution or closure
 // context binds no Origin (R4-M180) and a raw layer states none (DECISIONS BU-24), while Kind, Semantics, symbols, lengths, arities, Self
 // and the declaring Type are kept; idempotent; Types whose instances differ in Origins only erase to one value; it only interns, never
@@ -30,6 +32,9 @@ internal sealed partial class TyCtxt
 {
     // Per definition, whether it instantiates; its scope chain and the schemas on it change only at an edit.
     private readonly Dictionary<BindingSymbol, bool> instances = new();
+
+    // Per definition, its chain (Chain); like instances, it changes only at an edit.
+    private readonly Dictionary<BindingSymbol, EnclosingChain> chains = new();
 
     // Per Type and per substitution, the erased form, its own erasure included; erasure is structural, so like the interning they stay.
     private readonly Dictionary<BoundType, BoundType> erasedTypes = new();
@@ -71,7 +76,11 @@ internal sealed partial class TyCtxt
     }
 
     // R4-M51: discarded with the source analysis at an edit.
-    internal void ResetInstances() => this.instances.Clear();
+    internal void ResetInstances()
+    {
+        this.instances.Clear();
+        this.chains.Clear();
+    }
 
     // SPEC 3.3.1, 8.13.3: the Type with every Origin static, interned.
     internal BoundType Erase(BoundType type)
@@ -117,6 +126,33 @@ internal sealed partial class TyCtxt
         => definition.Scope.Owner is DeclarationContainerKoto && definition.Declaration is not FunctionKoto { IsAnonymous: true }
             ? null : this.EnclosingDeclaration(definition.Scope);
 
+    // SPEC 6.1.3, 9.7.3 (R7-M<m>): a definition's chain of enclosing declarations, the one walk its readers read (Binding.InheritedArguments,
+    // CallSubstitution's one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
+    // first Container; empty for a member or a top-level declaration. Its numbering of columns: the definition's own slots, then each
+    // function or accessor level's (Schema.GenericSlots; an accessor or a specialization adds none); a Container's slots have no column
+    // (its occurrence, a substitution's Declaring, holds them).
+    internal EnclosingChain Chain(BindingSymbol definition)
+    {
+        if (!this.chains.TryGetValue(definition, out var chain))
+        {
+            chain = EnclosingChain.Empty;
+            if (this.EnclosingDeclaration(definition) is { } first)
+            {
+                var levels = new List<BindingSymbol>();
+                for (var level = first; level is not null; level = this.NextEnclosing(level))
+                {
+                    levels.Add(level);
+                }
+
+                chain = new(definition.Schema?.GenericSlots.Count ?? 0, [.. levels]);
+            }
+
+            this.chains.Add(definition, chain);
+        }
+
+        return chain;
+    }
+
     // SPEC 6.4.6, 8.4: whether a call of a function dispatches (CallPlan.KindOf), a requirement to the witness of its conforming Type and a
     // virtual slot to the override its receiver's Type selects, so that no one body is the target of the function's Item (K6 and K8 resolve
     // them).
@@ -150,6 +186,11 @@ internal sealed partial class TyCtxt
             declaration = scope.Owner.BoundSymbol is { } owner && ReferenceEquals(owner.Declaration, scope.Owner) ? owner : null;
         }
     }
+
+    // The next declaration on a nested definition's chain of enclosing declarations: none above a Container, whose identity holds its outer
+    // Containers' slots.
+    private BindingSymbol? NextEnclosing(BindingSymbol declaration)
+        => declaration.Declaration is DeclarationContainerKoto ? null : this.EnclosingDeclaration(declaration.Scope);
 
     // A Type with its parts erased; a closure context's binder instantiates, so the context erases to its erased bindings.
     private BoundType EraseParts(BoundType type)
@@ -210,5 +251,47 @@ internal sealed partial class TyCtxt
         }
 
         return this.statics.AsSpan(0, count);
+    }
+}
+
+/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M&lt;m&gt;).</summary>
+internal sealed class EnclosingChain
+{
+    /// <summary>The chain of a member or a top-level declaration: no level.</summary>
+    internal static readonly EnclosingChain Empty = new(0, []);
+
+    private readonly BindingSymbol[] levels;
+
+    // Per level, the column its slots start at; -1 for a Container.
+    private readonly int[] bases;
+
+    internal EnclosingChain(int own, BindingSymbol[] levels)
+    {
+        this.levels = levels;
+        this.bases = levels.Length == 0 ? [] : new int[levels.Length];
+        for (var i = 0; i < levels.Length; i++)
+        {
+            this.bases[i] = levels[i].Declaration is DeclarationContainerKoto ? -1 : own;
+            own += levels[i].Schema?.GenericSlots.Count ?? 0;
+        }
+    }
+
+    /// <summary>Gets the enclosing declarations, innermost first, up to and including the first Container.</summary>
+    internal ReadOnlySpan<BindingSymbol> Levels => this.levels;
+
+    /// <summary>Gets the column of a slot of a function or accessor level of the chain.</summary>
+    /// <param name="parameter">A slot's symbol.</param>
+    /// <returns>The column, or -1 for a slot no such level declares (a Container's included).</returns>
+    internal int Index(BindingSymbol parameter)
+    {
+        for (var i = 0; i < this.levels.Length; i++)
+        {
+            if (ReferenceEquals(this.levels[i].Declaration, parameter.Scope.Owner))
+            {
+                return this.bases[i] < 0 ? -1 : this.bases[i] + parameter.Slot;
+            }
+        }
+
+        return -1;
     }
 }
