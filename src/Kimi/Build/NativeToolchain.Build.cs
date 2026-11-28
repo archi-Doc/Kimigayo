@@ -91,11 +91,13 @@ internal static partial class NativeToolchain
     // the caller disposes; the folder is the build's staged inputs (ArtifactPaths.Native); the extension is the staged copy's (a program's
     // input: its row's InputExtension; a supply's file: its catalog name's). The result is the staged copy held (HoldStaged), which the
     // caller releases after the link; a copy this call moved into place and then finds changed or gone at its hold is an output failure
-    // (StagedHold).
+    // (StagedHold); a throw leaves nothing held: a copy this call held is released before the failure propagates (the temporary's delete
+    // included).
     internal static FileStream StageInput(Stream input, string folder, string extension, out string hash)
     {
         Directory.CreateDirectory(folder);
         var temporary = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
+        FileStream? held = null;
         try
         {
             using (var copy = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -104,18 +106,31 @@ internal static partial class NativeToolchain
             }
 
             hash = Hash(temporary);
-            if (HoldStaged(folder, hash, extension, out var staged) is { } held)
+            held = HoldStaged(folder, hash, extension, out var staged);
+            if (held is null)
             {
-                return held;
+                Replace(temporary, staged);
+                held = HoldStaged(folder, hash, extension, out _) ?? throw new IOException($"The staged library changed before the build held it: {staged}.");
             }
-
-            Replace(temporary, staged);
-            return HoldStaged(folder, hash, extension, out _) ?? throw new IOException($"The staged library changed before the build held it: {staged}.");
         }
         finally
         {
-            File.Delete(temporary);
+            var deleted = false;
+            try
+            {
+                File.Delete(temporary);
+                deleted = true;
+            }
+            finally
+            {
+                if (!deleted)
+                {
+                    held?.Dispose(); // The call's own hold: a throw returns no copy for a caller to release.
+                }
+            }
         }
+
+        return held;
     }
 
     // A compiler's supply's file staged (IMPL 20.4; LC3 S1): the copy its catalog hash names is reused, held, when its bytes, the whole
