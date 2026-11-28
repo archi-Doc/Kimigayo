@@ -253,42 +253,18 @@ SolutionLoaed:
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.Projects.ContainsKey(x))
+            if (this.Projects.ContainsKey(x) || this.LoadProject(logger, x) is not { } loaded)
             {
                 continue;
             }
 
-            if (x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!File.Exists(x))
-                {
-                    throw new CommandInputException("Source file not found: " + x);
-                }
-
-                try
-                {
-                    this.Projects[x] = Project.CreateFromSource(this.kimigayo, x, this.KimiOptions);
-                }
-                catch (PlatformNotSupportedException ex)
-                {
-                    // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
-                    throw new CommandInputException(ex.Message);
-                }
-            }
-            else if (Project.TryCreate(this.kimigayo, logger, x, out var project))
-            {
-                this.Projects[x] = project;
-            }
-
-            if (this.Projects.TryGetValue(x, out var loaded))
-            {
-                var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
-                var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
-                var settings = loaded.ProjectFile;
-                this.kimigayo.WriteLine(
-                    DiagnosticSeverity.Information,
-                    $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
-            }
+            this.Projects[x] = loaded;
+            var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
+            var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
+            var settings = loaded.ProjectFile;
+            this.kimigayo.WriteLine(
+                DiagnosticSeverity.Information,
+                $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
         }
     }
 
@@ -301,6 +277,31 @@ SolutionLoaed:
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
+            throw new CommandInputException(ex.Message);
+        }
+    }
+
+    // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
+    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject.
+    internal Project? LoadProject(ILogger? logger, string input)
+    {
+        if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return Project.TryCreate(this.kimigayo, logger, input, out var project) ? project : null;
+        }
+
+        if (!File.Exists(input))
+        {
+            throw new CommandInputException("Source file not found: " + input);
+        }
+
+        try
+        {
+            return Project.CreateFromSource(this.kimigayo, input, this.KimiOptions);
+        }
+        catch (PlatformNotSupportedException ex)
+        {
+            // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
             throw new CommandInputException(ex.Message);
         }
     }
