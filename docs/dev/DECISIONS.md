@@ -1072,6 +1072,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
   code. Not temporary.
   - Superseded in part by R8-M10 and R8-M23 (PLAN G641 kind 4): a Drop only check edges reach with a Move Path has the flagless
     group of what it would destroy; check-only code is still not judged (no problem, no inexact body, no destructor in A4).
+  - Superseded in part by R7-M139 (PLAN G220): the verdict order is Elide, Keep (nothing uninitialized and no part taken out), then
+    Open or Flag; MaybePartial also marks a Case path a switch edge excluded.
 - **R4-M6b** (2026-10-12; U5b, NEW-F9; refines R4-M6a's input) A destructor's `self` is no owner (SPEC 16.3.1). The
   builder registers its end cleanup as the layer's field cleanup (SPEC 16.3.2) through `Cleanup.Fields` (`FieldCleanup`): after the
   body's Scope Exit, on the normal end and in every return's drop tree, a Drop of each own Field whose Type may need drop, last to
@@ -1604,6 +1606,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - A Drop's access is the one rule `Dropping`, which liveness reads too: `Observe` (exclusive and deep) where its case Type observes
     (`MirTypes.Observes`) and its A2 group's verdict is not Elide (no group: the case Type alone), `Unclassified` past the destruction
     walk's bound, a located `Unsupported_Kd` at a Drop of a borrowed root or a destroying call, as A4's Limit; else a shallow destroy.
+  - Superseded in part by R7-M139 (PLAN G220), for the `Dropping` clause: "its A2 group's verdict is not Elide" becomes A2's walk
+    (MirDropTable.Destroyed): Destroy without a Whole or Run step, else the strongest destruction of their Types, which a Drop's
+    stores compose too. Reason: with an excluded Case's row Elide under an Open group, the whole case Type observes parts the Drop
+    does not destroy.
   - Codes: a Loan found in its reservation holder gives `CallReservationConflict_Kd`, whatever the access; else an activation at a
     Call `CallActivationConflict_Kd`, at the writeback `PlacementActivationConflict_Kd`, any other conflict and err(destroy)
     `ComparisonLoanConflict_Kd`, so SPEC 15.6.7's `tasks.append(tasks.remove(0))` is a reservation conflict and 4.9.6's `values.sort()`
@@ -31626,6 +31632,32 @@ Closure row of `MirCases.Branch`).
     each read of a symbol fact looks the symbol up again); (b) a new Binding `DeclId` over a definition table (a new component and
     vocabulary entry). Both share one scope, every MIR form that holds a symbol: if MIR should stop holding `BindingSymbol`, that
     is a separate plan item, not V3.
+- **R7-M139 PLAN G220: a case-tested Place's Case is A1's switch-edge state; A5 reads A2's walk** (Middle, 2026-11-28; supersedes in
+  part R4-M6a, R4-M57 and R8-M10's R8-M23 (U2b) bullet) SPEC 15.1.3, 15.1.6, 16.3.2, 15.6.6, 17.3, 14.6.2.
+  - Rule. MirMoveData publishes each case test (`CaseTest`): a block whose `SwitchInt` reads a Copy of the temp its last statement
+    assigned `Discriminant(q)`, `q` a Move Path with direct access, with the Case ordinals and `q`'s Case paths, one Downcast path
+    per Case whose payload may need a drop (`MirTypes.MayNeedDrop` of the body Type, which a premise only narrows). MirInit's
+    `IMirFlow.Edge(block, edge, into)` (forward only, by the edge index) narrows each edge: value edge i makes every listed Case
+    path but c_i's vacuous, the otherwise edge every c_i's. Vacuous: Uninit, Moved, Init and Unplaced cleared on the subtree,
+    Partial set on the Case path, so A1's uses read it complete and A2 reads it taken out with nothing initialized. MirDataflow
+    joins the edge's state; A5's transfers have none.
+  - A2's Verdict is Elide where nothing is initialized, Keep where nothing is uninitialized and no part is taken out, else Open or
+    Flag. The edge sets no flag point: a stale flag lies only in an inactive Case, which R5's tag switch never reads.
+  - A5's Dropping reads A2's walk (MirDropTable.Destroyed), as A4 does: Destroy without a Whole or Run step, else the strongest
+    destruction of their Types; Receivers computes it once per Drop and view, and Destroyed composes each step's Type.
+  - Invariant (MirInit): the tested Places are builder temps (match, `try` and `for` Subjects, Formatting's Results) that no
+    exclusive borrow or write through a reference reaches after their test; a narrowed path lies only under Case payloads and
+    Tuple elements (SPEC 14.8.1), never under a struct with a drop.
+  - Moves (Q13): accepted `.None` and catch-all arms, Flag joins, `for` exits on None, `try` and two-payload-Case match arms (the
+    other Case's payload), and A5 destructions of partly moved Subjects; the six T32a rows; a Sink witness that appends its
+    exchanged Loud at a join (MirEffectsTest `AJoinDestroysOnlyTheActiveCasesPayload`; its twin leaving the Loud in the Subject
+    stays rejected). Generated code: the excluded Case's glue call or tag-switch case goes (re-pointed: FunctionCodegenTest
+    `AnOpenCaseIsDestroyedUnderItsTag`, InstanceCollectorTest `AnOpenDropTargetsWhatItsGroupDestroysInWalkOrder`); Formatting's
+    Results are unchanged (their Err payloads are Copy). The semantic snapshot's six MIR rows move by class (Milestone23, 29, 30
+    (c); Milestone43 (a); library and Milestone32 as the commit classes them).
+  - Rejected: a builder arm fact (a side table restating the switch); a per-arm Drop of the Downcast Place (a Drop contract no
+    validator checks, O1); Moved for the excluded Cases (a whole use after a failed test would be MovedPlace_Kd); narrowing only
+    at single-predecessor blocks (misses `next`); a Case path per payload Case (paths no Type needs). Not temporary.
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
@@ -32085,7 +32117,7 @@ Closure row of `MirCases.Branch`).
     collector requests no DropGlue for such a Drop"): the collector now reads a Drop's group row by row through
     `DropGlue.Destroyed`, whose walk gives an Elide row no step (`MirDropTable`'s summary, U1). The reason that no longer holds: the
     collector needed its own top-level reading of `Elides` only while no walk read every row's verdict; with the walk it became a
-    second copy. `MirDropTable.Elides` stays the one statement A5 (`Dropping`) reads, and its summary in `MirDrops.cs` now says so
+    second copy. `MirDropTable.Elides` stayed the one statement A5 (`Dropping`) read until R7-M139, which makes Dropping read the walk too (the same reason); its summary in `MirDrops.cs` names its remaining reader, A5's Storing
     (the Middle's YES on C-195; U2b implementation review 1's B1).
 - **R8-M17 `replace`, `exchange` and `swap` are Kimigayo bodies** (Back, 2026-11-09; R8-U1; Major; design and SP3 reviews ACCEPT; the
   Middle's RP17 consent C-174 YES; plan RP20, RQ9; on R8-M3; supersedes in part R5-M116 and R5-M117; amends R8-M1's guard list) SPEC 15.7
