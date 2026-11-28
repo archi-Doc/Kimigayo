@@ -422,8 +422,9 @@ public sealed partial class MirBuildTest
 
     // SPEC 3.5.3, 8.2.3 (PLAN G355, G697; R7-C3e): a value read follows a ref or uniq layer an identity premise gives as it follows a written
     // one, at every read position (an operator's operand, a condition, a result, an argument, a typed binding, an assignment's source, a
-    // range bound), since a local's Type is the Type the body's premises make it (MirBody.AddLocal): the body validates, records nothing
-    // and copies no Place of a Type parameter's own Type (fail-before: `copy _2` at T, the validator's findings, InternalInvariant_Kd).
+    // range bound, a Field's receiver: f1 under a written premise, f2 through `T is U`; V by 8.2.3, 6.2.2, 13.4), since a local's Type is
+    // the Type the body's premises make it (MirBody.AddLocal): the body validates, records nothing and copies no Place of a Type
+    // parameter's own Type (fail-before: `copy _2` at T, the validator's findings, InternalInvariant_Kd).
     [Theory]
     [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return y + 1\n")]
     [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return -y * y\n")]
@@ -439,6 +440,8 @@ public sealed partial class MirBuildTest
     [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    let z: i32 = y\n    return z\n")]
     [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    s = y\n    return s\n")]
     [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    for i in 0..y\n        s += i\n    return s\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T>(w: ref/i32 during a, s: T) -> i32\n    T is ref/Pair during a\n    return s.a\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T, U>(w: ref/i32 during a, s: T) -> i32\n    T is U\n    U is ref/Pair during a\n    return s.a\n")]
     public void APremiseGivenLayerIsReadToItsTerminal(string source)
     {
         var program = Compile(source).BuildMir();
@@ -450,8 +453,8 @@ public sealed partial class MirBuildTest
 
     // SPEC 8.2.3, 10.2, 9.6, 13.4, 3.4.3, 5.4 (PLAN G355, G593; R7-C3e): a Place spelled T is the Type the body's premises make it
     // (MirBody.AddLocal), so a layer an identity premise gives is followed as a written one: an argument whose parameter takes fewer layers
-    // (b02, b07; outer layers add no dependency), a receiver (b03 = cr2v's form, b06; cr2s under a ref layer), a comparison (i1, m1u, m1v,
-    // m1w), `@follow` on an object handle (o3, o4) and a raw pointer's conversion (r5, r6) are built with no record or finding, a cast from
+    // (b02, b07, and at `h(v: ref/i32)` r3's uniq layer and r3r's ref over ref, V by 8.2.3, 10.2, 13.4; outer layers add no dependency),
+    // a receiver (b03 = cr2v's form, b06; cr2s under a ref layer), a comparison (i1, m1u, m1v, m1w), `@follow` on an object handle (o3, o4) and a raw pointer's conversion (r5, r6) are built with no record or finding, a cast from
     // the pointer is a Pointer cast (r6, fail-before IntToPointer: wrong code), and the invalid twin iu1, a follow of the moved handle, keeps
     // its Language record (fail-before: InternalInvariant_Kd at each). r7's `p + 1` is MirValidatorTest's raw-displacement
     // body. Each row: f's premise, its parameters, its result, its statements, the module-0 problems and a text of f's MIR ("" for none).
@@ -460,6 +463,8 @@ public sealed partial class MirBuildTest
     [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "x.bump()\n    return 0", "", "")]
     [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return x.look()", "", "")]
     [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return lk(x)", "", "")]
+    [InlineData("T is uniq/i32 during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
+    [InlineData("T is ref/(ref/i32 during a) during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
     [InlineData("T is ref/Meter during c", "m: T, w: ref/i32 during c", "i32", "return m.look()", "", "")]
     [InlineData("T is uniq/i32 during o", "l: T, r: T, w: ref/i32 during o", "bool", "return l == r", "", "")]
     [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return l == w", "", "")]
@@ -474,7 +479,8 @@ public sealed partial class MirBuildTest
     {
         var c = Compile("struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
             "    public func look(self) -> i32 => self.n\nfunc g(m: uniq/Meter) => m.bump()\nfunc lk(m: ref/Meter) -> i32 => m.n\n" +
-            $"func len(s: ref/string) -> i32 => 0\nfunc f<T>({parameters}) -> {result}\n    {premise}\n    {statements}\npublic func main() => ()\n");
+            $"func len(s: ref/string) -> i32 => 0\nfunc h(v: ref/i32) -> i32 => 0\nfunc f<T>({parameters}) -> {result}\n    {premise}\n    {statements}\n" +
+            "public func main() => ()\n");
         Assert.Empty(c.Binding.Issues);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);

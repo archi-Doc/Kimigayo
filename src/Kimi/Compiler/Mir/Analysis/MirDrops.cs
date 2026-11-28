@@ -463,7 +463,8 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
     // step that names no part of its walk Type (a move below `v: H.Item` under `H.Item is Pair`) is Keep with no child rows, at a runtime
     // Drop a located Unsupported_Kd at the Drop's subject (C3E-3; PLAN G355's remaining limit, removed when the walk reads each part as the
     // reader's scope makes it). A check-only Drop is read here alone: not judged and flagless (R4-M6a), so Flag's state reads as Keep, no row has a
-    // flag, and such a layer is destroyed whole (Keep, its drop included). Only an Open row has child rows. Returns the next tree.
+    // flag, and such a layer is destroyed whole (Keep, its drop included). Only an Open row has child rows, but every node of the tree is
+    // judged by its formed Type and state, so a layer below a refused row still gives its MovedPlace_Kd (SPEC 23.1.2). Returns the next tree.
     private int Tree(int first, ulong views)
     {
         var trees = CollectionsMarshal.AsSpan(this.trees);
@@ -476,18 +477,10 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
         for (; next < trees.Length && (next == first || trees[next].Depth > 0); next++)
         {
             var node = trees[next];
-            if (node.Depth > skipped)
-            {
-                continue;
-            }
-
             var step = node.Path < 0 ? default : moves.Paths[node.Path];
             MirDataflow.Grow(ref this.types, node.Depth + 1);
-            MirDataflow.Grow(ref this.walkTypes, node.Depth + 1);
             var type = this.types[node.Depth] = node.Depth == 0 ? cases.PremisedTypeOf(drop.Terminator.Place)
                 : this.body.ProjectedType(typeContext, this.types[node.Depth - 1], step.Kind, step.Arg);
-            this.walkTypes[node.Depth] = node.Depth == 0 ? type : this.walkTypes[node.Depth - 1] is { } whole &&
-                MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null;
             var state = node.State == MirDropVerdict.Flag && !runtime ? MirDropVerdict.Keep : node.State;
             var verdict = MirTypes.MayNeedDrop(typeContext, type, cases.View, this.walked) ? state : MirDropVerdict.Elide;
             if (verdict == MirDropVerdict.Open && AdtDef.Destructor(type!) is not null)
@@ -504,7 +497,15 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
                 }
             }
 
-            if (verdict == MirDropVerdict.Open && this.Unnamed(trees, next))
+            if (node.Depth > skipped)
+            {
+                continue;
+            }
+
+            MirDataflow.Grow(ref this.walkTypes, node.Depth + 1);
+            this.walkTypes[node.Depth] = node.Depth == 0 ? type : this.walkTypes[node.Depth - 1] is { } whole &&
+                MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null;
+            if (verdict == MirDropVerdict.Open && this.Unnamed(node.Path, node.Depth))
             {
                 if (runtime)
                 {
@@ -530,16 +531,16 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
         return next;
     }
 
-    // Whether a direct child of a tree's node has a step that names no part of the node's walk Type (MirDropTable.Part), which the walk's
-    // contract, a child row names a direct part of its row's Type, forbids under an Open row (C3E-3; PLAN G355).
-    private bool Unnamed(ReadOnlySpan<Node> trees, int at)
+    // Whether a direct child of an Open node has a step that names no part of the node's walk Type (MirDropTable.Part), which the walk's
+    // contract, a child row names a direct part of its row's Type, forbids under an Open row (C3E-3; PLAN G355). An Open node's tree holds
+    // each direct child path (Subtree), so the children are read as Subtree records them, one step each, jumping each child's subtree.
+    private bool Unnamed(int path, int depth)
     {
-        var depth = trees[at].Depth;
         var whole = this.walkTypes[depth];
-        for (var child = at + 1; child < trees.Length && trees[child].Depth > depth; child++)
+        for (var child = path + 1; child < moves.Paths[path].End; child = moves.Paths[child].End)
         {
-            var step = moves.Paths[trees[child].Path];
-            if (trees[child].Depth == depth + 1 && (whole is null || !MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out _)))
+            var step = moves.Paths[child];
+            if (whole is null || !MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out _))
             {
                 return true;
             }

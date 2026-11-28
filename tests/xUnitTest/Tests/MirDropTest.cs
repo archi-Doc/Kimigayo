@@ -205,7 +205,9 @@ public sealed partial class MirDropTest
     // write an Open row whose child step names no part of the walk's Type, and the walk would miss the parts still owned. A2 refuses that
     // row: at a runtime Drop one located Unsupported_Kd at the Drop's subject (a parameter's written Type, an Overwrite's assignment) and
     // the row Keep with no child rows, after a destructor's MovedPlace_Kd, the arm's record, at the same subject; at a check-only Drop Keep
-    // with no record (fail-before: G168's Unsupported_Kd at the Field, InternalInvariant_Kd at the element step). Every part below moved
+    // with no record (fail-before: G168's Unsupported_Kd at the Field, InternalInvariant_Kd at the element step). The refusal cuts rows,
+    // not checks: a destructor below the refused part (`p.v.k: Kept` under `H.Item is Pair3`; I by 15.1.3) keeps its independent
+    // MovedPlace_Kd (SPEC 23.1.2; fail-before on dbdef41f00: Unsupported_Kd alone; dev: both at `p.v.k`). Every part below moved
     // (s1) is refused too, as `p.v` keeps its own state and its row is Open. The siblings the walk names are accepted (fail-before: G168's
     // Unsupported_Kd at the Field): the moved part assigned again (s2), the declared part overwritten whole, an Overwrite whose root is the
     // formed part (s4). Each row: H.Item's premise, f's parameters after p, its statements, the module's problems and the end of `drop
@@ -215,6 +217,7 @@ public sealed partial class MirDropTest
     [InlineData("[2 of Res]", "", "return p.v[0]@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
     [InlineData("Pair", ", r: S<H>", "var q = p@move\n    let a = q.v.a@move\n    q = r@move\n    return a@move", "Unsupported_Kd q = r@move 1", "")]
     [InlineData("Kept", "", "return p.v.a@move", "MovedPlace_Kd S<H> 1|Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair3", "", "return p.v.k.a@move", "Unsupported_Kd S<H> 1|MovedPlace_Kd S<H> 1", "[open (.0 keep)]")]
     [InlineData("Pair", "", "let a = p.v.a@move\n    fail()", "", "[open (.0 keep)]")]
     [InlineData("Pair", "", "let a = p.v.a@move\n    let b = p.v.b@move\n    return a@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
     [InlineData("Pair", "", "var q = p@move\n    let a = q.v.a@move\n    q.v.a = a@move\n    return Res.init()", "", "")]
@@ -225,6 +228,7 @@ public sealed partial class MirDropTest
             "struct Res\n    var n: i32 = 0\n    public init() => ()\n    drop => ()\n" +
             "struct Pair\n    public var a: Res\n    public var b: Res\n" +
             "struct Kept\n    public var a: Res\n    public var b: Res\n    drop => ()\n" +
+            "struct Pair3\n    public var k: Kept\n    public var r: Res\n" +
             "struct S<H>\n    H is Holder\n    public var v: H.Item\n" +
             $"func f<H>(p: S<H>{parameters}) -> Res\n    H is Holder\n    H.Item is {item}\n    {statements}\n";
         Assert.Equal(problems.Split('|', StringSplitOptions.RemoveEmptyEntries), Problems(source));
