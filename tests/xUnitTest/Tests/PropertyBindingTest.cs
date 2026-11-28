@@ -894,7 +894,7 @@ public partial class PropertyBindingTest
     public void AnAccessorAtAUseRelatesItsProperty(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Where(static x => x.StartsWith("InaccessibleBinding_Kd", StringComparison.Ordinal))));
 
-    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M<m>, Q13): a custom setter's receiver reached through a shared own layer is denied
+    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, Q13): a custom setter's receiver reached through a shared own layer is denied
     // by its exclusive acquisition's code (s8: was InvalidAssignment_Kd), and a stored destination its private standard `set` refuses
     // keeps its Types, so its path's record stands beside the access record (t9: was SharedPathAccess_Kd alone).
     [Theory]

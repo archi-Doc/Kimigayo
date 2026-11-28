@@ -211,7 +211,7 @@ public sealed partial class Binding
             }
 
             // SPEC 9.4, 11.3.2: an absent or inaccessible accessor at a use: the use located, the Property related (an accessor's access
-            // word is part of its Property's declaration). SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M<m>): a stored destination's Types stand
+            // word is part of its Property's declaration). SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M151): a stored destination's Types stand
             // whatever its permission, so its path and route are judged beside this record; an accessor use's Types wait for U4b.
             if (!operation.IsPresent || !this.Accessible(symbol, scope, operation.Access, sourceReceiver?.BoundType) ||
                 (update && (!property.Setter.IsPresent || !this.Accessible(symbol, scope, property.Setter.Access, sourceReceiver?.BoundType))))

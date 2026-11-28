@@ -394,9 +394,9 @@ public sealed partial class Binding
     // stand (the two rows, Take) and its parent's own operation on it, which no row states: an explicit adaptation that borrows it
     // exclusively in some admitted case (BorrowsExclusively: an exclusive borrow, an object view upcast, a case adaptation), an assignment
     // or update target (its form's write role, IsWriteTarget, whatever Binding's verdict on the write: a write or update whose destination
-    // resolves is a resolved operation, SPEC 7.7.3, whatever its permission or route; R7-M<m>), or an Exclusive-mode `for` or `match`
-    // Subject. The HIR publisher reads it for indexUniq (ExclusiveUse), ClosureEffects for a Closure's receiver (DECISIONS R7-Y2); neither
-    // decides a use's need itself.
+    // resolves is a resolved operation, SPEC 7.7.3, whatever its permission or route; R7-M151; the path walk that reaches the target
+    // decides its resolution), or an Exclusive-mode `for` or `match` Subject. The HIR publisher reads it for indexUniq (ExclusiveUse),
+    // ClosureEffects for a Closure's receiver (DECISIONS R7-Y2); neither decides a use's need itself.
     private PlaceUse UseOf(Koto child, HirAdjust last, HirAdjust earlier, Koto? parent)
     {
         var own = parent switch
