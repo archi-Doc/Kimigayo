@@ -199,6 +199,19 @@ public sealed partial class Binding
         };
     }
 
+    // SPEC 9.7 ¶2: the member a qualifier use stands before (the Name of the member access whose left it is), else null. A position
+    // fact beside UseRow, read only under OmittedBeforeMember (an expression's left); a Type position never asks it.
+    private static string? MemberAfter(Koto? use)
+    {
+        var node = use;
+        while (node?.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName })
+        {
+            node = node.Parent;
+        }
+
+        return node?.Parent is MemberAccessKoto member && ReferenceEquals(member.Left, node) ? TypeSpelling(member.Right) : null;
+    }
+
     // The node a use's lookup is published on: below the transparent wrappers and the parentheses that ResolvePath sees through.
     private static Koto UseNode(Koto syntax)
     {
@@ -499,7 +512,7 @@ public sealed partial class Binding
     private LeftReading ReadLeft(MemberAccessKoto member, string name, BindingScope scope, out ResolvedPath qualifierPath)
     {
         var mark = this.nameSteps.Count;
-        qualifierPath = this.EvaluateUse(member.Left, scope, 0, out var early);
+        qualifierPath = this.EvaluateUse(member.Left, scope, OmittedBeforeMember, out var early);
         var step = this.nameSteps.Count;
         var typed = qualifierPath.End == PathEnd.Selected ||
             (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.EvaluateProjection(projection, scope, mark, ref step) is not null);
@@ -537,7 +550,7 @@ public sealed partial class Binding
             return reading;
         }
 
-        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, 0);
+        qualifierPath = this.PublishLookup(member.Left, qualifierPath, mark, early, scope, OmittedBeforeMember);
         return reading;
     }
 
@@ -842,7 +855,7 @@ public sealed partial class Binding
     private bool MayBeValueQualifier(Koto left, BindingScope scope)
     {
         var mark = this.nameSteps.Count;
-        this.EvaluateUse(left, scope, 0, out _);
+        this.EvaluateUse(left, scope, OmittedBeforeMember, out _);
         var value = this.LeftValue(left, scope, mark, out _, out _, out _) != LeftValueKind.None;
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
         return value;
@@ -877,7 +890,8 @@ public sealed partial class Binding
                 return this.ResolvePath(parentheses.Type, scope, role, arity);
             case MemberAccessKoto member:
                 var left = UseNode(member.Left);
-                var qualifier = this.ResolvePath(member.Left, scope, UseRow(left)); // The left's row is its position's, as NamePath asks it.
+                // The left's row is its position's, as NamePath asks it; its own list is ¶2's only under an expression left's row (SPEC 9.7).
+                var qualifier = this.ResolvePath(member.Left, scope, UseRow(left), arity == OmittedBeforeMember ? OmittedBeforeMember : 0);
                 this.nameSteps.Add(new(NameStepKind.Qualifier, left, qualifier.Symbol, null, default, default, qualifier.End, null, qualifier.Use));
                 return this.ResolveMember(member, qualifier, scope, role, arity);
             case SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root:
@@ -1016,8 +1030,10 @@ public sealed partial class Binding
             return new(PathEnd.Ambiguous, null, use);
         }
 
-        // Retain a mismatching declaration for the existing formation/arity diagnostic.
-        // A populated nearer stage must never fall through to an outer or default stage.
+        // SPEC 9.7 ¶1: a mismatching declaration is kept for its formation record; a qualifier-position mismatch published
+        // Selected(First) is PLAN G<n>, removed when a populated stage without a Match ends as a ¶1 mismatch instead. Under branch W it
+        // also keeps the mixed stage's order (PLAN G<c>, until O-568). A populated nearer stage must never fall through to an outer or
+        // default stage.
         var symbol = candidates.Match ?? candidates.First;
         if (candidates.Import.Environment is not null)
         {
