@@ -31959,6 +31959,22 @@ Closure row of `MirCases.Branch`).
     - MirOriginsTest's typed-`let` row and its `choose`-operand row each give `UnprovenOriginRelation_Kd`.
     - g239-k (design §D4.6, not a test) keeps the located limit. A bound that is recorded but reaches nothing is G450's remaining
       under-read.
+- **R7-M156 A Case leaf's unread payload Pattern over a failed payload Type is marked, so its qualifier's record stands**
+  (2026-11-29, Front; PLAN G1555, F's G1555-3, G1555-4 and G1555-5; restores R7-M145's scope at R7-M150's Case-payload row).
+  SPEC 23.1.2, 9.5, 14.8.1.
+  - Rule: BindPattern's payload loop takes a payload Pattern whose declared payload Type failed (`HasFailureCauses`) to
+    PatternMarker against that declaration (`MarkPatternTree`, BindPattern's scope), in place of `RestOnFailure` on the child
+    alone. The marker's one `CaseQualifier` ask then reaches the child. A qualifier naming no enum is the child's own failure
+    (`InvalidPattern_Kd`), and its parts rest on it. Any other child, and its parts, rest on the payload's failure. No third
+    `CaseQualifier` caller. The marker's contract lists this start beside the failed Subject and a Case leaf's unread payload
+    Pattern.
+  - Records (Q13): +1 `InvalidPattern_Kd` at such a child, restoring an independent record that R7-N6a (Q-875) lost (o1:
+    `.A(Zq.C)` over `A(Missing)`, 5:8). o1twin's `.A(E.B)` keeps only `UnresolvedBinding_Kd` 2:7. A rested child's parts rest on
+    the payload declaration, not on the child, and an unread qualified child publishes its qualifier's lookup. Both are rejected
+    programs only. No acceptance moves.
+  - Rejected:
+    - an ask in the loop (a third `CaseQualifier` caller, a second copy of the marker's rule);
+    - an unconditional `InvalidPattern_Kd` at the child (B70's form: a dependent record at `.A(E.B)`).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
