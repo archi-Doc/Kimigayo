@@ -7,14 +7,15 @@ namespace Kimi.Compiler;
 // SPEC 10.5, 10.5.1, 10.5.4 (DECISIONS BU-2): the waiting-binds-F rule. A waiting callable at a position F, `ref/F` or `uniq/F`, F a slot
 // of the slot owner, binds F: F takes no evidence from it, and it is completed after the other evidence with the call signature S of F's
 // Callable Constraint, or without S when F has none. A position is an argument's or a payload's, or that of a literal's part within
-// one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such callables, through the forms LiteralPart defines, which also decide
-// where an anonymous function among a call's join results waits for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType
-// the one test of F; they read a pattern and a slot owner only, so the queries of a call (UnsolvedSlots, WaitingPartsBind) and of a Case
-// construction (UnsolvedPayloadSlots) and the completions over a SlotSolution share them. Whether such an F is fixed with no outer
-// expectation, so that a nested call's or construction's result is typed without one, is FixesWithoutExpectation, read through
-// OpenWaitingSlots by both (DECISIONS BU-2, D4). The part path through the same forms is here too: PartCore, down to the part a form
-// delivers, the one key of a part's recorded kind (Binding.ArgumentKinds.cs); PartParent and PartHolder, up toward its argument, the
-// walk by which a part finds its argument probe (UnderArgumentProbe) and the result target its call completes it at (CallableTarget).
+// one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such
+// callables, through the forms LiteralPart defines, which also decide where an anonymous function among a call's join results waits
+// for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType the one test of F; they read a pattern and a slot owner only,
+// so the queries of a call (UnsolvedSlots, WaitingPartsBind) and of a Case construction (UnsolvedPayloadSlots) and the completions
+// over a SlotSolution share them. Whether such an F is fixed with no outer expectation, so that a nested call's or construction's
+// result is typed without one, is FixesWithoutExpectation, read through OpenWaitingSlots by both (DECISIONS BU-2, D4). The part
+// path through the same forms is here too: PartCore, down to the part a form delivers, the one key of a part's recorded kind
+// (Binding.ArgumentKinds.cs); PartParent and PartHolder, up toward its argument, the walk by which a part finds its argument probe
+// (UnderArgumentProbe) and the result target its call completes it at (CallableTarget).
 public sealed partial class Binding
 {
     // A consumer of TakeWaiting: it takes each waiting callable at its position and slot F, and stops the walk by returning false.
@@ -30,13 +31,14 @@ public sealed partial class Binding
         return slot.Kind == BoundTypeKind.Parameter && ContainerSlot(owner, slot.Symbol!) >= 0 ? slot : null;
     }
 
-    // SPEC 10.5.1, 12.4.1, 12.4.3 (DECISIONS BU-43, G980): a literal argument's parts, each classified as an argument at its own
+    // SPEC 7.4.4, 10.5.1, 12.4.1, 12.4.3 (DECISIONS BU-43, G980): a literal argument's parts, each classified as an argument at its own
     // position, where its call completes a waiting callable in it: a Tuple or array literal's elements, a Dictionary literal's keys and
     // values (entry by entry, key first). LiteralPartCount is their number, -1 for any other form; LiteralPart gives part `index` and
-    // the `child` it is checked at: the component of the aggregate's Type (ExpectedChild's index, the ComponentPath step of
-    // WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the walks'
-    // child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
-    // (TakeWaiting, the fit, the preparation, the completion) and the part path (PartHolder, CallableTarget) pass.
+    // the `child` it is checked at (LiteralPartChild): the component of the aggregate's Type (ExpectedChild's index, the ComponentPath
+    // step of WaitingWithin and Within), a Tuple element's its index, an array element's 0, a key's 0 and a value's 1. It is not the
+    // walks' child position (IndexedChildren, AddIndexedChild: by index for arrays). The one definition of the forms the part walks
+    // (TakeWaiting, the fit, the preparation, the completion, the shape evidence's CollectArgument) and the part path (PartHolder,
+    // CallableTarget) pass.
     private static int LiteralPartCount(Koto node) => node switch
     {
         TupleLiteralKoto tuple => tuple.Elements.Count,
@@ -47,22 +49,27 @@ public sealed partial class Binding
 
     private static Koto LiteralPart(Koto node, int index, out int child)
     {
+        child = LiteralPartChild(node, index);
         switch (node)
         {
             case TupleLiteralKoto tuple:
-                child = index;
                 return tuple.Elements[index];
             case ArrayLiteralKoto array:
-                child = 0;
                 return array.Elements[index];
-            case DictionaryLiteralKoto dictionary:
-                var entry = dictionary.Entries[index / 2];
-                child = index % 2;
-                return child == 0 ? entry.Key : entry.Value;
             default:
-                throw new InvalidOperationException("A literal part belongs to a Tuple, array or Dictionary literal (InternalInvariant).");
+                var entry = ((DictionaryLiteralKoto)node).Entries[index / 2];
+                return child == 0 ? entry.Key : entry.Value;
         }
     }
+
+    // The `child` of part `index` (LiteralPart), which is also that of the literal's child position `index` (FitsPosition reads it so).
+    private static int LiteralPartChild(Koto node, int index) => node switch
+    {
+        TupleLiteralKoto => index,
+        ArrayLiteralKoto => 0,
+        DictionaryLiteralKoto => index % 2,
+        _ => throw new InvalidOperationException("A literal part belongs to a Tuple, array or Dictionary literal (InternalInvariant)."),
+    };
 
     // The result target at whose position its call completes a waiting callable: the first result target on the part path (PartParent).
     private static Koto? CallableTarget(Koto node)

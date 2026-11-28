@@ -326,14 +326,15 @@ public sealed partial class Binding
             this.positionOperations.Add(new(null, common, type, ArgumentOperationKind.Value, adaptation));
         }
 
-        var children = kind == PartKind.Aggregate ? this.ChildPositions(start, end) : 0;
+        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
+        var children = shape is null ? 0 : this.ChildPositions(start, end);
         for (var i = 0; i < children; i++)
         {
             var child = this.positionParts.Count;
             var met = this.waitingParts.Count;
             var fits = this.AddChildPosition(start, end, i, type) is { } element && this.FitsPosition(child, element);
             this.ClosePosition(child);
-            var component = type.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray ? 0 : i; // LiteralPart's `child`.
+            var component = LiteralPartChild(shape!, i); // LiteralPart's `child`; the shape's row above fitted `type`.
             this.WaitingWithin(met, component);
             if (!fits)
             {
@@ -369,13 +370,13 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 10.4 step 1, 10.5.1, 10.2 row 2 (PLAN G924 rules A and B): a Tuple or array literal, a fill, a mixed range or a join its call
-    // classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each element as an argument at its
-    // position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner temporary
-    // of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit (Expected-Type
-    // fitting by value, or a borrowed temporary) and by each element position its fit visits (Positions, FitElement), recursively; a
-    // fill's element is no position (it stays one argument). A join formed part by part records one class per typed position, as one
-    // control-flow argument (FitsPosition; SPEC 10.5.1, PLAN G729).
+    // SPEC 10.4 step 1, 10.5.1, 10.2 row 2 (PLAN G924 rules A and B): a Tuple, array or Dictionary literal, a fill, a mixed range or a
+    // join its call classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each part as an argument
+    // at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner
+    // temporary of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit
+    // (Expected-Type fitting by value, or a borrowed temporary) and by each part position its fit visits (Positions, FitElement),
+    // recursively; a fill's element is no position (it stays one argument). A join formed part by part records one class per typed
+    // position, as one control-flow argument (FitsPosition; SPEC 10.5.1, PLAN G729).
     private CandidateApplicability FitComposite(Koto part, Koto node, BoundType type, BindingScope scope, out BoundArgumentOperation operation)
     {
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);

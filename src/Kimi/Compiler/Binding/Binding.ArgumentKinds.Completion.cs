@@ -279,7 +279,8 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: each result of a Join a call completes none of, completed as an argument part is (CompleteUnselectedPart): a
-    // literal's parts (LiteralPart), and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's `(.Some(undefinedName), 3)`).
+    // literal's parts (LiteralPart), and a waiting Case's payloads bound alone, at any depth (U1.6 fix C: n13b's
+    // `(.Some(undefinedName), 3)`).
     private void CompleteJoinResults(Koto join, BindingScope scope)
     {
         var start = this.positionParts.Count;

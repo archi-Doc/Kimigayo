@@ -711,13 +711,19 @@ public sealed partial class Binding
                 (range.End is null || IsUnfittedLiteral(range.End) || this.PrepareArgument(range.End, scope, default, callableContext: false));
         }
 
+        var count = LiteralPartCount(source);
+        if (count < 0)
+        {
+            throw new InvalidOperationException("A composite part is a Tuple, array or Dictionary literal or a mixed range (InternalInvariant).");
+        }
+
         var valid = true;
         if (source is ArrayLiteralKoto { FillLength: { } length } fill)
         {
             valid = (fill.FillCount = this.BindLength(length, scope)) is not null;
         }
 
-        for (int i = 0, count = LiteralPartCount(source); i < count; i++)
+        for (var i = 0; i < count; i++)
         {
             valid &= this.PrepareArgument(LiteralPart(source, i, out _), scope, default, callableContext: true);
         }

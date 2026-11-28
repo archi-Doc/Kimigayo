@@ -740,6 +740,7 @@ public sealed class MirInitTest
     [InlineData("var d: Dictionary<i32, i32> = [1: y]\n    var i: i32 = 0\n    while i < 3\n        refD(d)\n        i = i + 1\n        if c\n            fail()\n            d = [fail(): y]\n    takeD(d@move)", "")]
     [InlineData("return\n    takeTD((y, if c => [1: y] else => fail()))", "UninitializedPlace_Kd takeTD((y, if c => [1: y] 1")]
     [InlineData("return\n    takeTD(if c => (y, [1: if c => y else => y]) else => fail())", "")]
+    [InlineData("_ = 0\nfunc countK(d: Dictionary<i64, string>) -> i64 => 0\nfunc ek()\n    _ = countK([1: \"a\", 2: \"b\"])", "")] // G980 e-dupkey: the second key's lookup (Absent) at the candidate's key Type i64, not the literal default (SPEC 10.5.1, 12.4.3).
     public void ADictionaryLiteralInsertsNoEntryWithoutAValue(string body, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : [expected], Problems(Entries + "    " + body + "\n"));
 

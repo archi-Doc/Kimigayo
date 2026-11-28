@@ -282,7 +282,8 @@ public partial class ApplicabilityChainRegressionTest
     // completes it as it completes a waiting argument at its position: at F it binds F, else it is checked against the selected
     // candidate's Type. A source holding it beside typed parts, also through a nested selection, waits with it and then takes the Type
     // its join forms part by part (SPEC 14.9.2 steps 2-3), a value read included. A Dictionary literal's keys and values are its parts
-    // at their positions, as a Tuple's elements are (SPEC 10.5.1, 12.4.3; PLAN G980, BU-43 C1 deleted).
+    // at their positions, as a Tuple's elements are (SPEC 10.5.1, 12.4.3; PLAN G980, BU-43 C1 deleted), so the same rule decides a join
+    // of Dictionary literals with no function among its results (takeDictI; its misfit twin r6 is AControlFlowArgumentRanksAsItsKind's).
     [Theory]
     [InlineData("applyArg(if c => (func [] (v) => v, stop()) else => (stop(), x))")]
     [InlineData("applyOne(if c => func [] (v) => v else => stop())")]
@@ -305,7 +306,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("takeD(if c => [\"k\": func [] (v: i64) -> i64 => v] else => stop())")]
     [InlineData("takeD([\"k\": func [] (v: i64) -> i64 => v])")]
     [InlineData("takeA(if c => [func [] (v: i64) -> i64 => v] else => stop())")]
-    [InlineData("takeDictI(if c => [\"k\": 5] else => [\"k\": stop()])")] // G980: `5` fits i64 at the value's position; stop() is Never.
+    [InlineData("takeDictI(if c => [\"k\": 5] else => [\"k\": stop()])")] // G980 (SPEC 10.5.1, 14.9.2): the join's value position, part by part: `5` fits i64; stop() is Never.
     [InlineData("first(if c => (if c => (func [] (v: i64) -> i64 => v, x) else => (stop(), 5)) else => (stop(), 5))")]
     public void AnAnonymousFunctionAmongAControlFlowArgumentsResultsWaitsForTheCall(string use)
     {

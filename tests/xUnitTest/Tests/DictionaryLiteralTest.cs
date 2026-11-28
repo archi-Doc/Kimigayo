@@ -188,9 +188,10 @@ public class DictionaryLiteralTest
 
     // SPEC 10.5.1, 12.4.1, 12.4.3 (PLAN G980, BU-43 C1 deleted): a Dictionary literal argument's keys and values are its parts, each
     // checked as an argument at the candidate's key or value Type, as a Tuple's or array's elements are: alone, in a Tuple or array
-    // argument, empty (`[:]`, as `[]`), at a reference, beside a typed key, with a nested call (fail before: NoApplicableOverload_Kd or
-    // UnresolvedBinding_Kd), and with an anonymous function at its value (r3, beside its array twin r3a; fail before:
-    // UnresolvedBinding_Kd). dj2: a join with a moved Dictionary.
+    // argument, empty (`[:]`, as `[]`), at a reference, beside a typed key (d2s), with a nested call, with an anonymous function at its
+    // value (r3, beside its array twin r3a), and in a join with a moved Dictionary (dj2). Each failed before G980 with
+    // NoApplicableOverload_Kd (alone, in a Tuple or array, with a nested call) or UnresolvedBinding_Kd (`[:]`, also at a reference;
+    // r3), except d2s, r3a and dj2, which pass on dev too.
     [Theory]
     [InlineData("func takeDI(d: Dictionary<i64, i32>) -> () => ()", "takeDI([1: 2])")]
     [InlineData("func takeT(p: (Dictionary<i64, i32>, i32)) -> () => ()", "takeT(([1: 2], v))")]
