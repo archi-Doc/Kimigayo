@@ -9359,6 +9359,8 @@ resumed by R4-M86 (2026-10-20).
     an Indexable conformance or fact; a core without one keeps `NotIndexable_Kd`, and with a failed key the limit rests on the key, as
     the pair-layered sequence's limit does. Rejected: a second conformance test in the fallback (a copy of the indexer's rule).
     Temporary: removed by G179's selection through the layer, as `TryPairReceiver` selects receivers.
+  - Superseded in part by R7-M136 (PLAN G179's index slice): the pair-layer limit is gone; a receiver below a pair top layer over a
+    ref or uniq layer keeps it (G1137).
   - Amendment (2026-11-03; PLAN G181 (1), the owner's option (a), verbatim 「2すべてa」 and 「3案の通り」): a Take past a layer of a receiver's
     own Type keeps `AccessFailure`'s code, and its record names the layer that offers no Take. `ExclusivePathTake_Kd`'s fixed Message
     is layer-neutral ("reached through a layer that offers no Take"); each record's Note names the layer from the cases `AccessFailure`
@@ -9369,7 +9371,7 @@ resumed by R4-M86 (2026-10-20).
     reference past an owner-only pair layer and `InvalidAssignment_Kd` named only assignment. Rejected: a Message argument (a catalog
     argument) and a Note under the old Message (still a wrong layer). `LayerCases`' walk (PLAN G181 (2)) stays BU's.
   - Amended by BU-175 (PLAN G647): `ComparisonThroughPairs`, named above, is gone: its walk (with `FollowablePair`) is now inside
-    `Binding.OperandTerminal`, which `TryBindIndexer` reads; the facts stated are unchanged.
+    `Binding.OperandTerminal`, which `BindElement` reads for every index arm (R7-M136); the facts stated are unchanged.
 - **BU-17** (2026-10-21; PLAN G163; the owner's answers of 2026-10-21) SPEC 16.3.1's helper borrow, a shared borrow of the whole
   destruction receiver, is never captured. Representation: its Origin is `H = Projection[drop#HelperSlot]` (`HelperSlot = int.MinValue
   + 1`, beside `CallResultSlot` and `ClosureValueSlot`; the binder is always a destructor, never a value or a Closure, so no reader of
@@ -28465,6 +28467,8 @@ Closure row of `MirCases.Branch`).
     predicate `PairCapability` over `LendFold`). The pair-top exclusion is the row's `actual.SafeReferent` guard, not a SPEC row
     (3.4.3: "in any order"). Removal stage PLAN G1137: the row reached through `LayerBelow(actual, scope)` for any top layer; then the
     prepared branch's value-terminal use and `TryPairReceiver`'s walk below its first layer go.
+    Amended by R7-M136: `TryPairTopLimit` (`Binding.Indexers.cs`), an index below a pair top layer over a ref or uniq layer as the
+    located `Unsupported_Kd`, goes in this removal stage too.
   - Amends BU-212's temporary structure ("such an exclusive receiver has no adaptation yet (PLAN G162's remainder)" and "The receiver
     half adapts for struct and Tuple terminals since PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`; other terminals are PLAN
     G1137)"): below a concrete top layer every terminal adapts; PLAN G1137 keeps a pair top layer and the `objuniq` terminal; the
@@ -31617,6 +31621,33 @@ Closure row of `MirCases.Branch`).
     Closure, and moved by PLAN G300's opening); the Closure arm alone (the held Item would need a second copy in the Item arm);
     the holder before the signature (two Types of one definition already differ in their last ` in H`; the suffix follows
     ` during `'s precedent); no Origins in Hover's held part (a mode carried down that part's subtree).
+- **R7-M136 The index's terminal is published once (PLAN G179's index slice, R7-P9 U2)** (2026-11-28; Back; Major, an acceptance
+  mover; design `artifacts/units/r7p9/design-u2.md`, review C1-C6, the Front's P9-F1) SPEC 3.4.3, 4.7.1, 7.3, 8.4.
+  - **Rule.** BindElement decides an index's receiver terminal once (`OperandTerminal`: BU-212's `LayersTerminal` after the operand's
+    premises), below the built-in arms (pointer, keyed, the fixed-array, Array and Slice elements); the Dictionary, UniqSlice view and
+    user-index arms read it and never walk layers; their synthesized calls acquire the receiver by AdaptInput's rows (`TryPairReceiver`
+    at a pair top layer, R7-M72's through-layers row below a concrete one). Views' own reference-layer walk (G179 (d)) and
+    TryBindIndexer's `ComparisonReferent` plus pair-only `OperandTerminal` are deleted. The terminals: a struct, Dictionary, UniqSlice,
+    constrained Type-parameter (`U is Indexable<isize>`, 8.4) or enum terminal.
+  - **Why BU-16's G179 amendment no longer holds.** Its removal condition, "G179's selection through the layer, as `TryPairReceiver`
+    selects receivers", is met wherever the synthesized index call reaches a receiver row (`TryPairReceiver` for further pair layers,
+    the through-layers row below a concrete top layer); `TryPairTopLimit` keeps the rest.
+  - **Temporary.** `TryPairTopLimit` (`Binding.Indexers.cs`): an index whose receiver is below a pair top layer over a ref or uniq
+    layer (`s/(uniq/Pair<i32>)`) is the located `Unsupported_Kd` where the synthesized index call reaches no receiver row; the key is
+    still bound. It runs only after a selection is known (the Dictionary arm before its key, the indexer after its conformance, the
+    view after its UniqSlice test), so a core without Indexable keeps `NotIndexable_Kd`. Conservative: the shared read over a `ref`
+    layer, which `TryPairReceiver` accepts, is inside it, and for a struct terminal the written calls bind where the operator is the
+    limit (`x.index(0)` over `s/(ref/Pair)` and `s/(uniq/Pair)` (v7, v8) and `x.indexUniq(0)@follow = 5` (v10) bind; `x[0]` (v1) and
+    `x[0] = 5` (j5) are the limit). Removal: PLAN G1137 (R7-M72's Left (C2) stage).
+  - **Moves** (Q13, Q17 class 3; against dev 7485fc1fae): acceptance (`Unsupported_Kd` to none; the Middle's A5 consent) i1, i2,
+    j1, j2, j3, j6, v9i and U2-1's u21r, u21w, u21w5, u2e (`s/U`, `s/Bag`); counted records i3 (`InvalidAssignment_Kd`), j1x, j2x,
+    v2, v4, v9x (`SharedPathAccess_Kd` at the index), j3x and j4 (`TypeMismatch_Kd` at the key, from `Unsupported_Kd` and
+    `NoApplicableOverload_Kd`).
+  - **Rejected:** deleting the limit bare (G1137's valid forms would be `NoApplicableOverload_Kd`, a Language error); the receiver row
+    publishing the limit for every call below a pair top layer over a ref or uniq layer, and routing the index through the written
+    call's row (the cause fix: overload resolution has no per-candidate located limit, so it is G1137's); built-in sequences in this
+    unit (Place classification reads one layer; U1's files); per-arm walks.
+  - Supersedes in part BU-16's G179 amendment; amends R7-M72's Left (C2) (its removal stage gains `TryPairTopLimit`).
 - **R7-M137 Writability is PlaceAuthority's fold alone** (Back, 2026-11-28; R7-P9 U1, PLAN G164; Major, an acceptance mover; design
   `artifacts/units/r7p9/design-u1.md` draft 2, the Front's P9-F1) SPEC 4.7.1, 11.2.1, 13.5.5, 15.1.5.
   - Rule: each prefix's Write comes from its owner prefix's, and a stored Field's from its own permission (`PathFold`, `Writes`;
