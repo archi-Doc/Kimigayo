@@ -167,7 +167,7 @@ internal sealed partial class MirBorrows
         BoundType? referent = input is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } ? to : null;
         // The Φ_E rule's site 1: where the walk's input key lies wholly in the callee's kept binding (KeptKey), the first step is route 1,
         // the named step (Referents).
-        var root = this.covering.Count == 0 && this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written))], written)
+        var root = this.covering.Count == 0 && this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
             ? MirWrites.Named : MirWrites.Through;
         if (this.covering.Count > 0 && this.argValues[position] == 0)
         {
@@ -197,7 +197,7 @@ internal sealed partial class MirBorrows
         var result = cases.TypeOf(call.Place);
         this.walkComposes = true;
         this.BeginWalk();
-        this.OwnPointer(this.Key(this.InputKey(call, CallRetention.ResultOutput, result), this.Fold(written)), written, ViaPast | ViaDecided); // No node: decided.
+        this.OwnPointer(this.Key(this.InputKey(call, CallRetention.ResultOutput, result), this.Fold(written), cases.View), written, ViaPast | ViaDecided); // No node: decided.
         this.Deliver(state, call, written, result, 0);
     }
 
