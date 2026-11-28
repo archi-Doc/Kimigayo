@@ -19044,6 +19044,10 @@ resumed by R4-M86 (2026-10-20).
     Type refuted at its formation site". Records (Q13): the root's restating UnsatisfiedConstraint_Kd/UnprovenConstraint_Kd go;
     the arms' own records return (a body's member record, a `try` operand's TransferRequired_Kd); an arm binding typed with a part
     of the refuted Subject Type is compared as any binding (F's G1278-3 F2 (a): drain's TypeMismatch_Kd 7:42, gtrymin's 6:18).
+  - Amended by R7-M145 (R7-P10 A, 2026-11-28; the Front's ruling on its draft 2): D2's "its Pattern's syntax and bindings rest on
+    the Subject" and D4's "the Case Pattern with what no position bound rests on that payload Pattern" hold except at a qualified
+    Case Pattern whose qualifier names no enum (`CaseQualifier`): it keeps the record a bound position gives it, and its parts rest
+    on it.
 - **BU-252 A part checked against the expected Type is checked at each candidate's Type, closed or open, once per distinct Type
   (PLAN G924 AF-3b)** (Front, 2026-11-24; Binding; Major, an acceptance mover (Q-731, D-1215); designs
   `front\notes\ArgFlow\design-af3.md` Revision 2 with its short check ACCEPT WITH NOTES (C1-C3, F's ArgFlow ruling 42),
@@ -31964,6 +31968,41 @@ Closure row of `MirCases.Branch`).
     in order): a second record of the walk's order beside the walk itself (G1406-43 (3)).
   - **Rejected:** keeping the round-0 re-rooting and memoizing R(A) per pair row (a second keep rule for the same fact); a mode
     on ExtendRound for the first round (a steering parameter).
+- **R7-M145 A resting Pattern part keeps a failure that reads no matched Type** (Back, 2026-11-28; R7-P10 A, PLAN G267; Major;
+  amends BU-251 D2 and D4 by the Front's ruling on the design's draft 2 (F3's wording; FR1, FR2), with the Back's design review)
+  SPEC 6.5.2, 9.6, 9.7, 14.8.1, 23.1.2.
+  - Rule: a resting Pattern part that fails a requirement reading no matched Type keeps its record, and its parts rest on it
+    (today `CaseQualifier`: a qualified Case whose qualifier names no enum; PLAN G267 A2 the others). It extends RestOnFailure's
+    "one that failed on its own keeps that failure and its record" to a failure decided without the matched Type.
+  - Scope: a qualified Case Pattern resting on a failure above it: the failed Subject (BindMatch's leaf), a failed position under
+    any Subject (`.Some(Missing.A, _)`, casearityqual), and a Case leaf's unread payload Pattern (casefailqual).
+  - Inputs: a Pattern's requirements read its syntax (the parser), its names (the indexer), its qualifier's path (the enum it
+    names: `CaseQualifier`; its Case's membership, payload count, written arguments and payload Types naming none of the enum's
+    parameters: G267 A2, decided today through the matched Type) or the matched Type (an inferred Case, layers, Unit, Tuple
+    arity, explicit arguments' equality, the Origin slots, a literal's fit at a Type read from it). Only the last rests by rule.
+    `Option.None<i32>` breaks F.10.3's grammar: its record is the parser's (PLAN G1525), and CaseQualifier has no arm for it.
+    A qualifier whose omitted list names several generic references (`P.A` with `P<T>` and `P<T, U>`, SPEC 9.7) is not yet
+    refused by `CaseQualifier`, which asks NamePath at arity 0, where `SelectedPath` keeps a mismatching declaration; it rests
+    under a failure above as on dev (open; the candidate fix is CaseQualifier's lookup taking 9.7's omitted-list selection,
+    `AddTypeCandidates`' `arity < 0`, with its own twins).
+  - Form: `CaseQualifier`, published once by NamePath, is the qualifier row's entry, read by `ResolvePatternCase` and, at a resting
+    qualified Case, by `PatternMarker`, which takes BindPattern's scope; its failure is the Pattern's `InvalidPattern_Kd`, the
+    record a bound position gives it. The marker leaves the plan (already Invalid, or its Subject failed). G267 A2 extends
+    `CaseQualifier`, not the marker.
+  - Reason that no longer holds (BU-251): D2's "the whole Pattern reads the failed Subject" and D4's "what no position bound reads
+    the unread payload": a qualifier's path reads neither. D2's leaf stays one Invalid position with no matched Type; D4's rejected
+    "record at the Case Pattern" never fires at a D4 leaf (a selected Case means CaseQualifier holds). Kept: BU-251 D1, D3 and its
+    rejections (no fabricated Type, no arm without a position, no second walk: the marker skips visited nodes); BU-234 (a binding
+    in a qualifier-failed Case is a failed slot with its cause at that Case's record); R4-M179 (the marker never touches
+    `BoundMatch.Invalid`).
+  - Records (Q13): +1 `InvalidPattern_Kd` at each such Case on rejected programs, equal to its valid twin's record and independent
+    of the failure above, with the path's own record (Ambiguous, QualificationStop) where NamePath makes one, as at an enum
+    position; `Self.Quit` and `i32.A` under a failed Subject gain it too, restating the parser's `ExpectedSyntax_Kd` at their
+    recovered qualifier as their twins do (G1525). No valid program moves. Open: G267 A2, and the arity-overloaded qualifier
+    (Inputs).
+  - Rejected: BindPattern with a null matched Type (a null case in every Type-reading arm, positions formed then dropped); a second
+    walk over a resting Pattern (BU-251's rejection); `UnresolvedBinding_Kd` at the qualifier (a bound position records none
+    there); membership and payload count decided in the marker (a second Case lookup; A2 extends CaseQualifier).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
