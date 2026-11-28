@@ -1,7 +1,7 @@
 // tatara_inspect: a COFF or ELF object's, or each member's of an archive, symbols as llvm-nm --undefined-only and --defined-only
 // --extern-only list them (--format=posix's letter and name; llvm-nm's reading of archives and of COFF short import members), each
-// member's form, COMDAT definitions and directive references, the archive's symbol index, and the default-library fact (tatara.h):
-// COFF, llvm-readobj --coff-directives'; ELF, its section table's.
+// member's form, COMDAT definitions, directive references and unsupported options, the archive's symbol index, and the default-library
+// fact (tatara.h): COFF, llvm-readobj --coff-directives'; ELF, its section table's.
 #include "internal.h"
 
 #include "llvm/ADT/DenseMap.h"
@@ -300,7 +300,7 @@ std::optional<StringRef> optionValue(StringRef token, StringRef option)
 }
 
 // The value of a token naming the option through LLD's .drectve fast path (/export:, /include: and /exclude-symbols:): optionValue's,
-// after "/" or "-" only.
+// after "/" or "-" only (/include: also takes the option table's four prefixes).
 std::optional<StringRef> fastValue(StringRef token, StringRef option)
 {
     return token.substr(1).starts_with("?") ? std::nullopt : optionValue(token, option);

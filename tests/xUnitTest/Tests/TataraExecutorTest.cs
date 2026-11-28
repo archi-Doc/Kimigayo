@@ -244,7 +244,7 @@ public sealed class TataraExecutorTest : IDisposable
     // member of no archive; a bitcode member, of form b, is read as lld-link links it (P4), its copies and linker options as LLD's LTO
     // input reads them (its IR symbol table; T's ruling 32: a nodeduplicate comdat's names are ordinary definitions, and a DEFAULTLIB
     // among its linker options is the default-library flag; C-533 N-2); a directive's option takes each of LLD's four prefixes, "/",
-    // "-", "/?" and "-?" (ruling 32), but /export: and /exclude-symbols: only "/" and "-" (LLD's fast path), /export:'s name the text
+    // "-", "/?" and "-?" (ruling 32), but /export: and /exclude-symbols: only "/" and "-" (LLD's fast path), /export:'s name is the text
     // before the first ',' and of "<x>=<y>" y, none for a forwarder; an /include:, /export: or /alternatename: naming no symbol, and an
     // admitted option (DECISIONS T-M67: one that roots and loads nothing and leaves the link's settings), lists nothing (exports,
     // admitted; LinkRoots design §2.1a), and every other token is a D (prefixes, exports, admitted: an option that sets the image, one
