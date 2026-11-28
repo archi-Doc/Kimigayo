@@ -697,7 +697,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.v += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p@follow.level += 1", null)]
     [InlineData("func g(p: uniq/P)\n    p.level += 1", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p.level += 1", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.inner.bumpW()", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is uniq\n    p.items.append(3)", null)]
@@ -744,7 +744,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.level += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.bump()", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is ref or uniq\n    let n = p.level", null)]
-    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    t.0 += 1", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    let n = d.bonus", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    let n = d.peekB()", null)]
@@ -752,7 +752,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus = 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g(d: uniq/D)\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
-    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    d.bonus += 1", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    d.bonus += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, d: uniq/(s/D during b))\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.NoApplicableOverload_Kd)]
     [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
     [InlineData("func g<s/T>(value: s/T, t: s/(uniq/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
@@ -810,7 +810,7 @@ public class PairFollowTest
     [InlineData("a: s/Node", "s is obj or objuniq", "    let y = a@move\n    y.n = 1\n", nameof(DiagnosticCode.InvalidAssignment_Kd))]
     [InlineData("a: s/Node", "s is obj or objuniq", "    let y = a@move\n    y.bump()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.q\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
-    [InlineData("y: s/Gauge", "s is objref or objuniq", "    y.level = 3\n", nameof(DiagnosticCode.InvalidAssignment_Kd))]
+    [InlineData("y: s/Gauge", "s is objref or objuniq", "    y.level = 3\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("h: s/((i32) -> i32)", "s is objref or objuniq", "    let v = h(1)\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = take(y)\n", nameof(DiagnosticCode.Unsupported_Kd))]
