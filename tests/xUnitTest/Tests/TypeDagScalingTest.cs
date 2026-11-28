@@ -422,6 +422,39 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator's selection reads its provider's rows (PremiseRows) in the view its premise
+    // test (PremiseRefines) read, at most one more walk of the same links per use, so the closure index work a function's uses of
+    // `a + b` add to the same function without them is linear in the uses and in the depth of the provider's projection (measured: 162
+    // and 642 at 16 and 64 uses, depth 1; 102 and 342 for 4 uses at depth 4 and 16; without uses the program indexes 85 and 889 there
+    // beyond the library's, which no operator reads).
+    // Valid: `T is H0` supplies each link's Contract down to `MyNum`, whose ancestor `Addable<P>` at the provider P fits `ref/Rhs` =
+    // `ref/P`.
+    [Theory]
+    [InlineData("uses", 16)]
+    [InlineData("depth", 4)]
+    public void ArithmeticSelectionIsLinearInItsUsesAndTheProvidersDepth(string grown, int size)
+    {
+        var (small, large) = (Work(grown, size), Work(grown, 4 * size));
+        Assert.True(small > 0 && large <= 4 * small, $"{grown}: {small} at {size}, {large} at {4 * size}");
+
+        static int Work(string grown, int n)
+        {
+            var (uses, depth) = grown == "uses" ? (n, 1) : (4, n);
+            return Closure(uses, depth) - Closure(0, depth);
+        }
+
+        static int Closure(int uses, int depth)
+        {
+            var links = string.Concat(Enumerable.Range(0, depth).Select(i => $"contract H{i}\n    associate N is {(i + 1 < depth ? $"H{i + 1}" : "MyNum")}\n"));
+            var provider = "T" + string.Concat(Enumerable.Range(0, depth).Select(static i => $".(H{i}).N"));
+            var body = string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let r{i} = a + b\n"));
+            var c = MinimalEmissionTest.Analyze($"contract MyNum: Addable<Self>\n{links}func sum<T>(a: ref/{provider}, b: ref/{provider})\n    T is H0\n{body}    ()\n" +
+                "public func main() -> ()\n    return\n");
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureIndexWork;
+        }
+    }
+
     // SPEC 8.3.2, 8.5.3 (F's N1c rulings 42-44; G1406-55 S2): UnreadIdentity reads the subject's declaring Contract's clauses and the
     // bound's supply (ContractSupply: the bound and each Contract it inherits), so a member missing over a projection through the root
     // of the chain, whose identity `Self.(D0).X is Self.(D0).Y` (D(N-1)) leaves it a projection, reads work linear in N; each of 10

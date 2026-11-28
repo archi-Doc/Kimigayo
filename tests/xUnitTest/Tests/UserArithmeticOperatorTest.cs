@@ -254,6 +254,10 @@ public class UserArithmeticOperatorTest
     private const string Y3 = "contract Z0\n    associate A\n    associate B\ncontract Za: Z0\n    Self.(Z0).B is Addable<Self.(Z0).A>\ncontract Zb: Z0\n    Self.(Z0).A is LeftAddable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Ga: G0\n    Self.(G0).G is Za\ncontract Gb: G0\n    Self.(G0).G is Zb\n";
     private const string MainLine = "public func main() => ()\n";
 
+    // Site 12's rows (R7-C2 c3): a Contract refining Addable and a Contract whose associated Type is bound by it.
+    private const string MyNum = "contract MyNum: Addable<Self>\n";
+    private const string HasNum = "contract HasNum\n    associate N is MyNum\n";
+
     // PLAN G882 (SPEC 13.3.4 under 8.2.3 and 8.3.2): the coverage table's programs (labels from SPEC first; design-g882 §3) and the
     // independent review's twins (t*). One operand pair is one up to the view's identity, on either side and in either direction, and
     // its opposite premise may be written or supplied by a Contract premise at any depth; the contradiction is recorded once, at the
@@ -556,6 +560,36 @@ public class UserArithmeticOperatorTest
         Assert.Equal(label, error.Label);
         Assert.Equal(note, error.Note);
         Assert.Equal(related, error.Related?.Length ?? 0);
+    }
+
+    // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator selects among the available rows the premises supply for its provider
+    // (PremiseRows), so a refined Contract's ancestor is a row at the provider's own Type. `T.(HasNum).N is MyNum` supplies
+    // `Addable<T.(HasNum).N>` (ar-proj), also two links down (ar-proj2) and two refinements up for another operator (ar-mul-ref2);
+    // each was ArithmeticSelection_Kd NoFit, with the ancestor in its Contract's terms (`Addable<Self>`). The guards: the inherited
+    // premise (ar-inh), written beside it as one conformance (ar-inh-dup, 8.3.1), unary `-` two links down (ar-neg-proj2) and a Left
+    // premise a Contract supplies (ar-left-d1) are accepted; a `string` T contradicts the inherited premise (ar-str-n, 13.3.3, 8.2.3).
+    [Theory]
+    [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
+    [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
+    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "2*InvalidConstraint_Kd")]
+    [InlineData("ar-proj", MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, b: ref/T.(HasNum).N) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + b\n", "clean")]
+    [InlineData("ar-proj2", MyNum + HasNum + "contract HasHas\n    associate H is HasNum\nfunc sum<T>(a: ref/T.(HasHas).H.(HasNum).N, b: ref/T.(HasHas).H.(HasNum).N) -> T.(HasHas).H.(HasNum).N.(Addable<T.(HasHas).H.(HasNum).N>).Output\n    T is HasHas\n    return a + b\n", "clean")]
+    [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    T is HasM\n    return a * b\n", "clean")]
+    [InlineData("ar-neg-proj2", "contract MyNeg: Negatable\ncontract HasNeg\n    associate N is MyNeg\ncontract HasHas\n    associate H is HasNeg\nfunc neg<T>(a: ref/T.(HasHas).H.(HasNeg).N) -> T.(HasHas).H.(HasNeg).N.(Negatable).Output\n    T is HasHas\n    return -a\n", "clean")]
+    [InlineData("ar-left-d1", "contract HasL\n    associate U\n    associate V is LeftAddable<Self.(HasL).U>\nfunc addFrom<T>(u: ref/T.(HasL).U, v: ref/T.(HasL).V) -> T.(HasL).V.(LeftAddable<T.(HasL).U>).Output\n    T is HasL\n    return u + v\n", "clean")]
+    public void AnOperatorSelectsAmongTheRowsThePremisesSupply(string name, string program, string records)
+    {
+        _ = name;
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(program + MainLine, "Application"));
+    }
+
+    // SPEC 13.3.4 (R7-C2 c3 site 12; Q13, the related Instance was `Addable<Self>`): the one applicable conformance at the provider is
+    // `Addable<T.N>`, which a typed `i64` operand does not fit, so the NoFit record relates the row's own instance (ar-proj-n).
+    [Fact]
+    public void ANoFitRecordRelatesTheRowsInstance()
+    {
+        const string Program = MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, c: ref/i64) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + c\n" + MainLine;
+        Assert.Equal(["ArithmeticSelection_Kd 6:12 a + c, Addable<T.N>"], DiagnosticCorpus.LocatedRecords(Program));
     }
 
     [Theory]
