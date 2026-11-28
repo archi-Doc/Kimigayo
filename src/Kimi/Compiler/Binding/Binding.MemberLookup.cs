@@ -36,7 +36,7 @@ public sealed partial class Binding
                 var type = this.BindType(syntax, scope);
                 if (mode is { } bindingMode && type is not null)
                 {
-                    this.RequireConstraint(syntax, this.CheckTypeConstraints(type, scope, syntax), bindingMode);
+                    this.RequireBaseClauseConstraints(syntax, type, scope, bindingMode);
                 }
             }
         }
@@ -51,6 +51,13 @@ public sealed partial class Binding
             }
         }
     }
+
+    // The base clause's own check, Validity's for one struct (R7-D2 R-a): a Type its base clause names, the clause's own or a retained
+    // projection's qualifier, has its constraints proven in the struct's scope (`scope`), recorded at the clause (`clause`, the struct's
+    // BaseClause) in `mode`. ValidateBaseDeclarations and ValidateBaseProjections call it in their walks' order; the SPEC 9.5 base rule
+    // (ValidateBaseDeclaration) is not this check.
+    private void RequireBaseClauseConstraints(Koto clause, BoundType type, BindingScope scope, BindingMode mode)
+        => this.RequireConstraint(clause, this.CheckTypeConstraints(type, scope, clause), mode);
 
     private bool ValidateBaseDeclaration(StructKoto structure)
     {

@@ -25,6 +25,9 @@ namespace Kimi.Compiler;
 //   (InternalInvariant: a library fact completed in a program pass). The same holds for every declaration of the frozen library table,
 //   stamped or not (B6: SetQueryState refuses by the declaration's table). Each kind's answer for a Frozen state that is not Done is its
 //   row's "Frozen" clause.
+// - The headers gate, a not-ready answer a kind's row cites: a demand of that kind before the first ValidateConformances' step
+//   (contractHeadersReady) does not enter the row, so no Running is set and no Done is read; SignatureVerdict forms the signature
+//   outside the row at each such read (CheckSignatureTypeConstraints, counted as a walk).
 // - Kinds (one row each): Signature. Re-entry: a Property's whose Type is not yet formed is CyclicBinding_Kd at the declaration and
 //   Error (BindHeader's ReenterHeader, SPEC 11.6, 9); another header's reads no evidence and records nothing. The header frame binds
 //   only what typing the declaration needs (a literal whose Type the header fixes without its body publishes no body, TypedByHeader,
@@ -37,7 +40,7 @@ namespace Kimi.Compiler;
 //   remainder). Not ready: a header
 //   waiting on an associated Type is abandoned. Frozen: Done (the freeze verifies every library header Done). SignatureVerdict
 //   (Binding.ConstraintValidation.Formation): output, the state itself: Done means Proven in this pass. Re-entry: Unknown, no evidence
-//   (SPEC 8.3.3). Not ready: any other answer, or a demand before the first ValidateConformances (contractHeadersReady), is abandoned
+//   (SPEC 8.3.3). Not ready: the headers gate; any other answer is abandoned
 //   and computed again at each read until R7-C2 (PLAN G375). A requirement's call is outside the query, and no reader runs inside
 //   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
