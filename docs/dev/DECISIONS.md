@@ -32307,7 +32307,7 @@ Closure row of `MirCases.Branch`).
     (an I program each: SE-2's Binding inference row, F's next design).
 - **R7-M147 An adaptation target's omitted Origins outside a local come from the operand; an Origin undecided at the use is the
   located Unsupported_Kd** (2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
-  (b) not taken; the Middle's A5 consent) SPEC 5.4, 13.5.1, 13.5.6, 15.3.6, 15.4.2.
+  (b) not taken; the Middle's A5 consent C-598) SPEC 5.4, 13.5.1, 13.5.6, 15.3.6, 15.4.2.
   - **Row.** `TypePosition.AdaptationTarget` is a conversion target's row where the declaration's row is Explicit or
     InstanceStorage (default arguments and Field initializers included); Owner is the conversion. Below the target's outer layer
     its omission is an open stand-in for `@raw/U`, `@ref/U` and `@uniq/U`, and the located `Unsupported_Kd` for any other
