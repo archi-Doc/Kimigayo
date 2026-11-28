@@ -298,7 +298,7 @@ public sealed partial class Binding
             return ConstraintProof.Proven;
         }
 
-        var retention = this.types.Retains(actual, this.ClosureDefinitionSignature(actual)!, null);
+        var retention = this.types.Retains(actual, this.ClosureDefinitionSignature(actual)!, null, []); // A declaration's reading, no view (R4-M246).
         return retention.IsLimit ? ConstraintProof.Error
             : (retention.Result.Kinds[0] & RetentionKind.Value) != 0 ? ConstraintProof.Refuted
             : retention.IsDeep ? ConstraintProof.Error : ConstraintProof.Proven;

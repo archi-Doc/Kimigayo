@@ -67,7 +67,7 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, int> storageResultSeen = new(ReferenceEqualityComparer.Instance); // ResultLeaves' walk: the Types met, once each (value 0).
     private readonly List<(HoldAt At, int Storage)> storageHolds = new();
     private readonly List<BoundType> storageHidden = new();
-    private readonly List<BoundType?> retentionHolders = new(); // The holders the output walks name, per computation (HolderCarries): an Own root's Type, null for the Abstract storage.
+    private readonly List<(BoundType? Type, PairCase[] Cases)> retentionHolders = new(); // The holders the output walks name, per computation (HolderCarries): an Own root's Type, null for the Abstract storage, each with its view's cases.
     private readonly List<(int Node, bool States)> retentionOwnNodes = new();
     private readonly List<int> retentionOccurrences = new();
     private readonly HashSet<(BoundType Type, bool Callable)> retentionOccurred = new();
@@ -136,13 +136,13 @@ public sealed partial class Binding
             var (captures, bindings) = (receiver.ClosureDefinition!.Captures, this.ClosureEnvironment(referent));
             if (exclusive)
             {
-                this.retentionHolders.Add(bindings); // The receiver's referent: its environment, an Own root.
+                this.retentionHolders.Add((bindings, this.retentionViews.Instantiated.Cases)); // The receiver's referent: its environment, an Own root.
             }
 
             for (var i = 0; exclusive && i < bindings.Components.Count; i++)
             {
                 var binding = StorageAt.Output(OwnStorage, captures[i].Environment.MutableCapture) with { Captured = true };
-                this.StorageWalk(environment, bindings.Components[i], binding);
+                this.StorageWalk(environment, this.RetentionType(bindings.Components[i]), binding);
             }
 
             return;
@@ -172,7 +172,7 @@ public sealed partial class Binding
         {
             if (!met)
             {
-                var past = this.BodyRun(type, at.Written, at.Holder, out _);
+                var past = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out _);
                 if (!this.Asks(at, past))
                 {
                     this.storageSeen.Remove(visit); // Past the bound, asking nothing (Asks): no state.
@@ -186,7 +186,7 @@ public sealed partial class Binding
 
         var layer = met ? seen.Layer : -1; // `seen` is read no more: the walk below inserts.
         var (named, bound) = (false, this.Parametric(at.Signature));
-        var run = this.BodyRun(type, at.Written, at.Holder, out var complete);
+        var run = this.BodyRun(type, at.Written, at.Holder, this.retentionViews.Instantiated.Cases, out var complete);
         this.retentionLimit |= !complete && at.Storage != NoStorage;
         var step = this.VisitStep(type, at, run); // Once per visit, before the position: Position, Reach and RawReach read it.
         if (at.Targets >= 0)
@@ -447,7 +447,7 @@ public sealed partial class Binding
             };
             if (at.Storage < 0)
             {
-                this.retentionHolders.Add(referent); // An Own root: the storages past its exclusive layers lie inside it.
+                this.retentionHolders.Add((referent, this.retentionViews.Instantiated.Cases)); // An Own root: the storages past its exclusive layers lie inside it.
             }
 
             this.StorageWalk(environment, referent, at with { Storage = past, Writable = true, Untie = UntieBelow(at.Untie, written) });
@@ -468,7 +468,7 @@ public sealed partial class Binding
     {
         var captured = at.Captured || type.Kind == BoundTypeKind.Closure; // A Closure's parts are its environment's bindings.
         var dropped = at.Dropped || (Hides(at.Signature) && DeclaresDrop(type)); // The kept binding's own `drop` (Routes).
-        var declared = this.DeclaredRun(at.Captured ? null : at.Signature, type, run);
+        var declared = this.DeclaredRun(at.Captured ? null : at.Signature, type, run, this.retentionViews.Kept.Cases);
         for (var i = run.Start; i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -504,7 +504,7 @@ public sealed partial class Binding
     // A `during self` raw layer's content (row 13's entries), for the input fold: each Type it states, in the state of the holder's parts.
     private void SelfContent(OriginPremiseEnvironment environment, BoundType layer, BoundType? written, BoundType holder, StorageAt at)
     {
-        var run = this.HeldRun(layer, written, holder, out _);
+        var run = this.HeldRun(layer, written, holder, this.retentionViews.Instantiated.Cases, out _);
         for (var i = run.Start; i < run.End && this.retentionHeld[run.Start] is { Step: HoldStep.Own, Flags: HoldFlags.Raw }; i++)
         {
             this.StorageWalk(environment, this.retentionHeld[i].Part, at);
@@ -576,7 +576,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.BodyRun(type, null, null, out _);
+        var run = this.BodyRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
         var leaf = true;
         for (var i = run.Start; i < run.End; i++)
         {
@@ -661,7 +661,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            var part = type.Components[i];
+            var part = this.RetentionType(type.Components[i]);
             this.AbstractPositions(environment, part, position);
         }
     }
@@ -754,7 +754,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type!.Components.Count; i++)
         {
-            var part = type!.Components[i];
+            var part = this.RetentionType(type!.Components[i]);
             this.Occurrences(environment, part, nodes, callable);
         }
     }
@@ -786,7 +786,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type!.Components.Count; i++)
         {
-            var part = type!.Components[i];
+            var part = this.RetentionType(type!.Components[i]);
             this.OwnOccurrences(environment, part, nodes, callable);
         }
     }
@@ -826,7 +826,7 @@ public sealed partial class Binding
     // admitting only borrows, a raw layer stating an Origin other than `self`, a Slice or a UniqSlice) or static storage.
     private bool Refers(BoundType type)
     {
-        var run = this.HeldRun(type, null, null, out _);
+        var run = this.HeldRun(type, null, null, this.retentionViews.Instantiated.Cases, out _);
         var refers = run.End > run.Start;
         for (var i = run.Start; refers && i < run.End; i++)
         {
@@ -872,22 +872,38 @@ public sealed partial class Binding
     private int CarrierNode(OriginPremiseEnvironment environment, BoundType carrier)
         => this.AtomNode(environment, new(CallRetention.ResultOutput, null, Writable: false, null, carrier, null));
 
-    // A Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it and removes it. At Binding's Limit, none, and false.
-    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, out bool complete)
+    // The producer of every retention walk's entries: a Type's entries (Holdings) as a run on retentionHeld, a stack: its caller reads it
+    // and removes it, each entry read in the view `cases` (CaseEntries). At Binding's Limit, none, and false. Pure in its parameters: it
+    // reads no retentionViews and sets no retentionLimit.
+    private HeldRange HeldRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
     {
         var start = this.retentionHeld.Count;
         complete = this.Holdings(type, written, holder, this.retentionHeld);
         this.retentionHeld.RemoveRange(start, complete ? 0 : this.retentionHeld.Count - start);
+        this.CaseEntries(this.retentionHeld, start, cases);
         return new(start, this.retentionHeld.Count);
     }
 
     // HeldRun of a value a contract reads as its body sees it (BodySees); a Closure whose environment does not substitute is the Limit.
-    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, out bool complete)
+    private HeldRange BodyRun(BoundType type, BoundType? written, BoundType? holder, ReadOnlySpan<PairCase> cases, out bool complete)
     {
         var sees = this.BodySees(type);
         this.retentionLimit |= sees is null;
-        return this.HeldRun(sees ?? type, written, holder, out complete);
+        return this.HeldRun(sees ?? type, written, holder, cases, out complete);
     }
+
+    // HeldRun's sibling over a struct's or enum's stored entries (StoredHoldings), appended to retentionHeld and read in `cases`
+    // (CaseEntries); false at Binding's Limit.
+    private bool StoredRun(BoundType type, BoundType? holder, ReadOnlySpan<PairCase> cases)
+    {
+        var start = this.retentionHeld.Count;
+        var complete = this.StoredHoldings(type, holder, this.retentionHeld);
+        this.CaseEntries(this.retentionHeld, start, cases);
+        return complete;
+    }
+
+    // A component of a Type a computation's walk enters, read in the instance's view (the component loops' one reader; SPEC 8.15.2).
+    private BoundType RetentionType(BoundType component) => this.CaseType(component, this.retentionViews.Instantiated.Cases);
 
     // A part of a contract input as the contract's body sees it (DECISIONS R4-M148, one rule): a Closure's environment
     // (TyCtxt.ClosureEnvironment), null where it does not substitute; any other Type itself. The storage walk (BodyRun) and OwnLayers read it.

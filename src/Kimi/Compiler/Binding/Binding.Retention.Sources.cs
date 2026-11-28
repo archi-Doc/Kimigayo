@@ -128,7 +128,7 @@ public sealed partial class Binding
                 {
                     if (depth > StorageBound)
                     {
-                        this.retentionPast.Add(inputs[i]); // A state past the bound that asks (Asks): the input's sources undecided (Enters).
+                        this.retentionPast.Add((inputs[i], this.retentionViews.Instantiated.Cases)); // A state past the bound that asks (Asks): the input's sources undecided (Enters).
                         break; // Its subject is the argument, never the part past the bound: retention is per argument (SPEC 15.6.4).
                     }
                 }
@@ -255,7 +255,7 @@ public sealed partial class Binding
         }
 
         this.termWalks++;
-        var run = this.BodyRun(position, written, holder, out _);
+        var run = this.BodyRun(position, written, holder, this.retentionViews.Instantiated.Cases, out _);
         var borrows = false;
         if (this.Referent(run, out _) is { } target)
         {
@@ -325,7 +325,7 @@ public sealed partial class Binding
         this.termWalks++;
         var holds = this.Fits(storage, asked.Part!);
         var stored = asked.Step == HoldStep.Inline;
-        var run = holds ? default : this.BodyRun(storage, null, null, out _);
+        var run = holds ? default : this.BodyRun(storage, null, null, this.retentionViews.Instantiated.Cases, out _);
         for (var i = run.Start; !holds && i < run.End; i++)
         {
             var part = this.retentionHeld[i];
@@ -371,7 +371,7 @@ public sealed partial class Binding
     // erased, and under the identity premises of the reading's view; SPEC 8.2.3: under `T is U` a handed `(E) -> U` returns a T, under
     // `E is D` a parameter D takes an E): a walk of the Type's parts, each entered once (retentionWalked), which ends with the Type
     // (IMPL A.4's height) and has no bound of its own.
-    private bool Occurs(BoundType? type, BoundType carrier, BindingScope? view)
+    private bool Occurs(BoundType? type, BoundType carrier, RetentionView view)
     {
         if (type is null || !this.retentionWalked.TryAdd((type, null, null), 0))
         {
@@ -382,7 +382,7 @@ public sealed partial class Binding
         var occurs = this.Identical(type, carrier, view);
         for (var i = 0; !occurs && i < type.Components.Count; i++)
         {
-            occurs = this.Occurs(type.Components[i], carrier, view);
+            occurs = this.Occurs(this.CaseType(type.Components[i], view.Cases), carrier, view);
         }
 
         return occurs;

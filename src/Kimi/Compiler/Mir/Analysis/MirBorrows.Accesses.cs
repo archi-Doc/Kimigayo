@@ -14,7 +14,8 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // Observation's scratch.
-    private readonly Dictionary<BoundType, MirOutcome> destructions = new(ReferenceEqualityComparer.Instance); // Destruction's, by case Type.
+    // Destruction's, by case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirOutcome> destructions = [];
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
     private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).
     private (BindingSymbol? Definition, ulong Version) destructionsOf; // The definition and program version the destructions are for.
@@ -85,7 +86,7 @@ internal sealed partial class MirBorrows
             }
             else
             {
-                this.program.Drops.Destroyed(types, this.body.Ordinal, group, type, this.dropSteps);
+                this.program.Drops.Destroyed(types, this.body.Ordinal, group, type, cases.View, this.dropSteps);
                 foreach (var step in this.dropSteps)
                 {
                     if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && !this.DropsType(start, step.Type))
@@ -135,10 +136,10 @@ internal sealed partial class MirBorrows
             this.destructions.Clear();
         }
 
-        ref var observation = ref CollectionsMarshal.GetValueRefOrAddDefault(this.destructions, type, out var known);
+        ref var observation = ref CollectionsMarshal.GetValueRefOrAddDefault(this.destructions, (type, types.CasesOf(type, cases.View)), out var known);
         if (!known)
         {
-            observation = MirTypes.Observation(type, types, this.body.Key.Decl, this.entered);
+            observation = MirTypes.Observation(type, cases.View, types, this.body.Key.Decl, this.entered);
         }
 
         if (observation.IsDeep)
