@@ -21,7 +21,8 @@ namespace Kimi.Compiler;
 // value is the equality's other end as the body reads it, an equality, or an inclusion where that end holds a region published as one
 // (FixedRegion, LocalRegion.Equality; SPEC 15.3.6 "Unless fixed by equality", PLAN G1369). Its
 // readers at a use: RegionValueAtUse (an Origin; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
-// RegionalAt and the typed borrow's identity test (SPEC 13.5.6) through it. RegionValue is the
+// RegionalAt, the typed borrow's identity test (SPEC 13.5.6) and NamesOperand (a typed borrow's or a pointer conversion's operand
+// reading, 13.5.6, 5.4) through it. RegionValue is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its row's candidate
 // over its recorded bounds (SPEC 15.3.6's table); a body that carries the region (CarriedRegion) reads it so (the view's row 6, the
 // body's oracle, StaticOrigin through ValueIn). ValueIn reads RegionValue's result, completed in RegionValue's returns

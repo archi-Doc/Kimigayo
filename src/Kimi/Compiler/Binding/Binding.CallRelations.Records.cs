@@ -89,7 +89,7 @@ public sealed partial class Binding
 
             var failure = (BindingFailure)problem.Requirement.Kind;
             BindingIssue issue = new(node, problem.Code) { Failure = failure, Problem = i };
-            if (this.RecordedFailure(node) is BindingFailure.OriginRelation or BindingFailure.OriginContract && this.IsDerived(node, failure, problem.Code))
+            if (this.RecordedFailure(node) is BindingFailure.OriginRelation or BindingFailure.OriginContract && this.IsDerived(node, issue))
             {
                 this.ReportDerived(issue);
             }

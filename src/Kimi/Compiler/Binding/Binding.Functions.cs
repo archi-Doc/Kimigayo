@@ -231,6 +231,10 @@ public sealed partial class Binding
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = this.BindType(function.Parameters[i].Type, header);
+            if (function.Parameters[i].AttributeChain is { } attribute)
+            {
+                this.BindNode(attribute, scope); // SPEC 6.7, 23.1.2 (R7-N6): a parameter's attribute chain is its part, bound as a node's is.
+            }
         }
 
         // Named signatures never infer a result from their body or callers (SPEC 10.5).
