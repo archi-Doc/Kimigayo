@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 //   Type's slots (a call in the callee's body, a call from another member of the same Type) is kept. Declaring is an occurrence of a
 //   declaration or null (the value normalizes it). An image past the binder's slots is never read (SlotImage reads by the atom's slot),
 //   so the columns are taken as given. Its interned form after selection is Subst (TyCtxt.Substitutions), column for column.
-//   R7-M<m>: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
+//   R7-M153: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
 //   builder from a Subst (SubstitutionOf(Subst)) sets Chain, the slot owner's TyCtxt.Chain, derived there and never passed in, so a
 //   slot the slot owner does not own is read in the chain's column before the declaring occurrence, and a chain column at or past the
 //   column picks none.
@@ -54,7 +54,7 @@ public sealed partial class Binding
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
-    // R7-M<m>: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
+    // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
     // Origin binder (an accessor's) the Origins and inputs, and its target's chain (TyCtxt.Chain) numbers the columns past its own.
     private CallSubstitution SubstitutionOf(Subst subst)
     {
@@ -118,7 +118,7 @@ public sealed partial class Binding
         // The images of the binder's per-call atoms: its inputs and, at a value call of a Closure, its reserved atoms.
         internal PerCallImages Images { get; init; }
 
-        // R7-M<m>: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).
+        // R7-M153: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).
         internal EnclosingChain Chain { get; init; }
 
         // The occurrence of the Type declaring the callee, the second binder; null for a binder's own substitution and for a Type that
@@ -146,12 +146,12 @@ public sealed partial class Binding
             return this.ChainSlot(parameter, this.Types.Length);
         }
 
-        // R7-M<m>: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
+        // R7-M153: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
         internal int ChainSlot(BindingSymbol parameter, int columns) => this.Chain.Index(parameter) is var at && (uint)at < (uint)columns ? at : -1;
 
         // The slot a Type's symbol names, the column binding it and the binder owning that column: the slot owner's own or chain column
         // (ColumnSlot), else the declaring occurrence's (the one pass over both binders), which a pair's `o` reads too (PairOuterImage;
-        // R7-M<m>). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
+        // R7-M153). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
         // declaring occurrence. -1 for no symbol and for a symbol neither binder owns.
         internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column, out Koto owner)
         {

@@ -1049,6 +1049,25 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
         Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
     }
 
+    // SPEC 15.3.6, 15.4.4 and 15.6.5's Closure sentence (PLAN G1544, G450): `let k = constant()` fixes k's region to the call's region
+    // for `s`, on which no bound is recorded in the body, so `s` has no candidate and a Closure body that carries k's region reads that
+    // region as a fixed Origin with no premise, judged there: g239-a's `during static` result is Unknown at `k` (the nested-body limit's
+    // Unsupported_Kd at `k` before), and g239-i's `during k` result holds (k's region is a fixed Origin equal to its value, which outlives
+    // itself). g239-j's `.None` gives none0's `k` no bound either, so its `during static` result is Unknown at `k` too.
+    [Theory]
+    // g239-a
+    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
+    // g239-i
+    [InlineData("func constant() -> ref/i32 during s => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let g = func () -> ref/i32 during k => k\n    return 0\n", "")]
+    // g239-j
+    [InlineData("func none0(x: Option<ref/i32 during k>) -> ref/i32 during k => $abort(\"never\")\nfunc f() -> i32\n    let k = none0(.None)\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
+    public void ACallRegionALetDeclarationFixesIsAFixedOriginWithNoPremiseInAClosure(string body, string records)
+    {
+        var source = body + Main;
+        var check = DiagnosticCorpus.Check(source);
+        Assert.Equal(records, string.Join("|", check.Diagnostics.Select(x => x.Code + "@" + At(source, x.Span))));
+    }
+
     // The source from a span's start to the end of its line, at most 20 characters.
     private static string At(string source, SourceSpan? span)
     {
