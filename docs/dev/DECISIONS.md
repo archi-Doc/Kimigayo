@@ -37366,7 +37366,7 @@ current plan's prefix (R7-M* during R7).
   - **The closure.** A referenced symbol (a joined unit's strong undefined symbol, `U`, or its `/include:`) that no whole file
     defines (the module's object, a whole library file) joins each library's **pick** for it: the member its archive index names
     first, which lld-link fetches. llvm-lib writes its members in reverse command-line order, so its index names the first definer in
-    member order (the command line's last); the code reads the index as lld-link does, whatever a writer does; the ELF pick comes with B7b7's probe. A weak reference loads nothing. An
+    member order (the command line's last); the code reads the index as lld-link does, whatever a writer does; the ELF pick is the same where the index agrees with member order (T-M68). A weak reference loads nothing. An
     `/alternatename:A=B` of a joined unit makes `B` referenced once the references are done, when `A` is referenced and neither a
     whole file nor any library defines it.
   - **The verdict.** Two or more libraries picking a symbol fail the build before the link: `InvalidDataException`, one line per
@@ -37468,7 +37468,7 @@ current plan's prefix (R7-M* during R7).
   ruling 79). The ELF writer has no D1 counterpart (ld.lld reads no LINK variable), reads
   `LLD_REPRODUCE`, and leaves `--no-mmap-output-file` to a later measurement. A staged copy beginning `!<thin>\n` is an error at staging,
   before the dependency check and generation (change W2, after LinkAmbiguity; R3, Reading 6). An archive whose index is empty while a
-  member defines an external symbol is a dependency-check line on every format (`LinkInput.Unindexed`, T's ruling 48); the pick is the
+  member defines an external symbol is a dependency-check line on every format (`LinkInput.Unindexed`, T's ruling 48; superseded by T-M68, of which it is one case); the pick is the
   first index entry on every format. A library input that is no library (ruling 54) is reported before the link on both formats:
   lld-link refuses a DLL and ld.lld's static link a shared object with an ordinary error, after which Tatara runs again (P-K4, P-K5b);
   only COFF's bare import member reaches LLD's `fatal()` (PB3). Linux runs (B7b9, Q-798): the Linux programs are committed once
@@ -37517,13 +37517,12 @@ current plan's prefix (R7-M* during R7).
     defines 'codec_add'."), each library once in Ordinal order; there is no clause when none does. P reads the declarations, never the
     compiled object or the closure, so its verdict is the same at O0 and O2 and in any order: an import whose only call O2 removes
     fails at both levels.
-  - **Failed inputs (T's ruling 61).** A library with an input reported as no library (T-M46) or as an archive without a symbol index
-    (T-M47) is not judged: P would read that failed input, so its line would be a dependent record (SPEC 23.1.2). A loaded unit's
+  - **Failed inputs (T's ruling 61).** A library with an input reported as no library (T-M46) or as an archive whose symbol index does not agree with its members
+    (T-M47; T-M68) is not judged: P would read that failed input, so its line would be a dependent record (SPEC 23.1.2). A loaded unit's
     Kind line does not stop P, since the input was read: both lines are reported (P judges which library, K the form).
   - **K2 is deleted** (T-M46's temporary structure): P states every case it stated.
-  - Known limit (T's ruling 65): on linux-x64 P takes a library's definitions from its archive index, as the pick does, while ld.lld
-    loads by member order, so an import that its named library defines only in a member its non-empty index omits fails before the
-    link although ld.lld would link it (PLAN G1394).
+  - Known limit (T's ruling 65), closed by T-M68: an index that omits a definer or names a later one first is unsupported before the
+    link on both formats, so P reads only an index that agrees with the member order ld.lld loads by.
   - Readings PR1-PR4 (design §7). Rejected: per-library symbol lists (a second list of one relation); `library` beside `dllimport`
     (two copies of IMPL 21.2's rule); the object's references (the verdict would change with the level); every validated import,
     called or not (an uncalled import is no dependency: LinkAmbiguity's R1, T-M45); inferring the provider from the inputs (the
@@ -37600,7 +37599,7 @@ current plan's prefix (R7-M* during R7).
     They sort with Kind's library lines. The unit still joins, so its other references are resolved and judged, and a bitcode unit
     keeps class Code, so Kind judges it apart from the unsupported line (k11lcb pins both lines for one unit). Rule P judges a
     library with an E or B line (ruling 67a): the line judges a loaded member, not the input, and ruling 61's skip covers only the
-    two input lines (T-M46's "not a library", T-M47's "no symbol index").
+    two input lines (T-M46's "not a library", T-M47's "no symbol index", which T-M68's "does not agree with its members" replaces).
   - **Record selection (R-D; ruling 67 (6)).** IMPL 20.4 counts an `/entry:` name as referenced, but the closure does not resolve
     it. An ambiguity record for that name rests on the failed directive, not on its library input (which P still judges).
   - **Malformed directives stay LLD's** (design §5.1; ruling 54 concerns an input's form). The fatal error that ends Tatara for the
@@ -38248,3 +38247,20 @@ current plan's prefix (R7-M* during R7).
   - Rejected: a D per image-setting option (cases of an open family); the list in the step (two owners of LLD's vocabulary); E
     beside D (two letters for one verdict); checking arguments (T-M50); passing the settings after the libraries (a directive applies
     as its member loads).
+- **T-M68 An archive's symbol index must agree with its members** (Back, 2026-11-28; PLAN G1394; Major; design and probe
+  artifacts\units\b-build\design-g1394.md, temp\b-g1394\logs; the Middle's review artifacts\units\b-build\review-m-g1394.md; the
+  owner's O-562 (a); amends T-M47 and T-M48). The step took an archive's pick from its index on every format (T-M47), while ld.lld
+  22.1.8 ignores the index and loads by member order: a swapped index linked a member no check judged (class 1), and P failed an
+  import that only a member the index omits defines, which ld.lld links (class 3). lld-link follows the index.
+  - Rule: owned by LinkInput.Read (Agrees), from kinds 2 and 7. An archive agrees when, for each external symbol a member defines,
+    the index's first entry for it names the first member in archive order that defines it; a name's later entries are not judged,
+    and every name the index lists is one a member defines. An archive that does not agree, an empty index with a defining member
+    among them, is IMPL 20.4's unsupported native dependency on every format: "Native library 'codec' is an archive whose symbol
+    index does not agree with its members, which is not supported.", no picks, and P does not judge its library (T's ruling 61). On
+    an agreeing archive both linkers load the index's first entry, so T-M47's pick stands.
+  - Rejected: refusing on ELF only (a Format test, T-M47 and T-M50); a per-format pick or an agreement flag from Tatara (T-M47's
+    rejected reader; facts kinds 2 and 7 carry); judging every entry (an archiver's extra entries would fail); judging per referenced
+    symbol (a second pick; the verdict would follow the references); the empty-index line beside the new one (two lines for one
+    verdict). Cost, which the owner accepted (O-562 (a), 2026-11-28): a disagreeing COFF archive that lld-link links consistently
+    fails, and the verdict is per archive, so an archive that disagrees only for names the program does not reference fails too;
+    llvm-ar, llvm-lib and the four supplies agree.
