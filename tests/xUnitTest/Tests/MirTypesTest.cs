@@ -412,10 +412,10 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "struct Empty {a}\n    var none: [0 of Logger during a]\n" +
             "func probe<length N>(none: [0 of Logger], pair: ([0 of Logger], i32), maybe: Option<[0 of Logger]>, empty: Empty, " +
             "one: [1 of Logger], many: [N of Logger], array: Array<[0 of Logger]>)\n    return\n");
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         Assert.Equal(
             [("none", false), ("pair", false), ("maybe", false), ("empty", false), ("one", true), ("many", true), ("array", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], seen))).ToArray());
+            Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], entered))).ToArray());
     }
 
     // SPEC 8.11.2 (DECISIONS R4-M58): a value holds raw authority where a part is a raw pointer or an rc handle; each Type is walked once
@@ -462,7 +462,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var walk = new Walk(seen);
         Assert.False(MirTypes.Destruction(c.Types, pairs, [], ref walk));
         Assert.Equal((26, 51), (seen.Count, walk.Met)); // P24..P0 and i32; each struct's two Fields met once each.
-        Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], seen));
+        Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], new(ReferenceEqualityComparer.Instance)));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
         Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen) || MirTypes.HoldsLoans(pairs, [], c.Types, new(), [], []).Loan);
     }

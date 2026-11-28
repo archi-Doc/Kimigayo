@@ -40,12 +40,12 @@ internal static partial class MirTypes
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
     /// <param name="type">The Type.</param>
     /// <param name="cases">The view's cases, in which each entered Type is read (`[]` for a closed or stated Type).</param>
-    /// <param name="seen">Scratch for the Types walked, cleared first.</param>
+    /// <param name="entered">Scratch for the Types walked, cleared first.</param>
     /// <returns>Whether drop elaboration has to consider the value.</returns>
-    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, HashSet<BoundType> seen)
+    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
     {
-        seen.Clear();
-        var any = new AnyPart(seen);
+        entered.Clear();
+        var any = new AnyPart(entered);
         return Destruction(types, type, cases, ref any);
     }
 
@@ -183,13 +183,13 @@ internal static partial class MirTypes
     private static bool Collection(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary;
 
     // MayNeedDrop's visitor: any reported part, each Type once per query, past the bound too (a Type met before reports nothing).
-    private readonly struct AnyPart(HashSet<BoundType> seen) : IMirDestruction
+    private readonly struct AnyPart(Dictionary<BoundType, byte> entered) : IMirDestruction
     {
-        public bool First(BoundType type, int depth) => seen.Add(type);
+        public bool First(BoundType type, int depth) => entered.TryAdd(type, 0);
 
         public bool Visit(BoundType type, int depth) => true;
 
-        public bool Deep(BoundType type) => seen.Add(type);
+        public bool Deep(BoundType type) => entered.TryAdd(type, 0);
     }
 
     // Observation's visitor: the Join of the reported parts' outcomes, a part that may observe decided (the walk stops), an abstract part
