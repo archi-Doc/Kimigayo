@@ -482,7 +482,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
             var type = this.types[node.Depth] = node.Depth == 0 ? cases.PremisedTypeOf(drop.Terminator.Place)
                 : this.body.ProjectedType(typeContext, this.types[node.Depth - 1], step.Kind, step.Arg);
             var state = node.State == MirDropVerdict.Flag && !runtime ? MirDropVerdict.Keep : node.State;
-            var verdict = MirTypes.MayNeedDrop(typeContext, type, this.walked) ? state : MirDropVerdict.Elide;
+            var verdict = MirTypes.MayNeedDrop(typeContext, type, cases.View, this.walked) ? state : MirDropVerdict.Elide;
             if (verdict == MirDropVerdict.Open && AdtDef.Destructor(type!) is not null)
             {
                 if (runtime)

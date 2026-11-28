@@ -112,9 +112,9 @@ public sealed partial class Binding
     }
 
     // A pattern left unbound rests on the failure that left it so (PatternMarker): the failed Subject `failure`, when there is one, or
-    // the payload Pattern of its Case whose Type was not read (BindPattern's Case leaf).
-    private void MarkPatternTree(Koto pattern, Koto? failure)
-        => (this.patternMarker ??= new(this)).Mark(pattern, failure);
+    // the payload Pattern of its Case whose Type was not read (BindPattern's Case leaf). `scope` is the one BindPattern binds it in.
+    private void MarkPatternTree(Koto pattern, Koto? failure, BindingScope scope)
+        => (this.patternMarker ??= new(this)).Mark(pattern, failure, scope);
 
     /// <summary>Marks an unbound guard/body so later analyses see unknown Types instead of a fabricated Unit.</summary>
     private void MarkUnsupportedTree(Koto node)
@@ -212,7 +212,7 @@ public sealed partial class Binding
                 plan.PositionStorage.Add(new(arm.Pattern, null, BoundPatternKind.Invalid, -1, 0, plan.PositionStorage.Count + 1));
             }
 
-            this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null);
+            this.MarkPatternTree(arm.Pattern, subject is null ? match.Expression : null, scope);
         }
 
         this.AcquireReferenceBindings(plan); // Before the guards and bodies, which state the bindings' atoms.
@@ -499,7 +499,7 @@ public sealed partial class Binding
                 }
 
                 plan.PositionStorage.RemoveRange(index + 1, plan.PositionStorage.Count - index - 1);
-                this.MarkPatternTree(syntax, unread);
+                this.MarkPatternTree(syntax, unread, outer);
                 return index;
             default:
                 if (this.TryPatternLiteral(syntax, type, outer, out var literal))
@@ -549,7 +549,7 @@ public sealed partial class Binding
         }
 
         var qualifier = member.Left;
-        var definition = this.TypeName(qualifier, scope); // A qualifier's row (SPEC 9.6), as its path walk publishes it.
+        var definition = this.CaseQualifier(member, scope);
         if (definition is null || !ReferenceEquals(definition.Named, expected.Symbol))
         {
             return null;
@@ -582,6 +582,13 @@ public sealed partial class Binding
         this.PublishMemberAccess(member, symbol, definition, LookupRole.Qualifier, selection);
         return symbol.EnumCase;
     }
+
+    // SPEC 6.5.2 item 1, 9.7, 14.8.1: the enum a qualified Case Pattern's qualifier names by its path alone (its row, SPEC 9.6, as its
+    // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M145): the rest
+    // of PLAN G267 A2, decided through the matched Type today (ResolvePatternCase, BindPattern), extends it. A resting Case Pattern
+    // reads it too (PatternMarker).
+    private BindingSymbol? CaseQualifier(MemberAccessKoto member, BindingScope scope)
+        => this.TypeName(member.Left, scope) is { Named.Declaration: EnumKoto } definition ? definition : null;
 
     private bool TryPatternLiteral(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
     {
@@ -804,17 +811,22 @@ public sealed partial class Binding
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it
-    // starts from, the failed Subject, the root position whose Subject Type BindMatch refuted or a Case leaf's unread payload Pattern
-    // (RestOnFailure).
+    // starts from, the failed Subject or a Case leaf's unread payload Pattern (RestOnFailure). SPEC 23.1.2 (R7-M145): a qualified Case
+    // Pattern resting there whose qualifier names no enum (CaseQualifier, which reads no matched Type) failed on its own: it keeps the
+    // record a bound position gives it, and its parts rest on it. Under such a failure the plan is already Invalid or its Subject
+    // failed, so the marker leaves the plan.
     private sealed class PatternMarker(Binding binding) : KotoVisitor
     {
         private Koto? failure;
+        private BindingScope? scope;
 
-        public void Mark(Koto pattern, Koto? failure)
+        // Restores what it set: CaseQualifier is the walk's one call out (a path walk, which may query a declaration).
+        public void Mark(Koto pattern, Koto? failure, BindingScope scope)
         {
-            this.failure = failure;
+            var (outerFailure, outerScope) = (this.failure, this.scope);
+            (this.failure, this.scope) = (failure, scope);
             this.Visit(pattern);
-            this.failure = null;
+            (this.failure, this.scope) = (outerFailure, outerScope);
         }
 
         public override void Visit(Koto node)
@@ -825,6 +837,12 @@ public sealed partial class Binding
                 if (outer is null)
                 {
                     CompletePatternSyntax(node);
+                }
+                else if (node is SyntaxFormKoto { Akind: KotoKind.CasePattern } pattern && pattern.Operands[0] is MemberAccessKoto member &&
+                    binding.CaseQualifier(member, this.scope!) is null)
+                {
+                    binding.Record(node, BindingFailure.InvalidPattern, []);
+                    this.failure = node;
                 }
                 else
                 {

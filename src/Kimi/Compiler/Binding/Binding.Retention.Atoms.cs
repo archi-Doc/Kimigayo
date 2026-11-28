@@ -148,7 +148,7 @@ public sealed partial class Binding
                 for (var i = 0; i < environment.Components.Count; i++)
                 {
                     var field = captures[i].Environment.MutableCapture ? variance : OriginVariance.Covariant;
-                    this.RetentionWalk(environment.Components[i], captured, field, callable: false);
+                    this.RetentionWalk(this.RetentionType(environment.Components[i]), captured, field, callable: false);
                 }
             }
             else
@@ -290,7 +290,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
-            this.RetentionWalk(type.Components[i], component, ComposeVariance(variance, ComponentVariance(type, i, this)), inside);
+            this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this)), inside);
         }
 
         if (!inside && !past && at.Input >= 0 && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)))
@@ -333,7 +333,7 @@ public sealed partial class Binding
             return;
         }
 
-        var run = this.HeldRun(type, written, holder, out var complete);
+        var run = this.HeldRun(type, written, holder, this.retentionViews.Instantiated.Cases, out var complete);
         this.retentionLimit |= !complete;
         for (var i = run.Start; i < run.End; i++)
         {

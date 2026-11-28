@@ -307,11 +307,10 @@ internal sealed partial class MirBuilder
     }
 
     // A value held in a temp of its Type where its consumer needs a Place, or in the place given where that has its Type, unless an expansion
-    // holds it already; a call's input as the call's (input). One Binding gave no Type, a construct it left unresolved or a derived value,
-    // is held at the Type its consumer expects (expected), as Opaque holds a derived one: SPEC 14.9.2 makes a construct's Type the
-    // fixed expectation, which Binding does not publish for one it left unresolved (DECISIONS R4-M88; PLAN G103 R1). An Error node's value is
-    // held there also where Binding gave the node a Type, and it is never taken from where an expansion located the node: each consumer
-    // receives its own derived value, whose site takes the located part (SiteUses; DECISIONS R4-M109, Z17).
+    // holds it already; a call's input as the call's (input). A node Binding gave no Type that is no Error (a join no source supplied a
+    // candidate to, PLAN G103) is held at no Type, its value its failed sources' Opaques (DECISIONS R7-M140). An Error node's value is held
+    // at the Type its consumer expects, also where Binding gave the node a Type, and it is never taken from where an expansion located the
+    // node: each consumer receives its own derived value, whose site takes the located part (SiteUses; DECISIONS R4-M109, Z17).
     private MirPlace ValueAt(Koto node, MirPlace? into, bool input, BoundType? expected)
     {
         if (HirTables.Op(node) != HirOp.Error && this.Located(node) is { } located)
@@ -325,13 +324,13 @@ internal sealed partial class MirBuilder
     }
 
     // The place a node's value is held in (Value; a transfer's operand whose value-less paths it delivers apart, Transfer): the place
-    // given where that has the value's Type, else a new temp of it, which its holder makes; the Type Binding gave, else the expected
-    // one, and an Error node's always the expected one, in an Opaque temp, which nothing lends (Unlent; DECISIONS R4-M149); none where
-    // both are unknown (PLAN G1073).
+    // given where that has the value's Type, else a new temp of it, which its holder makes; the Type Binding gave, an Error node's the
+    // expected one where its consumer gives one, in an Opaque temp, which nothing lends (Unlent; DECISIONS R4-M149); none where Binding
+    // gave none (PLAN G1073; DECISIONS R7-M140).
     private MirPlace Held(Koto node, BoundType? expected, MirPlace? into)
     {
         var derived = HirTables.Op(node) == HirOp.Error;
-        var type = (derived ? expected : null) ?? KnownType(node) ?? expected;
+        var type = (derived ? expected : null) ?? KnownType(node);
         if (this.Given(into, type) is { } place)
         {
             return place;

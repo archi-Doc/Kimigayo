@@ -54,7 +54,7 @@ public sealed partial class TyCtxtTest
     {
         var (c, p) = OwnLayersForms();
         var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[parameter]), into));
+        Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[parameter]), [], into));
         Assert.Equal(expected, string.Join("; ", into.Select(static x => $"{(x.Layer is null ? "-" : Binding.DiagnosticTypeName(x.Layer))} {x.Step}")));
     }
 
@@ -76,7 +76,7 @@ public sealed partial class TyCtxtTest
     {
         var (c, p) = OwnLayersForms();
         var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[parameter]), into));
+        Assert.True(c.Types.OwnLayers(PlaceKey.Root(p[parameter]), [], into));
         Assert.Equal(expected, string.Join("; ", into.Select(static x => $"{(x.Layer is null ? "-" : Binding.DiagnosticTypeName(x.Layer))} {x.Step}{(x.Loan ? " L" : string.Empty)}")));
     }
 
@@ -96,7 +96,7 @@ public sealed partial class TyCtxtTest
         foreach (var closure in closures)
         {
             into.Clear();
-            var complete = c.Types.OwnLayers(PlaceKey.Root(closure!), into);
+            var complete = c.Types.OwnLayers(PlaceKey.Root(closure!), [], into);
             answers.Add($"{complete}: {string.Join("; ", into.Select(x => $"{x.Step} {(x.Layer is null ? "-" : ReferenceEquals(x.Layer.RawOrigin, p.RawOrigin) ? "p's Origin" : x.Layer.RawOrigin?.Kind.ToString())}"))}");
         }
 
@@ -156,7 +156,7 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze("struct N<X>\n    internal var next: raw/N<(X, X)>\nfunc probe(n: N<i32>) -> ()\n    return ()\npublic func main() => ()\n");
         var n = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
-        Assert.False(c.Types.OwnLayers(PlaceKey.Root(n), new List<OwnLayer>()));
+        Assert.False(c.Types.OwnLayers(PlaceKey.Root(n), [], new List<OwnLayer>()));
     }
 
     // The contract: a warm read allocates nothing.
@@ -168,7 +168,7 @@ public sealed partial class TyCtxtTest
         var (types, into, forms) = (c.Types, new List<OwnLayer>(16), p.Values.ToArray());
         foreach (var form in forms)
         {
-            _ = types.OwnLayers(PlaceKey.Root(form), into);
+            _ = types.OwnLayers(PlaceKey.Root(form), [], into);
         }
 
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
@@ -176,7 +176,7 @@ public sealed partial class TyCtxtTest
             foreach (var form in forms)
             {
                 into.Clear();
-                _ = types.OwnLayers(PlaceKey.Root(form), into);
+                _ = types.OwnLayers(PlaceKey.Root(form), [], into);
             }
         }));
     }
@@ -336,7 +336,7 @@ public sealed partial class TyCtxtTest
         for (var i = 0; i < steps; i++)
         {
             into.Clear();
-            Assert.True(c.Types.OwnLayers(key, into));
+            Assert.True(c.Types.OwnLayers(key, [], into));
             key = into.Single().Past;
         }
 
@@ -411,10 +411,10 @@ public sealed partial class TyCtxtTest
         var call = KotoTree.Walk(g).OfType<InvocationKoto>().Select(static x => x.CallOf()).OfType<CallPlan>().Single(static x => x.Target.Name == "f");
         var handed = c.Types.Retains(call.Target, c.Types.SubstOf(call), g.SymbolOf(), []).Writes.ToArray().Single(static x => x.Output == 0).Handed.ToArray();
         var (key, into) = (c.Types.ParameterKey(call.Target, 0, g.Parameters[0].Type.TypeOf()!), new List<OwnLayer>());
-        Assert.True(c.Types.OwnLayers(key, into));
+        Assert.True(c.Types.OwnLayers(key, [], into));
         key = into.Single().Past; // Past slot's own layer: the Tuple holding both parts.
         into.Clear();
-        Assert.True(c.Types.OwnLayers(key, into));
+        Assert.True(c.Types.OwnLayers(key, [], into));
         Assert.Equal(expected, string.Join(" | ", into.Where(static x => x.Layer is not null).Select(x => x.Kept is not { } kept
             ? $"{Binding.DiagnosticTypeName(x.Layer!)} shown"
             : $"{Binding.DiagnosticTypeName(x.Layer!)} {Binding.DiagnosticTypeName(kept)} {(handed.Any(y => ReferenceEquals(y, kept)) ? "listed" : "not listed")}")));
@@ -434,8 +434,8 @@ public sealed partial class TyCtxtTest
         var function = functions.SingleOrDefault(x => x.Name == callee);
         var key = function is null ? PlaceKey.Root(input) : c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input);
         var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(key, into));
-        Assert.Equal(expected, Hiding(c.Types, c.Types.Base(into.Single().Past), 1));
+        Assert.True(c.Types.OwnLayers(key, [], into));
+        Assert.Equal(expected, Hiding(c.Types, c.Types.Base(into.Single().Past, []), 1));
     }
 
     // Select steps a parameter key's Signature by OwnParts' rule (SPEC 8.2.3, 15.6.4): each part of the borrow's referent, then OwnLayers
@@ -452,9 +452,9 @@ public sealed partial class TyCtxtTest
         var function = functions.Single(x => x.Name == callee);
         var input = functions.Single(static x => x.Name == "args").Parameters.Single(x => x.InternalName == argument).Type.TypeOf()!;
         var into = new List<OwnLayer>();
-        Assert.True(c.Types.OwnLayers(c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input), into));
+        Assert.True(c.Types.OwnLayers(c.Types.ParameterKey(HirTables.Of(function).Symbols[function.SyntaxId]!, 0, input), [], into));
         var referent = into.Single().Past;
-        var parts = expected.Split(" | ").Select((_, i) => Hiding(c.Types, c.Types.Select(referent, i), 1));
+        var parts = expected.Split(" | ").Select((_, i) => Hiding(c.Types, c.Types.Select(referent, i, []), 1));
         Assert.Equal(expected, string.Join(" | ", parts));
     }
 
@@ -487,11 +487,11 @@ public sealed partial class TyCtxtTest
             foreach (var (symbol, input) in calls)
             {
                 into.Clear();
-                _ = types.OwnLayers(c.Types.ParameterKey(symbol, 0, input), into);
+                _ = types.OwnLayers(c.Types.ParameterKey(symbol, 0, input), [], into);
                 foreach (var layer in into)
                 {
                     past.Clear();
-                    _ = types.OwnLayers(layer.Past, past);
+                    _ = types.OwnLayers(layer.Past, [], past);
                 }
             }
         }
@@ -511,7 +511,7 @@ public sealed partial class TyCtxtTest
     private static string Layers(TyCtxt types, PlaceKey key, int depth, string separator, Func<OwnLayer, string> column)
     {
         var into = new List<OwnLayer>();
-        Assert.True(types.OwnLayers(key, into));
+        Assert.True(types.OwnLayers(key, [], into));
         return string.Join(separator, into.Select(x =>
         {
             var row = $"{(x.Layer is null ? "-" : Binding.DiagnosticTypeName(x.Layer))} {column(x)}";

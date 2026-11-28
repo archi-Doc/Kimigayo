@@ -102,12 +102,12 @@ public sealed partial class Binding
     private BoundType ClosureType(BindingSymbol symbol, FunctionKoto function, BoundType signature, ReadOnlySpan<BoundType> environment)
     {
         var bound = 0;
-        _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, null, ref bound, this.visitedParts.Begin(this.storageVersion));
+        _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, null, ref bound);
         var scratch = this.originScratch.Rent(bound);
         try
         {
             var count = 0;
-            _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, scratch, ref count, this.visitedParts.Begin(this.storageVersion));
+            _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, scratch, ref count);
             return this.types.Intern(BoundTypeKind.Closure, symbol, SemanticsKind.Owner, environment, originArguments: scratch.AsSpan(0, count));
         }
         finally
@@ -128,6 +128,19 @@ public sealed partial class Binding
     // SPEC 3.2.1; a named function's result is written, 7.1), so no Type at a formation outside it has one. That walk follows only
     // the parts BoundType.Height counts (R7-D3, PLAN G348). Only an enclosing container's atoms, which no Origin argument carries, are
     // sought through a signature.
+    private BoundType? FixedAtoms(BoundType type, Koto subject, BinderClass binders, BoundOrigin[]? scratch, ref int count)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.FixedAtoms(type, subject, binders, scratch, ref count, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
     private BoundType? FixedAtoms(BoundType type, Koto subject, BinderClass binders, BoundOrigin[]? scratch, ref int count, uint query)
     {
         if (!type.CarriesAnyOrigin && !type.ContainsNested)
@@ -229,7 +242,17 @@ public sealed partial class Binding
     // A Type without a nested definition's (ContainsNested), and one whose context a function's instance made (closed with its parts by
     // that instance), are kept. A member's or a top-level function's Item holds no instance (its bound arguments are its instantiation).
     private BoundType? Close(BoundType type, Subst? instance, BoundType? environment)
-        => this.ClosePart(type, instance, environment, this.closedParts.Begin(this.storageVersion));
+    {
+        var query = this.closedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ClosePart(type, instance, environment, query);
+        }
+        finally
+        {
+            this.closedParts.End(query);
+        }
+    }
 
     private BoundType? ClosePart(BoundType type, Subst? instance, BoundType? environment, uint query)
     {

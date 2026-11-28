@@ -79,9 +79,10 @@ public sealed partial class Binding
     private static Koto? SubjectOf(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Binder: MatchKoto match } ? KotoHelper.UnwrapParentheses(match.Expression)
         : origin is { Kind: OriginKind.Inference, Binder: ForKoto loop } ? KotoHelper.UnwrapParentheses(loop.Iterable) : null;
 
-    // SPEC 23.1: an Origin by its display kind and string: an Origin expression for static, a parameter or receiver, a slot (a
-    // parameter's projection, SlotProjection) or a meet; the source text of a Borrow, or of its Place, for a body-local finite Origin;
-    // the Type occurrence of an omitted slot.
+    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
+    // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
+    // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
+    // and the node of an Open stand-in. Any other Origin is a broken contract.
     private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false)
     {
         switch (origin.Kind)
@@ -117,6 +118,12 @@ public sealed partial class Binding
                 // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
                 // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
                 return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : local.BoundSymbol!.Name);
+            case OriginKind.Inference when origin is { IsOpenStandIn: true, Binder: { } node }:
+                // PLAN G239: an Open stand-in (a call's region, an argument's per-call stand-in) is an unnamed Origin that occurs at its
+                // Binder node, shown by that node's text as a local's region is by its local.
+                return new("omitted", node.ToString());
+            case OriginKind.Unstated:
+                return new("omitted", origin.Name); // SPEC 5.7: a raw pointer without `during`.
             case OriginKind.Holder:
                 return new("expression", "self"); // SPEC 5.7: `during self`.
             case OriginKind.Projection when origin.Binder is FunctionKoto { IsAnonymous: true } &&
@@ -132,7 +139,7 @@ public sealed partial class Binding
                     : origin.Binder!.ToString(); // OriginAtom gives every Projection and Anchor its binder.
                 return new("borrow", text);
             default:
-                return new("omitted", origin.Occurrence?.ToString() ?? origin.Name);
+                throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
         }
     }
 

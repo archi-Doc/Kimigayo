@@ -31,7 +31,8 @@ internal sealed partial class MirBorrows
 {
     private const int Reborrowed = -2; // receivers: a Drop past a borrow or raw Deref, whose receiver is its Place's Reborrow (Destroyed).
 
-    private readonly Dictionary<BoundType, (int Start, int Count)> dropsOf = new(ReferenceEqualityComparer.Instance); // By case Type.
+    // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
     private readonly List<CallRetention> dropRows = []; // The composed retentions, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's receiver entry, Reborrowed past a Deref, -1 for none.
@@ -125,13 +126,13 @@ internal sealed partial class MirBorrows
             this.dropRows.Clear();
         }
 
-        ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(this.dropsOf, type, out var known);
+        ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(this.dropsOf, (type, types.CasesOf(type, cases.View)), out var known);
         if (!known)
         {
             var start = this.dropRows.Count;
             this.entered.Clear();
             var composer = new Composer(this);
-            MirTypes.Destruction(types, type, ref composer);
+            MirTypes.Destruction(types, type, cases.View, ref composer);
             range = (start, this.dropRows.Count - start);
         }
 
@@ -154,7 +155,7 @@ internal sealed partial class MirBorrows
         {
             if (MirTypes.SealedPayload(type, types, definition) is { } payload)
             {
-                return MirTypes.Destruction(types, payload, ref composer, depth + 1);
+                return MirTypes.Destruction(types, payload, cases.View, ref composer, depth + 1);
             }
 
             erased = type.Components[0];
@@ -163,13 +164,13 @@ internal sealed partial class MirBorrows
         {
             this.Work++;
             this.dropRows.Add(types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []));
-            return MirTypes.Parts(types, type, ref composer, depth);
+            return MirTypes.Parts(types, type, cases.View, ref composer, depth);
         }
 
         if (erased is not null)
         {
             this.Work++;
-            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition));
+            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition, cases.View));
         }
 
         return false;

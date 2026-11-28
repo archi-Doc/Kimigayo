@@ -2141,7 +2141,7 @@ public sealed partial class RetentionTest
         for (var i = 0; i < 2; i++)
         {
             into.Clear();
-            Assert.True(c.Types.OwnLayers(key, into));
+            Assert.True(c.Types.OwnLayers(key, [], into));
             key = into.Single().Past; // Past slot's two layers: the storage value may be kept in.
         }
 
@@ -2164,11 +2164,11 @@ public sealed partial class RetentionTest
         for (var i = 0; i < 2; i++)
         {
             into.Clear();
-            Assert.True(c.Types.OwnLayers(key, into));
+            Assert.True(c.Types.OwnLayers(key, [], into));
             key = into.Single().Past; // Past slot's two layers: the Tuple.
         }
 
-        var (whole, part) = (c.Types.EntryType(written, key).Type!, c.Types.EntryType(written, c.Types.Select(key, 0)).Type!);
+        var (whole, part) = (c.Types.EntryType(written, key).Type!, c.Types.EntryType(written, c.Types.Select(key, 0, [])).Type!);
         Assert.Equal("T", Binding.DiagnosticTypeName(part));
         Assert.NotSame(whole, part);
         Assert.Contains(written.Reached.ToArray(), x => ReferenceEquals(x.Type, part) && (x.Retention.Kinds[1] & RetentionKind.Value) != 0);
@@ -2291,8 +2291,8 @@ public sealed partial class RetentionTest
         Assert.Equal(expected, ValueCalls(c));
         var parts = new[] { "callWB", "callOWB", "callT", "callFn" }.Select(x => Function(c, x).SymbolOf()!)
             .Select(x => (Part: c.Types.Signature(x, null, 0, out _)!.Components[0], Definition: x)).ToArray();
-        Assert.Equal(expected, parts.Select(x => Show(c.Types.RetainsErasedDestruction(x.Part, x.Definition))));
-        Assert.Same(c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition), c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition));
+        Assert.Equal(expected, parts.Select(x => Show(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []))));
+        Assert.Same(c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []), c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []));
     }
 
     // SPEC 15.3.5, 15.6.4 (the G160-2c reviews' R1 and R4's B1): a Type whose storage grows through an indirection (a raw pointer, an
@@ -2406,7 +2406,7 @@ public sealed partial class RetentionTest
                     continue; // The compiler-only $abort has no declaration MIR names (SPEC 17.4).
                 }
 
-                var retention = value ? c.Types.Retains(call.CalleeType, call.DeclaredSignature, Definition(c.Binding, node))
+                var retention = value ? c.Types.Retains(call.CalleeType, call.DeclaredSignature, Definition(c.Binding, node), [])
                     : c.Types.Retains(callee, c.Types.SubstOf(call), Definition(c.Binding, node), []);
                 var count = value ? call.DeclaredSignature.Components[0].Components.Count : Slots(c.Types, callee);
                 Assert.True(
@@ -2513,12 +2513,12 @@ public sealed partial class RetentionTest
             foreach (var (node, definition) in calls)
             {
                 var call = CallPlan.Of(c.Binding, node, 0)!;
-                _ = call.Kind == CalleeKind.Value ? c.Types.Retains(call.CalleeType, call.DeclaredSignature, definition)
+                _ = call.Kind == CalleeKind.Value ? c.Types.Retains(call.CalleeType, call.DeclaredSignature, definition, [])
                     : c.Types.Retains(call.Target, c.Types.SubstOf(call), definition, []);
             }
 
             _ = c.Types.Retains(drop, c.Types.Synthesized(drop, writer, [], []), null, []);
-            _ = c.Types.RetainsErasedDestruction(part, gen);
+            _ = c.Types.RetainsErasedDestruction(part, gen, []);
         }));
     }
 
@@ -2638,7 +2638,7 @@ public sealed partial class RetentionTest
 
     private static CallRetention[] ValueRetentions(Compilation c)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(static x => x.Call is { Kind: CalleeKind.Value })
-            .Select(x => c.Types.Retains(x.Call!.CalleeType, x.Call.DeclaredSignature, Definition(c.Binding, x.Node))).ToArray();
+            .Select(x => c.Types.Retains(x.Call!.CalleeType, x.Call.DeclaredSignature, Definition(c.Binding, x.Node), [])).ToArray();
 
     // A retention as the records spell it (DECISIONS R4-M154): `deep` for a Deep contract, the result's kinds and its untie (`untied`, or `untied read-only` for
     // ReadOnly), then per output it writes its root's kinds (own) and those past it (reached, every Reached entry joined), each with its pairs
