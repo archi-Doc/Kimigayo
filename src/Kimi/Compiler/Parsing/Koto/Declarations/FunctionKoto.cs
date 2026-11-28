@@ -520,6 +520,10 @@ public sealed class FunctionKoto : DeclarationKoto
         this.Body.AddLast(item);
     }
 
+    // Placement is held off the tree (no child walk reaches it), so its own rows are this node's.
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+        => this.Placement?.ForEachRecordKey(ref keys);
+
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.BaseInitializer = slots.Slot(this.BaseInitializer);

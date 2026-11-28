@@ -55,12 +55,6 @@ public abstract partial class Koto
             this.modules.Add(context.Kotonoha);
             var keys = new RecordKeys(destination, this.transfers);
             keys.Walk(node);
-            if (node is CharLiteralKoto literal)
-            {
-                // Temporary per-key clause: it is removed when CharLiteralKoto.Cause becomes its row (G1511 c1d).
-                literal.Cause = keys.Key(literal.Cause);
-            }
-
             node.VisitChildren(this);
         }
 
@@ -92,12 +86,6 @@ public abstract partial class Koto
                 var target = this.contexts[node.codeContext]!;
                 var keys = new RecordKeys(this.transfers, target);
                 keys.Walk(node);
-                if (node is CharLiteralKoto literal)
-                {
-                    // Temporary per-key clause: it is removed when CharLiteralKoto.Cause becomes its row (G1511 c1d).
-                    literal.Cause = keys.Key(literal.Cause);
-                }
-
                 node.codeContext = target;
                 // Plan rows can own opaque synthetic syntax; a foreign row is rebuilt, never copied or selectively repaired.
                 node.SyntaxOwner = null;
