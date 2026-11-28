@@ -507,9 +507,9 @@ public sealed partial class MirBorrowsTest
         program.Problems.Clear();
         var body = new MirBody();
         body.Reset(Body(program, "w").Key, default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, default));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, default));
         var reference = c.Types.Reference(SemanticsKind.Ref, BoundType.I32);
-        MirPlace Local(BoundType? type, MirLocalKind kind) => new(body.AddLocal(new(type, kind, default)));
+        MirPlace Local(BoundType? type, MirLocalKind kind) => new(body.AddLocal(c.Types, new(type, kind, default)));
         var (x, r) = (Local(BoundType.I32, MirLocalKind.Var), Local(reference, MirLocalKind.Var));
         var (unknown, value) = (Local(null, MirLocalKind.Temp), Local(BoundType.I32, MirLocalKind.Temp));
         SourceInfo At(int id) => new(new(0, id), 0, true);

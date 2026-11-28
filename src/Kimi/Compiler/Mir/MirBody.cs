@@ -332,7 +332,7 @@ internal sealed class MirBody
         this.guessedSiteCount = Store(ref this.guessedSites, built.GuessedSites);
     }
 
-    internal int AddLocal(in MirLocal local) => Add(ref this.locals, ref this.localCount, local);
+    internal int AddLocal(TyCtxt types, in MirLocal local) => Add(ref this.locals, ref this.localCount, local);
 
     internal int AddBlock() => Add(ref this.blocks, ref this.blockCount, new MirBlock(this.statementCount, 0, Unterminated));
 

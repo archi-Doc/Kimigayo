@@ -97,7 +97,7 @@ internal sealed partial class MirBuilder
     // and Made, once the value is complete, registers its Drop after the temporaries created while it was evaluated, so they are destroyed
     // after it; an exit that interrupts the build only ends its storage. Temp holds and makes a temp written from operands evaluated before.
     private MirPlace Hold(BoundType? type, Koto node, MirLocalRole role = MirLocalRole.None, string? name = null)
-        => new(this.Allocated(this.body.AddLocal(new(type, MirLocalKind.Temp, this.Info(node, local: true), Name: name, Role: role)), this.temporaries));
+        => new(this.Allocated(this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Temp, this.Info(node, local: true), Name: name, Role: role)), this.temporaries));
 
     // A held temp's value complete (Hold), in the scope of temporaries it was held in.
     private MirPlace Made(MirPlace temp)
@@ -230,7 +230,7 @@ internal sealed partial class MirBuilder
         for (long rank = 0, count = MirTypes.LevelCount(compilation.Types, type); rank < count; rank++)
         {
             var (step, arg) = MirTypes.LevelPart(compilation.Types, type, rank);
-            if (MirBody.SelectsPart(compilation.Types, type, step, (int)arg, out var part) && this.MayNeedDrop(part))
+            if (this.MayNeedDrop(this.body.ProjectedType(compilation.Types, type, step, (int)arg)))
             {
                 this.DropAt(this.body.Project(compilation.Types, new(local), step, (int)arg), source);
             }
