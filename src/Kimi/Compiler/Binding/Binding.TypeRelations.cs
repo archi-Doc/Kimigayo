@@ -239,7 +239,7 @@ public sealed partial class Binding
     }
 
     // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only, through the one
-    // pass's column (PairOuterImage; R7-M<m>).
+    // pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
         => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
             this.PairOuterImage(origin, substitution) ??

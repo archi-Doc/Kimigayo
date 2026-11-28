@@ -70,7 +70,7 @@ internal sealed class MirMoveData(TyCtxt types)
     private readonly MirTable<int> nevers = new(); // An Assign's Never parts' run, by statement index; a temp's newest tracked run, by ~local.
     private readonly MirTable<int> carried = new(); // An Assign's carries' run (pairs of a temp's path and the component's), by statement.
     private readonly MirTable<int> tested = new(); // A case test's run of Case paths, by block.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private int[] runs = []; // Runs of paths: a count, the next run of the same temp (-1: none), then the paths.
     private int[] trail = []; // Mirror's steps from a path up to its temp.
     private int runCount;

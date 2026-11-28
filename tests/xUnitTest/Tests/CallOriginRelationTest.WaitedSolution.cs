@@ -273,6 +273,13 @@ public partial class CallOriginRelationTest
     [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let n: i32 = 1\n    a = n@ref\n    var b = p\n    let o: Option<ref/(ref/i32)> = .Some(a@ref)\n    let r = keep(o, b@ref)\n    let g = func [r] () -> ref/i32 during b\n        return r\n    return g()@follow\n", "UnprovenOriginRelation_Kd@r")] // cap15e's invalid twin: a's candidate (p and n@ref) read in turn, n@ref does not outlive p
     // cap12
     [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "Unsupported_Kd@r")]
+    // cap12v, cap12's valid twin (G1544): k's candidate is a's region, read in turn to p, so the Closure's result holds (SPEC 15.3.6,
+    // 15.6.5); the waiting part's fit is a bound recorded on k's region, so it stays a call region still forming.
+    [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] () -> ref/i32 during p => r\n    return 0\n", "")]
+    // g239-jo4n (G1544; jo4z's form under a let): hb's per-call input b is named only by the waiting .None and by a Never argument, so
+    // it has no bound and no candidate (SPEC 15.3.6), and the Closure, checked on the assumed path (14.10.3), reads k's region as a fixed
+    // Origin with no premise: Unknown at k (15.6.5).
+    [InlineData("func hb(x: Option<ref/i32 during b>, b: ref/i32) -> ref/i32 during b => $abort(\"no\")\nfunc use() -> i32\n    let k = hb(.None, $abort(\"x\"))\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
     // cap15
     [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> ref/i32 during b\n        return r\n    return g()@follow\n", "Unsupported_Kd@r")]
     // Two overloads (10.1 Unknown applicability, 10.4): the selected candidate shows at `let z: i32 = r`.

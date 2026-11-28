@@ -153,7 +153,7 @@ public sealed partial class Binding
             (!this.ChecksOwnSite(conformance.Use) && this.ConsultsFailedPremise(conformance.Scope.Parent) is not null))
         {
             conformance.IsVerified = false;
-            if (conformance.Invalid && (this.partPrerequisites.ContainsKey(conformance.Use) || this.prerequisites.ContainsKey(conformance.Use)))
+            if (conformance.Invalid && (this.HasRest(conformance.Use, RestRole.Part) || this.HasRest(conformance.Use, RestRole.Read)))
             {
                 this.failedCause ??= conformance; // A use rests on a conformance that rests on its specification or its proof's evidence.
             }
@@ -468,7 +468,7 @@ public sealed partial class Binding
             }
             else if (failedRequirement is not null)
             {
-                this.partPrerequisites[conformance.Use] = failedRequirement;
+                this.Rest(conformance.Use, RestRole.Part, failedRequirement);
                 proof = CombineProof(proof, Invalid(BindingFailure.InvalidAssociatedType, [Cause(failedRequirement)]), true);
             }
 
@@ -512,7 +512,7 @@ public sealed partial class Binding
         // satisfy the requirement), the record is the conformance's own: the requirement (Related, role 1) and the clause (role 0).
         ConstraintProof RestOnSpecification(IsKoto clause, Koto? requirement)
         {
-            this.partPrerequisites[conformance.Use] = clause;
+            this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
             return Invalid(BindingFailure.InvalidAssociatedType, requirement is null ? [Cause(clause)] : [Rel(requirement), new(ProblemFactKind.Related, this.FactSite(clause), 0), Cause(clause)]);
         }

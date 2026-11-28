@@ -43,7 +43,8 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private readonly List<MirOperand> arguments = []; // The evaluated arguments of the calls being built, innermost last.
     private readonly List<int> leastAfter = []; // By argument of the calls being built: the least position of those evaluated after it.
     private readonly List<int> inspections = []; // The pending position of the left operand of each comparison being built, innermost last.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // A Type walk's scratch (MayNeedDrop, HoldsRaw).
+    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // HoldsRaw's scratch.
+    private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private MirBody body = null!;
     private Koto declaration = null!;
     private int named; // The bodies of the version whose program pass ran: a position of the build-order list (Name).

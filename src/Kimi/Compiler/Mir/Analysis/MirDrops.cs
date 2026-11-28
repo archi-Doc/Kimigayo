@@ -281,7 +281,7 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
 {
     private readonly List<Node> trees = []; // The state trees of the Drops recorded in the current solve, each in pre-order.
     private readonly List<StateEvent> events = [];
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private int[] last = []; // Each block's last group in the table's rows, -1 without one.
     private bool[] reached = []; // Each recorded Drop's block: whether the runtime edges reach it.
     private bool[] flagged = []; // Each path a judged row tests.
