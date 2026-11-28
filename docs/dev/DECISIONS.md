@@ -3995,7 +3995,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     - a direct closure call writing its environment (BU and R4);
     - `dictRawOk` on the MIR (A5; triage before BU's rows).
     - 4.8.2's "Slice members ... results retain `s.source`" was already inexact for `toArray` (pre-existing; its own "not the outer
-      borrow" and the transfer rule settle it).
+      borrow" and the transfer rule settle it). Closed by O-570 (a) (owner, 2026-11-29, verbatim 「すべて推奨案」): the sentence now
+      scopes retention to results that state `during source`.
 - **R4-M128 C2's receiver facts on `BoundClosure` (2c-2)** (2026-10-25; superseded in part by R4-M145; under R4-M126 §2.1 and D-1, D-9;
   one acceptance change, the by-value positions below)
   - Facts (SPEC 7.7.3, 8.14), written only by `ClosureEffects` (`Binding.ClosureReceivers`): `BoundCapture.BareReborrows`, an
@@ -13300,6 +13301,9 @@ resumed by R4-M86 (2026-10-20).
     by step 3's clause judge (`VisitTypeClause`), as an input's are; a Type derived from it rests on that row. Every other class of
     a result Type's declared relation stays the formation proof's.
   - Superseded in part by R7-M66 (D-944): the record of a call's fixed-fixed input; Binding records no body relation.
+  - Superseded in part by R7-M155 (PLAN G1544, 2026-11-29): the twelfth amendment's call-region clause: "without a candidate" means
+    unsolved by the candidate's solve, and whether the region has a candidate (SPEC 15.3.6) is read from the bounds recorded on it in
+    its body, once no body is being bound.
 
 - **BU-102 The C1-F4 view is its own validator: a broken contract throws in a complete compilation** (2026-11-05; PLAN G423, G263's
   item 3: R4's recommendation (c), accepted in G263's review N5; R4's consent C-20 for the MIR lines; supersedes in part R4-M101 E2 and
@@ -15378,6 +15382,8 @@ resumed by R4-M86 (2026-10-20).
     FunctionTypes' `ContractFits.Bound` (with a slot frame) apply the one `CallSubstitution`; `Bound`'s Origin step stays (PLAN G457
     (R2)); `InferReferenceSlots` and `PerCallReferenceSlot`'s result read stay two-step pattern reads, rechecked by the one-pass
     `Bound`.
+  - Amended by R7-M153 (R7-P7a phase 1, 2026-11-29): the one pass reads the own column, then the slot owner's chain column, then
+    `Declaring`; a pair's image reads the column the same pass picks.
 
 - **BU-180 A list is read by index, a node's children by the one walk (PLAN G609)** (2026-11-11; Front, Binding and Parsing; Major;
   redesigned one level up by its first review's B1; design `front\G609\design-r2.md` and its review ACCEPT, implementation review
@@ -17551,6 +17557,10 @@ resumed by R4-M86 (2026-10-20).
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
   - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetStandIn`); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
+  - Amended by R7-M155 (PLAN G1544, 2026-11-29; D1's run sentence, not superseded): every run of the candidate writes the same spelling
+    and records its bounds on the one row of (call, Origin) while the call's body is bound; `CallRegion(use, RegionKey(..))` stays
+    the region's identity, and G1544's mark reads the row once no body is being bound, so it never asks which writer opened the
+    region in which run. R7-M113 is unchanged.
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -31566,6 +31576,32 @@ Closure row of `MirCases.Branch`).
     missing row would accept or refuse what the part past the bound may hold); Storing silent on a Deep own contract, as O-62 (a) is
     for the Limit (it accepts an invalid body with no caller that dev rejects); per-input Deep now (above); a new walk (the Deep fact
     rides section 1's gate; its scaling rows cover it, C7).
+- **R7-M149 A store whose landing rests on a drop past the storage bound is the depth limit (PLAN G1471)** (2026-11-29; Middle;
+  Major, an acceptance mover) SPEC 5.2.1, 8.3.3, 15.6.4 rule A, 16.3, 23.1.1-23.1.2.
+  - `MirTypes.Need` is the destruction walk's need answer (`MirOutcome` over `MirDepths`): Decided where a part within the bound runs
+    or releases something, Deep where none does and a Type met past the bound is never entered within it, else none.
+    `MayNeedDrop` is its fail-closed projection (builder, A2, the move data, collector, codegen); its once-per-query visitor goes, so
+    `MirDepths` is the destruction walks' one depth policy.
+  - The storing rule's landing fact applies a kept Drop's redirect (depth 1, every input) where its value may hold a pointer and its
+    need is Decided; where the need is Deep it does not, and a refusal at a landing past depth 1 rests on the bound:
+    `OwnershipDepthLimit_Kd` at the store, through the store's one outcome (`overstoredPast`: the own contract's Deep joined with the
+    landing's), as R7-M125's Deep contract records. The clause reads A2's root Type (`MirCases.PremisedTypeOf`, the view's cases):
+    R4-M251's list of premised readers gains it.
+  - O-62 (a) stands: a decided cap stays silent; a fact undecided past the bound is SPEC 8.3.3's Resource record, not a loss.
+  - Moves (Q13): I accepted -> ODL at the store (dst0, dstField0, dstNoPtr0, dstLocal0); I accepted -> located record: a store the
+    rule refuses past depth 1 beside a value whose destruction builds no Drop (a Type met past the bound before it is entered within;
+    no Drop is built, so no cap): URS on an exact contract (dstElide0), ODL on a Deep one, and codegen elides that drop of nothing (drNothing);
+    ODL added at st's store on dst and dstField (counted); no V program newly rejected (dstRedirectV, V and rejected on dev, gains ODL at its 14:5 store; counted). Cost: a Dictionary slot for a HashSet entry per
+    walked Type; one Need walk per kept pointer-holding Drop of a gated body; no new body walk; O2 kernel A/B T-379 PASS (13 kernels, code differs in 0).
+  - Residual (PLAN G1558, its own unit): a decided need whose value holds a pointer only past the bound keeps the cap
+    (HoldsLoans' tracking yes).
+  - Rejected: Observation as the cap's fact (G1341 narrows it to observed Loans; a destructor runs code either way); a Deep verdict in
+    A2's table (codegen's Keep must stay fail-closed; a new vocabulary entry); a second need walk beside MayNeedDrop (two depth
+    policies); bundling G1468 (Binding's contract granularity, another owner).
+  - Supersedes in part R7-M125 ("A by-value input past the bound ... is silent on dev and here (O-62 (a)'s named silence)") and amends
+    R4-M190's silence ("a call or drop taking a pointer" becomes "a call, or a drop whose need is decided, taking a pointer; beside a
+    drop whose need lies past the bound, a refusal past depth 1 is the depth limit and an acceptance is not re-checked for its
+    redirect"): the reason that no longer holds is that the need walk's Deep was read as decided.
 - **R7-M126 A4 reads TyCtxt.Witness; the legacy comparison composition and A4's Limit class go** (2026-11-28, Middle; R7-P5a, R7
   plan revision 121, D-1324; A-12, G186).
   - Adopted (option (A)): `TyCtxt.Witness` takes the reading definition; a Self with an abstract part that is not abstract resolves
@@ -31854,6 +31890,91 @@ Closure row of `MirCases.Branch`).
     that is a union of its writes (S6: it kept reads a later range write replaced, and added a frame's reads twice or not at all); B,
     the union with its moves counted (a behaviour change no reader asks for); a dedupe filter in or after EndConsultation's loop (a
     symptom fix: the duplicates come from adding to a row the write should replace).
+- **R7-M153 A substitution reads a slot in one pass over its own column, its slot owner's chain and its declaring occurrence (PLAN
+  G149, G149-w; R7-P7a phase 1)** (Back, 2026-11-29; Q-874, W-407, d42bc259b4; design artifacts\units\r7p7\design-a.md; behaviour
+  unchanged) SPEC 6.1.3, 9.7.3, 15.6.4.
+  - Chain: `TyCtxt.Chain` is the one walk of a definition's enclosing declarations: `EnclosingDeclaration` (BU-60), then each
+    `NextEnclosing` (moved there from Binding.CapabilityParts), innermost first, up to and including the first Container; empty for
+    a member or a top-level declaration. It numbers the columns: the definition's own slots, then each function or accessor level's
+    (an accessor or a specialization adds none). A Container's slots have no column: its occurrence, a substitution's `Declaring`,
+    holds them. `InheritedArguments` and `CallSubstitution`'s pass read this walk.
+  - Published substitution: a substitution that Binding builds for a call or a frame holds its slot owner's own columns and the
+    empty chain. Only the builder from a Subst, `SubstitutionOf(Subst)` (StorageInstance, InstanceLength; `ForwardOrigin` builds
+    through it), sets `Chain`: the slot owner's `TyCtxt.Chain`, derived there and never passed in.
+  - One pass (BU-182): `Slot` reads a slot's own column, then the slot owner's chain column (`ChainSlot`, only below the column's
+    length), then the declaring occurrence. A chain column at or past the column picks none. Lengths (`SubstituteLength`) and a
+    family's arguments take the same steps, and an atom's pair image reads the column the same pass picks (`PairOuterImage`
+    through `Slot`; `DeclaringImage`'s pair arm is removed).
+  - Behaviour unchanged: before phase 2 no interned Subst has columns past its target's own, so every chain index gives -1, as
+    `ContainerSlot` did; Binding's frames have the empty chain.
+  - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
+  - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
+    own-only columns); a second walk.
+- **R7-M155 A `let` declaration marks the call regions it fixes; a marked region with no bound recorded once no body is being bound
+  has no candidate. The region's key stays its identity**
+  (2026-11-29; Front, Binding; PLAN G1544 (S2), G450; Major, a record mover; F's G1544-2 to G1544-5 and G1544-6)
+  SPEC 15.3.6, 15.4.4, 15.6.5, 14.10.3. Amends BU-104 and BU-223.
+  - **Rule:**
+    - A `let` region's value is published by PublishRegionValue (R8-M56). Each call region the value names, itself or as a meet's
+      operand, is marked `LocalRegion.FixedByDeclaration` (15.3.6's `let` sentence, "the Origin its declaration fixes"). The mark is
+      set-only and cleared only with the rows (ResetLocalRegions).
+    - Whether a marked region has a candidate (15.3.6: "If its row has no candidate") is read once, where the pass's region graph is
+      final: once no body is being bound. That is RegionBounded's first clause and O-471 (a)'s moment.
+      - The reader is OriginClasses' FormingCallRegion, at the C1-F4 view's row 6.
+      - A marked region with `HasRecordedBound` false is not forming. `HasRecordedBound` reads the row's `Parents`, whose one writer
+        is RecordRegionBound.
+      - A5 then records a failing chain at that region in a Closure body as `UnprovenOriginRelation_Kd` (15.6.5's Closure sentence),
+        not as the nested-body limit.
+    - Every RecordRegionBound on a call region runs while that region's own body is being bound, so no bound arrives after the read.
+      The callers are:
+      - PublishRegionValue;
+      - an obligation stamped with the forming body (a nested body never bounds it, BU-28);
+      - the selected call's RecordOpening;
+      - a waited variable's `Solved`.
+    - `HasRecordedBound` is one named read with three readers: HasRegionBounds and CallRegionComplete, each at a use by its own
+      contract, and FormingCallRegion once no body is being bound.
+  - **BU-104 (amended):** OpenUnsolvedOrigins' "without a candidate" means unsolved by the candidate's solve. Whether the region has a
+    candidate (15.3.6) is read from the bounds recorded on it in its body (the waiting part's fit, J2's E or a premise), once no body
+    is being bound.
+  - **BU-223 D1's run sentence (amended, not superseded):**
+    - Every run of the candidate (the first, the re-run after CompleteWaiting and 10.8.1's fixed re-check) writes the same spelling.
+      Each run records its bounds on the one row of (call, Origin) while the call's body is bound.
+    - `CallRegion(use, RegionKey(..))` stays the region's identity, one per (call, Origin) with BU-104's region. G1544's mark reads
+      the row once no body is being bound, so it never asks which writer (J2 or OpenUnsolvedOrigins) opened the region in which run.
+      jo4n's `b` is opened by both and gets one answer.
+    - R7-M113 is unchanged.
+  - **Rejected:**
+    - The read at the declaration (d3, G1544-4): a later solve in the same body records a bound after it. `pick(v, ..)` does so in
+      r1a-fill-later, -inv and -before, so the read depends on order (G1544-5).
+    - Copying the bound fact into the mark at each body's end: a second representation of one fact.
+    - A fixed-point loop, and re-running a solve to explain a record.
+    - J2's own key range, a fact set by the opener, and the WIP's `!IsSlotRegion`, as in d3.
+    - A CallRegionComplete gate at the use: that is R1-a's answer at a use (15.4.4), not the Closure class after Bind.
+    - Marking every call region with no bound, with no `let` mark: it would move `var` forms (P1, R7-O2) and the hole9 family.
+  - **Witnesses:**
+    - g239-a and g239-j (`none0(.None)`) move to `UnprovenOriginRelation_Kd` at `k`. g239-i stays valid.
+    - g239-jo4n (`hb(.None, $abort(..))`) gives `UnprovenOriginRelation_Kd` at `k` (14.10.3's assumed path).
+    - cap8, cap12 and cap12v keep their records. cap12v is valid: its waiting fit is a recorded bound.
+    - r1a-fill-later, -inv and -before keep dev's records.
+    - MirOriginsTest's typed-`let` row and its `choose`-operand row each give `UnprovenOriginRelation_Kd`.
+    - g239-k (design §D4.6, not a test) keeps the located limit. A bound that is recorded but reaches nothing is G450's remaining
+      under-read.
+- **R7-M156 A Case leaf's unread payload Pattern over a failed payload Type is marked, so its qualifier's record stands**
+  (2026-11-29, Front; PLAN G1555, F's G1555-3, G1555-4 and G1555-5; restores R7-M145's scope at R7-M150's Case-payload row).
+  SPEC 23.1.2, 9.5, 14.8.1.
+  - Rule: BindPattern's payload loop takes a payload Pattern whose declared payload Type failed (`HasFailureCauses`) to
+    PatternMarker against that declaration (`MarkPatternTree`, BindPattern's scope), in place of `RestOnFailure` on the child
+    alone. The marker's one `CaseQualifier` ask then reaches the child. A qualifier naming no enum is the child's own failure
+    (`InvalidPattern_Kd`), and its parts rest on it. Any other child, and its parts, rest on the payload's failure. No third
+    `CaseQualifier` caller. The marker's contract lists this start beside the failed Subject and a Case leaf's unread payload
+    Pattern.
+  - Records (Q13): +1 `InvalidPattern_Kd` at such a child, restoring an independent record that R7-N6a (Q-875) lost (o1:
+    `.A(Zq.C)` over `A(Missing)`, 5:8). o1twin's `.A(E.B)` keeps only `UnresolvedBinding_Kd` 2:7. A rested child's parts rest on
+    the payload declaration, not on the child, and an unread qualified child publishes its qualifier's lookup. Both are rejected
+    programs only. No acceptance moves.
+  - Rejected:
+    - an ask in the loop (a third `CaseQualifier` caller, a second copy of the marker's rule);
+    - an unconditional `InvalidPattern_Kd` at the child (B70's form: a dependent record at `.A(E.B)`).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
