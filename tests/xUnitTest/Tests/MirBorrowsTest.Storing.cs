@@ -302,7 +302,7 @@ public sealed partial class MirBorrowsTest
     // five records): st's store of t's own part past t is invalid, as "direct"; its input d holds an i64 34 entries down, past
     // StorageBound, and t's written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17). d is by
     // value, so it is dropped at st's exit; its need lies past the bound (MirTypes.Need: Deep), so Redirects does not apply its redirect
-    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M<m>, PLAN G1471). st's raw layer states no
+    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M149, PLAN G1471). st's raw layer states no
     // Origin and st writes it, so by SPEC 15.6.4 each call retains every argument, d included, and d's first component borrows x within
     // the bound: x's Loan lives in t's referent past x, `var x = 1`'s ComparisonLoanConflict_Kd, a decided row's record beside the call's
     // Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's at h's call. Each caller's records stand.
@@ -328,7 +328,7 @@ public sealed partial class MirBorrowsTest
     // Deep, and no call of it. d is a borrow, which needs no drop. Its referent's parts are no sources of their own (SPEC 15.6.3), so
     // the input fold asks past the bound only at an exclusive layer. d's referent holds one 33 entries down, the first meeting past
     // StorageBound, so d's sources are undecided there and st's own contract is Deep. A by-value d's drop is undecided past the bound,
-    // so its store is the depth limit too (DECISIONS R7-M<m>, the next Theory); these rows keep d a borrow, which needs no drop, so the
+    // so its store is the depth limit too (DECISIONS R7-M149, the next Theory); these rows keep d a borrow, which needs no drop, so the
     // contract's Deep alone decides; with scalars alone past the bound d is exact (dstU0). "direct" and "field" store t's (h's) own
     // part past it, invalid: the rule refuses on the decided rows, a missing row of a lower bound, so the store is the depth limit, its
     // one record (a Q13 class 4 move from dev's UnretainedRawStore_Kd at the same store). "other" stores u's part, other storage (rule A
@@ -347,7 +347,7 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(expected, Records(source));
     }
 
-    // SPEC 5.2.1, 15.6.4 rule A, 8.3.3, 23.1.1 (DECISIONS R7-M<m>, PLAN G1471; twins dst0, dstField0, dstOther0, dstReached0, dstNoPtr0,
+    // SPEC 5.2.1, 15.6.4 rule A, 8.3.3, 23.1.1 (DECISIONS R7-M149, PLAN G1471; twins dst0, dstField0, dstOther0, dstReached0, dstNoPtr0,
     // dstRuns0, dstRunsOther0, dstElide0, dstLocal0): a StoringForms body beside a by-value input d (the format, its {0} an i64 34 entries
     // down) or a local (localPast) that may hold a pointer and is dropped at st's exit. Where that drop's need lies past the bound
     // (MirTypes.Need: Deep) Redirects does not apply its redirect, so a refusal at a landing past depth 1 rests on the bound:

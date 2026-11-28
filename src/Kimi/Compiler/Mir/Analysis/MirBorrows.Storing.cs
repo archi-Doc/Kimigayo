@@ -42,7 +42,7 @@ namespace Kimi.Compiler.Mir;
 // on its decided rows as on exact ones; where the rule refuses there, a missing Value or pair row is not conclusive, so the store takes
 // OwnershipDepthLimit_Kd instead, the record a Deep call takes (MirBorrows.Reports' Limit): the body's own check, independent of each
 // caller's record at its call (SPEC 23.1.2; the Middle's G408-B A5 ruling 1). So does a refusal at a landing past depth 1 where the
-// landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M<m>): the store's one outcome (`overstoredPast`) joins the contract's Deep and the
+// landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M149): the store's one outcome (`overstoredPast`) joins the contract's Deep and the
 // landing's, and Locations records by it.
 // Never where the value's own part is the destination's layer, reached through no own step (a self-link, O-56 (a), SPEC 5.2.1).
 // The own step applies only at a destination whose own address holds raw layers none of which states an Origin (MirBorrows.PunKeys'
@@ -55,8 +55,9 @@ namespace Kimi.Compiler.Mir;
 // Not read (silence, named limits): a store in an `unsafe` scope (the author's obligation, SPEC 5), Closure, accessor, default-template
 // and static-initializer bodies, a call's store (G581-2), a value or pointer whose fact a join, loop head, part, call result, read-back or
 // exposure lost, a landing any redirect may have moved, a record Binding joins over a storage where another position lets i by Value,
-// an owned value's Drop A2 keeps whose need is decided (its destruction may run code), and a body whose own contract is the Limit (no rows; O-62 (a)). A Drop
-// whose Type a case substitutes makes its body view-dependent (MirMoveData.ViewDependent), so the Drop row reads each view's verdict.
+// an owned value's Drop A2 keeps whose need is decided (its destruction may run code), and a body whose own contract is the Limit (no rows;
+// O-62 (a)). A Drop whose Type a case substitutes makes its body view-dependent (MirMoveData.ViewDependent), so the Drop row reads each
+// view's verdict.
 // Must not decide retention (TyCtxt.Retains), read a raw layer's Origin, or decide by the syntax of a Type.
 internal sealed partial class MirBorrows
 {
@@ -233,7 +234,7 @@ internal sealed partial class MirBorrows
                 this.PointerType(terminator.Place))
             {
                 // Its destruction may run code that writes a pointer it holds where its need is decided (A2's question, its root Type);
-                // past the bound the redirect is not applied, and the landing rests on the bound (DECISIONS R7-M<m>).
+                // past the bound the redirect is not applied, and the landing rests on the bound (DECISIONS R7-M149).
                 var need = MirTypes.Need(types, cases.PremisedTypeOf(terminator.Place), cases.View, this.entered);
                 all |= need.IsDecided;
                 this.landed = this.landed.Join(need.IsDeep ? MirOutcome.Deep : MirOutcome.None);

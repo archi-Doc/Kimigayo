@@ -202,7 +202,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         static string Nested(string inner, int levels) => new string('(', levels) + inner + string.Concat(Enumerable.Repeat(", i32)", levels));
     }
 
-    // SPEC 16.3, 23.1.1 (DECISIONS R7-M<m>, R4-M153's revision 3): the need walk enters a Type at the shallowest depth it meets it, so a
+    // SPEC 16.3, 23.1.1 (DECISIONS R7-M149, R4-M153's revision 3): the need walk enters a Type at the shallowest depth it meets it, so a
     // Type met past the bound (40 levels down a Tuple of i32) and entered within it beside (8 levels down, the deep one's tail being the
     // shallow one's Type) is no Deep part: nothing needs a drop, the deep component first or last (a walk that met each Type once per
     // query would answer may-need where the deep one comes first).
@@ -221,7 +221,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // SPEC 23.1.1, 23.1.2 (DECISIONS R4-M153's revision 3): a walk's answer is the Join of its parts' outcomes, the same in every order of
     // a Tuple's components, an Array element's components and a struct's Fields. Beside a part past the bound (deep, a Tuple of i32
     // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes; the need
-    // walk, DECISIONS R7-M<m>: a string, whose release runs, and an abstract part, whose instance decides; the guard:
+    // walk, DECISIONS R7-M149: a string, whose release runs, and an abstract part, whose instance decides; the guard:
     // an exclusive reference to a borrow, and a stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a
     // Loan), and a Limit part outranks it (an abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a
     // shared path, NamedLimit, in either order: gLimitP, gPLimit). At depth 10 nothing is past the bound (deep: none) and each answer is
