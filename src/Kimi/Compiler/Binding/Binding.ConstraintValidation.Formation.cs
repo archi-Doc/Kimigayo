@@ -69,13 +69,15 @@ public sealed partial class Binding
         }
 
         var outer = this.openFormation;
-        this.openFormation = (scope, this.formedParts.Begin(this.storageVersion));
+        var query = this.formedParts.Begin(this.storageVersion);
+        this.openFormation = (scope, query);
         try
         {
-            return this.CheckTypeConstraints(type, scope, this.openFormation.Query, site);
+            return this.CheckTypeConstraints(type, scope, query, site);
         }
         finally
         {
+            this.formedParts.End(query);
             this.openFormation = outer;
         }
     }
@@ -106,7 +108,17 @@ public sealed partial class Binding
     // scope. It enters no Function Type's components at any depth: a nested signature's result is judged where it is written
     // (BindFunctionType, R4-M162), and its inputs are that signature's premises, proven at its value calls (R4-M137).
     private ConstraintProof CheckDeclaredTypeConstraints(BoundType type, BindingScope scope, QuerySite site)
-        => this.CheckDeclaredTypeConstraints(type, scope, this.formedParts.Begin(this.storageVersion), site);
+    {
+        var query = this.formedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.CheckDeclaredTypeConstraints(type, scope, query, site);
+        }
+        finally
+        {
+            this.formedParts.End(query);
+        }
+    }
 
     private ConstraintProof CheckDeclaredTypeConstraints(BoundType type, BindingScope scope, uint query, QuerySite site)
     {

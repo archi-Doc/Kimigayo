@@ -285,9 +285,17 @@ public sealed partial class Binding
         BoundType? image = null;
         var pairs = this.evidencePairs.Begin(this.storageVersion);
         var joins = this.evidenceJoins.Begin(this.storageVersion);
-        foreach (var source in binding.EvidenceSources)
+        try
         {
-            Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, source.Path.Scope));
+            foreach (var source in binding.EvidenceSources)
+            {
+                Read(source.Path, source.Identity, source.Required, this.ContractType(source.Written, source.Path.Scope));
+            }
+        }
+        finally
+        {
+            this.evidenceJoins.End(joins);
+            this.evidencePairs.End(pairs);
         }
 
         pending = image is null;

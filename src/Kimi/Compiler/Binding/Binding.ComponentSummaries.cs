@@ -227,7 +227,15 @@ public sealed partial class Binding
             {
                 if (types[t].BindingState != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
                 {
-                    this.Scan(summary, stored, t, this.scannedParts.Begin(this.storageVersion));
+                    var query = this.scannedParts.Begin(this.storageVersion);
+                    try
+                    {
+                        this.Scan(summary, stored, t, query);
+                    }
+                    finally
+                    {
+                        this.scannedParts.End(query);
+                    }
                 }
             }
         }
@@ -330,29 +338,36 @@ public sealed partial class Binding
         var before = (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
         var types = summary.Declaration.Adt!.Types;
         var query = this.summaryParts.Begin(this.storageVersion);
-        for (var t = 0; t < types.Count; t++)
+        try
         {
-            // As the stored walk judged an instantiated Field: Invalid is Error, an unbound or unresolved one Unknown.
-            if (types[t].BindingState == BindingState.Invalid)
+            for (var t = 0; t < types.Count; t++)
             {
-                summary.Fail(types[t]);
-            }
-            else if (StoredTypeOf(types[t]) is not { } stored)
-            {
-                summary.Unresolved = true;
-            }
-            else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
-            {
-                summary.Unresolved |= !invalid;
-                if (invalid)
+                // As the stored walk judged an instantiated Field: Invalid is Error, an unbound or unresolved one Unknown.
+                if (types[t].BindingState == BindingState.Invalid)
                 {
-                    summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
+                    summary.Fail(types[t]);
+                }
+                else if (StoredTypeOf(types[t]) is not { } stored)
+                {
+                    summary.Unresolved = true;
+                }
+                else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
+                {
+                    summary.Unresolved |= !invalid;
+                    if (invalid)
+                    {
+                        summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
+                    }
+                }
+                else
+                {
+                    this.Walk(summary, stored, t, query);
                 }
             }
-            else
-            {
-                this.Walk(summary, stored, t, query);
-            }
+        }
+        finally
+        {
+            this.summaryParts.End(query);
         }
 
         return before != (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
