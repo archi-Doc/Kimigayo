@@ -165,7 +165,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-            // judged); the reader (IsSelectionCandidate, NamesReference, SameConformanceType) identifies the rest.
+            // judged); the reader (SameFoundReference, SameConformanceType) identifies the rest.
             var start = this.premiseRows.Count;
             classes = this.PremiseRows(type, scope, this.premiseRows);
             for (var i = start; i < this.premiseRows.Count; i++)
@@ -208,10 +208,10 @@ public sealed partial class Binding
                         source ??= searching;
                     }
                     else if (!ReferenceEquals(found, associated) || !IsBoundContractReference(foundReference!) ||
-                        !this.IsSelectionCandidate(candidate, type, foundReference!, foundReference!.Type, scope, site))
+                        !this.SameFoundReference(candidate, foundReference!, type, scope, site))
                     {
                         // SPEC 8.5.1: paths with equal bindings count once, so a reference naming the earlier match's conformance (one
-                        // bound reference at `type` in `scope`, SelectionMembers) names the same associated Type; any other is an alternative.
+                        // bound reference at `type` in `scope`, SameFoundReference) names the same associated Type; any other is an alternative.
                         alternative ??= identity;
                         (this.ambiguousAssociatedMatches ??= new()).Add(new(found, foundReference!));
                         this.ambiguousAssociatedMatches.Add(identity);
@@ -220,6 +220,15 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 8.5.1: two keyed shapes SearchAssociated found name one conformance when they are of one declaration and one key, at `type`'s
+    // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). Keys, not instances: a key's Contract Self stays,
+    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M<n>'s
+    // limit). Removed when SearchAssociated's keys are instantiated on both sides.
+    private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
+        => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||
+            (candidate.Type is { } formal && ReferenceEquals(formal.Symbol, found.Type!.Symbol) && this.StoredType(formal, type) is { } at &&
+                this.SameConformanceType(at, found.Type, scope, site)));
 
     // SPEC 9.7.3, 8.5.2, 8.8.2: a nested Type named through a Core qualifier also resolves as an associated Type when the qualifier's
     // applied Type has one of that name with conformance evidence: a premise, or a conformance with a declared path without premises,

@@ -196,6 +196,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs:AssociatedInPath=1 sufficient",
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:ResolveAssociated=1 declared",
+        "Binding.AssociatedTypes.cs:SameFoundReference=1 sufficient",
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
