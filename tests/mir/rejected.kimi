@@ -19,3 +19,10 @@ func targetless(a: i32)
     loop
         yield helper(a)
 func helper(a: i32) -> i32 => a
+func untypedJoin(c: bool) -> i32
+    return if c => missing else => missing2
+func untypedExit(c: bool) -> i32
+    var x: i32 = 0
+    x = label l: do
+        exit to l (if c => missing else => missing2)
+    return x

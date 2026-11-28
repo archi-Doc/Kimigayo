@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // closed under decomposition and congruence, each class with its state and its finality.
 public sealed partial class Binding
 {
-    private sealed partial class IdentityClasses(Binding binding)
+    internal sealed partial class IdentityClasses(Binding binding)
     {
         internal const byte One = 0;
         internal const byte Limit = 1; // R7-C2c2 c2-4: the binding grounds' closure limit (PremiseClosureLimit), below every error state
@@ -47,8 +47,9 @@ public sealed partial class Binding
         private readonly List<int> open = new();
         private readonly List<byte> cycle = new();
         private readonly List<(int Root, int Member, int Component)> stack = new();
-        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's walk (R7-C3 C3d)
+        private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's and TypesWith's walk (R7-C3 C3d)
         private readonly List<BoundType> groupWalk = new();
+        private readonly List<int> reach = new(); // TypesWith's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -65,7 +66,44 @@ public sealed partial class Binding
 
         internal int Work { get; private set; }
 
+        // G1406-11 C-a: whether this is a Limited reading's table (R(A), Binding.ReadingOf, its one writer by MarkLimited);
+        // its judgment's writer refuses an answer left Unknown over it (ReadIdentityLimit) and its Refuted answers false (Binding.IdentityRefuted). Open clears it.
+        internal bool Limited { get; private set; }
+
+        // SPEC 8.2.3's Refuted at known heads (G1406-26 D1): whether `a` and `b` differ at a corresponding position where both heads are
+        // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
+        // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
+        // position decides nothing here; SameHead reads no length arguments.
+        internal static bool Distinct(BoundType a, BoundType b)
+        {
+            if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
+            {
+                return false;
+            }
+
+            if (!SameHead(a, b))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < a.Components.Count; i++)
+            {
+                if (Distinct(a.Components[i], b.Components[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A known head (Distinct's): no abstract Type, pair layer or open position, so a check that read only the head and its arity read
+        // no class (G1406-59: a written form's side, Binding.IdentityRead).
+        internal static bool Known(BoundType type) => !type.IsAbstract && !type.IsPairLayer && type.Kind is not (BoundTypeKind.Open or BoundTypeKind.OpenSlot);
+
         internal void Read(Completion availability) => this.provisional |= availability == Completion.Provisional;
+
+        internal void MarkLimited() => this.Limited = true;
 
         internal void Open(BindingScope view)
         {
@@ -76,6 +114,7 @@ public sealed partial class Binding
 
             this.scope = view;
             this.provisional = false;
+            this.Limited = false;
             this.Work = 0;
             this.Worst = One;
             this.node.Clear();
@@ -113,6 +152,7 @@ public sealed partial class Binding
             this.projectionMembers.Clear();
             this.forms.Clear();
             this.forming.Clear();
+            this.reach.Clear();
         }
 
         internal void Premise(BoundType a, BoundType b, Completion availability)
@@ -196,6 +236,53 @@ public sealed partial class Binding
             return false;
         }
 
+        // e2-7 (O-532 (b), G1406-27; SPEC 8.3.3 Limits): the Types of `type` and of the premises it reaches in this table, each once: the
+        // parts of `type` (Arity and Component, as Add walks them) that are no node, and the nodes of each connected part (Reach) that one
+        // of its parts is in, by InGroup's one walk. Over T(G) it is a closure's measure (ContractSolver's ExtendRound): the root's part
+        // of G, a function of (root, G), linear in both, read from no other table.
+        internal int TypesWith(BoundType type)
+        {
+            this.Reach();
+            var count = 0;
+            this.groupSeen.Clear();
+            this.groupWalk.Clear();
+            this.groupWalk.Add(type);
+            while (this.groupWalk.Count != 0)
+            {
+                var part = this.groupWalk[^1];
+                this.groupWalk.RemoveAt(this.groupWalk.Count - 1);
+                if (this.node.TryGetValue(part, out var n))
+                {
+                    n = this.Part(n);
+                    count += this.groupSeen.Add(this.types[n]) ? -this.reach[n] : 0; // a part once, by its root's Type
+                }
+                else if (this.groupSeen.Add(part))
+                {
+                    count++;
+                    for (var i = 0; i < Arity(part); i++)
+                    {
+                        this.groupWalk.Add(Component(part, i));
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        // G1406-74, G1406-76 (SPEC 8.2.3, 10.8): whether `a` and `b` are nodes of one connected part (Reach), so the table's identity
+        // premises link them, directly or through other Types; false where either is no node. FailUnboundSlots' link test over a Limited
+        // S reading (JudgedSignatureNames).
+        internal bool SamePart(BoundType a, BoundType b)
+        {
+            if (!this.node.TryGetValue(a, out var x) || !this.node.TryGetValue(b, out var y))
+            {
+                return false;
+            }
+
+            this.Reach();
+            return this.Part(x) == this.Part(y);
+        }
+
         // R7-C3 C3d (F's C2/C3 rulings 332, 333; SPEC 8.3.4, 23.1.2): the whole of a pair layer in the final error group `group` whose binder
         // admits no case in this view (PairHead's empty set, 8.3.4's Error: the failed input the group's meets read), else null. One scan
         // of the nodes, on an error group only.
@@ -213,12 +300,14 @@ public sealed partial class Binding
             return null;
         }
 
-        // The worst final error class this table holds that the parent's table does not hold with the same state for the same member (the
-        // premises that first form it are this scope's), whether an own error class is still waiting for its Origin declarations, and
-        // whether an own final class is at the closure limit, which a worse class hides from Worst; each own final error group with its
-        // worst state, appended to `groups` (R7-C3 C3d: the recorder's one record per group, PLAN G830).
+        // The worst final error class this table holds that the parent's table does not hold with the same state for any of its members
+        // (the premises that first form it are this scope's: FormedInParent), whether an own error class is still waiting for its Origin
+        // declarations, and whether an own final class is at the closure limit, which a worse class hides from Worst; each own final error group with its
+        // worst state, appended to `groups` past its entry count (R7-C3 C3d: the recorder's one record per group, PLAN G830), so a
+        // recorder nested in another's reads (a closure's, e2-7 C1) appends its own range.
         internal (byte Worst, bool Waiting, bool Limited) OwnError(IdentityClasses? parent, List<(int Group, byte State)> groups)
         {
+            var start = groups.Count;
             var (worst, waiting, limited) = (One, false, false);
             for (var root = 0; root < this.types.Count; root++)
             {
@@ -227,8 +316,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                if (parent is not null && parent.node.TryGetValue(this.types[this.head[root]], out var p) && parent.state.Count > p &&
-                    parent.state[parent.Find(p)] == this.state[root] && !parent.incompleteClass[parent.Find(p)])
+                if (parent is not null && FormedInParent(parent, root))
                 {
                     continue; // The parent's premises formed it first.
                 }
@@ -238,15 +326,15 @@ public sealed partial class Binding
                 limited |= !this.incompleteClass[root] && this.state[root] == Limit;
                 if (!this.incompleteClass[root])
                 {
-                    AddGroup(groups, this.Group(root), this.state[root]);
+                    AddGroup(groups, start, this.Group(root), this.state[root]);
                 }
             }
 
             return (worst, waiting, limited);
 
-            static void AddGroup(List<(int Group, byte State)> groups, int group, byte state)
+            static void AddGroup(List<(int Group, byte State)> groups, int start, int group, byte state)
             {
-                for (var i = 0; i < groups.Count; i++)
+                for (var i = start; i < groups.Count; i++)
                 {
                     if (groups[i].Group == group)
                     {
@@ -257,7 +345,28 @@ public sealed partial class Binding
 
                 groups.Add((group, state));
             }
+
+            // G1406-47: whether the parent's premises formed a class first: the parent's class of one of its members is final (complete)
+            // and holds the same state. A set test over the members, linear in the class: a class's head is its first-formed member, the
+            // walk's schedule, which no answer reads.
+            bool FormedInParent(IdentityClasses outer, int at)
+            {
+                for (var m = this.head[at]; m >= 0; m = this.next[m])
+                {
+                    if (outer.node.TryGetValue(this.types[m], out var p) && outer.state.Count > p && outer.state[outer.Find(p)] == this.state[at] &&
+                        !outer.incompleteClass[outer.Find(p)])
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
+
+        // e2-7 (R3.1): whether two Types are in one class of the table, whatever its state (Same is Proven's): the rows of a closure that
+        // join its key's class (E, Binding.FileClosure). No judgment.
+        internal bool Joins(BoundType a, BoundType b) => this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b);
 
         // Verdict's Proven: one final class in state One, or one head and agreeing attributes over Proven parts.
         internal bool Same(BoundType a, BoundType b)
@@ -1457,6 +1566,57 @@ public sealed partial class Binding
             return n;
         }
 
+        // The connected parts of the nodes (G1406-27), read by TypesWith (a closure's measure) and SamePart (G1406-74's link sets, the
+        // slots a premise links): a class's members are one part (a premise joins its sides) and so are a node and each component with
+        // an abstract part (each a node, Add; a closed Type, as a projection's Contract, is itself alone and connects nothing), built once
+        // per table after its last node or join (Union empties them), linear in the nodes and their components (union by size).
+        private void Reach()
+        {
+            if (this.reach.Count == this.types.Count)
+            {
+                return;
+            }
+
+            this.reach.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.reach.Add(-1);
+            }
+
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.Join(n, this.Find(n));
+                for (var i = 0; i < Arity(this.types[n]); i++)
+                {
+                    if (Component(this.types[n], i) is { HasAbstractPart: true } part)
+                    {
+                        this.Join(n, this.node[part]);
+                    }
+                }
+            }
+        }
+
+        private int Part(int n)
+        {
+            while (this.reach[n] >= 0)
+            {
+                n = this.reach[n];
+            }
+
+            return n;
+        }
+
+        private void Join(int a, int b)
+        {
+            (a, b) = (this.Part(a), this.Part(b));
+            if (a != b)
+            {
+                (a, b) = this.reach[a] <= this.reach[b] ? (a, b) : (b, a); // the larger part keeps its root
+                this.reach[a] += this.reach[b];
+                this.reach[b] = a;
+            }
+        }
+
         private int Find(int n)
         {
             while (this.parent[n] != n)
@@ -1484,6 +1644,7 @@ public sealed partial class Binding
 
             this.parent[y] = x;
             this.incompleteClass[x] |= this.incompleteClass[y];
+            this.reach.Clear();
             return true;
         }
     }

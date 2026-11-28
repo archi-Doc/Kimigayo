@@ -82,14 +82,16 @@ public sealed partial class Binding
     private readonly HashSet<(BoundType Type, RetentionAtom At, OriginVariance Variance, bool Callable)> retentionPositions = new();
     private readonly HashSet<(BoundType Type, RetentionAtom At)> retentionStored = new(); // StoredRawSources' visits, once per Type and position.
 
-    // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from the signature's declaration
-    // (DeclareSignature) to its rows: where a walk met a state past its bound where it asks and never entered it within the bound (Enters,
-    // the walks' Past reads), the Type of the value the missing finding concerns: the argument for the input fold and HiddenKind,
-    // `position` for Writes, the declared Type for ViewedDeclared, and each part TyCtxt.HandedCallables left unentered past HandedBound.
+    // G408B-16, G408B-17: the subjects of the findings a walk of the computation left undecided, from its first walk (HandedSignatures
+    // for a callee's contract, RetainsErased for an erased signature, each beginning it empty) to its rows: where a walk met a state past
+    // its bound where it asks and never entered it within the bound (Enters, the walks' Past reads), the Type of the value the missing
+    // finding concerns: the argument for the input fold and HiddenKind, `position` for Writes, the declared Type for ViewedDeclared, each
+    // part TyCtxt.HandedCallables left unentered past HandedBound, and each Type whose premise rows HandedSignatures read cut at the round
+    // bound (SPEC 8.3.3, G1406-70).
     // The contract is Deep (its rows, CallRetention.IsDeep) only where a holder the rows name and one of these subjects can carry a Loan or
     // an address (HolderCarries, AnyCarries, after RetentionRows): a finding about a value that carries neither retains nothing, whatever
     // the walk would have found, and elsewhere no verdict reads it (G408B-6 (3)). Cleared when the computation ends (EndRetention), so it
-    // holds DeclareSignature's reading, which comes before BeginRetention.
+    // holds HandedSignatures' and DeclareSignature's readings, which come before BeginRetention.
     // Each subject carries the cases of the view it was read in (its writer's RetentionView.Cases), the one member MayCarry reads.
     private readonly List<(BoundType? Type, PairCase[] Cases)> retentionPast = new();
     private List<BoundType> retentionScope = new();
@@ -175,6 +177,7 @@ public sealed partial class Binding
         try
         {
             this.retentionDeclared.Clear();
+            this.retentionPast.Clear(); // No declaration and no premise walk (HandedSignatures): it begins with no subject.
             this.retentionViews = (new(null, []), new(null, cases));
             environment = this.BeginRetention(use, inputs, result, null, 0);
             this.RetentionPremises(environment, null, inputs, result, null, default);
@@ -206,13 +209,21 @@ public sealed partial class Binding
     // whose projection chain repeats an associated declaration (Recurs: `associate Next is Mk`) is not walked, a subject just below an
     // own recursing Type included (an own `T.(Mk).Next.(Mk).Next` skips `T.(Mk).Next.(Mk).Next.(Mk).F`): its rows are those of its
     // first occurrence, Self one link deeper, so the walk is finite (probed for raw writers; an Origin writer at such a level is
-    // unprobed). Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit).
+    // unprobed). Each (subject, Contract) once; whether each substitutes (false: CallRetention.Limit). e2-7 (SPEC 8.3.3, 15.6.4;
+    // G1406-70, BU-274, R7-M125): a reading cut at the round bound (FirstRows' Limited) keeps the rows it found, identities obtained
+    // before the limit, and lacks only rows past it, so the Type it read is a part past the bound (retentionPast), Deep where a holder
+    // can carry (RetentionRows). That subject carries exactly when a missing row can matter: such a row hands a callable, a Function,
+    // which MayCarry counts as carrying, and the Type names a parameter (a Type rooted in none has no row), which it counts too, so the
+    // holders decide. The walk refuses once while the pass produces (ReadIdentityLimit at `use`, G1406-18 C2): the contract's one walk
+    // that refuses. It begins the computation's subjects (retentionPast) empty, so a walk no computation followed (its `false`, or an
+    // instance that does not substitute) leaves none to the next.
     internal bool HandedSignatures(Koto use, ReadOnlySpan<BoundType> signature, List<ErasedSignature> handed)
     {
         handed.Clear();
         this.retentionContracts.Clear();
         this.retentionReached.Clear();
         this.retentionWalk.Clear();
+        this.retentionPast.Clear();
         foreach (var type in signature)
         {
             this.Reach(type);
@@ -250,7 +261,12 @@ public sealed partial class Binding
             }
 
             var start = this.premiseRows.Count;
-            this.FirstRows(type, scope, this.premiseRows);
+            if (this.FirstRows(type, scope, this.premiseRows) is { Limited: true } limited)
+            {
+                this.retentionPast.Add((type, []));
+                this.ReadIdentityLimit(use, scope, limited);
+            }
+
             var end = this.premiseRows.Count; // A nested request's range is above it and gone when the request returns.
             try
             {
