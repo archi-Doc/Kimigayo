@@ -121,13 +121,13 @@ internal sealed partial class TyCtxt
         CallRetention retention;
         if (owner is null)
         {
-            retention = binding.RetainsErased(use, inputs, signature.Components[1], signature.Binder, []);
+            retention = binding.RetainsErased(use, inputs, signature.Components[1], signature.Binder, held);
         }
         else
         {
             inputs = receiver is { } kind ? [binding.ClosureReceiver(owner, kind, closure!), .. inputs] : inputs;
             retention = !binding.HandedSignatures(owner, [.. signature.Components], this.retentionBounds) ? CallRetention.Limit
-                : binding.Retains(owner, inputs, signature.Components[1], null, CollectionsMarshal.AsSpan(this.retentionBounds), new(binding.ConstraintScope(owner), []));
+                : binding.Retains(owner, inputs, signature.Components[1], null, CollectionsMarshal.AsSpan(this.retentionBounds), new(binding.ConstraintScope(owner), held));
         }
 
         this.retentions.Add(key, retention);
@@ -143,13 +143,14 @@ internal sealed partial class TyCtxt
     {
         var use = binding.DefinitionUse(definition);
         var receiver = this.DestructionReceiver(part);
-        var key = new RetentionKey(null, receiver, null, new(binding.ConstraintScope(use), this.CasesOf(receiver, cases)), null, binding.RetentionState, null);
+        var held = this.CasesOf(receiver, cases);
+        var key = new RetentionKey(null, receiver, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null);
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, null, []);
+        var retention = binding.RetainsErased(use, [receiver], BoundType.Unit, null, held);
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -321,9 +322,10 @@ internal sealed partial class TyCtxt
             }
         }
 
+        var held = types is null ? [] : this.CasesOf(types, cases);
         if (ErasedCallee(declaration, types) is { } binder)
         {
-            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, []);
+            return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, held);
         }
 
         var bounds = this.retentionBounds;
@@ -342,7 +344,7 @@ internal sealed partial class TyCtxt
             bounds[i] = bounds[i] with { Signature = this.CaseType(bound, cases), Declared = bounds[i].Signature };
         }
 
-        return binding.Retains(declaration, inputs, result, types, CollectionsMarshal.AsSpan(bounds), new(scope, []));
+        return binding.Retains(declaration, inputs, result, types, CollectionsMarshal.AsSpan(bounds), new(scope, held));
     }
 
     // SPEC 16.3.1, 15.6.4 (DECISIONS BU-47): the destruction receiver of a destroyed part, input 0 of its destruction's retention: `uniq/P`
