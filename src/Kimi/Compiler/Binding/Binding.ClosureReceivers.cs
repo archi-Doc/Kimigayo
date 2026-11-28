@@ -24,11 +24,11 @@
 //   receiver reads (value calls, candidate selection and Callable proofs, effects and the MIR builder);
 //   CaseFreeReceiver and the captures' BareReborrows, from which a view of one case reads that case's receiver; Classified;
 //   ExclusiveUse and ExclusiveReborrow, the Exclusive cause a write record names (Binding.Diagnostics.cs); Unlisted, which
-//   BindConcreteClosure fails as a broken contract, a located InternalInvariant_Kd (DECISIONS R7-M53; R4-M145's net); Undecided,
+//   ClassifyReceiver fails as a broken contract, a located InternalInvariant_Kd (DECISIONS R7-M53; R4-M145's net); Undecided,
 //   the uses whose need no fact decides (a foreign import's call passed a pointer reached from a capture, DECISIONS R7-Y2; a write through
 //   a body local only some definitions derive from an environment pointer, R7-Y2c), which it fails alike.
 // - Invariants: Classify runs once per binding of a Closure that bound its body, right after it, from the facts BindClosure and
-//   BindConcreteClosure reset (Shared, no mark, no cause, not Classified); only this binding's captures are classified; the
+//   FormClosure reset (Shared, no mark, no cause, not Classified); only this binding's captures are classified; the
 //   case-free receiver only strengthens, Receiver is derived from the facts once at the end and the first exclusive use while the
 //   call is not Consuming is kept; a nested function's body is never visited, so one Closure is classified at a time. What a
 //   Classify knows of a node (Facts: its Op, its children's takes recorded, its own takes) is that Classify's: the store is emptied at
