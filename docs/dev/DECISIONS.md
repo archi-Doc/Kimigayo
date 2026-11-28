@@ -15271,6 +15271,13 @@ resumed by R4-M86 (2026-10-20).
     calls it, `ReadTypeReferent` calls it for the value read (SPEC 3.5.3, 10.2) and ends in `IsReadType`, which now answers a
     primitive Scalar too. `ReadReferent` is one read of `ReadTypeReferent` (its `ScalarReferent` arm and its pair arm are deleted).
     A conversion's operand is read before a case is selected (`Binding.Conversions`; SPEC 13.5.2).
+  - Amended by E27 (2026-11-28; G1406-75, owner O-556 (a)): `ReadTypeReferent` is the composition of `Binding.ReadTerminal(type,
+    scope)` (a Scalar terminal by `ScalarReferent`, else `LayersTerminal`'s where it differs from the Type; it asks no proof) and
+    `IsReadType`; its contract and its other callers are unchanged. `AdaptInput`'s Copy read (SPEC 10.2; `ArgumentOperations.cs:384`)
+    asks SPEC's conjuncts in order: the reference does not fit the pattern; `ReadTerminal`; the terminal fits; then `IsReadType`
+    (SPEC 3.5.3), so no read-Type proof, and no limit it could write, is asked of a terminal that does not fit (SPEC 8.3.3; G1406-56
+    (i)). No reader takes a flag. `ArchitectureRulesTest`'s TypeComparisonSites row reads `Binding.ReadTypes.cs:ReadTerminal=1`
+    (`ReadTypes.cs:38`; the same comparison, count and reason as `ReadTypeReferent`'s).
   - **Temporary structure.** Removed by BU-212 (PLAN G794): `SharedReferenceThroughLayers` walks `Binding.LayerBelow`, and
     `let r: ref/i32 = x` with `x: ref/(s/i32 during a)` is accepted.
   - **Rejected.** `or TargetProjection` at each list (one more case of an open family at five sites); one predicate for both
@@ -20288,6 +20295,9 @@ resumed by R4-M86 (2026-10-20).
     rule.
   - **Rejected:** a `MayCarry` call at each site (a clause per Past read, and a walk where no holder carries); TyCtxt calling
     `MayCarry` (Binding's predicate); the argument as Handed's subject (dv's `uniq/((T^31) -> i32)` carries, so the Limit would stay).
+  - Amended by R7-M134 (E27, 2026-11-28): `retentionPast` also begins empty at the computation's first walk (HandedSignatures for a
+    callee's contract, RetainsErased for an erased signature), which holds HandedSignatures' and DeclareSignature's readings before
+    `BeginRetention`; its subjects add each Type whose premise rows HandedSignatures read cut at the round bound (SPEC 8.3.3).
 - **BU-275 Unintended Unit inference reads one fact for every target: its result context (PLAN G470)** (2026-11-27). SPEC 17.5.2,
   10.5.4.
   - **Rule.** `Binding.InfersUnit` reads the target's result context's `Inferred` for every target. A Closure has a context only where
@@ -26514,7 +26524,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - `Reading(fact, view)` is the one caller of the request boundary's normalization of a fact (`Supply`'s and `SymbolicCapability`'s
     loops). It is formed only in the capability phase with `normalizingAssociated` and `identityExpansions` empty, kept per (view
     scope, fact, requirement Contract) under the serial taken before its formation, for one pass (emptied in `ResetCapabilities`),
-    and only when Complete. An entry carries (serial, reading): a Complete derivation passes nothing to its requester.
+    and only when Complete. An entry carries (serial, reading): a Complete derivation passes nothing to its requester. A closure's filing is kept by the same rule (R7-M142).
   - Availability stays per request.
   - Rejected: the judgment read mark (review 2's E2-B1: a read set, default closed, a second representation of `Completion`); rule A
     alone (E1-B1 to E1-B3); a sum of versions; one Binding-wide counter (B, B'); explicit close and open calls; readings kept before
@@ -31255,8 +31265,23 @@ Closure row of `MirCases.Branch`).
   - Representation: `ViewIndex.Rows`' value is (Rows, Extends, Limit) and `identityClasses`' value is (Serial, Classes, Limit).
     The formation's own limit has one rule, `SetAsideLimit` and `TakeOwnLimit` (Binding.ConstraintValidation.Proofs): the proof's
     earlier limit is set aside for the formation and joined after it, so the proof ends as the formation's own writes leave it.
-    Its two callers are `EnumerateClosed` (the requests' one entry to the walk, whose limit `KeepRows` keeps) and `ClassesOf`'s
-    build. `PremiseRefines`' and `FirstRows`' kept hits and `ClassesOf`'s memo hit replay it. No reader takes a flag.
+    Its callers are `EnumerateClosed` (the requests' one entry to the walk, whose limit `KeepRows` keeps), `ClassesOf`'s build, `CloseRoot` (a closure's frame, whose limit `FileClosure` files) and `GroundsEntry`
+    (a view's T(G) entry, whose formation's limit it keeps). `PremiseRefines`' and `FirstRows`' kept hits and `ClassesOf`'s memo hit replay it. No reader takes a flag.
+  - A closure's filing (`Binding.TypeIdentity`'s `IdentityClosure`) carries the first proof limit its closure's frame wrote
+    (`Limit`; e2-7, G1406-41's open point, G1406-42 (3), G1406-43). The frame's limit is every limit written in `CloseRoot`'s
+    frame: its tables' builds (T(G) and the round tables) and its walks, not only the limit its rounds' `EnumerateClosed` calls
+    return, because a limit written while a table is built is a premise the closure's rows rest on. `CloseRoot` sets the
+    enclosing proof's limit aside at its entry (`SetAsideLimit`) and makes both its filings before `TakeOwnLimit`; a key's own
+    closure under 5e' ends first and joins its limit into the frame's. `FileClosure` files the frame's limit from
+    `ScopeReads.Limit` (it has no caller outside a `CloseRoot` frame), and an entry over a filed key holds its own limit, else
+    the key's. `CloseAsked` joins `ScopeReads.Limit ??= filed.Limit` at each read of a filing, so a use that reads a filing
+    another use closed rests on the cause the closing use rested on (SPEC 23.1.2: a dependent record stays suppressed, an
+    independent one stays reported). Every memo read inside the frame replays its build's limit: `ReadingOf`'s memo, T(G)'s
+    (`identityGrounds`) and the kept T(G) entry. A valid program writes no limit, so acceptance does not move; in a rejected
+    program a record can move by record selection alone (Q13 class 4).
+  - Rejected: a seventh `FileClosure` parameter (a structure-limit exception); folding the pair row's Completion into the
+    kept serial (one more "Answers given Complete" site); `CloseRoot` re-filing the limit on the returned filing (a second
+    writer of filings). The W6 pair is the fact's canonical channel.
   - What a kept answer replays: a walk that wrote a limit keeps only its request's subject and key links (`KeepRows`), so the
     subject's own request replays exactly that walk's limit, and the key's own request, which walks the key's class, at most
     differs in its first cause (record selection, Q13). A prefix or mate link that walk formed is formed again by its own request,
@@ -31668,6 +31693,21 @@ Closure row of `MirCases.Branch`).
   - **Parameter symbols after a partial Origin completion (a2-0).** When a header's result alone is pending and its Origin
     contract is ready, `BindFunctionHeader` completes the Origin declaration and the parameter symbols take the completed Types,
     in the completion's one path (SPEC 15.4.1), so a named function's parameter symbol and its node agree in every state.
+- **R7-M134 An 8.3.3 cut in a contract's walk is a part past a bound (R7-M125, BU-274), and a call's record rests on the checks that
+  read it (PLAN G1406, E27; the Middle's a5-calllimit)** (2026-11-28). SPEC 8.3.3 keeps every identity obtained before a limit and
+  makes only a dependent Refuted or Unknown judgment a resource failure; SPEC 15.6.4 makes retention a may-fact whose unproven absence
+  never permits access, so the judgments are the checks that read it, not the call. A handed-signature walk that reads a reading cut at
+  the round bound (FirstRows' Limited) keeps its found rows and names the Type it read (FirstRows' `type`) in `retentionPast`
+  (BU-274's one site): Deep where a holder can carry, else exact; never `CallRetention.Limit` (which stays R7-M125's sources). That
+  Type carries exactly when a missing row can matter: such a row hands a Function, and the Type names a parameter, both of which
+  `MayCarry` counts as carrying, so the holders decide. The computation's first walk (HandedSignatures for a callee's contract,
+  RetainsErased for an erased signature) begins `retentionPast` empty. A5 is unchanged: it follows the rows
+  and records the Deep part once at the call. Reason: a whole-contract Limit hid decided rows (xd4y: `y = 5`'s conflict, Q13's lost
+  independent record) and records calls no check can read. **Move (Q13, named):** a call over an Mk-like cut whose caller later uses
+  or destroys an exclusively lent abstract holder (xd4, xd5) records `OwnershipDepthLimit_Kd` at the call: the holder's later move is
+  permitted only if the callee cannot keep the lent Loan there, an absence 15.6.4 decides over the cut closure. Rejected: A5 recording
+  only where a check conflicts through a past-bound tier (its bound needs Binding's per-argument fact and would keep xd4's record;
+  PLAN G1515); naming xd4/xd5 a Language-free acceptance by an uncut reading (8.3.3 reads the analysis that reached the limit).
 - **R7-M135 A nested definition's Type shows the instance it holds (PLAN G343, R7-P8a)** (2026-11-28; Back; Major; design
   `artifacts/units/r7p8/design-a.md`, the Front's P8-F1) SPEC 3.2.1, 23.1; DIAGNOSTICS (a mismatch's Types keep their differing
   parts).
@@ -31786,6 +31826,140 @@ Closure row of `MirCases.Branch`).
   - Stage (F 21:32): such a join reaches MIR only as R7-M64's temp of no Type (`?`); it stays while OP-2 rests the join (BU-78,
     T1) and goes with OP-2's resting, if Binding ever publishes a Type for a join no source supplied a candidate to (not planned;
     G500 restores the call's record, not the join's Type).
+- **R7-M142 A closure's filing records the serial it is kept for; `Keeps` is the one keep rule; `WalkComplete` is the request
+  boundary's one Completion test** (Front, 2026-11-26; R7-C2e2 e2-7, PLAN G1406; G1406-30 OP-5; Minor within e2-7). The rule is
+  R7-M20's keep rule (Complete, and the serial unchanged) for a closure's filing (`Binding.TypeIdentity`'s `IdentityClosure`, written
+  by `FileClosure` alone).
+  - **Fact.** `IdentityClosure.Serial` is the serial the filing is kept for, or -1 if it is not kept. This is the convention of
+    `identityClasses` and `identityGrounds`. The filing has no `Completion` member.
+  - **Writer.** `CloseRoot` passes `WalkComplete ? serial : -1` as `FileClosure`'s serial.
+    - `WalkComplete` (`enumerateCompletion == Completion.Complete`) is the property of the request boundary, the meet of the
+      outermost walk's availability reads (W6, W8). The keepers' rows read it (`PremiseRefines`, `FirstRows`, then `KeepRows`), and
+      so does a closure's filing.
+    - A pair filing (`entry is key`) is kept only when both parts are: `Math.Min` of the two serials, which is their Completions'
+      meet, because two kept serials of one view are equal.
+  - **Readers.** `Keeps(scope, serial)` is `SerialOf(scope) == serial`.
+    - A table built for a reading reads `classes.Final && Keeps(...)` (C-b, R3.1).
+    - `ForgetUnkeptClosures` reads `!Keeps(key.Scope, filing.Serial)` when a publication starts. It removes each unkept filing in
+      place, with no list, so a warm publication allocates nothing.
+  - **Architecture rows.** `ArchitectureRulesTest`'s "Answers given Complete" row reads 2 for `Binding.ContractSolver.Rows.cs`
+    (down from 3) and 0 for `Binding.TypeIdentity.cs`. The view-serial row reads 3 for `Binding.TypeIdentity.cs`.
+  - **Rejected.**
+    - A second copy of the keep test at `ForgetUnkeptClosures` (the filing's own `Completion` compared with Complete, plus a
+      `SerialOf`). It is R7-M20's rule twice, and it is a new Complete site in TypeIdentity.
+    - An allowlist row for that copy.
+  - **Permanent.**
+- **R7-M143 The link walk keeps each Complete supply instance per (shape, root, scope, requirement Contract) for the head depths'
+  lifetime** (Front, 2026-11-26; R7-C2e2 e2-7, PLAN G1406; G1406-30; Minor within e2-7) SPEC 8.3.2.
+  - **What.** A supply instance is what `root is shape` supplies in a scope. It is a function of (shape, root, scope,
+    `activeRequirementContract`) alone: `ContractTypeCore`, with normalization off, reads the scope chain's `ConformancePath`, the Self
+    and the requirement.
+  - **Before.** Each reader formed the instance again inside its row filter, so each instance was formed rounds x links x source
+    rows x height times, and again for each closure. The readers were `AddSupplyRows` (at each taller link and at the link),
+    the mates' re-walks and `RecordLinkIdentities`.
+  - **Owner.** `ContractSolver`'s link walk: `SupplyOf`, next to `HeadDepth`.
+  - **W4.** `InstantiatedContract` and the `ContractConstraint` overload that take a `ref Completion` join R7-M20's W4 functions in
+    `ContractSolver`'s entry contract: each meets its parts' answers into it; the plain `ContractConstraint` reads none.
+  - **Key.** (BoundContract shape, BoundType root, BindingScope scope, BindingSymbol? requirement), all by reference.
+  - **Value.** A range of one flat list, `enumerateSupplied`, of (Ancestor, Declaration, Conjunct, Clause) in `ContractSupply`'s
+    order.
+    - Each clause instance is split into its conjuncts once (`AddConjuncts`).
+    - A declaration item is one entry with no conjunct.
+    - The readers keep their own filters, so the rows and their order are unchanged.
+  - **Kept only when Complete** (G1406-30 OP-3, G1406-31 (i)). The test is W4's meet over the instance's parts:
+    `ContractSupply.Completion`, threaded through `InstantiatedContract` and the `ContractConstraint` `ref` overload (R7-M20's W4
+    list, extended by the W4 bullet above). Its start is the meet's identity, Complete, before the first instance.
+    `ArchitectureRulesTest`'s "Answers given Complete" row reads 6 for `Binding.ContractSolver.cs`: that start and `SupplyOf`'s
+    admission test. Keeping every instance is rejected: a hit would skip a height refusal's independent record at a later open site
+    (SPEC 23.1.2).
+    - A Provisional instance is formed again where it is read: `StoredType`'s null at a height refusal, or the batched route.
+      So a refusal records at each open site.
+    - The reader drops an unkept range while that range is the list's tail (`DropSupply`).
+  - **Lifetime.** That of `enumerateHeads`, emptied together with it (`ForgetHeads`):
+    - at `LeaveRows` before the capability phase;
+    - at `ForgetKeptTables`;
+    - at `ClearClosure`.
+    Capacity is kept, so a warm pass allocates 0 B. `KimiLibraryShapeTest`'s layer rows list both stores as `Rule.Epoch`.
+  - **Readers.** `AddSupplyRows`, `RecordLinkIdentities`, and a mate's walk through `Enumerate`. `ContractSupply`'s other readers
+    (`AddContractPremises`, `CheckExpandingRecursion`, `MemberLookup`) are not hot, open their own site frames, and keep the plain
+    enumeration (G1406-30 OP-4).
+  - **Retained memory.** It is linear in the (shape, root) pairs met: 1,255 items per wide shape. Because capacity is kept, the
+    peak stays for the compilation. On tw-wide32 the peak is 45,230 items in 65,536 slots (2.1 MB) and 9,046 keys in 17,519
+    entries (0.9 MB), about 3.0 MB in all. A program with no wide shape keeps about 0.36 MB, the library's share.
+  - **Rejected.**
+    - The environment (`ConstraintEnvironment`), because it holds only the first level of supply.
+    - The interner, because it needs the instance first.
+    - `contractParts`, because it lasts one query.
+    - The associated batch, because it answers only Provisional.
+    - A per-pass lifetime (OP-2), unless the ladder shows that the head depths' lifetime loses the hits.
+  - **Permanent.** This is the walk's form of a pure function. It is removable only if a round-incremental closure forms each pair
+    once.
+- **R7-M144 A closure's first round is the view's, kept with T(G); a part closes as its T(G) key** (Front, 2026-11-27; R7-C2e2
+  e2-7, PLAN G1406; G1406-42 (2); Minor within e2-7; the representation is Binding.ContractSolver's, no owner approval, G1406-42).
+  SPEC 8.2.3, 8.3.3.
+  - **Owner.** T(G), the table of a view's declaration grounds alone, has one reader, `GroundsOf(scope, serial)`
+    (`identityGrounds`, kept per view scope and serial with its build's first limit, R7-M122). A closure's first round reads it
+    (`ExtendedClassesOf`), and so does `CloseAsked` at the request boundary.
+  - **(iii) The T(G) root.** `CloseAsked` closes each dependent abstract part's key in T(G) (`ClassKey(part, T(G))`) and files the
+    part under the key's closure: a part identical to its key in G has the key's closure (a closure is a function of (root, G)), so
+    no closure re-roots in its first round and no pair row `part is key` is filed for it (G's own identity, which every reading's
+    table joins). Re-rooting stays for later rounds' tables, where the pair row carries a row-made identity.
+  - **Removes:** the first round's re-rooting (Rows' ExtendRound at round 0), each re-rooted part's own closure and its pair row,
+    and the per-part reading R(A) it caused (the IdentityClasses chain/pairs/pairsfn and ClassKey parameters/members rows'
+    quadratic term).
+  - **Budget edge:** a part no longer spends the re-rooting's one beside its key's spending, so a part whose key spent exactly
+    PremiseClosureLimit reads the key's answer instead of being filed Limited alone (labels-e27-rewalk.md; class 3 where valid).
+  - **(i) The T(G) entry.** A closure's first round walks the view's T(G) entry (`GroundsEntry`, `enumerateGrounds`, the pass
+    part's `GroundsIndex`), never a request's: the view's facts as written, their readings and the facts again under T(G)'s keys,
+    as the first round filed the view's own entry before. It is kept for the pass (forgotten with the kept tables, pooled with
+    the pass's entries) while T(G) is memoized for its serial and every reading it formed was kept, and read as a Kept request
+    entry is (readings only in `KeptRegion`). It keeps its formation's first proof limit (`ViewIndex.Limit`; its readings',
+    T(G)'s) and joins it at each read (W6, G1406-43 (2)). A later round copies it into a pooled entry (`ViewIndex.CopyFrom`)
+    and re-files the copy by the round's table (`FileByTable`, `OwnEntry`'s re-filing, which `OwnEntry` keeps for a request
+    over a Limited reading); the copy is never registered as owned, so `DropOwnedEntries` drops no view entry for it.
+  - **Removes (i):** a closure's reopening of the view's request entry as its own (un-Keeping it, dropping its class-key pairs,
+    re-filing it, and its formation again at the next request), and each closure's own formation of the view's readings.
+  - **(i)'s measured move (G1406-45; `r7-c2-next/trace-i-count.md`).** On CycleRounds' ladder, rounds go from 2(n + 1)(n + 2) to
+    (n + 1)(n + 4), which is n(n + 1) fewer.
+    - In the base, a closure re-filed the view's shared entry. The request for `T.(Li).X` that followed each `T.(Li).X` closure
+      read that same entry object, so it walked `T.(Li).X` again, with n + 1 rounds.
+    - Under (i), that request reads its Kept entry. The closures' own walks are unchanged: one walk each, with n + 1 rounds.
+    - The term is quadratic only because it occurs n times.
+
+    | Rounds (n = 2 / 4 / 8) | base | (i) |
+    | --- | --- | --- |
+    | closure `T` | n + 1 | n + 1 |
+    | the n closures `T.(Li).X` | n(n + 1) | n(n + 1) |
+    | requests | (n + 3)(n + 1) | 3(n + 1) |
+    | total | 24 / 60 / 180 | 18 / 40 / 108 |
+  - **(ii) The kept whole walk (G1406-43 (3), CC-66's form).** A closure's first walk over the view's T(G) entry, from a root that
+    is its own key in the round's table (ExtendRound re-roots otherwise), when Complete and the entry Kept, is kept with the entry
+    as the root's whole walk: the root's rows (`ViewIndex.Rows`, `KeepRow`), the identity rows the walk recorded, in order
+    (`ViewIndex.Walks`, `KeepWalk`), and the first proof limit it wrote. It started with no identity row, so its rows are the
+    root's exactly; a nested link's are never kept (recorded against its walk's earlier rows). A later walk over the entry (a
+    closure's first round) that misses the root in its memo takes the kept rows, appends the kept identity rows under its own
+    dedupe (`RecordIdentity`, `RecordLinkIdentities`' one adder, so a replayed row joins the round's classes as a recorded one
+    does) and joins the limit (W6), instead of walking the root. `IdentityRow` and `Completion` are internal, as `ViewIndex` is
+    (PremiseRow's precedent).
+    - `internal` is only the accessibility that `ViewIndex.Walks` needs, because ViewIndex is internal for KimiLibraryShapeTest.
+    - No file outside `src/Kimi/Compiler/Binding/` names either type (G1406-45).
+  - **Removes (ii):** a closure's re-walk of a root another closure of the view walked over T(G), its cycle fixpoint included
+    (CycleRounds: `T`'s walk in each `T.(Li).X` closure). The `T.(Li).X` closures now spend no extra round and no mate work, so
+    the ladder's rounds go from (n + 1)(n + 4) to 4(n + 1), which is 12 / 20 / 36.
+  - **Order-free readers (commit R, before (ii); G1406-47).** IdentityClasses' and Retention's readers read no insertion order,
+    because insertion order is the walk's schedule. The partition and the states are functions of the premise set; a class's
+    head, root and index order are not.
+    - OwnError's "the parent's premises formed it first" is a set test over the class's members (`FormedInParent`).
+    - `Retention.Declared.View` takes the least member by Order (Representative's rule) for its constructed member and its shown
+      member.
+    - (ii)'s exactness is the result's: each closure's classes and each judgment equal the fresh walk's. The intermediate span is
+      not part of it (G1406-46).
+    - OwnError's group order is still the roots' index order. Its key, `Group(root)`, is an index, so it is not order-free; it is
+      named here and left unchanged (G1406-47 (2)).
+  - **Rejected for (ii):** the recursive exact replay (each link's rows before dedupe, its nested memo misses and deferred mates,
+    in order): a second record of the walk's order beside the walk itself (G1406-43 (3)).
+  - **Rejected:** keeping the round-0 re-rooting and memoizing R(A) per pair row (a second keep rule for the same fact); a mode
+    on ExtendRound for the first round (a steering parameter).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
