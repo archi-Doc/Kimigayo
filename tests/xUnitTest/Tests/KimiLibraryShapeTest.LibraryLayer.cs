@@ -143,7 +143,7 @@ public partial class KimiLibraryShapeTest
     // runs first in each pass: ArchitectureRulesTest's row), ends the capability epoch, so no entry of a per-epoch memo is current after
     // it. Each pass's start ends the epoch of the stores it reads: the shared ones and its own part's (the closure index, PassPart), so
     // the row starts each pass in turn, the library pass's and the program pass's (G949 S1-r1b). Every component summary is stale (its
-    // Epoch is not summaryEpoch); every capability work holds CapabilityWork.Reset's state, its Fact included; every other epoch store is
+    // Epoch is not capabilityEpoch); every capability work holds CapabilityWork.Reset's state, its Fact included; every other epoch store is
     // empty, Enumerate's view index among them, whose entries hold its kept rows (ViewIndex.Rows, R7-C2e2 e2-3a). Reset leaves only a
     // work's Site (review N2): the limit site of the work's own Closure signature, its Use that signature's
     // binder and its Needed flag cleared by ResetCapabilities (ClearNeededSites); only the work's own evaluation reads it. Fact, the U fact
@@ -172,7 +172,7 @@ public partial class KimiLibraryShapeTest
             typeof(Binding).GetMethod("ResetCapabilities", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(binding, [binding.Result.Mode]);
         }
 
-        var epoch = (int)LibraryLayer.ValueAt(binding, "Binding.summaryEpoch");
+        var epoch = (int)LibraryLayer.ValueAt(binding, "Binding.capabilityEpoch");
         string[] reset = ["Result", "Assumed", "Evaluated", "Queued", "Depends", "Cause", "OwnCause", "Fact", "Origin", "Parts", "Reads", "Dependents"];
         foreach (var store in LibraryLayer.StoresOf(LibraryLayer.Rule.Epoch))
         {
@@ -200,6 +200,19 @@ public partial class KimiLibraryShapeTest
     [Theory]
     [MemberData(nameof(LayerPrograms))]
     public void TheLibraryLayerIsIndependentOfTheProgram(string program) => SameLayerAsTheEmptyPrograms(program);
+
+    // CC-60 (R7-C2e2 e2-5b 3a-req; DECISIONS BU-220's frozen layer): a program's conformance to a library Contract reads the requirement's
+    // signature parts as written (WrittenSignaturePart: Equatable.equals' receiver, input and result); from the freeze each is a row of
+    // the program's part (programParts), so the library layer is the empty program's. Before CC-60 they were three writtenParts rows at
+    // the library function's symbol, library-layer facts a program step made.
+    [Fact]
+    public void AProgramsConformanceWritesNoLibraryRowOfTheWrittenParts()
+    {
+        var c = CompilationTestHelper.Parse("struct Key\n    Self is Equatable\n    public let v: i32\n    public init(v: i32) => self.v = v\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n");
+        Assert.True(c.Bind().IsComplete);
+        SameLayer("Key is Equatable", EmptyProgramLayer.Value, LibraryLayer.Dump(c), c.Library.Layer.TypeCount);
+        Assert.NotEmpty((IDictionary)LibraryLayer.ValueAt(c.Binding, "Binding.programParts"));
+    }
 
     // ContractSolver's request tables (Rows.cs): the outermost request empties, capacity kept, the pooled link lists it lent (LeaveRows;
     // PLAN x41n, F's ruling 188 X1), so no row outlives its request and Enumerate's pool is empty after every Bind; the library-layer row
@@ -244,6 +257,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(program);
         LibraryLayer.AssertLivePrefix(c.Binding, "Binding.inlineSummaryPool", "Binding.inlineSummaries");
+        LibraryLayer.AssertLivePrefix(c.Binding, "Binding.enumerateGroundsPool", "Binding.enumerateGrounds");
         SameLayer(program, EmptyProgramLayer.Value, LibraryLayer.Dump(c), c.Library.Layer.TypeCount);
     }
 
@@ -392,6 +406,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.erasedSubsts"] = Rule.Memo, // A substitution's erased form, structural.
             ["Binding.types.substs"] = Rule.Memo, // The substitution interner: a row is its own key, keyed by no Type (constraints' class).
             ["Binding.programAtoms"] = Rule.Memo, // The program's atoms at library binders (ruling 203 (4)): a function of the binder, kind and slot, kept as the item contexts holding them are, until an edit (ruling 205 N4).
+            ["Binding.programParts"] = Rule.Memo, // The program's signature parts as written at frozen library signatures (CC-60, programAtoms' rule): a function of the signature and position, kept until an edit.
 
             // Memos of one capability epoch (ClearCapabilityResults): component summaries, capability works, Enumerate's view index, whose
             // entries hold its kept rows (ViewIndex.Rows, R7-C2e2 e2-3a), and a Contract's head depths.
@@ -402,10 +417,24 @@ public partial class KimiLibraryShapeTest
             ["Binding.enumerateIndex"] = Rule.Epoch,
             ["Binding.programPart.EnumerateIndex"] = Rule.Epoch, // the same index, each pass's part's (PLAN G949 S1-r1b)
             ["Binding.Library.Layer.Part.EnumerateIndex"] = Rule.Epoch,
+            ["Binding.enumerateGrounds"] = Rule.Epoch, // e2-7 (i): a view's T(G) entry, its closures' first round (GroundsEntry)
+            ["Binding.programPart.GroundsIndex"] = Rule.Epoch,
+            ["Binding.Library.Layer.Part.GroundsIndex"] = Rule.Epoch,
             ["Binding.enumerateHeads"] = Rule.Epoch,
+            ["Binding.enumerateSupplies"] = Rule.Epoch, // The walk's Complete supply instances (SupplyOf, G1406-30), the head depths' lifetime.
+            ["Binding.enumerateSupplied"] = Rule.Epoch, // their items
             ["Binding.readings"] = Rule.Epoch, // A view's readings (ResetCapabilities; G949 S1-1, w1 (ii)).
             ["Binding.identityClasses"] = Rule.Epoch, // A view's identity tables (ResetIdentityClasses, from ResetCapabilities).
             ["Binding.identityLent"] = Rule.Epoch, // The tables lent to them, returned to identityPool at the epoch's end.
+
+            // e2-7's closure stores, which ResetIdentityClasses empties with them: program-pass memos over library keys (BU-220).
+            ["Binding.identityGrounds"] = Rule.Epoch, // A view's T(G), a closure's first round (ExtendedClassesOf).
+            ["Binding.identityRoots"] = Rule.Epoch, // The closed parts by view scope and part as asked (FileClosure).
+            ["Binding.identityClosures"] = Rule.Epoch, // their closures
+            ["Binding.identityClosed"] = Rule.Epoch, // and the closures' rows
+            ["Binding.identityReadingHeads"] = Rule.Epoch, // A view scope's last reading (ReadingOf's chain).
+            ["Binding.identityReadings"] = Rule.Epoch, // the readings' kept tables
+            ["Binding.identityReadingClosures"] = Rule.Epoch, // and their closure sets
 
             // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and an Origin requirement work's
             // Consumer mark, compare by value (PLAN G949 S1-1, ruling 205 C2): the library pass settles every library scope's serial
@@ -431,6 +460,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.originUnits"] = Rule.Program, // Their rows, in the units' reused lists.
             ["Binding.enumerateIndexPool"] = Rule.Program, // The running part's free epoch index entries (EnumerateIndex's, returned at the epoch's end).
             ["Binding.programPart.EnumerateIndexPool"] = Rule.Program, // The same pool, the program pass's part's.
+            ["Binding.enumerateGroundsPool"] = Rule.Program, // The running part's T(G) entries, lent by position: its live prefix is enumerateGrounds' values (AssertLivePrefix).
+            ["Binding.programPart.GroundsPool"] = Rule.Program, // The same pool, the program pass's part's.
             ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,

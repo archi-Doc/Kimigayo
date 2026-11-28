@@ -79,11 +79,11 @@ public sealed partial class Binding
     private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use)
         => this.FindAssociated(type, scope, name, qualifier, use, out _);
 
-    // The associated Type `name` of `type`, its declaring reference out; an ambiguity is recorded at `use` (SPEC 8.5.2).
-    private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out BindingSymbol? reference)
+    // The associated Type `name` of `type`, its search out (the declaring reference, a miss's reading); an ambiguity is recorded at
+    // `use` (SPEC 8.5.2). A miss records nothing: its writer reads the search's MissRead (ReadIdentityLimit, G1406-64).
+    private BindingSymbol? FindAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, Koto use, out AssociatedSearch search)
     {
-        var search = this.SearchAssociated(type, scope, name, qualifier, use);
-        reference = search.Reference;
+        search = this.SearchAssociated(type, scope, name, qualifier, use);
         if (search.Alternative is { } second)
         {
             this.RecordAssociatedAmbiguity(use, new(search.Found!, search.Reference!), second, this.ambiguousAssociatedMatches!.Count);
@@ -142,7 +142,8 @@ public sealed partial class Binding
     }
 
     // The search alone, recording nothing (a walk's question, 9.7.3's evidence): the candidate Contracts are the qualifier's, else the
-    // Type's own Contract, the scope's Contract facts on it and its conformances; Source is the conformance that supplied the match.
+    // Type's own Contract, the scope's Contract facts on it and its conformances; Source is the conformance that supplied the match,
+    // Classes the premise rows' (PremiseRows), which a miss's writer reads (MissRead).
     private AssociatedSearch SearchAssociated(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, QuerySite site)
     {
         BindingSymbol? found = null;
@@ -150,6 +151,7 @@ public sealed partial class Binding
         BoundRequirement? alternative = null;
         BoundConformance? source = null;
         BoundConformance? searching = null;
+        IdentityClasses? classes = null;
         this.ambiguousAssociatedMatches?.Clear();
         if (qualifier?.Contract is { } qualified)
         {
@@ -165,7 +167,7 @@ public sealed partial class Binding
             // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
             // judged); the reader (IsSelectionCandidate, NamesReference, SameConformanceType) identifies the rest.
             var start = this.premiseRows.Count;
-            this.PremiseRows(type, scope, this.premiseRows);
+            classes = this.PremiseRows(type, scope, this.premiseRows);
             for (var i = start; i < this.premiseRows.Count; i++)
             {
                 if (this.premiseRows[i] is { Alias: false, Symbol.Contract: { } shape })
@@ -188,7 +190,7 @@ public sealed partial class Binding
             }
         }
 
-        return new(found, foundReference, alternative, source);
+        return new(found, foundReference, alternative, source, classes);
 
         void Search(BoundContract shape)
         {
@@ -278,7 +280,7 @@ public sealed partial class Binding
             // nothing; one naming no Contract is the path's failing step, missing there.
             if (this.ProjectionQualifier(qualified, scope) is not { } contract)
             {
-                return WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } ? null : this.FailMissing(qualified, scope, BindingFailure.MissingType);
+                return WrittenReference(qualified.Right) is { BindingFailure: not BindingFailure.None } ? null : this.FailMissing(qualified, scope, BindingFailure.MissingType, null);
             }
 
             qualifier = contract;
@@ -310,7 +312,7 @@ public sealed partial class Binding
             return this.Record(syntax, BindingFailure.Cycle, [], unresolved: true);
         }
 
-        var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var reference);
+        var associated = this.FindAssociated(type, scope, name, qualifier, syntax, out var search);
         if (associated is null)
         {
             this.NoteEarlyProjection(syntax, type, scope, name, qualifier);
@@ -325,6 +327,10 @@ public sealed partial class Binding
                 {
                     this.PublishHiddenMember(syntax, hidden); // SPEC 9.4: a member Type of the normal form inaccessible from the use.
                 }
+                else
+                {
+                    this.ReadIdentityLimit(syntax, scope, search.MissRead); // SPEC 8.3.3: a miss over cut rows is the limit's
+                }
 
                 return null;
             }
@@ -338,7 +344,7 @@ public sealed partial class Binding
             return this.Record(syntax, BindingFailure.InvalidAssociatedType, []);
         }
 
-        var evidence = ProjectionEvidence(associated, reference, qualifier);
+        var evidence = ProjectionEvidence(associated, search.Reference, qualifier);
         this.projectionUses.Add((syntax, type, evidence));
         if (this.SuppliesPremises(type, evidence, scope, syntax))
         {
@@ -347,7 +353,7 @@ public sealed partial class Binding
             this.AddContractPremises(evidence.Contract!, type, scope);
         }
 
-        var projection = this.ProjectionIdentity(type, associated, reference, qualifier);
+        var projection = this.ProjectionIdentity(type, associated, search.Reference, qualifier);
         this.PublishProjectionMember(syntax, associated);
         Complete(syntax.Right, projection);
         if (!ReferenceEquals(receiver, syntax.Left))
@@ -375,8 +381,13 @@ public sealed partial class Binding
     private BoundType NormalizedProjection(BoundType projection, BindingScope scope, bool applyingOrigins)
         => this.bindingConstraintTypes || applyingOrigins ? projection : this.ContractType(projection, scope);
 
-    // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match and the match's conformance.
-    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source);
+    // One associated search (SearchAssociated): the match, its declaring reference, a second distinct match, the match's conformance
+    // and the classes its premise rows were read in.
+    private readonly record struct AssociatedSearch(BindingSymbol? Found, BindingSymbol? Reference, BoundRequirement? Alternative, BoundConformance? Source, IdentityClasses? Classes)
+    {
+        // A miss's reading (none found; an ambiguity is a match), which the miss's writer reads (ReadIdentityLimit).
+        internal IdentityClasses? MissRead => this.Found is null ? this.Classes : null;
+    }
 
     // SPEC 8.5.2: only the suffix `.(C).` names a projection's Contract (its `C` in the Contract Reference row); `T.C.X` is an ordinary
     // path (9.6, 9.7.3), never read as `T.(C).X`.
@@ -496,16 +507,17 @@ public sealed partial class Binding
             CompleteQualifier(member.Left, selection, bound);
         }
 
-        BindingSymbol? reference = null;
-        var associated = TypeSpelling(name!) is { } spelling ? this.FindAssociated(self, scope, spelling, qualifier, clause, out reference) : null;
+        AssociatedSearch search = default;
+        var associated = TypeSpelling(name!) is { } spelling ? this.FindAssociated(self, scope, spelling, qualifier, clause, out search) : null;
         var candidates = 0;
         BoundConformance? selected = null;
         if (associated is null || (owner.Declaration is not ContractKoto &&
-            (selected = this.SelectConformance(self, reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!, scope, clause, out candidates)) is null))
+            (selected = this.SelectConformance(self, search.Reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!, scope, clause, out candidates)) is null))
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
-            // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1).
-            return this.Fail(clause, candidates != 0 ? BindingFailure.Ambiguous : BindingFailure.InvalidAssociatedType);
+            // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
+            // over cut rows is the limit's (SPEC 8.3.3).
+            return associated is null && this.ReadIdentityLimit(clause, scope, search.MissRead) ? null : this.Fail(clause, candidates != 0 ? BindingFailure.Ambiguous : BindingFailure.InvalidAssociatedType);
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
@@ -516,7 +528,7 @@ public sealed partial class Binding
 
         // SPEC 8.5.1, 8.5.5, 8.6.1: a bound reference names the conformance it selects, so the projection carries that conformance's
         // reference (`Iter<S.(HasItem).Item>` for a written `Iter<i32>` under `S.(HasItem).Item is i32`), the requirement its paths have.
-        var named = reference ?? qualifier;
+        var named = search.Reference ?? qualifier;
         var contract = named is not null && IsBoundContractReference(named) && selected is not null ? selected.Contract : named;
         var projection = this.types.Intern(BoundTypeKind.AssociatedProjection, associated, SemanticsKind.Owner, [self, this.ProjectionContract(associated, contract)], originArguments: parameters);
         clause.BoundSymbol = associated;
@@ -615,7 +627,7 @@ public sealed partial class Binding
                 var associated = shape.AssociatedTypes[j];
                 // The conformance is the site of a Type its associated binding would form past the height limit (Binding.TypeHeight.cs).
                 var frame = this.BeginConsultation(path.Declaration);
-                var resolved = this.ResolveAssociated(path, associated, out _);
+                var resolved = this.ResolveAssociated(path, associated).Type;
                 this.EndConsultation(path.Declaration, frame);
                 if (resolved is { } result && !this.PendingAssociatedType(result))
                 {
@@ -654,16 +666,18 @@ public sealed partial class Binding
         }
     }
 
-    // A conformance path's binding of `associated`, or null: `pending` while its evidence is incomplete (AssociatedEvidencePending, or the
-    // binding revisited while it is being resolved), else none, final (DECISIONS BU-50): nothing specifies the binding, Binding rejected
-    // it (state 3), or an inherited path's base gives none, its base clause substitutes none or its sources disagree.
-    private BoundType? ResolveAssociated(BoundConformancePath path, BoundRequirement associated, out bool pending)
+    // A conformance path's binding of `associated`, the outcome's Type (its route names the Subject, Path and Identity), or none: Pending
+    // while its evidence is incomplete (AssociatedEvidencePending, or the binding revisited while it is being resolved), else none, final
+    // (DECISIONS BU-50): nothing specifies the binding, Binding rejected it (state 3), or an inherited path's base gives none, its base
+    // clause substitutes none or its sources disagree. Undecided (R7-C2e2 e2-5b, design R3.3.5, CC-63; SPEC 8.5.5): no Type because the
+    // binding itself is not decided yet, each arm's own fact, never the pass-wide flag or a hold: an inference hole before the pass's
+    // inference is ready or whose batch is not published, a revisit, or an inferred binding's evidence with no image yet.
+    private ProjectionOutcome ResolveAssociated(BoundConformancePath path, BoundRequirement associated)
     {
-        pending = this.AssociatedEvidencePending;
+        var pending = this.AssociatedEvidencePending;
         if (this.RefusedConformance(path))
         {
-            pending = false;
-            return null;
+            return Answer(null, false, false);
         }
 
         if (path.InheritedFrom is not null)
@@ -679,18 +693,18 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (this.ResolveAssociated(source, original, out pending) is not { } inherited ||
-                        this.StoredType(inherited, path.InheritedBase!) is not { } current ||
+                    var answer = this.ResolveAssociated(source, original);
+                    if (answer.Type is not { } inherited || this.StoredType(inherited, path.InheritedBase!) is not { } current ||
                         (inheritedResult is not null && !this.SameCompleteType(inheritedResult, current)))
                     {
-                        return null;
+                        return answer with { Type = null };
                     }
 
                     inheritedResult = current;
                 }
             }
 
-            return inheritedResult;
+            return Answer(inheritedResult, pending, false);
         }
 
         // Refinement paths have exactly the root declaration's D + P environment.
@@ -698,7 +712,7 @@ public sealed partial class Binding
         path = path.RootPath;
         if (this.AssociatedBindingOf(path, associated) is not { } binding)
         {
-            return null;
+            return Answer(null, pending, false);
         }
 
         if (binding.Candidates.Count == 0)
@@ -714,22 +728,60 @@ public sealed partial class Binding
                 if (this.inferenceRequest >= 0 && batch.Component == this.inferenceRequest && this.inferenceBindingIndex.TryGetValue(binding, out var heldIndex))
                 {
                     // R7-C4 (SPEC 8.5.5, 8.3.3): a binding of the component under request is its answer under the reading run's hold, a
-                    // Type only when determined there; inside a run every answer is Provisional (AssociatedEvidencePending).
-                    return this.HeldValue(binding, this.collectingAssociated?.Hold ?? this.inferenceEmptyHold) is { State: HeldState.Type } held ? held.Type : null;
+                    // Type only when determined there; inside a run every answer is Provisional (AssociatedEvidencePending). Undecided
+                    // never reads the hold (CC-57 item 3, CC-64: Held is HeldPair's).
+                    return Answer(this.HeldValue(binding, this.collectingAssociated?.Hold ?? this.inferenceEmptyHold) is { State: HeldState.Type } held ? held.Type : null, pending, false);
                 }
 
-                return !batch.Published || binding.InferenceConflict || binding.InlineCycle ||
-                    binding.Inferred is null ? null : this.FormationRead ? binding.Inferred : this.InferredEvidence(binding, batch, out pending);
+                // An inference hole whose batch is not published yet is undecided; a conflict, an inline cycle or no inferred Type is none.
+                if (!batch.Published || binding.InferenceConflict || binding.InlineCycle || binding.Inferred is null)
+                {
+                    return Answer(null, pending, !batch.Published);
+                }
+
+                if (this.FormationRead)
+                {
+                    return Answer(binding.Inferred, pending, false);
+                }
+
+                // R7-C2e2 e2-5b 3b3a-2 (CC-77 P1, CC-78; PLAN G1497): the answer is kept for every evidence where its computation raised neither
+                // counter, for this evidence's query where it raised only evidenceReads, else not at all, and only within the capability epoch it
+                // was formed in (SourceStates: no answer computed from a Pending read outlives its round). A computation that raised no
+                // unkeyedReads made no hit on an open obligation, so the kept answer depends on none and EndAnswer misses nothing: by induction on
+                // formation time, each cached entry it read (contractParts', this value, IsVerified, a binding's Result) was formed earlier and
+                // itself made no hit. The arm runs inside an evidence only (heldObligations > 0), so evidenceQuery is nonzero here.
+                if (binding.Evidence is { } kept && kept.Epoch == this.capabilityEpoch && (kept.Evidence == 0 || kept.Evidence == this.evidenceQuery))
+                {
+                    if (kept.Evidence != 0)
+                    {
+                        this.evidenceReads++; // A value kept for one evidence is that evidence's read.
+                    }
+
+                    return Answer(kept.Image, kept.Image is null, kept.Image is null); // The computed answer's outcome (no image: undecided).
+                }
+
+                var (unkeyed, scoped) = (this.unkeyedReads, this.evidenceReads);
+                var evidence = this.InferredEvidence(binding, batch, out var noImage);
+                if (unkeyed == this.unkeyedReads)
+                {
+                    binding.Evidence = (evidence, scoped == this.evidenceReads ? 0 : this.evidenceQuery, this.capabilityEpoch);
+                }
+
+                return Answer(evidence, noImage, noImage);
             }
 
-            return null; // Pending declaration evidence is not a cached negative result (`pending`); once complete, nothing specifies it.
+            // Pending declaration evidence is not a cached negative result (`pending`); once complete, nothing specifies it. Before the
+            // pass's inference is ready no batch is read, so a hole (InferenceHole, the binding's own fact) is undecided (CC-64).
+            return Answer(null, pending, !this.associatedInferenceReady && this.InferenceHole(path, associated));
         }
 
         var formed = binding.State == 0;
+        var revisited = false;
         if (!formed)
         {
             binding.State = binding.State == 1 ? (byte)4 : binding.State; // Revisited while it is being resolved.
-            pending |= binding.State == 4;
+            revisited = binding.State == 4;
+            pending |= revisited;
         }
         else
         {
@@ -756,7 +808,10 @@ public sealed partial class Binding
             binding.Result = null;
         }
 
-        return read;
+        return Answer(read, pending, revisited);
+
+        static ProjectionOutcome Answer(BoundType? type, bool incomplete, bool undecided)
+            => new(type, null, incomplete, null, default, Completion.Provisional) { Undecided = undecided };
     }
 
     // The binding's formation from its candidates (ResolveAssociated): one Type, or none.
@@ -772,7 +827,7 @@ public sealed partial class Binding
             var type = this.ContractType(binding.Candidates[i], scope, self);
             // R7-C2c2 c2-4b (design R4.12b, J2): the candidates' agreement is the identity proposition in the path's view (SPEC 8.2.3:
             // several bindings of one Type all hold), judged by the identity judge; the binding stores the candidate as written.
-            valid &= result is null || this.IdentityProven(result, type, scope);
+            valid &= result is null || this.IdentityProven(result, type, scope, out _);
             result = type;
         }
 
@@ -956,6 +1011,13 @@ public sealed partial class Binding
 
         internal BoundType? Inferred { get; set; }
 
+        // SPEC 8.5.5, 8.6.3 (R7-C2e2 e2-5b 3b3a-2; CC-77 P1, CC-78; PLAN G1497): InferredEvidence's answer, written and read only by
+        // ResolveAssociated's inferred arm: its image (null: a pending answer), the evidence it is kept for (0: every evidence; else the
+        // evidenceQuery of that one evidence) and the capability epoch it was formed in (capabilityEpoch). Null: none kept. A kept answer
+        // read no open obligation, each cached entry it read formed earlier without one (induction on formation time; the arm's comment).
+        // Every writer of Inferred and EvidenceSources clears it (Reset, PublishInferred, DecideAtLimit).
+        internal (BoundType? Image, uint Evidence, int Epoch)? Evidence { get; set; }
+
         internal FunctionKoto? InferenceSource { get; set; }
 
         internal bool InferenceConflict { get; set; }
@@ -982,6 +1044,7 @@ public sealed partial class Binding
             this.Candidates.Clear();
             this.Result = null;
             this.Inferred = null;
+            this.Evidence = null;
             this.InferenceSource = null;
             this.InferenceConflict = false;
             this.InlineCycle = false;
