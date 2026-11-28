@@ -110,7 +110,15 @@ public sealed partial class Binding
     private BoundType? Viewed(BoundType? declared, out bool past)
     {
         past = false;
-        return this.Viewed(declared, 0, this.viewedParts.Begin(this.storageVersion), ref past);
+        var query = this.viewedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.Viewed(declared, 0, query, ref past);
+        }
+        finally
+        {
+            this.viewedParts.End(query);
+        }
     }
 
     private BoundType? Viewed(BoundType? declared, int depth, uint query, ref bool past)
