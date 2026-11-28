@@ -35,7 +35,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // SPEC 15.6, 3.2.2, 15.3.5: a value may hold a Loan where a part of its own storage is a borrow, pair or raw layer (a raw pointer
     // carries the holders it addresses and its Loans, SPEC 15.6 Addresses), a Slice, a Function value or an abstract Type, or a Type
     // argument its storage may hold (a library collection behind a raw pointer, a Loan); scalars, strings and Origin-free aggregates hold
-    // none. A repeating recursive Type ends exactly, a growing one at the walk's bound, conservatively.
+    // none. A repeating recursive Type ends exactly, a growing one at the walk's bound: Deep, the yes A5's tracking reads (nest).
     [Fact]
     public void LoansAreHeldByBorrowsAndWhatMayStoreThem()
     {
@@ -48,12 +48,12 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "    return\n");
         var seen = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
-            [("scalar", false), ("text", false), ("numbers", false), ("plain", false), ("raw", true), ("chain", false), ("tree", false),
-                ("forest", true), ("rows", false),
-                ("borrow", true), ("borrows", true), ("tuple", true), ("fixed", true), ("table", true), ("option", true),
-                ("holder", true), ("handle", true), ("slice", true), ("view", true), ("loan", true), ("iterator", true), ("action", true),
-                ("layer", true), ("nest", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], []).Loan)).ToArray());
+            [("scalar", "None"), ("text", "None"), ("numbers", "None"), ("plain", "None"), ("raw", "Decided"), ("chain", "None"),
+                ("tree", "None"), ("forest", "Decided"), ("rows", "None"),
+                ("borrow", "Decided"), ("borrows", "Decided"), ("tuple", "Decided"), ("fixed", "Decided"), ("table", "Decided"),
+                ("option", "Decided"), ("holder", "Decided"), ("handle", "Decided"), ("slice", "Decided"), ("view", "Decided"),
+                ("loan", "Decided"), ("iterator", "Decided"), ("action", "Decided"), ("layer", "Decided"), ("nest", "Deep")],
+            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, seen, [], []).Loan.ToString())).ToArray());
     }
 
     // A3 E16 (SPEC 15.6, 15.6.2, 15.6.4, 15.3.5; DECISIONS R4-M73, R4-M147, R4-M170): a call may write past a value that may hold, past no
@@ -187,7 +187,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
     // SPEC 23.1.1 (DECISIONS R4-M153's revision 3): the holding walk enters a (Type, mode) at the shallowest depth it meets it, so one
     // Type at two depths answers alike in either order: an exclusive reference to a borrow 41 levels down a Tuple and 9 levels down beside
-    // it (the deep one's tail being the shallow one's Type) is the guard's write fact, never Deep, the deep component first or last.
+    // it (the deep one's tail being the shallow one's Type) is the guard's write fact, never Deep, the deep component first or last; so
+    // is the Loan answer, decided by the shallow one (held).
     [Fact]
     public void AGuardsTypeMetPastAndWithinTheBoundAnswersAlikeInEitherOrder()
     {
@@ -197,8 +198,9 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var (body, c) = Probe($"func probe(x: {Unique}, deepFirst: ({deep}, {shallow}), shallowFirst: ({shallow}, {deep}))\n    return\n");
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
-            [("x", MirWrites.Through), ("deepFirst", MirWrites.Through), ("shallowFirst", MirWrites.Through)],
-            Parameters(body).Select(x => (x.Name, MirTypes.HoldsLoans(x.Type, [], c.Types, walked, [], []).Writes)).ToArray());
+            [("x", MirWrites.Through, "Decided"), ("deepFirst", MirWrites.Through, "Decided"), ("shallowFirst", MirWrites.Through, "Decided")],
+            Parameters(body).Select(x => (x.Name, Holding: MirTypes.HoldsLoans(x.Type, [], c.Types, walked, [], [])))
+                .Select(static x => (x.Name, x.Holding.Writes, x.Holding.Loan.ToString())).ToArray());
 
         static string Nested(string inner, int levels) => new string('(', levels) + inner + string.Concat(Enumerable.Repeat(", i32)", levels));
     }
@@ -208,8 +210,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes; the guard:
     // an exclusive reference to a borrow, and a stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a
     // Loan), and a Limit part outranks it (an abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a
-    // shared path, NamedLimit, in either order: gLimitP, gPLimit). At depth 10 nothing is past the bound (deep: none) and each answer is
-    // the same.
+    // shared path, NamedLimit, in either order: gLimitP, gPLimit). The Loan answer (held) is decided by a borrow beside the deep part, and
+    // the deep part beside an i32 is Deep alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
     [Theory]
     [InlineData(40)]
     [InlineData(10)]
@@ -219,17 +221,23 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var past = depth > 32 ? "Deep" : "None";
         var observed = Rows("o", "Logger", "T", "Decided", "Limit");
         var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8 during x>", "Through", "Through");
+        var held = Rows("h", "ref/i32 during a", "i32", "Decided", past);
         var (body, c) = Probe(
             "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
-            $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", observed.Concat(guarded).Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
+            $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", observed.Concat(guarded).Concat(held).Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
             NamedLimit + "    let gLimitP = (Wrap.init(nc@follow@follow@raw@raw/u8), deep)\n    let gPLimit = (deep, Wrap.init(nc@follow@follow@raw@raw/u8))\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
-            [.. observed.Concat(guarded).Select(static x => (x.Name, x.Answer)), ("deep", past), ("gLimitP", "Limit"), ("gPLimit", "Limit")],
-            Parameters(body).Skip(1).Concat(Locals(body, "gLimitP", "gPLimit")).Select(x => (x.Name, x.Name[0] == 'o' ? Observed(x.Type) : Guard(x.Type))).ToArray());
+            [.. observed.Concat(guarded).Concat(held).Select(static x => (x.Name, x.Answer)), ("deep", past), ("gLimitP", "Limit"), ("gPLimit", "Limit")],
+            Parameters(body).Skip(1).Concat(Locals(body, "gLimitP", "gPLimit")).Select(x => (x.Name, Answer(x.Name[0], x.Type))).ToArray());
 
-        string Observed(BoundType type) => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString();
+        string Answer(char walk, BoundType type) => walk switch
+        {
+            'o' => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString(),
+            'h' => MirTypes.HoldsLoans(type, [], c.Types, walked, [], []).Loan.ToString(),
+            _ => Guard(type),
+        };
 
         string Guard(BoundType type)
         {
@@ -282,7 +290,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal(
             ["Through", "None", "None", "no Loan", "Named", "Through", "Through", "Limit"],
             KotoTree.Walk(c.Kotonoha.RootKoto).OfType<Kimi.Compiler.Parsing.FunctionKoto>().Where(static x => x.IsAnonymous)
-                .Select(x => MirTypes.HoldsLoans(BoundClosure.Of(x)!.EnvironmentType, [], c.Types, seen, [], []) is { Loan: true, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
+                .Select(x => MirTypes.HoldsLoans(BoundClosure.Of(x)!.EnvironmentType, [], c.Types, seen, [], []) is { Loan.IsNone: false, Writes: var writes } ? $"{writes}" : "no Loan").ToArray());
     }
 
     // SPEC 5.7 Calls, 15.6.4 (DECISIONS R4-M147, BU-41): a raw layer a holder stores at any depth below it is read on the instance holding it,
@@ -464,7 +472,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         Assert.Equal((26, 51), (seen.Count, walk.Met)); // P24..P0 and i32; each struct's two Fields met once each.
         Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], seen));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
-        Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen) || MirTypes.HoldsLoans(pairs, [], c.Types, new(), [], []).Loan);
+        Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen));
+        Assert.True(MirTypes.HoldsLoans(pairs, [], c.Types, new(), [], []).Loan.IsNone);
     }
 
     // V16 (DECISIONS R4-M153's revision 3): an outcome walk enters a Type again only where it meets it shallower than before (MirDepths),
@@ -526,7 +535,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         {
             foreach (var local in body.Locals.ToArray())
             {
-                var holds = MirTypes.HoldsLoans(local.Type, [], c.Types, walked, [], []).Loan;
+                var holds = !MirTypes.HoldsLoans(local.Type, [], c.Types, walked, [], []).Loan.IsNone;
                 var raw = local.Type!.Semantics == Kimi.Compiler.Parsing.SemanticsKind.Raw;
                 Assert.True(holds || !(raw || MirTypes.IsReference(local.Type)), $"{body.Key.Decl?.Name}: {local.Name}");
                 var observation = MirTypes.Observation(local.Type, [], c.Types, body.Key.Decl, entered);
