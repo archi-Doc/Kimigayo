@@ -950,12 +950,12 @@ public sealed partial class Binding
     }
 
     // A region slot of `owner`'s Type with its row (SPEC 15.3.6's table: the slot's variance in the local's Type, as RelationWalk composes
-    // it); a slot recorded again at another row is invariant.
+    // it); a slot recorded again at another row is invariant (JoinVariance).
     private BoundOrigin LocalRegionSlot(Koto owner, int slot, OriginVariance row)
     {
         var origin = this.OriginAtom(owner, OriginKind.Inference, slot);
         var region = this.WrittenRegion(origin);
-        var joined = region.Row == OriginVariance.Unused || region.Row == row ? row : OriginVariance.Invariant;
+        var joined = JoinVariance(region.Row, row);
         if (region.Row != joined)
         {
             EnsureWritable(region);
