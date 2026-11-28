@@ -20518,6 +20518,44 @@ resumed by R4-M86 (2026-10-20).
     pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
     `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
     Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
+- **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
+  Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
+  stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
+  - **Fact.** Every TypeMemo query ends. Each Begin site has its End, in LIFO order per table, so a table's live stamps are a stack
+    (`live`, `depth` in `Binding.TypeMemo.cs`).
+    - A lexical site is `var query = t.Begin(this.storageVersion); try { … } finally { t.End(query); }`. FixedAtoms' three entry
+      Begins share one entry overload that begins and ends its query.
+    - A held site ends its stamp at its owner's end point:
+      - clearParts at EndClearParts, which ends a non-zero stamp; BeginClearParts calls EndClearParts first.
+      - Formation's openFormation query in its finally.
+      - WellFormedPremises: a layer's old stamp, if non-zero, before a new layer begins; Dispose ends the layer, then its own query.
+      - LocalBorrowType's rewrittenParts query and its lazily begun merged query after Open, before CheckTypeUse.
+      - enteredParts: CheckTypeUseParts begins it, passes it to the RelationWalk root constructor (6 parameters, CR-R2) and ends it
+        after `walk.Root`.
+      - evidenceQuery at EndEvidence.
+      - fitQuery in a finally on the root Fits call, the one that runs Intake.
+  - **Contract** (the head of `Binding.TypeMemo.cs`).
+    - Begin(pass) returns a stamp unique in the table: NextQuery skips 0 and wraps to 1. A new pass or the wrap clears the table.
+      Begin pushes the stamp.
+    - End(q) requires q to be the innermost live stamp and pops it.
+    - TryGet and Set require a live stamp. TryGet also requires a live enclosing stamp where that stamp is non-zero and is not the query.
+  - **Prohibitions.**
+    - Each of these breaks the contract (`InvalidOperationException`, InternalInvariant), without recovery:
+      - a read or write under a stamp that is not live;
+      - an End of a query that is not the innermost live one;
+      - an emptying Begin (a new pass or the wrap) under a live query.
+    - No site reads TypeMemo under a stamp after its End.
+  - **Unchanged by C1a:**
+    - the single dictionary per table and the stamp values;
+    - a nested query's eviction of the outer query's entries (PLAN G309's G300 clause);
+    - the two fields that keep a stamp for equality only, `AssociatedBinding.Evidence` and the batch's Normalized table.
+    So no record, HIR or MIR changes.
+  - **C1b's part (not landed by C1a):**
+    - frames, each keyed by what its visit depends on;
+    - the per-table lines (design §3.3);
+    - the fallback: a table whose line fails keeps C1a's single dictionary as a temporary second form, chosen by its own
+      declaration, with its line as the removal condition and G309-R (R7-C8) as its stage.
+  - Tests: none new (kind R). Every Binding run exercises the stack's checks.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -32113,6 +32151,29 @@ Closure row of `MirCases.Branch`).
   - Rejected: BindPattern with a null matched Type (a null case in every Type-reading arm, positions formed then dropped); a second
     walk over a resting Pattern (BU-251's rejection); `UnresolvedBinding_Kd` at the qualifier (a bound position records none
     there); membership and payload count decided in the marker (a second Case lookup; A2 extends CaseQualifier).
+- **R7-M146 An Origin a record names is displayed by its kind's row; an Open stand-in by its node (PLAN G239; R7-O3)** (2026-11-29;
+  Front; Minor by SE-1's rule? no: the census added rows 4-5, so Major as the O3 row says; F's SE-1 and SE-2) SPEC 23.1, the check
+  output schema's Origin kinds ("omitted: the Type occurrence or pair binder declaration of an unnamed Origin"); amends BU-104 (a
+  call's region, which had no display) and joins BU-28's display row (a local's region as its local). `Binding.OriginDisplay` has one
+  row per kind of Origin and no default:
+  - an Open stand-in (`BoundOrigin.IsOpenStandIn`: Binding.OpenOrigins' `OpenOrigin`, keyed by a call or an argument node) shows as
+    `omitted` with its published Binder node's source text: a call's region ("the omitted Origin of constant()"), a value call's
+    result region ("... of outer(p)") and OpenKnownOrigin's per-argument stand-ins ("... of bounded", "... of func (k: ref/i32) ->
+    ref/i32 => k"). The row reads the Binder; it never tests the node's syntax or the constructor (SE-2: one meaning, an unnamed
+    Origin that occurs at that node, so one row);
+  - Unstated keeps its output as its own row ("a raw pointer without `during`");
+  - any other Origin is a broken contract (`InvalidOperationException`, InternalInvariant): a record names an Origin no row
+    displays. A stand-in without a Binder is one of them; nothing falls back to the kind's name.
+  - Census (the default arm throwing, over the whole suite and the A5 corpus, dev ecf316a658): Unstated (76 hits) and the four
+    stand-in forms (10 hits); no other kind reached it. Deleted: the catch-all and its "Origin of Inference" texts. Records: text only
+    (DECISIONS Q13: none added, removed or moved by code or location).
+  - Rejected: a display per form or separate rows for calls and arguments (one more case of an open family; a similar shape split
+    under one contract); a new display kind `call` (a SPEC schema change and a vocabulary entry, not needed: the node is where the
+    unnamed Origin occurs, as BU-28 reads a local's declaration); text built in Binding (the adapter owns the words; the two Note
+    copies, `Binding.CallableProofs.Phrase` and `Binding.Diagnostics.Conversions.OriginText`, go with E5, R7-M87); keeping the
+    catch-all (it hides an Origin no row displays).
+  - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
+    (an I program each: SE-2's Binding inference row, F's next design).
 - **R8-M1 The representation structs and their Place contract** (owner, 2026-11-07, verbatim 「推奨の内容でOKです。処理を継続してください。」,
   on O-41 (a) and O-43 (A); R8-R1a; prototype R8-L0p; supersedes the two plan rows below) IMPL 21.1.3, SPEC 5.2, 5.5, 5.7.
   - Adopted: `Storage.ArrayRepr<T>`, `Storage.SliceRepr<T>` and `Storage.StringRepr`, internal `#Layout("C")` structs of the Kimi
