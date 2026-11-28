@@ -336,7 +336,8 @@ public class PatternBindingTest
     // SPEC 23.1.2 (PLAN G260): a failed Subject, of a match or a try, is the prerequisite of its positions, bindings, coverage and
     // result only. Guards and bodies are bound, so their own failures (`missing2`) are reported, and a use of a binding rests on it
     // through the binding's declaration, as a use of a local rests on a failed initializer. Each row's twin writes `subject` for
-    // SUBJECT and `other` for OTHER and reports `twin`.
+    // SUBJECT and `other` for OTHER and reports `twin`. A qualified Case resting on the Subject whose qualifier names no enum keeps its
+    // record (R7-M<m>).
     [Theory]
     [InlineData(Selecting + "    match SUBJECT\n        _ => OTHER\n    return 0", BothMissing, "o", "()", "")]
     [InlineData(Selecting + "    let k: i32 = match SUBJECT\n        _ => OTHER\n    return k", BothMissing, "o", "1", "")]
@@ -348,6 +349,9 @@ public class PatternBindingTest
     [InlineData(Selecting + "    match SUBJECT\n        .Some(let x) => x.foo()\n        _ => ()\n    return 0", "UnresolvedBinding_Kd missing", "o", "", "UnresolvedBinding_Kd x.foo")]
     [InlineData(Selecting + "    let k: i32 = match SUBJECT\n        .Some(let x) if x.foo() => 1\n        _ => 0\n    return k", "UnresolvedBinding_Kd missing", "o", "", "UnresolvedBinding_Kd x.foo")]
     [InlineData(Selecting + "    match SUBJECT\n        .Some(let x)\n            let w = func () -> i32 => x\n            h(w())\n        _ => ()\n    return 0", "UnresolvedBinding_Kd missing", "o", "", "")]
+    [InlineData(Selecting + "    match SUBJECT\n        Missing.A => OTHER\n        _ => ()\n    return 0", "UnresolvedBinding_Kd missing | InvalidPattern_Kd Missing.A | UnresolvedBinding_Kd missing2", "o", "()", "InvalidPattern_Kd Missing.A")]
+    [InlineData(Selecting + "    let k: i32 = match SUBJECT\n        .Some(Missing.A(let x)) => x + OTHER\n        _ => 0\n    return k", "UnresolvedBinding_Kd missing | InvalidPattern_Kd Missing.A(let x) | UnresolvedBinding_Kd missing2", "o", "1", "InvalidPattern_Kd Missing.A(let x)")]
+    [InlineData(Selecting + "    match SUBJECT\n        Option.None => OTHER\n        _ => ()\n    return 0", BothMissing, "o", "()", "")]
     [InlineData("func t(v: i32) -> Option<i32>\n    let r = try f(SUBJECT)\n    return .Some(r + OTHER)", BothMissing, "v", "1", "")]
     [InlineData("func t(v: i32) -> Option<i32>\n    let r = try SUBJECT\n    return .Some(r.foo())", "UnresolvedBinding_Kd missing", "f(v)", "", "UnresolvedBinding_Kd r.foo")]
     public void AFailedSubjectLeavesItsGuardsAndBodiesIndependent(string body, string records, string subject, string other, string twin)
@@ -376,7 +380,8 @@ public class PatternBindingTest
     // 7:13, matchinvloop 7:13, c1t 10:9, c1tloop and c1tguard 12:13) and every arm binds (D1's arm form, F1 (a)); min's body compares
     // `value`, typed with a part of the refuted Subject Type, with `total`: its TypeMismatch_Kd 7:42 was a dependent record (F2 (a)). PLAN
     // G1356 (B's ruling 6, Q13): the operation's InvalidConstraint_Kd 7:33 replaces it, a dependent record at the operation whose verdict it
-    // is, since the premise failed by UnresolvedBinding_Kd leaves no cause at the decision (an open issue, Back).
+    // is, since the premise failed by UnresolvedBinding_Kd leaves no cause at the decision (an open issue, Back). R7-P10 A
+    // (Q13, R7-M<m>): casearityqual's and casefailqual's nested qualifiers keep their records.
     [Theory]
     [InlineData("nope", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .Nope => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "InvalidPattern_Kd 6:13 | UnresolvedBinding_Kd 6:13")]
     [InlineData("mismatch", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnprovenConstraint_Kd 6:33")] // PLAN G1356, Q13: was TypeMismatch_Kd 6:42 (SPEC 13.3.4: no provider)
@@ -426,6 +431,8 @@ public class PatternBindingTest
     [InlineData("casefailbyval", "enum E\n    A(Missing)\n    B(string)\nfunc mk() -> E => E.B(\"s\")\nfunc g() -> i32 => match mk()\n    .A(let x) => 1\n    .B(let s) => 2\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7 | InvalidPattern_Kd 6:8")]
     [InlineData("n5", "struct W\n    public var o: Option<Missing> = .None\n    public init() => ()\nfunc f(w: W) -> i32\n    var n = 0\n    loop\n        match w.o\n            .Some(let v) => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:26")]
     [InlineData("n5guard", "struct W\n    public var o: Option<Missing> = .None\n    public init() => ()\nfunc f(w: W) -> i32\n    var n = 0\n    loop\n        match w.o\n            .Some(let v) if v > 0 => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:26")]
+    [InlineData("casearityqual", "enum E\n    A(Option<i32>, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(Missing.B, _, _) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InvalidPattern_Kd 5:5 | InvalidPattern_Kd 5:8")]
+    [InlineData("casefailqual", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Some(Other.C)) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7 | InvalidPattern_Kd 5:8 | InvalidPattern_Kd 5:14")]
     [InlineData("nopetwin", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "")]
     [InlineData("twin", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.(Iterator).Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("guardtwin", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) if v > 0 => total += v\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
