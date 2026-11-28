@@ -57,13 +57,14 @@ internal sealed partial class TyCtxt
         // instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it splits no key.
         var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
         var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
-        var key = new RetentionKey(callee, null, types, new(scope, types is null ? [] : this.CasesOf(types, cases)), null, binding.RetentionState, null);
+        var held = types is null ? [] : this.CasesOf(types, cases);
+        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null);
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        var retention = this.InstanceRetention(callee, types, scope, definition, cases) ?? CallRetention.Limit;
+        var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -289,7 +290,8 @@ internal sealed partial class TyCtxt
     // numbers none): its input 0 is its destruction receiver over the layer the Types instantiate. Each instantiated Type it hands the
     // contract (the result, every input, a bound's signature) is then read in `cases` (CaseType: in the owner case a pair layer's input is
     // its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
-    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
+    // `held`: the key's cases (Retains), the computation's view.
+    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases, PairCase[] held)
     {
         if (this.Instance(callee, types, -1, scope, out var count) is not { } instance)
         {
@@ -322,7 +324,6 @@ internal sealed partial class TyCtxt
             }
         }
 
-        var held = types is null ? [] : this.CasesOf(types, cases);
         if (ErasedCallee(declaration, types) is { } binder)
         {
             return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, held);
