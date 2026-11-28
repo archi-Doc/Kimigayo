@@ -32004,7 +32004,7 @@ Closure row of `MirCases.Branch`).
     second owner of accessor access, and an Operators edit beside U1's); for d1: a ClosureEffects case for a refused write, or
     CheckDestination recording its refusal on the target instead of the write (a second decider of a write's role; the write's Op
     stays Error for DerivedWrite, R4-M88).
-- **R7-M152: R7-E5 rest-0, the rest row.** A *rest* is one failed input a problem-less failed node rests on (SPEC 23.1.2). It is a
+- **R7-M152: R7-E5 rest-0 and c2-0, the rest row.** A *rest* is one failed input a problem-less failed node rests on (SPEC 23.1.2). It is a
   Cause fact of the node's **rest row**: the Prerequisites Work family (BU-220) re-typed, one `(Start, Count)` per node into the pass's
   rest store, stored by the recorder's decision (RecordedFact) as before. Each fact holds the input's `Koto` and its **role**, the rule
   that wrote it: `Read` (CompleteDependent, RecordRead, EndConsultation), `Identity` (RecordErrorGroups: a declaration resting on its
@@ -32040,6 +32040,20 @@ Closure row of `MirCases.Branch`).
     that is a union of its writes (S6: it kept reads a later range write replaced, and added a frame's reads twice or not at all); B,
     the union with its moves counted (a behaviour change no reader asks for); a dedupe filter in or after EndConsultation's loop (a
     symptom fix: the duplicates come from adding to a row the write should replace).
+  - **c2-0: R7-M62's derived test moves from the adapter to the summary (F's E5-12, E5-14).** An Error outcome's InvalidConstraint
+    record whose one fact is a Cause naming a part whose own record is missing information is derived where the pass summarizes its
+    problems (CollectProblem, `MissingInformationCause`, tested after IsDerived), no longer at the adapter: ReportConstraint is now the
+    direct publish only. ReportDerived keys such a record by the cause's slot key, the adapter's key, until a1; a record IsDerived
+    derives keeps its prerequisite keys. ReportDerived reads IsDerived again for these rows only, on one premise: nothing after
+    CountStates fails a node or writes a fact IsDerived or `MissingInformationCause` reads (the contracts of Binding.Check and
+    Binding.Diagnostics.Report), the premise ReportOutsideIssues' report-time IsDerived (Binding.CallRelations.Records) already rests
+    on. The move is a responsibility between phases and moves no record: the moved rows go from `Binding.Issues` to
+    `Binding.DerivedIssues` (test surface, Q13) with equal code, key, keys, store and condition (0), and DiagnosticMeasurements' two
+    `Require` counts (BindOperators' 128 failures, the OverrideContractMismatch rows) see no moved row. Amends R7-M62's Cause line
+    ("whose row publishes the problem derived from that part's key ..."): the summary decides the derivation, and the derived and
+    direct records publish through the same per-record steps as every other problem's (ReportDerived, ReportIssue). Rejected: a
+    `BindingIssue` column carrying IsDerived's answer (a field on a public record for one feature), a third issue list (a side table),
+    the cause-first order (it re-keys rows both tests derive).
 - **R7-M153 A substitution reads a slot in one pass over its own column, its slot owner's chain and its declaring occurrence (PLAN
   G149, G149-w; R7-P7a phase 1)** (Back, 2026-11-29; Q-874, W-407, d42bc259b4; design artifacts\units\r7p7\design-a.md; behaviour
   unchanged) SPEC 6.1.3, 9.7.3, 15.6.4.
