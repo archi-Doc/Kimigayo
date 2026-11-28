@@ -424,19 +424,6 @@ public sealed class FunctionKoto : DeclarationKoto
     // signature's Binder: an accessor view's BoundAccessor.Binder, else the function.
     internal Koto OriginBinder => (Koto?)this.Accessor?.Binder ?? this;
 
-    // An execution view of a static initializer, retaining its original syntax and source location.
-    internal FunctionKoto(BoundProperty property)
-        : base(property.Declaration.CodeContext, property.Declaration.Span)
-    {
-        this.StaticInitializer = property;
-        this.Name = property.Symbol.Name + ".initialize";
-        this.Parent = property.Declaration.Parent;
-        this.BoundSymbol = new(this.Name, BindingSymbolKind.Function, this, property.Symbol.Scope);
-        this.RefreshStaticInitializer();
-    }
-
-    internal BoundProperty? StaticInitializer { get; }
-
     /// <summary>Consumes the function body.</summary>
     /// <param name="reader">The token reader.</param>
     public void Parse(ref TokenReader reader)
@@ -486,26 +473,13 @@ public sealed class FunctionKoto : DeclarationKoto
     internal void WriteHeaderTo(ref IndentedStringBuilder builder)
         => this.WriteDeclarationTo(ref builder, headerOnly: true);
 
-    internal void RefreshStaticInitializer()
-    {
-        this.ExpressionBody = this.StaticInitializer!.Declaration.InitializerKoto;
-        this.ReturnType = this.StaticInitializer.Declaration.TypeKoto;
-        this.BoundSymbol!.Type = this.StaticInitializer.Type;
-        this.BindingState = BindingState.Resolved;
-    }
-
+    // The view's syntax from its accessor's declaration; Binding.AccessorFunction writes its facts.
     internal void RefreshAccessor()
     {
         var accessor = this.Accessor!;
         this.Body = accessor.Declaration!.Body as CodeBlockKoto;
         this.ExpressionBody = this.Body is null ? accessor.Declaration.Body : null;
         this.ReturnType = accessor.Declaration.ReturnType;
-
-        for (var i = 0; i < this.Parameters.Count; i++)
-        {
-            this.Parameters[i].Type.BoundType = i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input;
-            this.Parameters[i].Type.BindingState = BindingState.Resolved;
-        }
     }
 
     /// <summary>Adds top-level syntax to this generated function.</summary>

@@ -35,6 +35,13 @@ public sealed partial class Binding
 
         var function = accessor.ExecutionFunction ??= new(accessor);
         function.RefreshAccessor();
+        for (var i = 0; i < function.Parameters.Count; i++)
+        {
+            var type = function.Parameters[i].Type;
+            HirTables.WriteMeaning(type, i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input);
+            HirTables.WriteState(type, BindingState.Resolved);
+        }
+
         function.BoundSymbol ??= new(function.Name, BindingSymbolKind.Function, function, accessor.Property.Symbol.Scope);
         function.BoundSymbol.Type = accessor.Result;
         function.BoundSymbol.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
