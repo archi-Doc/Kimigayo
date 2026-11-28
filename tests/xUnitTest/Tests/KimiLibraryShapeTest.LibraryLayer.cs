@@ -257,6 +257,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Bound(program);
         LibraryLayer.AssertLivePrefix(c.Binding, "Binding.inlineSummaryPool", "Binding.inlineSummaries");
+        LibraryLayer.AssertLivePrefix(c.Binding, "Binding.enumerateGroundsPool", "Binding.enumerateGrounds");
         SameLayer(program, EmptyProgramLayer.Value, LibraryLayer.Dump(c), c.Library.Layer.TypeCount);
     }
 
@@ -416,10 +417,24 @@ public partial class KimiLibraryShapeTest
             ["Binding.enumerateIndex"] = Rule.Epoch,
             ["Binding.programPart.EnumerateIndex"] = Rule.Epoch, // the same index, each pass's part's (PLAN G949 S1-r1b)
             ["Binding.Library.Layer.Part.EnumerateIndex"] = Rule.Epoch,
+            ["Binding.enumerateGrounds"] = Rule.Epoch, // e2-7 (i): a view's T(G) entry, its closures' first round (GroundsEntry)
+            ["Binding.programPart.GroundsIndex"] = Rule.Epoch,
+            ["Binding.Library.Layer.Part.GroundsIndex"] = Rule.Epoch,
             ["Binding.enumerateHeads"] = Rule.Epoch,
+            ["Binding.enumerateSupplies"] = Rule.Epoch, // The walk's Complete supply instances (SupplyOf, G1406-30), the head depths' lifetime.
+            ["Binding.enumerateSupplied"] = Rule.Epoch, // their items
             ["Binding.readings"] = Rule.Epoch, // A view's readings (ResetCapabilities; G949 S1-1, w1 (ii)).
             ["Binding.identityClasses"] = Rule.Epoch, // A view's identity tables (ResetIdentityClasses, from ResetCapabilities).
             ["Binding.identityLent"] = Rule.Epoch, // The tables lent to them, returned to identityPool at the epoch's end.
+
+            // e2-7's closure stores, which ResetIdentityClasses empties with them: program-pass memos over library keys (BU-220).
+            ["Binding.identityGrounds"] = Rule.Epoch, // A view's T(G), a closure's first round (ExtendedClassesOf).
+            ["Binding.identityRoots"] = Rule.Epoch, // The closed parts by view scope and part as asked (FileClosure).
+            ["Binding.identityClosures"] = Rule.Epoch, // their closures
+            ["Binding.identityClosed"] = Rule.Epoch, // and the closures' rows
+            ["Binding.identityReadingHeads"] = Rule.Epoch, // A view scope's last reading (ReadingOf's chain).
+            ["Binding.identityReadings"] = Rule.Epoch, // the readings' kept tables
+            ["Binding.identityReadingClosures"] = Rule.Epoch, // and their closure sets
 
             // Numbers: Tarjan's visit order. A scope's view serial and the chain state it names, and an Origin requirement work's
             // Consumer mark, compare by value (PLAN G949 S1-1, ruling 205 C2): the library pass settles every library scope's serial
@@ -445,6 +460,8 @@ public partial class KimiLibraryShapeTest
             ["Binding.originUnits"] = Rule.Program, // Their rows, in the units' reused lists.
             ["Binding.enumerateIndexPool"] = Rule.Program, // The running part's free epoch index entries (EnumerateIndex's, returned at the epoch's end).
             ["Binding.programPart.EnumerateIndexPool"] = Rule.Program, // The same pool, the program pass's part's.
+            ["Binding.enumerateGroundsPool"] = Rule.Program, // The running part's T(G) entries, lent by position: its live prefix is enumerateGrounds' values (AssertLivePrefix).
+            ["Binding.programPart.GroundsPool"] = Rule.Program, // The same pool, the program pass's part's.
             ["Binding.retentionContracts"] = Rule.Program, // HandedSignatures' walk.
             ["Binding.retentionReached"] = Rule.Program,
             ["Binding.retentionWalk"] = Rule.Program,

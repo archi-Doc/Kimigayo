@@ -156,6 +156,41 @@ public sealed partial class RecursiveContractTest
 
     private const string NeedOther = "func needOther<V>(v: ref/V) -> i32\n    V is Other\n    return 0\n";
 
+    // PLAN G1406's programs (artifacts/units/g1406/programs-u2.py, with r7-c25b2's helpers and its review's textOnly): KP's twin with
+    // another associate W that no clause states (KP2), and the callees requiring string or i32.
+    private const string OtherAssociates = "contract KP2\n    associate Next is KP2\n    associate V\n    associate W\n    Self.(KP2).V is string\n    func deep(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).V\n    func deepw(self: ref/Self) -> ref/Self.(KP2).Next.(KP2).W\n";
+
+    private const string TextOnly = "func textOnly<V>(v: ref/V) -> i32\n    V is string\n    return 0\n";
+
+    private const string NeedI32 = "func needI32<V>(v: ref/V) -> i32\n    V is i32\n    return 0\n";
+
+    // e2-7's programs (artifacts/units/r7-c2-next/design-p0.md R1.5 and review-p0.md's twins): a constructed member whose component is
+    // a string two links up (the order pairs), a Contract argument at a sibling link, a cycle's mate, a requirement call over a
+    // supplied identity, and a path equation to a deeper projection (SPEC 8.3.3).
+    private const string IdentityOrders = "contract KA\n    associate V\n    Self.(KA).V is string\ncontract K\n    associate A is KA\n    associate X\n    associate Y\n    Self.(K).X is Option<Self.(K).A.(KA).V>\n    Self.(K).Y is Option<string>\n    func x(self: ref/Self) -> ref/Self.(K).X\n    func v(self: ref/Self) -> ref/Self.(K).A.(KA).V\n";
+
+    // The request pair (G1406-8): X and Y are abstract; K's clauses make Option<X> the projection R and Option<Y> the projection S at the
+    // link T.(K).A, where KA supplies R is S (SPEC 8.3.2), so X is Y by decomposition (8.2.3) and `T.(K).Y is Marker` proves X is Marker.
+    private const string RequestOrders = "contract KA\n    associate R\n    associate S\n    Self.(KA).R is Self.(KA).S\ncontract Marker\ncontract K\n    associate A is KA\n    associate X\n    associate Y\n    Self.(K).A.(KA).R is Option<Self.(K).X>\n    Self.(K).A.(KA).S is Option<Self.(K).Y>\n    func x(self: ref/Self) -> ref/Self.(K).X\n    func p(self: ref/Self) -> ref/Self.(K).A.(KA).R\n";
+
+    private const string SiblingArguments = "contract Two<E, F>\n    associate P\n    Self.(Two<E, F>).P is E\n    Self.(Two<E, F>).P is F\ncontract K\n    associate A\n    associate B\n    associate D\n    Self.(K).D is Two<Self.(K).A, Self.(K).B>\n";
+
+    private const string CycleMates = "contract Mk\n    associate Next is Mk\n    associate Up\n    Self.(Mk).Next.(Mk).Up is Self\n";
+
+    private const string ChainedTakes = "contract KR\n    associate Next is KR\n    associate A\n    Self.(KR).A is string\n    func take(self: ref/Self, s: ref/string) -> i32\n";
+
+    private const string PathEquation = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+
+    // The limited root's order pairs (review-rev1's B1, G1406-9 B1 (a)): Pq of stride 1 supplies P.(Pq).Up is P.Next^34.(Pq).Up with
+    // P = T.(D).P, D's clause names the deep end (SPEC 8.2.3, 8.3.2), and g(t.p().far()) closes the root P.Next^34; the rows append
+    // the clause's right side.
+    private const string LimitedOrders = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Up\n    func far(self: ref/Self) -> ref/Self.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next\ncontract D\n    associate P is Pq\n    Self.(D).P.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is ";
+
+    private const string LimitedReaders = "\n    func p(self: ref/Self) -> ref/Self.(D).P\nfunc g<Y>(y: ref/Y) -> i32\n    Y is Pq\n    return 0\n";
+
+    // A cycle's mate beside a value two links further (review-rev1's N1 twins): T.Next^3.(Mk).Up is T.Next^2, T.Next^3.(Mk).V is string.
+    private const string CycleValues = "contract Mk\n    associate Next is Mk\n    associate Up\n    associate V\n    Self.(Mk).Next.(Mk).Up is Self\n    Self.(Mk).V is string\n    func d3v(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).V\n    func up2(self: ref/Self) -> ref/Self.(Mk).Next.(Mk).Next.(Mk).Next.(Mk).Up\n";
+
     // The Middle's C-313 B1 views (c2-2): AT2 supplies `T.(Tree).Child is AT3`, whose identity clause makes `T.(Tree).Child.(Tree).Alias`
     // identical with `T.(Tree).Child.(Tree).Child`, an AT3 (SPEC 8.2.3), so it is Copy; the view has no identity premise, so it keeps rows.
     private const string Orders = OrdersHead + "    Self.(Tree).Alias is Self.(Tree).Child\n" + OrdersTail;
@@ -267,6 +302,18 @@ public sealed partial class RecursiveContractTest
     // R7-C2c2 c2-5c (F's CC-35): IndexNormalized files the reading of a Contract fact over a projection in a view with no identity
     // premise too (the per-fact domain; plan section 2's cost), so the view's entries index those readings beside AT2's facts: 24 more
     // pairs in each program, (44, 94, 104) -> (68, 118, 128).
+    // R7-C2e2 e2-7 (G1406-49 (4), G1406-50; SPEC 8.2.3): the view's identity closure closes the probe's parts at its declaration, so
+    // the three programs index alike, each term over Orders' own: the requests' pairs are the Tree request's, dev's 68, and the Copy
+    // and the last request index nothing (dev's 50 and 10); one T(G) entry per view per serial (GroundsEntry), 8 more formations, 68
+    // pairs and no reading; and each later round's re-filing of `own` under its table's keys alone (ExtendRound's FileByTable), 4 more
+    // rounds filing 0, 1, 1 and 1 class-key pairs, 3: (68, 118, 128) -> (139, 139, 139). N3's observable becomes: no request extends
+    // into the view's Kept entry (each extension is the closure's, in its own entry), so the Copy and the last request add nothing to
+    // the Tree request's count. While FileByTable filed the view's facts again under their subjects (a second filing under one key),
+    // those rounds filed 40, and the programs 176. G1406-55 S3 (G1406-49 (4)): a key's closure files each abstract member of its rows
+    // under the key, so at serial 3 the request for T.(Tree).Child.(Tree).Alias, a member of T.Child.Child's rows (AT3's identity at
+    // T.Child), reads that closure: it forms no T(G) entry of its own (10 pairs) and re-roots no more (IdentityRestarts 1 -> 0). The
+    // T(G) entries are 7 formations, 58 pairs (serial 1: T, T.Child, T.Alias, T.Other, 7 each; serial 3: T.Child.Child, T.Child.Other
+    // and T, 10 each), the requests' 68 and the class-key 3 unchanged: (139, 139, 139) -> (129, 129, 129).
     [Fact]
     public void AnExtensionReopensTheViewsKeptEntryAsItsOwn()
     {
@@ -276,10 +323,23 @@ public sealed partial class RecursiveContractTest
         probe += "    needsCopy<T.(Tree).Child.(Tree).Alias>(r)\n";
         var copy = Work(Orders + probe) - orders;
         probe += "    needsTree<T.(Tree).Other>(o)\n";
-        Assert.Equal((68, 118, 128), (tree, copy, Work(Orders + probe) - orders));
+        Assert.Equal((129, 129, 129), (tree, copy, Work(Orders + probe) - orders));
 
         static int Work(string source) => Bind(source).Binding.ClosureIndexWork;
     }
+
+    // G1406-17 (e2-7 R3.5 form (ii); SPEC 8.2.3's grounds include the identities `T is AT2` supplies at every depth): AT2's associate
+    // bound `Self.(Tree).Child is AT3` reaches AT3's identity clause `Self.(Tree).Alias is Self.(Tree).Child`, so at T.Child, Alias is
+    // Child and the probe returns r as its result (at3, valid). The counterpart: no Contract holds an identity clause (Orders without
+    // AT3's), so Alias and Child are distinct associated Types and the return is a Type mismatch (none, invalid, SPEC 8.2.3).
+    [Theory]
+    [InlineData("at3", Orders, "")]
+    [InlineData("none", OrdersHead + OrdersTail, "TypeMismatch_Kd: return r")]
+    public void AContractsIdentityClauseIsAGroundThroughItsAssociatesBound(string row, string orders, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            row,
+            orders + "func probe<T>(r: ref/T.(Tree).Child.(Tree).Alias) -> ref/T.(Tree).Child.(Tree).Child\n    T is AT2\n    return r\npublic func main() => ()\n",
+            records);
 
     [Theory]
     // SPEC 8.3.2 (the refinement row), 8.3.3 (Finality): a Contract premise supplies each conformance its refinement clauses state, at any
@@ -454,7 +514,8 @@ public sealed partial class RecursiveContractTest
     // written premise against it is contradictory evidence (nc2c to ncs2c, class 1). Its twins keep their verdicts: depth 1, another
     // Contract or reference, no clause, the positive clause, the use on T itself, a negated disjunction (8.3.1: no De Morgan), the
     // positive clause against a written negation, a Contract's own premises meeting, a Semantics atom (the admitted set decides, 8.3.4).
-    // nts2c-rev is invalid and accepted until PLAN G1406 (F's CC-32 Q4 (a)): its identity at depth is no row.
+    // e2-7's closure (R7-C2e2) puts the identity at depth in the view's table, so nts2c-rev's written negation is contradictory evidence
+    // (class 1) and nts2n-pos's use is refuted (10.1).
     // ncs2g's noMark is a group's (SPEC 6.1.1: a Container body never finds a root function; ncs2, a guard row, keeps that record).
     // twcall keeps b1-r2-failed's records with a name discovery before the copy (W6: a kept answer joins the limit its walk wrote).
     // p-res1 and p-res1r (F's CC-66 B1) keep `T is Show`'s own record in either order: the walk of `T.(Tree).Child` reads Bad's
@@ -490,9 +551,9 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "nm2n-or", "contract Marker\ncontract Tag\ncontract NO\n    associate Next is NO\n    associate V\n    Self.(NO).V is not Marker or Tag\n    func near(self: ref/Self) -> ref/Self.(NO).V\n    func deep(self: ref/Self) -> ref/Self.(NO).Next.(NO).V\n    func deep3(self: ref/Self) -> ref/Self.(NO).Next.(NO).Next.(NO).V\n" + NoMark + "func probe<T>(t: ref/T) -> i32\n    T is NO\n    let v = t.deep()\n    return noMark(v)\n", "UnprovenConstraint_Kd: return noMark(v)")]
     [InlineData("guard", "nca2n", NegatedDs + NoD64 + "func probe<T>(t: ref/T) -> i32\n    T is NA\n    let v = t.deep()\n    return noD64(v)\n", "UnprovenConstraint_Kd: return noD64(v)")]
     [InlineData("guard", "nts2n-other", NegatedTexts + NotI32 + "func probe<T>(t: ref/T) -> i32\n    T is KS\n    let v = t.deep()\n    return notI32(v)\n", "UnprovenConstraint_Kd: return notI32(v)")]
-    [InlineData("guard", "nts2n-pos", PositiveTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return notText(v)\n", "UnprovenConstraint_Kd: return notText(v)")]
+    [InlineData("e2-7", "nts2n-pos", PositiveTexts + NotText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return notText(v)\n", "NoApplicableOverload_Kd: return notText(v)")]
     [InlineData("guard", "nm2c-rev", PositiveMarks + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    T.(PM).Next.(PM).V is not Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
-    [InlineData("G1406", "nts2c-rev", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32", Explicit = true)]
+    [InlineData("e2-7", "nts2c-rev", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("guard", "nh2c", "contract Marker\ncontract H2\n    associate Next is H2\n    associate V\n    Self.(H2).V is Marker\n    Self.(H2).Next.(H2).V is not Marker\n    func near(self: ref/Self) -> ref/Self.(H2).V\n    func deep(self: ref/Self) -> ref/Self.(H2).Next.(H2).V\n    func deep3(self: ref/Self) -> ref/Self.(H2).Next.(H2).Next.(H2).V\n", "InvalidConstraint_Kd: contract H2 | ...")]
     [InlineData("guard", "nmr2-pos", PositiveMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is PM\n    let v = t.deep()\n    return pickm(v)\n", "")]
     [InlineData("guard", "nmr2n-bare", BareMarks + PickMark + "func probe<T>(t: ref/T) -> i32\n    T is NB\n    let v = t.deep()\n    return pickm(v)\n", "UnprovenConstraint_Kd: return pickm(v)")]
@@ -549,6 +610,73 @@ public sealed partial class RecursiveContractTest
     [InlineData("g1407", "f-idl1c", LinkIdentities + "func probe<T>(t: ref/T) -> i32\n    T is KI\n    T.(KI).Next is not Marker\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
     [InlineData("g1407", "f-idand2", ConjunctIdentities + NeedMarker + "func probe<T>(t: ref/T) -> i32\n    T is KC\n    let v = t.deep()\n    return needMark(v)\n", "")]
     [InlineData("g1407", "h-nop1i", NotPayloads + NeedNotPayload + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is NP\n    let n = t.next()\n    return needNotOP(n)\n", "")]
+
+    // PLAN G1406 (U2; artifacts/units/g1406/plan.md section 3's form C, labelled from SPEC first): the identity judge reads a positive
+    // identity clause at depth (SPEC 8.2.3: the grounds apply to every projection a query needs however deep; 8.3.2 Type identity).
+    // `Self.(KP).V is string` makes V a string two and three links up and through `U is T` (rv-g-tpos2, tpos3, tpos2i), so the overload
+    // requiring it is strictly best (rv-g-ntr2p, 10.1); a written negation of it is contradictory evidence (nts3c-rev, nts2ci-rev, class 1,
+    // as nts2c-rev above), and a use requiring i32 is refuted (ti32-2, 10.1). rv-g-tpos1 (one link) and tw2 (an associate no clause
+    // states: no evidence) are guards.
+    [InlineData("g1406", "rv-g-tpos2", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return textOnly(v)\n", "")]
+    [InlineData("g1406", "rv-g-ntr2p", PositiveTexts + PickText + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return pickt(v)\n", "")]
+    [InlineData("g1406", "tpos3", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep3()\n    return textOnly(v)\n", "")]
+    [InlineData("g1406", "tpos2i", PositiveTexts + TextOnly + "func probe<T, U>(t: ref/U) -> i32\n    U is T\n    T is KP\n    let v = t.deep()\n    return textOnly(v)\n", "")]
+    [InlineData("guard", "rv-g-tpos1", PositiveTexts + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.near()\n    return textOnly(v)\n", "")]
+    [InlineData("g1406", "nts3c-rev", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) -> i32")]
+    [InlineData("g1406", "nts2ci-rev", PositiveTexts + "func probe<T, U>(t: ref/T) -> i32\n    T is KP\n    U is T\n    U.(KP).Next.(KP).V is not string\n    return 0\n", "InvalidConstraint_Kd: func probe<T, U>(t: ref/T) -> i32")]
+    [InlineData("g1406", "ti32-2", PositiveTexts + NeedI32 + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let v = t.deep()\n    return needI32(v)\n", "NoApplicableOverload_Kd: return needI32(v)")]
+    [InlineData("guard", "tw2", OtherAssociates + TextOnly + "func probe<T>(t: ref/T) -> i32\n    T is KP2\n    let w = t.deepw()\n    return textOnly(w)\n", "UnprovenConstraint_Kd: return textOnly(w)")]
+
+    // e2-7 (R7-C2e2, the view's identity closure; design-p0.md R1.5, labelled from SPEC first). An identity the grounds supply at depth
+    // conflicts with a written or a Contract's own clause (tconf2, tdec through decomposition, hc-use at HC's clause: SPEC 8.2.3,
+    // 23.1.2); a let reads it (u2-let); the meaning does not depend on the order of checks (8.2.3), so each pair (ord, ordr through a
+    // request, arg through a sibling link's Contract arguments, mk through a cycle's mate) is valid in either order; a premise's grounds
+    // do not depend on the check asking (c4a, c4b); a refuted identity under a path equation rests on the limited closure, and the
+    // mismatch resting on it is dependent (pqlet-i32, 8.3.3, 23.1.2). ordr-a, ordr-b, arg-a, mk-a, mk-b, c4a and c4b already hold on
+    // the head (guards). hc-use's use keeps a counted independent NoApplicableOverload_Kd (Q13 class 4, G1406-50; 8.2.3 says "never
+    // again at uses"): the candidate's result fit reads the premise error as its limit (IdentityPremiseErrorRead), but the selection
+    // rejects on the fit's answer and its NoneApplicable record reads no limit (the PLAN open issue). ord-a, ord-b and arg-b are valid
+    // and rejected before e2-7 and after it (Q13 class 3, G1406-8 Stop 4; G1406-60): e2-7 does not deliver them, so they stay Explicit
+    // until the unit of their PLAN open issue (E27's class 3 row, rev 69's schedule). tdec is rejected at `func probe`, not at its
+    // clause (Q13 class 4 against its label; G1406-60, G1406-61): its error group is formed by decomposing A's class, and the clause's
+    // sides have no part in the group (PremiseErrorClause), so the record is the owner's; it stays Explicit until the unit of its PLAN
+    // open issue (E27's row beside the class 3 row).
+    [InlineData("e2-7", "tconf2", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    T.(KP).Next.(KP).V is i32\n    return 0\n", "InvalidConstraint_Kd: T.(KP).Next.(KP).V is i32")]
+    [InlineData("e2-7", "tdec", "contract KS\n    associate V\n    Self.(KS).V is string\ncontract K\n    associate A\n    associate B\n    associate C is KS\n    Self.(K).A is Option<Self.(K).C.(KS).V>\n    Self.(K).B is Option<i32>\nfunc probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).A is T.(K).B\n    return 0\n", "InvalidConstraint_Kd: T.(K).A is T.(K).B", Explicit = true)]
+    [InlineData("guard", "hc-use", "contract HC\n    associate Next is HC\n    associate V\n    Self.(HC).V is string\n    Self.(HC).Next.(HC).V is i32\n    func deep(self: ref/Self) -> ref/Self.(HC).Next.(HC).V\nfunc probe<T>(t: ref/T) -> i32\n    T is HC\n    let s: ref/i32 = t.deep()\n    return 0\n", "InvalidConstraint_Kd: Self.(HC).Next.(HC).V is i32 | NoApplicableOverload_Kd: let s: ref/i32 = t.deep()")]
+    [InlineData("e2-7", "u2-let", PositiveTexts + "func probe<T>(t: ref/T) -> i32\n    T is KP\n    let s: ref/string = t.deep()\n    return 0\n", "")]
+    [InlineData("e2-7", "ord-a", IdentityOrders + "func probe<T>(t: ref/T) -> i32\n    T is K\n    let s: ref/string = t.v()\n    let y: ref/T.(K).Y = t.x()\n    return 0\n", "", Explicit = true)]
+    [InlineData("e2-7", "ord-b", IdentityOrders + "func probe<T>(t: ref/T) -> i32\n    T is K\n    let y: ref/T.(K).Y = t.x()\n    let s: ref/string = t.v()\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "ordr-a", RequestOrders + NeedMarker + "func probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).Y is Marker\n    let q: ref/T.(K).A.(KA).S = t.p()\n    return needMark(t.x())\n", "")]
+    [InlineData("guard", "ordr-b", RequestOrders + NeedMarker + "func probe<T>(t: ref/T) -> i32\n    T is K\n    T.(K).Y is Marker\n    let m = needMark(t.x())\n    let q: ref/T.(K).A.(KA).S = t.p()\n    return m\n", "")]
+    [InlineData("guard", "arg-a", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    let b: ref/T.(K).B = a\n    return 0\n", "")]
+    [InlineData("e2-7", "arg-b", SiblingArguments + "func probe<T>(t: ref/T, a: ref/T.(K).A) -> i32\n    T is K\n    let b: ref/T.(K).B = a\n    let p: ref/T.(K).D.(Two<T.(K).A, T.(K).B>).P = a\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "mk-a", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let x: ref/T.(Mk).Next = a\n    let y: ref/T = b\n    return 0\n", "")]
+    // mk-b's bound (G1406-19; predicted on 5e before any run): each root closes once per publication within one budget,
+    // PremiseClosureLimit rounds and re-rootings together that a re-rooting never resets, so the row stays accepted in about commit
+    // 4's time (0.003 s); 5c restarted the rounds at each re-rooting (33 x 33 rounds) and did not finish in 10 minutes.
+    [InlineData("guard", "mk-b", CycleMates + "func probe<T>(a: ref/T.(Mk).Next.(Mk).Next.(Mk).Up, b: ref/T.(Mk).Next.(Mk).Up) -> i32\n    T is Mk\n    let y: ref/T = b\n    let x: ref/T.(Mk).Next = a\n    return 0\n", "")]
+    [InlineData("guard", "c4a", ChainedTakes + "func c4a<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    return n.take(x)\n", "")]
+    [InlineData("guard", "c4b", ChainedTakes + "func c4b<T>(n: ref/T.(KR).Next, x: ref/T.(KR).Next.(KR).A) -> i32\n    T is KR\n    let s: ref/string = x\n    return n.take(x)\n", "")]
+    [InlineData("e2-7", "pqlet-i32", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let y: ref/i32 = x\n    return 0\n", "AnalysisLimit_Kd: let y: ref/i32 = x")]
+    // The re-review's twins (artifacts/units/r7-c2-next/review-rev1.md and rr1/, labelled from SPEC first; G1406-9). At a limited
+    // root the reading is a function of the declaration, never of the order of checks (8.2.3, 8.3.3): ordl through a proof, ordf
+    // through a form and a mismatch, each AnalysisLimit_Kd alone at its use in both orders, the mismatch resting on the limit
+    // dependent (23.1.2); ordl-a and ordl-b already hold on the head (guards). An error class the limited root's own rounds form
+    // before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
+    // and a deeper value in either order (mkv).
+    [InlineData("guard", "ordl-a", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    need(x)\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: need(x)")]
+    [InlineData("guard", "ordl-b", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    need(x)\n    return\n", "AnalysisLimit_Kd: need(x)")]
+    [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: let s: ref/string = x")]
+    [InlineData("e2-7", "ordf-b", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    let s: ref/string = x\n    return\n", "AnalysisLimit_Kd: let s: ref/string = x")]
+    [InlineData("e2-7", "pqerr", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
+    [InlineData("e2-7", "pqerr-use", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    let s: ref/i32 = x\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
+    [InlineData("e2-7", "mkv-a", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let s: ref/string = t.d3v()\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    return 0\n", "")]
+    [InlineData("e2-7", "mkv-b", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    let s: ref/string = t.d3v()\n    return 0\n", "")]
+    // G1406-60 N2 (G1406-55 S3's filing; SPEC 8.2.3, 8.3.3 Finality): a member of its key's closure rows (`T.Next^4.Up`, filed under
+    // the key's closure where the key is asked first) asked before its key (s3-mk) or after it (s3-km) reads one identity: both accepted.
+    [InlineData("guard", "s3-mk", PathEquation + "func f<T>(y: ref/T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up) -> i32\n    T is Pq\n    let k: ref/T.(Pq).Up = y\n    return 0\n", "")]
+    [InlineData("guard", "s3-km", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    let m: ref/T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up = x\n    return 0\n", "")]
 
     // SPEC 8.3.2 Contract refinement, 8.4.1, 8.4.3 (R7-C2c2 c2-5a; PLAN G402, G837, G849): `T is C<i32>` supplies C's own and
     // inherited Constraints with T for Self and i32 for C's parameter, at every projection a query needs: a clause naming the Contract's

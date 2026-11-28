@@ -98,7 +98,7 @@ public sealed partial class Binding
             return type;
         }
 
-        if (this.ClassesOf(scope, out completion) is not { } classes)
+        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
         }
@@ -174,7 +174,7 @@ public sealed partial class Binding
     // in the view's classes.
     private BoundType AbstractClassForm(BoundType type, BindingScope scope, out Completion completion)
     {
-        if (this.ClassesOf(scope, out completion) is not { } classes)
+        if (this.ClassesOf(scope, [type], out completion) is not { } classes)
         {
             return type;
         }
@@ -294,7 +294,7 @@ public sealed partial class Binding
     }
 
     // The table's part of the key: its least member per class (Representative) and the keys it keeps (cleared at Open with the rest).
-    private sealed partial class IdentityClasses
+    internal sealed partial class IdentityClasses
     {
         private readonly Dictionary<BoundType, BoundType> keys = new(ReferenceEqualityComparer.Instance); // ClassKey's answers (R7-C2c2)
         private readonly Dictionary<int, (BoundType? Least, BoundType? Member)> scanned = new(); // per class root: Representative's and Member's answers
