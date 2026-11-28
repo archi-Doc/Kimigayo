@@ -36690,8 +36690,9 @@ current plan's prefix (R7-M* during R7).
   checked at its use (`run --no-build`). IMPL unchanged (IMPL 20.4, `docs/impl/20-compilation-configuration.md:140-141`, "the linker
   receives those bytes", read as a guarantee over the build's duration; no Kimi command writes a staged copy). Rejected: LLD reading
   held buffers (a `tatara.h` ABI, as T-M17); a check after the link (a write and a restore pass it); a private folder per build (a
-  copy per build); a byte-range lock (no deletion or rename refused); a hold from the link only (no structural start). Open: PLAN
-  G1353 (a held copy left to finalization when `StageInput`'s temporary delete throws; the Middle's C-531 N-1).
+  copy per build); a byte-range lock (no deletion or rename refused); a hold from the link only (no structural start). A copy that
+  `StageInput` held is released when its temporary's delete throws, before the failure propagates (PLAN G1353, closed by bundle
+  B-1, aedb3c0040; the Middle's C-531 N-1).
   - Amended by T-M42 (Intermediates, 2026-11-24): the executable's hash is taken after the link (`Link`), and its check at its use
     proves only that what runs is what the record names; LLD's executable between its close and that hash is the residual
     (Intermediates' design §9). Build's contract sentence is T-M42's.
