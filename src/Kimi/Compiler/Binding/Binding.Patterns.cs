@@ -584,7 +584,7 @@ public sealed partial class Binding
     }
 
     // SPEC 6.5.2 item 1, 9.7, 14.8.1: the enum a qualified Case Pattern's qualifier names by its path alone (its row, SPEC 9.6, as its
-    // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M<m>): the rest
+    // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M145): the rest
     // of PLAN G267 A2, decided through the matched Type today (ResolvePatternCase, BindPattern), extends it. A resting Case Pattern
     // reads it too (PatternMarker).
     private BindingSymbol? CaseQualifier(MemberAccessKoto member, BindingScope scope)
@@ -811,7 +811,7 @@ public sealed partial class Binding
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it
-    // starts from, the failed Subject or a Case leaf's unread payload Pattern (RestOnFailure). SPEC 23.1.2 (R7-M<m>): a qualified Case
+    // starts from, the failed Subject or a Case leaf's unread payload Pattern (RestOnFailure). SPEC 23.1.2 (R7-M145): a qualified Case
     // Pattern resting there whose qualifier names no enum (CaseQualifier, which reads no matched Type) failed on its own: it keeps the
     // record a bound position gives it, and its parts rest on it. Under such a failure the plan is already Invalid or its Subject
     // failed, so the marker leaves the plan.

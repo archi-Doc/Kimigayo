@@ -337,7 +337,7 @@ public class PatternBindingTest
     // result only. Guards and bodies are bound, so their own failures (`missing2`) are reported, and a use of a binding rests on it
     // through the binding's declaration, as a use of a local rests on a failed initializer. Each row's twin writes `subject` for
     // SUBJECT and `other` for OTHER and reports `twin`. A qualified Case resting on the Subject whose qualifier names no enum keeps its
-    // record (R7-M<m>).
+    // record (R7-M145).
     [Theory]
     [InlineData(Selecting + "    match SUBJECT\n        _ => OTHER\n    return 0", BothMissing, "o", "()", "")]
     [InlineData(Selecting + "    let k: i32 = match SUBJECT\n        _ => OTHER\n    return k", BothMissing, "o", "1", "")]
@@ -381,7 +381,7 @@ public class PatternBindingTest
     // `value`, typed with a part of the refuted Subject Type, with `total`: its TypeMismatch_Kd 7:42 was a dependent record (F2 (a)). PLAN
     // G1356 (B's ruling 6, Q13): the operation's InvalidConstraint_Kd 7:33 replaces it, a dependent record at the operation whose verdict it
     // is, since the premise failed by UnresolvedBinding_Kd leaves no cause at the decision (an open issue, Back). R7-P10 A
-    // (Q13, R7-M<m>): casearityqual's and casefailqual's nested qualifiers keep their records.
+    // (Q13, R7-M145): casearityqual's and casefailqual's nested qualifiers keep their records.
     [Theory]
     [InlineData("nope", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .Nope => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "InvalidPattern_Kd 6:13 | UnresolvedBinding_Kd 6:13")]
     [InlineData("mismatch", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnprovenConstraint_Kd 6:33")] // PLAN G1356, Q13: was TypeMismatch_Kd 6:42 (SPEC 13.3.4: no provider)
