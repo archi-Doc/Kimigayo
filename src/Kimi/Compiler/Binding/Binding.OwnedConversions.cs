@@ -280,7 +280,7 @@ public sealed partial class Binding
             {
                 if (candidate.BindingState == BindingState.Invalid)
                 {
-                    this.Rest(use, candidate, RestRole.Part);
+                    this.Rest(use, RestRole.Part, candidate);
                 }
 
                 candidate = next?.Use;
@@ -290,7 +290,7 @@ public sealed partial class Binding
             if (site is not null && this.FirstRest(use) is null)
             {
                 this.Fail(site.Use, BindingFailure.Unsupported);
-                this.Rest(use, site.Use, RestRole.Part);
+                this.Rest(use, RestRole.Part, site.Use);
             }
 
             if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })

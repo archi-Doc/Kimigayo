@@ -13,9 +13,10 @@ namespace Kimi.Compiler;
 // A node's rests (R7-E5 rest-0, DECISIONS R7-M<e5>): the failed inputs a problem-less failed node rests on, each a Cause fact of its rest
 // row (RestRows, a Work pass family, DECISIONS BU-220) that holds the input's Koto and its role, the rule that wrote it (RestRole: a read,
 // an identity site, a part). Rest is the row's one writer and ClearRests its one removal; a rest is read on valid programs too, so the
-// row numbers no node (a site is numbered only where a record is written). A row is a union: a rest it holds is not added again, and no
-// writer replaces another's rest. Its readers read a rest's input state through IsUnresolvedRest and its order only by role
-// (PushPrerequisites); until R7-E5 c2-con and the last c2-arm<k>, the part readers read one part, FirstRest. The row holds the running
+// row numbers no node (a site is numbered only where a record is written). Each write keeps its writer's own rule (F's E5-11), the rule
+// dev's range and part columns kept: a write replaces the node's rests of its role and keeps the others, and a writer that keeps the
+// first part writes only to a row without one. Its readers read a rest's input state through IsUnresolvedRest and its order only by
+// role (PushPrerequisites); until R7-E5 c2-con and the last c2-arm<k>, the part readers read one part, FirstRest. The row holds the running
 // pass's rows by the pass stamp, and a walk's visit marks (PrerequisiteVisitRows) its walk's number too; the other storage is reused
 // between passes and cleared by ResetPrerequisites with the other Binding facts.
 // A consultation frame is the site of what a check reads and forms (PLAN G651 U1), in one of three forms: the walk's (BindNode,
@@ -468,9 +469,9 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2: a check's one read (CompleteDependent's cause and each Place it rests, RestOnRepeatedSet's set, a failed base rule's
-    // part) is its node's read rest. Inside the node's own frame, unless the frame is held, it is also a read of that frame, taken
-    // unfiltered as Fail's: the frame's end writes the frame's reads, which hold it. The rest is written in either case, for the readers
-    // inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in CheckConformance).
+    // part) replaces its node's read rests. Inside the node's own frame, unless the frame is held, it is also a read of that frame, taken
+    // unfiltered as Fail's: the frame's end replaces the reads with the frame's, which hold it. The rest is written in either case, for the
+    // readers inside the frame (a temporary's rest in BindAndAdaptNode, a conformance's use in CheckConformance).
     private void RecordRead(Koto node, Koto read)
     {
         if (ReferenceEquals(node, this.consultationNode) && !this.consultationHeld)
@@ -478,7 +479,7 @@ public sealed partial class Binding
             this.consulted.Add(read);
         }
 
-        this.Rest(node, read, RestRole.Read);
+        this.Rest(node, RestRole.Read, read);
     }
 
     // SPEC 23.1.2: a check's one read inside the open frame, taken before the check writes its record at `node` (RequireConstraint's
@@ -491,26 +492,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2: a frame's reads become its node's rests when the node did not resolve, by the range rule (none for a node held when the
-    // frame began, whose frame is dropped). Until c4-node (R7-E5), the named exception of the frames' implicit reads: each read the row did
-    // not hold before the frame's end is added as Fail and Consulted collected it, so the write is linear in the frame's reads.
+    // SPEC 23.1.2: a frame's reads replace its node's read rests when the node did not resolve, by the range rule (none for a node held
+    // when the frame began, whose frame is dropped). Until c4-node (R7-E5), the named exception of the frames' implicit reads: the reads
+    // are written as Fail and Consulted collected them, in their order.
     private void EndConsultation(Koto node, (int Start, Koto? Node, bool Held) parent)
     {
         var from = this.consultationStart;
         var reads = this.consulted.Count - from;
         if (reads != 0 && !this.consultationHeld && node.BindingState != BindingState.Resolved)
         {
-            var (start, count) = this.rests[node];
-            start = this.RestRowAtEnd(start, count);
-            for (var i = from; i < from + reads; i++)
-            {
-                if (!this.HoldsRest(start, count, this.consulted[i], RestRole.Read))
-                {
-                    this.restStore.Add(new(this.consulted[i], RestRole.Read));
-                }
-            }
-
-            this.rests[node] = (start, this.restStore.Count - start);
+            this.Rest(node, RestRole.Read, CollectionsMarshal.AsSpan(this.consulted).Slice(from, reads));
         }
 
         this.DropConsultation(parent);
@@ -661,7 +652,7 @@ public sealed partial class Binding
         // A recovery part explains the failure even when a Type was formed for it (a length slot binds as isize).
         if (IsRecovery(part, out _) || (this.RecordedState(part) != BindingState.Resolved && this.FirstRest(node) is null))
         {
-            this.Rest(node, part, RestRole.Part);
+            this.Rest(node, RestRole.Part, part);
         }
     }
 
@@ -688,7 +679,7 @@ public sealed partial class Binding
     {
         if (this.FirstRest(node) is null)
         {
-            this.Rest(node, part, RestRole.Part);
+            this.Rest(node, RestRole.Part, part);
         }
     }
 
@@ -866,51 +857,29 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (R7-E5 rest-0): the rest row's one writer: `node` rests on `input` by the rule `role` names, added to its row unless the
-    // row holds it. The caller writes the node's state as it did over dev's range and part (Complete's for a dependent, Invalid for an
-    // owner over a part, RecordErrorGroups' for an identity site).
-    private void Rest(Koto node, Koto input, RestRole role)
+    // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, in their
+    // order, and its other rests stay, as dev's range and part columns were written: a range write (RecordRead, EndConsultation) replaces
+    // the reads, a part write the part, and ClearRests takes the reads off. The row is written at the store's end, as dev's range was (the
+    // store is the pass's, reused between passes, ResetPrerequisites). The caller writes the node's state as it did over dev's range and
+    // part (Complete's for a dependent, Invalid for an owner over a part, RecordErrorGroups' for an identity site).
+    private void Rest(Koto node, RestRole role, params ReadOnlySpan<Koto> inputs)
     {
         var (start, count) = this.rests[node];
-        if (this.HoldsRest(start, count, input, role))
-        {
-            return;
-        }
-
-        start = this.RestRowAtEnd(start, count);
-        this.restStore.Add(new(input, role));
-        this.rests[node] = (start, count + 1);
-    }
-
-    // A row at the store's end, where its writer adds to it: one already there stays, any other is copied there (the store is the pass's,
-    // reused between passes, ResetPrerequisites).
-    private int RestRowAtEnd(int start, int count)
-    {
-        if (start + count == this.restStore.Count)
-        {
-            return start;
-        }
-
-        var moved = this.restStore.Count;
+        var row = this.restStore.Count;
         for (var i = start; i < start + count; i++)
         {
-            this.restStore.Add(this.restStore[i]);
-        }
-
-        return moved;
-    }
-
-    private bool HoldsRest(int start, int count, Koto input, RestRole role)
-    {
-        for (var i = start; i < start + count; i++)
-        {
-            if (ReferenceEquals(this.restStore[i].Input, input) && this.restStore[i].Role == role)
+            if (this.restStore[i].Role != role)
             {
-                return true;
+                this.restStore.Add(this.restStore[i]);
             }
         }
 
-        return false;
+        foreach (var input in inputs)
+        {
+            this.restStore.Add(new(input, role));
+        }
+
+        this.rests[node] = (row, this.restStore.Count - row);
     }
 
     // Whether a node has a rest of `role`: a temporary's rest on a read in BindAndAdaptNode, a conformance's use resting on its part or
@@ -929,10 +898,9 @@ public sealed partial class Binding
         return false;
     }
 
-    // The part dev's part column held (r3's first-failed-input reading): every writer that keeps the first part writes one only to a
-    // row without a part (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses), so the row's last part is the one a writer that
-    // replaces it left (a recovery part, SettleSpecificationLinks). The part arms of IsDerived, FailConstraint's part read, UnresolvedPart
-    // and the part writers' own tests read it.
+    // The part dev's part column held (r3's first-failed-input reading): a row holds at most one, since a part write replaces it (Rest)
+    // and a writer that keeps the first part writes only to a row without one (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses).
+    // The part arms of IsDerived, FailConstraint's part read, UnresolvedPart and the part writers' own tests read it.
     [Transitional("R7", Reason = "The part readers' one part, until R7-E5 c2-con converts IsDerived's part arms 1 and 5 and FailConstraint's part read, and the last c2-arm<k> (or its PLAN row's unit) arms 2-4 and the other part readers.")]
     private Koto? FirstRest(Koto node)
     {
@@ -948,13 +916,13 @@ public sealed partial class Binding
         return null;
     }
 
-    // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier rests off: the row reads absent. Writes
-    // only over a present row, so a node without rests numbers no node, carves no page and makes no foreign entry.
+    // A step that fails a use again (VerifyEarlyReads, VerifyEarlyProjections) takes its earlier reads off, as dev's range removal did; its
+    // other rests stay. Writes only over a present row, so a node without rests numbers no node, carves no page and makes no foreign entry.
     private void ClearRests(Koto node)
     {
         if (this.rests[node].Count != 0)
         {
-            this.rests[node] = default;
+            this.Rest(node, RestRole.Read);
         }
     }
 

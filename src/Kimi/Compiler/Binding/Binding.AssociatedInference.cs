@@ -217,7 +217,7 @@ public sealed partial class Binding
         {
             if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None, BindingState: not BindingState.Invalid, Right: { BindingState: not BindingState.Resolved } specified })
             {
-                this.Rest(links[i], specified, RestRole.Part);
+                this.Rest(links[i], RestRole.Part, specified);
             }
         }
     }

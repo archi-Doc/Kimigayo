@@ -848,7 +848,7 @@ public sealed partial class Binding
         if (rest is not null)
         {
             this.SetRecordedState(scope.Owner, BindingState.Invalid);
-            this.Rest(scope.Owner, rest, RestRole.Identity);
+            this.Rest(scope.Owner, RestRole.Identity, rest);
         }
     }
 

@@ -273,7 +273,7 @@ public sealed partial class Binding
                     this.Record(node, BindingFailure.InvalidOrigin, []);
                     if (node is IsKoto { Right: { } specified })
                     {
-                        this.Rest(node, specified, RestRole.Part); // Derived when the specified occurrence's own formation fails (IsDerived).
+                        this.Rest(node, RestRole.Part, specified); // Derived when the specified occurrence's own formation fails (IsDerived).
                     }
                 }
             }

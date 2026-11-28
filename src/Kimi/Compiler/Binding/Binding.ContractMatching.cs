@@ -295,7 +295,7 @@ public sealed partial class Binding
 
             if (failedRequirement is not null)
             {
-                this.Rest(conformance.Use, failedRequirement, RestRole.Part);
+                this.Rest(conformance.Use, RestRole.Part, failedRequirement);
                 return Invalid(BindingFailure.InvalidAssociatedType, []);
             }
 
@@ -489,7 +489,7 @@ public sealed partial class Binding
         // only when the specification has failed (IsDerived).
         ConstraintProof RestOnSpecification(IsKoto clause)
         {
-            this.Rest(conformance.Use, clause, RestRole.Part);
+            this.Rest(conformance.Use, RestRole.Part, clause);
             (this.specificationLinks ??= new()).Add(conformance.Use);
             return Invalid(BindingFailure.InvalidAssociatedType, []);
         }
