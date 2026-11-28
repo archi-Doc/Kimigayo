@@ -549,7 +549,7 @@ public sealed partial class Binding
         }
 
         var qualifier = member.Left;
-        var definition = this.TypeName(qualifier, scope); // A qualifier's row (SPEC 9.6), as its path walk publishes it.
+        var definition = this.CaseQualifier(member, scope);
         if (definition is null || !ReferenceEquals(definition.Named, expected.Symbol))
         {
             return null;
@@ -582,6 +582,12 @@ public sealed partial class Binding
         this.PublishMemberAccess(member, symbol, definition, LookupRole.Qualifier, selection);
         return symbol.EnumCase;
     }
+
+    // SPEC 6.5.2 item 1, 9.7, 14.8.1: the enum a qualified Case Pattern's qualifier names by its path alone (its row, SPEC 9.6, as its
+    // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M<m>): the rest
+    // of PLAN G267 A2, decided through the matched Type today (ResolvePatternCase, BindPattern), extends it.
+    private BindingSymbol? CaseQualifier(MemberAccessKoto member, BindingScope scope)
+        => this.TypeName(member.Left, scope) is { Named.Declaration: EnumKoto } definition ? definition : null;
 
     private bool TryPatternLiteral(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
     {
