@@ -195,18 +195,27 @@ public sealed partial class Binding
 
             var operation = write ? property.Setter : property.Getter;
             var sourceReceiver = (node as MemberAccessKoto)?.Left;
-            if ((write || update) && sourceReceiver is not null && this.SharesOwnLayer(sourceReceiver))
+            var storedDestination = (write || update) && DirectAccess(node, property);
+            // SPEC 7.3.3, 11.3.1 (rule D): an accessor's receiver is acquired as uniq/Self, which ExclusiveAcquisitionDenial decides, the
+            // acquired receiver related as its record relates it (AcquisitionFacts); a stored destination is CheckDestination's.
+            // Transitional (R7-P9 U4b, PLAN G331): only a receiver whose own outer layer is shared is refused here, before its call, until
+            // P3's c judges a refused receiver's call (its value fit) beside the denial.
+            if ((write || update) && !storedDestination && sourceReceiver is not null && this.SharesOwnLayer(sourceReceiver))
             {
-                return this.FailWrite(node, node);
+                return this.RecordWrite(node, this.ExclusiveAcquisitionDenial(sourceReceiver) ?? throw new InvalidOperationException("A receiver whose own layer is shared has no exclusive-acquisition denial (InternalInvariant; R7-P9 U4)."), sourceReceiver);
             }
 
             // SPEC 9.4, 11.3.2: an absent or inaccessible accessor at a use: the use located, the Property related (an accessor's access
-            // word is part of its Property's declaration).
+            // word is part of its Property's declaration). SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M151): a stored destination's Types stand
+            // whatever its permission, so its path and route are judged beside this record; an accessor use's Types wait for U4b.
             if (!operation.IsPresent || !this.Accessible(symbol, scope, operation.Access, sourceReceiver?.BoundType) ||
                 (update && (!property.Setter.IsPresent || !this.Accessible(symbol, scope, property.Setter.Access, sourceReceiver?.BoundType))))
             {
                 this.RecordAccess(node, symbol, null);
-                return null;
+                if (!storedDestination)
+                {
+                    return null;
+                }
             }
 
             if (!DirectAccess(node, property))

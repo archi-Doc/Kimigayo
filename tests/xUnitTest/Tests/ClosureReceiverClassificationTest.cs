@@ -160,6 +160,21 @@ public class ClosureReceiverClassificationTest
 
     private const string CustomGetCapture = CustomGet + "public func main() -> ()\n    var c = W.init()\n    let w = c@uniq\n    let f = func [w] () -> i32\n";
 
+    private const string RefusedWrite = "struct In\n    public var v: i32 = 0\n    public init() => ()\nstruct S\n    public var v: i32 = 0\n" +
+        "    public var inner: In = In.init()\n    public init() => ()\nstruct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n";
+
+    // SPEC 7.7.3, 13.7.1, 23.1.2 (R7-M151): a write or update whose destination resolves is a resolved operation of the Closure's body,
+    // whatever its permission or route, so it makes the call Exclusive whatever check refuses it (a shared path through `ref` or `objref`,
+    // a nested Field, its route): the `let f` call's InvalidAssignment_Kd stands beside the write's own record, which the `var f` twin
+    // keeps alone. A refusal recorded on the write node made the Closure Shared before R7-M151 (the nested Field and the route on dev).
+    [Theory]
+    [InlineData("func h(s: ref/S) -> i32\n    let f = func [s] () -> i32\n        s.v = 1\n", "SharedPathAccess_Kd s.v")]
+    [InlineData("func h(s: ref/S) -> i32\n    let f = func [s] () -> i32\n        s.inner.v = 1\n", "SharedPathAccess_Kd s.inner.v")]
+    [InlineData("func h(y: objref/Node) -> i32\n    let f = func [y] () -> i32\n        y.n = 1\n", "SharedPathAccess_Kd y.n")]
+    [InlineData("func h(s: uniq/S) -> i32\n    let f = func [s] () -> i32\n        s.v += true\n", "NonNumericOperand_Kd s.v += true")]
+    public void AWriteItsChecksRefuseIsStillAnExclusiveCall(string head, string records)
+        => AssertCallReceiver(RefusedWrite + head + "        return 0\n    let v = f()\n    return 0\npublic func main() => ()\n", true, records, records + "; ");
+
     // R8-W3's coverage rows c1 and cx1 (SPEC 7.7.3, 14.6.2; DECISIONS R4-M130) and their Range twins c1r and cx1r: a captured
     // `uniq/ResolvedRange` taken as a bare `for` Subject is Exclusive (its entry iterateUniq), so a `var` Closure runs, called twice, and
     // the call of a `let` one is invalid.

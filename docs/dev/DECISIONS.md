@@ -3189,6 +3189,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R4-M222 (PLAN G492-a (iii), 2026-11-19): the census's S3 demo is accepted
     (`LocalRegionInferenceTest.TheS3DemosComparisonIsItsBodysRow`): its Function value's comparison needs `k.source outlives s`, a
     region at the longer end, which is the body's row.
+  - Amended by R7-M147 (BU's N2 sites): a default-argument template's and a Field initializer's conversion target takes AdaptationTarget: a pointer conversion's or a typed borrow's omitted Origin comes from the operand, any other target's below its outer layer is the located `Unsupported_Kd`; a call qualifier keeps `MissingOriginBinding_Kd`.
 - **R4-M113 MirOrigins, A5's Origin stratum (Refuted part)** (2026-10-23; unit 2a-1a, under R4-M94's package §6.1-§6.3, D13-D16, D18,
   D19)
   - Contract: per body and class of views (equal active rows, a row's case mask within the view's borrow binders `MirCases.Borrows`,
@@ -17549,6 +17550,7 @@ resumed by R4-M86 (2026-10-20).
   - Amended by R7-M73 (G1128, Q-618): a slot's contravariant and invariant Origins are valued by the call's solve as slot variables,
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
+  - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetStandIn`); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
 - **BU-224 The expected Type reaches every part of an argument, and a value at `ref/U` is one temporary borrowed once: principles A
   and B of argument flow (PLAN G924 AF-1, AF-2)** (2026-11-18; Front, Binding; Major, an acceptance mover (Q-477); the owner's
   direction of 2026-11-15 answering O-331, verbatim 「提案の方針（原則A：期待型を引数の式に下ろす、原則B：ref/U に渡す値の式は引数の位置で一時値にして1回借用する）でOKです。提案書を作成し、設計、実装を進めて下さい。SPECもそれに合わせて、修正して下さい。」, and its
@@ -26446,6 +26448,8 @@ R8-M* and R9-M* by the stage of the recording unit.
     Derived atom (`DerivedIncluded`).
 - **R7-M11 `Binding.UseOf`, one place-use rule** (2026-11-08; R7-Y2a, PLAN G251 (1), (3), (5); Major; implementation review ACCEPT, C-136; the owner's O-21 (ii), verbatim 「(ii) で決定」, and O-76 (b) (i), (c) (i), verbatim 「O76は推奨どおりでお願いします」) SPEC 4.7.1, 5.2.1, 7.7.3, 8.14, 15.1.5, 15.1.6. What a use of a Place needs of it (SPEC 4.7.1, 7.7.3, 8.14, 15.1.5, 15.1.6) is decided once, by the Adjust rule: the strongest of the child's two rows' takes (`Take`: ByCase, a bare pair-case acquisition that Reborrows in some case, tested first; Exclusive, an operation's exclusive target, an exclusive borrow or a Reborrow of an exclusive Type; Consuming, a Move) and its parent's own operation, which no row states and which never moves its operand (`BorrowsExclusively`: an exclusive borrow, view upcast or case adaptation in some case; an assignment or update target; an Exclusive-mode Subject). `PlaceUse` is a Binding representation, not a column (O-40 (a): no rows at bind time) and not a HIR vocabulary entry. The HIR publisher reads it for `indexUniq` (ByCase or Exclusive), keeping only its down-propagation, which stops at a raw Place (SPEC 5.2). ClosureEffects reads it over its finder's rows (one `TakesOf`, the shared selection, which `ConsumedByValue` also reads) and owns SPEC 7.7.3's environment rule: past a raw step a Take or in-place destruction needs write capability; `DerivesPointer` is 5.2.1 condition 3's closed list (a displacement, a raw-pointer conversion or fit, an identity conversion; groups are walk steps); the owner's O-76 (c) (i): a pointer read through a raw Place the environment reaches is read from the environment, so the raw rule, `DerivesPointer` and the contract rule apply past a raw step; O-76 (b) (i): a pointer a call with a body returns is not derived (`DerivesPointer` lists no call). A call whose operation contract performs a write-capability access through an argument is the body's access (the owner's O-21 (ii)): the compiler-function table's written inputs, `IntrinsicDisposition.WritesThrough` next to `Effect(kind)` (`RawInitialize` 0, `StorageTransferBytes` 0 and 1, `StorageDestroyValues` 0, `StoragePlaceDictionaryEntry` 0; `Raw.release`, `Raw.slice` none). `StoragePlaceDictionaryEntry`'s row is temporary: R8-K1b gives `placeEntry` a body, and R8-G1 replaces the kind table. A foreign import's contract is prose (SPEC 22.6): its call in any Closure body passed such a pointer is a located `Unsupported_Kd` (`ClosureEffects.Uncontracted`) until imports state their writes; the OQ-1 census found no corpus program. MIR's borrow check decides nothing here; it is the observer that made the two old rules' disagreement an `InternalInvariant_Kd` (N14, h1). Discharges R7-M6's staged sentence ('Y2's `PlaceUse` states a bare take's mode'): `Take` reads the child's Type, and no row field is written. Amends R7-M8's `Claimed` text only in that `Take` replaces `Claims`; BU-8 and Y3's `HirAdjust.Exclusive` stand; D5's selection is per node, under BU-8's open item. **Staged:** Consuming is decided twice, by `Take` (a Move row, read only by the raw rule) and by ClosureEffects' Visit syntax test (the environment's Consuming); removal condition: R7-Y2b folds the second (its Copy-callee move named, SPEC 7.7.3 "A Consuming call Copies a Copy Closure"). Discharged by R7-M12 (R7-Y2b). A pointer copied through a body local stays Shared until R7-Y2c, which reads `DerivesPointer`. **Moves:** h1 `InternalInvariant_Kd` to accepted with `indexUniq`, h3 `InternalInvariant_Kd` to `CallActivationConflict_Kd` (Y2a-2); in a `let` Closure, accepted to rejected (all invalid): a Take or in-place destruction through an environment pointer, a write through a displaced or converted pointer, through `*pp` included (Y2a-3), and `Raw.initialize` through such a pointer (Y2a-4); a foreign import passed one: accepted to `Unsupported_Kd`. **Deleted:** `Claims`, `LendsExclusively`, `NeedsExclusively`' parent switch and recorded-Reborrow clause, the second consumer walk of `ConsumedByValue`, the publisher's Borrow and assignment clauses. **Rejected:** a bind-time column; the raw rule inside the shared fact (5.2); a ClosureEffects case per operation; every or no raw argument of a foreign import counted as written.
   - Discharged by R8-M11 (R8-K1b-2): `StoragePlaceDictionaryEntry`'s temporary `WritesThrough` row; `placeEntry` is a Kimigayo body.
+  - Extended by R7-M151 (R7-P9 U4a d1): the assignment or update target is IsWriteTarget's write role by form, whatever Binding's
+    verdict on the write.
 - **R7-M12 ClosureEffects reads `Take` for Consuming, the by-case mark and a nested entry** (2026-11-08; R7-Y2b, PLAN G251's staged sentence; Major; design review ACCEPT and implementation review 2 ACCEPT, F, C-145) SPEC 3.2, 3.5, 7.7.3, 8.14.
   - **The rule.** ClosureEffects reads the one rule, `Binding.Take` (R7-M11), for three decisions: the environment's Consuming, the by-case mark, and a nested entry's need.
   - **Consuming** is a Move by the rule, of the capture or of a stored part of it (Visit's climb).
@@ -31785,6 +31789,71 @@ Closure row of `MirCases.Branch`).
     - a fact-count test for a rest's record (a later fact breaks it; N6-3);
     - a write condition on one rest, and dropping a rest beside an own record (N6-4 (b), (b'));
     - an all-problems test in `UnresolvedPart`, and a per-writer `Cause` exception in `InputPart` (N6-5).
+- **R7-M151 Rule D: ExclusiveAcquisitionDenial decides an accessor's receiver; a stored destination keeps its Types whatever its access**
+  (Back, 2026-11-28/29; R7-P9 U4a; design `artifacts/units/r7p9/design-u4.md` with its readers' conditions) SPEC 7.3.3, 11.3.1,
+  13.7.1, 23.1.2.
+  - Rule. A write or update member use no longer refuses a stored destination: CheckDestination decides it, and its route and value
+    fit are judged beside (PLAN G509). An accessor use whose receiver's own outer layer is shared takes its code from
+    ExclusiveAcquisitionDenial and relates the acquired receiver, as AcquisitionFacts relates it (Transitional until U4b, after P3's
+    c: then every accessor receiver). A stored destination refused by its accessor's access keeps its destination and read Types, its
+    node Invalid with a Type, so CheckDestination's record and the route stand beside the access record.
+  - d1 (a Closure's requirement). UseOf's assignment or update target (R7-M11's own operation) is IsWriteTarget's write role by form,
+    whatever Binding's verdict on the write: a write or update whose destination resolves is a resolved operation (SPEC 7.7.3: "from
+    all resolved operations of its body", "never from the receiver"), whatever its permission or route. R7-Y2a-1 read the published
+    Op, under which a write refused on its own node (Operators' ValidPropertyWritePath and WritablePlace refusals, a route) made a
+    Closure Shared.
+  - (C) applies R7-M75 E3d: E3d's "a refused node keeps no Type" is about the refused write, while a member use refused by its
+    accessor's access is a SPEC 13.7.1 Property permission on a target that designates a destination (`DesignatesDestination`), whose
+    destination and read Types stand whatever its permission.
+  - Moves (Q13; invalid programs only, no acceptance move, no record lost), by code: NonNumericOperand_Kd added beside
+    SharedPathAccess_Kd (`s.v += true`, `s.b -= false`, `s.v++` over a shared own layer: `ref/`, `rc/`, `objref`, `arc`, a pair) and
+    beside InaccessibleBinding_Kd (a private standard `set` over `uniq/S`); TypeMismatch_Kd added at the value (`s.v = true` over
+    `ref/S`); InaccessibleBinding_Kd added beside SharedPathAccess_Kd (a private standard `set` over `ref/S`); InvalidAssignment_Kd
+    recoded to SharedPathAccess_Kd for an accessor write whose receiver's own outer layer is shared (`rc/`, `ref/`, `objref`, `arc`, a
+    pair; the record relates the acquired receiver instead of the use). None lost (d1: the Closure call's InvalidAssignment_Kd that
+    rule (A) would have lost stays); InvalidAssignment_Kd added at a `let` Closure's call whose body's write or update a capture
+    reaches is refused on the operation; the four PairFollowTest pair-layer accessor writes recoded to SharedPathAccess_Kd.
+  - Rejected: hoisting the denial for every accessor receiver now (t12 loses its value fit until P3's c); keeping Names' stored-Field
+    refusal (a second copy of CheckDestination's rule that hides the route); moving the setter's access check into CheckDestination (a
+    second owner of accessor access, and an Operators edit beside U1's); for d1: a ClosureEffects case for a refused write, or
+    CheckDestination recording its refusal on the target instead of the write (a second decider of a write's role; the write's Op
+    stays Error for DerivedWrite, R4-M88).
+- **R7-M152: R7-E5 rest-0, the rest row.** A *rest* is one failed input a problem-less failed node rests on (SPEC 23.1.2). It is a
+  Cause fact of the node's **rest row**: the Prerequisites Work family (BU-220) re-typed, one `(Start, Count)` per node into the pass's
+  rest store, stored by the recorder's decision (RecordedFact) as before. Each fact holds the input's `Koto` and its **role**, the rule
+  that wrote it: `Read` (CompleteDependent, RecordRead, EndConsultation), `Identity` (RecordErrorGroups: a declaration resting on its
+  premise error's first record site) or `Part` (AddPrerequisite, RestOnPart, AddPendingPrerequisite and the checks that name a part).
+  - **One writer, one removal; each write keeps its writer's own rule (F's E5-11).** `Rest(node, role, inputs)` replaces the node's
+    rests of `role` with `inputs`, in their order, and keeps its other rests, as the range and part columns were written: a range write
+    (RecordRead's one read, EndConsultation's frame reads, the frames' named exception until c4-node) replaces the reads; a part write
+    replaces the part, and a writer that keeps the first part (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses) writes only
+    to a row without one. The caller writes the node's state as before. `ClearRests(node)` is the one removal (VerifyEarlyReads,
+    VerifyEarlyProjections: BaseLayers, Contracts.Registration); it takes the reads off, as the range's removal did.
+  - **The input is stored as its `Koto`, not as a `FactSite` (F's E5-10 Q1).** Reason: a rest is read on valid programs too (Work
+    passes with pending nodes), and a site is numbered only where a record is written, at ProblemFact's own conversion. So a valid
+    program's Work pass numbers no node (`IdlessFactSites` stays 0, MinimalEmissionTest), MIR's SourceRef ids stay as before, and the
+    frozen library table is never written. This supersedes the design's `ProblemFact(Cause, FactSite(input), -1)` in the row.
+  - **The role is a fact of the rest (F's E5-10 Q2),** not a side table. The walk (PushPrerequisites) pushes a node's unresolved rests by
+    role in the order the part, the identity site and the range were pushed before, so they pop reads first in row order, then the site,
+    then the part. The role stays because a reader is order-dependent: PrerequisiteKeys lists the keys in walk order, and that list is a
+    derived record's published key order. (RestsOnRecoveryOrLimit, FailureReported and RestsOnReported are order-free; they answer
+    whether any input qualifies.)
+  - **The identity rest (F's E5-10 Q3)** is read under its one condition at its one reader, IsUnresolvedRest: it holds only while its
+    declaration has no failure of its own and its site is not resolved. A declaration that records a failure later has that record as
+    its cause, whose derivation reads its own inputs. The context reader reads no rest, so the declaration keeps its context.
+  - **Temporary, named: `FirstRest(node)`**, the one part the part readers read: the part the deleted part column held (a row holds at
+    most one). Its readers: IsDerived's five part arms, FailConstraint's part read, UnresolvedPart (and through it
+    PushPrerequisites, HasUnresolvedPrerequisite, MarkUnresolved, ConstraintOperands, ConstraintValidation), and the part writers' own
+    tests (AddPrerequisite, AddPendingPrerequisite, SettleDerivedUses, SettleSpecificationLinks). It goes with c2-con (arms 1 and 5,
+    FailConstraint's read) and the last `c2-arm<k>` (arms 2-4 and the other part readers), or stays under a kept arm's PLAN row.
+  - **Deletes:** `PartPrerequisiteRows` (the `NodeColumns.PartPrerequisites` column) and `IdentityErrorSite`.
+  - **Amends:** BU-220 (the Prerequisites family now holds the rest row); R7-M61 ("Resting on a part ... records nothing": it records no
+    problem, and its part is its rest).
+  - **Rejected:** a `FactSite` in the row (it numbers id-less reads on valid programs and writes the frozen library table); a row
+    without roles (the published key order would change); the identity site computed at each read (a second store of one fact); a row
+    that is a union of its writes (S6: it kept reads a later range write replaced, and added a frame's reads twice or not at all); B,
+    the union with its moves counted (a behaviour change no reader asks for); a dedupe filter in or after EndConsultation's loop (a
+    symptom fix: the duplicates come from adding to a row the write should replace).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -32236,6 +32305,52 @@ Closure row of `MirCases.Branch`).
     catch-all (it hides an Origin no row displays).
   - Open: a stand-in's related location (SE-1 point 4, with E5's files); g239-b accepted and g239-a's location-only `Unsupported_Kd`
     (an I program each: SE-2's Binding inference row, F's next design).
+- **R7-M147 An adaptation target's omitted Origins outside a local come from the operand; an Origin undecided at the use is the
+  located Unsupported_Kd** (2026-11-28; Back, Binding; R7-P9 U3a, PLAN G203; Major, an acceptance mover; the owner's O-559 (a), with
+  (b) not taken; the Middle's A5 consent C-598) SPEC 5.4, 13.5.1, 13.5.6, 15.3.6, 15.4.2.
+  - **Row.** `TypePosition.AdaptationTarget` is a conversion target's row where the declaration's row is Explicit or
+    InstanceStorage (default arguments and Field initializers included); Owner is the conversion. Below the target's outer layer
+    its omission is an open stand-in for `@raw/U`, `@ref/U` and `@uniq/U`, and the located `Unsupported_Kd` for any other
+    conversion. The outer layer's own Origin is the operation's (13.5.1; a Borrow's new Loan, 13.5.6), which only the conversion's
+    binding forms (SuppressOuter, `IsBorrowTarget`); outside a local the result survey takes no Type from such a target
+    (`IndependentTargetType`), as dev's `MissingOriginBinding_Kd` target gave none.
+  - **NamesOperand** reads both Types at the use (`RegionValuesAt`, R8-M56), compares each layer as `BoundType.SameExceptOrigins`
+    does (a raw layer's Origin exactly, BU-24; the judge's SameStructure) and each borrow-role Origin with the operand's:
+    - identical: the same;
+    - a target stand-in: taken;
+    - either Origin holds a local region or a pending atom (`HasLocalRegion`, as RegionalAt reads): undecided;
+    - otherwise: they differ.
+  - **NamesOperand's results.** A pair that differs decides the result. The result is:
+    - the same: a Copy (5.4) or the stored Type (13.5.6);
+    - they differ: a reinterpretation, or Conversions.cs's identity test's `TypeMismatch_Kd`;
+    - undecided: the located `Unsupported_Kd` at the target, carried by the conversion, which is then Invalid and final:
+      RegionValuesAt reads only values fixed at a declaration, so binding it again decides nothing. (This drops the `unresolved: true`
+      that the first bullet of P9-F6 accepted; the Front marks that bullet superseded.)
+  - **Survey.** A conversion whose target holds the stand-in supplies no Type before its operand is bound (`IndependentTargetType`,
+    ResultEvidence's conversion arm; SPEC 14.9.2), as its `MissingOriginBinding_Kd` target supplied none on dev. Every reader of
+    that arm (a join's expected Type, a call's argument survey, a local initializer's evidence) gets dev's input for exactly these
+    targets.
+  - **PLAN G464's rows** (the Front's agreement, 11-29 03:39). G464's row keeps its rule, "a failed conversion target rests the
+    conversion" (unchanged by U3a). GenericCallFormationBindingTest's `AFailedConversionTargetRestsTheConversion` keeps that rule
+    with a target failing at its own binding (`@move@objref/Missing`, SPEC 9.2: 2*UnresolvedBinding_Kd at the targets, none at the
+    conversion). G464's program `own(if flag => a@move@objref/Base else => b@move@objref/Base)` moves to
+    `ABorrowOfASelectionSourcesTemporaryCannotLeaveTheSource`, expecting A5's 2*ComparisonLoanConflict_Kd (SPEC 3.6), a Q13 move
+    against C2 with d2's 2*MissingOriginBinding_Kd and equal to dev before G464. Its V twin (`a@objref/Base`, 14.9.2 step 3) is clean.
+  - **Domain.** These steps and the case-selecting guards run only where the target holds a stand-in (`HoldsTargetStandIn`).
+    `IsTargetOmission` frees only stand-ins. On dev every such target is `MissingOriginBinding_Kd`, so no dev-accepted program moves.
+    A `usize`, integer-literal or `null` operand (Typed Null Formation) never reaches NamesOperand's undecided arm: its target keeps the
+    stand-in, inferred in the body (SPEC 15.3.6). The identity test and Local rows are unchanged (R7-P9 U3b).
+  - **Rejected:**
+    - Erase-equal pointees as a Copy, which ignores written Origins (rev3).
+    - Written Origins compared as written, not as read at the use (l2 a TypeMismatch, l1 accepted).
+    - FillOpenOrigins, which by contract takes no Inference atom.
+    - A Local-owner reuse, or a flag on Explicit (a mode).
+    - Mapping StaticStorage (s3 and s4c would move).
+    - **A list of operand kinds** (`let` and parameters): a shape allowlist that misses decided forms such as equality-fixed `var`s
+      (BU-262).
+    - **A fourth identity case** (the `var` region after the `let` value and the written Origin). Q13 says a rule broken twice is not
+      refined: the operand's Origins at the use are an open family, closed here by the representation RegionalAt reads.
+  - Amends R4-M112's N2, R8-M56 and BU-223 (lines below).
 - **R7-M148 `OriginAtomKind.Unclassed` removed: rows 1 and 9 are the view's broken contracts; A5 loses its Unclassed arms (PLAN G396
   (1), Z9 c2)** (Middle, 2026-11-29; R7-O3's A5 side, O3-B c2; Major, a representation shared by Binding and A5; supersedes in part
   R4-M113 row 9, R4-M118's class and meet precedence, BU-102's part-rule lines, R7-M57's A5 item and "Not removed" item, R7-M96's
@@ -35207,6 +35322,7 @@ Closure row of `MirCases.Branch`).
     region of its own body that publishes a value; a `var` region of its own body that it holds (a `let` initializer, or an equality,
     naming a `var` local) is read by its candidate, whose `var` regions that do not reach back descend the body's order of definitions,
     so each step moves down that body's definitions or at least one body outward" (C-554).
+  - Amended by R7-M147 (PLAN G203): NamesOperand joins the readers through RegionValuesAt: a pointer conversion's Copy test and a typed borrow's step at a target holding AdaptationTarget's stand-in read both Types at the use; a pair in which either Origin still holds a local region or a pending atom there (`HasLocalRegion`, as RegionalAt reads) is undecided, and the conversion is the located `Unsupported_Kd` (PLAN G203 (4)). The identity test (Conversions.cs) keeps its reading.
 - **R8-M57 A fixed array without an element destroys nothing: the destruction walk's Type fact (SPEC 4.1)** (Back, 2026-11-22;
   R8-X1 U3, Q-654; the owner's O-486 part 4 (a), verbatim 「3a 4a（推奨）」; Major: a Type fact of Mir changes its contract, with
   acceptance moves in A4 and A5; the Middle's consent C-454 with C1-C3, and RP17).
