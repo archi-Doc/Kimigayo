@@ -44,8 +44,8 @@
 // from a holder (SPEC 15.6 Holders, whatever its Type; MirBorrows.Holders), or E, the storage the
 // body does not own, static storage included (a direct Loan on a static names E), or a holder's drop slot, whose state is always empty
 // (drop-liveness, MirBorrows.Holders; R4-M153), or a local's write slot, in the flow region, whose state is what a call's write source
-// stored in the local since its last whole store, with Φ_B where a store of the body through a Deref stored a value of its own there,
-// which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, StoredThrough,
+// stored in the local since its last whole store, with Φ_B where a store, direct or through a Deref, put a value that is no call's result there,
+// which only a read a bound (the Case or the referent bound) empties reads, and reads whole where it holds Φ_B (MirBorrows.Holders' WriteSlots, WriteStored,
 // MirBorrows.Values' Read; SPEC 15.6 Holders' Case-payload sentence, the owner's O-383 (b); R4-M250); its state is two MirLoanSets nodes, Placed and Shared, whose union σ(h) every reader
 // reads (MirBorrows.States, R4-M160), of Loans, addresses and markers, of which only Loans conflict and only Loans, with their
 // indirect markers, an ending removes (Φ_E, Φ_W, Φ_N, Δ, Φ_B, which no value's set holds, the per-local markers of the role table, Marker, and rule W's indirect markers,
@@ -87,7 +87,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private const int Unformed = 2; // The element of the marker Φ_N: bytes A5 did not see formed (PLAN G598), read by no check.
     private const int Offgrid = 3; // The element of the marker Δ: a pointer A5 saw displaced off an element grid (MirBorrows.Puns), read by no check.
     private const int Maybe = 4; // The element of the marker Φ_M: the value's as-written targets rest on an undecided write (MirBorrows.Puns' Through).
-    private const int Built = 5; // The element of the marker Φ_B, in write slots only: the body stored a value of its own there (MirBorrows.Holders' StoredThrough; R4-M250).
+    private const int Built = 5; // The element of the marker Φ_B, written only into write slots by Store, direct or through a Deref: a value that is no call's result (MirBorrows.Holders' WriteStored; R4-M250).
     private const int Markers = 6; // The element of local 0's marker, after Φ_E to Φ_B: local L's is Markers + L, which its role decides (Marker).
 
     // Φ_E's own entry, decided: the tier O-60 gives E's first reach, where no entry reached E (MirBorrows.Reach; DECISIONS R4-M252).
@@ -108,7 +108,7 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private int unformedSet; // The set {Φ_N}: in an exposed holder's stored states and every call result (MirBorrows.Flow, .Calls).
     private int offgridSet; // The set {Δ} (MirBorrows.Puns).
     private int maybeSet; // The set {Φ_E, Φ_W, Φ_M}, Φ_E and Φ_W rested: an undecided write's holder's (MirBorrows.Puns).
-    private int builtSet; // The set {Φ_B}: what a store of the body through a Deref puts in a write slot (MirBorrows.Holders' StoredThrough).
+    private int builtSet; // The set {Φ_B}: what a store of a value that is no call's result puts in a write slot (MirBorrows.Holders' WriteStored).
 
     /// <summary>What a local's marker, element <see cref="Markers"/> plus the local, is: the role table of the per-local markers (R4-M70),
     /// by the local's role (<see cref="MarkerOf"/>).</summary>
