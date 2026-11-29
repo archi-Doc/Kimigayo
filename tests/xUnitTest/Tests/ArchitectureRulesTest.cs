@@ -450,7 +450,7 @@ public class ArchitectureRulesTest
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
         "BindingModel.cs:IsWrappingInteger=1 representation",
-        "ExplicitAdaptationPlan.cs:Select=7 formed",
+        "ExplicitAdaptationPlan.cs:Select=8 formed",
         "ExplicitAdaptationPlan.cs:Select=2 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",

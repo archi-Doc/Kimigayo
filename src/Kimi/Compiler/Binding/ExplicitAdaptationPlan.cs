@@ -19,7 +19,7 @@ internal sealed class ExplicitAdaptationPlan
 
     internal bool Creates => (this.Operations & (1U << (int)ConversionBinding.ObjectCreation)) != 0;
 
-    internal static ConversionBinding Select(BoundType source, BoundType target, bool shorthand = false)
+    internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, bool shorthand = false)
     {
         if (target.IsPointer && shorthand && !ReferenceEquals(source, target))
         {
@@ -54,12 +54,18 @@ internal sealed class ExplicitAdaptationPlan
             return ConversionBinding.None;
         }
 
+        // SPEC 5.4: a pointer pair is a Copy where the pointee is the same after normalization, read exactly, and otherwise a conversion.
+        if (source.IsPointer && target.IsPointer)
+        {
+            return ReferenceEquals(source, target) ? ConversionBinding.Identity : ConversionBinding.Pointer;
+        }
+
         if (ReferenceEquals(source, target))
         {
             return ConversionBinding.Identity;
         }
 
-        return (source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||
+        return (source.IsPointer && ReferenceEquals(target, BoundType.USize)) ||
             (ReferenceEquals(source, BoundType.USize) && target.IsPointer) ? ConversionBinding.Pointer : ConversionBinding.None;
     }
 }
