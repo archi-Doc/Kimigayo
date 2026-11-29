@@ -1552,6 +1552,8 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   WITH CONDITIONS, F's agreement): §5.0's P3 row names the parts (a2-0 to a2-3, a3, b-k, e2, m; l dropped); §5.1's P3 row gets the
   step order (SPEC 7.4.4's call contract before completion) and I2 d1 as the prerequisite of a2-3 and the later parts only; the
   order rows P3 against C5 and I2 against P3 follow (DECISIONS R7-M132). No SPEC or IMPL text. Nothing frozen.
+- Revision 136 (2026-11-29, plan §14; R7-N6's remainder moves to the Back, the Front's census and the Back's agreement): the
+  phase row A/B and the Next row list N6 (N6b, N6c) under the Back; N6a landed as Q-875. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
