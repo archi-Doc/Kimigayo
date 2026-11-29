@@ -20896,6 +20896,64 @@ resumed by R4-M86 (2026-10-20).
     (both declaration-order dependent).
   - Rejected: O2, a verdict for the called form only (a one-form clause and a second rule); O3, reading S's receiver-evaluation
     form (a SPEC gap and another phase's call form); B2 (b), keeping PickReading's head test (a known second copy).
+- **BU-294 A call's slots are named only by the callee's declaration and fixed only by its seeding: a self-call's identical Types
+  meet part by part (`SlotFrame.Open`, AllSlots)** (2026-11-28; PLAN G1516; Front, Binding; Major: commit 1 behaviour-preserving,
+  commit 2 an acceptance mover; design `artifacts/units/selfcall/design.md` Revision 4, F's rulings SF-1 to SF-5) SPEC 8.1.3,
+  8.2.3, 8.3.3, 9.7, 10.8, 10.8.1, 6.5.2, 23.1.2. Applies R7-M40 (a solve's per-slot marks are its frame's) and BU-86's asserted
+  column.
+  - (a) Under R7-M40, a solve's frame marks the own slots its seeding leaves open (`SlotFrame.Open`/`SetOpen`, an InferCtxt
+    column `bool[][] open` beside BU-86's environment judgments: grown in Rent, cleared with the Types and at Return, and written
+    only with no snapshot open, asserted, not logged). Each seeding writes it where it decides: FixCallSlots' constructor loop
+    (`!OpenConstructionSlot`'s else arm) and the Case seeding (Enums.cs). FixedSlot reads it through its solution's frame. This
+    removes FixedSlot's `OwnSlot(bound, SlotOwner) != slot`: a fixed binding that is the slot's own parameter (a self-call's explicit
+    `f<T>`, an own construction's qualifier) is fixed, and only the seeding's mark makes a slot open.
+  - (b) A call-scope Type is never read as a call's slot, by symbol or by identity. Infer's identity shortcut
+    (`ReferenceEquals(pattern, actual)`) holds only where the pattern names no slot of the call (MentionsSlots over AllSlots,
+    SlotSet's read-only full form of CallSlotCount: the inline word up to 64 slots, beyond it Binding's one all-ones tail, never
+    written); otherwise the pair is compared part by part, so each slot the pattern names meets the caller's Type of the same
+    symbol. Every slot-naming kind is taken before the shortcut, so the leaf clauses still meet only non-identical pairs.
+    WholeEvidence's gather drops its identity term: a whole is gathered at an own slot (`OwnSlot >= 0`) no seeding fixes
+    (`!FixedSlot`); the `>= 0` test excludes a Parameter that is no slot of the call (t9-w3).
+  - Reason: in a self-call or an own construction the caller's Types and the callee's patterns intern to one instance, so the
+    unconditional shortcut held without binding the slot and a valid program got UnboundTypeArgument_Kd or UnresolvedBinding_Kd
+    (r2-in, p1, p4, c2-case). Cost: in a self-call Infer walks each identical level again, about d²/2 visits on a chain of depth d
+    (t7-deep measured **PENDING**); outside a callee's scope MentionsSlots returns false once per maximal identical pair.
+  - Rejected: distinct slot Types per call (re-interns every pattern); a self-call bool; FixedSlot re-deriving OpenConstructionSlot
+    (a second copy of the open rule, which misses the Case seeding); a recorded slot count in InferCtxt (restates CallSlotCount, and
+    its writer misses the Case seeding); a Binding parameter on SolveBinder's constructors (SolveBinder is formed per read); a
+    FixedSlots field (four rent and return pairs and an eighth FixCallSlots parameter; R7-M40 already places a solve's per-slot
+    marks in its frame).
+  - Moves (Q13, Q17 class 1): accepted where dev rejected them, each V by SPEC 10.8 (labels before any run): r2-in, r2c-in, p1, p2,
+    p2vm, p3, p4, p4vm, p5, p5v, t1-meth, t4-view, t5-exp, t7-deep, t10-ok (UnboundTypeArgument_Kd) and c2-case
+    (UnresolvedBinding_Kd). Counted by code (I on both): p3x, UnboundTypeArgument_Kd@3:12 to NoApplicableOverload_Kd@3:12.
+    Tests: GenericCallFormationBindingTest, CallableSignatureInferenceTest, TypeIdentityTest.Cycles, ConstructorTypeInferenceTest,
+    EnumBindingTest, ApplicabilityChainRegressionTest.ArgumentSources (WholeEvidence).
+- **BU-295 A solve's fixed bindings are its frame's: two InferCtxt columns, viewed by SlotSolution.Fixed (`SlotFrame.FixedTypes`,
+  `FixedLengths`, `Fixed`)** (2026-11-29; PLAN G1516, selfcall F1 commit A; Front, Binding; behaviour-preserving; design
+  `artifacts/units/selfcall/design-f1.md` revision 2 §3, F's rulings SF-8 (S1 = α) and SF-9 (S6 = (a))) SPEC 10.8, 10.8.1, 6.5.2.
+  Applies R7-M40 (a solve's per-slot marks are its frame's) and BU-86's asserted columns.
+  - Representation: InferCtxt keeps a solve's fixed slot bindings and lengths as two frame columns beside `open`: grown in Rent,
+    cleared with ClearTypes and ClearLengths and at Return, and written only by a seeding with no snapshot open (SetFixedType,
+    SetFixedLength; asserted `depth == 0`, not logged). SlotSolution.Fixed stays the one FixedSlots value, now their view with
+    the seeding's lengths (explicit arguments' counts, a declaring Type's Components count, a Case's slot count), so FixedSlot
+    and FixedPattern.Of answer as before.
+  - `SlotFrame.Fixed(slot)` (a fixed binding the seeding did not leave open) is the one predicate. FixedSlot reads it under the
+    view's length, so a post-selection solution, whose Fixed is empty, reads false as before. ShapeEvidence keeps its per-candidate
+    flag array as each candidate's record of that predicate at its seeding, because its pairs are compared after the loop, when
+    the one frame holds the last candidate's seeding; its slot check reads the frame.
+  - ConstructionSlots is the one producer of a declaring occurrence's fixed span (SPEC 10.8.1), with two uses: the framed seeding
+    copies it into the frame at offset 0 (SeedFixedSlots, which FixCallSlots' two arms share), and the frameless ConstructorType
+    reads it directly. A call's frames hold its explicit Type arguments too (`Math.Max(shape.Generics, explicitCount)`), because a
+    seeding copies them before their count is checked (ExplicitTypeArgumentsFit).
+  - Removed: the Case seeding's fixedTypes and fixedLengths rent and return pair (Enums.cs), and ShapeEvidence's
+    `bindings.Types[g] is not null` reading of "fixed".
+  - Reason: F1's commit B writes a method's container slots at `CallSlotCount - Components.Count`, so the fixed span must be a
+    buffer the solve owns, not a declaring Type's Components or a seeding's private rent.
+  - Rejected: β, SF-3's FixedSlots field (four rent and return pairs); γ, a second view that keeps the Case's rent pair (two owners
+    of one span); a frame per shape-check candidate (S6 (b): a rent per candidate per check for no semantic gain); growing the
+    fixed columns in their setters (a second sizing rule beside Rent).
+  - Cost: two arrays per pooled frame, grown with the others; no new per-call allocation (the
+    Purpose=Allocation rows pass unchanged).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
