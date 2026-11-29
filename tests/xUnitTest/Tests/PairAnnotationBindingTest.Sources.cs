@@ -12,9 +12,10 @@ public partial class PairAnnotationBindingTest
     // target as its original (s07v, v10), a recursive call (s07r). dev rejects every valid row (NoApplicableOverload_Kd); the invalid
     // twins keep their records or, matched at the formed nested layer, give their Origin record (t03, t03s); a caller's plain T at a
     // pair slot (x01-x03) raises nothing beyond base's records. A structured application at a callee's `u/Box<U>` forms `s/Box<T>`,
-    // which the caller's own `s/Box<T>` parameter fits in every admitted case (b7-v, b7-v-ou); an owned `Box<T>` fits it only in an
-    // owner case, and legality is judged once for all admitted cases (SPEC 8.15.2), so the one candidate is inapplicable at the call
-    // (NoApplicableOverload_Kd at 13:13) under `s is ref or uniq` and `s is owner or uniq` alike (b7-i-owned, b7-i-owned-ou).
+    // which the caller's own `s/Box<T>` parameter fits in every admitted case (A11-callee-app-ok, A11-callee-app-move-ok); an owned
+    // `Box<T>` fits it only in an owner case, and legality is judged once for all admitted cases (SPEC 8.15.2), so the one candidate
+    // is inapplicable at the call (NoApplicableOverload_Kd at 13:13) under `s is ref or uniq` and `s is owner or uniq` alike
+    // (b7-i-owned, b7-i-owned-ou).
     [Theory]
     [InlineData("func put<t/U>(m: t/U, y: t/i32 during q, q: ref/i32) -> i32\n    t is owner or ref\n    return 0\nfunc call<t/U>(m: t/U, y: t/i32 during q, q: ref/i32) -> i32\n    t is owner or ref\n    return put(m@move, y@move, q)\n", "clean")] // s07b
     [InlineData("func put<t/U>(m: t/U, y: t/i32) -> i32\n    t is owner or ref\n    return 0\nfunc call<t/U>(m: t/U, y: t/i32) -> i32\n    t is owner or ref\n    return put(m@move, y@move)\n", "clean")] // s07e
@@ -33,8 +34,6 @@ public partial class PairAnnotationBindingTest
     [InlineData("func f<s/T, r/V>(m: s/T, n: r/V, x: s/V, y: r/i64, w: r/V) -> i32\n    s is owner or ref\n    r is owner or ref\n    let k: i64 = 0\n    let j: i64 = 0\n    let i: i64 = 0\n    return f(n@move, k@move, y@move, j@move, i@move)\n", "clean")] // w08
     [InlineData("func pick<s/W>(m: s/W, y: Option<s/i32 during a>) -> Option<s/i32 during a>\n    s is owner or ref\n    return y@move\nfunc call<t/U>(m: t/U, y: Option<t/i32 during q>, q: ref/i32) -> Option<t/i32 during q>\n    t is owner or ref\n    return pick(m@move, y@move)\n", "clean")] // w09
     [InlineData("func pick<s/W>(m: s/W, y: s/i32 during a) -> s/i32 during a\n    s is owner or ref\n    return y@move\nfunc call<t/U>(m: t/U, y: t/i32 during q, q: ref/i32) -> t/i32 during q\n    t is owner or ref\n    return pick(m@move, y@move)\n", "clean")] // w09s
-    [InlineData("struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nstruct Cell\n    public var value: i32 = 7\nfunc wrap<u/U>(x: u/U, b: u/Box<U>) -> u/Box<U>\n    u is owner or ref or uniq\n    return b@move\nfunc outer<s/T>(value: s/T, box: s/Box<T>) -> ()\n    s is ref or uniq\n    T is Copy\n    let r = wrap(value@move, box)\n    _ = r@follow.item\n    _ = box@follow.item\npublic func main() => ()\n", "clean")] // b7-v
-    [InlineData("struct Box<E>\n    public var item: E\n    public init(item: E) => self.item = item@move\nstruct Cell\n    public var value: i32 = 7\nfunc wrap<u/U>(x: u/U, b: u/Box<U>) -> u/Box<U>\n    u is owner or ref or uniq\n    return b@move\nfunc outer<s/T>(value: s/T, box: s/Box<T>) -> ()\n    s is owner or uniq\n    T is Copy\n    let r = wrap(value@move, box@move)\n    _ = r@follow.item\npublic func main() => ()\n", "clean")] // b7-v-ou
     [InlineData("func pick<s/W>(m: s/W, y: Option<s/i32 during a>) -> Option<s/i32 during a>\n    s is owner or ref\n    return y@move\nfunc call<t/U>(m: t/U, y: Option<t/i32 during p>, p: ref/i32, q: ref/i32) -> Option<t/i32 during q>\n    t is owner or ref\n    return pick(m@move, y@move)\n", "1*UnprovenOriginRelation_Kd")] // t03
     [InlineData("func pick<s/W>(m: s/W, y: s/i32 during a) -> s/i32 during a\n    s is owner or ref\n    return y@move\nfunc call<t/U>(m: t/U, y: t/i32 during p, p: ref/i32, q: ref/i32) -> t/i32 during q\n    t is owner or ref\n    return pick(m@move, y@move)\n", "1*UnprovenOriginRelation_Kd")] // t03s
     [InlineData("func put<t/U>(m: t/U, y: t/i32) -> i32\n    t is owner or ref\n    return 0\nfunc call<t/U, r/V>(m: t/U, y: r/i32) -> i32\n    t is owner or ref\n    r is owner or ref\n    return put(m@move, y@move)\n", "1*NoApplicableOverload_Kd")] // s07x
