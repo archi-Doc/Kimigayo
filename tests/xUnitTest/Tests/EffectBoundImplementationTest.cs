@@ -341,9 +341,15 @@ public partial class EffectBoundImplementationTest
     [Theory]
     // SPEC 8.11.3, 8.3.2, 8.5.4: a Contract's bound reaches an associated Type that a premise makes conform, for every Origin argument of its family;
     // without the bound the conformance is rejected at its Self clause.
-    [InlineData("C7", "g234", StableSources + "contract C\n    associate Item(s) is StableSource and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "", Explicit = true)]
+    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item(s) is StableSource and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234p", StableSources + "contract C\n    associate Item is StableSource and Copy\n    func get(self: uniq/Self) -> Self.Item\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item(s) is Source and Copy\n    func get(self: uniq/Self during s) -> Self.Item(s)\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
+    // SPEC 8.2.3, 8.11.3: under an identity premise (U is i32) a Contract's bound is read through any spelling of its reference.
+    [InlineData("guard", "gi1", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n        effect confined\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "")]
+    [InlineData("guard", "gi1n", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi2", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
+    [InlineData("guard", "gi2n", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi3", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<i32>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
     public void ABoundReachesAnAssociatedFamily(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
