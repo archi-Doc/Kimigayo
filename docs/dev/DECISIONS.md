@@ -19473,6 +19473,25 @@ resumed by R4-M86 (2026-10-20).
     carry); select and reject (D-1247 (b), the owner chose (a)).
   - Open: PLAN G1375 (a new set or Origin name in a default equal to a later parameter's; R5's "hides"),
     G1376 (a capture entry that selects nothing is located at its Closure).
+- **BU-298 Inside a default, a later parameter's name counts as bound for both SPEC 15.3.4 decisions (PLAN G1375; the owner's
+  O-578 (B))** (2026-11-29; Front, Binding: Origin declarations).
+  - **Rule.** In a default (SPEC 7.2.3), a later parameter cannot be used. Its name still counts as bound for 15.3.4's
+    "introduces" (D-1236 (A): a `during z` in the default introduces no new z) and for its "hides" (bullet 2: a new set or
+    Origin name equal to it is a duplicate).
+    - So `let c: Cursor{z} = ...` inside k's default, with a later parameter z, records DuplicateBinding_Kd at `Cursor{z}`.
+    - D-1247 (a)'s lookup skip stays a rule of use only: a later parameter is never found by a use in a default, and is never
+      invisible to 15.3.4.
+  - **Owner and inputs.** `BeginOriginDeclaration` (Binding.OriginDeclarations.cs:434-438) asks the bound names as today. It asks
+    no `ParameterVisible` (Binding.Functions.cs:40, BU-259's owner of 7.2.3's use rule).
+  - **Records.** Unchanged, and no move: set_later and set_prec 6:12, set_later_sig 6:12, set_outer 7:16, origin_later
+    MissingOriginBinding_Kd 6:30; set_free and origin_prec accepted.
+  - **Rejected: (A)** "a later parameter is invisible in a default, so the set may repeat its name". It gives one spelling, `z`,
+    two answers in one default: a fresh set name in a `let`'s Type, but an error in a `during` clause by D-1236 (A). A reader would
+    also have to work out which parameters precede a default (Principle 2, Local Reasoning).
+  - **Open (class 4, separate; not fixed now under plan revision 69).** The duplicate's related location names the function (5:6),
+    not the parameter, because `Binding.ContainerReferences.cs:232` reads a parameter's `Declaration`, which is its function. The
+    fix at the cause (`reader.md` §4): `BeginOriginDeclaration` records the binding it hit as the Related fact, and
+    `EarlierBindingName` goes. PLAN G1375 keeps that half.
 - **BU-260 G464: no per-use formation enters a nested signature; one judge of each half and of a call's instantiated input; a
   decision over a written Type rests on its failed occurrence where it is made** (2026-11-24; Q-765, D-1265; PLAN G464, Q17 classes 3
   and 4; R7-E3 E3e; B's planning decision, rulings 1-24; Major; design review C-523 Revision 1: the Middle ACCEPT WITH CONDITIONS, the Front
