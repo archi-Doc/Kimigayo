@@ -7686,6 +7686,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Superseded in part by R7-M89 (R7-O2 A1+A2, 2026-11-22; the owner's O-481 (b)): "it stands for the conversion's Owned condition, a
     Constraint" no longer holds for an erasure's Owned condition over a local `var` region, which reads the region's candidate once its
     body is bound; it stands for a Constraint's comparison (c12).
+  - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a proven body chain outside a comparison, required in every Semantics case,
+    bounds the region graph with no row (FitOrigin -> RecordLocalRegionBound); a comparison's conjuncts are unchanged.
 - **R4-M223 A setter's receiver is reserved where it is located (stream Z's Z11, A5-F8's 2d-2, PLAN G396 (1))** (2026-11-20, landing
   with Q-553; Middle, MIR build; Major, no record or acceptance moves; the Middle's independent design and code review ACCEPT WITH
   CONDITIONS) SPEC 13.7.2, 11.3.1. Amends R4-M37's Open "a custom setter's receiver is reserved only at the setter call, not from
@@ -31752,6 +31754,10 @@ Closure row of `MirCases.Branch`).
     (R5 and J1 through `LocalRegionBound`), so f's contract holds only while none of these writes runs inside an open premise
     session. The whole suite under an uncommitted assertion showed none (48,464 tests, on 0ed650c96); no check remains, unlike G74's
     and the oracle's throws.
+    - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a fourth region-graph write moves only regionVersion: FitOrigin's
+      RecordLocalRegionBound with no obligation (Binding.OriginProof.cs :435-438), gated by RecordsFacts and !InComparison. The
+      whole suite under an uncommitted assertion that it never runs inside an open premise session showed none (50,420 tests, on
+      307d09e71f); no check remains.
   - **Rejected:** deleting it with openers only over settled state (false for that session; its stage is R7-O1 e's per-body
     closure); a version per state kind (a second reading of one state); keeping `JudgeCallPosition` (it judges nothing since R7-M51)
     and `BodyChain` (its contrast with Binding's judgment ended with R7-M66).
@@ -32402,6 +32408,64 @@ Closure row of `MirCases.Branch`).
     - MirOriginsTest's typed-`let` row and its `choose`-operand row each give `UnprovenOriginRelation_Kd`.
     - g239-k (design §D4.6, not a test) keeps the located limit. A bound that is recorded but reaches nothing is G450's remaining
       under-read.
+  - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a proven use-site fit records its body chain's bound too, so a waiting
+    part's fit is a recorded bound whether or not the premises prove it (a proof in a proper case subset records nothing until
+    t4d-j3's R1); BU-104 (amended)'s "the waiting part's fit" holds for both.
+- **R7-M170 A proven case-free fit's body chain bounds the region graph** (2026-11-29; Front, Binding; PLAN G1544 2a, G450; a record
+  mover (class 1 fix of Q-879's regression); F's G1544-10, G1544-12, G1544-13; design d5 §D5; review-2a B1, B2) SPEC 15.3.6,
+  15.4.4, 15.6.1, 15.6.5.
+  Amends R4-M222, R7-M155 and BU-104.
+  - **Cause (Q-879's regression).** R7-M155 reads whether a `let`-fixed call region has a candidate from the bounds on its row
+    (`HasRecordedBound`). A body chain reached the region graph only through a row: FormBodyRelation's rule (3) forms one whatever the
+    premises answer, but only on the use-site fit (CheckTypeUse), which FitsValueAt runs when its FitsTypeAt fails or rests. A fit the
+    premises prove (`static`, or `p` under `origin p outlives static`) formed no row (H11b D2: "a pure FitsTypeAt forms none"), so its
+    bound was never recorded: the call region read as fixed with no candidate, and a Closure that read it gave
+    `UnprovenOriginRelation_Kd` at `t` (rc1r-cap, c3b3r-cap, h-p-pre, h-static-param; the located limit before Q-879).
+  - **Rule.** FitOrigin's proven return makes one call to the region graph's writer, as a local's clause does (FixDeclaredRegions):
+    a recording fit (RecordsFacts: no candidate trial, no collected fit) outside a comparison whose instantiated written ends make a body
+    chain (rule (3)'s own test, ConstrainsRegions over RegionValueAtUse) records the bound with no obligation:
+    `RecordLocalRegionBound(Stamped(row))`, for a proof required in every Semantics case (below). So every such body chain bounds the
+    region graph whether or not the premises prove it
+    (SPEC 15.3.6: a candidate is formed from the bounds as recorded; OpenUnsolvedOrigins' contract), through one writer that applies
+    the stored reading (SuppliedAtUse), the stamped body and the Targets fallback. No obligation, no A5 row, no column, no clause for
+    the waited form, no re-solve; RecordRegionBound moves regionVersion, not originStateVersion (PLAN G74's invariant).
+  - **Not narrowed to call regions** (review-2a B2): rule (3) bounds every body chain, so `var`, waiting-`let` and Borrow regions take
+    the same bound after a proven fit (h-var-pre).
+  - **R4-M222 amended.** Its rule (a comparison's condition the premises prove forms no row; a failed condition forms no row;
+    LeavesBodyRows' ends) stands: a comparison's conjuncts still reach the body only through its query's reader (FormComparisonRows), and
+    FitOrigin records nothing for them (SPEC 15.6.1: a selection forms none). What it completes is ValueFits' "a pure FitsTypeAt forms
+    none": that holds for A5's rows, not for the region graph's record of a region's bounds, which R7-M155 now reads.
+  - **Semantics cases (G1544-13; temporary).** Only a proof required in every Semantics case is recorded: the gate adds
+    `condition == 0` (FitOrigin's `condition`, SPEC 15.6.5: 0 = required in every case). The region graph's entry is case-free today
+    (RecordLocalRegionBound reads no Condition), so a proof under one pair-binder case is not a fact it can hold, and writing it
+    would publish it in every case (c5-pair-i, I by SPEC 8.15.2, was accepted without the gate). This is the writer's present
+    contract, not a clause for one form. **Removal condition:** the Middle's t4d-j3 R1 lands (one bound entry carrying its
+    Condition, PLAN G1586); the gate then goes and the call passes the row's Condition, as it already does. Until then a fit proven
+    in a proper case subset records nothing, as before 2a. A fit whose admitted cases are all borrows has Condition 0
+    (PairSlotCondition, PairCases :183-187) and records (G1544-20): c5-pair-v (V, `ref` alone) is accepted, and c5-pair-i (I,
+    `owner or ref`) rejected.
+    Rejected (G1544-13): t4d-j3's R1 before 2a (it reverses the Middle's order and holds the four V rows behind a Major unit in
+    review); R1 inside 2a (the Middle's design, not 2a's scope).
+  - **An omitted proof keeps the sources' meet (2a r3, G1544-15).** A proven fit under a proper case is omitted, and its bound
+    outlives `static` or the recorded opening (SPEC 15.3.6: `x outlives a` proves `x outlives (a and b)`), so the meet of the region's
+    sources is unchanged and only a region whose bounds are all proven-conditional has no source (c5-pair-i). By code (R5 residual):
+    the gate records only outside a comparison, where R5 is AddStoredPremises alone, every edge ending at its borrowed Place node; a
+    `var` or Borrow region's bounds are premises only in a comparison (AddComparisonPlaces). So c5-pair-vs (V) is accepted.
+    Rejected (G1544-15): recording none of a region's fits when any is conditional (a deferred side table or remover, a mode by
+    order; it cannot reach rule-(3) rows; it keeps dev's false record on c5-pair-vs).
+  - **One member for the recording gate (2a-0).** `candidateTrials == 0 && !collectingFits` is OriginProof's RecordsFacts (formerly
+    RawOrigins.Borrows' FormsBorrows, same meaning), read at every site.
+  - **Rejected** (d5 §D5.2, review-2a): a second copy of RecordLocalRegionBound's rule at FitOrigin (it stored the end after the
+    receiver resolution, bounded against the forming body and had no Targets fallback); an `IsCallRegion` filter (a clause for one form);
+    reading J2's solution in the predicate (a second representation); a FixedWithNoCandidate clause for an opened region with a waiting
+    part; solving again at the view (a re-solve); the write in CompleteWaitingPart (ArgumentKinds.Completion), which knows neither end.
+  - **Moves:** rc1r-cap, c3b3r-cap, h-p-pre and h-static-param from `UnprovenOriginRelation_Kd` at `t` to accepted (CallOriginRelationTest
+    WaitedSolution rows; Q17 class 3); h-var-pre (V) accepted; c5-pair-vs (V, 2a r3) from `UnprovenOriginRelation_Kd` at `t` (dev at
+    27ce27522e or later) to accepted; c5-pair-v (V, G1544-20) from `UnprovenOriginRelation_Kd` at `t` 8:49 (dev at d3d7f1c08 or
+    later) to accepted (a WaitedSolution row). Unchanged rows (2a r3): c5-pair-ws (I) and the guards c5-pair-w, c5-pair-wr (I) keep
+    dev's `Unsupported_Kd` at `t` (the forming call region's limit; UOR after F's FCR unit), c5-pair-vw (V) is accepted on both.
+    c5-pair-i (I) keeps dev's `UnprovenOriginRelation_Kd` at `t` (a row). CallRegionComplete is false for a proven waiting fit, as for the
+    unproven twin, and `var`, `let` and Borrow rows gain the bound of a proven case-free body chain (N3). The whole suite, the diagnostic snapshot and the A5 corpus oracle (1,764 rows) show no other move.
 - **R7-M156 A Case leaf's unread payload Pattern over a failed payload Type is marked, so its qualifier's record stands**
   (2026-11-29, Front; PLAN G1555, F's G1555-3, G1555-4 and G1555-5; restores R7-M145's scope at R7-M150's Case-payload row).
   SPEC 23.1.2, 9.5, 14.8.1.
