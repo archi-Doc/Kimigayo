@@ -234,6 +234,22 @@ public class LibraryImportTargetBindingTest
         }
     }
 
+    // SPEC 22.6, 23.1.2 (DECISIONS R7-M150): each failed requirement of an import declaration is its own record (an empty name and a
+    // body are two), beside the native requirement, which reads the name, and the signature, which reads the receiverless function's
+    // Types. A check reading a failed part rests on it: the native requirement on an empty name, a signature Type on an unresolved one,
+    // the signature on a function with a receiver. Every pass keeps them.
+    [Theory]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: string) -> i32 => 1", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: i32) -> i32 => 1", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"codec\", \"\")\n    func puts(s: string) -> i32", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    #LibraryImport(\"\", \"symbol\")\n    func puts(s: string) -> i32 => 1", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: Missing) -> i32 => 1", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0", "UnresolvedBinding_Kd@Hello.kimi:Missing")]
+    [InlineData("struct H\n    " + Import + "\n    func puts(self: ref/Self, s: string) -> i32", null, "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts<T>(s: string) -> i32", null, "InvalidImportSignature_Kd@Hello.kimi:G0", "InvalidLibraryImport_Kd@Hello.kimi:G0", "MissingNativeRequirement_Kd@Hello.kimi:G0")]
+    [InlineData("group G\n    " + Import + "\n    func puts(s: i32) -> i32", "codec")]
+    public void EachImportRequirementIsItsOwnRecord(string source, string? requirement, params string[] expected)
+        => AssertRecordsAtImports(AnalyzeImport(source, requirement), expected);
+
     // The final symbol table's verdicts stay beside a failed supply: the second import conflicts with the first whatever else failed.
     [Fact]
     public void ASymbolConflictStaysBesideAMissingSupply()

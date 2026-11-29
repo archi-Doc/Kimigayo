@@ -222,8 +222,9 @@ public partial class LayoutAttributeBindingTest
 
     // A bodyless import's by-value parameter and result (the owner, 2026-10-29, 「みなす (推奨)」; DECISIONS R5-M150): SPEC 8.15.3 counts
     // passing and returning a value by value, an import is nongeneric (22.6) and checked as a nongeneric body is, called or not; 22.6 makes a
-    // struct by value in an import Unsupported; 23.1.2 reports each independent failure. The rows expect both records. An import whose
-    // Attribute fails as a whole (an empty symbol name) is no import: Binding checks no signature, so its InvalidLibraryImport_Kd stands alone.
+    // struct by value in an import Unsupported; 23.1.2 reports each independent failure. The rows expect both records, and an import whose
+    // Attribute fails (an empty symbol name) keeps them beside its own InvalidLibraryImport_Kd (SPEC 23.1.2; DECISIONS R5-M150 as amended
+    // by R7-M150).
     public static TheoryData<string, string, string> ImportRows
     {
         get
@@ -238,9 +239,10 @@ public partial class LayoutAttributeBindingTest
                 rows.Add($"{shape.Name}.importret", returned, $"InvalidCLayout_Kd {result}|Unsupported_Kd {result}");
             }
 
-            var unnamed = ImportHead.Replace("\"VirtualProtect\"", "\"\"", StringComparison.Ordinal) + "X) -> i32\n";
+            var unnamed = ImportHead.Replace("\"VirtualProtect\"", "\"\"", StringComparison.Ordinal);
             var unit = Array.Find(Unavailable, static x => x.Name == "unit").Declaration;
-            rows.Add("unit.importname", Program(unit, unnamed, "S"), "InvalidLibraryImport_Kd #LibraryImport(\"kernel32\", \"\")");
+            var unnamedUse = unnamed + "S) -> i32";
+            rows.Add("unit.importname", Program(unit, unnamed + "X) -> i32\n", "S"), $"InvalidLibraryImport_Kd #LibraryImport(\"kernel32\", \"\")|InvalidCLayout_Kd {unnamedUse}|Unsupported_Kd {unnamedUse}");
             return rows;
         }
     }
