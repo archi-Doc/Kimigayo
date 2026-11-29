@@ -898,7 +898,7 @@ public partial class PropertyBindingTest
     public void AnAccessorAtAUseRelatesItsProperty(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Where(static x => x.StartsWith("InaccessibleBinding_Kd", StringComparison.Ordinal))));
 
-    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, R7-M<n>, Q13): a custom setter's receiver below a layer whose path or layers
+    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, R7-M171, Q13): a custom setter's receiver below a layer whose path or layers
     // deny its exclusive acquisition is denied by that code (s8: was InvalidAssignment_Kd; s1, gb, gu below `uniq/(rc/...)`: was
     // TypeMismatch_Kd), and its call is judged on, so the value fit, the route and the access record stand beside the denial (t10, t11,
     // t12, g1, g2, a9); a use only the getter's written receiver shape rejects keeps that record (oa); a stored destination its private

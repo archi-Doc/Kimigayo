@@ -136,7 +136,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Generate(TextWriter.Null));
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd at r@follow.bump()
+        // R7-M171, Q13 (recode): was NoApplicableOverload_Kd at r@follow.bump()
         Assert.Equal((nameof(DiagnosticCode.SharedPathAccess_Kd), "r@follow"), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
 

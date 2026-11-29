@@ -277,7 +277,7 @@ public class BorrowAcquisitionTest
     public void AValueCalleeIsAcquiredThroughEveryReferenceLayer(string body, string records)
         => this.AValueCallsAcquisitionAndRelationsAreEachRecorded(body, records);
 
-    // SPEC 7.3.3, 15.1.5, 15.6.2, 10.2 (PLAN G453, R7-E4 E4a-3, R7-M<n>; each row labelled from SPEC before its run): an implicit
+    // SPEC 7.3.3, 15.1.5, 15.6.2, 10.2 (PLAN G453, R7-E4 E4a-3, R7-M171; each row labelled from SPEC before its run): an implicit
     // exclusive acquisition the lending rule denies, a Receiver Expression's (7.3.3: as if the table's operation were written on it) or a
     // bare argument's at `uniq/U` or `objuniq/U`, a payload's or a value call's input, records what its written twin records, at the
     // Place (a `let` root or an owned parameter InvalidAssignment_Kd, a shared layer on the path or below the receiver
@@ -285,7 +285,7 @@ public class BorrowAcquisitionTest
     // lendable Place without its spelling keeps ExclusiveBorrowRequired_Kd. A construction receiver's Field (6.3.4, valid) is BU-15's
     // limit located at the Place, while a bare argument's missing `@uniq` stays its error (ruling 12 B1), and an object pair layer at a
     // fixed object borrow is PLAN G762's limit, located at the Place. The named remainder keeps NoApplicableOverload_Kd: an owned getter
-    // result, and an obj handle read through one (11.5; PLAN G<n3>). Each row: the published records in order; an accepted program
+    // result, and an obj handle read through one (11.5; PLAN G1591). Each row: the published records in order; an accepted program
     // has none.
     [Theory]
     [InlineData(Lent + "func k() -> ()\n    var p = H.init()\n    p.bump()\n", "")]
@@ -300,7 +300,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k(x: uniq/(ref/H during a) during b) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h.bump()\n", "Unsupported_Kd self.h")]
     [InlineData(Lent + "struct W\n    public var h: H\n    public init()\n        self.h = H.init()\n        self.h@uniq.bump()\n", "Unsupported_Kd self.h@uniq")]
-    [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is ref or uniq\n    x.bump()\n", "SharedPathAccess_Kd x")] // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is ref or uniq\n    x.bump()\n", "SharedPathAccess_Kd x")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData(Lent + "func k<s/T>(x: s/H) -> ()\n    s is owner or uniq\n    x.bump()\n", "InvalidAssignment_Kd x")]
     [InlineData(Lent + "func k(o: obj/H) -> ()\n    o.bump()\n", "InvalidAssignment_Kd o")]
     [InlineData(Lent + "func k(h: rc/H) -> ()\n    h.bump()\n", "SharedPathAccess_Kd h")]

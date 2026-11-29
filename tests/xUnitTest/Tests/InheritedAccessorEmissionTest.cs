@@ -65,7 +65,7 @@ public class InheritedAccessorEmissionTest
 
     [Theory]
     [InlineData("Leaf.init()", "x.number")]
-    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x")] // R7-M<n>, Q13 (location): was x.number; Names' catch-all, at the receiver
+    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x")] // R7-M171, Q13 (location): was x.number; Names' catch-all, at the receiver
     public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
     {
         var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) -> i32 => 42\n        set(self: uniq/Self, value: i32) -> () => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";

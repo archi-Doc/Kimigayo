@@ -51,7 +51,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     }
 
     // The `objuniq/Self` receiver's NoApplicableOverload_Kd is PLAN G453 (remainder) (c), as for U4b's k3o; it moves when that lands.
-    // (R7-M<n>: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
+    // (R7-M171: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
     [Theory]
     [InlineData("rc")]
     [InlineData("arc")]
@@ -86,7 +86,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     }
 
     // The `objuniq/Self` receiver's NoApplicableOverload_Kd is PLAN G453 (remainder) (c), as for U4b's k3o; it moves when that lands.
-    // (R7-M<n>: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
+    // (R7-M171: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
     [Fact]
     public void AuthorityFactsSurviveLongTypeNames()
     {

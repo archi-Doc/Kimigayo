@@ -89,7 +89,7 @@ public class SharedObjectAdaptationTest
     [InlineData("readMut(Kimi.Intrinsics.makeObj(Item.init())@follow)", "ExclusiveBorrowRequired_Kd", "Kimi.Intrinsics.makeObj(Item.init())@follow")]
     [InlineData("edit(Kimi.Intrinsics.makeRc(Item.init())@objuniq)", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeRc(Item.init())")]
     [InlineData("Kimi.Intrinsics.makeArc(Item.init())@follow@uniq.id = 1", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeArc(Item.init())@follow")]
-    [InlineData("_ = Kimi.Intrinsics.makeRc(Item.init()).bump()", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeRc(Item.init())")] // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd at the call
+    [InlineData("_ = Kimi.Intrinsics.makeRc(Item.init()).bump()", "SharedPathAccess_Kd", "Kimi.Intrinsics.makeRc(Item.init())")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd at the call
     public void TemporaryHandlesLendExclusivelyOnlyWithAuthorityAndSpelling(string use, string? code, string? at)
     {
         var source = "struct Item\n    public var id: i32 = 7\n    public func bump(self: uniq/Self) -> i32\n        self.id += 1\n        return self.id\n" +
