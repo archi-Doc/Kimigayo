@@ -66,6 +66,16 @@ public sealed partial class MirBorrowsTest
 
     private const string PairOf = "(y: s/T during r, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")";
 
+    // The same g over a caller's application `x: s/i32` (its signature continues with x's annotation and g's result), and c's header
+    // over an application input y, whose own outer-Origin slot a call images (SPEC 8.1.2, 15.6.4): the rows u1*, sj2, sj3 (ZC2-1).
+    private const string AppG = Main + "func g<s/T>(p: ref/i32 during static, x: s/i32";
+
+    private const string GBody = "\n    s is owner or ref\n    T is Owned\n    let n: i32 = 1\n    var r = p\n";
+
+    private const string AppOf = "(y: s/i32, k: Option<ref/i32 during r>) -> Box => $abort(\"no\")";
+
+    private const string AppPairOf = "(y: s/i32, k: Option<ref/i32 during r>) -> (Box, Box) => $abort(\"no\")";
+
     // SPEC 15.8.2's table, an exclusive capture: "Reborrow of a captured exclusive reference ... in a Shared or Exclusive call, depends on
     // the call receiver", so while a result is live a second Exclusive call (7.7.3, 15.6.2), or a Move of the Closure, conflicts: an arrow
     // and a block body, only the first result used, a local's borrow, an elided Origin, a second capture, a Closure held in a Field, one
@@ -506,7 +516,9 @@ public sealed partial class MirBorrowsTest
     // (own1v), at a `during static` parameter (take1v), returned (ret1v), held by a `var` (vb1v), in a nested body (nst1v), a call of g
     // (fty3v), an erasure to g whose written result is p's (fsh1v, fsh2v), a body returning a carried value (bod2v), a second default over
     // a value read from c's result (def3v), a condition with take's universal at its shorter end (fda3v) and the meet of a conditional
-    // direct-borrow input's borrow case (pm3v).
+    // direct-borrow input's borrow case (pm3v). Over an application input y (ZC2-1) the slot's provisional Origin is its meet with the
+    // pending atom, which a call images operand by operand: a `let`-bound result (u1v; two slots, u1v2) and a returned one imaged to x's
+    // `static` (u1s; two slots, u1s2) are valid; u1s and u1s2 threw BU-102's broken contract before (the completion named c's Input atom).
     [Theory]
     [InlineData("h3v", HeaderBox + HeaderLet + "    let c = func " + HeaderInit + "\n    return 0\n")]
     [InlineData("f6v", HeaderBox + HeaderLet + "    let c = func " + HeaderInit + "\n    let g: (Option<ref/i32 during r>) -> Box = c@move\n    return 0\n")]
@@ -528,6 +540,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("def3v", HeaderBox + HeaderVar + "    let c = func " + HeaderInit + "\n    r = p\n    let v = c(.None).v\n    let e = func [v] (q: Option<ref/i32 during v>) -> Box => Box.init(v)\n    return 0\n")]
     [InlineData("fda3v", HeaderBox + TakeO + HeaderVar + "    let t = take(func [r] " + HeaderOf + ", p)\n    r = p\n    return t\n")]
     [InlineData("pm3v", HeaderBox + PairG + "    let c = func [r] " + PairOf + "\n    r = p\n    return 0\n")]
+    [InlineData("u1v", HeaderBox + AppG + ") -> i32" + GBody + "    let c = func [r] " + AppOf + "\n    r = p\n    let b = c(x, .None)\n    return 0\n")]
+    [InlineData("u1v2", HeaderBox + AppG + ") -> i32" + GBody + "    let c = func [r] " + AppPairOf + "\n    r = p\n    let b = c(x, .None)\n    return 0\n")]
+    [InlineData("u1s", HeaderBox + AppG + " during static) -> Box during static" + GBody + "    let c = func [r] " + AppOf + "\n    r = p\n    return c(x, .None)\n")]
+    [InlineData("u1s2", HeaderBox + AppG + " during static) -> (Box during static, Box during static)" + GBody + "    let c = func [r] " + AppPairOf + "\n    r = p\n    return c(x, .None)\n")]
     public void AClosuresHeaderDefaultIsJudgedOnceItsBodyIsBound(string form, string program)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
 
@@ -539,7 +555,9 @@ public sealed partial class MirBorrowsTest
     // declaration, never an enclosing Closure: c's use keeps its record (fty2n). A body's record independent of the slot stays (fz1n),
     // and a deferred slot proven at Final records nothing (fz3n; MissingOriginBinding_Kd before). A literal whose omitted list carries no
     // region keeps r a fixed Origin (lc7v's class), at a call argument whose result condition then rests (fda2n, fda2v: the call's
-    // NoApplicableOverload_Kd beside it before) and with a conditional direct-borrow input (pm2n, pm2v).
+    // NoApplicableOverload_Kd beside it before) and with a conditional direct-borrow input (pm2n, pm2v). Over an application input y
+    // (ZC2-1) the refuted atom rests while its meet's other operand is judged in its own case (SPEC 8.15.2, 23.1.2): x's `static` image
+    // adds nothing (sj2; an omitted list, sj3), and x's own per-call slot gives the return's record beside the slot's (u1nr).
     [Theory]
     [InlineData("ann1n", HeaderBox + HeaderVar + "    let c = func [r] " + HeaderOf + "\n    r = n@ref\n    return 0\n", "MissingOriginBinding_Kd: let c = func [r] " + HeaderOf)]
     [InlineData("f1n", HeaderBox + HeaderBorrow + "    let c = func " + HeaderInit + "\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + HeaderInit)]
@@ -558,6 +576,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("fda2v", HeaderBox + TakeO + HeaderVar + "    let t = take(func " + HeaderOf + ", p)\n    r = p\n    return t\n", "MissingOriginBinding_Kd: let t = take(func " + HeaderOf + ", p)")]
     [InlineData("pm2n", HeaderBox + PairG + "    let c = func " + PairOf + "\n    r = n@ref\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + PairOf)]
     [InlineData("pm2v", HeaderBox + PairG + "    let c = func " + PairOf + "\n    r = p\n    return 0\n", "MissingOriginBinding_Kd: let c = func " + PairOf)]
+    [InlineData("sj2", HeaderBox + AppG + " during static) -> Box during static" + GBody + "    let c = func [r] " + AppOf + "\n    r = n@ref\n    return c(x, .None)\n", "MissingOriginBinding_Kd: let c = func [r] " + AppOf)]
+    [InlineData("sj3", HeaderBox + AppG + " during static) -> Box during static" + GBody + "    let c = func " + AppOf + "\n    r = p\n    return c(x, .None)\n", "MissingOriginBinding_Kd: let c = func " + AppOf)]
+    [InlineData("u1nr", HeaderBox + AppG + ") -> Box during static" + GBody + "    let c = func [r] " + AppOf + "\n    r = n@ref\n    return c(x, .None)\n", "MissingOriginBinding_Kd: let c = func [r] " + AppOf + " | UnprovenOriginRelation_Kd: return c(x, .None)")]
     public void AClosuresDeferredHeaderDefaultRefutedAtFinalIsTheSlotsRecord(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
@@ -565,11 +586,13 @@ public sealed partial class MirBorrowsTest
     // judged against it then: an erasure of a literal whose written result is a caller's borrow s to g's annotated Type over the `var` r
     // needs `s outlives static`, beside the environment's Owned where the literal captures s (fsh1n) and alone where it captures nothing
     // (fsh2n; A5's row, where an undeferred target gives the comparison's UnprovenOriginContract_Kd: PLAN's open issue on one condition's
-    // two kinds); and a literal whose slot is proven `static` cannot return s (bod2n).
+    // two kinds); and a literal whose slot is proven `static` cannot return s (bod2n). A call's result over an application input y,
+    // imaged to x's own per-call slot, cannot be g's `static` result (u1n, ZC2-1; a throw of BU-102's broken contract before).
     [Theory]
     [InlineData("fsh1n", HeaderBox + HeaderS + "    let n: i32 = 1\n    var r = p\n" + AnnotatedG + "func [s] (k) -> Box during s => Box.init(s)\n    r = p\n    return 0\n", "UnprovenConstraint_Kd: let g: (Option<ref/i32 during r>) -> Box = func [s] (k) -> Box during s => Box.init(s) | UnprovenOriginRelation_Kd: let g: (Option<ref/i32 during r>) -> Box = func [s] (k) -> Box during s => Box.init(s)")]
     [InlineData("fsh2n", HeaderBox + HeaderS + "    let n: i32 = 1\n    var r = p\n" + AnnotatedG + "func (k) -> Box during s => $abort(\"no\")\n    r = p\n    return 0\n", "UnprovenOriginRelation_Kd: let g: (Option<ref/i32 during r>) -> Box = func (k) -> Box during s => $abort(\"no\")")]
     [InlineData("bod2n", HeaderBox + HeaderS + "    var r = p\n    let c = func [r, s] (k: Option<ref/i32 during r>) -> Box => Box.init(s)\n    r = p\n    return 0\n", "UnprovenOriginRelation_Kd: let c = func [r, s] (k: Option<ref/i32 during r>) -> Box => Box.init(s)")]
+    [InlineData("u1n", HeaderBox + AppG + ") -> Box during static" + GBody + "    let c = func [r] " + AppOf + "\n    r = p\n    return c(x, .None)\n", "UnprovenOriginRelation_Kd: return c(x, .None)")]
     public void AClosuresDeferredHeaderDefaultProvenAtFinalJudgesItsReaders(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
