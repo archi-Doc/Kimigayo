@@ -2298,7 +2298,7 @@ public sealed partial class RetentionTest
         Assert.Same(c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []), c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []));
     }
 
-    // SPEC 16.3.3, 15.6.4 (DECISIONS R4-M52, BU-47, BU-<n>): an erased destruction's receiver key (TyCtxt.ErasedReceiverKey) lists, past
+    // SPEC 16.3.3, 15.6.4 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key (TyCtxt.ErasedReceiverKey) lists, past
     // its receiver borrow, P first as one Abstract part kept as Erase(P), then the records its unmarked twin (DestructionReceiverKey) lists
     // there, their Past keys included; nothing on the unmarked key is Hidden, and the borrow's Past is Select's past key (one former).
     // Fail-before: no ErasedReceiverKey.

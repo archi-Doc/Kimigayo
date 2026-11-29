@@ -209,7 +209,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // `uniq/P` without an Origin, its retention's input 0); nothing there is Hidden. A function of the part.
     internal PlaceKey DestructionReceiverKey(BoundType part) => PlaceKey.Root(this.DestructionReceiver(part));
 
-    // SPEC 16.3.3 (DECISIONS R4-M52, BU-47, BU-<n>): an erased destruction's receiver key, DestructionReceiverKey marked with its part
+    // SPEC 16.3.3 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key, DestructionReceiverKey marked with its part
     // (PlaceKey.ErasedPart): OwnLayers past its borrow lists P first, one Abstract part, Kept Erase(P). Allocates nothing warm.
     internal PlaceKey ErasedReceiverKey(BoundType part) => this.DestructionReceiverKey(part) with { ErasedPart = part };
 
