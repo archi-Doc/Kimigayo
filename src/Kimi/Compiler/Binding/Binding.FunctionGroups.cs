@@ -14,7 +14,9 @@ namespace Kimi.Compiler;
 //   (GatheredGroupFails).
 // Invariants: FunctionGroup.Of builds every chain. A use's group is its head's chain plus each gathered source's chain, read from the
 //   walk's own ImportGroup steps while the use is evaluated (the use verdict, which runs before PublishPath) and from their
-//   publication after it: GroupOf, the one constructor of a published use's group and the only reader of the gathered table. A
+//   publication after it: GroupOf, the one constructor of a published use's group and the only reader of the gathered table. The
+//   value path's verdict (ValuePathFailure, for ReceiverShape) reads GroupOf before publication too: a member step has no gathered
+//   row, and its requirement row is the one RequirementMember stored and set Active for the step's receiver. A
 //   declaration's own chain with no use (a scope's init chain) is FunctionGroup.Of alone. ReferenceRequirements is the one decision
 //   that a use is a requirement reference (its Name a member access whose lookup gathered an active group from Constraints):
 //   GroupOf enumerates by it and the reference and item binders route by it, so no other reader decides it from the requirement
@@ -83,7 +85,8 @@ public sealed partial class Binding
         }
 
         // SPEC 7.3.2: whether the group has a receiver shape, some candidate taking a receiver (ReceiverIndex, an indexing fact: no header
-        // is bound). The one statement of the fact, read by a call's measure (MeasureCandidates); it stops at the first such candidate.
+        // is bound, so an unpublished evaluation reads it too). The one statement of the fact, read by a call's measure (MeasureCandidates)
+        // and by the value path's verdict (ValuePathFailure, SPEC 9.6 ¶2); it stops at the first such candidate.
         internal bool ReceiverShape
         {
             get
