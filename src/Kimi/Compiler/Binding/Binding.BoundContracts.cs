@@ -17,15 +17,14 @@ namespace Kimi.Compiler;
 //   part holds is complete (State 2) from the library's seal and never rebuilt (PLAN G949 Stage 2 U4: the internal-invariant form). Its callers: that path, internal
 //   Type substitution, a compiler-made reference of a library Contract (arithmetic operators), and readers of a formed reference
 //   (ContractReferenceOf). ContractReferenceType is its inverse: a symbol's reference Type, a declaration's own reference its SelfType.
+//   IdentityContractUnder is the one form of a Requirement Identity's declaring Contract under a reference (SPEC 8.9.2), read by its
+//   rebuild and the effect bound reads.
 // - Prohibitions: no other member forms a Contract's Constructed Type from Type-argument syntax. The path reads no subject, substitutes
 //   nothing and answers no declaration query; queries by declaration (SatisfiesDeclaration, SelectConformance, IsRefinement over a
 //   library Contract) take symbols the compiler holds, never a written Contract.
 public sealed partial class Binding
 {
     private readonly Dictionary<CollisionTerm, CollisionTerm> collisionSubstitutions = new();
-
-    // CompleteEffectBounds' scratch: the running part's entries, copied before EnsureEffectBounds may add one; empty between uses.
-    private readonly List<BindingSymbol> boundScratch = new();
 
     // The running pass's bound Contract references (PassPart.BoundContracts, EnterPass); a lookup finds the layer's part first.
     private Dictionary<BoundType, BindingSymbol> boundContracts;
@@ -224,9 +223,6 @@ public sealed partial class Binding
         shape.State = 2;
         shape.RequirementStorage.Clear();
         shape.ClauseStorage.Clear();
-        shape.EffectBoundStorage.Clear();
-        shape.EffectState = 0;
-        shape.HasEffectBounds = false;
         shape.Seen.Clear();
         shape.SeenRequirements.Clear();
         foreach (var members in shape.MembersByName.Values)
@@ -243,7 +239,7 @@ public sealed partial class Binding
             for (var i = 0; i < original.RequirementStorage.Count; i++)
             {
                 var source = original.RequirementStorage[i];
-                var requirement = new BoundRequirement(source.Symbol, ReferenceEquals(source.Contract, declaration) ? bound : this.SubstituteRequirementContract(source.Contract, reference));
+                var requirement = new BoundRequirement(source.Symbol, this.IdentityContractUnder(source.Contract, declaration, bound));
                 if (!shape.SeenRequirements.Add(requirement))
                 {
                     continue;
@@ -264,7 +260,7 @@ public sealed partial class Binding
             for (var i = 0; i < original.AssociatedStorage.Count; i++)
             {
                 var source = original.AssociatedStorage[i];
-                var associated = new BoundRequirement(source.Symbol, ReferenceEquals(source.Contract, declaration) ? bound : this.SubstituteRequirementContract(source.Contract, reference));
+                var associated = new BoundRequirement(source.Symbol, this.IdentityContractUnder(source.Contract, declaration, bound));
                 if (shape.SeenRequirements.Add(associated))
                 {
                     shape.AssociatedStorage.Add(associated);
@@ -292,33 +288,11 @@ public sealed partial class Binding
         return bound;
     }
 
-    // SPEC 8.11.1 (PLAN G949 S1-1, E3 and w1 (i)): every Contract of the running pass has its effect bounds: each Contract its modules
-    // declare (the `symbols` family's rows, those no node of the pass holds included, such as the library's `#Lang` markers, which
-    // PrepareEffectBounds' shapes never reach) and every bound Contract reference of the running part, the references its bounds
-    // substitute included (EnsureEffectBounds may add one), so no later pass computes the effect bounds of a Contract another pass made
-    // (census O5, O15).
-    private void CompleteEffectBounds()
-    {
-        foreach (var symbol in this.symbols.Values.In(this.pass))
-        {
-            if (symbol.Contract is { } contract)
-            {
-                this.EnsureEffectBounds(contract);
-            }
-        }
-
-        for (var done = -1; done != this.boundContracts.Count;)
-        {
-            done = this.boundContracts.Count;
-            this.boundScratch.AddRange(this.boundContracts.Values);
-            for (var i = 0; i < this.boundScratch.Count; i++)
-            {
-                this.EnsureEffectBounds(this.boundScratch[i].Contract!);
-            }
-
-            this.boundScratch.Clear();
-        }
-    }
+    // SPEC 8.4.3, 8.9.2 (R7-M164): a Requirement Identity's declaring Contract under a bound Contract reference of the declaration: the
+    // declaration itself becomes the reference, and any other (an ancestor's) is substituted under the reference's Type arguments. The one
+    // form of the rule: BoundContractReference's requirements and associated Types and the effect bound reads (Bounds) read it.
+    private BindingSymbol IdentityContractUnder(BindingSymbol contract, BindingSymbol declaration, BindingSymbol reference)
+        => ReferenceEquals(contract, declaration) ? reference : this.SubstituteRequirementContract(contract, reference.Type!);
 
     private BindingSymbol SubstituteRequirementContract(BindingSymbol contract, BoundType reference)
         => IsBoundContractReference(contract) && this.StoredType(contract.Type!, reference) is { } substituted && !ReferenceEquals(substituted, contract.Type)
