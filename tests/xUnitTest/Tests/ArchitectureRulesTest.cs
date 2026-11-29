@@ -62,11 +62,10 @@ public class ArchitectureRulesTest
         "ClosureDefinition|ClosureAsCreated|ArithmeticStorage|ComparisonStorage|ComparisonActive|CreationStorage|AdaptationStorage";
 
     // R6-check H14 (D7): a read or write of a Koto semantic slot, as a member access or as a property pattern's name, nested or not (a
-    // static `BoundType.X` argument is neither).
-    private const string SemanticSlotReads = @"(?<!Compiler)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:" + SemanticSlots + @")(?:\.\w+)*\s*:";
-    private const string ParsingSemanticSlotSites = "Koto/Declarations/FunctionKoto.cs=7;Koto/Expressions/BinaryKoto.cs=5;" +
-        "Koto/Expressions/ControlFlow/ForKoto.cs=1;Koto/Expressions/FormattingKoto.cs=2;" +
-        "Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.Ownership.cs=4;Koto/Koto.cs=3";
+    // static `BoundType.X` argument is neither, and neither is the HIR table's own accessor `HirTables.X(node)`, R7-Y4's target form).
+    private const string SemanticSlotReads = @"(?<!Compiler|HirTables)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:" + SemanticSlots + @")(?:\.\w+)*\s*:";
+    private const string ParsingSemanticSlotSites = "Koto/Declarations/FunctionKoto.cs=2;Koto/Expressions/BinaryKoto.cs=5;" +
+        "Koto/Expressions/FormattingKoto.cs=2;Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.cs=1";
 
     // DECISIONS R5-M162 and R5-M163 (plan §4.9 row G10, §5.4 item 4): the old generator's components R6-gen deleted, their stems
     // included, and the old analysis's instance entry points; the R8 runtime helpers are not among them. A letter in brackets keeps the
@@ -111,13 +110,14 @@ public class ArchitectureRulesTest
     private const string DeletedByR8InSources =
         @"\bBodylessWitnes[s]\b|\bLegacyRo[w]\b|\bBuiltinForma[t]\b|\bFormattin[g]Rows\b|\bForma[t](?:Buffer|Finish|Segment)\b";
 
-    // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list and its
-    // Origin relation slot, and the two names c replaced (FormCallRelation, ConstrainsRegions); no source or test names one, comments
-    // included. A letter in brackets keeps the pattern from matching its source.
+    // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list, its Origin
+    // relation slot and R4-M133's supplier member, and the old names of ConstrainsRegions and of a selected call's fit row (c's renames;
+    // CallFitRow since PLAN G1457 (i)) and of FormCallClauses and FormLocalClause (PLAN G1457 (iii)); no source or test names one,
+    // comments included. A letter in brackets keeps the pattern from matching its source.
     private const string DeletedByO1 =
         @"\b(?:RecordOriginFitFailur[e]|OriginFitSearc[h]|OriginFitMod[e]|OriginRelationFail[s]|RecordOriginChain[s]|IsTwinRecor[d]|" +
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
-        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n])\b";
+        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
@@ -196,6 +196,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs:AssociatedInPath=1 sufficient",
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:ResolveAssociated=1 declared",
+        "Binding.AssociatedTypes.cs:SameFoundReference=1 sufficient",
         "Binding.Attributes.cs:HasNoCCounterpart=1 kind",
         "Binding.Attributes.cs:ImportAbi=1 kind",
         "Binding.BareAcquisition.cs:ReborrowedType=1 unchanged",
@@ -395,6 +396,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
         "Binding.ResultSurvey.cs:SourceEvidence=1 kind",
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
+        "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Hands=1 key",
         "Binding.Retention.Rows.cs:Takes=1 kind",
         "Binding.Retention.Rows.cs:Writes=1 kind",
@@ -450,7 +452,7 @@ public class ArchitectureRulesTest
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
         "BindingModel.cs:IsWrappingInteger=1 representation",
-        "ExplicitAdaptationPlan.cs:Select=7 formed",
+        "ExplicitAdaptationPlan.cs:Select=8 formed",
         "ExplicitAdaptationPlan.cs:Select=2 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
@@ -458,7 +460,6 @@ public class ArchitectureRulesTest
         "TyCtxt.Retention.Calls.cs:Retains=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
-        "TyCtxt.Substitutions.cs:Synthesized=1 representation",
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
@@ -470,7 +471,7 @@ public class ArchitectureRulesTest
     [InlineData("Emission failure strings", "src/Kimi/Build", "*.cs", @"\bFail\(\$?""", 0)]
     [InlineData("Unsupported diagnostic codes", "src/Kimi/Diagnostics", "DiagnosticCode.tinyhand", @"Category=""Unsupported""", 1)]
     [InlineData("Advice in the diagnostic catalog", "src/Kimi/Diagnostics", "DiagnosticCode.tinyhand", @"(?m)^\s*Advice=", 0)]
-    [InlineData("Test reads and writes of Koto semantic slots", "tests/xUnitTest", "*.cs", @"(?<!Compiler)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:Bound(?:Type|Origin|Symbol|Call|ValueCall|Constraint|RuntimeTest|Meaning|Closure)|CallStorage|ClosureStorage|ConversionBinding|EntryCall|Iteration|IsDirectStorage|FillCount|SemanticsIndexed)\s*:", 13)]
+    [InlineData("Test reads and writes of Koto semantic slots", "tests/xUnitTest", "*.cs", @"(?<!Compiler|HirTables)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:Bound(?:Type|Origin|Symbol|Call|ValueCall|Constraint|RuntimeTest|Meaning|Closure)|CallStorage|ClosureStorage|ConversionBinding|EntryCall|Iteration|IsDirectStorage|FillCount|SemanticsIndexed)\s*:", 13)]
     [InlineData("Operator Koto subclasses", "src/Kimi/Compiler/Parsing/Koto/Expressions", "*.cs", @"\bclass\s+\w+\s*:\s*(?:Binary|Unary)Koto\b", 9)]
     [InlineData("Semantic auto-properties on Koto classes", "src/Kimi/Compiler/Parsing/Koto", "*.cs", @"\b(?:Bound[A-Z]\w*|BindingSymbol|CallPlan)\??\s+\w+\s*\{\s*get;\s*(?:(?:internal|private|protected)\s+)?set;\s*\}", 7)]
 
@@ -505,8 +506,9 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
-    // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced.
-    [InlineData("Compiler references to R7-O1's deleted body judge", "src/Kimi", "*.cs", DeletedByO1, 0)]
+    // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced, over every source as R8's rows (Benchmark sees
+    // Kimi's internals).
+    [InlineData("Source references to R7-O1's deleted body judge", "src", "*.cs", DeletedByO1, 0)]
     [InlineData("Test references to R7-O1's deleted body judge", "tests", "*.cs", DeletedByO1, 0)]
     // R7-I2 (RP6): a slot frame is private to InferCtxt (the type system admits no unlogged write); SlotSolution's trial copies of
     // its frame (PerCallCallables' stand-ins) fall to 0 with PLAN G988 (R7-I2 c keeps the copy: in place it moves constructors).
@@ -701,9 +703,9 @@ public class ArchitectureRulesTest
     [InlineData("The running part's Callable effect clauses are read through the pass's view", "src/Kimi/Compiler", @"\bthis\.callableEffectClauses\b", "Binding/Binding.EffectDeclarations.cs=2;Binding/Binding.Passes.cs=1")]
     // PLAN G949 S1-r1b (review-s1r1b N-c): AvailableEffectBounds reads the composed view of every pass's effect bounds, which holds the
     // program part of the previous Bind while the library pass runs, so only readers after the Bind call it: EffectObligations (MIR's
-    // effect solve), SemanticQuery and the hover (and its own overload). An in-pass caller fails here; it takes the pass's view, as
+    // effect solve), SemanticQuery and the hover. An in-pass caller fails here; it takes the pass's view, as
     // selectableEffectClauses does for the Callable clauses (PassPart's in-pass rule).
-    [InlineData("Every pass's effect bounds are read after the Bind", "src/Kimi", @"\bAvailableEffectBounds\(", "Checking/Hover/HoverBuilder.Effects.cs=2;Compiler/Binding/Binding.EffectDeclarations.cs=3;Compiler/Binding/Binding.EffectObligations.cs=2;Compiler/Binding/SemanticQuery.cs=2")]
+    [InlineData("Every pass's effect bounds are read after the Bind", "src/Kimi", @"\bAvailableEffectBounds\(", "Checking/Hover/HoverBuilder.Effects.cs=2;Compiler/Binding/Binding.EffectDeclarations.cs=1;Compiler/Binding/Binding.EffectObligations.cs=2;Compiler/Binding/SemanticQuery.cs=2")]
     // PLAN G949 S1-r1b (rule (a), F's ruling 170): inside a pass Binding reads a conformance identity's paths only through ImplTable.PathsOf,
     // the one read that applies the running pass's admission to a library identity (from S1-r1b's split its point-1 paths while the
     // conditional registrar has not run: OwningIterator's and BorrowingIterator's LendingIterator identity gains its Iterator ancestor's path
@@ -714,14 +716,18 @@ public class ArchitectureRulesTest
     // compilation, so a compilation's MIR builder can read library nodes after the freeze's Binding is dropped. The route's sites, file
     // by file: the route units lowered them to CodeContext's and the parser's, which R7 owns.
     [InlineData("Routes from a node to its compilation", "src/Kimi", @"CodeContext\.Compilation|Kotonoha\.Compilation", "Compiler/Core/CodeContext.cs=1;Compiler/Parsing/Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=2;Compiler/Parsing/Koto/Koto.Ownership.cs=3;Compiler/Parsing/Parser.Directives.cs=3;Compiler/Parsing/Parser.PrimaryExpressions.cs=3")]
-    // R7-O1 c (RP6; DECISIONS R7-M66, R7-M120, R7-M123): Binding judges no body relation, so the relation judge is read only by OJ1, the
+    // R7-O1 c (RP6; DECISIONS R7-M66, R7-M120, R7-M123): Binding judges no body relation, so the relation judge, internal and so within
+    // reach of every source (Benchmark sees Kimi's internals; OriginRecoveryTest reads its answer, no judge), is read only by OJ1, the
     // declaration frame (JudgeDeclarationPosition's two directions, JudgeOriginObligation's two), OJ3, Owned's static check
     // (RefutedStatic), and OJ4, a Callable comparison (the walk's OriginFailure, ComparedRegionLimit, LeavesBodyRows), besides its
-    // declaration and its meet recursion; and Binding constructs an Origin relation record only at V5 (the declaration judge's two), V6
-    // (an Unstated end; its other direction, in the same conditional, is target-typed), V7 (a holder place) and the Owned record (OJ3's
-    // judged `origin outlives static`, R7-M123). A further site fails here until its row is reviewed.
-    [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src/Kimi/Compiler/Binding", @"\bJudgeOriginRelation\(", "Binding.OriginClauses.cs=2;Binding.OriginProof.cs=6;Binding.OwnedConversions.cs=1;Binding.TypeRelations.Walk.cs=1")]
-    [InlineData("Binding's Origin relation records (V5, V6, V7)", "src/Kimi/Compiler", @"\bnew OriginRelationFact\(", "Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1;Binding/Binding.RawOrigins.Holder.cs=1")]
+    // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
+    // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
+    // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch), RecordResolvedOrigin
+    // (V6, an Unstated end; V7, a holder place) and the Owned record's kept OriginRecord (OJ3's judged `origin outlives static`,
+    // R7-M123). A contract record (`new(null, ...)`) and the A5 adapter's facts (Compilation.Publication) are not counted. A further site
+    // fails here until its row is reviewed.
+    [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
+    [InlineData("Binding's Origin relation records (V5, V6, V7, OJ3)", "src/Kimi/Compiler", @"\bRecord(?:Resolved)?Origin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=3;Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1;Binding/Binding.RawOrigins.Holder.cs=1")]
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, and a judge in the proof channel; no reader or search step does,
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit

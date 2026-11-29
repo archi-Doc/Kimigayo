@@ -57,6 +57,10 @@ public sealed partial class RecursiveContractTest
     private const string G563MgRecord = "InvalidConstraint_Kd: contract MG<A>: Tree, Mark<A> <- Self.(Tree).Child is MG<Option<A>>";
     private const string G563Src = "contract HasItem\n    associate Item\nstruct Src<V>\n    Self is HasItem\n    associate HasItem.Item is V\n    public var tag: i32 = 0\n";
 
+    // G1554's programs: V2 conforms to MyNum, so to Addable<V2> (SPEC 8.4.3); Box<T> to Pairs<T>, and Q<T> needs `T is not Pairs<i32>`.
+    private const string G1554V2 = "contract MyNum: Addable<Self>\nstruct V2\n    Self is MyNum\n    associate Addable<V2>.Output is V2\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\n";
+    private const string G1554Pairs = "contract Pairs<R>\n    associate Out\n    func pair(self: ref/Self, r: ref/R) -> Self.Out\nstruct Box<T>\n    Self is Pairs<T>\n    associate Pairs<T>.Out is i32\n    public func pair(self: ref/Self, r: ref/T) -> i32 => 0\nstruct Q<T>\n    T is not Pairs<i32>\n";
+
     [Theory]
     [InlineData("r3-nconvq", G866Judges + "func g<W>(x: ref/LeafC)\n    needNotConv<LeafC, W>(x)\n", "UnprovenConstraint_Kd: needNotConv<LeafC, W>(x)")]
     [InlineData("r3-nconvqv", G866Judges + "func g<W>(x: ref/LeafC)\n    W is i64\n    needNotConv<LeafC, W>(x)\n", "")]
@@ -70,7 +74,7 @@ public sealed partial class RecursiveContractTest
     [InlineData("r4-ncall-count", G866Judges + "func needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nfunc needNotCallI<F>(f: ref/F)\n    F is not Callable<(i32) -> i32>\n    ()\nfunc useCallX<F, X>(f: ref/F)\n    F is Callable<(X) -> X>\n    ()\nstruct LeafD\n    Self is Conv<i32>\n    Self is Conv<i64>\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct LeafO\n    Self is Conv<Option<i32>>\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct BoxK<A>\n    Self is Conv<A>\n    public var n: i32\nfunc g<W>(f: ref/((i32, i32) -> i32))\n    needNotCall<(i32, i32) -> i32, W>(f)\n", "")]
     [InlineData("r4-ncall-subj", G866Judges + "func needConv<V, X>(v: ref/V)\n    V is Conv<X>\n    ()\nfunc needNotCallI<F>(f: ref/F)\n    F is not Callable<(i32) -> i32>\n    ()\nfunc useCallX<F, X>(f: ref/F)\n    F is Callable<(X) -> X>\n    ()\nstruct LeafD\n    Self is Conv<i32>\n    Self is Conv<i64>\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct LeafO\n    Self is Conv<Option<i32>>\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct BoxK<A>\n    Self is Conv<A>\n    public var n: i32\nfunc g<W>(f: ref/((W) -> W))\n    needNotCallI<(W) -> W>(f)\n", "UnprovenConstraint_Kd: needNotCallI<(W) -> W>(f)")]
     [InlineData("k-397i32", G866Reviewed + "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needNotD<V, X>(v: ref/V)\n    V is not D<X>\n    ()\nfunc probe(s: ref/S)\n    needNotD<S, i32>(s)\n", "")]
-    [InlineData("k-397s", G866Reviewed + "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needNotD<V, X>(v: ref/V)\n    V is not D<X>\n    ()\nfunc probe(s: ref/S)\n    needNotD<S, S>(s)\n", "UnprovenConstraint_Kd: needNotD<S, S>(s)")]
+    [InlineData("k-397s", G866Reviewed + "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc needNotD<V, X>(v: ref/V)\n    V is not D<X>\n    ()\nfunc probe(s: ref/S)\n    needNotD<S, S>(s)\n", "NoApplicableOverload_Kd: needNotD<S, S>(s)")]
     [InlineData("k-arrv", G866Reviewed + "struct LeafA\n    Self is Conv<[3 of i32]>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g<W>(x: ref/LeafA)\n    needNotConv<LeafA, [2 of W]>(x)\n", "")]
     [InlineData("k-arrx", G866Reviewed + "struct LeafA\n    Self is Conv<[3 of i32]>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g<W>(x: ref/LeafA)\n    needNotConv<LeafA, [3 of W]>(x)\n", "UnprovenConstraint_Kd: needNotConv<LeafA, [3 of W]>(x)")]
     [InlineData("k-condleafv", G866Reviewed + "struct BoxC<A>\n    Self is Conv<A> when A is Copy\n    public var n: i32\nfunc g<W>(x: ref/BoxC<Leaf>)\n    needNotConv<BoxC<Leaf>, W>(x)\n", "")]
@@ -570,4 +574,26 @@ public sealed partial class RecursiveContractTest
     [InlineData("t17-pos-obj", G866MeetsAndPairs + "struct L\n    Self is Conv<(obj/Leaf) -> i32>\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc g<s/T>(x: ref/L)\n    s is obj\n    needConv<L, (s/Leaf) -> i32>(x)\n", "")]
     public void ARowAwaitsItsUnit(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [awaits]", program.Contains("func main()", StringComparison.Ordinal) ? program : program + "()", records);
+
+    // SPEC 8.3.2, 8.4.3, 8.6.1 (G1554): the closed world rules a conformance out by its instance (ConformanceInstance) against the
+    // required reference, both in the scope's terms (IdentityRefuted). V2's only Addable is Addable<V2>, known to differ from
+    // Addable<i32>, so `T is not Addable<i32>` holds at V2 (t16-notv, was rejected by V2's own false records); `Box<bool>` is
+    // Pairs<bool>, so Q's `not Pairs<i32>` holds (t17v).
+    [Theory]
+    [InlineData("t16-notv", G1554V2 + "func plain<T>(value: ref/T) -> i32\n    T is not Addable<i32>\n    return 0\nfunc use(a: ref/V2) -> i32\n    return plain(a)\n")]
+    [InlineData("t17v-kneg-bool", G1554Pairs + "contract K\n    func f(self: ref/Self) -> Q<Box<bool>>\n")]
+    public void AConformanceIsRuledOutByItsInstance(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1554]", program + "public func main() => ()\n", string.Empty);
+
+    // The twins (G1554): `V2 is not Addable<V2>` is Refuted (t16n-noti); in K, `Box<Self>` is `Pairs<Self>` and K's abstract Self
+    // against i32 is no known difference (8.2.3), so `not Pairs<i32>` and `Box<Self>.(Pairs<i32>).Out`'s evidence are Unknown (t17-kneg,
+    // accepted before: IdentityRefuted read Box's carried Self as Box<Self>, a soundness correction; t17n-kproj, was Unsatisfied);
+    // `Box<i32>` is Refuted (t17c).
+    [Theory]
+    [InlineData("t16n-noti", G1554V2 + "func plain<T>(value: ref/T) -> i32\n    T is not Addable<V2>\n    return 0\nfunc use(a: ref/V2) -> i32\n    return plain(a)\n", "NoApplicableOverload_Kd 14:12 plain(a), plain requires T is not Addable<V2>; this condition is refuted for V2, plain requires T is not Addable<V2>; this condition is refuted for V2")]
+    [InlineData("t17-kneg", G1554Pairs + "contract K\n    func f(self: ref/Self) -> Q<Box<Self>>\n", "UnprovenConstraint_Kd 11:31 Q<Box<Self>>")]
+    [InlineData("t17n-kproj", G1554Pairs + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<i32>).Out\n", "UnprovenConstraint_Kd 11:10 f(self: ref/Self) -> Box<Self>.(Pairs<i32>).Out | UnprovenConstraint_Kd 11:31 Box<Self>.(Pairs<i32>).Out")]
+    [InlineData("t17c-kneg-ctl", G1554Pairs + "contract K\n    func f(self: ref/Self) -> Q<Box<i32>>\n", "UnsatisfiedConstraint_Kd 11:31 Q<Box<i32>>")]
+    public void AnInstanceNotKnownToDifferRulesNothingOut(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))}");
 }

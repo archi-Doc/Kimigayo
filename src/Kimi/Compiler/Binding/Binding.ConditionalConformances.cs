@@ -226,12 +226,12 @@ public sealed partial class Binding
         => ReferenceEquals(a, b) || (a is not null && b is not null && this.ProveConstraint(this.InternConstraint(new(ConstraintKind.TypeIdentity, this.ContractType(a, scope), this.ContractType(b, scope))), scope, site) == ConstraintProof.Proven);
 
     // SPEC 8.6.1, 8.2.3: a conformance's bound Contract reference `formal`, in its declaration's terms, names the bound reference
-    // `required` of the same Contract for `receiver` when its instance is one Type with `required` in `scope`, judged as two paths are
-    // (SameConformanceType): the substitution can leave a projection over the receiver's arguments that names a Type
+    // `required` of the same Contract for `receiver` when its instance (ConformanceInstance) is one Type with `required` in `scope`, judged
+    // as two paths are (SameConformanceType): the substitution can leave a projection over the receiver's arguments that names a Type
     // (`Iter<S.(HasItem).Item>` of `B<SrcI>` is `Iter<i32>`), or a premise of `scope` names one, so the substituted form's reference
     // decides no identity.
     private bool NamesReference(BoundType formal, BoundType receiver, BoundType required, BindingScope scope, QuerySite site)
-        => ReferenceEquals(formal.Symbol, required.Symbol) && this.StoredType(formal, receiver) is { } instance &&
+        => ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, receiver) is { } instance &&
             this.SameConformanceType(instance, required, scope, site);
 
     private void BindConditionalDeclarations(bool conditions)
@@ -597,8 +597,8 @@ public sealed partial class Binding
             : this.BeginTypeFormation(type, scope, site) is { } proof ? this.EndProof(this.EndTypeFormation(type, scope, proof)) : ConstraintProof.Error;
 
     // SPEC 8.3.2's closed world before ResolveConformance refutes: a conformance to the required reference's Contract declaration is a
-    // path not ruled out unless its reference, in the conforming Type's terms, is known to differ from the required one, in the
-    // scope's (IdentityRefuted), or each of its paths' own conditions is Refuted (PLAN G866). The walk opens the obligation as
+    // path not ruled out unless its instance (ConformanceInstance) is known to differ from the required one, both in the scope's terms
+    // (IdentityRefuted), or each of its paths' own conditions is Refuted (PLAN G866). The walk opens the obligation as
     // ResolveConformance does (openObligations); a request reaching it open reads no evidence and rules out nothing.
     private bool PathNotRuledOut(BoundType type, BindingSymbol symbol, BindingSymbol contract, BindingScope scope, QuerySite site)
     {
@@ -617,8 +617,8 @@ public sealed partial class Binding
         {
             for (var i = 0; i < bindings.Count; i++)
             {
-                if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.StoredType(formal, type) is { } instance &&
-                    !this.IdentityRefuted(instance, required, scope, type, out var read))
+                if (bindings[i].Contract.Type is { } formal && ReferenceEquals(formal.Symbol, required.Symbol) && this.ConformanceInstance(formal, type) is { } instance &&
+                    !this.IdentityRefuted(instance, required, scope, out var read))
                 {
                     for (var p = 0; p < this.impls.PathsOf(bindings[i]).Count; p++)
                     {

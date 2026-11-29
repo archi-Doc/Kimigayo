@@ -35,6 +35,10 @@ public sealed partial class InstanceCollectorTest
 
     private const string TwoLevels = Outer + "    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n    return middle(x)\n";
 
+    // An Item of a function two levels in, formed in a function declaring no slot: its substitution appends middle's chain column
+    // (TyCtxt.SubstOfItem).
+    private const string ItemTwoLevels = Outer + "    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        let f = inner\n        return f(y)\n    return middle(x)\n";
+
     private const string InBlock = Outer + "    if true\n        func inner(z: T) -> T => z\n        return inner(x)\n    return x\n";
 
     private const string InMethod = CopyBox + "    public func get(self: ref/Self) -> T\n        func inner(z: T) -> T => z\n        return inner(self.value)\n" +
@@ -54,6 +58,14 @@ public sealed partial class InstanceCollectorTest
 
     private const string InSpecialization = CopyBox + "    public func f<U>(x: U) -> i32 => 1\n    specialize func f<i32>(x: i32) -> i32\n" +
         "        func inner(y: i32) -> i32 => y\n        return inner(2)\nfunc outer<T>(x: T) -> i32\n    T is Copy\n    return Box<T>.f(5)\n";
+
+    // An Item of a function declared in a specialization inside a generic struct (PLAN G149's last form: the EnclosingInstance gap,
+    // DECISIONS R7-M153), and a member of a group in a generic struct, whose declaring Type is the group's.
+    private const string ItemInSpecialization = CopyBox + "    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize\n" +
+        "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let g = inner\n        return g()\nfunc outer<T>(x: T) -> isize\n" +
+        "    T is Copy\n    return Box<T>.f(5)\n";
+
+    private const string InGroup = CopyBox + "    public group G\n        public func a(x: T) -> T => x\n" + Outer + "    return Box<T>.G.a(x)\n";
 
     // Generic functions whose bodies make Closures (one called, with a Closure in it; one never called), a function item constant and a
     // Callable parameter that is called.
@@ -245,12 +257,14 @@ public sealed partial class InstanceCollectorTest
     {
         { OneLevel, "middle", 2, null },
         { OneLevelSpecialized, "inner", 2, null },
-        { TwoLevels, "inner", 0, "inner(y)" },
-        { InBlock, "inner", 0, "inner(x)" },
-        { InMethod, "inner", 0, "inner(self.value)" },
-        { InSpecialization, "inner", 0, "inner(2)" },
-        { InGetter, "inner", 0, "inner(self.value)" },
-        { InSetter, "inner", 0, "inner(value)" },
+        { TwoLevels, "inner", 2, null },
+        { ItemTwoLevels, "inner", 2, null },
+        { InBlock, "inner", 2, null },
+        { InMethod, "inner", 2, null },
+        { InSpecialization, "inner", 2, null },
+        { InGetter, "inner", 2, null },
+        { InSetter, "inner", 2, null },
+        { InGroup, "a", 2, null },
         { InClosed, "pick", 1, null },
         { InClosedGetter, "pick", 1, null },
     };
@@ -538,18 +552,18 @@ public sealed partial class InstanceCollectorTest
     }
 
     // DECISIONS R5-M183: Admit refuses a target with a finding only after the checks that read the request alone, so the EnclosingInstance
-    // gap at a call into a nested function whose body has one stays (its record rests on the request, not on the body). Fail-before: the
-    // findings emptied the set.
+    // gap at an Item of a function declared in a specialization inside a generic struct (PLAN G149's last form, R7-M153), whose body has
+    // one, stays at the Item and at its call (the records rest on the request, not on the body). Fail-before: the findings emptied the set.
     [Fact]
     public void ARequestsOwnGapAtABodyWithAFindingStays()
     {
-        var c = MirBuildTest.Compile(InBlock + "require outer(3) == outer(3) and outer(true) == outer(true) else => $abort(\"nested\")\n");
+        var c = MirBuildTest.Compile(ItemInSpecialization + "require outer(3) == outer(3) and outer(true) == outer(true) else => $abort(\"nested\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
         Break(program, "inner", MirBodyKind.Fn);
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "inner(x)")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "inner"), (DiagnosticCode.Unsupported_Kd, "g()")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
         Assert.DoesNotContain(set.Items.ToArray(), x => Label(program, x).StartsWith("Fn inner", StringComparison.Ordinal));
     }
 
@@ -795,7 +809,8 @@ public sealed partial class InstanceCollectorTest
             string.Concat(arguments.Split(' ').Select(x => $"    h<{Text(x)}>(.None)\n")) + "    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
-        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
+        // The collector walks on the compile stack, as its pipeline site does (CompilerThread.Run; DECISIONS R4-M178).
+        CompilerThread.Run((c.Types, c.Layout, program), static s => new InstanceCollector(s.Types, s.Layout).Run(s.program, 1));
         Assert.Equal(
             refused.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => (DiagnosticCode.Unsupported_Kd, $"h<{Text(x)}>(.None)")),
             program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
@@ -1260,12 +1275,13 @@ public sealed partial class InstanceCollectorTest
         Assert.Equal(records, string.Join(" | ", program.Records(MirRecordClass.Collection).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}")));
     }
 
-    // SPEC 6.1.3, 8.13.3, DECISIONS R5-M40 (the F3 reproducers, X40): an instance of a nested function holds its enclosing instance. A call
-    // one level into a generic function carries it, so each instance of the enclosing function has its own item; a call two levels in,
-    // from a block, in a generic struct's method or accessor (SPEC 11.3: an accessor's body is its executing function's; before PLAN
-    // G157 (49), InternalInvariant_Kd at the getter's and the setter's call) or in a specialization inside a generic struct does not, so the
-    // edge is the EnclosingInstance gap at the call until a representation of the enclosing chain carries it (DECISIONS R5-M43; then two
-    // items each). Every admitted representative closes its body; a closed enclosing function or accessor has no instance to carry.
+    // SPEC 6.1.3, 8.13.3, DECISIONS R5-M40 (the F3 reproducers, X40), R7-M153: an instance of a nested function holds its enclosing
+    // instance, its chain's columns after its own (TyCtxt.Chain), so each instance of the enclosing function has its own item: a call one
+    // level into a generic function, two levels in (also through an Item formed in a function declaring no slot), from a block, in a
+    // generic struct's method or accessor (SPEC 11.3: an accessor's body is its executing function's; before PLAN G157 (49),
+    // InternalInvariant_Kd at the getter's and the setter's call) or in a specialization inside a generic struct (before R7-M153: the
+    // EnclosingInstance gap at the call), and a group member in a generic struct. Every admitted representative closes its body; a closed
+    // enclosing function or accessor has no instance to carry.
     [Theory]
     [MemberData(nameof(NestedCases))]
     public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items, string? refused)
@@ -1279,20 +1295,20 @@ public sealed partial class InstanceCollectorTest
         Assert.All(set.Items.ToArray(), x => Assert.True(Closed(c, program, x), Label(program, x)));
     }
 
-    // SPEC 4.4.1, 9 (PLAN G149-w): a declaring Type holds no length argument (Binding.SelfType), so a call of a function nested in a
-    // length-generic function does not carry the enclosing instance: the EnclosingInstance gap at the call, whether its parameter, its
-    // result, a local, its body's read of the slot's value (R8-W2 c2a's v9, SPEC 4.4.1) or nothing names the slot, and for a nested
-    // function generic in a length of its own (before: one item for both instances of outer, its lengths open, so the parameter form
-    // printed 0 0 and the value read was InternalInvariant_Kd in code generation). A Type slot's declaring Type carries its instance
-    // (NestedFunctionsNeedTheirEnclosingInstance's OneLevel).
+    // SPEC 4.4.1, 6.1.3, 9 (PLAN G149-w, DECISIONS R7-M153): an instance of a function nested in a length-generic function holds the
+    // enclosing instance's length among its chain's columns (TyCtxt.Chain), so each instance of outer has its own item, whether its
+    // parameter, its result, a local, its body's read of the slot's value (R8-W2 c2a's v9, SPEC 4.4.1) or nothing names the slot, and for
+    // a nested function generic in a length of its own (before R7-M153: the EnclosingInstance gap at the call, a declaring Type holding no
+    // length argument; earlier, one item for both instances of outer, its lengths open, so the parameter form printed 0 0 and the value
+    // read was InternalInvariant_Kd in code generation).
     [Theory]
-    [InlineData("    func inner(v: [N of i32]) -> isize => v.length\n    return inner(values)\n", "inner(values)")]
-    [InlineData("    func inner(v: [N of i32]) -> [N of i32] => v\n    return inner(values).length\n", "inner(values)")]
-    [InlineData("    func inner() -> isize\n        let a: [N of u8] = [N of 0]\n        return a.length\n    return inner()\n", "inner()")]
-    [InlineData("    func inner() -> isize => N\n    return inner()\n", "inner()")]
-    [InlineData("    func inner() -> isize => 1\n    return inner()\n", "inner()")]
-    [InlineData("    func inner<length M>(v: [M of i32]) -> isize => v.length\n    return inner(values)\n", "inner(values)")]
-    public void FunctionsNestedInALengthGenericFunctionAreTheEnclosingInstanceGap(string nested, string refused)
+    [InlineData("    func inner(v: [N of i32]) -> isize => v.length\n    return inner(values)\n")]
+    [InlineData("    func inner(v: [N of i32]) -> [N of i32] => v\n    return inner(values).length\n")]
+    [InlineData("    func inner() -> isize\n        let a: [N of u8] = [N of 0]\n        return a.length\n    return inner()\n")]
+    [InlineData("    func inner() -> isize => N\n    return inner()\n")]
+    [InlineData("    func inner() -> isize => 1\n    return inner()\n")]
+    [InlineData("    func inner<length M>(v: [M of i32]) -> isize => v.length\n    return inner(values)\n")]
+    public void FunctionsNestedInALengthGenericFunctionHoldTheEnclosingLength(string nested)
     {
         var c = MirBuildTest.Compile("func outer<length N>(values: [N of i32]) -> isize\n" + nested +
             "require outer([1, 2, 3]) == 3 and outer([1, 2]) == 2 else => $abort(\"w5\")\n");
@@ -1300,8 +1316,8 @@ public sealed partial class InstanceCollectorTest
         var program = c.BuildMir();
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(2, set.Items.ToArray().Count(x => Label(program, x).StartsWith("Fn outer [", StringComparison.Ordinal)));
-        Assert.DoesNotContain(set.Items.ToArray(), x => Label(program, x).StartsWith("Fn inner", StringComparison.Ordinal));
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, refused)], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.Equal(2, set.Items.ToArray().Count(x => Label(program, x).StartsWith("Fn inner [", StringComparison.Ordinal)));
+        Assert.Empty(program.Records(MirRecordClass.Collection));
     }
 
     // K 4.5 rows 5, 11 and 12, DECISIONS R5-M43: a Closure of an instance is an instance of its body under the instance's substitution,
@@ -2537,7 +2553,7 @@ public sealed partial class InstanceCollectorTest
             var program = analysis.Run(builder.Build(SyntaxTable.LibraryModule + 1), 1); // The collector replays stepped bodies (PLAN G951).
             var body = program.LibraryBodies[0];
             var source = body.Blocks[0].Terminator.Source;
-            var operand = MirOperand.Copy(new(body.AddLocal(new(wide, MirLocalKind.Temp, source)))); // A stored body interns nothing.
+            var operand = MirOperand.Copy(new(body.AddLocal(c.Types, new(wide, MirLocalKind.Temp, source)))); // A stored body interns nothing.
             var first = body.AddOperand(operand);
             _ = body.AddOperand(operand);
             var block = body.AddBlock();
@@ -2748,7 +2764,7 @@ public sealed partial class InstanceCollectorTest
         var program = c.BuildMir();
         var main = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "main");
         var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
-        main.AddLocal(main.Locals.ToArray().Single(static x => x.Name == "x") with { Type = slot });
+        main.AddLocal(c.Types, main.Locals.ToArray().Single(static x => x.Name == "x") with { Type = slot });
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal([(DiagnosticCode.InternalInvariant_Kd, "let x = 1")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
     }
@@ -2768,7 +2784,7 @@ public sealed partial class InstanceCollectorTest
         var block = Enumerable.Range(0, main.Blocks.Length).Single(b => main.Blocks[b].Terminator is { Kind: MirTerminatorKind.Call, Callee.Kind: MirCalleeKind.Value });
         var call = main.Blocks[block].Terminator;
         Assert.Equal(0, call.Operand.Place.Projection);
-        var forged = main.AddLocal(main.Locals[call.Operand.Place.Root] with { Type = c.Types.Intern(BoundTypeKind.Closure, plain, SemanticsKind.Owner, []) });
+        var forged = main.AddLocal(c.Types, main.Locals[call.Operand.Place.Root] with { Type = c.Types.Intern(BoundTypeKind.Closure, plain, SemanticsKind.Owner, []) });
         main.Terminate(block, call with { Operand = call.Operand with { Place = new(forged) } });
         new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal([(DiagnosticCode.InternalInvariant_Kd, "f()")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));

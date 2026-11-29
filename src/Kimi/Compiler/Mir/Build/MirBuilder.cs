@@ -146,7 +146,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     /// module is in the root range, whose walk built every body.</returns>
     internal MirBody? Demand(MirDefKey key)
     {
-        var node = (Koto?)(key.Decl?.Declaration as FunctionKoto)?.Accessor?.Declaration ?? key.Decl?.Declaration; // An accessor's executing function's.
+        var node = (Koto?)(key.Decl?.Declaration is FunctionKoto view ? HirTables.Accessor(view)?.Declaration : null) ?? key.Decl?.Declaration; // An accessor's executing function's.
         if (node?.SyntaxOwner is not { } table || table.Module < this.program.RootModules || this.Walked(table, node) is not { } definition || definition.Key != key)
         {
             return null;
@@ -418,9 +418,10 @@ internal sealed partial class MirBuilder(Compilation compilation)
         var layered = key.Kind == MirBodyKind.Layer; // Its _0 is its struct's object, of the result Type (Definition).
         var self = layered ? result : !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
         this.entry = this.Info(declaration, local: true);
-        body.AddLocal(self is null
+        MirLocal returned = self is null
             ? new(result, MirLocalKind.Return, template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true))
-            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver));
+            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver);
+        body.AddLocal(compilation.Types, returned);
         if (self is not null)
         {
             this.receiver = 0;
@@ -456,6 +457,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         else if (special is not null)
         {
             var layer = this.body.AddLocal(
+                compilation.Types,
                 new(special.Type, MirLocalKind.Arg, this.Info(declaration, local: true), Name: special.Name, Role: MirLocalRole.Receiver));
             this.Register(Cleanup.Fields, this.locals[special] = layer, null, parameters);
         }
@@ -485,7 +487,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
 
         this.current = body.AddBlock();
         this.OpenScope(block: false); // The body value's temporaries, which its end leaves (End).
-        if (function?.Declaration is FunctionKoto { Accessor.SelfSymbol: { Type: null } failed })
+        if (function?.Declaration is FunctionKoto view && HirTables.Accessor(view) is { SelfSymbol: { Type: null } failed })
         {
             // PLAN G1073 (SPEC 23.1.2): an accessor whose written receiver's Type Binding failed executes with no self input, yet its body
             // reads self, by name or through `storage`: the failed slot (a published self of no Type is one, HasFacts' slot rows), bound
@@ -561,7 +563,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // an offset of its document (MirTerminator.Offset).
     private int ArgumentAt(BoundType? type, string? name, Koto source, int parameters, MirLocalRole role, int offset)
     {
-        var local = this.body.AddLocal(new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
+        var local = this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
         this.Created(local, parameters, offset);
         return local;
     }

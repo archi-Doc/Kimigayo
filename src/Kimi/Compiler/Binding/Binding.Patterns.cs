@@ -344,7 +344,7 @@ public sealed partial class Binding
             borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.RecordBorrow(this.borrows, borrow); // Its writer forms it, before the arms bind (Binding.RawOrigins.Borrows).
         }
@@ -595,9 +595,9 @@ public sealed partial class Binding
     // SPEC 6.5.2 item 1, 9.7, 14.8.1: the enum a qualified Case Pattern's qualifier names by its path alone (its row, SPEC 9.6, as its
     // path walk publishes it), or null. It is the entry of the qualifier's requirements that read no matched Type (R7-M145): the rest
     // of PLAN G267 A2, decided through the matched Type today (ResolvePatternCase, BindPattern), extends it. A resting Case Pattern
-    // reads it too (PatternMarker).
+    // reads it too (PatternMarker). F.10.3 makes a qualified Pattern Name a Case reference, so its omitted list is 9.7 ¶2's (`Omitted`).
     private BindingSymbol? CaseQualifier(MemberAccessKoto member, BindingScope scope)
-        => this.TypeName(member.Left, scope) is { Named.Declaration: EnumKoto } definition ? definition : null;
+        => this.TypeName(member.Left, scope, Omitted) is { Named.Declaration: EnumKoto } definition ? definition : null;
 
     private bool TryPatternLiteral(Koto syntax, BoundType type, BindingScope scope, out PatternLiteral literal)
     {
@@ -727,7 +727,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.BindingBorrows(plan, this.borrows);
         }

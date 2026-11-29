@@ -150,6 +150,7 @@ public sealed partial class Binding
                     Binding = this,
                     Call = call,
                     Binder = function,
+                    Signature = previous.Signature,
                     Scope = scope,
                     DeclaringType = construction,
                     Frame = frames[i], // R7-I2 c: a re-trial of candidate i writes its own frame.
@@ -190,7 +191,7 @@ public sealed partial class Binding
                             continue;
                         }
 
-                        var pattern = function.Parameters[mapping[a]].Type.BoundType!;
+                        var pattern = this.ParameterOf(solution.Signature, mapping[a])!;
                         // SPEC 10.5, 10.8: the context its completion used, S for a waiting callable and else the parameter Type.
                         var contextPattern = this.WasWaitingCallable(call.ArgumentNodes[a]) ? this.ExpectedCallSignature(function, pattern) : pattern;
                         var context = contextPattern is null ? null : this.CallType(contextPattern, function, frames[i].Types, scope, null, solution.Origins, solution.Inputs, construction, frames[i].Lengths);

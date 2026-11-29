@@ -1494,7 +1494,7 @@ public sealed partial class MirBorrowsTest
     private static MirBody[] Rooted(Compilation c, MirProgram program)
     {
         var statics = program.Bodies.ToArray().SelectMany(static x => x.Statics.ToArray()).DistinctBy(static x => x.Symbol).ToArray();
-        return [.. program.Bodies.ToArray().Where(static x => x.Source.Module == 0).Select(built => Validated(c, Copied(built, body => Roots(built, body))))];
+        return [.. program.Bodies.ToArray().Where(static x => x.Source.Module == 0).Select(built => Validated(c, Copied(c.Types, built, body => Roots(built, body))))];
 
         // The copy's Place map: each local rooted at itself, a stand-in at its static (added to the copy).
         Func<MirPlace, MirPlace> Roots(MirBody built, MirBody body)
@@ -1549,7 +1549,7 @@ public sealed partial class MirBorrowsTest
     // the map roots a whole local at a static (Rooted's stand-in), the copy leaves out the local's storage statements, turns the call
     // initializing it into the static's staticEnsure (into a Unit temp of its own, the builder's form, which MirValidator requires of a
     // static's Places, G191) and its Drop into a Goto to its target.
-    private static MirBody Copied(MirBody built, Func<MirBody, Func<MirPlace, MirPlace>> places)
+    private static MirBody Copied(TyCtxt types, MirBody built, Func<MirBody, Func<MirPlace, MirPlace>> places)
     {
         var body = new MirBody();
         body.Reset(built.Key, built.Source);
@@ -1567,7 +1567,7 @@ public sealed partial class MirBorrowsTest
 
         foreach (var local in built.Locals)
         {
-            body.AddLocal(local);
+            body.AddLocal(types, local);
         }
 
         var map = places(body);
@@ -1623,7 +1623,7 @@ public sealed partial class MirBorrowsTest
             if (terminator.Kind == MirTerminatorKind.Call && StandIn(terminator.Place))
             {
                 var slot = body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.ISize, ~map(terminator.Place).Root))));
-                var unit = new MirPlace(body.AddLocal(new(BoundType.Unit, MirLocalKind.Temp, terminator.Source)));
+                var unit = new MirPlace(body.AddLocal(types, new(BoundType.Unit, MirLocalKind.Temp, terminator.Source)));
                 copied = MirTerminator.Call(MirCallee.Intrinsic(IntrinsicId.StaticEnsure), slot, 1, unit, terminator.Target, terminator.Source);
             }
             else

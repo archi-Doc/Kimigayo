@@ -191,7 +191,7 @@ public sealed partial class Binding
             // A plain Fail(node, InvalidConstraint) keeps no problem until its site records one (R7-E3's call sites; until R7-E5,
             // Constraints.Requirements' cause-less branch and Contracts' invalid Contract, which read the node's own earlier failure or a
             // failed part); it reaches the adapter's one InvalidConstraint row (F's C2 ruling 306).
-            this.ReportConstraint(issue.Node, store, requirement, issue.Code, 0, null);
+            this.ReportConstraint(issue.Node, store, requirement, issue.Code, 0);
         }
         else
         {
@@ -223,7 +223,15 @@ public sealed partial class Binding
         }
     }
 
-    // Publishes one derived failure with its node's prerequisite keys (SPEC 23.1.2) into Core's store decision for the node.
+    // Publishes one derived failure (SPEC 23.1.2) into Core's store decision for the node: a problem IsDerived derives, with the keys its
+    // own requirement rests on; one only its missing-information cause derives (MissingInformationCause, R7-M62), with that cause's slot
+    // key, the adapter row's key until R7-E5 a1. IsDerived answers here as it did at CollectProblem: no Binding write runs between
+    // CountStates and ReportDiagnostics (Binding.Check's and this file's contracts), as ReportOutsideIssues' report-time IsDerived also
+    // relies.
     private void ReportDerived(BindingIssue issue)
-        => issue.Node.ReportDerivedIn(this.compilation.StoreOf(issue.Node), DiagnosticRequirement.Binding(issue.Failure), this.PrerequisiteKeys(issue.Node, this.InputPart(issue.Node, issue)), this.ConditionOf(issue.Problem));
+        => issue.Node.ReportDerivedIn(
+            this.compilation.StoreOf(issue.Node),
+            DiagnosticRequirement.Binding(issue.Failure),
+            this.MissingInformationCause(issue) is { } cause && !this.IsDerived(issue.Node, issue) ? [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))] : this.PrerequisiteKeys(issue.Node, issue.Failure, this.InputPart(issue.Node, issue)),
+            this.ConditionOf(issue.Problem));
 }

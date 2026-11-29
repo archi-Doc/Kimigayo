@@ -47,45 +47,45 @@ public sealed class MirModelTest
     public void ProjectionsAreInternedWithTheTypeTheyAdmit()
     {
         var (c, types) = Fixture();
-        var body = NewBody(types);
+        var body = NewBody(c.Types, types);
         var tuple = c.Types.Tuple([BoundType.I32, BoundType.Boolean]);
-        var (a, b) = (Local(body, tuple), Local(body, tuple));
+        var (a, b) = (Local(c.Types, body, tuple), Local(c.Types, body, tuple));
         var second = body.Project(c.Types, a, MirProjectionKind.Field, 1);
         Assert.Equal(second, body.Project(c.Types, a, MirProjectionKind.Field, 1));
         Assert.Equal(second.Projection, body.Project(c.Types, b, MirProjectionKind.Field, 1).Projection);
         Assert.Same(BoundType.Boolean, body.TypeOf(second));
 
-        var deref = body.Project(c.Types, Local(body, c.Types.Reference(SemanticsKind.Ref, tuple)), MirProjectionKind.Deref, 0);
+        var deref = body.Project(c.Types, Local(c.Types, body, c.Types.Reference(SemanticsKind.Ref, tuple)), MirProjectionKind.Deref, 0);
         var first = body.Project(c.Types, deref, MirProjectionKind.Field, 0);
         Assert.Equal(deref.Projection, body.Projections[first.Projection].Prefix);
         Assert.Same(BoundType.I32, body.TypeOf(first));
-        Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, Local(body, c.Types.Pointer(BoundType.I32)), MirProjectionKind.Deref, 0)));
+        Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, Local(c.Types, body, c.Types.Pointer(BoundType.I32)), MirProjectionKind.Deref, 0)));
 
-        var point = Local(body, types.Point);
+        var point = Local(c.Types, body, types.Point);
         Assert.Same(BoundType.Boolean, body.TypeOf(body.Project(c.Types, point, MirProjectionKind.Field, 1)));
         Assert.Same(types.Base, body.TypeOf(body.Project(c.Types, point, MirProjectionKind.Base, 1)));
         Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, body.Project(c.Types, point, MirProjectionKind.Base, 1), MirProjectionKind.Field, 0)));
         Assert.Null(body.TypeOf(body.Project(c.Types, point, MirProjectionKind.Field, 2)));
         Assert.Null(body.TypeOf(body.Project(c.Types, point, MirProjectionKind.Base, 2)));
 
-        var line = body.Project(c.Types, Local(body, types.Shape), MirProjectionKind.Downcast, 1);
+        var line = body.Project(c.Types, Local(c.Types, body, types.Shape), MirProjectionKind.Downcast, 1);
         Assert.Equal(2, body.TypeOf(line)!.Components.Count);
         Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, line, MirProjectionKind.Field, 1)));
-        Assert.Null(body.TypeOf(body.Project(c.Types, Local(body, types.Shape), MirProjectionKind.Downcast, 2)));
+        Assert.Null(body.TypeOf(body.Project(c.Types, Local(c.Types, body, types.Shape), MirProjectionKind.Downcast, 2)));
 
-        var array = Local(body, types.Array);
+        var array = Local(c.Types, body, types.Array);
         Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, array, MirProjectionKind.ConstIndex, 2)));
         Assert.Null(body.TypeOf(body.Project(c.Types, array, MirProjectionKind.ConstIndex, 3)));
-        Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, array, MirProjectionKind.Index, Local(body, BoundType.ISize).Root)));
-        Assert.Null(body.TypeOf(body.Project(c.Types, array, MirProjectionKind.Index, Local(body, BoundType.I32).Root)));
+        Assert.Same(BoundType.I32, body.TypeOf(body.Project(c.Types, array, MirProjectionKind.Index, Local(c.Types, body, BoundType.ISize).Root)));
+        Assert.Null(body.TypeOf(body.Project(c.Types, array, MirProjectionKind.Index, Local(c.Types, body, BoundType.I32).Root)));
 
         var count = body.Projections.Length;
-        var invalid = body.Project(c.Types, Local(body, BoundType.I32), MirProjectionKind.Field, 0);
+        var invalid = body.Project(c.Types, Local(c.Types, body, BoundType.I32), MirProjectionKind.Field, 0);
         Assert.Null(body.TypeOf(invalid));
-        Assert.Equal(invalid.Projection, body.Project(c.Types, Local(body, BoundType.I32), MirProjectionKind.Field, 0).Projection);
+        Assert.Equal(invalid.Projection, body.Project(c.Types, Local(c.Types, body, BoundType.I32), MirProjectionKind.Field, 0).Projection);
         Assert.Equal(count + 1, body.Projections.Length);
-        Assert.Null(body.TypeOf(body.Project(c.Types, Local(body, BoundType.I32), MirProjectionKind.PairLayer, 0)));
-        var pair = Local(body, types.Pair);
+        Assert.Null(body.TypeOf(body.Project(c.Types, Local(c.Types, body, BoundType.I32), MirProjectionKind.PairLayer, 0)));
+        var pair = Local(c.Types, body, types.Pair);
         Assert.Null(body.TypeOf(body.Project(c.Types, pair, MirProjectionKind.PairLayer, 0)));
         PairBinder.Collect(c.Binding, types.Generic, body.Binders);
         _ = TyCtxt.Layer(types.Pair, out var target, out _);
@@ -97,8 +97,8 @@ public sealed class MirModelTest
     [Fact]
     public void ConstantsAreInterned()
     {
-        var (_, types) = Fixture();
-        var body = NewBody(types);
+        var (c, types) = Fixture();
+        var body = NewBody(c.Types, types);
         var five = body.Const(new(MirConstKind.Integer, BoundType.I32, 5));
         Assert.Equal(five, body.Const(new(MirConstKind.Integer, BoundType.I32, 5)));
         Assert.NotEqual(five, body.Const(new(MirConstKind.Integer, BoundType.ISize, 5)));
@@ -115,9 +115,9 @@ public sealed class MirModelTest
     [Fact]
     public void BlocksHoldOneRangeOfStatements()
     {
-        var (_, types) = Fixture();
-        var body = NewBody(types);
-        var local = Local(body, BoundType.I32);
+        var (c, types) = Fixture();
+        var body = NewBody(c.Types, types);
+        var local = Local(c.Types, body, BoundType.I32);
         var (entry, next) = (body.AddBlock(), body.AddBlock());
         Assert.Equal(new MirTerminator(MirTerminatorKind.Goto, default), body.Blocks[entry].Terminator);
         body.Push(entry, MirStatement.Of(MirStatementKind.StorageLive, local, At));
@@ -135,15 +135,15 @@ public sealed class MirModelTest
     [Fact]
     public void StaticsAndOpaqueSitesKeepTheirRoots()
     {
-        var (_, types) = Fixture();
-        var body = NewBody(types);
+        var (c, types) = Fixture();
+        var body = NewBody(c.Types, types);
         var root = body.Static(new(types.Function, BoundType.I32, true, false));
         Assert.Equal(root, body.Static(new(types.Function, BoundType.Boolean, false, true)));
         Assert.True(root.IsStatic);
         Assert.Same(BoundType.I32, body.TypeOf(root));
         Assert.Equal(-1, root.Root);
         Assert.False(body.HasOpaque);
-        var local = Local(body, BoundType.I32);
+        var local = Local(c.Types, body, BoundType.I32);
         Assert.Equal(0, body.AddOpaque(new(0, 7), [local, root], 1, 0));
         Assert.True(body.HasOpaque);
         Assert.Equal(new[] { local, root }, body.OpaqueUses.Slice(body.OpaqueSites[0].Start, body.OpaqueSites[0].Count).ToArray());
@@ -156,8 +156,8 @@ public sealed class MirModelTest
     [Fact]
     public void ScopesLieInTheInnermostEnclosingScopeOfAKind()
     {
-        var (_, types) = Fixture();
-        var body = NewBody(types);
+        var (c, types) = Fixture();
+        var body = NewBody(c.Types, types);
         var deferred = body.AddScope(0, MirScopeKind.Deferred, default);
         var nested = body.AddScope(deferred, MirScopeKind.Lexical, default);
         var copy = body.AddScope(nested, MirScopeKind.Inlined, default);
@@ -253,8 +253,8 @@ public sealed class MirModelTest
         {
             program.Clear();
             var body = program.Begin(key, default);
-            body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
-            var pair = new MirPlace(body.AddLocal(new(tuple, MirLocalKind.Arg, At)));
+            body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, At));
+            var pair = new MirPlace(body.AddLocal(c.Types, new(tuple, MirLocalKind.Arg, At)));
             for (var i = 0; i < 64; i++)
             {
                 var block = body.AddBlock();
@@ -285,15 +285,16 @@ public sealed class MirModelTest
         return (c, new(Self("Base"), Self("Point"), Self("Shape"), array, function, generic, generic.Parameters[0].Type.TypeOf()!));
     }
 
-    internal static MirBody NewBody(Types types)
+    internal static MirBody NewBody(TyCtxt context, Types types)
     {
         var body = new MirBody();
         body.Reset(new(types.Function, MirBodyKind.Fn), default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, At));
+        body.AddLocal(context, new(BoundType.I32, MirLocalKind.Return, At));
         return body;
     }
 
-    internal static MirPlace Local(MirBody body, BoundType type, MirLocalKind kind = MirLocalKind.Var) => new(body.AddLocal(new(type, kind, At)));
+    internal static MirPlace Local(TyCtxt context, MirBody body, BoundType type, MirLocalKind kind = MirLocalKind.Var)
+        => new(body.AddLocal(context, new(type, kind, At)));
 
     // Pair is the pair layer of g's parameter, whose binder PairBinder.Collect lists for Generic.
     internal sealed record Types(BoundType Base, BoundType Point, BoundType Shape, BoundType Array, BindingSymbol Function, FunctionKoto Generic, BoundType Pair);

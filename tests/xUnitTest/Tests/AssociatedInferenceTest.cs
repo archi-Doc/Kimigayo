@@ -97,6 +97,23 @@ public partial class AssociatedInferenceTest
     [InlineData(InferredHeaderHolds, "clean")]
     public void ASignatureCompletedByInferenceIsJudgedComplete(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
+    // SPEC 8.4.3, 8.5.1, 8.5.5 (G1554): V2 is MyNum entails Addable<V2>, the identity MyNum's `Addable<Self>` names at V2
+    // (ConformanceInstance), so its Output is inferred from `added` (t1) or specified unqualified (t2), and a qualifier naming no
+    // conformance of V2 is the qualifier's one record while Output is still inferred (t6; t6b's `mis` keeps its own record at its
+    // return). Each valid row was rejected (AssociatedTypeInferenceFailed_Kd, ArithmeticSelection_Kd, InvalidArithmeticConformance_Kd);
+    // t6's and t6b's AssociatedTypeInferenceFailed_Kd and the operator's ArithmeticSelection_Kd were false (Q13 corrections).
+    [Theory]
+    [InlineData("t1-inf", "")]
+    [InlineData("t2-unq", "    associate Output is V2\n")]
+    public void AnImpliedIdentitysAssociatedTypeIsTheConformingTypes(string form, string specification)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1554]", ImpliedV2(specification, string.Empty), string.Empty);
+
+    [Theory]
+    [InlineData("t6-badq", "", "InvalidAssociatedType_Kd 4:15 Addable<i32>.Output is V2")]
+    [InlineData("t6b-inferred", "func mis(a: ref/V2, b: ref/V2) -> i64\n    return a + b\n", "InvalidAssociatedType_Kd 4:15 Addable<i32>.Output is V2 | TypeMismatch_Kd 13:12 a + b")]
+    public void AQualifierNamingNoConformanceIsItsOneRecord(string form, string tail, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(ImpliedV2("    associate Addable<i32>.Output is V2\n", tail)))}");
+
     [Theory]
     [InlineData("Self.Item", "i32", "42", "i32")]
     [InlineData("Self.Item", "f32", "1.0", "f32")]
@@ -596,6 +613,12 @@ public partial class AssociatedInferenceTest
             "    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n    func c(self: ref/Self) -> Self.Y\n    func d(self: ref/Self) -> Self.Y\n" +
             string.Concat(Enumerable.Range(0, 9).Select(i => $"struct R{i}\n    Self is RC\n{conformance}    public func a(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"a\")\n" +
                 $"    public func b(self: ref/Self) -> R{(i + 1) % 9}.(RC).Y => $abort(\"b\")\n    public func c(self: ref/Self) -> i32 => 0\n    public func d(self: ref/Self) -> R{(i + 1) % 9}.(RC).X => $abort(\"d\")\n")) +
+            "public func main() => ()\n";
+
+    // G1554's V2: MyNum refines Addable<Self>, `specification` in V2, `use` adds two V2s, then `tail`.
+    private static string ImpliedV2(string specification, string tail)
+        => "contract MyNum: Addable<Self>\nstruct V2\n    Self is MyNum\n" + specification + "    public let x: i32\n    public init(x: i32)\n        self.x = x\n" +
+            "    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\nfunc use(a: ref/V2, b: ref/V2) -> V2\n    return a + b\n" + tail +
             "public func main() => ()\n";
 
     private static Compilation Bound(string source)

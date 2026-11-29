@@ -41,10 +41,11 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // R6-check H8c D8 (H8a OQ2): A5's work and Loan-set bytes (A3 6.2's ν) on each axis at N = 16, 32, 64 grow within the axis's bound.
-    // Work: A3 6.3's dense terms "(ended points) × holders" and "accesses × live nodes" with the factor 5 of the dense rows of
-    // MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives and StorageDeads or N references are
-    // read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR term and no row: its N Callable
-    // constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant over N.
+    // Work: A3 6.3's dense terms "(ended points) × holders" (over E8's held slots, MirBorrows.Solve) and "accesses × live nodes" with
+    // the factor 5 of the dense rows of MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives
+    // and StorageDeads or N references are read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR
+    // term and no row: its N Callable constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant
+    // over N.
     [Theory]
     [InlineData("results", 2)]
     [InlineData("regions", 5)]
@@ -205,7 +206,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     {
         // V16: the cold analysis's allocation on each axis at N = 16, 32, 64 grows linearly (3), fixed-roots since a shorter meet's operand
         // edges form once per class (MirOrigins.Relate), fixed-joins since its ended sets lie apart from every holder's, so their Removes
-        // make no memo entry (MirLoanSets.Remove, PLAN G768), though A3 6.3's "(ended points) × holders" visits stay in its Work.
+        // make no memo entry (MirLoanSets.Remove, PLAN G768), and an ending visits only E8's held slots (MirBorrows.Solve), so its Work
+        // keeps (ended points) × held slots, not A3 6.3's "(ended points) × holders".
         [Theory]
         [InlineData("results", 3)]
         [InlineData("regions", 3)]
@@ -216,8 +218,9 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
             => ColdAnalysisScales(output, Sizes(axis), factor);
 
         // PLAN G768 (V16): N chained borrows (`let a_k = a_(k-1)@ref`) end each borrowed local's Loan at its StorageLive, write and
-        // StorageDead in every holder (E8), whose sets all lie apart from it, so an apart Remove makes no memo entry (MirLoanSets.Remove)
-        // and the cold analysis allocates linearly in N (the memo held one entry per distinct holder set and ended set, N(N + 1)/2).
+        // StorageDead in every held slot (E8's, MirBorrows.Solve: each a_k holds a Loan, so all of them), whose sets all lie apart from it,
+        // so an apart Remove makes no memo entry (MirLoanSets.Remove) and the cold analysis allocates linearly in N (the memo held one entry
+        // per distinct holder set and ended set, N(N + 1)/2).
         [Fact]
         public void TheColdAnalysisOfABorrowChainAllocatesLinearly()
             => ColdAnalysisScales(output, [.. new[] { 128, 256, 512 }.Select(BorrowChain)], 3);

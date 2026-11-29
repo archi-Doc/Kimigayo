@@ -38,7 +38,7 @@ public sealed partial class Binding
             {
                 var batch = rows.Current!;
                 paths += batch.Paths.Capacity;
-                graphCapacity += batch.Evidence.EnsureCapacity(0) + batch.Normalized.EnsureCapacity(0) + batch.Holes.EnsureCapacity(0) + batch.Pairs.EnsureCapacity(0) + batch.CheckedTypes.EnsureCapacity(0) + batch.ProblemTypes.EnsureCapacity(0);
+                graphCapacity += batch.Evidence.EnsureCapacity(0) + batch.Normalized.EnsureCapacity(0) + batch.Holes.EnsureCapacity(0) + batch.Pairs.EnsureCapacity(0) + batch.ProblemTypes.EnsureCapacity(0);
                 foreach (var entries in batch.Evidence.Values)
                 {
                     evidence += entries.Count;

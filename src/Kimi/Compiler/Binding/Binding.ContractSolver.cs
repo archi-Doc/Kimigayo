@@ -30,7 +30,8 @@
 //   Callable selection's rule. Every row carries its Source: the written fact its derivation starts from, as its environment holds it (Raw; none for a
 //   clause instance or an ancestor), and the scope stating it (Stated; a clause instance's and an ancestor's are their Contract row's, a
 //   Contract's own Self row has none). Refinement reads the available rows (SPEC 8.3.1: only evidence proves); a candidate reader
-//   reads every row (a lookup is not a proof: the use is judged), one per Contract: rows whose Contract references are one Type in
+//   reads every row (a lookup is not a proof: the use is judged; SelectArithmetic reads the available ones, as selection proves the
+//   applicable conformances, SPEC 13.3.4), one per Contract: rows whose Contract references are one Type in
 //   the request's classes are published as one non-Alias row, the closed spelling first, then Binding.TypeIdentity's Order, never
 //   premise order. Whether two references are one Type is the identity judge's question (IdentityClasses.Same); ClassKey is the
 //   supply's index of subjects only.

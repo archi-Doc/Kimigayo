@@ -6,13 +6,15 @@
 //   (PrepareVirtualEffectBounds), with the reads of those tables (DeclaredEffectBound, AvailableEffectBounds).
 // - Inputs: the pass's Contract shapes, bound requirement headers, Constraint facts and validated virtual declarations;
 //   PrepareEffectBounds runs once per pass after them and before conformances are verified.
-// - Outputs: BoundContract.EffectBounds, boundedRequirements, callableEffectClauses, virtualEffectBounds, one rejection per
-//   invalid item (EffectBoundRejection, which AppliesBound reads), and its problem at the item, a misplaced item's selector's own
-//   among them (RecordEffectRejection), published as InvalidEffectBound_Kd (ReportEffectRejection).
+// - Outputs: BoundContract.EffectBounds of each Contract declaration (DeclQueryKind.EffectBounds; a bound reference keeps no table:
+//   EffectTable, Bounds), boundedRequirements, callableEffectClauses, virtualEffectBounds, one rejection per invalid item
+//   (EffectBoundRejection, which AppliesBound reads), and its problem at the item, a misplaced item's selector's own among them
+//   (RecordEffectRejection), published as InvalidEffectBound_Kd (ReportEffectRejection).
 // - Invariants: the position of an item is the parser's judgment alone (Parser.ParseEffectItem, EffectBoundKoto.Misplacement),
 //   before its position's own checks; an item AppliesBound rejects supplies no bound (SPEC 8.11.3); every table is rebuilt per
 //   pass in reused storage; a rejection records facts, its text is formed at publication.
-// - Prohibitions: no bound is searched for in implementations; no other component decides an effect item in the tree.
+// - Prohibitions: no bound is searched for in implementations; no other component decides an effect item in the tree; no table or
+//   state on a bound Contract reference.
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -76,15 +78,14 @@ public sealed partial class Binding
     /// <returns>The declaring effect item, or <see langword="null"/>.</returns>
     internal EffectBoundKoto? DeclaredEffectBound(BoundContract shape, BoundRequirement requirement)
     {
-        this.EnsureEffectBounds(shape);
-        if (OwnEffectBound(shape, requirement) is { } own)
+        if (this.OwnEffectBound(shape, requirement) is { } own)
         {
             return own;
         }
 
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {
-            if (shape.Ancestors[i].Contract is { } ancestor && OwnEffectBound(ancestor, requirement) is { } inherited)
+            if (shape.Ancestors[i].Contract is { } ancestor && this.OwnEffectBound(ancestor, requirement) is { } inherited)
             {
                 return inherited;
             }
@@ -101,15 +102,14 @@ public sealed partial class Binding
     /// <param name="requirement">The Requirement Identity.</param>
     /// <param name="conforming">The conforming Type of the call.</param>
     /// <param name="scope">The scope whose premises hold at the call.</param>
-    /// <param name="site">Where its proofs are asked from (QuerySite; PLAN G651 a1).</param>
     /// <param name="evidence">Optional complete provenance for an editor projection; ordinary proofs allocate none.</param>
     /// <param name="reference">The requirement's exact declaring Contract reference; virtual functions have none.</param>
     /// <returns>Whether confined is available.</returns>
-    internal bool AvailableEffectBounds(FunctionKoto requirement, BoundType? conforming, BindingScope scope, QuerySite site, List<EffectEvidence>? evidence = null, BindingSymbol? reference = null)
+    internal bool AvailableEffectBounds(FunctionKoto requirement, BoundType? conforming, BindingScope scope, List<EffectEvidence>? evidence = null, BindingSymbol? reference = null)
     {
         if (requirement.IsVirtual)
         {
-            if ((!this.IsRunning && this.Result == default) || !this.virtualEffectBounds.TryGetValue(requirement, out var declared) || declared is null)
+            if (!this.virtualEffectBounds.TryGetValue(requirement, out var declared) || declared is null)
             {
                 return false;
             }
@@ -173,7 +173,7 @@ public sealed partial class Binding
                 for (var p = 0; p < this.impls.PathsOf(conformance).Count; p++)
                 {
                     var path = this.impls.PathsOf(conformance)[p];
-                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, site) == ConstraintProof.Proven)
+                    if (path.IsVerified && this.ProveConformanceConditions(path, conforming, scope, QuerySite.AfterPass) == ConstraintProof.Proven)
                     {
                         Add(this.SubstituteRequirementContract(conformance.Contract, conforming).Contract!, type.Declaration, null, path.Declaration);
                     }
@@ -183,7 +183,9 @@ public sealed partial class Binding
 
         if (!confined)
         {
-            this.ReadIdentityLimit(site.Node, scope, classes); // e2-7 R3.3: not confined over cut rows is a negative answer
+            // e2-7 R3.3: not confined over cut rows is a negative answer. No node: every production caller asks at
+            // QuerySite.AfterPass, whose Node is null.
+            this.ReadIdentityLimit(null, scope, classes);
         }
 
         return confined;
@@ -205,10 +207,11 @@ public sealed partial class Binding
 
             void Capture(BoundContract declaring)
             {
-                for (var i = 0; i < declaring.EffectBounds.Count; i++)
+                var table = this.EffectTable(declaring);
+                for (var i = 0; i < table.EffectBounds.Count; i++)
                 {
-                    var entry = declaring.EffectBounds[i];
-                    if (entry.Identity == identity)
+                    var entry = table.EffectBounds[i];
+                    if (this.Bounds(declaring, table, entry, identity))
                     {
                         evidence!.Add(new(entry.Declaration, context, premise, clause, clause is null ? null : conforming, clause is null ? null : shape.Symbol));
                     }
@@ -217,20 +220,18 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>Gets the bounds available to a requirement call under the premises in scope at a node (SPEC 8.11.3).</summary>
-    /// <param name="requirement">The Requirement Identity.</param>
-    /// <param name="conforming">The conforming Type of the call.</param>
-    /// <param name="at">The call.</param>
-    /// <returns>Whether confined is available.</returns>
-    internal bool AvailableEffectBounds(FunctionKoto requirement, BoundType? conforming, Koto at)
-        => this.AvailableEffectBounds(requirement, conforming, this.ConstraintScope(at), at, reference: at is InvocationKoto invocation ? this.CallOf(invocation)?.RequirementContract : null);
+    // SPEC 23.1.2: a selector Parsing rejected (F.6.2's ContractSelector, or the ContractReference in its group) is judged there; every
+    // reader of the selector's reference (an applying item's target, a misplaced item's own judgment) rests on that record.
+    private static bool SelectorRestsOnParsing(Koto selector)
+        => IsRecovery(selector, out _) || (selector is ParenthesizedTypeKoto { Type: { } written } && IsRecovery(written, out _));
 
-    private static EffectBoundKoto? OwnEffectBound(BoundContract shape, BoundRequirement requirement)
+    private EffectBoundKoto? OwnEffectBound(BoundContract shape, BoundRequirement requirement)
     {
-        var bounds = shape.EffectBoundStorage;
+        var table = this.EffectTable(shape);
+        var bounds = table.EffectBoundStorage;
         for (var i = 0; i < bounds.Count; i++)
         {
-            if (bounds[i].Identity == requirement)
+            if (this.Bounds(shape, table, bounds[i], requirement))
             {
                 return bounds[i].Declaration;
             }
@@ -239,10 +240,23 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 23.1.2: a selector Parsing rejected (F.6.2's ContractSelector, or the ContractReference in its group) is judged there; every
-    // reader of the selector's reference (an applying item's target, a misplaced item's own judgment) rests on that record.
-    private static bool SelectorRestsOnParsing(Koto selector)
-        => IsRecovery(selector, out _) || (selector is ParenthesizedTypeKoto { Type: { } written } && IsRecovery(written, out _));
+    // SPEC 8.11.1, 8.4.3 (R7-M164): the table a Contract's effect bounds are read from: its declaration's (DeclQueryKind.EffectBounds,
+    // computed at its first demand in the pass); a bound Contract reference keeps none and reads its declaration's. Every shape's
+    // declaration is the ContractKoto bound to the declaration's own symbol, which holds the shape (PrepareContracts, KimiLibrary's judged
+    // Contracts, BoundContractReference's copy of the Declaration), so this reads it, through the declaration's Symbols column
+    // (Koto.BoundSymbol), with `!`, never a fallback.
+    private BoundContract EffectTable(BoundContract shape)
+    {
+        var declared = shape.Symbol.Declaration.BoundSymbol!.Contract!;
+        this.EnsureEffectBounds(declared);
+        return declared;
+    }
+
+    // SPEC 8.9.2: whether a table entry bounds the Requirement Identity read through the shape: the declaration's own read compares the
+    // entry's identity, and a bound reference's compares it under the reference (IdentityContractUnder).
+    private bool Bounds(BoundContract shape, BoundContract table, BoundEffectBound entry, BoundRequirement identity)
+        => entry.Requirement == identity.Symbol
+            && (ReferenceEquals(shape, table) ? entry.Identity.Contract : this.IdentityContractUnder(entry.Identity.Contract, table.Symbol, shape.Symbol)) == identity.Contract;
 
     // SPEC 8.11.1: the bounds of every Contract, checked once per pass after the requirement headers are bound and before
     // conformances are verified against them.
@@ -258,49 +272,44 @@ public sealed partial class Binding
         this.PrepareVirtualEffectBounds();
     }
 
-    // A Contract's ancestors are checked first, so a bound already declared above is known (SPEC 8.11.1).
+    // SPEC 8.11.1 (PLAN G949 S1-1, E3 and w1 (i)): every Contract of the running pass has its effect bounds: each Contract its modules
+    // declare (the `symbols` family's rows, the `#Lang` markers included); a bound reference has no table (R7-M164). So no later pass
+    // computes the effect bounds of a Contract another pass made (census O5, O15).
+    private void CompleteEffectBounds()
+    {
+        foreach (var symbol in this.symbols.Values.In(this.pass))
+        {
+            if (symbol.Contract is { } contract)
+            {
+                this.EnsureEffectBounds(contract);
+            }
+        }
+    }
+
+    // A Contract's ancestors are checked first, so a bound already declared above is known (SPEC 8.11.1). The DeclQueryKind.EffectBounds
+    // query of a Contract declaration (R7-M164): its table is cleared and filled only here.
     private void EnsureEffectBounds(BoundContract shape)
     {
-        if (shape.EffectState != 0 || shape.Symbol.Declaration is not ContractKoto contract)
+        Debug.Assert(!IsBoundContractReference(shape.Symbol), "A bound reference keeps no effect table.");
+        if (this.BeginQuery(shape.Symbol, DeclQueryKind.EffectBounds) != DeclState.NotStarted)
         {
             return;
         }
 
-        shape.EffectState = 1;
+        var contract = (ContractKoto)shape.Symbol.Declaration;
+        shape.EffectBoundStorage.Clear();
         shape.HasEffectBounds = false;
-        if (IsBoundContractReference(shape.Symbol))
-        {
-            var original = contract.BoundSymbol!.Contract!;
-            this.EnsureEffectBounds(original);
-            for (var i = 0; i < original.EffectBounds.Count; i++)
-            {
-                var effect = original.EffectBounds[i];
-                var reference = ReferenceEquals(effect.Identity.Contract, original.Symbol) ? shape.Symbol : this.SubstituteRequirementContract(effect.Identity.Contract, shape.Symbol.Type!);
-                shape.EffectBoundStorage.Add(effect with { Identity = new(effect.Requirement, reference) });
-            }
-
-            shape.HasEffectBounds = original.HasEffectBounds;
-            for (var i = 0; i < shape.Ancestors.Count; i++)
-            {
-                this.EnsureEffectBounds(shape.Ancestors[i].Contract!);
-            }
-
-            shape.EffectState = 2;
-            return;
-        }
-
         for (var i = 0; i < shape.Ancestors.Count; i++)
         {
             if (shape.Ancestors[i].Contract is { } ancestor)
             {
-                this.EnsureEffectBounds(ancestor);
-                shape.HasEffectBounds |= ancestor.HasEffectBounds;
+                shape.HasEffectBounds |= this.EffectTable(ancestor).HasEffectBounds;
             }
         }
 
         if (!this.scopes.TryGetValue(contract, out var scope))
         {
-            shape.EffectState = 2; // An intrinsic Contract, such as Copy, declares no effect item.
+            this.CompleteQuery(shape.Symbol, DeclQueryKind.EffectBounds); // An intrinsic Contract, such as Copy, declares no effect item.
             return;
         }
 
@@ -322,7 +331,7 @@ public sealed partial class Binding
             }
         }
 
-        shape.EffectState = 2;
+        this.CompleteQuery(shape.Symbol, DeclQueryKind.EffectBounds);
     }
 
     // Bounds are attached to clauses, never to interned propositions or applicability facts (SPEC 8.11.4).
@@ -399,7 +408,7 @@ public sealed partial class Binding
     private void DeclareEffectBound(BoundContract shape, EffectBoundKoto effect, BoundRequirement requirement)
     {
         // SPEC 8.11.1: a bound declared twice in one Contract is an error; restating an ancestor's bound forms one guarantee.
-        if (!this.ValidateDeclaredEffectBound(effect, requirement.Symbol.Declaration, OwnEffectBound(shape, requirement)))
+        if (!this.ValidateDeclaredEffectBound(effect, requirement.Symbol.Declaration, this.OwnEffectBound(shape, requirement)))
         {
             return;
         }

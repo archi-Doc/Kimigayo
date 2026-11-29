@@ -9,11 +9,14 @@ namespace Kimi.Compiler;
 //   argument-kind query, or the use verdict while the use is evaluated (Binding.UnsupportedUses.cs).
 // Inputs: the use and the head symbol its lookup returned; lookup's gathering for the use (the alias stage's ImportGroup steps and
 //   their publication, the gathered list, Binding.Imports.cs; the Constraint-gathered requirement group, Binding.ContractCalls.cs).
-// Output: FunctionGroup, enumerated as the requirement members, or every source's declarations, or the head's chain; and the verdict
-//   of the check SPEC 7.4.4 and 9.5.1 give a group gathered at the alias stage (GatheredGroupFails).
+// Output: FunctionGroup, enumerated as the requirement members, or every source's declarations, or the head's chain, and its receiver
+//   shape (ReceiverShape, SPEC 7.3.2); and the verdict of the check SPEC 7.4.4 and 9.5.1 give a group gathered at the alias stage
+//   (GatheredGroupFails).
 // Invariants: FunctionGroup.Of builds every chain. A use's group is its head's chain plus each gathered source's chain, read from the
 //   walk's own ImportGroup steps while the use is evaluated (the use verdict, which runs before PublishPath) and from their
-//   publication after it: GroupOf, the one constructor of a published use's group and the only reader of the gathered table. A
+//   publication after it: GroupOf, the one constructor of a published use's group and the only reader of the gathered table. The
+//   value path's verdict (ValuePathFailure, for ReceiverShape) reads GroupOf before publication too: a member step has no gathered
+//   row, and its requirement row is the one RequirementMember stored and set Active for the step's receiver. A
 //   declaration's own chain with no use (a scope's init chain) is FunctionGroup.Of alone. ReferenceRequirements is the one decision
 //   that a use is a requirement reference (its Name a member access whose lookup gathered an active group from Constraints):
 //   GroupOf enumerates by it and the reference and item binders route by it, so no other reader decides it from the requirement
@@ -78,6 +81,26 @@ public sealed partial class Binding
                 }
 
                 return single;
+            }
+        }
+
+        // SPEC 7.3.2: the group's receiver shape, stated by its first candidate taking a receiver (ReceiverIndex, an indexing fact: no
+        // header is bound, so an unpublished evaluation reads it too), or none. The one statement of the fact, read by a call's measure
+        // (MeasureCandidates), the value path's verdict (ValuePathFailure, SPEC 9.6 ¶2) and the bound-method use (BoundMethodReference,
+        // SPEC 7.3.4, whose record relates that candidate); it stops at the first such candidate.
+        internal BindingSymbol? ReceiverShape
+        {
+            get
+            {
+                foreach (var candidate in this)
+                {
+                    if (candidate is { Declaration: FunctionKoto, ReceiverIndex: >= 0 })
+                    {
+                        return candidate;
+                    }
+                }
+
+                return null;
             }
         }
 

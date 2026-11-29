@@ -1,9 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Converts retained SPEC 6.4 failures (declaration eligibility, overrides, direct base calls) to diagnostic facts and explanations.
-// Inputs are the recorded causes, comparisons and locations (a declaration's eligibility cause, and an override's cause, related
-// declarations and compared Types, are its problem's facts; the eligibility cause is published with the rule it breaks);
-// outputs retain the original requirement, code and primary span. Never select a slot or repeat an eligibility, signature or premise check.
+// Converts retained SPEC 6.4 failures (overrides, direct base calls) to diagnostic facts and explanations; declaration eligibility is the
+// parser's record (Parser.JudgeVirtualAdmission). Inputs are the recorded causes, comparisons and locations (an override's cause, related
+// declarations and compared Types are its problem's facts); outputs retain the original requirement, code and primary span. Never select a
+// slot or repeat an eligibility, signature or premise check.
 
 using System.Diagnostics;
 using Kimi.Compiler.Parsing;
@@ -13,24 +13,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 6.4.1: the closed cause and the rule it breaks, the code's Label; each rule fits DiagnosticLimits.ValueLength, so none is elided.
-    private static void ReportVirtualDeclarationFailure(FunctionKoto function, DiagnosticCollection? store, in BindingProblem problem, VirtualDeclarationCause cause)
-    {
-        var rule = cause switch
-        {
-            VirtualDeclarationCause.NotStructFunction => "virtual and override require a direct struct instance function",
-            VirtualDeclarationCause.OwnGenericParameters => "a virtual slot has no own generic parameters; enclosing Type parameters remain allowed",
-            VirtualDeclarationCause.Receiver => "the receiver must be objref/Self or objuniq/Self; bare self means ref/Self",
-            VirtualDeclarationCause.NoBody => "a virtual or override function requires a body",
-            VirtualDeclarationCause.NotOpen => "an original virtual slot requires an open struct",
-            VirtualDeclarationCause.Private => "an original virtual slot cannot be private; omitted accessibility is private",
-            VirtualDeclarationCause.RedeclaredConstraints => "an override inherits constraints; do not redeclare them",
-            _ => throw new UnreachableException(),
-        };
-        (string, Koto, string?)[] related = [("declaration", function, "the virtual or override declaration")];
-        function.ReportIn(store, problem.Requirement, problem.Code, span: function.DispatchModifierSpan, evidence: [cause, rule], related: related);
-    }
-
     // SPEC 6.4.4: the rule a base reference breaks, its record's Reason; its Note is pinned by the console and LSP row
     // (BaseCallSyntaxTest.InvalidBaseContextIsLocatedInCliAndLspWhileOtherErrorsSurvive), so it is rendered from the Reason.
     private static void ReportBaseCallFailure(Koto reference, DiagnosticCollection? store, in BindingProblem problem, BaseCallCause cause)

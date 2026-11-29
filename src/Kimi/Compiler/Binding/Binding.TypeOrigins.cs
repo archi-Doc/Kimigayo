@@ -92,15 +92,6 @@ public sealed partial class Binding
         return site;
     }
 
-    // The node whose Type a transparent wrapper returns: a parenthesized Type's, or a Semantics layer's that adds no Semantics; null for
-    // any other node.
-    private static Koto? TransparentInner(Koto node) => node switch
-    {
-        ParenthesizedTypeKoto p => p.Type,
-        TypeSemanticsKoto s when s.Type is not null && (s.IsTransparentWrapper || (s.SemanticsParameter is null && s.SemanticsKind == SemanticsKind.Owner)) => s.Type,
-        _ => null,
-    };
-
     // SPEC 3.3.2, 15.3.1, 8.5.1: whether a slot binding has a target in the denoted Type: an unbound Slice, or an owner Type whose schema has
     // one Origin, not yet bound. No other Type (a borrow, raw, pair or object layer, a Type parameter, a Tuple, a Function) has one.
     private static bool HasOpenSlot(BoundType type) => type.Kind == BoundTypeKind.Slice ? type.Origin is null
@@ -194,7 +185,7 @@ public sealed partial class Binding
             // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412). A
             // site inside a local's annotation is published to its declaration, which forms the row over the Type it resolves
             // (localLayerSites, RetainLocalWellFormedness; R7-O2 A4-L): the declaration moves the time of formation, never its site.
-            if (origin is not null && (supplied || TransparentInner(use) is null) &&
+            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
                 context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
@@ -297,7 +288,7 @@ public sealed partial class Binding
         }
 
         // Transparent syntax must expose the same completed type as its normalized owner.
-        for (var node = use; TransparentInner(node) is { } inner; node = inner)
+        for (var node = use; TypeKoto.TransparentInner(node) is { } inner; node = inner)
         {
             Complete(inner, type);
         }

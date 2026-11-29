@@ -4,9 +4,9 @@ namespace Kimi.Compiler.Mir;
 
 // A5's transfer per statement kind (A3 5, Carrying, with E3): a location's effect planned on the state before it as entries, which the
 // checks replay reads, then committed (MirBorrows.Solve): a storage statement or EndBorrow clears its root, an Assign stores its value,
-// its issued Reborrow's or its rvalue's, into its Place after the Moves it makes (a whole store, and a storage start or end, also
-// replaces its local's write slot, MirBorrows.Holders' Rewrite, and a store through a Deref joins the write slots of the holders it
-// reaches, StoredThrough), a Call's are MirBorrows.Calls' and a Drop's MirBorrows.Destructions'. A store into a holder's own Place changes its Placed part, one through a reference joins its Shared part
+// its issued Reborrow's or its rvalue's, into its Place after the Moves it makes (a storage start or end clears its local's write slot, a
+// whole direct store replaces it, a part store joins it, and a store through a Deref joins the write slots of the holders it reaches,
+// each with what MirBorrows.Holders' WriteStored makes of the value), a Call's are MirBorrows.Calls' and a Drop's MirBorrows.Destructions'. A store into a holder's own Place changes its Placed part, one through a reference joins its Shared part
 // (MirBorrows.States, DECISIONS R4-M160). A store adds the markers its destination's role gives (MarkerOf): γ_H to the Loans issued
 // into a guard candidate H (E7); and Φ_N where it stores into an exposed holder (MirBorrows.Loans' Exposed; PLAN G598), into its own
 // Place or through a reference (a holder a shared Loan alone names is no exposed holder, and E carries Φ_E), since a pointer the body
@@ -48,7 +48,7 @@ internal sealed partial class MirBorrows
         {
             if (data.Terminator.Kind == MirTerminatorKind.Call)
             {
-                this.Call(state, data.Terminator);
+                this.Call(state, data.Terminator, block);
             }
             else if (data.Terminator.Kind == MirTerminatorKind.Drop)
             {
@@ -62,9 +62,9 @@ internal sealed partial class MirBorrows
         if (statement.Kind is MirStatementKind.StorageLive or MirStatementKind.StorageDead or MirStatementKind.EndBorrow)
         {
             this.Add(statement.Place.Root, 0, 0, Cleared, issue: false);
-            if (this.writeCount > 0)
+            if (this.writeCount > 0 && this.writeSlots[statement.Place.Root] >= 0)
             {
-                this.Rewrite(state, statement.Place.Root, -1); // Its state cleared, its write slot too.
+                this.AddSlot(this.writeSlots[statement.Place.Root], 0, 0, Cleared, issue: false); // Its write slot too.
             }
         }
         else if (statement.Kind == MirStatementKind.Assign)
@@ -88,10 +88,6 @@ internal sealed partial class MirBorrows
             this.Moves(rvalue.Start, rvalue.Count);
             var issue = rvalue.Kind is MirRvalueKind.Ref or MirRvalueKind.Storage || this.Reborrowing(statement) != MirRefKind.Raw;
             this.Store(state, statement.Place, value, own, issue);
-            if (this.writeCount > 0 && statement.Place is { Projection: 0, Root: >= 0 and var to })
-            {
-                this.Rewrite(state, to, this.Whole(statement.Rvalue)); // A write slot (MirBorrows.Holders' WriteSlots).
-            }
         }
     }
 
@@ -108,6 +104,7 @@ internal sealed partial class MirBorrows
                 JoinedThrough => State(Placed(state[slot]), this.sets.Union(Shared(state[slot]), value)),
                 _ => State(this.sets.Union(Placed(state[slot]), value), Shared(state[slot])),
             };
+            this.Hold(state, slot); // E8's held-slot index (MirBorrows.Solve).
             if (this.replaying && this.contract is not null)
             {
                 this.must[slot] = op == Replaced ? this.mustKept : 0; // M (MirBorrows.Storing): a whole store keeps its value's, any other change none.
@@ -136,9 +133,9 @@ internal sealed partial class MirBorrows
     }
 
     // assign D := v (A3 5): a whole root replaced, a direct part joined (P1), through k Derefs every holder refs^k names joined (P10; past a
-    // raw pointer, the holders it addresses, and E where it carries Φ_E; MirBorrows.Reach's WriteTargets, every mode), with its write
-    // slot what the store puts there (MirBorrows.Holders' StoredThrough; R4-M250), into a static E joined; Φ_N into each exposed holder
-    // it writes.
+    // raw pointer, the holders it addresses, and E where it carries Φ_E; MirBorrows.Reach's WriteTargets, every mode), into a static E
+    // joined; on either path each written holder's write slot (replaced by a whole direct store, else joined) given what the store puts
+    // there (MirBorrows.Holders' WriteStored; R4-M250); Φ_N into each exposed holder it writes.
     private void Store(ulong[] state, MirPlace place, int value, int own, bool issue)
     {
         this.Storing(place); // The storing rule (MirBorrows.Storing), before the walk buffer is filled.
@@ -155,11 +152,25 @@ internal sealed partial class MirBorrows
                 this.AddSlot(slot, arrived, issued, whole ? Replaced : Joined, issue);
             }
 
+            if (this.writeCount > 0 && place.Root >= 0 && this.writeSlots[place.Root] is >= 0 and var write)
+            {
+                var put = this.WriteStored(state, !whole); // What the store puts in its write slot (MirBorrows.Holders' WriteStored).
+                if (whole)
+                {
+                    this.AddSlot(write, 0, 0, Cleared, issue: false); // A whole store replaces it (SPEC 15.6 Holders).
+                }
+
+                if (put != 0)
+                {
+                    this.AddSlot(write, put, 0, Joined, issue: false);
+                }
+            }
+
             return;
         }
 
         var through = last == count - 1 ? pointer : 0; // A write of the whole referent (rule W's write-through).
-        var written = this.writeCount > 0 ? this.StoredThrough(state, last < count - 1) : 0;
+        var written = this.writeCount > 0 ? this.WriteStored(state, last < count - 1) : 0;
         foreach (var (target, root, _, by) in this.refs) // Every holder, whatever its mode, each at its entry's tier (a receipt).
         {
             var arrived = this.Arrive(target, receiving, false, through, value);

@@ -10,7 +10,8 @@ public sealed partial class Binding
     // The callee's own Type slot a part of a Type names itself, -1 for none: directly, as the selector of an `s/U` application or
     // adaptation, or as the target projection of a pair slot (the one owner of the own-slot kinds). With MentionsSlots, its input is a
     // Type of the callee's declaration (a parameter pattern, S, or a Callable Constraint's subject or required signature), never a Type
-    // of the call's scope, whose caller may be the callee or share its Container's slots (G1406-68).
+    // of the call's scope, whose caller may be the callee or share its Container's slots (G1406-68). Whether a slot is open is its
+    // seeding's mark (SlotFrame.Open), and whether it is bound is the frame's; neither is read from a binding's symbol.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
             type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
@@ -129,8 +130,9 @@ public sealed partial class Binding
 
     // SPEC 10.8: the required structural and length slots that no evidence binds, other than an F that a waiting argument binds (SPEC
     // 10.5); a slot whose binding holds an open atom is as unbound for the candidate's Constraints (Binding.OpenSlots, PLAN G924 v3-A).
-    private void UnsolvedSlots(InvocationKoto call, FunctionKoto function, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ReadOnlySpan<int> mapping, ref SlotSet unsolved)
+    private void UnsolvedSlots(InvocationKoto call, in FnSig signature, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ReadOnlySpan<int> mapping, ref SlotSet unsolved)
     {
+        var function = signature.Function!;
         UnboundSlots(function, arguments, lengths, ref unsolved);
         for (var g = 0; g < CallOwnSlots(function).Count; g++)
         {
@@ -143,7 +145,7 @@ public sealed partial class Binding
         var waiting = new WaitingSlots(ref unsolved, CallSlotOwner(function));
         for (var a = 0; a < call.ArgumentNodes.Count; a++)
         {
-            if (function.Parameters[mapping[a]].Type.BoundType is { } pattern)
+            if (this.ParameterOf(signature, mapping[a]) is { } pattern)
             {
                 this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(function), waiting);
             }
@@ -192,7 +194,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            var pattern = function.Parameters[solution.Mapping[i]].Type.BoundType!;
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
             var signature = open.Contains(i) ? pattern : this.ExpectedCallSignature(function, pattern);
             if (signature is null || !MentionsSlots(signature, CallSlotOwner(function), unsolved) ||
                 solution.Type(signature) is not null)
@@ -274,14 +276,14 @@ public sealed partial class Binding
         var boundary = this.RentSlotSet(CallSlotCount(selected));
         try
         {
-            this.UnsolvedSlots(call, selected, slots, lengths, mapping, ref boundary);
+            this.UnsolvedSlots(call, solution.Signature, slots, lengths, mapping, ref boundary);
             var limit = callableRead is { Limited: true } ? callableRead
                 : requiredRead is { Limited: true } && this.JudgedSignatureNames(solution, boundary, requiredRead) ? requiredRead : null;
             Koto? failed = null;
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
                 var position = this.OpenPosition(call.ArgumentNodes[i]);
-                failed = this.RestSlots(position, selected.Parameters[mapping[i]].Type.BoundType!, selected, ref boundary, ref firstSlot) ?? failed;
+                failed = this.RestSlots(position, this.ParameterOf(solution.Signature, mapping[i])!, selected, ref boundary, ref firstSlot) ?? failed;
                 this.ClosePosition(position);
             }
 
@@ -293,50 +295,41 @@ public sealed partial class Binding
             var first = boundary.First();
             firstSlot.Add(first);
             Koto? waiting = null;
-            var contract = this.activeRequirementContract;
-            this.activeRequirementContract = null; // The arguments are expressions of the caller's context.
-            try
+            for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
-                for (var i = 0; i < call.ArgumentNodes.Count; i++)
+                var argument = call.ArgumentNodes[i];
+                var inner = KotoHelper.UnwrapParentheses(argument);
+                var pattern = this.ParameterOf(solution.Signature, mapping[i])!;
+                var kind = this.KindOf(inner);
+                var signature = this.IsWaitingCallable(inner) ? this.ExpectedCallSignature(selected, pattern) : null;
+                var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
+                if (holds && waiting is null)
                 {
-                    var argument = call.ArgumentNodes[i];
-                    var inner = KotoHelper.UnwrapParentheses(argument);
-                    var pattern = selected.Parameters[mapping[i]].Type.BoundType!;
-                    var kind = this.KindOf(inner);
-                    var signature = this.IsWaitingCallable(inner) ? this.ExpectedCallSignature(selected, pattern) : null;
-                    var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
-                    if (holds && waiting is null)
-                    {
-                        waiting = argument;
-                    }
-
-                    if (kind == PartKind.Function && this.AwaitsCall(inner) && inner is FunctionKoto closure)
-                    {
-                        var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? this.CallType(signature.Components[0], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths) : null;
-                        var result = parameters is null ? null : this.CallType(signature!.Components[1], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths);
-                        if (parameters is not null)
-                        {
-                            // SPEC 10.5: the closed parts of S guide the body; its inferred result is never evidence for the slot.
-                            this.BindClosureArgument(argument, closure, scope, this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result ?? BoundType.Unit], binder: signature!.Binder), new(result is null, 0));
-                        }
-                        else
-                        {
-                            this.MarkOmittedHeaders(closure, call);
-                        }
-
-                        continue;
-                    }
-
-                    if (kind != PartKind.Reference && argument.BoundType is null && operations[i].ParameterType is null)
-                    {
-                        // SPEC 23.1.2: an argument at an open position, such as `.None` at Option<T>, has no Type without the slot.
-                        this.CompleteDependent(argument, call);
-                    }
+                    waiting = argument;
                 }
-            }
-            finally
-            {
-                this.activeRequirementContract = contract;
+
+                if (kind == PartKind.Function && this.AwaitsCall(inner) && inner is FunctionKoto closure)
+                {
+                    var parameters = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } ? this.CallType(signature.Components[0], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths) : null;
+                    var result = parameters is null ? null : this.CallType(signature!.Components[1], selected, slots, scope, self, solution.Origins, solution.Inputs, declaringType, lengths);
+                    if (parameters is not null)
+                    {
+                        // SPEC 10.5: the closed parts of S guide the body; its inferred result is never evidence for the slot.
+                        this.BindClosureArgument(argument, closure, scope, this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result ?? BoundType.Unit], binder: signature!.Binder), new(result is null, 0));
+                    }
+                    else
+                    {
+                        this.MarkOmittedHeaders(closure, call);
+                    }
+
+                    continue;
+                }
+
+                if (kind != PartKind.Reference && argument.BoundType is null && operations[i].ParameterType is null)
+                {
+                    // SPEC 23.1.2: an argument at an open position, such as `.None` at Option<T>, has no Type without the slot.
+                    this.CompleteDependent(argument, call);
+                }
             }
 
             if (this.ReadIdentityLimit(call, scope, limit))

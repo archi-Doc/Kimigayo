@@ -28,11 +28,9 @@ namespace Kimi.Compiler;
 //   value holds no verdict.
 // - Kept two-step reads (PLAN G457 (R1)), open there, no call's substitution and none of them a model for a new site:
 //   - a pattern read before the callee's slots have images, the declaring occurrence's arguments first and the solver's images after:
-//     the trial's CallMemberPattern (ArgumentKinds.Evidence, ArgumentKinds.Solution, CallSelection.Candidates, ShapeEvidence),
-//     OriginInference's Project, PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins are
-//     solved) and FunctionReferences' InferReferenceSlots and PerCallReferenceSlot's result read (a function reference's pattern; the
-//     slots they infer are rechecked by the one pass, ContractFits' Bound); they join the one pass when the declaring occurrence's
-//     arguments are bound slots of the solver's frame;
+//     OriginInference's Project and PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins
+//     are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence for
+//     inference alone (selfcall F1: FixCallSlots, FrameSlot), and its substitutions read them from that occurrence, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
 //     the one pass, PLAN G457 (R2) its Origins), CallableContracts' Corresponding and Translate and ContractMatching's parameter read
 //     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
@@ -59,7 +57,7 @@ public sealed partial class Binding
     private CallSubstitution SubstitutionOf(Subst subst)
     {
         var binder = subst.Binder;
-        return new(binder is FunctionKoto function ? function.OriginBinder : binder, subst.Types, subst.Lengths, subst.Origins)
+        return new(binder is FunctionKoto function ? OriginBinder(function) : binder, subst.Types, subst.Lengths, subst.Origins)
         {
             SlotOwner = binder,
             Images = subst.Inputs,

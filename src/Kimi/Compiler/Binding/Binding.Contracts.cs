@@ -170,8 +170,6 @@ public sealed partial class Binding
             shape.RequirementStorage.Clear();
             shape.AssociatedStorage.Clear();
             shape.ClauseStorage.Clear();
-            shape.EffectBoundStorage.Clear();
-            shape.EffectState = 0;
             shape.HoldsIdentity = false;
             shape.Seen.Clear();
             shape.SeenRequirements.Clear();

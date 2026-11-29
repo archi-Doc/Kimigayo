@@ -52,6 +52,9 @@ public sealed class EffectBoundKoto : Koto
         builder.Append(Constants.ConfinedKeyword);
     }
 
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+        => this.Misplacement = keys.Key(this.Misplacement);
+
     protected override void ForEachChildSlot(ref ChildSlots slots)
     {
         this.Selector = slots.Slot(this.Selector);

@@ -74,7 +74,7 @@ public class EffectBoundDeclarationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.Name == "use");
         var format = (FunctionKoto)c.Library.GetSymbol(KimiDeclarationId.Utf8Format)!.Contract!.OwnRequirement()!.Declaration;
-        Assert.Equal(confined, c.Binding.AvailableEffectBounds(format, use.Parameters[0].Type.TypeOf(), use));
+        Assert.Equal(confined, c.Binding.AvailableEffectBounds(format, use.Parameters[0].Type.TypeOf(), c.Binding.ConstraintScope(use)));
     }
 
     [Theory]

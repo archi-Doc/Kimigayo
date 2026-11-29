@@ -51,7 +51,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     // The kind and the folded constant are the conversion's plan row; the creation and the adaptation count only for their kind.
     internal (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(ConversionKoto node)
-        => (HirTables.PlanOf(node).Conversion, binding.CreationOf(node), binding.AdaptationOf(node), HirTables.PlanOf(node).Folded);
+        => (HirTables.Conversion(node), binding.CreationOf(node), binding.AdaptationOf(node), HirTables.PlanOf(node).Folded);
 
     internal (InvocationKoto? Entry, BoundIteration? Plan) IterationOf(ForKoto node)
     {
@@ -75,7 +75,7 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     internal FunctionKoto? SpecializationOriginal(FunctionKoto function) => binding.GetSpecializationOriginal(function);
 
     internal bool AvailableEffectBounds(FunctionKoto requirement, BoundType? conforming, BindingScope scope, List<EffectEvidence>? evidence, BindingSymbol? reference = null)
-        => binding.AvailableEffectBounds(requirement, conforming, scope, Binding.QuerySite.AfterPass, evidence, reference);
+        => binding.AvailableEffectBounds(requirement, conforming, scope, evidence, reference);
 
     internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence)
         => binding.AvailableCallableEffects(type, signature, receiver, scope, evidence);
