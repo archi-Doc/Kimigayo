@@ -26550,6 +26550,8 @@ structure is recorded here by the unit that first implements it.
     owners); ElementAccess moved into Binding now (its reads would wait for R7, against R5-M9's split); waiting for H11 (nothing in
     H14 reads or deletes what H11 changes).
   - Amended by R7-T2 U9: ElementAccess is Binding's (`Binding.ElementAccess.cs`); its zero-reference row went with its file.
+  - Superseded in part by R7-M167 (2026-11-29, R7-Y4): `PlanRow.Conversion` became `HirTables.Conversion(ConversionKoto)`, the same
+    name; this entry's reason holds.
 - **R5-M194 R6-check exits at H15; its items moved to R7** (2026-11-06, R5; the owner, verbatim 「一括承認します。」 on H15's
   postponements and retags; gate H0c §8, `draft/Sketches/R6-check/H0c-deletions.md`; record
   `artifacts/benchmarks/2026-11-06-r6-check-exit/`) SPEC 23.1.2.
@@ -32501,6 +32503,36 @@ Closure row of `MirCases.Branch`).
     qualifier); per head (the result depends on where candidates are declared); a Pattern-only lookup or a re-judgment after the
     member (two selections of one use).
   - Cost: one scope lookup per admitted enum candidate of an omitted expression left, until one has the member as a Case; warm 0 B.
+- **R7-M160 An edit revokes its parent's row (R7-Y4 j)** (2026-11-29, R7-Y4; design `artifacts/units/r7-y4/design.md` §3 (3), §10
+  and §11; F's rulings Y4-1 to Y4-3)
+  - `Compilation.NoteSyntaxEdit`, the one edit notice, calls `HirTables.Revoke(parent)` after its `IsRunning` return and before
+    `Syntax.Edit()`. Under Reset's guard (`SyntaxOwner is { } table`), Revoke copies row 0 over the parent's base row (States,
+    Failures, Meanings, Symbols, Lookups, ErasedTypes) and drops its plan row (`PlanIndexes[id] = 0`). The orphaned plan row goes at
+    the next renumbering, since `Move` copies referenced rows only.
+  - It replaces `Koto.ReplaceAt`'s four column writes (state, meaning, symbol, failure) and `ForKoto.ForEachChildSlot`'s plan clear
+    (EntryCall, Iteration and its decomposition's reset). Both were Parsing writes into Binding's rows; Parsing writes no HirTables
+    column at an edit.
+  - Binding's own normalization while it runs (TryKoto.SelectOption's ReplaceChild) is no edit, as before. A parse-time edit
+    (Parser.AssociatedTypes, SyntaxNesting) reaches a node with no table and gives it no id.
+  - Behaviour: no compilation result changes, since the next Bind resets each row at its first visit (Indexing.ResetEntry) and
+    rebuilds dropped plans. The differences:
+    - ReplaceChild, RemoveAttribute and a container's Clear revoke their parent too.
+    - Lookups and ErasedTypes clear as well.
+    - An edited parent's plans are allocated again at the rebind.
+    - No id is given at parse time.
+  - Defect fixed: ReplaceAt's symbol reset went through WriteSymbol, which throws InternalInvariant when the owner's Lookups is
+    Selected and it holds another symbol (R7-N1e2-1R). So a public `GenericsKoto.ReplaceArgument` on a bound Type use
+    `Array<i32>` threw. Revoke's copy bypasses WriteSymbol, as Reset does. Regression:
+    `SyntaxEditInvalidationTest.AnEditThenARebindEqualsABindAfterTheEdit` (its ReplaceArgument row).
+  - Evidence: an edit through each entry, then a rebind, equals a compilation whose first Bind follows the same edit (the same
+    Theory); the LSP path reparses and never reaches Revoke (`LspProjectDiagnosticTest.EachChangeIsCheckedAsAFreshSessionChecksItsText`).
+  - **Reason:** COMPILER_ARCHITECTURE (at R7, Syntax's restriction extends to the whole Binding layer) and R5-M9. One rule replaces two
+    per-form resets.
+  - **Rejected:**
+    - Parsing calling `HirTables.Reset`: a Parsing write into Binding stays.
+    - A Binding-side staleness check per reused plan, as `BindEntryRequirement` reuses EntryCall only for the same operand: one more
+      rule for each reused plan kind.
+    - New HirTables writers called from Parsing.
 - **R7-M161 Z7's rest is an R7 exception until P42: A5 keeps the live-candidate reading for a static with several slots** (2026-11-29,
   the owner's O-573 (a) in K's dialog, verbatim 「(a) 例外にする」, after K showed `artifacts\units\m-z7z13\owner-q-z7.md`'s
   `Cache<T>.S` program and each option's records; Middle; R7 stream Z's Z7; DECISIONS Q22 Rule 1; PLAN G1200, G396 (3)) SPEC 15.6.4,
@@ -32647,6 +32679,34 @@ Closure row of `MirCases.Branch`).
       variable.
     - Its CandidateSteps definition, "one per region whose recorded bounds UpperBound's or ReachesRegion's walk enters":
       ReachesRegion is gone, so this entry's definition replaces it.
+- **R7-M167 A plan row is read through its kind's view or its class's typed slot accessor (R7-Y4 a, i2)** (2026-11-29, Front; R7-Y4;
+  design `artifacts/units/r7-y4/design.md` §3 and §9.2; F's rulings Y4-1 to Y4-3)
+  - A Plan kind's published view is read through its `X.Of`.
+  - A class-dependent plan slot (Plan, Second, Mode, Flag) is read and written only through a HirTables accessor and writer typed by
+    its Koto class. They live in `HirTables.Slots.cs`, whose contract states each class's slot map.
+  - A single-meaning PlanRow field is read as `PlanOf(n).Field`.
+  - The slot map: FunctionKoto's slot Second holds an accessor execution view's BoundAccessor (`HirTables.Accessor`,
+    `HirTables.WriteAccessor`). Its one writer is `Binding.AccessorFunction`, at each refresh, after the view's symbol, so no id is
+    given earlier than before. The view is outside the tree: no pass resets its row, and a renumbering keeps it with its plan row
+    (SyntaxTable.Number's kept loop).
+  - Supersedes in part R5-M193's `PlanRow.Conversion`, which becomes `HirTables.Conversion(ConversionKoto)` with the same name.
+    R5-M193's reason (typed reads, no decodes) holds; the decode moves to where the class is known.
+  - **Reason:** CR-A7 and R5-M9 remove the Koto properties, and AGENTS asks for one canonical path.
+  - **Rejected:**
+    - A raw `PlanOf(n).Plan as X` at each site: it repeats decodes, against R5-M193.
+    - `X.Of` on each plan type: it would claim the published-view contract for ungated working storage.
+    - PlanRow decode members: PlanRow cannot know the class, and it would grow one member per class meaning.
+- **R7-M168 Binding writes an accessor view's facts; the view's constructor is syntax only (R7-Y4 i, i2)** (2026-11-29, Front; R7-Y4;
+  design `artifacts/units/r7-y4/design.md` §3 (1)-(2) and §9.2; F's ruling Y4-3 B2)
+  - `Binding.AccessorFunction` writes the accessor view's parameter Types and states, and its BoundAccessor (R7-M167's slot map).
+  - `Binding.OriginBinder(FunctionKoto)` replaces `FunctionKoto.OriginBinder`.
+  - The view's constructor is syntax only: `FunctionKoto(PropertyAccessorKoto declaration, string name, AccessorInputs inputs)`.
+    `AccessorInputs` is a `[Flags]` enum beside PropertyAccessorKind (None, Receiver, Input). It states which parameters the view
+    takes: self when the BoundAccessor's Receiver is set, value when its Input is. It is not derived from the accessor's kind,
+    which differs for a failed input Type.
+  - The static-initializer view, which has no caller, is deleted.
+  - **Reason:** R5-M9: the view's only Binding caller already writes its other facts. ARCH's limit of one bool parameter decides
+    `AccessorInputs` over two bools (Y4-3 B2).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
