@@ -719,7 +719,7 @@
     Phrase="virtual or override modifier on a declaration other than func"
 
   + Name="Binding.VirtualDeclaration"
-    Description="the virtual or override declaration satisfies slot eligibility and inherited-header restrictions"
+    Description="the virtual or override declaration has no rejected header or admission, the parser's records its slot matching rests on"
 
   + Name="Binding.MissingOverrideTarget"
     Description="an accessible inherited virtual slot matches the override inputs"

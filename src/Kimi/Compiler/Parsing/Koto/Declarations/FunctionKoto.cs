@@ -227,6 +227,13 @@ public sealed class FunctionKoto : DeclarationKoto
     /// and the verdicts over it); the checks of the written declaration stay direct. Null for any other function.</summary>
     internal ErrorKoto? Placement { get; set; }
 
+    /// <summary>Gets or sets the key of the parser's InvalidVirtualDeclaration_Kd record on this complete virtual or override
+    /// declaration (SPEC 6.4.1), null when it is admitted or not judged: written with the record by
+    /// <see cref="Parser.JudgeVirtualAdmission"/> alone, and re-keyed with its node on a move, as <see cref="CharLiteralKoto.Cause"/>
+    /// is. The function is no recovery: only its slot eligibility (Binding.VirtualDeclaration) rests on the record, through Binding's
+    /// RestsOnSyntaxRecord.</summary>
+    internal DiagnosticKey? VirtualAdmission { get; set; }
+
     internal void PrepareBaseInitializer()
     {
         if (this.BaseInitializer is not null && !ReferenceEquals(this.BaseInitializer, this.implicitBaseInitializer))
@@ -518,6 +525,13 @@ public sealed class FunctionKoto : DeclarationKoto
         }
 
         this.Body.AddLast(item);
+    }
+
+    // Placement is held off the tree (no child walk reaches it), so its own rows are this node's.
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+    {
+        this.Placement?.ForEachRecordKey(ref keys);
+        this.VirtualAdmission = keys.Key(this.VirtualAdmission);
     }
 
     protected override void ForEachChildSlot(ref ChildSlots slots)
