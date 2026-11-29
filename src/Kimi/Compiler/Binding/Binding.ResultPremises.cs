@@ -276,8 +276,8 @@ public sealed partial class Binding
             }
         }
 
-        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } function &&
-            function.Parameters[receiver].Type.BoundType is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
+        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+            this.ParameterOf(solution.Signature, receiver) is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
     }
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
@@ -575,9 +575,11 @@ public sealed partial class Binding
         BindingScope scope)
     {
         // PLAN G1078: the solve's state is its own (Kept, at the call: `use`), rented here and returned once its openings are recorded;
-        // the value call's later checks read none of it (its solution carries none, D-971).
+        // the value call's later checks read none of it (its solution carries none, D-971). A function binder's signature is the solve's
+        // Signature, as a candidate's is (DECISIONS R7-M132).
         var kept = this.inferenceScratch.Rent(1);
-        var waited = solution with { Binder = binder, Kept = kept.AsSpan(0, 1), FirstSolve = true };
+        var function = binder as FunctionKoto;
+        var waited = solution with { Binder = binder, Signature = function is null ? default : new(function), Kept = kept.AsSpan(0, 1), FirstSolve = true };
         try
         {
             var inference = waited.BeginInference();
@@ -617,7 +619,6 @@ public sealed partial class Binding
             // over the region and its Type's clauses are the call's rows (CallRowRelation), never a second judgment of its formation. Only a
             // function binds Origin parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots
             // are fixed at its callee's reference, so only Origin parameters open.
-            var function = binder as FunctionKoto;
             if (function is not null)
             {
                 waited.OpenWaited();
