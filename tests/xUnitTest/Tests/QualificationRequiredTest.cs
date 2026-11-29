@@ -256,9 +256,10 @@ public class QualificationRequiredTest
     // receiver, reached through a value (a Name, a member access, `self`, a parenthesized callee; called, with Type arguments or not
     // called), fails the path: QualificationRequired_Kd at the access with its own cause, ValuePath, the scope declaring the member as
     // its container (Base for an inherited member, the Contract for a requirement: PLAN G1197's Message), and no repair (`V.B` would
-    // drop the receiver's evaluation). Fail-before: NoApplicableOverload_Kd at the call, and the uncalled forms accepted. The group is
-    // the call's, whatever its head: a group with a receiver shape passes (p9 and its swap keep the call's record, a Constraint-gathered
-    // group its group's own), and two paths to one function never count once (a mixed group through a value named as its Type, in both
+    // drop the receiver's evaluation). Fail-before: NoApplicableOverload_Kd at the call, and the uncalled forms accepted. A member of a
+    // conditional block keeps the path's record alone: its condition is judged only over a member the lookup selected (SPEC 8.8.1; Q13
+    // rule W; fail-before: UnsatisfiedConstraint_Kd at the access). The group is the call's, whatever its head: a group with a receiver
+    // shape passes (p9 and its swap keep the call's record, a Constraint-gathered group its group's own), and two paths to one function never count once (a mixed group through a value named as its Type, in both
     // orders; fail-before: the instance function first was accepted, its lookup head the Type function), as two paths to two functions do not (an instance function on H).
     // An uncalled mixed group through a value is SPEC 7.3.4's bound method in both orders, with or without an expected Function Type,
     // relating the receiver function (mg1-mg4; fail-before: Unsupported_Kd with the receiver function first, the lookup head the Type
@@ -277,6 +278,7 @@ public class QualificationRequiredTest
     [InlineData("contract Empty\n    func empty() -> Self\nfunc f<T>(t: T) -> T\n    T is Empty\n    return t.empty()\n", "QualificationRequired_Kd t.empty", "Empty")] // T6
     [InlineData("open struct Base\n    public init() => ()\n    public func B(x: i32) -> i32 => x\nstruct D : Base\n    public init() : base() => ()\nfunc f(d: D) -> i32 => d.B(1)\n", "QualificationRequired_Kd d.B", "Base")] // T8
     [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(v: V) -> i32 => (v.B)(1)\n", "QualificationRequired_Kd v.B", "V")] // T10
+    [InlineData("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f() -> i32 => 1\nfunc use(x: ref/S<string>) => x.f\n", "QualificationRequired_Kd x.f", "S")] // R2
     [InlineData("struct V\n    public func B(self, x: i32) -> i32 => x\n    public func B(x: i32, y: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // p9
     [InlineData("struct V\n    public func B(x: i32, y: i32) -> i32 => x\n    public func B(self, x: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // T11
     [InlineData("contract C1\n    func B(x: i32) -> i32\ncontract C2\n    func B(self, x: i32, y: i32) -> i32\nfunc f<T>(t: T) -> i32\n    T is C1\n    T is C2\n    return t.B(1, 2)\n", "ParameterShapeMismatch_Kd B", "")] // T7
