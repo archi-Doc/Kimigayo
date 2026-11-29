@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.CompilerServices;
 using Kimi.Compiler.Lexing;
 using Kimi.Diagnostics;
 
@@ -103,8 +102,8 @@ public class BinaryKoto : ExpressionKoto
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BoundArithmetic? ArithmeticStorage
     {
-        get => HirTables.PlanOf(this).Plan as BoundArithmetic;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.ArithmeticStorage(this);
+        set => HirTables.WriteArithmeticStorage(this, value);
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
@@ -113,15 +112,15 @@ public class BinaryKoto : ExpressionKoto
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal InvocationKoto? ComparisonStorage
     {
-        get => HirTables.PlanOf(this).Second as InvocationKoto;
-        set => HirTables.PlanFor(this, value is not null).Second = value;
+        get => HirTables.ComparisonStorage(this);
+        set => HirTables.WriteComparisonStorage(this, value);
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal bool ComparisonActive
     {
-        get => HirTables.PlanOf(this).Flag;
-        set => HirTables.PlanFor(this, value).Flag = value;
+        get => HirTables.ComparisonActive(this);
+        set => HirTables.WriteComparisonActive(this, value);
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
@@ -173,8 +172,8 @@ public sealed class MemberAccessKoto : BinaryKoto
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal bool IsDirectStorage
     {
-        get => HirTables.PlanOf(this).Mode != 0;
-        set => HirTables.PlanFor(this, value).Mode = value ? (byte)1 : (byte)0;
+        get => HirTables.IsDirectStorage(this);
+        set => HirTables.WriteIsDirectStorage(this, value);
     }
 
     /// <inheritdoc/>
@@ -239,23 +238,23 @@ public sealed class ConversionKoto : BinaryKoto
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal ConversionBinding ConversionBinding
     {
-        get => HirTables.PlanOf(this).Conversion;
-        set => HirTables.PlanFor(this, value != ConversionBinding.None).Mode = (byte)value;
+        get => HirTables.Conversion(this);
+        set => HirTables.WriteConversion(this, value);
     }
 
     // The syntax owns its retained plan; edits can release it with the source tree.
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal InvocationKoto? CreationStorage
     {
-        get => HirTables.PlanOf(this).Second as InvocationKoto;
-        set => HirTables.PlanFor(this, value is not null).Second = value;
+        get => HirTables.CreationStorage(this);
+        set => HirTables.WriteCreationStorage(this, value);
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal ExplicitAdaptationPlan? AdaptationStorage
     {
-        get => HirTables.PlanOf(this).Plan as ExplicitAdaptationPlan;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.AdaptationStorage(this);
+        set => HirTables.WriteAdaptationStorage(this, value);
     }
 
     /// <summary>Gets or sets the result of a direct-literal conversion folded at compile time (SPEC 13.5.4), as the
@@ -296,8 +295,8 @@ public sealed class IsKoto : BinaryKoto, IOriginClauseOwner
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     public BoundConstraint? BoundConstraint
     {
-        get => HirTables.PlanOf(this).Plan as BoundConstraint;
-        internal set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.Constraint(this);
+        internal set => HirTables.WriteConstraint(this, value);
     }
 
     /// <summary>Gets a value indicating whether syntax selected a runtime test rather than a Requirement Test.</summary>
@@ -310,20 +309,8 @@ public sealed class IsKoto : BinaryKoto, IOriginClauseOwner
     [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     public BoundRuntimeTypeTest? BoundRuntimeTest
     {
-        get => (HirTables.PlanOf(this).Second as StrongBox<BoundRuntimeTypeTest?>)?.Value;
-        internal set
-        {
-            // The test is a value; one box per node keeps rebinding free of allocation.
-            ref var row = ref HirTables.PlanFor(this, value is not null);
-            if (row.Second is StrongBox<BoundRuntimeTypeTest?> box)
-            {
-                box.Value = value;
-            }
-            else if (value is not null)
-            {
-                row.Second = new StrongBox<BoundRuntimeTypeTest?>(value);
-            }
-        }
+        get => HirTables.RuntimeTest(this);
+        internal set => HirTables.WriteRuntimeTest(this, value);
     }
 
     List<OriginRelationKoto>? IOriginClauseOwner.OriginClauses { get; set; }

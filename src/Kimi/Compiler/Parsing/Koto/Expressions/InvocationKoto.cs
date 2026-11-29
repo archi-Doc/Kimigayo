@@ -24,8 +24,8 @@ public sealed class InvocationKoto : ApplicationKoto
     [Transitional("R7", Reason = "Call plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal CallPlan? CallStorage
     {
-        get => HirTables.PlanOf(this).Plan as CallPlan;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.CallStorage(this);
+        set => HirTables.WriteCallStorage(this, value);
     }
 
     // Allocated only when at least one argument is labeled.

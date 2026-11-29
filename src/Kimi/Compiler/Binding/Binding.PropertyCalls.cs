@@ -23,6 +23,10 @@ public sealed partial class Binding
         return assignment || target.Parent?.Akind is KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement;
     }
 
+    // SPEC 15.6.4, DECISIONS R4-M154 r2.1: the declaration whose syntax binds a function's Origins and its inputs' Origins, an erased
+    // signature's Binder: an accessor view's BoundAccessor.Binder, else the function.
+    internal static Koto OriginBinder(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Binder ?? function;
+
     // SPEC 11.3: the function a custom accessor executes. A library accessor's is made once, by the library steps
     // (MakeLibraryAccessorFunctions) or an earlier use after its header, and read from then on without a write (census §8 item 1): what
     // it writes is the library's syntax and its header's interned Types, the same in every pass. A program accessor's is refreshed at each use.
@@ -33,9 +37,18 @@ public sealed partial class Binding
             return made;
         }
 
-        var function = accessor.ExecutionFunction ??= new(accessor);
-        function.RefreshAccessor();
+        var inputs = (accessor.Receiver is null ? AccessorInputs.None : AccessorInputs.Receiver) | (accessor.Input is null ? AccessorInputs.None : AccessorInputs.Input);
+        var function = accessor.ExecutionFunction ??= new(accessor.Declaration!, accessor.Property.Symbol.Name + "." + accessor.Kind, inputs);
+        function.RefreshAccessor(accessor.Declaration!);
+        for (var i = 0; i < function.Parameters.Count; i++)
+        {
+            var type = function.Parameters[i].Type;
+            HirTables.WriteMeaning(type, i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input);
+            HirTables.WriteState(type, BindingState.Resolved);
+        }
+
         function.BoundSymbol ??= new(function.Name, BindingSymbolKind.Function, function, accessor.Property.Symbol.Scope);
+        HirTables.WriteAccessor(function, accessor);
         function.BoundSymbol.Type = accessor.Result;
         function.BoundSymbol.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
         function.IsRequirement = accessor.Property.Declaration.IsContractRequirement;

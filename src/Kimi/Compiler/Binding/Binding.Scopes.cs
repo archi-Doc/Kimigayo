@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 //   (DECISIONS BU-220's key rules).
 public sealed partial class Binding
 {
-    internal BindingSymbol ParameterSymbol(FunctionKoto function, int index) => function.Accessor is { } accessor
+    internal BindingSymbol ParameterSymbol(FunctionKoto function, int index) => HirTables.Accessor(function) is { } accessor
         ? index == 0 && accessor.Receiver is not null ? accessor.SelfSymbol! : accessor.ValueSymbol!
         : DeclaredSymbols.Parameter(function, index);
 

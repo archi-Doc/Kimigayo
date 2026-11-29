@@ -59,7 +59,7 @@ public sealed partial class Binding
     private CallSubstitution SubstitutionOf(Subst subst)
     {
         var binder = subst.Binder;
-        return new(binder is FunctionKoto function ? function.OriginBinder : binder, subst.Types, subst.Lengths, subst.Origins)
+        return new(binder is FunctionKoto function ? OriginBinder(function) : binder, subst.Types, subst.Lengths, subst.Origins)
         {
             SlotOwner = binder,
             Images = subst.Inputs,
