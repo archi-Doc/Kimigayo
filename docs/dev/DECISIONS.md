@@ -757,6 +757,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Superseded in part by R7-M7: the HIR publisher walk stays a lasting component; R7 writes no column inline.
 - **R2b-D3** The declaration-table views (`ImplTable`, `VTableDef`, `UniversalRelations`, `EffectBoundTable`,
   `AvailableBounds`) are built by their first reader (R4, R5).
+  - Superseded for `EffectBoundTable` by R7-M164: the `EffectBounds` DeclQuery kind's output, not a view built by its first reader.
 - **R2b-D5** `BoundMatch` and `BoundClosure` keep their names (the plan's PatternPlan and ClosureDef) until R6.
   - Amended: until R7 (the owner, 2026-11-06, verbatim 「R7 に送る」; H15, R5-M194).
 - **R2b-D7** `HirAdjust` = `HirAcquire` + `HirAdaptation`: `@move` and `@copy` are operand Adjusts, `@ref`, `@uniq` and
@@ -26817,8 +26818,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   reader"): the name now denotes Binding's store, which already existed as four unowned Binding fields read by the solver,
   `ResolveRequirementWitness`, Hover and the other Binding components, so it is not a view derived for a later reader. Refines
   R4-M11 for the name only: the MIR view R4-M11 declined stays unbuilt and its reason holds (MIR reads witnesses through `TyCtxt`;
-  `PublishedBindingTypes` is unchanged). R2b-D3 still holds for `UniversalRelations`, `EffectBoundTable` (R7-V2f decides) and
-  `AvailableBounds` (R7-C7). Demand-built paths come with R7-D2 d3. Rejected: keeping the fields in Registration (the readers would
+  `PublishedBindingTypes` is unchanged). R2b-D3 still holds for `UniversalRelations` and `AvailableBounds` (R7-C7); R7-M164
+  supersedes it for `EffectBoundTable`. Demand-built paths come with R7-D2 d3. Rejected: keeping the fields in Registration (the readers would
   change again in V2b, V2c and D2b); renaming the record in V2a (it is renamed in V2b, the part that changes its meaning).
   Amended by R7-V2a2 (Q-643, 2026-11-22): `Find` and `TryPath` hand out only what the running pass registered, as it reads it (an
   identity with a path, `PathsOf`, rule (a) included; an `Active` path), as `OfType`'s lists already did, so their readers test for
@@ -32480,6 +32481,21 @@ Closure row of `MirCases.Branch`).
     rule's must facts rested on the tracking answer; the reason that no longer holds) and R7-M149's `landed` and Residual line;
     amends R4-M190's silence as R7-M149 amended it ("a call, or a drop whose need is decided, taking a pointer" becomes "a call or
     drop taking a pointer within the storage bound, a drop's need decided").
+- **R7-M164 R7-C9's V2f part: a Contract's effect bounds are the sixth DeclQuery kind** (2026-11-29; plan §5.1 C9, revisions 132
+  and 134; the Middle; Major, behaviour-preserving; a record by K's ruling of 11-29 05:31: `DeclQueryKind` is not a closed
+  vocabulary, and a new kind adds a row, as BU-147 and BU-265 did). `DeclQueryKind.EffectBounds`, owned by
+  `Binding.EffectDeclarations` (`EnsureEffectBounds`), outputs a Contract declaration's `BoundContract.EffectBounds` and
+  `HasEffectBounds` on its own shape (Error none, Not ready none; re-entry reads the table formed so far; Frozen Done: the library
+  pass's `CompleteEffectBounds` completes every library Contract declaration, and the freeze's `LibraryQueryFault` refuses any other
+  state). A bound Contract reference keeps no table and no state: its reads take its declaration's table (`EffectTable`), each
+  entry's identity Contract read under the reference by `IdentityContractUnder` (SPEC 8.11.1, 8.4.3, 8.9.2), the one form of the
+  rule `BoundContractReference` applies to a reference's requirements and associated Types. Removed: `BoundContract.EffectState`,
+  its resets in `PrepareContracts` and `BoundContractReference`, the reference copy, and `CompleteEffectBounds`' fixed point with
+  its scratch list. Supersedes R2b-D3 for `EffectBoundTable` (R7-M16's clause "R7-V2f decides"): the name denotes the declaration's
+  query output, which each pass's steps complete (`PrepareEffectBounds`; the library pass's `CompleteEffectBounds`) and any read
+  demands, so it is not a view derived for a later reader. Rejected: (b) the byte beside `State` with its two resets and the copy
+  (two state machines for one fact, design-v2f (c)); the kind on references' symbols with `SetQueryState`'s frozen rule narrowed
+  (loosens G949 S1-1); a per-reference memo of the substituted table (the copy again).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's

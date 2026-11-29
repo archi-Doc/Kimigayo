@@ -1545,6 +1545,9 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   row names the three folded files. No SPEC or IMPL text. Nothing frozen.
 - Revision 133 (2026-11-29, plan §14; the Middle's R7-C9 census row 7, Q-898, `artifacts/units/m-c579/d-row-ct.md`): §5.1's C9
   row records that `batch.CheckedTypes` became a `visitedParts` query (a209f8d440). No SPEC or IMPL text. Nothing frozen.
+- Revision 134 (2026-11-29, plan §14; the Middle's Q-903, R7-C9 V2f's landing, `artifacts/units/m-c579/design-c9v2f.md` r2): §5.1's
+  C9 row marks V2f's part landed (DECISIONS R7-M164); §1.1's R7 row and §5.1's V2 row read `EffectBoundTable` as the `EffectBounds`
+  DeclQuery kind's output, no longer an R2b-D3 view waiting for readers. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
