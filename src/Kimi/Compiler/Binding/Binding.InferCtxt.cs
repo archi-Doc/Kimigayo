@@ -6,23 +6,25 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // InferCtxt (SPEC 10.8; DECISIONS R7-I2): the owner of every solve's slot frames, with an undo log and snapshots.
-// - Responsibility: the slot frames (a solve's Type slots, length slots, slot bindings and environment judgments: a call
-//   candidate's, one per candidate, a Case construction's, a fixed construction's re-check, an implicit constructor's, a function
-//   reference's), held privately, with each pair slot's selector evidence (SPEC 8.1.2, 10.8: the first source's Type, whose outer
-//   Semantics every other source of the slot's binder must have; none for a slot fixed before any evidence) and the solve's node; their
-//   writes, each logged while a snapshot is open; Snapshot and Rollback. A frame lives as long as its solve, so its bindings, judgments
-//   and selectors are that solve's alone.
+// - Responsibility: the slot frames (a solve's Type slots, length slots, slot bindings, environment judgments, the own slots its
+//   seeding leaves open and the bindings and lengths its seeding fixes before any evidence: a call candidate's, one per candidate, a Case
+//   construction's, a fixed construction's re-check, an implicit constructor's, a function reference's), held privately, with each pair
+//   slot's selector evidence (SPEC 8.1.2, 10.8: the first source's Type, whose outer Semantics every other source of the slot's binder
+//   must have; none for a slot fixed before any evidence) and the solve's node; their writes, each logged while a snapshot is open;
+//   Snapshot and Rollback. A frame lives as long as its solve, so its bindings, judgments, open marks, fixed bindings and selectors are
+//   that solve's alone (R7-M40).
 // - Inputs: Rent, with the solve's node and the scope of the use the solve judges (no default: each Rent site gives its own), and
-//   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment,
-//   SetSelector, ClearTypes, ClearLengths, CopyTypes) from the unifier (Infer, InferLength, InferArrayLength), a solve's seeding and
-//   clearing, a trial's write-back and an open Origin's instantiation.
-// - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment,
-//   SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the other solves read; SlotFrame.View, the frame's scope as given,
-//   which only the unifier reads (R7-C2c2 c2-4b, design R4.12c: J4 forms a slot's bindings in that view).
+//   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
+//   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths, CopyTypes) from the unifier (Infer, InferLength,
+//   InferArrayLength), a solve's seeding and clearing, a trial's write-back and an open Origin's instantiation.
+// - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.Open,
+//   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Fixed, SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the
+//   other solves read; SlotFrame.View, the frame's scope as given, which only the unifier reads (R7-C2c2 c2-4b, design R4.12c: J4 forms
+//   a slot's bindings in that view).
 // - Invariants: no array or mutable span of a frame leaves this file, so the compiler admits no unlogged write but the environment
-//   judgments', which are written only with no snapshot open (asserted); no snapshot is open and the log is empty between two solves;
-//   a frame is returned only with no snapshot open (asserted); Rollback undoes in reverse order; the frames and the log are pooled and
-//   reused (warm 0 B). PLAN G924 AF-3b v3-A (Binding.OpenSlots' contract): an atom is never bound, so a SetType or SetLength into the
+//   judgments', the open marks' and the fixed bindings', which are written only with no snapshot open (asserted); no snapshot is open and the log is empty
+//   between two solves; a frame is returned only with no snapshot open (asserted); Rollback undoes in reverse order; the frames and the
+//   log are pooled and reused (warm 0 B). PLAN G924 AF-3b v3-A (Binding.OpenSlots' contract): an atom is never bound, so a SetType or SetLength into the
 //   frame of an in-flight owner (PushOwner to PopOwner), or one writing a Type or length that holds an atom while no owner is in flight
 //   (atoms never outlive their owners), is a broken contract: CheckOpenWrite throws, which ends the check as CheckFaulted_Kd, as the
 //   frames' other asserted invariants do (no recorded InternalInvariant_Kd).
@@ -48,9 +50,9 @@ public sealed partial class Binding
         internal SlotBinding? Next { get; set; }
     }
 
-    // One solve's slot frame: its Type slots, length slots, slot bindings, environment judgments and pair slots' selector evidence, and
-    // the solve's node, read through read-only views and written only through its operations (logged but the judgments', which are
-    // written with no snapshot open).
+    // One solve's slot frame: its Type slots, length slots, slot bindings, environment judgments, open marks, fixed bindings and pair
+    // slots' selector evidence, and the solve's node, read through read-only views and written only through its operations (logged but
+    // the judgments', the open marks' and the fixed bindings', which are written with no snapshot open).
     private readonly struct SlotFrame
     {
         private readonly InferCtxt store;
@@ -104,6 +106,19 @@ public sealed partial class Binding
         // environment receiver gave it no evidence (Infer); read by the candidate's trial (EnvironmentJudgment).
         internal PendingJudgment? EnvironmentJudgment(int slot) => this.store.EnvironmentJudgment(this.id, slot);
 
+        // SPEC 10.8.1, 9.7 (R7-M40): whether the solve's seeding left the own slot open (an inferred construction's, FixCallSlots or a
+        // Case's seeding), so that its FixedSlots binding, its own parameter, fixes nothing (SlotSolution.FixedSlot).
+        internal bool Open(int slot) => this.store.Open(this.id, slot);
+
+        // SPEC 10.8, 10.8.1: the slot bindings and lengths the solve's seeding fixed before any evidence, an open own slot as its own
+        // parameter (FixCallSlots, a Case's seeding), which SlotSolution.Fixed views; Fixed, whether the seeding fixed the slot: a binding
+        // it did not leave open.
+        internal ReadOnlySpan<BoundType?> FixedTypes => this.store.FixedTypes(this.id);
+
+        internal ReadOnlySpan<BoundLength?> FixedLengths => this.store.FixedLengths(this.id);
+
+        internal bool Fixed(int slot) => this.FixedTypes[slot] is not null && !this.Open(slot);
+
         internal void SetType(int slot, BoundType? value) => this.store.SetType(this.id, slot, value);
 
         internal SlotBinding? Bindings(int slot) => this.store.Bindings(this.id, slot);
@@ -111,6 +126,12 @@ public sealed partial class Binding
         internal void AddBinding(int slot, BoundType type, int polarity) => this.store.AddBinding(this.id, slot, type, polarity);
 
         internal void SetEnvironmentJudgment(int slot, PendingJudgment value) => this.store.SetEnvironmentJudgment(this.id, slot, value);
+
+        internal void SetOpen(int slot) => this.store.SetOpen(this.id, slot);
+
+        internal void SetFixedType(int slot, BoundType? value) => this.store.SetFixedType(this.id, slot, value);
+
+        internal void SetFixedLength(int slot, BoundLength? value) => this.store.SetFixedLength(this.id, slot, value);
 
         internal void SetLength(int slot, BoundLength? value) => this.store.SetLength(this.id, slot, value);
 
@@ -135,6 +156,9 @@ public sealed partial class Binding
         private object?[][] marks = new object?[8][];
         // Typed, so outside the object?[] log: written only with no snapshot open (asserted).
         private PendingJudgment?[][] environments = new PendingJudgment?[8][];
+        private bool[][] open = new bool[8][];
+        private BoundType?[][] fixedTypes = new BoundType?[8][];
+        private BoundLength?[][] fixedLengths = new BoundLength?[8][];
         private int[] free = new int[8];
         // PLAN G924 AF-3b v3-A: the in-flight owners' frames by level (an owner's level is its index), and per frame whether it is one.
         private int[] owners = new int[4];
@@ -164,6 +188,9 @@ public sealed partial class Binding
                     Array.Resize(ref this.nodes, this.frameCount * 2);
                     Array.Resize(ref this.marks, this.frameCount * 2);
                     Array.Resize(ref this.environments, this.frameCount * 2);
+                    Array.Resize(ref this.open, this.frameCount * 2);
+                    Array.Resize(ref this.fixedTypes, this.frameCount * 2);
+                    Array.Resize(ref this.fixedLengths, this.frameCount * 2);
                     Array.Resize(ref this.free, this.frameCount * 2);
                     Array.Resize(ref this.owning, this.frameCount * 2);
                 }
@@ -174,6 +201,9 @@ public sealed partial class Binding
                 this.selectors[id] = [];
                 this.marks[id] = [];
                 this.environments[id] = [];
+                this.open[id] = [];
+                this.fixedTypes[id] = [];
+                this.fixedLengths[id] = [];
             }
 
             if (this.types[id].Length < capacity)
@@ -183,6 +213,9 @@ public sealed partial class Binding
                 this.selectors[id] = new BoundType?[Math.Max(capacity, 4)];
                 this.marks[id] = new object?[Math.Max(capacity, 4)];
                 this.environments[id] = new PendingJudgment?[Math.Max(capacity, 4)];
+                this.open[id] = new bool[Math.Max(capacity, 4)];
+                this.fixedTypes[id] = new BoundType?[Math.Max(capacity, 4)];
+                this.fixedLengths[id] = new BoundLength?[Math.Max(capacity, 4)];
             }
 
             this.nodes[id] = node;
@@ -201,6 +234,9 @@ public sealed partial class Binding
             this.nodes[frame.Id] = null;
             Array.Clear(this.marks[frame.Id]);
             Array.Clear(this.environments[frame.Id]);
+            Array.Clear(this.open[frame.Id]);
+            Array.Clear(this.fixedTypes[frame.Id]);
+            Array.Clear(this.fixedLengths[frame.Id]);
             this.free[this.freeCount++] = frame.Id;
             if (--this.rented == 0)
             {
@@ -271,6 +307,30 @@ public sealed partial class Binding
             this.environments[id][slot] = value;
         }
 
+        internal bool Open(int id, int slot) => this.open[id][slot];
+
+        internal void SetOpen(int id, int slot)
+        {
+            Debug.Assert(this.depth == 0, "An open mark is written only with no snapshot open.");
+            this.open[id][slot] = true;
+        }
+
+        internal ReadOnlySpan<BoundType?> FixedTypes(int id) => this.fixedTypes[id];
+
+        internal ReadOnlySpan<BoundLength?> FixedLengths(int id) => this.fixedLengths[id];
+
+        internal void SetFixedType(int id, int slot, BoundType? value)
+        {
+            Debug.Assert(this.depth == 0, "A fixed binding is written only with no snapshot open.");
+            this.fixedTypes[id][slot] = value;
+        }
+
+        internal void SetFixedLength(int id, int slot, BoundLength? value)
+        {
+            Debug.Assert(this.depth == 0, "A fixed length is written only with no snapshot open.");
+            this.fixedLengths[id][slot] = value;
+        }
+
         // PLAN G924 AF-3b v3-A: the next in-flight owner's level (Binding.OpenSlots: OpenType forms the atoms of that level).
         internal int OwnerCount => this.ownerCount;
 
@@ -326,9 +386,15 @@ public sealed partial class Binding
             this.Clear(this.marks[id], count);
             this.Clear(this.selectors[id], count);
             this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
+            this.open[id].AsSpan(0, count).Clear(); // So does an open mark: a re-seeding writes its own.
+            this.fixedTypes[id].AsSpan(0, count).Clear(); // And a fixed binding.
         }
 
-        internal void ClearLengths(int id, int count) => this.Clear(this.lengths[id], count);
+        internal void ClearLengths(int id, int count)
+        {
+            this.Clear(this.lengths[id], count);
+            this.fixedLengths[id].AsSpan(0, count).Clear();
+        }
 
         internal void CopyTypes(int id, ReadOnlySpan<BoundType?> source)
         {

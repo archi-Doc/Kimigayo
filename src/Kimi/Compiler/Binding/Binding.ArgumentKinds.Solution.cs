@@ -59,8 +59,9 @@ public sealed partial class Binding
     // The SPEC 10.8 solve state of one candidate or one Case construction (DECISIONS BU-2): its Type, length and Origin slots and its
     // input Origins, with what substitution reads (scope, Self, declaring Type), its explicit Type arguments (their syntax and their
     // Types and lengths, bound once per call), whether a construction's inferred Type is checked fixed (ValidateFixedConstruction), the
-    // slot bindings fixed before any evidence (Fixed, which FixCallSlots publishes as it seeds the frame), the Origin inference its
-    // evidence begins, and a candidate's root rows, what each argument's position contributes to its call (F1, Rows; DECISIONS R4-M164).
+    // slot bindings fixed before any evidence (Fixed, the view of the frame's fixed columns that FixCallSlots or a Case's seeding
+    // publishes as it seeds the frame), the Origin inference its evidence begins, and a candidate's root rows, what each argument's
+    // position contributes to its call (F1, Rows; DECISIONS R4-M164).
     // The binder (a function or an enum) binds the Origins; the slots belong to the SlotOwner: the binder, or the structure for a
     // constructor. Invariant: a Case construction supplies data, and no operation of the shared walks (Pattern, Type, the evidence walk,
     // the defaults, the waiting-binds-F rule) reads Function; only a candidate's operations (its Constraints, its call's arguments) do.
@@ -531,10 +532,12 @@ public sealed partial class Binding
             return binding.ErasureSignatureFits(actual, type, node);
         }
 
-        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots): an explicit Type argument, or a constructor's slot
-        // that its declaring Type gives (an open construction slot is its own parameter there).
+        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
+        // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
+        // (SlotFrame.Fixed), whatever Type its binding is; never in a solution without fixed bindings (a selected call's, whose Fixed is
+        // empty), though its frame keeps its candidate's.
         private readonly bool FixedSlot(int slot)
-            => slot < this.Fixed.Types.Length && this.Fixed.Types[slot] is { } bound && OwnSlot(bound, this.SlotOwner) != slot;
+            => slot < this.Fixed.Types.Length && this.Frame.Fixed(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
