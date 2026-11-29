@@ -32707,6 +32707,46 @@ Closure row of `MirCases.Branch`).
   - The static-initializer view, which has no caller, is deleted.
   - **Reason:** R5-M9: the view's only Binding caller already writes its other facts. ARCH's limit of one bool parameter decides
     `AccessorInputs` over two bools (Y4-3 B2).
+- **R7-M169 Rule 1 reads a result default's direct borrowed inputs through `PairCases.StoredSlot`; a deferred slot's provisional
+  Origin is its meet with its pending atom (PLAN G396 (1a), ZC2-1)** (2026-11-29; Middle; Major; supersedes in part R7-M92's "A
+  deferred slot's provisional Origin is the slot's own pending atom" (:30130); closes R7-M148's Open (ZC2-1)). SPEC 8.1.1, 8.1.2,
+  8.15.2, 15.4.3, 15.6.5, 23.1.2.
+  - Rule (D1): rule 1's meet takes each direct borrowed input through `PairCases.StoredSlot`. A direct borrowed input is a borrow, or
+    a pair layer (`TryPairLayer`).
+    - It reads the input's stored outer Origin and the case the Origin is stored in.
+    - The case is: 0, every case; a bit, the binder's borrow cases; `ulong.MaxValue`, not guaranteed; none, no case.
+    - So the original's o and an annotated original's Origin are conditional operands, as an application's slot is. The condition is
+      the input Type's; the atom carries none.
+    - Rule 3 has one reader, `OwnedWithoutConditionalBorrows`: a pair operand's input is read at its pair target, every other input whole.
+    - No record moves outside the unit's rows. The one published-Origin move: pair A11-A13's `wrap<u/U>(x: u/U, b: u/Box<U>) ->
+      u/Box<U>` publishes `Intersection(Parameter:u#-1 & Input#1)`, where it published `Input#1` (M's ruling m-ruling-impl item 1).
+  - Rule (D2): a slot whose Owned premises defer publishes `Meet(meet, atom)` (`Provisional`; path 3 publishes the atom alone,
+    `Meet(static, atom)`).
+    - Final proves the atom, and `CompletedOrigin` reads a proven atom as `static`, so the slot reads as its default. A call images the
+      meet's operands by P9's substitution, as for any result.
+    - A refuted atom rests on its slot (UnboundCause path b). Its conjunct rests, and every other operand's conjunct is judged (rule W,
+      `OperandsHold`; A5's MeetNode), so the borrow case's relation is reported beside the slot's record (SPEC 8.15.2, 23.1.2).
+    - Before Final the atom keeps every reader deferred. `DeferredDefault.Completion` is removed.
+  - Reason (D1): the original's o has no `type.Origin`, so rule 1 skipped it and rule 3 failed in its borrow cases (class 3: b_t4b,
+    h).
+  - Reason (D2): a completion that carried the meet behind the atom named the callee's Input atom after a call (O1).
+  - Correction to R7-M148 (step 0 at 27ce27522e): O1's witness is the application form u1s (V; with u1n, I), unmasked.
+    - It is a throw on dev where g's return judges the call's result (BU-102). A `let`-bound unused result (u1v) completes nothing
+      foreign.
+    - b_t4b's record was D1's class 3, not a mask of O1.
+  - Rejected:
+    - `BorrowCondition` on o: an annotated original's Origin is a shared written atom, so this would be a second reading.
+    - A conditional Origin form: calls already image both forms to `static` at a value binding.
+    - An image row per (call, atom): an image atom whose binder did not fail rests on nothing, giving two Slot readers and a chain for
+      what P9 already images.
+    - Header publication, and a context argument.
+    - An Input atom for the original: against 8.1.1.
+    - A local `Operand` beside `StoredSlot`: a second copy of the pair reader.
+  - Open:
+    - The strip reads a non-borrow case of a mixed binder as its owner case, as dev's rule for an application does. The object cases
+      of a set with a borrow case (`s is ref or obj`) are not judged as `obj/T`.
+    - A borrow-case bound on a `var` region bounds it in every case (t4d; PLAN G1586).
+    - A header refutation publishes null for every case; no witness after commit B; the t4d-j3 unit reads it with G1586.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -33292,7 +33332,7 @@ Closure row of `MirCases.Branch`).
   - Open (ZC2-1): O1's deferred-completion path (a deferred end completed to another declaration's atom,
     `Binding.OriginProof.cs:447`) is now a broken-contract throw, masked on b_t4b by pm2v's default record (T4's
     `MissingOriginBinding_Kd`). The unit fixing pm2v's default images the completion at the call, with a T4b row in that unit
-    (PLAN G396).
+    (PLAN G396). Closed by R7-M169: the throw's witness is the application form u1s, not b_t4b.
   - Rejected: the AddObligation whitelist (a second copy of row 9's rule; BU-263's rejected option); a narrowed class kept for one
     form (a symptom fix).
   - Unverified: F1's residue has no hand-built test (ZC2-2: rebinding `use` over a captured value given the maker's declared
