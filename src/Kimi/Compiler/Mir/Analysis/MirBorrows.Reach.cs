@@ -987,9 +987,9 @@ internal sealed partial class MirBorrows
     // in the Call that planned it): one whose writes SPEC states writes only them, and an unplanned call none A5 follows (no
     // CallRetention, or the Limit), as Keep runs only over a plan's outputs. Where the plan has an output, Keep's walk takes route 1 at
     // every hidden key (ReadAt).
-    private void CarriedInput(ulong[] state, int value, int index)
+    private void CarriedInput(ulong[] state, int value, int index, CallRetention? plan)
     {
-        this.walkComposes = this.planned is { Composes: true };
+        this.walkComposes = plan is { Composes: true };
         if (!this.walkComposes)
         {
             return;

@@ -124,11 +124,11 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var output = this.OutputAt(position);
+        var output = this.OutputAt(this.planned, position);
         var index = this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View); // The fold Keep's walk of the output reads.
         if (output is null)
         {
-            this.CarriedInput(state, value, index); // Route 1 where the plan has no output (MirBorrows.Reach).
+            this.CarriedInput(state, value, index, this.planned); // Route 1 where the plan has no output (MirBorrows.Reach).
         }
 
         if (!this.Below(index))
@@ -201,9 +201,9 @@ internal sealed partial class MirBorrows
     }
 
     // The call's output through the input at `position` (the plan's Writes, as Keep reads them), null where none.
-    private OutputRetention? OutputAt(int position)
+    private OutputRetention? OutputAt(CallRetention? plan, int position)
     {
-        foreach (var written in this.planned is null ? default : this.planned.Writes)
+        foreach (var written in plan is null ? default : plan.Writes)
         {
             if (this.slotPositions[written.Output] == position)
             {

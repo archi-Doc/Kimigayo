@@ -37,7 +37,7 @@ internal sealed partial class MirBorrows
 
     // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
-    private readonly List<CallRetention> dropRows = []; // The composed retentions, dropsOf's ranges.
+    private readonly List<(CallRetention Row, PlaceKey Receiver)> dropRows = []; // The composed retentions and receiver keys, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's or DestroyedInput's receiver entry, Reborrowed past a Deref, -1 for none.
 
@@ -173,14 +173,19 @@ internal sealed partial class MirBorrows
         (this.argValues[0], this.argReferents[0], this.slotPositions[0], this.referentCount) = (receiver, Unread, 0, 0);
         for (var i = start; i < start + count; i++)
         {
-            var retention = this.dropRows[i];
+            var retention = this.dropRows[i].Row;
             this.deep |= this.replaying && (retention.IsLimit || retention.IsDeep);
-            if (this.writeCount > 0 && !retention.IsLimit && !retention.Writes.IsEmpty)
+            if (retention.IsLimit)
+            {
+                continue; // The depth limit at the location (R4-M153): it states no Writes.
+            }
+
+            if (this.writeCount > 0 && !retention.Writes.IsEmpty)
             {
                 this.SourceSlots(call, retention.Result.Kinds.Length, 0); // Its receiver at position 0, for Keep's Sourcing.
             }
 
-            foreach (var written in retention.IsLimit ? default : retention.Writes)
+            foreach (var written in retention.Writes)
             {
                 this.Keep(state, call, retention, written);
             }
@@ -234,14 +239,14 @@ internal sealed partial class MirBorrows
         else if (AdtDef.DestructorSymbol(type) is { } destructor)
         {
             this.Work++;
-            this.dropRows.Add(types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []));
+            this.dropRows.Add((types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []), types.DestructionReceiverKey(type)));
             return MirTypes.Parts(types, type, cases.View, ref composer, depth);
         }
 
         if (erased is not null)
         {
             this.Work++;
-            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition, cases.View));
+            this.dropRows.Add((types.RetainsErasedDestruction(erased, definition, cases.View), types.ErasedReceiverKey(erased)));
         }
 
         return false;
