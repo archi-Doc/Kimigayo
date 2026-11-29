@@ -30,7 +30,7 @@ namespace Kimi.Compiler.Mir;
 // while that least depth is d or more. Whether a value may hold a pointer is the holding walk's outcome (MirTypes.HoldsLoans' Loan): a
 // write whose pointer answer, or a kept drop's need, lies past the bound (Deep) is no redirect; it takes the input's least resting
 // depth instead (`resting`; depth 1 for every input at such a call or drop), and a landing past that depth, or a local root's Past
-// element, holds only without it: the landing fact's answer past the bound (DECISIONS R7-M149, R7-M1xx).
+// element, holds only without it: the landing fact's answer past the bound (DECISIONS R7-M149, R7-M163).
 // A local root lands only through its own one element and one Deref, past an own step where its
 // element is past one or an own step follows the Deref.
 // The rule (Storing, at Flow.Store in the checks replay): a store in safe code whose destination lands past input i (depth 2 or more),
@@ -43,7 +43,7 @@ namespace Kimi.Compiler.Mir;
 // on its decided rows as on exact ones; where the rule refuses there, a missing Value or pair row is not conclusive, so the store takes
 // OwnershipDepthLimit_Kd instead, the record a Deep call takes (MirBorrows.Reports' Limit): the body's own check, independent of each
 // caller's record at its call (SPEC 23.1.2; the Middle's G408-B A5 ruling 1). So does a refusal at a landing past an input's least
-// resting depth, where the landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M149, R7-M1xx): the store's one outcome (`overstoredPast`)
+// resting depth, where the landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M149, R7-M163): the store's one outcome (`overstoredPast`)
 // joins the contract's Deep and the landing's, and Locations records by it.
 // Never where the value's own part is the destination's layer, reached through no own step (a self-link, O-56 (a), SPEC 5.2.1).
 // The own step applies only at a destination whose own address holds raw layers none of which states an Origin (MirBorrows.PunKeys'
@@ -241,7 +241,7 @@ internal sealed partial class MirBorrows
             {
                 // Its destruction may run code that writes a pointer it holds where its need is decided (A2's question, its root Type);
                 // where either answer lies past the bound the redirect is not applied, and the landing rests on the bound (DECISIONS
-                // R7-M149, R7-M1xx).
+                // R7-M149, R7-M163).
                 var need = MirTypes.Need(types, cases.TypeOf(terminator.Place), cases.View, this.entered);
                 var decided = held.IsDecided && need.IsDecided;
                 (all, rests) = (all || decided, rests || (!decided && !need.IsNone));

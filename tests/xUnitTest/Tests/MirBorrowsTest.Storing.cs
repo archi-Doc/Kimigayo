@@ -185,7 +185,7 @@ public sealed partial class MirBorrowsTest
         // so the payload reads as the layer's referent and i's own value stored into the unstated layer passes as a self-link (PLAN G581).
         ["mixedUnstated"] = MixedType + "    t@follow.pair = (null, t@follow@raw@raw/u8)",
 
-        // Invalid, the depth limit (AStoreWhoseLandingRestsOnADropPastTheBoundIsTheDepthLimit): "direct" beside a local e that may hold a
+        // Invalid, the depth limit (AStoreWhoseLandingRestsOnTheBoundIsTheDepthLimit): "direct" beside a local e that may hold a
         // pointer (its raw/u8) and whose drop at st's exit needs what lies past the bound (an i64 34 entries down); st's contract is exact.
         ["localPast"] = "func mk() -> (raw/u8, " + PastNest +
             ") => $abort(\"x\")\nfunc st(t: uniq/(uniq/(raw/u8) during a))\n    let e = mk()\n    t@follow@follow = t@follow@raw@raw/u8",
@@ -380,7 +380,7 @@ public sealed partial class MirBorrowsTest
     // it, so d needs no drop and no Drop is built: nothing caps the landing, and the exact rule refuses the store (st's contract is
     // exact: d's Types are all entered within the bound).
     // So is a write whose pointer answer rests on the bound (MirTypes.HoldsLoans' Loan: Deep, a value that holds a pointer only past it;
-    // R7-M1xx, PLAN G1558; twins dstNoPtrRuns0, dstPastPtrRuns0, dstFieldNoPtrRuns0, dstWrapNoPtrRuns0, dstLocalNoPtrRuns0, dstCallArg0,
+    // R7-M163, PLAN G1558; twins dstNoPtrRuns0, dstPastPtrRuns0, dstFieldNoPtrRuns0, dstWrapNoPtrRuns0, dstLocalNoPtrRuns0, dstCallArg0,
     // dstStoreNoPtr0 and their "Other" and "Reached" counterparts): a decided drop of d of scalars beside a string (d's pointer, if any,
     // lies past the bound: {1} ends in a borrow 34 entries down, P33), through a Wrap Field, of a local, a call taking a Copy of r's
     // referent and a depth-1 store into t's referent each leave the landing resting, so the refusal past depth 1 is the depth limit at
