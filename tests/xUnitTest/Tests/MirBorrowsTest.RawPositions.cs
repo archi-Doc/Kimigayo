@@ -535,10 +535,10 @@ public sealed partial class MirBorrowsTest
         program.Problems.Clear();
         var body = new MirBody();
         body.Reset(Body(program, "w").Key, default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, default));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, default));
         var pointer = c.Types.Pointer(BoundType.I32);
         var reference = c.Types.Reference(SemanticsKind.Ref, pointer);
-        MirPlace Local(BoundType type) => new(body.AddLocal(new(type, MirLocalKind.Var, default)));
+        MirPlace Local(BoundType type) => new(body.AddLocal(c.Types, new(type, MirLocalKind.Var, default)));
         var (p, q, v, r) = (Local(pointer), Local(pointer), Local(pointer), Local(reference));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         int Constant(BoundType type, long n) => body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, type, n))));
@@ -584,11 +584,11 @@ public sealed partial class MirBorrowsTest
         body.Reset(shape.Key, default);
         foreach (var local in shape.Locals[..(stored ? 3 : 2)])
         {
-            body.AddLocal(local); // The Return local and the Arg locals p (and out), as the builder gives them.
+            body.AddLocal(c.Types, local); // The Return local and the Arg locals p (and out), as the builder gives them.
         }
 
         var (p, pointer) = (new MirPlace(1), shape.Locals[1].Type!);
-        var v = new MirPlace(body.AddLocal(new(pointer, MirLocalKind.Var, default)));
+        var v = new MirPlace(body.AddLocal(c.Types, new(pointer, MirLocalKind.Var, default)));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         var block = body.AddBlock();
         body.Push(block, MirStatement.Assign(v, MirRvalue.Storage(p, pointer), At(1)));
@@ -620,11 +620,11 @@ public sealed partial class MirBorrowsTest
         body.Reset(shape.Key, default);
         foreach (var local in shape.Locals[..4])
         {
-            body.AddLocal(local); // The Return local and the Arg locals r, p and out, as the builder gives them.
+            body.AddLocal(c.Types, local); // The Return local and the Arg locals r, p and out, as the builder gives them.
         }
 
         var (p, pointer) = (new MirPlace(2), shape.Locals[2].Type!);
-        var v = new MirPlace(body.AddLocal(new(pointer, MirLocalKind.Var, default)));
+        var v = new MirPlace(body.AddLocal(c.Types, new(pointer, MirLocalKind.Var, default)));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         var block = body.AddBlock();
         body.Push(block, MirStatement.Assign(v, MirRvalue.Storage(p, pointer), At(1)));
@@ -654,10 +654,10 @@ public sealed partial class MirBorrowsTest
         program.Problems.Clear();
         var body = new MirBody();
         body.Reset(Body(program, "w").Key, default);
-        body.AddLocal(new(BoundType.I32, MirLocalKind.Return, default));
+        body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Return, default));
         var reference = c.Types.Reference(SemanticsKind.Ref, BoundType.I32);
         var pointer = c.Types.Pointer(reference);
-        MirPlace Local(BoundType type) => new(body.AddLocal(new(type, MirLocalKind.Var, default)));
+        MirPlace Local(BoundType type) => new(body.AddLocal(c.Types, new(type, MirLocalKind.Var, default)));
         var (z, y, x, p, v) = (Local(BoundType.I32), Local(BoundType.I32), Local(reference), Local(pointer), Local(pointer));
         SourceInfo At(int id) => new(new(0, id), 0, true);
         int Constant(long n) => body.AddOperand(MirOperand.Const(body.Const(new(MirConstKind.Integer, BoundType.I32, n))));
