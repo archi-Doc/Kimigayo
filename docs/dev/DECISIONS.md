@@ -7500,6 +7500,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
     exposed local; Mixing runs before the slots are numbered where a call has a write source or a store passes a Deref
     (`WriteSourced`). The two Rejected unboundings hold as stated for a call's write; the body's own store unbounds from that point
     on, not at the borrow or address, and does unbound the holder a call writes.
+  - Amended by R4-M254 (G1446): a local holds only calls' results at a point where it is returned (a direct store gives it a
+    call's result, or a whole Move or Copy a returned local's) and its write slots lack Φ_B there; "unless it is an argument,
+    stored by an Assign other than ..." is read per point through the slot, an argument's clause staying; Mixing runs before the
+    slots are numbered in every view (`WriteSourced` and `Rewrite` are removed).
 - **R4-M221 The A5 landing hunk: W's one step decision past a holder's layer (c1) and the Φ_E rule at a kept binding's hidden
   layers (c4)** (2026-11-19, landed with the A5 one-tree landing, Q-539; Middle, A5; Major, an acceptance mover; the owner's O-312
   (a), O-389 (a), O-398 (a), O-418 (a) and O-424 (a); design `middle\notes\a5v-landing-hunk-design.md` Revisions 1-7 (R7.7) and
@@ -8650,10 +8654,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
     no source slot's input by Value (KeepsSourced); otherwise, a mixed local's value or a part store included, Φ_B. The Case and
     referent bounds hold at a point only while the root's write slots lack Φ_B (`MirBorrows.Values`' Read); Rewrite replaces the
     slots at a whole store and clears them at a storage start or end and a call's result.
-  - Φ_B (`MirBorrows`' `Built`, element 6; `Markers` 7): an A5 set marker, no closed vocabulary. It is written only into write
-    slots (Store, and Rewrite's copy of a source slot), read only by Read's bound test, and never in a value's set, so no check,
-    record or Cause reads it. `mixed` (flow-insensitive, a direct part or non-Whole store) and Φ_B (flow-sensitive, a store through
-    a Deref) are two forms of "the body stored a value of its own"; removal stage R7, after G1093 lands (PLAN G1446).
+  - Φ_B (`MirBorrows`' `Built`, element 5; `Markers` 6): an A5 set marker, no closed vocabulary. It is written only into write
+    slots (Store, by `WriteStored`), read only by Read's bound test, and never in a value's set, so no check, record or Cause
+    reads it. Superseded in part by R4-M254 (G1446): Φ_B is the one form of "the body stored a value of its own", written by
+    direct stores too; `mixed` is removed.
   - Reason: SPEC 15.6: a write through a reference "adds the written value's Loans to every holder it may reach and ends none", and
     the bounds hold only from a local that holds only calls' results; no owner cost covers the body's own store. The split from a
     call's write is O-383 (b)'s recorded scope (R4-M220 approximation (1): caseWriteR2LenderUseOk and caseWriteR2ExposedUseOk stay
@@ -8673,8 +8677,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     each stored through (PLAN G768). The linear-work row grows x1.9 per doubling (5214, 8839, 16124). Measured cost (R1.6, 11-26,
     53 A5 programs against dev): A5 Work +4.9% (at most +11.8%, Iterators), cold A5 allocation +1.0%, warm allocation 0; the
     Middle accepts it for the class 1 fix (RQ8), and G768 is its removal row.
-  - Limit: Mixing's `mixed` is flow-insensitive, so a Move through a reference of a local the body mixes elsewhere reads the
-    target whole: vLaterMixed and vEarlierMixed (valid) are rejected at `a = 2`, as dev rejects the direct form vLaterMixedDirect.
+  - Limit superseded by R4-M254 (G1446): vLaterMixed, vEarlierMixed and vLaterMixedDirect are accepted.
+  - Superseded in part by R4-M254 (G1446): WriteSourced, Rewrite and "where that local is not mixed" go; a store's slot
+    update is Store's on both paths (`WriteStored`), and the bounds read only a returned root.
 - **R4-M251 A5's storing rule and the drop rule read a body's Types as its identity premises make them (G986, MIR half)**
   (2026-11-28; Middle, A5 and the builder; Major, an acceptance mover) SPEC 8.2.3 (an identity premise makes the parameter the
   stated Type in its scope), 5.2.1 and 15.6.4 rule A. The Binding half is BU-276.
@@ -8774,6 +8779,51 @@ and migration obligations remain in force; no numeric cap changes are authorized
     identity is read with the heir as Self (`Addable<D>` for D : B; SPEC 8.6.2 gives `Addable<B>`), since the declared Self is per
     path and one key holds D's own and inherited conformances. Whether a use over a failed conformance is a derived record is
     R7-E5's question; no suppression is added here.
+- **R4-M254 A store of the body is Φ_B in its holder's write slot, direct or through a Deref; `mixed` is removed (G1446)**
+  (2026-11-29; Middle, A5; Major, an acceptance mover) SPEC 15.6 Holders and its write sentence (l. 547-548), 15.1.1, 7 (a
+  parameter's storage is never reassigned). Supersedes R4-M250's two-forms sentence and its Limit; amends R4-M250's Rule and
+  R4-M220 (`Returned`, "A call's write is a source").
+  - Rule: a local is returned when a direct store gives it a call's result (`MirBorrows.Holders`' one classifier `Puts`:
+    ResultValue), or a whole Move or Copy gives it a returned local's value, Case payload or held reference (Mixing's edges); an
+    argument never is (its value at entry is the caller's; Mixing reads no store into one, SPEC 7; Mixing's one destination
+    predicate, `Filled`). A local that no direct store fills is not returned; it holds no call's result. The Case and referent
+    bounds read only a returned root (Returned). A returned local takes a write slot where a value that is no call's result may reach it
+    (`written`: a store of the body's own value, a whole Move or Copy of a local that is not returned, a store through a Deref, a
+    call's write source; spread over the same edges). Every store into such a local puts into its slot what `Puts` makes of the
+    value (`WriteStored`, read by `MirBorrows.Flow`' Store on its direct and its through-Deref path): a whole direct store replaces
+    the slot, a direct part store joins it, a store through a Deref joins it at each holder it reaches; Φ_B for the body's own value
+    or a value of a local that is not returned, the source's slot for a returned local, nothing for a call's result. A storage
+    start or end clears it. The bounds hold at a point while the root's write slots lack Φ_B (`MirBorrows.Values`' Read).
+  - Removed: `mixed`, Mixing's flow-insensitive "may hold the body's own value"; `WriteSourced` (Mixing runs once per view before
+    the slots are numbered); `Rewrite` and the Assign's and Call's slot updates after Store.
+  - Reason: SPEC 15.6's bounds apply "from a local that holds only such a reference or such a result", at the read; a whole store
+    completely replaces the holder's value (l. 547), so a value the body stores before a refill or after the read does not decide
+    the read. One meaning ("at this point the local may hold a value that is no call's result"), one representation (Φ_B in the
+    write slot), one classifier (`Puts`) for direct and through stores.
+  - Exactness: a local that is not returned holds no call's result at any point (a write through a reference ends none, and a
+    call's write keeps the local's kind, R4-M220), so it is read whole without a slot; a local that no direct store fills holds
+    no call's result either, so its whole read is exact (dev's `!mixed` bounded it, the looser reading).
+  - Basis of the moves: SPEC 15.6's text states neither bound through a local; each acceptance move rests on the owner's
+    decisions, and the SPEC sentence stays a proposal for the owner's explicit revision (R4-M220). O-383 (b) (the Case bound):
+    vLaterMixed, vEarlierMixed, vLaterMixedDirect, vRefillOk, vLaterWholeOk, vArgRefillOk, vChainRefillOk, tKeepsRefillOk and
+    tLoopScopeOk. O-437 (b) (the referent bound): wrapLaterPartOk, tPartWholeOk, tPartRefillMoveOk (a result Moved whole,
+    O-383 (b)), tCallPartRefillOk and tThroughDirectRefillOk.
+  - Rows (`MirBorrowsTest`): 13 of those accepted, and vChainRefillOk as the N = 3 case of
+    `ALocalRefilledAfterItsMoveStaysBoundedInLinearWork`; the 14 twins iLaterMixed, iEarlierMixed, iLaterMixedDirect, iRefillBad,
+    iEarlierWholeBad, wrapEarlierPartBad, tWholePartBad, tPartMoveBad, tCallPartKeepsBad, tKeepsBad, tThroughDirectBad,
+    tLoopScopeBad, tWriteSourceMoveBad and tArgThroughBad rejected at their writes (records added on I programs counted, Q13);
+    R4-M250's 35 programs, R4-M220's V rows and the `*MixedBad` rows unchanged;
+    `ALocalRefilledAfterItsMoveStaysBoundedInLinearWork` and `ALocalRefilledByACallStaysBoundedInLinearWork`.
+  - Limit: a call's result stored into a part is the body's own value (`Puts`' `part || KeepsSourced`), so tCallPartOk (valid
+    by O-437 (b)) stays rejected (PLAN G<n>); A5 joins a local's paths before either bound, so vBranchOtherPath (valid by
+    O-550 (a)) stays rejected at `a = 2` (PLAN G1508).
+  - Cost: Mixing runs in every view (linear: each statement, block, returning call's KeepsSourced and call's Writes; WriteSourced's
+    pass goes); one write slot per local that is both returned and written; at a store into such a local one `Puts`. Two
+    scaling rows hold the work linear, and the `MirBorrowsTest` `Purpose=Allocation` rows hold warm allocation (the numbers are
+    in the commit). A5 Work and cold allocation are not measured per unit (R7-M21 (1)); the checkpoint watches them.
+  - Rejected: a slot for every local the body stores (every non-argument local bounded: the same answers with a slot in most
+    locals of every body); keeping `mixed` beside `returned` for a local no store gives a value (two arrays for a case 15.1.1
+    excludes); write slots only for holders (Ends would need a second test).
 - **Owner decisions, only when triggered:** O1 a MIR vocabulary member or `IntrinsicId`; O2 a total cap above 142,000;
   O3 an acceptance change outside plan Appendix B (C1–C6 and X1–X3 with a SPEC clause; T1–T4 belong to R7), any rejection
   of a milestone or library program, or a row reopening a SETTLED entry; O4 a general SPEC rule left Unsupported at the R4
