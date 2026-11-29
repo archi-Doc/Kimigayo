@@ -20927,7 +20927,7 @@ resumed by R4-M86 (2026-10-20).
   - Reason: in a self-call or an own construction the caller's Types and the callee's patterns intern to one instance, so the
     unconditional shortcut held without binding the slot and a valid program got UnboundTypeArgument_Kd or UnresolvedBinding_Kd
     (r2-in, p1, p4, c2-case). Cost: in a self-call Infer walks each identical level again, about d²/2 visits on a chain of depth d
-    (t7-deep measured **PENDING**); outside a callee's scope MentionsSlots returns false once per maximal identical pair.
+    (t7-deep, depth 40, is timed with G1516's commit 2); outside a callee's scope MentionsSlots returns false once per maximal identical pair.
   - Rejected: distinct slot Types per call (re-interns every pattern); a self-call bool; FixedSlot re-deriving OpenConstructionSlot
     (a second copy of the open rule, which misses the Case seeding); a recorded slot count in InferCtxt (restates CallSlotCount, and
     its writer misses the Case seeding); a Binding parameter on SolveBinder's constructors (SolveBinder is formed per read); a
