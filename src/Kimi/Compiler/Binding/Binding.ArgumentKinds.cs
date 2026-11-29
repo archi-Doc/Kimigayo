@@ -50,7 +50,8 @@ namespace Kimi.Compiler;
 //   (PrepareArgument) a Function, Case, Reference or Literal, P2 a Function or Case result (AwaitsCallAtResult) or a Reference one
 //   (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, and the operand probe
 //   (BindIndependentOperand) a Function or Case; ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
-//   combines the two; a deferred part (WasDeferred, a recorded Call) stays so after its
+//   combines the two, and PrepareArgument reads it before any probe, so a Join or a deferred Call is probed once per pass; a
+//   deferred part (WasDeferred, a recorded Call) stays so after its
 //   completion, so its Type is never evidence for an outer slot, and so does a callable one (WasWaitingCallable), whose completion
 //   context the fixed-binding check derives again; a Literal is evidence only through the default recorded for the
 //   selected candidate; a Never-typed part is no evidence (SPEC 10.8).
@@ -444,9 +445,12 @@ public sealed partial class Binding
 
         var kind = ClassifyPart(part);
 
-        if (this.KindOf(part) == PartKind.Join)
+        // Prepared once per pass, by its probe (DECISIONS BU-2): a Join, on which the call rests when it failed, and a Call the probe
+        // deferred, bound again only by a completion that binds it (its call's or a join's, at a Type or alone); neither is probed again.
+        var recorded = this.KindOf(part);
+        if (recorded is PartKind.Join or PartKind.Call)
         {
-            return !this.PartFailed(part); // Prepared once per pass, by its probe; the call rests on a failed one.
+            return recorded == PartKind.Call || !this.PartFailed(part);
         }
 
         if (kind == PartKind.Aggregate)
