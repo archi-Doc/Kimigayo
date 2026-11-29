@@ -1234,11 +1234,12 @@ public class ContractBindingTest
     // conditional conformance (Range's Iterable when S is PrimitiveInteger) is not registered at point 1 either (R10: no IteratorType).
     // These are today's records; from the split the library pass registers the base before the program pass, and a program pass that read
     // the base from its start would find Array's Element at once (R5 and R6 lose their Unsupported_Kd) and Range's IteratorType at point 1
-    // (R10 moves: on the trial split it read three InvalidConstraint_Kd and an AmbiguousBinding_Kd).
+    // (R10 moves: on the trial split it read three InvalidConstraint_Kd and an AmbiguousBinding_Kd). Each clause's InvalidConstraint_Kd
+    // rests on that missing information (R7-M62), a derived issue since R7-E5 c2-0.
     [Theory]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "InvalidConstraint_Kd Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "InvalidConstraint_Kd Unsupported_Kd")]
-    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "InvalidConstraint_Kd UnresolvedBinding_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Array<i32>.Element>", "Unsupported_Kd")]
+    [InlineData("contract K<T>\nstruct V\n    Self is K<i32>\nstruct W\n    Self is K<Kimi.Dictionary<i32, i32>.Element>", "Unsupported_Kd")]
+    [InlineData("contract K<T>\nstruct W\n    Self is K<Kimi.Range<i32, i32>.IteratorType>", "UnresolvedBinding_Kd")]
     public void ALibraryConformanceIsReadFromItsRegistrarsStep(string source, string codes) => AssertBindingCodes(source, codes);
 
     // PLAN G949 S1-r1b, rule (a) at ImplTable's lookups (F's ruling 170 condition (2), and g9 of the S1-r2 note's C7): a reader that does not

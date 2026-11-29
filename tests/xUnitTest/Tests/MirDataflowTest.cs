@@ -63,9 +63,9 @@ public sealed class MirDataflowTest
     [Fact]
     public void TwoEdgesIntoOneBlockCarryTheirOwnStates()
     {
-        var (_, types) = MirModelTest.Fixture();
-        var body = MirModelTest.NewBody(types);
-        var flag = MirModelTest.Local(body, BoundType.I32);
+        var (c, types) = MirModelTest.Fixture();
+        var body = MirModelTest.NewBody(c.Types, types);
+        var flag = MirModelTest.Local(c.Types, body, BoundType.I32);
         var (entry, exit) = (body.AddBlock(), body.AddBlock());
         body.AddCase(0, exit);
         body.Terminate(entry, MirTerminator.SwitchInt(MirOperand.Copy(flag), 0, 1, exit, default));

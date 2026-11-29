@@ -24,7 +24,7 @@ public sealed partial class Binding
     private int waitingBase;
 
     // DECISIONS BU-240 (the owner's O-392 (c), G812 rulings 109, 111; temporary, removed with (R)): the components down to the part
-    // where the last argument fit failed (FitArgument's Inapplicable): a Tuple or array literal's element (ProbeAggregateArgument)
+    // where the last argument fit failed (FitArgument's Inapplicable): a literal's part at its component (ProbeAggregateArgument)
     // or a join's child position (FitsPosition), below the layer it is borrowed at (FitComposite), then, below a typed part, the
     // components its structural fit names (FitTyped), below a part awaiting its call, its checked verdict's (FitChecked,
     // CheckedVerdict.Misfit); none where the failure is the argument's own. A value call on the split reads it right after the fit and
@@ -143,58 +143,44 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 4.3, 4.6.2, 10.5.1: a Tuple or array literal or a mixed range fits a candidate's Type by its shape and parts, read only: each
-    // element as an argument at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary.
+    // SPEC 4.3, 4.6.2, 10.5.1, 12.4.3: a Tuple, array or Dictionary literal or a mixed range fits a candidate's Type by its shape and
+    // parts, read only: each part as an argument at its position (FitElement), so a nested literal fits a ref/(...) position as a
+    // borrowed temporary.
     private CandidateApplicability ProbeAggregateArgument(Koto source, BoundType expected, BindingScope scope)
     {
         source = KotoHelper.UnwrapParentheses(source);
-        if (source is ArrayLiteralKoto array)
+        if (LiteralPartCount(source) is var count and >= 0)
         {
-            // SPEC 4.3: a call-argument literal fits the candidate's owned fixed array of exactly its length, or its owned Array: the
-            // shape it constructs there (ConstructsAt, the one array length rule).
-            if (!this.ShapeFits(expected.Semantics == SemanticsKind.Owner && this.ConstructsAt(array, expected)))
+            // SPEC 4.3: a call-argument array literal fits the candidate's owned fixed array of exactly its length, or its owned Array:
+            // the shape it constructs there (ConstructsAt, the one array length rule); SPEC 3.8: a Tuple literal a Tuple of its length;
+            // SPEC 12.4.3: a Dictionary literal, the remaining form of LiteralPartCount, a Dictionary (ExpectedChild).
+            if (!this.ShapeFits(source switch
+            {
+                ArrayLiteralKoto array => expected.Semantics == SemanticsKind.Owner && this.ConstructsAt(array, expected),
+                TupleLiteralKoto tuple => TupleShapeAt(tuple, expected),
+                _ => ExpectedChild(source, 0, expected) is not null,
+            }))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
             var first = this.positionOperations.Count;
-            for (var i = 0; i < array.Elements.Count; i++)
+            for (var i = 0; i < count; i++)
             {
                 var met = this.waitingParts.Count;
-                var result = this.FitElement(array.Elements[i], ExpectedChild(array, i, expected)!, scope);
-                this.WaitingWithin(met, 0);
+                var part = LiteralPart(source, i, out var child);
+                var result = this.FitElement(part, ExpectedChild(source, child, expected)!, scope);
+                this.WaitingWithin(met, child);
                 if (result != CandidateApplicability.Applicable)
                 {
-                    this.argumentMisfit = this.argumentMisfit.Within(0);
+                    this.argumentMisfit = this.argumentMisfit.Within(child);
                     return result;
                 }
             }
 
-            if (array.FillLength is not null)
+            if (source is ArrayLiteralKoto { FillLength: not null })
             {
                 this.positionOperations.RemoveRange(first, this.positionOperations.Count - first); // SPEC 10.4: a fill stays one argument.
-            }
-
-            return CandidateApplicability.Applicable;
-        }
-
-        if (source is TupleLiteralKoto tuple)
-        {
-            if (!this.ShapeFits(TupleShapeAt(tuple, expected)))
-            {
-                return CandidateApplicability.Inapplicable;
-            }
-
-            for (var i = 0; i < tuple.Elements.Count; i++)
-            {
-                var met = this.waitingParts.Count;
-                var result = this.FitElement(tuple.Elements[i], ExpectedChild(tuple, i, expected)!, scope);
-                this.WaitingWithin(met, i);
-                if (result != CandidateApplicability.Applicable)
-                {
-                    this.argumentMisfit = this.argumentMisfit.Within(i);
-                    return result;
-                }
             }
 
             return CandidateApplicability.Applicable;
@@ -219,10 +205,10 @@ public sealed partial class Binding
             return start != CandidateApplicability.Applicable ? start : this.ProbeRangeBoundary(range.End, ExpectedChild(range, 1, expected)!, this.EndType, scope);
         }
 
-        throw new InvalidOperationException("A composite argument is a Tuple or array literal, a join or a mixed range (InternalInvariant).");
+        throw new InvalidOperationException("A composite argument is a Tuple, array or Dictionary literal, a join or a mixed range (InternalInvariant).");
     }
 
-    // SPEC 10.5.1, 10.4 step 1: a Tuple or array literal argument's element at its position, fitted as an argument (FitArgument), its
+    // SPEC 10.5.1, 10.4 step 1: a literal argument's part (LiteralPart) at its position, fitted as an argument (FitArgument), its
     // operation appended to the positions the candidate is ranked by and step 5 reads (positionOperations) after a nested literal's own
     // positions: a nested literal's own class is its own fit's (FitComposite), Literal by value or a borrowed temporary at ref/(...). A
     // waiting one that checks there is Applicable here; the selected candidate completes it.
@@ -266,9 +252,9 @@ public sealed partial class Binding
     // its sources hold there (PositionKind, ChildPositions), as its evidence does: a failed part fits every candidate (SPEC 23.1.2); a
     // waiting part (a Call, Case, Function or Reference that awaits its call) fits as an argument part (FitArgument: SPEC 10.5.1 classifies
     // each source as that argument), at any position; an Aggregate position by each part's shape and then its child positions; a Typed
-    // one by each typed part's own Type (FitsTypedPart), ranked once; a Tuple or array literal part of a Typed or waiting position by its
-    // own parts (FitsWholeAt, rule A); any other part (a typed or Dictionary part of a waiting position: typed parts with no common Type,
-    // U1.6g (a)) by its late Type (LateFits), which applies no late write: the writes the late fits record are dropped per candidate, as
+    // one by each typed part's own Type (FitsTypedPart), ranked once; an aggregate literal part of a Typed or waiting position by its
+    // own parts (FitsWholeAt, rule A); any other part (a typed part of a waiting position: typed parts with no common Type, U1.6g (a))
+    // by its late Type (LateFits), which applies no late write: the writes the late fits record are dropped per candidate, as
     // no reader applies them (TryPropagate computes its own). Every row is a pre-selection fit: the structural part alone, an erasure's
     // Origin and Loan contract the conversion's after selection (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow
     // ruling 184).
@@ -283,7 +269,7 @@ public sealed partial class Binding
         return fits;
     }
 
-    // SPEC 10.5.1 ¶2, 4.3.1 Places, 15.6.1 (PLAN G924 rule A; ArgFlow ruling 184): a Tuple or array literal part beside a typed or a
+    // SPEC 10.5.1 ¶2, 4.3.1 Places, 15.6.1 (PLAN G924 rule A; ArgFlow ruling 184): an aggregate literal part beside a typed or a
     // waiting part at a position is fitted by its own parts at the position's Type, as an aggregate position is (each element still
     // fitted to it, by the pre-selection fits of its kind), never whole.
     private bool FitsWholeAt(Koto part, BoundType type)
@@ -311,10 +297,11 @@ public sealed partial class Binding
                 _ when this.AwaitsParameterType(part) => this.FitArgumentPart(part, type, this.ConstraintScope(part), part, out _) != CandidateApplicability.Inapplicable,
                 (PartKind.Aggregate, TupleLiteralKoto tuple) => this.ShapeFits(TupleShapeAt(tuple, type)),
                 (PartKind.Aggregate, ArrayLiteralKoto array) => this.ShapeFits(this.ArrayShapeAt(array, type)),
+                (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => this.ShapeFits(ExpectedChild(dictionary, 0, type) is not null),
                 (PartKind.Typed, _) when common is not null && this.TypedPositionPart(part) is { } own =>
                     this.FitsTypedPart(part, own, type, common, ref positionClass),
-                (_, TupleLiteralKoto or ArrayLiteralKoto) when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
-                _ => this.LateFits(part, type), // A typed part, or a Dictionary part whole (BU-43), its key and value not walked.
+                _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
+                _ => this.LateFits(part, type), // A typed part.
             };
             if (!fits)
             {
@@ -339,19 +326,22 @@ public sealed partial class Binding
             this.positionOperations.Add(new(null, common, type, ArgumentOperationKind.Value, adaptation));
         }
 
-        var children = kind == PartKind.Aggregate && this.PartsShape(start, end) is not DictionaryLiteralKoto ? this.ChildPositions(start, end) : 0;
+        var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
+        var children = shape is null ? 0 : this.ChildPositions(start, end);
         for (var i = 0; i < children; i++)
         {
             var child = this.positionParts.Count;
             var met = this.waitingParts.Count;
             var fits = this.AddChildPosition(start, end, i, type) is { } element && this.FitsPosition(child, element);
             this.ClosePosition(child);
-            this.WaitingWithin(met, type.Kind == BoundTypeKind.Tuple ? i : 0);
+            var component = LiteralPartChild(shape!, i); // LiteralPart's `child`; the shape's row above fitted `type`.
+            this.WaitingWithin(met, component);
             if (!fits)
             {
-                // ComponentPath (G812 rulings 112, 114): the failing child leaves the position at its component, a Tuple's element or
-                // an array's element (ChildPattern), as a literal's element does (ProbeAggregateArgument), so the path is the argument's.
-                this.argumentMisfit = this.argumentMisfit.Within(type.Kind == BoundTypeKind.Tuple ? i : 0);
+                // ComponentPath (G812 rulings 112, 114): the failing child leaves the position at its component, a Tuple's element,
+                // an array's element or a Dictionary's key or value (ChildPattern), as a literal's part does (ProbeAggregateArgument),
+                // so the path is the argument's.
+                this.argumentMisfit = this.argumentMisfit.Within(component);
                 return false;
             }
         }
@@ -380,13 +370,13 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 10.4 step 1, 10.5.1, 10.2 row 2 (PLAN G924 rules A and B): a Tuple or array literal, a fill, a mixed range or a join its call
-    // classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each element as an argument at its
-    // position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner temporary
-    // of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit (Expected-Type
-    // fitting by value, or a borrowed temporary) and by each element position its fit visits (Positions, FitElement), recursively; a
-    // fill's element is no position (it stays one argument). A join formed part by part records one class per typed position, as one
-    // control-flow argument (FitsPosition; SPEC 10.5.1, PLAN G729).
+    // SPEC 10.4 step 1, 10.5.1, 10.2 row 2 (PLAN G924 rules A and B): a Tuple, array or Dictionary literal, a fill, a mixed range or a
+    // join its call classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each part as an argument
+    // at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner
+    // temporary of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit
+    // (Expected-Type fitting by value, or a borrowed temporary) and by each part position its fit visits (Positions, FitElement),
+    // recursively; a fill's element is no position (it stays one argument). A join formed part by part records one class per typed
+    // position, as one control-flow argument (FitsPosition; SPEC 10.5.1, PLAN G729).
     private CandidateApplicability FitComposite(Koto part, Koto node, BoundType type, BindingScope scope, out BoundArgumentOperation operation)
     {
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);

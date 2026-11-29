@@ -29,44 +29,18 @@ public sealed partial class Binding
     // The wholes recorded by the evidence walk at a bare slot, per pass (SlotSolution.BindWholes reads and removes those since its mark).
     private readonly List<(BoundType? Slot, Koto Part)> wholes = new();
 
-    // Whether a literal holds a part of Type Never at any depth of its literal parts.
+    // Whether a literal holds a part of Type Never at any depth of its literal parts (LiteralPart).
     private static bool HoldsNever(Koto part)
     {
-        switch (part)
+        for (int i = 0, count = LiteralPartCount(part); i < count; i++)
         {
-            case TupleLiteralKoto tuple:
-                foreach (var element in tuple.Elements)
-                {
-                    if (HoldsNeverPart(element))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            case ArrayLiteralKoto array:
-                foreach (var element in array.Elements)
-                {
-                    if (HoldsNeverPart(element))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            case DictionaryLiteralKoto dictionary:
-                foreach (var entry in dictionary.Entries)
-                {
-                    if (HoldsNeverPart(entry.Key) || HoldsNeverPart(entry.Value))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            default:
-                return false;
+            if (HoldsNeverPart(LiteralPart(part, i, out _)))
+            {
+                return true;
+            }
         }
+
+        return false;
     }
 
     private static bool HoldsNeverPart(Koto part)

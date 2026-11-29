@@ -179,14 +179,13 @@ internal sealed partial class MirBorrows
     // The destruction walk's visitor for the drops it runs (Composing).
     private struct Composer(MirBorrows owner) : IMirDestruction
     {
-        public readonly bool First(BoundType type, int depth)
-            => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.entered, type, out _), depth);
+        public readonly bool First(BoundType type, int depth) => MirDepths.Enter(owner.entered, type, depth);
 
         public bool Visit(BoundType type, int depth) => owner.Composing(ref this, type, depth);
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.entered, type, out _));
+            MirDepths.Meet(owner.entered, type);
             return false;
         }
     }
