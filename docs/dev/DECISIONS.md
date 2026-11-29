@@ -32319,6 +32319,30 @@ Closure row of `MirCases.Branch`).
     sentence (removeAllWriteBad) stays.
   - Rejected: keeping `Calls` as an implied destruction and adding the same arm to A5 (a second owner of which slots a row destroys);
     a second destruction column for the Callable input (one more field per form where the mask takes a bit).
+- **R7-M163 The pointer answer is an outcome; a landing a past-bound pointer may have moved is the depth limit (PLAN G1558)**
+  (2026-11-29; Middle; Major, an acceptance mover) SPEC 8.3.3, 15.6, 15.6.4 rule A, 23.1.1-23.1.2.
+  - `MirHolding.Loan` is the holding walk's pointer answer as a `MirOutcome` over `MirDepths`: Decided where a part within the
+    storage bound holds a Loan (a borrow or a raw layer), Deep where none does and a Type met past the bound is never entered within
+    it, else none. `MirBorrows.Holds` is its fail-closed projection for value flow (holder seeds, `SourceSlots`, `Unheld`, Reading's
+    record selection, the `owning` gate).
+  - The storing rule's landing fact (`Redirects`) applies a redirect only where its pointer answer is Decided (a kept Drop: pointer
+    and need both Decided); where it is Deep it keeps the least resting depth per input (`resting`; depth 1 for every input at a call
+    or drop), and a refusal at a landing past an input's resting depth is `OwnershipDepthLimit_Kd` at the store, through the store's
+    one outcome (`overstoredPast`). It replaces R7-M149's body-wide `landed`; with every input's resting depth 1 the verdict is
+    R7-M149's.
+  - O-62 (a) stands: a decided cap stays silent.
+  - Moves (Q13): I accepted -> ODL at the store (dstNoPtrRuns0, dstPastPtrRuns0, dstFieldNoPtrRuns0, dstWrapNoPtrRuns0,
+    dstLocalNoPtrRuns0, dstCallArg0, dstStoreNoPtr0); no V program newly rejected. Counted by code: a local root's Past element
+    beside a per-place resting redirect may give ODL where `UnretainedRawStore_Kd` is exact. Cost: one comparison per holding
+    query, one int array per checked body; no new walk; O2 unchanged (no codegen file).
+  - G1341's Observation joins the outcome in G1341's commit 2 (reader #11; the Middle's ruling on this unit's stop, item 2).
+  - Rejected: a `MirOutcome.Meet` (Join is the one combining operation; the drop clause reads each answer); a second Past namespace
+    for resting landings (two depth policies); a `Decided` bool beside `Loan` (two fields, one concept); one bounded publisher shared
+    with Binding's `CanCarryLoan` (cross-phase; PLAN's TyCtxt issue).
+  - Supersedes in part R4-M153 ("(tracking) and `MayNeedDrop` (generation) keep their yes: no check rests on them": the storing
+    rule's must facts rested on the tracking answer; the reason that no longer holds) and R7-M149's `landed` and Residual line;
+    amends R4-M190's silence as R7-M149 amended it ("a call, or a drop whose need is decided, taking a pointer" becomes "a call or
+    drop taking a pointer within the storage bound, a drop's need decided").
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
