@@ -32522,6 +32522,70 @@ Closure row of `MirCases.Branch`).
   demands, so it is not a view derived for a later reader. Rejected: (b) the byte beside `State` with its two resets and the copy
   (two state machines for one fact, design-v2f (c)); the kind on references' symbols with `SetQueryState`'s frozen rule narrowed
   (loosens G949 S1-1); a per-reference memo of the substituted table (the copy again).
+- **R7-M166 (G1502, G1504) A declaration's outlives cycles are read from one strongly connected pass, OutlivesCycles; each is
+  one variable whose members keep their own rows** (Middle, 2026-11-29; Major, behaviour-preserving: records unchanged; design
+  `artifacts/units/g1504/design.md` r2.8, its reviews `review-r2.md` and `review-f-r2.md`, the implementation reviews
+  `review-impl-r28a.md`, `review-f-impl-r28a.md` and `review-r28a-edits.md`, the Middle's `m-ruling-review.md`) SPEC 15.2.2,
+  15.3.5, 15.3.6 (chapter 15 :442). **Closes PLAN G1502.** Supersedes in part R7-M128 (below).
+  - **JoinVariance.** `JoinVariance(a, b)` (Binding.OriginDeclarations, beside ComposeVariance) owns the join of one variable's
+    positions (SPEC 15.3.5, 15.3.6): equal positions keep their variance, different ones are invariant, and no position (Unused)
+    adds none, in either order. Its readers are OccurrenceVariance and LocalRegionSlot. It replaced OccurrenceVariance's local
+    `Join` and LocalRegionSlot's join expression, and equals each on every input that caller passes.
+  - **The pass.** OutlivesCycles (Binding.LocalRegions) computes the outlives cycles once per FixDeclaredRegions close and once per
+    `var` candidate (RegionValue). They are Tarjan's strongly connected sets over the upper bounds BoundAtoms reads. Their nodes
+    are the root and the regions ReadThrough admits: an own `var` region with an answer, and a waiting `let` region not at a
+    contravariant row.
+    - Each set is one variable, `OutlivesVariable(Start, Count, Bounded, Visit)`. `Bounded` means a member has an upper bound
+      outside the set. Each member keeps its own row and its own lower bounds. A contravariant waiting region is admitted by no
+      edge, so it closes alone.
+    - One table holds the variables: `regionVariables`, `outlivesMembers`, `outlivesVariables` and `outlivesStack`.
+      - Each run records both list counts on entry. In a `finally` it removes its members' keys and truncates both lists
+        (EndOutlivesRun), so a run nested in another leaves the outer one intact.
+      - Readers reach the tables by index only. ResetLocalRegions clears all four each pass.
+    - A visit reads no candidate, since BoundAtoms reads published values only. So a run never starts inside another run's visit;
+      OutlivesCycles throws an internal invariant if it does.
+  - **The readers.**
+    - VarCandidate(region, variable) is SPEC 15.3.6's table at the member's own row. Where `ReadsLowerBounds(row, Bounded)` holds,
+      it takes the member's LowerBound: its own Targets, as R7-M128 states. Otherwise it takes the variable's UpperBound. A row
+      that reads lower bounds reads no UpperBound, which is G1502's unused upper-bound read.
+    - UpperBound(variable) meets every member's upper bounds. It is read once per variable at its set's close, and each member
+      whose row reads it takes that one value. An upper bound naming a member is the variable itself (15.2.2: V outlives (V and y)),
+      so it is skipped (InVariable).
+    - FixWaiting's reading cycles (the owner's O-544 (b)) are Tarjan's sets over these variables. A variable's edges are its
+      members' own reads, by each member's own row: its Parents unless the row is contravariant, and its Targets where
+      ReadsLowerBounds takes them over the variable's Bounded. A reading cycle's variables are each their own, so O-544 (b) is
+      unchanged.
+    - PublishWaiting publishes by variable: each variable a member's candidate names first, then each member with its own
+      candidate.
+  - **This join is SPEC :442's,** as the read-through before it was. It is not O-544 (a)'s rejected "one candidate per reading
+    cycle at its members' joined row".
+  - **Order.** The sets do not depend on the slot order or on a run's root. A variable's UpperBound is one interned meet in every
+    fold order, because Meet sorts and deduplicates its operands. The one residual is a fold over an anchor, an Unstated atom and a
+    third atom: the members already differed there by their walk order, and no program is known to reach it. So R7-M128's result
+    in every slot order stands.
+  - **Q-879's marks (R7-M155) follow the published values.** PublishRegionValue alone writes FixedByDeclaration, so the marks'
+    rule does not change.
+  - **Cost.**
+    - `OriginProofMetrics.CandidateSteps` counts BoundAtoms' calls: one per region whose recorded bounds OutlivesCycles or
+      UpperBound reads. A FixDeclaredRegions close of W waiting regions makes at most 2W, not counting the `var` runs its
+      LowerBound starts.
+    - OriginProofScalingTest asserts the term walks, CandidateSteps and the proof's insertions linear, and CandidateSteps <= 2n,
+      on three rows: the covariant chain (2n), the Sink chain (n: a contravariant row reads no UpperBound), and the ring (2n;
+      Θ(n³) by ReachesRegion before, G1502's ring).
+  - **Removed:** ReachesRegion and its scratch (`reachWork`, `reachAtoms`, `reachSeen`), UpperBound's work list (`valueWork`,
+    `valueRead`) and `waitingIndex`.
+  - **Supersedes in part R7-M128's Reading-cycles and Cost bullets**, each part because its reason no longer holds:
+    - "`FixWaiting`, Tarjan's strongly connected sets over the bounds each member's own `VarCandidate` reads": the sets were over
+      regions because no table held the outlives cycles; each UpperBound found its cycle by reaching back. Read now: over the
+      outlives variables (OutlivesCycles), each member by its own row's reads.
+    - "A member upper bound that is not contravariant and reaches back closes an outlives cycle and is read through with it as one
+      variable". Read now: the outlives cycle is computed once (OutlivesCycles), not by reaching back, and its admitted members are
+      one variable. The rest of the sentence stands, its contravariant departure (PLAN G1504) included.
+    - Its Cost sentence, "On a reading cycle, FixDeclaredRegions' walk is O(N·E²) BoundAtoms steps … (PLAN G1502: one upper-bound
+      strongly connected pass at the close)": the pass reads each waiting region's bounds once, and UpperBound reads them once per
+      variable.
+    - Its CandidateSteps definition, "one per region whose recorded bounds UpperBound's or ReachesRegion's walk enters":
+      ReachesRegion is gone, so this entry's definition replaces it.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
