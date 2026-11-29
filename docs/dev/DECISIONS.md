@@ -32217,6 +32217,33 @@ Closure row of `MirCases.Branch`).
     chain-local slot added at Commit) and k23b (a flow slot whose ended element arrived by a Join; two loops in turn). A slot holding
     only a rule-W marker at an ending is equivalent at A5's public layer (only `Retained`, D-935, makes it, and only `Kept` reads it), so
     it has no row. The grid measures N = 32, 96 and 224 at K = 32, so a per-64-holder-word term grows by its slope in each step.
+- **R7-M159 SPEC 9.7 ¶2's omitted-list selection has one owner, TypeArities' omitted branch, for `.init`, Case Patterns and Case
+  expressions (PLAN G1545, G1546)** (2026-11-29; Front, Binding; Major; G1545-2, the owner's O-568 (a)) SPEC 9.6, 9.7, 9.7.1,
+  F.10.3, 23.1.2.
+  - Decision:
+    - A reference's own-list row is a count (¶1), `Omitted` (¶2 before `.init` or a Case Pattern's Name: ConstructorMember and
+      `CaseQualifier`, by F.10.3) or `OmittedBeforeMember` (an expression's member-access left: ReadLeft, MayBeValueQualifier, and
+      the walk's left when its own row is this one).
+    - `OmittedBeforeMember` is ¶2 when the member after the left (ResolvePath's `MemberAfter`, beside UseRow) is a Case of some
+      admitted candidate of the stage (O-568 (a)), else ¶1's zero.
+    - A stage settles once, in TypeCandidates; every stage end reads its Match, Ambiguous and Import. A written list overrides the
+      row; a Type position never takes it.
+  - Stands beside BU-167, which decides the inferred construction target, not the selection. It closes R7-M145's open qualifier
+    sentence: that Pattern keeps its InvalidPattern_Kd beside its path's AmbiguousBinding_Kd.
+  - Moves: newly rejected (Q17 class 1), an omitted Case qualifier over several generic same-name references with no zero-arity
+    one, which dev accepted by declaration order, the expected Type or the arguments, including a stage where the member is a Case
+    of only some of them (O-568 (a): `enum A<T>`/`C(T)` then `enum A<T, U>`/`B(T, U)` with `let x = A.B(1, 2)`, and the same two
+    enums through two document aliases, give AmbiguousBinding_Kd at `A`). Newly accepted (Q17 class 3): a single generic enum
+    reached through an alias import, whose witness the zero row dropped; and a value of the same Name whose own path succeeds
+    (`func f(A: V) -> i32 => A.B` beside two generic `A`, SPEC 9.6 ¶2's sole successful path), which dev refused as ambiguous
+    between its readings. Rejected twins' records move to AmbiguousBinding_Kd at the qualifier, by rule W (Q13), the mixed form's
+    included (the enums in the first order: UnresolvedBinding_Kd at `A.B` before).
+  - Replaced: `Match ?? First` as ¶2's carrier (it stays for ¶1's formation record: PLAN G1576); the `-1` literal; the dropped ¶2
+    witness.
+  - Rejected: a uniform `-1` at ReadLeft (moves ¶1's `S.f()`); ¶2 by kind (moves `A.f()`); per candidate (the member chooses the
+    qualifier); per head (the result depends on where candidates are declared); a Pattern-only lookup or a re-judgment after the
+    member (two selections of one use).
+  - Cost: one scope lookup per admitted enum candidate of an omitted expression left, until one has the member as a Case; warm 0 B.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
