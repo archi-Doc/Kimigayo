@@ -143,7 +143,7 @@ public sealed partial class InstanceCollectorTest
     // SPEC 3.2.1, 6.1.3, 8.13.3 (PLAN G846; DECISIONS R5-M157): the Item of a function declared in a Field initializer's Closure holds its
     // Container's instance, which its substitution carries as its declaring Type (TyCtxt.SubstOfItem), so a call of the Item value
     // admits one item of the function per instance (before: the EnclosingInstance gap at `return size`). A direct call of such a
-    // function is still that gap ("function in the initializer", PLAN G149).
+    // function admits one item per instance too ("function in the initializer"; DECISIONS R7-M153).
     [Fact]
     public void AnItemOfAFieldInitializersFunctionHasOneItemPerInstance()
     {

@@ -35,6 +35,10 @@ public sealed partial class InstanceCollectorTest
 
     private const string TwoLevels = Outer + "    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n    return middle(x)\n";
 
+    // An Item of a function two levels in, formed in a function declaring no slot: its substitution appends middle's chain column
+    // (TyCtxt.SubstOfItem).
+    private const string ItemTwoLevels = Outer + "    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        let f = inner\n        return f(y)\n    return middle(x)\n";
+
     private const string InBlock = Outer + "    if true\n        func inner(z: T) -> T => z\n        return inner(x)\n    return x\n";
 
     private const string InMethod = CopyBox + "    public func get(self: ref/Self) -> T\n        func inner(z: T) -> T => z\n        return inner(self.value)\n" +
@@ -254,6 +258,7 @@ public sealed partial class InstanceCollectorTest
         { OneLevel, "middle", 2, null },
         { OneLevelSpecialized, "inner", 2, null },
         { TwoLevels, "inner", 2, null },
+        { ItemTwoLevels, "inner", 2, null },
         { InBlock, "inner", 2, null },
         { InMethod, "inner", 2, null },
         { InSpecialization, "inner", 2, null },
@@ -1271,10 +1276,11 @@ public sealed partial class InstanceCollectorTest
 
     // SPEC 6.1.3, 8.13.3, DECISIONS R5-M40 (the F3 reproducers, X40), R7-M153: an instance of a nested function holds its enclosing
     // instance, its chain's columns after its own (TyCtxt.Chain), so each instance of the enclosing function has its own item: a call one
-    // level into a generic function, two levels in, from a block, in a generic struct's method or accessor (SPEC 11.3: an accessor's body
-    // is its executing function's; before PLAN G157 (49), InternalInvariant_Kd at the getter's and the setter's call) or in a
-    // specialization inside a generic struct (before R7-M153: the EnclosingInstance gap at the call), and a group member in a generic
-    // struct. Every admitted representative closes its body; a closed enclosing function or accessor has no instance to carry.
+    // level into a generic function, two levels in (also through an Item formed in a function declaring no slot), from a block, in a
+    // generic struct's method or accessor (SPEC 11.3: an accessor's body is its executing function's; before PLAN G157 (49),
+    // InternalInvariant_Kd at the getter's and the setter's call) or in a specialization inside a generic struct (before R7-M153: the
+    // EnclosingInstance gap at the call), and a group member in a generic struct. Every admitted representative closes its body; a closed
+    // enclosing function or accessor has no instance to carry.
     [Theory]
     [MemberData(nameof(NestedCases))]
     public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items, string? refused)
