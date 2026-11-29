@@ -66,7 +66,8 @@ public class AcquisitionCorrelationTest
     // SPEC 7.4.4: an equal Type that a typed argument gives along another structural path, or through an extra source, is no
     // correlation evidence: a Tuple element, a struct's Type argument, an Option payload, a generic structure, a method's and a
     // function's own slot, an expected result beside the argument, a ModeOnly pair's witness, a function reference, an anonymous
-    // header's written Type (SPEC 10.5.4) and a call signature (G512).
+    // header's written Type (SPEC 10.5.4), a call signature (G512) and a literal argument's part, a Tuple's element or a Dictionary's
+    // value (SPEC 10.5.1; G980-5 acq-dict).
     [Theory]
     [InlineData(Tuple + Body + "    let x: (i32, i32) = (1, 2)\n    let c = C.init(x, 0)")]
     [InlineData(Pairs + Body + "    let c = C.init(P<i32, i32>.init(), 0)")]
@@ -80,6 +81,7 @@ public class AcquisitionCorrelationTest
     [InlineData("struct Item<T>\n    public init(value: T, code: i32, f: (T) -> ()) => ()\n    public init(value: T, name: string, f: (i64) -> ()) => ()\n" + Body + "    let n: i32 = 42\n    let item = Item.init(n, 0, func [] (v: i32) => ())")]
     [InlineData(Signatures + "    F is Callable<((T, i32)) -> ()>\n" + Applied)]
     [InlineData(Elements + Body + "    let n: i32 = 42\n    let p: (i32, i32) = (1, 2)\n    let c = C.init(n, 0, (p, 1))")]
+    [InlineData("struct C<T>\n    public init(value: T, code: i32, w: Dictionary<string, (T, i32)>) => ()\n    public init(value: T, name: string, w: Dictionary<string, (i64, T)>) => ()\n" + Body + "    let n: i32 = 42\n    let p: (i32, i32) = (1, 2)\n    let c = C.init(n, 0, [\"k\": p])")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n" + Results + Body + "    let r: (i32, i32) = f(identity(1), 0)")]
     [InlineData(Results + Body + "    let r: (i32, i32) = f(42, 0)")]
     public void EvidenceAlongAnotherPathIsNoCorrelation(string source)

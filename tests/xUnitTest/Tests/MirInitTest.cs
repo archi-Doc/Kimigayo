@@ -697,6 +697,11 @@ public sealed class MirInitTest
     [InlineData("takeDS([\"a\": \"b\", \"c\": fail()])", "UninitializedPlace_Kd takeDS([\"a\": \"b\", \"c\": fail()]) 1")]
     [InlineData("h2d([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2d([1: y], [1: y, 2: fail()]) 1")]
     [InlineData("h2([1: y], [1: y, 2: fail()])", "UninitializedPlace_Kd h2([1: y], [1: y, 2: fail()]) 1")]
+    // PLAN G980's C27i1, C27i3 and C27i4: each key and value is a part at its position, so the call binds and its literal lacks the
+    // entry (dev: UnresolvedBinding_Kd at the literal, typed whole with no Type for its Never part).
+    [InlineData("takeD([1: fail()])", "UninitializedPlace_Kd takeD([1: fail()]) 1")]
+    [InlineData("takeD([fail(): y])", "UninitializedPlace_Kd takeD([fail(): y]) 1")]
+    [InlineData("h2([y: y], [y: fail()])", "UninitializedPlace_Kd h2([y: y], [y: fail()]) 1")]
     [InlineData("let d: Dictionary<i32, i32> = [1: fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): y]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
     [InlineData("let d: Dictionary<i32, i32> = [fail(): fail()]\n    takeD(d@move)", "UninitializedPlace_Kd d 1")]
@@ -747,6 +752,7 @@ public sealed class MirInitTest
     [InlineData("var d: Dictionary<i32, i32> = [1: y]\n    var i: i32 = 0\n    while i < 3\n        refD(d)\n        i = i + 1\n        if c\n            fail()\n            d = [fail(): y]\n    takeD(d@move)", "")]
     [InlineData("return\n    takeTD((y, if c => [1: y] else => fail()))", "UninitializedPlace_Kd takeTD((y, if c => [1: y] 1")]
     [InlineData("return\n    takeTD(if c => (y, [1: if c => y else => y]) else => fail())", "")]
+    [InlineData("_ = 0\nfunc countK(d: Dictionary<i64, string>) -> i64 => 0\nfunc ek()\n    _ = countK([1: \"a\", 2: \"b\"])", "")] // G980 e-dupkey: the second key's lookup (Absent) at the candidate's key Type i64, not the literal default (SPEC 10.5.1, 12.4.3).
     public void ADictionaryLiteralInsertsNoEntryWithoutAValue(string body, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : [expected], Problems(Entries + "    " + body + "\n"));
 
