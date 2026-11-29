@@ -682,6 +682,13 @@ public abstract partial class Koto
         return diagnostics.ReportSyntax(this.Span, DiagnosticCode.ExpectedSyntax_Kd, form, (lineEnd < 0 ? found : found[..lineEnd]).ToString(), this.CodeContext.SourceDocument);
     }
 
+    /// <summary>Walks the record keys the concrete node holds, beside its child slots (<see cref="ForEachChildSlot"/>): each row is
+    /// <c>this.Key = keys.Key(this.Key)</c>, or a held off-tree node's own rows. The recovery a context records is the walk's row.</summary>
+    /// <param name="keys">The walk.</param>
+    internal virtual void ForEachRecordKey(ref RecordKeys keys)
+    {
+    }
+
     /// <summary>Writes the attribute chain, if any, followed by the requested trailing text.</summary>
     /// <param name="builder">The destination builder.</param>
     /// <param name="options">The trailing text option.</param>

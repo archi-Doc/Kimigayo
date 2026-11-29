@@ -280,7 +280,7 @@ public sealed partial class Binding
                 return ConstraintProof.Unknown;
             }
 
-            return this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, null, out _)
+            return this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, out _)
                 ? ConstraintProof.Unknown : ConstraintProof.Refuted;
         }
 
@@ -332,7 +332,7 @@ public sealed partial class Binding
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
                 // stand-in decides an open region's (PerCallCallables).
                 if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, null, out var read))
+                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }

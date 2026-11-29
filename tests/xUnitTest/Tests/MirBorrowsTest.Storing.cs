@@ -19,6 +19,9 @@ public sealed partial class MirBorrowsTest
     private const string MixedType = "struct NS3\n    public var pair: (raw/u8 during self, raw/u8)\n    public var q: u8\n    public init()\n" +
         "        self.pair = (null, null)\n        self.q = 0\nfunc st(t: uniq/(obj/NS3))\n";
 
+    // Scalars past StorageBound: an i64 34 entries down a Tuple of i32 (N33).
+    private static readonly string PastNest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
+
     private static readonly Dictionary<string, string> StoringForms = new()
     {
         // Invalid (SPEC 5.2.1, 15.6.4 rule A): an input's own part certainly stored past it, in another of its layers' storage, or in
@@ -182,10 +185,29 @@ public sealed partial class MirBorrowsTest
         // so the payload reads as the layer's referent and i's own value stored into the unstated layer passes as a self-link (PLAN G581).
         ["mixedUnstated"] = MixedType + "    t@follow.pair = (null, t@follow@raw@raw/u8)",
 
-        // Invalid, the depth limit (AStoreWhoseLandingRestsOnADropPastTheBoundIsTheDepthLimit): "direct" beside a local e that may hold a
+        // Invalid, the depth limit (AStoreWhoseLandingRestsOnTheBoundIsTheDepthLimit): "direct" beside a local e that may hold a
         // pointer (its raw/u8) and whose drop at st's exit needs what lies past the bound (an i64 34 entries down); st's contract is exact.
-        ["localPast"] = "func mk() -> (raw/u8, " + string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33) +
+        ["localPast"] = "func mk() -> (raw/u8, " + PastNest +
             ") => $abort(\"x\")\nfunc st(t: uniq/(uniq/(raw/u8) during a))\n    let e = mk()\n    t@follow@follow = t@follow@raw@raw/u8",
+
+        // The same rule where a write's pointer answer rests on the bound (AStoreWhoseLandingRestsOnTheBoundIsTheDepthLimit; PLAN G1558):
+        // a local e whose drop decidedly runs (its string) and holds a pointer only past the bound, and a call taking a Copy of r's
+        // referent, which holds none within it, each beside "direct" (invalid) or "other" (u's part: valid); a depth-1 store of such a
+        // value into t's referent, then t's layer's own address stored past t (invalid) or u's part (valid).
+        ["fieldOther"] = "struct SR {s}\n    public var r: uniq/(raw/u8) during s\n    public init(r: uniq/(raw/u8) during s) => self.r = r\n" +
+            "func st(h: uniq/(SR during b), u: uniq/(raw/u8))\n    h@follow.r@follow = u@follow@raw@raw/u8",
+        ["localNoPtr"] = "func mk() -> (i32, string, " + PastNest +
+            ") => $abort(\"x\")\nfunc st(t: uniq/(uniq/(raw/u8) during a))\n    let e = mk()\n    t@follow@follow = t@follow@raw@raw/u8",
+        ["localNoPtrOther"] = "func mk() -> (i32, string, " + PastNest +
+            ") => $abort(\"x\")\nfunc st(t: uniq/(uniq/(raw/u8) during a), u: uniq/(raw/u8))\n    let e = mk()\n    t@follow@follow = u@follow@raw@raw/u8",
+        ["callArg"] = "func k(v: (i32, " + PastNest + ")) => ()\nfunc st(t: uniq/(uniq/(raw/u8) during a), r: ref/(i32, " + PastNest +
+            "))\n    k(r@follow)\n    t@follow@follow = t@follow@raw@raw/u8",
+        ["callArgOther"] = "func k(v: (i32, " + PastNest + ")) => ()\nfunc st(t: uniq/(uniq/(raw/u8) during a), u: uniq/(raw/u8), r: ref/(i32, " +
+            PastNest + "))\n    k(r@follow)\n    t@follow@follow = u@follow@raw@raw/u8",
+        ["storeNoPtr"] = "func st(t: uniq/(uniq/(raw/u8) during a, (i32, string, " + PastNest + ")), v: (i32, string, " + PastNest +
+            "))\n    t@follow.1 = v@move\n    t@follow.0@follow = t@follow.0@raw@raw/u8",
+        ["storeOther"] = "func st(t: uniq/(uniq/(raw/u8) during a, (i32, string, " + PastNest + ")), u: uniq/(raw/u8), v: (i32, string, " +
+            PastNest + "))\n    t@follow.1 = v@move\n    t@follow.0@follow = u@follow@raw@raw/u8",
     };
 
     [Theory]
@@ -352,10 +374,17 @@ public sealed partial class MirBorrowsTest
     // down) or a local (localPast) that may hold a pointer and is dropped at st's exit. Where that drop's need lies past the bound
     // (MirTypes.Need: Deep) Redirects does not apply its redirect, so a refusal at a landing past depth 1 rests on the bound:
     // OwnershipDepthLimit_Kd at the store, its one record ("direct", "field"; d of scalars, whose pointer answer rests on the bound too;
-    // localPast, whose contract is exact). Where the need is decided within the bound (d also holds a string) the drop caps the landing:
-    // silent, O-62 (a)'s decided cap. "other" and "reached" store no own part past t: valid, no record. With an (i32, i64) beside the
-    // nest every Type d meets past the bound is entered within it, so d needs no drop and no Drop is built: nothing caps the landing,
-    // and the exact rule refuses the store (st's contract is exact: d's Types are all entered within the bound).
+    // localPast, whose contract is exact). Where the need and the pointer answer are both decided within the bound (d also holds a
+    // string, and its borrow lies within the bound) the drop caps the landing: silent, O-62 (a)'s decided cap. "other" and "reached"
+    // store no own part past t: valid, no record. With an (i32, i64) beside the nest every Type d meets past the bound is entered within
+    // it, so d needs no drop and no Drop is built: nothing caps the landing, and the exact rule refuses the store (st's contract is
+    // exact: d's Types are all entered within the bound).
+    // So is a write whose pointer answer rests on the bound (MirTypes.HoldsLoans' Loan: Deep, a value that holds a pointer only past it;
+    // R7-M163, PLAN G1558; twins dstNoPtrRuns0, dstPastPtrRuns0, dstFieldNoPtrRuns0, dstWrapNoPtrRuns0, dstLocalNoPtrRuns0, dstCallArg0,
+    // dstStoreNoPtr0 and their "Other" and "Reached" counterparts): a decided drop of d of scalars beside a string (d's pointer, if any,
+    // lies past the bound: {1} ends in a borrow 34 entries down, P33), through a Wrap Field, of a local, a call taking a Copy of r's
+    // referent and a depth-1 store into t's referent each leave the landing resting, so the refusal past depth 1 is the depth limit at
+    // its store (SPEC 8.3.3); each "Other" or "Reached" twin stores u's part or reached storage, rule A holds: valid, no record.
     [Theory]
     [InlineData("direct", "(ref/i32 during q, {0})", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
     [InlineData("field", "(ref/i32 during q, {0})", "OwnershipDepthLimit_Kd h@follow.r@follow = h@follow@raw@raw/u8")]
@@ -366,13 +395,29 @@ public sealed partial class MirBorrowsTest
     [InlineData("other", "(ref/i32 during q, string, {0})", "")]
     [InlineData("direct", "(ref/i32 during q, {0}, (i32, i64))", "UnretainedRawStore_Kd t@follow@follow = t@follow@raw@raw/u8")]
     [InlineData("localPast", "", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
-    public void AStoreWhoseLandingRestsOnADropPastTheBoundIsTheDepthLimit(string form, string d, string expected)
+    [InlineData("direct", "(i32, string, {0})", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("direct", "(i32, string, {1})", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("field", "(i32, string, {0})", "OwnershipDepthLimit_Kd h@follow.r@follow = h@follow@raw@raw/u8")]
+    [InlineData("direct", "(string, Wrap<{0}>)", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("localNoPtr", "", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("callArg", "", "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8")]
+    [InlineData("storeNoPtr", "", "OwnershipDepthLimit_Kd t@follow.0@follow = t@follow.0@raw@raw/u8")]
+    [InlineData("other", "(i32, string, {0})", "")]
+    [InlineData("other", "(i32, string, {1})", "")]
+    [InlineData("fieldOther", "(i32, string, {0})", "")]
+    [InlineData("other", "(string, Wrap<{0}>)", "")]
+    [InlineData("reached", "(i32, string, {0})", "")]
+    [InlineData("localNoPtrOther", "", "")]
+    [InlineData("callArgOther", "", "")]
+    [InlineData("storeOther", "", "")]
+    public void AStoreWhoseLandingRestsOnTheBoundIsTheDepthLimit(string form, string d, string expected)
     {
-        var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
+        const string Wrap = "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\n";
+        var pointer = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "ref/i32 during q" + new string(')', 33);
         var body = StoringForms[form];
         var header = body.IndexOf('\n', body.IndexOf("func st(", StringComparison.Ordinal));
-        var input = string.Format(System.Globalization.CultureInfo.InvariantCulture, d, nest);
-        var source = (d.Length == 0 ? body : body[..(header - 1)] + $", d: {input})" + body[header..]) + "\npublic func main() => ()\n";
+        var input = string.Format(System.Globalization.CultureInfo.InvariantCulture, d, PastNest, pointer);
+        var source = Wrap + (d.Length == 0 ? body : body[..(header - 1)] + $", d: {input})" + body[header..]) + "\npublic func main() => ()\n";
         Assert.Equal(expected, Records(source));
     }
 

@@ -387,20 +387,18 @@ internal sealed partial class MirEffects
         {
             if (row.Runs is { } requirement)
             {
-                this.Process(this.Below(symbol, subst, row.On), Requires, requirement, TyCtxt.Contract(requirement));
+                this.Process(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement));
             }
 
-            if (row.Destroys >= 0)
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Process(this.Below(symbol, subst, row.Destroys), Drop);
+                this.Process(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop);
             }
 
             if (row.Calls >= 0)
             {
-                var callable = this.Below(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input, called then destroyed.
-                var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Process(signature is null ? null : callable, Shared, signature: signature);
-                this.Process(callable, Drop);
+                var signature = this.CallsSignature(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input's calls.
+                this.Process(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, signature: signature);
             }
 
             return;

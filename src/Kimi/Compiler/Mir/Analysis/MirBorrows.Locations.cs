@@ -73,7 +73,7 @@ internal sealed partial class MirBorrows
         {
             // The storing rule (MirBorrows.Storing): at the store, with no fact (an Anchor reads as a Loan's; DECISIONS Q13); the depth
             // limit where the store's one outcome rests on the bound: the body's own contract Deep, its refusal read from a lower bound,
-            // or a landing past depth 1 beside a drop whose need lies past the bound (DECISIONS R7-M149).
+            // or a landing a redirect resting on the bound may have moved (Storing's resting; DECISIONS R7-M149, R7-M163).
             if (this.overstoredPast.IsDeep)
             {
                 this.Limit(this.Subject(at), MirOutcome.Deep);

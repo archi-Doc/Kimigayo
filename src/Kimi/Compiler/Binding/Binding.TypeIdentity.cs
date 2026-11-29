@@ -674,17 +674,17 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two
-    // Types are known to differ at a corresponding position in the view, `a` in the terms of the conforming Type `self` (a
-    // conformance's instance: a Contract's Self is `self`, SPEC 8.4) and `b` in the scope's (a required reference: a Contract's Self is
-    // the scope's own), completed projections first (ContractType); the view's classes judge it by their one table (Refuted). A judge
+    // Types are known to differ at a corresponding position in the view, both in the scope's terms (a conformance's instance reads its
+    // declaration's Self as the conforming Type already, ConformanceInstance, so a Self it carries from the scope stays the scope's, SPEC
+    // 8.4, 8.6.1), completed projections first (ContractType); the view's classes judge it by their one table (Refuted). A judge
     // refutes two Types' agreement only so; a pair with no known difference that it cannot prove is Unknown (the Contract judge's
     // paths, the Callable judge's signature), and so is any pair while the view's table is being built, and any pair at a Limited root
     // (SPEC 8.3.3: no Refuted rests on the limited analysis; G1406-11 N1) unless known heads differ (IdentityClasses.Distinct: the
     // answer reads no closure, G1406-26 D1): its judge left Unknown reads the limit of `read`, the answer's reading for the limit
     // (IdentityRead, ReadIdentityLimit; G1406-62: none under a premise error too, which the verdict does not read).
-    private bool IdentityRefuted(BoundType a, BoundType b, BindingScope scope, BoundType? self, out IdentityClasses? read)
+    private bool IdentityRefuted(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
-        var (left, right) = (this.ContractType(a, scope, self), this.ContractType(b, scope));
+        var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
         return classes is not null && (!classes.Limited || IdentityClasses.Distinct(left, right)) && classes.Refuted(left, right);
