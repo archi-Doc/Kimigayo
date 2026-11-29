@@ -416,7 +416,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, 23.1.2 (DECISIONS Q13 rule W; PLAN G739): an implementation's claim is proven from the original's environment, or
     // holds by an end that rests on a failed part of the original (HoldsResting), which gives no evidence against it.
     private bool ClaimHolds(BoundOrigin longer, BoundOrigin shorter, FunctionKoto function)
-        => this.ProvesOriginOutlives(longer, shorter, function) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
+        => this.ProvesOriginOutlives(longer, shorter, function, this.formingBody) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
 
     /// <summary>The `inheritedOriginTypes` family's one accessor (DECISIONS BU-220): a pass family, the inherited contract's Type whose
     /// Origins an omitted Origin at a syntax node takes (InheritOriginContract), kept in the node's module's NodeColumns at its SyntaxId;

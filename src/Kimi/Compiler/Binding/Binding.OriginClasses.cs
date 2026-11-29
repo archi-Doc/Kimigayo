@@ -217,13 +217,18 @@ public sealed partial class Binding
         return false;
     }
 
+    // SPEC 15.8.2: whether `body` formed `atom`, a Borrow's or a raw anchor: an enclosing body's atom is fixed in it, a pending atom
+    // neither.
+    private static bool FormedIn(BoundOrigin atom, ExecutableBody body)
+        => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
+
     // SPEC 15.6.5: a finite Origin local to `body` (a Borrow's), or a meet with one; an enclosing body's Borrow is fixed in it, a pending
     // atom neither.
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
         if (origin.Kind is OriginKind.Projection or OriginKind.Anchor)
         {
-            return !EnclosingAtom(origin, body) && !PendingAtom(origin);
+            return FormedIn(origin, body);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

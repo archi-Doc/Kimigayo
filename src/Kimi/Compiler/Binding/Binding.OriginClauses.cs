@@ -275,8 +275,8 @@ public sealed partial class Binding
     private bool PublishedPremise(BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
     {
         var excluded = row.Discharge == OriginDischarge.HeldResult ? OriginPremiseRule.HeldResult : OriginPremiseRule.Target;
-        return this.ProvesOriginOutlives(longer, shorter, row.Use, default(CallableInstance), row.Condition, excluded) &&
-            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, default(CallableInstance), row.Condition, excluded));
+        return this.ProvesOriginOutlives(longer, shorter, row.Use, this.formingBody, default(CallableInstance), row.Condition, excluded) &&
+            (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, this.formingBody, default(CallableInstance), row.Condition, excluded));
     }
 
     // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
@@ -284,8 +284,8 @@ public sealed partial class Binding
     {
         foreach (var relation in declaration.Relations)
         {
-            if (!this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax) ||
-                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax)))
+            if (!this.ProvesOriginOutlives(relation.Longer, relation.Shorter, relation.Syntax, this.formingBody) ||
+                (relation.Equality && !this.ProvesOriginOutlives(relation.Shorter, relation.Longer, relation.Syntax, this.formingBody)))
             {
                 if (declaration.IsLocal)
                 {

@@ -78,7 +78,7 @@ public sealed partial class Binding
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
         {
-            this.environment = binding.RentPremises(root) ?? throw new InvalidOperationException("The premise environment of a body's oracle is not ready.");
+            this.environment = binding.RentPremises(root, body) ?? throw new InvalidOperationException("The premise environment of a body's oracle is not ready.");
             this.body = body;
             this.equated.Clear();
             this.carried = binding.CarriedWalk(body.Definition?.Declaration);

@@ -56,8 +56,8 @@ public sealed partial class Binding
 
         if (obligation.Kind == BindingObligationKind.OriginOutlives && obligation.Longer is { } longer && obligation.Shorter is { } shorter)
         {
-            return this.ProvesOriginOutlives(longer, shorter, obligation.Use, obligation.Condition) &&
-                (!obligation.Equality || this.ProvesOriginOutlives(shorter, longer, obligation.Use, obligation.Condition));
+            return this.ProvesOriginOutlives(longer, shorter, obligation.Use, obligation.Body, obligation.Condition) &&
+                (!obligation.Equality || this.ProvesOriginOutlives(shorter, longer, obligation.Use, obligation.Body, obligation.Condition));
         }
 
         return false;
@@ -93,7 +93,7 @@ public sealed partial class Binding
             return this.JudgeLocalRegion(longer, shorter, use, body, condition);
         }
 
-        if (longer.Kind != OriginKind.Intersection || this.ProvesOriginOutlives(longer, shorter, use, condition))
+        if (longer.Kind != OriginKind.Intersection || this.ProvesOriginOutlives(longer, shorter, use, body, condition))
         {
             return this.JudgeOriginAtoms(longer, shorter, use, body, condition);
         }
@@ -194,7 +194,7 @@ public sealed partial class Binding
             return OriginJudgment.Proven;
         }
 
-        if (this.ProvesOriginOutlives(longer, shorter, use, condition))
+        if (this.ProvesOriginOutlives(longer, shorter, use, body, condition))
         {
             return OriginJudgment.Proven;
         }
@@ -345,21 +345,23 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 (PLAN G74): a pure question: whether the premises visible at `use` entail `longer outlives shorter`
     // (EntailsOrigin). A request leaves inference, obligation and declaration state unchanged, which every request checks
-    // (originStateVersion). `condition` is the Semantics case the relation is required in (SPEC 15.6.5).
-    private bool ProvesOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ulong condition = 0)
-        => this.ProvesOriginOutlives(longer, shorter, use, default(CallableInstance), condition);
+    // (originStateVersion). `condition` is the Semantics case the relation is required in (SPEC 15.6.5). `body` is the body the request
+    // is made in: an obligation's Body for the judge, a scope's body for Owned's static check, an oracle's own body, and the forming body
+    // for every other request.
+    private bool ProvesOriginOutlives(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, ulong condition = 0)
+        => this.ProvesOriginOutlives(longer, shorter, use, body, default(CallableInstance), condition);
 
     // The request made in the Callable comparison `comparison`, which assumes its required signatures' own well-formedness too (the
     // owner's (a)); outside a comparison it is the default instance. `excluded` is the premise rule the relation may not rest on
     // (EntailsOrigin; a HeldResult row's, PublishedPremise).
     private bool ProvesOriginOutlives(
-        BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition = 0, OriginPremiseRule excluded = OriginPremiseRule.Target)
+        BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition = 0, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
         var version = this.originStateVersion;
         longer = this.OriginAtUse(longer, use, comparison);
         shorter = this.OriginAtUse(shorter, use, comparison);
         this.OriginProofMetrics?.Enter(this.originPremiseDepth);
-        var proven = this.EntailsOrigin(longer, shorter, use, comparison, condition, excluded);
+        var proven = this.EntailsOrigin(longer, shorter, use, body, comparison, condition, excluded);
         if (version != this.originStateVersion)
         {
             throw new InvalidOperationException($"The Origin proof of `{longer} outlives {shorter}` changed inference or obligation state (PLAN G74).");
@@ -380,7 +382,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, comparison, condition);
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
     }
 
     // SPEC 15.4.4, 10.1: the answer of FitOriginOutlives without its side effects, for applicability. The requirement that a value
@@ -398,7 +400,7 @@ public sealed partial class Binding
             return true;
         }
 
-        return this.ProvesOriginOutlives(longer, shorter, use, comparison, condition);
+        return this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, comparison, condition);
     }
 
     // SPEC 10.1: the Origin part of a fit (RelationWalk). During candidate evaluation and while a selected call's fits are collected
@@ -474,7 +476,7 @@ public sealed partial class Binding
         for (var i = 0; i < conjuncts; i++)
         {
             var operand = conjuncts == 1 ? longer : longer.Operands[i];
-            if (!HasLocalRegion(operand) && !this.ProvesOriginOutlives(operand, shorter, use, comparison, condition))
+            if (!HasLocalRegion(operand) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition))
             {
                 return false;
             }
@@ -487,7 +489,7 @@ public sealed partial class Binding
         for (var i = 0; i < conjuncts; i++)
         {
             var operand = conjuncts == 1 ? longer : longer.Operands[i];
-            if (HasLocalRegion(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, comparison, condition)))
+            if (HasLocalRegion(operand) && (conjuncts == 1 || !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, condition)))
             {
                 // O-400 (b): a row over a region of the use's body with a value only where its ends' values prove it too, as every use of
                 // the compared Type reads them; otherwise the condition fails (ComparedRegionLimit classes it). A row over `var` regions
@@ -510,7 +512,7 @@ public sealed partial class Binding
     // row (Stamped), judged by the declaration judge.
     private BoundOrigin RequiredSlotBound(BoundOrigin slot, Koto use, in CallableInstance comparison, ulong condition)
     {
-        if (this.BeginRequest(use, comparison, slot, null) is not { } environment)
+        if (this.BeginRequest(use, this.formingBody, comparison, slot, null) is not { } environment)
         {
             return slot;
         }
@@ -589,7 +591,7 @@ public sealed partial class Binding
             var a = this.SubstituteStoredOrigin(relation.Longer, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
             var b = this.SubstituteStoredOrigin(relation.Shorter, symbol.Declaration, (BoundOrigin[])type.OriginArguments);
             if (!CallRowRelation(a, b) &&
-                (!this.ProvesOriginOutlives(a, b, at) || (relation.Equality && !this.ProvesOriginOutlives(b, a, at))))
+                (!this.ProvesOriginOutlives(a, b, at, this.formingBody) || (relation.Equality && !this.ProvesOriginOutlives(b, a, at, this.formingBody))))
             {
                 return ConstraintProof.Unknown;
             }
@@ -668,8 +670,8 @@ public sealed partial class Binding
         {
             var a = Substitute(relation.Longer);
             var b = Substitute(relation.Shorter);
-            if ((!this.ProvesOriginOutlives(a, b, use, comparison) && !this.LeavesBodyRows(a, b, use, comparison, 0, relation.Syntax)) ||
-                (relation.Equality && !this.ProvesOriginOutlives(b, a, use, comparison) && !this.LeavesBodyRows(b, a, use, comparison, 0, relation.Syntax)))
+            if ((!this.ProvesOriginOutlives(a, b, use, this.formingBody, comparison) && !this.LeavesBodyRows(a, b, use, comparison, 0, relation.Syntax)) ||
+                (relation.Equality && !this.ProvesOriginOutlives(b, a, use, this.formingBody, comparison) && !this.LeavesBodyRows(b, a, use, comparison, 0, relation.Syntax)))
             {
                 this.failedCallClause = (a, b, relation.Equality, relation.Syntax);
                 return false;
@@ -719,6 +721,6 @@ public sealed partial class Binding
     private readonly struct ProofLeaf(Binding binding, Koto use, CallableInstance comparison) : IOriginConjunct
     {
         public bool Holds(BoundOrigin longer, BoundOrigin shorter, ulong condition)
-            => binding.ProvesOriginOutlives(longer, shorter, use, comparison, condition);
+            => binding.ProvesOriginOutlives(longer, shorter, use, binding.formingBody, comparison, condition);
     }
 }

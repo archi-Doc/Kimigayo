@@ -426,9 +426,9 @@ public sealed partial class Binding
     {
         foreach (var premise in premises)
         {
-            if (!(this.ProvesOriginOutlives(premise.Value, premise.Substituted, use, comparison, premise.Condition) ||
+            if (!(this.ProvesOriginOutlives(premise.Value, premise.Substituted, use, this.formingBody, comparison, premise.Condition) ||
                     this.LeavesBodyRows(premise.Value, premise.Substituted, use, comparison, premise.Condition, premise.Clause)) ||
-                (premise.Equality && !(this.ProvesOriginOutlives(premise.Substituted, premise.Value, use, comparison) ||
+                (premise.Equality && !(this.ProvesOriginOutlives(premise.Substituted, premise.Value, use, this.formingBody, comparison) ||
                     this.LeavesBodyRows(premise.Substituted, premise.Value, use, comparison, 0, premise.Clause))))
             {
                 if (premise.Clause is null)

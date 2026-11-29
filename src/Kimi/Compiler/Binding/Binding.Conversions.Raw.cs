@@ -114,7 +114,8 @@ public sealed partial class Binding
     // fresh anchor, which fits every destination, within the Origin a pointer it is reached through states.
     private BoundOrigin RawAnchor(Koto at, Koto place)
     {
-        var anchor = this.OriginAtom(at, OriginKind.Anchor, 0, "anchor");
-        return this.PathOrigin(place) is { Dereferences: true, Origin: { } within } ? this.Meet(anchor, within) : anchor;
+        var within = this.PathOrigin(place) is { Dereferences: true, Origin: { } stated } ? stated : null;
+        var anchor = this.OriginAtom(at, OriginKind.Anchor, 0, "anchor", within: within);
+        return within is null ? anchor : this.Meet(anchor, within);
     }
 }

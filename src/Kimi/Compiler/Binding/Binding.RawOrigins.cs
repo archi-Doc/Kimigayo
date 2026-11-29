@@ -47,7 +47,7 @@ public sealed partial class Binding
     // SPEC 5.4, 5.7: whether a conversion stating `claimed` is a fit: the premises prove that its operand's Origin, none for an
     // unstated pointer or an address, outlives the claimed one.
     internal bool ClaimFits(ConversionKoto claim, BoundOrigin claimed)
-        => this.ProvesOriginOutlives(claim.Left.BoundType?.RawOrigin ?? BoundOrigin.Unstated, claimed, claim);
+        => this.ProvesOriginOutlives(claim.Left.BoundType?.RawOrigin ?? BoundOrigin.Unstated, claimed, claim, this.formingBody);
 
     // A Type with every raw layer's Origin dropped: AdtDef's view of an instance's stored Types (Instance; design-final §15; DECISIONS
     // BU-41). A part's result depends on the part alone, so each distinct part is erased once per call (DECISIONS BU-19, BU-58).

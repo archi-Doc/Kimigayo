@@ -1065,7 +1065,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var agree = this.EntailsOrigin(a, b, owner, default, 0) && this.EntailsOrigin(b, a, owner, default, 0);
+        var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
         provisional |= !agree && incomplete;
         return agree;
     }

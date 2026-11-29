@@ -122,6 +122,10 @@ internal sealed class OriginPremiseClosure
     /// <summary>Gets the work of the last closure: node insertions, edge activations and operand decrements.</summary>
     internal (int Insertions, int Activations, int Decrements) LastWork { get; private set; }
 
+    /// <summary>Gets or sets the body the graph's requests are made in (Binding.BeginRequest, RentPremises); no body for a declaration's
+    /// request.</summary>
+    internal ExecutableBody Body { get; set; }
+
     /// <summary>Clears the graph, keeping storage; old object references are released.</summary>
     internal void Clear()
     {
@@ -132,6 +136,7 @@ internal sealed class OriginPremiseClosure
         this.meetLinkCount = 0;
         this.operandNodeCount = 0;
         this.topCount = 0;
+        this.Body = default;
     }
 
     /// <summary>Gets the current graph's size: its nodes, edges, meet incidences, meet operands and top-like nodes (PLAN G1082).</summary>

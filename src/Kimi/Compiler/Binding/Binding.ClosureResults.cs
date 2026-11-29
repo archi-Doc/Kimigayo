@@ -119,7 +119,7 @@ public sealed partial class Binding
                 continue; // A region of the Closure's body that kept no source.
             }
 
-            if (BodyLocalIn(operand, body))
+            if (FormedIn(operand, body))
             {
                 omitted = true;
                 continue;
