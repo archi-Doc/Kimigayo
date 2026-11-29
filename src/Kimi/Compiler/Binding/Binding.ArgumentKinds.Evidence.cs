@@ -67,7 +67,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
             {
                 var part = this.Call.ArgumentNodes[i];
-                var pattern = this.Function.Parameters[this.Mapping[i]].Type.BoundType is { } parameter ? this.Pattern(parameter) : null;
+                var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
                 var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part));
             }
@@ -161,7 +161,7 @@ public sealed partial class Binding
             for (var i = 0; i < arguments.Count; i++)
             {
                 var source = arguments[i];
-                if (this.Function.Parameters[this.Mapping[i]].Type.BoundType is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     binding.KindOf(source) == PartKind.Function || binding.WasDeferred(source) ||
                     this.Binding.ArgumentTypeAt(source) is not { } actual)
                 {
@@ -243,12 +243,12 @@ public sealed partial class Binding
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
             try
             {
-                this.Binding.UnsolvedSlots(this.Call, this.Function, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 applied = false;
                 Koto? misfit = null;
                 for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
                 {
-                    var pattern = this.Function.Parameters[this.Mapping[i]].Type.BoundType!;
+                    var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
                     misfit = this.DefaultPart(this.Call.ArgumentNodes[i], pattern, unsolved, kind, ref applied) ?? misfit;
                 }
 

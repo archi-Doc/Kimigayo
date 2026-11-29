@@ -67,7 +67,7 @@ public sealed partial class Binding
     // SPEC 7.2.1, 7.3.3: an argument without a label may supply parameter `index`: the receiver's, or one before the `!` boundary (any
     // without one).
     internal static bool AllowsPositionalArgument(FunctionKoto function, int index)
-        => index == function.BoundSymbol?.ReceiverIndex || function.NameBoundaryIndex < 0 || index < function.NameBoundaryIndex;
+        => index == new FnSig(function).ReceiverIndex || function.NameBoundaryIndex < 0 || index < function.NameBoundaryIndex;
 
     // SPEC 10.1: maps one argument to its parameter slot, by its label or by position, and marks the slot used; false for an unknown
     // label, a slot already supplied, and a positional argument after a named one, past the last parameter or past the `!` boundary.

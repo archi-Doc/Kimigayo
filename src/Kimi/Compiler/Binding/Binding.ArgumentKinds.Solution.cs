@@ -19,6 +19,7 @@ public sealed partial class Binding
             Binding = this,
             Call = evaluation.Call,
             Binder = function,
+            Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
@@ -69,6 +70,9 @@ public sealed partial class Binding
         internal Binding Binding;
         internal InvocationKoto Call;
         internal Koto Binder;
+        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf); default for a Case, a
+        // property or a value call.
+        internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
@@ -207,11 +211,11 @@ public sealed partial class Binding
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
             try
             {
-                this.Binding.UnsolvedSlots(this.Call, this.Function, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 var open = new OpenWaitingSlots(ref unsolved, this);
                 for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
                 {
-                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Function.Parameters[this.Mapping[i]].Type.BoundType!, this.SlotOwner, open);
+                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
                 }
 
                 return !unsolved.IsEmpty &&
@@ -441,7 +445,7 @@ public sealed partial class Binding
             for (var i = 0; i < operations.Length; i++)
             {
                 if (operations[i] is { Source: { } source, ParameterIndex: >= 0 } operation &&
-                    this.Type(this.Function.Parameters[operation.ParameterIndex].Type.BoundType!) is { } completed)
+                    this.Type(this.Binding.ParameterOf(this.Signature, operation.ParameterIndex)!) is { } completed)
                 {
                     operations[i] = operation with { ParameterType = completed };
                     if (operation.ValueAtParameter)
@@ -552,7 +556,7 @@ public sealed partial class Binding
             for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
             {
                 var source = this.Call.ArgumentNodes[i];
-                if (this.Function.Parameters[this.Mapping[i]].Type.BoundType is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     source.BoundType is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
                     this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||

@@ -62,11 +62,12 @@ public sealed partial class Binding
         InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
     {
         var (left, right) = (pair.Left, pair.Right);
+        var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            var a = leftMap[i] < 0 ? null : left.Parameters[leftMap[i]].Type.BoundType;
-            var b = rightMap[i] < 0 ? null : right.Parameters[rightMap[i]].Type.BoundType;
+            var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
+            var b = rightMap[i] < 0 ? null : this.ParameterOf(rightSignature, rightMap[i]);
             var start = this.OpenPosition(call.ArgumentNodes[i]);
             var same = Position(start, a, b);
             this.ClosePosition(start);
@@ -347,7 +348,7 @@ public sealed partial class Binding
                 for (var a = 0; a < call.ArgumentNodes.Count; a++)
                 {
                     var mapped = mapping[a];
-                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern)
+                    if (mapped >= 0 && this.ParameterOf(candidates[c].Signature, mapped) is { } pattern)
                     {
                         CollectArgument(this.CallMemberPattern(pattern, declaring), call.ArgumentNodes[a], candidateSlots);
                     }

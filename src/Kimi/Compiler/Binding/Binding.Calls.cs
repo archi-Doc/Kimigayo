@@ -80,7 +80,10 @@ public sealed partial class Binding
         return true;
     }
 
-    [Transitional("R7", Reason = "Two Fail sites record no problem (R7-E3 E3b-1, ruling 8 (2)): the receiver's InvalidAssignment, whose input is the receiver node's own failure, and the MissingType after JudgeSelected, whose input is the call's clause records; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    // The call pipeline's driver (DECISIONS R7-M132; the contract heads Binding.CallSelection.cs): after the form's entry, AP
+    // (PrepareCallArguments), SV (NamedCandidates), EV and RK (SelectAt), InvalidDeclaration's dispatch, CO (CheckCallShapeContracts),
+    // the dispatch of RK's other kinds, WC (CompleteSelected), then FB and CP (PublishSelected).
+    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? BindCallCore(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
         var callee = call.Method;
@@ -240,12 +243,6 @@ public sealed partial class Binding
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
-        var candidateCount = shape.Count;
-        var solveOrigins = shape.SolveOrigins;
-        var argumentCount = call.ArgumentNodes.Count;
-        var (originSlots, inputSlots, frames) = (evaluation.OriginSlots, evaluation.InputSlots, evaluation.Frames);
-        var (explicitLengths, completedWaiting, waitingContexts) = (evaluation.ExplicitLengths, evaluation.CompletedWaiting, evaluation.WaitingContexts);
-        var (operations, operationStride) = (evaluation.Operations, evaluation.OperationStride);
         BoundDefaultArgument[]? defaults = null;
         try
         {
@@ -279,7 +276,7 @@ public sealed partial class Binding
                 return Complete(call, null);
             }
 
-            if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), generic, explicitLengths))
+            if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), generic, evaluation.ExplicitLengths))
             {
                 // SPEC 10.1, 23.1.2 (DECISIONS BU-79, its G455 amendment): beside an unprepared argument the call reports only the checks
                 // SPEC 10.1 makes before inference, which read no argument's Type: the shape contracts and the explicit Type arguments'
@@ -352,187 +349,12 @@ public sealed partial class Binding
                 return this.CompleteDependent(call, refused);
             }
 
-            var winner = evaluated[winnerIndex].Symbol!;
-            var selected = (FunctionKoto)winner.Declaration;
-            var selectedType = evaluated[winnerIndex].DeclaringType;
-            var solveFrame = frames[winnerIndex];
-            var selectedMapping = evaluation.MappingOf(winnerIndex);
-            if (!this.SolveSelected(ref evaluation, winnerIndex, selectedType))
+            if (!this.CompleteSelected(ref evaluation, winnerIndex, out defaults))
             {
-                return null; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
+                return null;
             }
 
-            if (!this.SupportedFunction(callee, winner))
-            {
-                this.MarkWaitingHeaders(call); // As a failed selection (FailWaitingSelection); the record is the callee's (SPEC 22.1, R8).
-                return Complete(call, null);
-            }
-
-            if (evaluated[winnerIndex].State == CandidateApplicability.Waiting)
-            {
-                // SPEC 10.5: selection precedes bodies. Complete only this candidate; a body or capture failure
-                // never retries another overload, and its inferred result never supplies outer signature evidence.
-                var waitingOperations = evaluation.OperationsOf(winnerIndex);
-                if (!this.CompleteAtSelectedParameters(ref evaluation, winnerIndex, completedWaiting, waitingContexts))
-                {
-                    // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed
-                    // part's Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
-                    this.JudgeSelected(call, evaluation, winnerIndex, selectedType, waitingOperations, out defaults);
-                    return Complete(call, null);
-                }
-
-                var trial = evaluated[winnerIndex]; // A local copy: the row stays its first evaluation's.
-                this.TryCandidate(this.Solution(evaluation, winnerIndex, selected, selectedType), expected, waitingOperations, ref trial);
-                var state = trial.State;
-                if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) != CandidateApplicability.Applicable)
-                {
-                    // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62).
-                    if (state == CandidateApplicability.Pending)
-                    {
-                        return this.RecordSelection(call, BindingFailure.UnprovenConstraint);
-                    }
-
-                    (SemanticsKind, SemanticsKind, int)? receivers = null;
-                    for (var i = 0; i < argumentCount; i++)
-                    {
-                        if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto { ClosureDefinition: { } closure } &&
-                            this.TryCallable(selected.Parameters[selectedMapping[i]].Type.BoundType!, this.ConstraintScope(selected), out _, out var required) &&
-                            !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
-                        {
-                            receivers = (closure.Receiver, required, -1);
-                            break;
-                        }
-                    }
-
-                    this.CandidateFacts(selected, null, CandidateFlags.Selected, receivers: receivers);
-                    return this.RecordSelection(call, BindingFailure.NoApplicableCandidate);
-                }
-            }
-
-            for (var i = 0; i < CallOwnSlots(selected).Count; i++)
-            {
-                if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
-                {
-                    return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
-                }
-            }
-
-            if (selected.IsConstructor && selectedType is not null)
-            {
-                selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
-            }
-
-            if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructorMember && this.inferredConstructionTargets.Contains(constructorMember.Left) &&
-                !this.ValidateFixedConstruction(evaluation, selectedType, winnerIndex))
-            {
-                return Complete(call, null);
-            }
-
-            if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructedMember && this.inferredConstructionTargets.Contains(constructedMember.Left))
-            {
-                Complete(constructedMember.Left, selectedType);
-            }
-
-            // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
-            // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
-            // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it).
-            var result = winner.Type is { } returnType && this.CallType(returnType, selected, solveFrame.Types, scope, self, evaluation.OriginsOf(winnerIndex), evaluation.InputsOf(winnerIndex), selectedType, solveFrame.Lengths) is { } instantiated
-                ? (instantiated.HasAbstractPart ? this.CallableContractType(instantiated, scope) : instantiated) : null;
-            if (result is null)
-            {
-                return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
-            }
-
-            var selectedOperations = evaluation.OperationsOf(winnerIndex);
-            var receiverOperation = selectedOperations[argumentCount];
-            if (receiverOperation.Source is not null)
-            {
-                if (receiverOperation.BasePath is { } objectBase && receiverOperation.ParameterType is { IsObjectBorrow: true } &&
-                    !this.RequireObjectErasure(call, receiverOperation.Source, this.ViewTarget(receiverOperation.SourceType, receiverOperation.Source)!, objectBase.Type))
-                {
-                    return null;
-                }
-
-                receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(winner) };
-                this.receiverOperations[call] = receiverOperation;
-                if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
-                {
-                    // Pending effect verification is an implementation boundary, not a
-                    // completed public NotProven guarantee (SPEC 12.7).
-                    var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
-                    return this.Fail(call, pendingEffects ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, pendingEffects);
-                }
-            }
-
-            for (var i = 0; i < argumentCount; i++)
-            {
-                if (selectedOperations[i].MissingOrigin)
-                {
-                    // SPEC 15.3.6, 10.8: judged after selection; it never made the candidate inapplicable.
-                    return this.FailPerCallOrigin(call, selected, solveFrame.Types, call.ArgumentNodes[i]);
-                }
-            }
-
-            var completed = this.CompleteArguments(call, scope, selectedOperations);
-            var formed = this.JudgeSelected(call, evaluation, winnerIndex, selectedType, selectedOperations, out defaults);
-            if (!completed)
-            {
-                return Complete(call, null);
-            }
-
-            if (!formed)
-            {
-                return this.Fail(call, BindingFailure.MissingType, true); // Fail, not Record: the method's Transitional (R7-E5).
-            }
-
-            this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
-            callee.BoundSymbol = winner;
-            callee.BindingState = ResolvedState(callee.BindingState);
-            if (callee is MemberAccessKoto selectedMember)
-            {
-                selectedMember.Right.BoundSymbol = winner;
-            }
-
-            if (generic is not null)
-            {
-                generic.BoundSymbol = winner;
-                generic.BindingState = ResolvedState(generic.BindingState);
-            }
-
-            for (var wrapper = call.Method; wrapper is ParenthesizedKoto parentheses; wrapper = parentheses.Operand)
-            {
-                wrapper.BoundSymbol = winner;
-                wrapper.BindingState = ResolvedState(wrapper.BindingState);
-            }
-
-            call.BoundSymbol = winner;
-            if (selected.IsConstructor)
-            {
-                result = selectedType!;
-            }
-
-            if (this.ExecutedTarget(winner, self) is not { } executed)
-            {
-                return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
-            }
-
-            if (RefusedReceiver(this.CallReceiver(callee)))
-            {
-                // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
-                return this.CompleteDependent(call, this.CallReceiver(callee)!);
-            }
-
-            var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
-            RequireOriginWidths(selected, originSlots, inputSlots);
-            (call.CallStorage ??= new()).Set(this, executed, result, this.CallReceiver(callee), selectedMapping, solveFrame.Types[..selected.GenericArguments.Count], self, selectedType, evaluation.OriginsOf(winnerIndex)[..(solveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winnerIndex)[..(solveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluated[winnerIndex].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
-            call.CallStorage.PremiseReadsMark = evaluated[winnerIndex].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
-            if (selected.IsRequirement)
-            {
-                // Retain the bound Contract selected by member lookup or by an operator.
-                call.CallStorage.RequirementContract = evaluation.RequirementContractOf(winnerIndex);
-            }
-
-            return Complete(call, result);
+            return this.PublishSelected(in evaluation, winnerIndex, in shape, out defaults);
         }
         finally
         {
@@ -543,6 +365,219 @@ public sealed partial class Binding
 
             this.ReturnEvaluation(evaluation);
         }
+    }
+
+    // SPEC 10.5.1, 10.2.1, 10.5 (the pipeline's WC): the selected candidate's completion: its solve (SolveSelected), its support, and its
+    // waiting parts completed at its parameters, the candidate then tried once more over them (the waiting re-trial; CheckDefaulted's is
+    // the other, R7-M132). False when the call is complete: waiting, resting or failed on its record; `defaults` is rented for the
+    // caller to return.
+    private bool CompleteSelected(ref CallEvaluation evaluation, int winner, out BoundDefaultArgument[]? defaults)
+    {
+        defaults = null;
+        var call = evaluation.Call;
+        var symbol = evaluation.Evaluated[winner].Symbol!;
+        var selected = (FunctionKoto)symbol.Declaration;
+        var selectedType = evaluation.Evaluated[winner].DeclaringType;
+        if (!this.SolveSelected(ref evaluation, winner, selectedType))
+        {
+            return false; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
+        }
+
+        if (!this.SupportedFunction(evaluation.Callee, symbol))
+        {
+            this.MarkWaitingHeaders(call); // As a failed selection (FailWaitingSelection); the record is the callee's (SPEC 22.1, R8).
+            Complete(call, null);
+            return false;
+        }
+
+        if (evaluation.Evaluated[winner].State != CandidateApplicability.Waiting)
+        {
+            return true;
+        }
+
+        // SPEC 10.5: selection precedes bodies. Complete only this candidate; a body or capture failure never retries another overload,
+        // and its inferred result never supplies outer signature evidence.
+        var waitingOperations = evaluation.OperationsOf(winner);
+        if (!this.CompleteAtSelectedParameters(ref evaluation, winner, evaluation.CompletedWaiting, evaluation.WaitingContexts))
+        {
+            // SPEC 10.8: a completed waiting part fills no outer slot, so the solution is selection's; no judgment reads a failed part's
+            // Type, since a part without an AdaptedType is not fitted (JudgeCallFit) and a failed one rests (PartFailed).
+            this.JudgeSelected(call, evaluation, winner, selectedType, waitingOperations, out defaults);
+            Complete(call, null);
+            return false;
+        }
+
+        var trial = evaluation.Evaluated[winner]; // A local copy: the row stays its first evaluation's.
+        this.TryCandidate(this.Solution(evaluation, winner, selected, selectedType), evaluation.Expected, waitingOperations, ref trial);
+        var state = trial.State;
+        if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable)
+        {
+            return true;
+        }
+
+        // SPEC 10.5: the selected candidate's argument constraints failed; a Pending outcome records no candidate (R7-M62).
+        if (state == CandidateApplicability.Pending)
+        {
+            this.RecordSelection(call, BindingFailure.UnprovenConstraint);
+            return false;
+        }
+
+        (SemanticsKind, SemanticsKind, int)? receivers = null;
+        var mapping = evaluation.MappingOf(winner);
+        for (var i = 0; i < call.ArgumentNodes.Count; i++)
+        {
+            if (KotoHelper.UnwrapParentheses(call.ArgumentNodes[i]) is FunctionKoto { ClosureDefinition: { } closure } &&
+                this.TryCallable(this.ParameterOf(evaluation.Evaluated[winner].Signature, mapping[i])!, this.ConstraintScope(selected), out _, out var required) &&
+                !CallableReceiverFits(closure.Receiver, CallableReceiverMask(required)))
+            {
+                receivers = (closure.Receiver, required, -1);
+                break;
+            }
+        }
+
+        this.CandidateFacts(selected, null, CandidateFlags.Selected, receivers: receivers);
+        this.RecordSelection(call, BindingFailure.NoApplicableCandidate);
+        return false;
+    }
+
+    // SPEC 10.8, 15.3.6, 15.3.7, 8.2.3 (the pipeline's FB and CP): the selected candidate's judgments over the solution WC completed, then
+    // the callee's publication and the call's plan. The call's Type, or null when it rests or fails on its record; `defaults` is rented
+    // for the caller to return.
+    [Transitional("R7", Reason = "The MissingType Fail after JudgeSelected records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's clause records; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    private BoundType? PublishSelected(in CallEvaluation evaluation, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
+    {
+        defaults = null;
+        var call = evaluation.Call;
+        var callee = evaluation.Callee;
+        var symbol = evaluation.Evaluated[winner].Symbol!;
+        var selected = (FunctionKoto)symbol.Declaration;
+        var selectedType = evaluation.Evaluated[winner].DeclaringType;
+        var solveFrame = evaluation.Frames[winner];
+        var argumentCount = call.ArgumentNodes.Count;
+        for (var i = 0; i < CallOwnSlots(selected).Count; i++)
+        {
+            if (CallOwnSlots(selected)[i] is LengthParameterKoto ? solveFrame.Lengths[i] is null : solveFrame.Types[i] is null)
+            {
+                return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+            }
+        }
+
+        if (selected.IsConstructor && selectedType is not null)
+        {
+            selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
+        }
+
+        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructorMember && this.inferredConstructionTargets.Contains(constructorMember.Left) &&
+            !this.ValidateFixedConstruction(evaluation, selectedType, winner))
+        {
+            return Complete(call, null);
+        }
+
+        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructedMember && this.inferredConstructionTargets.Contains(constructedMember.Left))
+        {
+            Complete(constructedMember.Left, selectedType);
+        }
+
+        // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
+        // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable). A result with no
+        // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it).
+        var result = symbol.Type is { } returnType && this.CallType(returnType, selected, solveFrame.Types, evaluation.Scope, evaluation.Self, evaluation.OriginsOf(winner), evaluation.InputsOf(winner), selectedType, solveFrame.Lengths) is { } instantiated
+            ? (instantiated.HasAbstractPart ? this.CallableContractType(instantiated, evaluation.Scope) : instantiated) : null;
+        if (result is null)
+        {
+            return this.Record(call, BindingFailure.MissingType, [], unresolved: true);
+        }
+
+        var selectedOperations = evaluation.OperationsOf(winner);
+        var receiverOperation = selectedOperations[argumentCount];
+        if (receiverOperation.Source is not null)
+        {
+            if (receiverOperation.BasePath is { } objectBase && receiverOperation.ParameterType is { IsObjectBorrow: true } &&
+                !this.RequireObjectErasure(call, receiverOperation.Source, this.ViewTarget(receiverOperation.SourceType, receiverOperation.Source)!, objectBase.Type))
+            {
+                return null;
+            }
+
+            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol) };
+            this.receiverOperations[call] = receiverOperation;
+            if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
+            {
+                // Pending effect verification is an implementation boundary, not a
+                // completed public NotProven guarantee (SPEC 12.7).
+                var pendingEffects = receiverOperation.ObjectCompatibility == ConstraintProof.Unknown;
+                return this.Fail(call, pendingEffects ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, pendingEffects);
+            }
+        }
+
+        for (var i = 0; i < argumentCount; i++)
+        {
+            if (selectedOperations[i].MissingOrigin)
+            {
+                // SPEC 15.3.6, 10.8: judged after selection; it never made the candidate inapplicable.
+                return this.FailPerCallOrigin(call, selected, solveFrame.Types, call.ArgumentNodes[i]);
+            }
+        }
+
+        var completed = this.CompleteArguments(call, evaluation.Scope, selectedOperations);
+        var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults);
+        if (!completed)
+        {
+            return Complete(call, null);
+        }
+
+        if (!formed)
+        {
+            return this.Fail(call, BindingFailure.MissingType, unresolved: true); // Fail, not Record: the method's Transitional (R7-E5).
+        }
+
+        this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
+        callee.BoundSymbol = symbol;
+        callee.BindingState = ResolvedState(callee.BindingState);
+        if (callee is MemberAccessKoto selectedMember)
+        {
+            selectedMember.Right.BoundSymbol = symbol;
+        }
+
+        if (evaluation.Generic is { } generic)
+        {
+            generic.BoundSymbol = symbol;
+            generic.BindingState = ResolvedState(generic.BindingState);
+        }
+
+        for (var wrapper = call.Method; wrapper is ParenthesizedKoto parentheses; wrapper = parentheses.Operand)
+        {
+            wrapper.BoundSymbol = symbol;
+            wrapper.BindingState = ResolvedState(wrapper.BindingState);
+        }
+
+        call.BoundSymbol = symbol;
+        if (selected.IsConstructor)
+        {
+            result = selectedType!;
+        }
+
+        if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
+        {
+            return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
+        }
+
+        if (RefusedReceiver(evaluation.Receiver))
+        {
+            // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
+            return this.CompleteDependent(call, evaluation.Receiver!);
+        }
+
+        var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
+        RequireOriginWidths(selected, evaluation.OriginSlots, evaluation.InputSlots);
+        (call.CallStorage ??= new()).Set(this, executed, result, evaluation.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
+        call.CallStorage.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
+        if (selected.IsRequirement)
+        {
+            // Retain the bound Contract selected by member lookup or by an operator.
+            call.CallStorage.RequirementContract = evaluation.RequirementContractOf(winner);
+        }
+
+        return Complete(call, result);
     }
 
     // SPEC 10.4, 23.1.2: the Ambiguous outcome of a call's selection. Under the argument probe a nested call waits (DeferNestedCall);
@@ -660,7 +695,7 @@ public sealed partial class Binding
                 if (slots.Contains(i))
                 {
                     var parameter = function.Parameters[i];
-                    if (parameter.DefaultValue is not { } expression || parameter.Type.BoundType is not { } pattern ||
+                    if (parameter.DefaultValue is not { } expression || this.ParameterOf(solution.Signature, i) is not { } pattern ||
                         solution.Type(pattern) is not { } parameterType)
                     {
                         return false;

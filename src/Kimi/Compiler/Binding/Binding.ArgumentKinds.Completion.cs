@@ -29,7 +29,7 @@ public sealed partial class Binding
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
             var argument = call.ArgumentNodes[i];
-            var pattern = selected.Parameters[solution.Mapping[i]].Type.BoundType!;
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
             this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
             if (this.AwaitsParameterType(argument))
             {
