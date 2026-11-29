@@ -64,8 +64,8 @@ public sealed partial class Binding
         {
             conversion.ConversionBinding = ConversionBinding.Pointer;
 
-            // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the stand-ins for inference (13.5.1); PLAN G203 (4).
-            if (source.IsPointer && target.IsPointer && HoldsTargetStandIn(target.Components[0], conversion))
+            // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the target omissions for inference (13.5.1); PLAN G203 (4).
+            if (source.IsPointer && target.IsPointer && HoldsTargetOmission(target.Components[0], conversion))
             {
                 switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
                 {
