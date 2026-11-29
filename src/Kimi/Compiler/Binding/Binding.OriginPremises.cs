@@ -625,7 +625,15 @@ public sealed partial class Binding
     private void AddDefinitionResultPremises(OriginPremiseEnvironment environment, BoundType result)
     {
         this.AddResultPremises(environment, result);
-        this.ResultClausePart(environment, result, this.visitedParts.Begin(this.storageVersion));
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.ResultClausePart(environment, result, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
     }
 
     // The result's Types' own clauses down to a nested Function Type, whose per-call Origins cannot leave their binder (SPEC 15.3.4);
@@ -679,7 +687,17 @@ public sealed partial class Binding
     // Each distinct part is visited once per call and rule (DECISIONS BU-19, PLAN G309): a revisit adds the same edges, which the closure
     // reaches anyway; a part met inside and outside a held Function Type forms the edges of both rules.
     private void AddStoredPremises(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition = 0)
-        => this.StoredPremisePart(environment, type, shorter, rule, condition, this.visitedParts.Begin(this.storageVersion));
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.StoredPremisePart(environment, type, shorter, rule, condition, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private void StoredPremisePart(OriginPremiseEnvironment environment, BoundType type, int shorter, OriginPremiseRule rule, ulong condition, uint query)
     {

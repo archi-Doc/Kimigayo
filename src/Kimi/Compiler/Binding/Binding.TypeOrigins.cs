@@ -396,7 +396,17 @@ public sealed partial class Binding
     // a revisit would have made after this visit changed a slot the part reads is made when the declaration is visited again (its
     // self-edge, CollectRequirementEdges, queues it as its own dependent), so the least fixed point is the same (DECISIONS BU-19, PLAN G309).
     private void AccumulateRequirements(BoundType type, DeclarationSchema schema, int polarity, ref bool changed)
-        => this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, this.visitedParts.Begin(this.storageVersion));
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
     {
