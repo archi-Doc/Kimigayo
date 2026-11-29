@@ -165,6 +165,8 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.InterruptFrame, X86: true),
         new(KimiDeclarationId.InterruptHandler, X86: true),
         new(KimiDeclarationId.ErrorCodeHandler, X86: true),
+        // SPEC 4.9.6, 15.6.4, 16.3.3 (O-412 (1)): `sort(by:)` calls `by` and destroys it inside the operation.
+        new(KimiDeclarationId.ArraySortBy, Row: new(Destroys: 0b10, Calls: 1)),
     ];
 
     // The public declaration of each linked implementation, by ID; -1 elsewhere.

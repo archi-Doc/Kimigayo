@@ -537,6 +537,54 @@ public sealed partial class MirBorrowsTest
             _ = c@move
             stash(q, spare)
             kk = 2
+        func sortQuietOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = QuietBox.init()
+            box.p = q@raw@raw/usize
+            var a: Array<i32> = [2, 1]
+            a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
+            stash(q, spare)
+            kk = 2
+        func sortPunBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            var a: Array<i32> = [2, 1]
+            a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
+            stash(q, spare)
+            kk = 2
+        func sortConvBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBoxC.init()
+            box.p = q@raw
+            var a: Array<i32> = [2, 1]
+            a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
+            stash(q, spare)
+            kk = 2
+        func sortDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            let c = func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0
+            _ = c@move
+            stash(q, spare)
+            kk = 2
         func equalsConvNoWriteOk()
             var kk: u8 = 1
             let r = kk@uniq
@@ -619,6 +667,19 @@ public sealed partial class MirBorrowsTest
         var source = MatchingForms[..MatchingForms.IndexOf("func p3QuietOk(", StringComparison.Ordinal)] + Form(MatchingForms, form) + "public func main() => ()\n";
         Assert.Equal($"{form}: {records}", $"{form}: {Records(source)}");
     }
+
+    // SPEC 4.9.6, 15.6.4, 16.3.3 (P3, O-412 (1)): `sort(by:)` consumes `by` and destroys it inside the operation, so the call composes
+    // its destruction as the caller's own drop of that Closure would (sortDirectBad, the guard). Labels from SPEC, before any run:
+    // sortQuietOk V (no drop); sortPunBad I at kk = 2 (the drop puns other, 5.2, so spare's Loan stored there outlives kk = 2, 15.6.4);
+    // sortConvBad I at kk = 2 (the same through its own raw/usize pointer); sortDirectBad I at kk = 2. Fail-before (commit 2, `sort`
+    // without a row): sortPunBad and sortConvBad are accepted.
+    [Theory]
+    [InlineData("sortQuietOk", "")]
+    [InlineData("sortPunBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortConvBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    public void ASortByComposesItsBysDestruction(string form, string records)
+        => this.ARemoveAllComposesItsMatchingsDestruction(form, records);
 
     // SPEC 15.6.4 (P3): each `removeAll` call composes its `matching`'s destruction once, the drop rows of its Closure's Type memoized
     // (DropRows), so the composition's own work over N calls (A5's work with PunBox's drop less the same body with QuietBox, which has
