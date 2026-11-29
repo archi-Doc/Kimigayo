@@ -11738,6 +11738,10 @@ resumed by R4-M86 (2026-10-20).
     gate `ContainsNested`, renamed from ContainsClosure) and producer; the readers' view is `TyCtxt.NestedInstance` (renamed from
     ClosureInstance), and `InheritedArguments` also withholds a definition held by a Container with an Origin slot (the owner's
     O-262 (a)).
+  - Amended by R7-M153 (R7-P7a phase 1 and 2, 2026-11-29): `NextEnclosing` and `Chain` sit beside `EnclosingDeclaration`. The
+    closing step closes a function-made context under any instance whose chain holds the holder (`HolderInstance`): the instance
+    itself when the holder is its target (its conforming `Self`, R5-M36), else the suffix of its chain columns, which differs
+    from the holder's own instance only in carrying no Origins, no Inputs and no `Self` (KD1: equal modulo Origins).
 
 - **BU-62 A declaration's rows through an Origin its declaration's failure left unbound are judged by R4-M118's rule, a Transitional
   copy in the declaration judge, and rest on the part that failed, `OriginDeclaration.PendingFailure`** (superseded in part by BU-69:
@@ -15388,7 +15392,7 @@ resumed by R4-M86 (2026-10-20).
     (R2)); `InferReferenceSlots` and `PerCallReferenceSlot`'s result read stay two-step pattern reads, rechecked by the one-pass
     `Bound`.
   - Amended by R7-M153 (R7-P7a phase 1, 2026-11-29): the one pass reads the own column, then the slot owner's chain column, then
-    `Declaring`; a pair's image reads the column the same pass picks.
+    `Declaring`; a pair's image reads the column the same pass picks. A nested callee's `Declaring` is its chain's container.
 
 - **BU-180 A list is read by index, a node's children by the one walk (PLAN G609)** (2026-11-11; Front, Binding and Parsing; Major;
   redesigned one level up by its first review's B1; design `front\G609\design-r2.md` and its review ACCEPT, implementation review
@@ -17459,6 +17463,9 @@ resumed by R4-M86 (2026-10-20).
     (its revision 2); the instance as an Item Component (a Closure's Components are its captures; a function's instance is no
     Type); the reviewer's nearest-declaration rule (O-258 (b)); Origins kept in a held instance (BU-60's rejection stands; G300
     opens them per use).
+  - Amended by R7-M153 (R7-P7a phase 2, 2026-11-29): an Item whose context a function's instance made (`NestedInstance` with no
+    `HeldType`) takes that context's `Declaring` and appends its chain columns after the Item's own (`SubstOfItem`); an open Item
+    has no instance, and its declaring Type stays null.
 - **BU-223 A callee variable that covariant evidence binds and a waiting argument also names is a region of the call, solved as
   `(E and ρ)`; a call's step-3 clause judge proves every Type the call instantiates, its result included** (2026-11-17; Front,
   Binding; PLAN G936 (J2) with its stated limits G942-G944; Q17 class 3; Major, an acceptance mover; the owner's O-358 (a), verbatim
@@ -27883,6 +27890,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     none of them. No postponed stage is created, so no owner approval is needed.
   - Amended by R7-M126 (R7-P5a): E7 was the last producer of A4's `Limit` class, so M5 and M6 went with it in R7-P5a; Z7 keeps M4
     and M7.
+  - Superseded in part by R7-M161 (O-573 (a), 2026-11-29): M4 and M7 are an R7 exception until P42's static key, not removed in R7.
 - **R7-M54 `TyCtxt.Apply` is the substitution alone; the instance collector reads a substitution's formation, never its storage**
   (Back, 2026-11-19; R7-T1 c2 and c3a-c3e, Q-543, D-864; Major unit T1: design review by the Front (Binding), B's reviewer (the
   collector) and the Middle (RP17: `Signature`'s MIR readers, the publication rule, the newly accepted class); the Front's code review
@@ -31500,7 +31508,7 @@ Closure row of `MirCases.Branch`).
   - **Ratchets** (`ArchitectureRulesTest`): no source in `src/Kimi` or test names the body judge's deleted members;
     `JudgeOriginRelation`'s calls in `src/Kimi/Compiler/Binding` and the explicit `new OriginRelationFact(` constructions (V5's two,
     V6, V7) stay at their sites. Their known limits: the records row does not count a target-typed `new(` (the A5 adapter's two at
-    `Compilation.Publication.cs:272, 287`; the house form at record sites), and the judge row scans Binding only (PLAN G1457). Amended by R7-M123: the Owned record (OJ3) is a fifth site.
+    `Compilation.Publication.cs:272, 287`; the house form at record sites), and the judge row scans Binding only (PLAN G1457). Amended by R7-M123: the Owned record (OJ3) is a fifth site. Amended by PLAN G1457 (ii) (`ea972eac84`): the judge row scans `src`, the records row counts the record entry points' call sites (`RecordOrigin` with a relation, `RecordResolvedOrigin`, the declaration judge's scratch, the Owned record's kept `OriginRecord`) whatever form builds the relation, and the deleted-names row scans `src`, `SuppliedBy` included; the known limits above no longer hold.
   - **`originStateVersion` stays** (f): the one version of the Origin state premise environments are built from; a premise
     session's and a Callable comparison's environment are reused only at it, the body's oracle is read only at it, and a proof
     request leaves it unchanged (PLAN G74). Why: the well-formedness enumeration's session changes that state between its requests
@@ -32073,6 +32081,23 @@ Closure row of `MirCases.Branch`).
   - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
   - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
     own-only columns); a second walk.
+  - Amended by R7-P7a phase 2 (Back, 2026-11-29; `claude/b-r7p7a2`; design-a.md §3, §8; SPEC 6.1.3, 4.4.1, 8.13.1, 11.3):
+    - Instances: an instance of a definition declared in a body holds its own slots, then each enclosing function's or accessor
+      level's, innermost first (a specialization or an accessor adds none), up to the Container, `TyCtxt.Chain.Width` columns in
+      all; its declaring Type is the Container's occurrence (`HoldingType`, `CallDeclaringType`'s last arm). A substitution that
+      Binding builds holds its target's own columns only, a missing chain column being the identity.
+    - One producer: `TyCtxt.HolderInstance(instance, holder)` gives the instance itself when the holder is its target, else the
+      interned suffix of its chain columns from the holder's base (the holder's columns and Lengths, the same `Declaring`; no
+      Origins, no Inputs and no `Self`), else none. `Compose` completes an own-only inner from the outer instance's holder
+      instance; `SubstOfItem` appends a function-made context's columns; `ClosePartCore` closes a function-made context under it;
+      `CarriesInstance` admits an instance of the chain's width whose `Declaring` is the Container's.
+    - No chain level has an Origin slot (SPEC 15.3); keys erase every column.
+    - Owner: TyCtxt (`Chain`'s `Holder`, `Container`, `Width` and `Base`, `HolderInstance`, the columns); Binding
+      (`CallDeclaringType`, `HoldingType`, `ItemDeclaringType`).
+    - Removes: `CallDeclaringType`'s function value, `InstanceCollector.HasLengthSlot`, and the `EnclosingInstance` row's G149
+      member except the Item formed in a specialization's body.
+    - Rejected: a `Self` carried in the holder's suffix (no holder instance's `Self` is read; a take-when-null is a fallback,
+      P7-F2); a case per nesting form.
 - **R7-M154 A5-F7 closed: 2c-7's records on the ledger's successors** (2026-11-29, Middle; R7-Z10; Minor; A5 Step 2 plan 2c-7,
   2c-D's D-10). SPEC 15.8.2, 15.6.3, 15.6.4, 15.6.5, 8.15.2.
   - **Done condition restated.** 2c-7's "the 5 blocking rows 2x-T2 assigned are gone and no closure signature is unclassified" read
@@ -32217,6 +32242,48 @@ Closure row of `MirCases.Branch`).
     chain-local slot added at Commit) and k23b (a flow slot whose ended element arrived by a Join; two loops in turn). A slot holding
     only a rule-W marker at an ending is equivalent at A5's public layer (only `Retained`, D-935, makes it, and only `Kept` reads it), so
     it has no row. The grid measures N = 32, 96 and 224 at K = 32, so a per-64-holder-word term grows by its slope in each step.
+- **R7-M159 SPEC 9.7 ¶2's omitted-list selection has one owner, TypeArities' omitted branch, for `.init`, Case Patterns and Case
+  expressions (PLAN G1545, G1546)** (2026-11-29; Front, Binding; Major; G1545-2, the owner's O-568 (a)) SPEC 9.6, 9.7, 9.7.1,
+  F.10.3, 23.1.2.
+  - Decision:
+    - A reference's own-list row is a count (¶1), `Omitted` (¶2 before `.init` or a Case Pattern's Name: ConstructorMember and
+      `CaseQualifier`, by F.10.3) or `OmittedBeforeMember` (an expression's member-access left: ReadLeft, MayBeValueQualifier, and
+      the walk's left when its own row is this one).
+    - `OmittedBeforeMember` is ¶2 when the member after the left (ResolvePath's `MemberAfter`, beside UseRow) is a Case of some
+      admitted candidate of the stage (O-568 (a)), else ¶1's zero.
+    - A stage settles once, in TypeCandidates; every stage end reads its Match, Ambiguous and Import. A written list overrides the
+      row; a Type position never takes it.
+  - Stands beside BU-167, which decides the inferred construction target, not the selection. It closes R7-M145's open qualifier
+    sentence: that Pattern keeps its InvalidPattern_Kd beside its path's AmbiguousBinding_Kd.
+  - Moves: newly rejected (Q17 class 1), an omitted Case qualifier over several generic same-name references with no zero-arity
+    one, which dev accepted by declaration order, the expected Type or the arguments, including a stage where the member is a Case
+    of only some of them (O-568 (a): `enum A<T>`/`C(T)` then `enum A<T, U>`/`B(T, U)` with `let x = A.B(1, 2)`, and the same two
+    enums through two document aliases, give AmbiguousBinding_Kd at `A`). Newly accepted (Q17 class 3): a single generic enum
+    reached through an alias import, whose witness the zero row dropped; and a value of the same Name whose own path succeeds
+    (`func f(A: V) -> i32 => A.B` beside two generic `A`, SPEC 9.6 ¶2's sole successful path), which dev refused as ambiguous
+    between its readings. Rejected twins' records move to AmbiguousBinding_Kd at the qualifier, by rule W (Q13), the mixed form's
+    included (the enums in the first order: UnresolvedBinding_Kd at `A.B` before).
+  - Replaced: `Match ?? First` as ¶2's carrier (it stays for ¶1's formation record: PLAN G1576); the `-1` literal; the dropped ¶2
+    witness.
+  - Rejected: a uniform `-1` at ReadLeft (moves ¶1's `S.f()`); ¶2 by kind (moves `A.f()`); per candidate (the member chooses the
+    qualifier); per head (the result depends on where candidates are declared); a Pattern-only lookup or a re-judgment after the
+    member (two selections of one use).
+  - Cost: one scope lookup per admitted enum candidate of an omitted expression left, until one has the member as a Case; warm 0 B.
+- **R7-M161 Z7's rest is an R7 exception until P42: A5 keeps the live-candidate reading for a static with several slots** (2026-11-29,
+  the owner's O-573 (a) in K's dialog, verbatim 「(a) 例外にする」, after K showed `artifacts\units\m-z7z13\owner-q-z7.md`'s
+  `Cache<T>.S` program and each option's records; Middle; R7 stream Z's Z7; DECISIONS Q22 Rule 1; PLAN G1200, G396 (3)) SPEC 15.6.4,
+  22.4.4.
+  - **The exception.** Under Q22 Rule 1 the owner approved and named this task's exception: R7 exits with Z7's rest open. A5's
+    initialization proof for a static with several slots (a generic container group's, one slot per static region key) keeps Z7's
+    live-candidate reading (Q, `Holds`) and Q's two located `Unsupported_Kd` arms, M4 and M7 (`MirBorrows.Effects`). In the
+    question's program, valid `gc` (the slot proved by an earlier Borrow) keeps a false `ComparisonLoanConflict_Kd` and valid `gq` (a
+    live shared Loan) a located `Unsupported_Kd`, and invalid `dd` keeps its correct error. R5-M82's `Unsupported_Kd` on such statics'
+    `var` declarations rejects the program either way, so acceptance, behaviour, generated code and compile time do not differ.
+  - **Removal stage: P42's per-access static key** (R4-M103's package). P decides, and Q, `Holds`, M4 and M7 go (PLAN G1200). No code
+    changes in R7.
+  - **Rejected:** (b), P42's key in R7: a Major unit across TyCtxt, MIR, A4 and A5 that needs P42 split or its key designed early.
+  - **Supersedes in part R7-M53** ("every no-stage producer removed, not excepted") for M4 and M7: they are excepted until P42, not
+    removed in R7 (R7-M126 removed M5 and M6 with E7). R7's exit review of exceptions (the R7 plan's §10.1 item 5) lists this entry.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
