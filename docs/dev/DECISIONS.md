@@ -8737,6 +8737,39 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Rejected: a third slot part (R4-M160); Π; Φ_U beside the tier; Φ_M resting a decided Φ_E or a receipt (every verdict an
     as-written receipt gives holds through E in the punned layout); a walk-level rest; OwnPointer's write at the tier of the
     step that formed its key (it carries G1 into a call's record, the owner's to settle).
+- **R4-M253 A declared conformance identity's reference is read at a receiver by R4-M166's order (G1554)** (2026-11-29; Front,
+  G1554; `artifacts/units/g1554/design.md` d2-d3, F's rulings G1554-1 to G1554-10) SPEC 8.4.3, 8.6.1, 8.3.2
+  - Rule: a refinement-implied identity is registered with its reference in the refined Contract's terms (`contract MyNum:
+    Addable<Self>` gives V2 the identity `Addable<Self_MyNum>`). `ConformanceInstance(formal, receiver)` (Binding.ContractTypes)
+    reads it at a receiver of the declaring Type: the Self the declaration writes is the declaring Type first, then the receiver's
+    arguments, so a Self they carry from the receiver's context stays the context's (R4-M166's order, at its second call site).
+  - Readers: NamesReference (so IsSelectionCandidate, SelectionMembers, SelectConformance, ResolveConformance, ProveConformance);
+    PathNotRuledOut; SelectArithmetic (its raw ancestor loop deleted: an ancestor is an identity of its own); JoinMembers and
+    BindAssociatedName (a key a conformance's shape supplied names its conformance by its instance); ValidArithmeticConformance
+    (the counterpart at the declaring Type); TakesRangeKey. Not readers: AddArithmeticPremises (a premise supply InstantiatedContract
+    already instantiated at `self`); SearchAssociated's key comparison (SameFoundReference: two found keys, both in Contract terms).
+  - IdentityRefuted reads both sides in the scope's terms; its `self` parameter is removed (PathNotRuledOut was its only non-null
+    caller, and the instance already reads the declaration's Self as the conforming Type).
+  - Moves (Q13): valid programs whose arithmetic or associated Type reads a refinement-implied identity are accepted (they were
+    AssociatedTypeInferenceFailed_Kd, InvalidAssociatedType_Kd, ArithmeticSelection_Kd or InvalidArithmeticConformance_Kd); a
+    concrete Type's refinement-implied ancestor is read at it (`contract C: D<Self>`, `S is C`: `needs<S, S>` under `V is D<W>` is
+    accepted, was UnprovenConstraint_Kd, PLAN G397's site; its twin `needs<S, i32>` is NoApplicableOverload_Kd); a range key
+    through the refined Contract's Self is read at the conforming Type (`contract Spans: HasItem, Indexable<Self.(HasItem).Item>`
+    with S binding Item to a Range: `m[0..2]` is accepted, was NotIndexable_Kd); `S is not D<S>` under `contract C: D<Self>`,
+    `S is C` is Refuted (NoApplicableOverload_Kd, was UnprovenConstraint_Kd); a negative premise against a Self-carrying instance
+    in a Contract is Unknown, no longer falsely proven (`Q<Box<Self>>` with `T is not Pairs<i32>`: UnprovenConstraint_Kd, a
+    soundness correction); on rejected programs, a record moves to its own failure's code at the same node
+    (AssociatedTypeInferenceFailed_Kd -> MissingContractImplementation_Kd at the conformance, ArithmeticSelection_Kd ->
+    InvalidConstraint_Kd at a use over it) or a false one goes (an inherited path's InvalidConstraint_Kd once the base verifies).
+  - Rejected: the receiver's arguments first, then the declaration's Self (a second copy of R4-M166's rule, in the reverse order);
+    substituting the receiver for the declaration's Self (a Self carried from the receiver's context is not the conforming Type);
+    instantiating SearchAssociated's keys in this unit; the rule inside the key comparison.
+  - Limits: SearchAssociated's keys stay in Contract terms, so an unqualified associated name over a refinement-implied and an
+    explicit identity of one Contract stays AmbiguousBinding_Kd (removed when its keys are instantiated on both sides); ResolveAssociated
+    and AssociatedInPath read a projection's qualifier against a raw key by NamesReference (dev's mixed form, unchanged); an inherited
+    identity is read with the heir as Self (`Addable<D>` for D : B; SPEC 8.6.2 gives `Addable<B>`), since the declared Self is per
+    path and one key holds D's own and inherited conformances. Whether a use over a failed conformance is a derived record is
+    R7-E5's question; no suppression is added here.
 - **Owner decisions, only when triggered:** O1 a MIR vocabulary member or `IntrinsicId`; O2 a total cap above 142,000;
   O3 an acceptance change outside plan Appendix B (C1–C6 and X1–X3 with a SPEC clause; T1–T4 belong to R7), any rejection
   of a milestone or library program, or a row reopening a SETTLED entry; O4 a general SPEC rule left Unsupported at the R4
@@ -27186,6 +27219,18 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Rejected: a question or mode parameter on `PremiseRows` (discovery extending to a fixpoint is a new rule and a steering
     parameter), a per-reader identity predicate (c1''s B1/B3), a dedupe in the walk (refinement reads references).
   - Semantics and arithmetic readers follow in c2-3e and d (Callable and effect-bound readers: R7-M31).
+  - Arithmetic selection (R7-C2 c3-2a, census site 12; Front, 2026-11-29; `artifacts/units/r7-c2c3/design-site12.md`, F's
+    rulings C2C3-4 (a)-(d)): `SelectArithmetic` reads `PremiseRows`, as `RequirementMember` does, but only its available rows
+    (`Available: true`: selection proves the applicable conformances, SPEC 8.3.1, 13.3.4; the set the facts' availability
+    admitted before). A refined Contract's ancestor is a row of its own at the row's prefix (`ContractSupply`), so the candidate is
+    the provider's instance (`T.(HasNum).N is MyNum` gives `Addable<T.(HasNum).N>`), the row `PremiseRefines` proved. Deleted: its
+    walk over the scope chain's `Facts` (`AvailableConstraintFact`) and the premise path's ancestors in their Contract's terms
+    (`Addable<Self>`, which fit no counterpart); the declared conformances keep their declaration's ancestors (SPEC 8.6).
+    `ArithmeticNumericDomain` asks whether any subject has a Left premise, so it reads no `PremiseRows` and stays a site-4 walker
+    (C2C3-4 (a)). Moves (Q13, class 3): valid programs whose refined arithmetic Contract is supplied at a projection are accepted
+    (they were ArithmeticSelection_Kd NoFit: ar-proj, ar-proj2, ar-mul-ref2), and so is one conformance reached through an
+    identity premise (al-lit, `U is V`: it was ArithmeticSelection_Kd with two fitting conformances); a NoFit relates the row's
+    instance (ar-proj-n: `Addable<T.N>`, not `Addable<Self>`).
   - Superseded in part by R7-M116 (2026-11-26): the Alias column only pre-groups rows by the request's classes; the
     candidate readers (`RequirementMember`'s dedup by `SameNormalizedRequirement`, `SearchAssociated`) identify references that are one
     Type by J1 and the judge, so a completed binding identifies two references with no premise.
