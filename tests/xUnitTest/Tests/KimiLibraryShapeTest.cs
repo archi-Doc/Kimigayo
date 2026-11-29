@@ -173,9 +173,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 87)]
-    [InlineData("x86_64-unknown-linux-musl", 88)]
-    [InlineData("x86_64-unknown-none", 113)]
+    [InlineData("", 86)]
+    [InlineData("x86_64-unknown-linux-musl", 87)]
+    [InlineData("x86_64-unknown-none", 112)]
     public void LibraryBindsCompletely(string target, int unnamed)
     {
         var c = LibraryOf(target);
@@ -184,19 +184,19 @@ public partial class KimiLibraryShapeTest
         // Text.fixed and FixedBuffer.text, a direct line's (R8-W2 a2); Never (G704); bool, char, Unit format (R8-S2a); f32, f64 format,
         // formatFloat (R8-S2c); string, view and Wrapping<T> format (R8-S2d1); the integers' format (R8-S2b1); formatInteger128 (R8-S2b2);
         // Utf8Writer.deferLiteral, an owning interpolation's literal before a value (R8-W2 c1); Utf8Writer.finish, its end (R8-W2 c3a).
-        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 84 other declarations carry
+        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 83 other declarations carry
         // `#Intrinsic` or `#CallerLocation` and are registered unnamed (Storage.reserveDispatch, R8-W2 b2-1, among them; PLAN G71's
         // three `splitAt`, four position and range `format` bodies, Array `index` and `indexUniq`, and seven Time functions; the Time unit's
-        // `Storage.clockFailure` and `Time.readCounterFrequency`; O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation;
-        // R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
+        // `Storage.clockFailure` and `Time.readCounterFrequency`; R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
         // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
         // none-x64's) adds Time.monotonicNanoseconds (B7b6); OSF1a's Kimi.X86 adds pause and readTimestamp on every x86-64 row and its
         // nine other members where `os == "none"` (none-x64's); OSF1b's adds cpuid on every x86-64 row and 14 members where `os == "none"`.
         // OSF3b's two interrupt entries are unnamed where `os == "none"` (none-x64's). G1-3b-2: every entry is sourced, the Weak family
         // written `#Unsupported`. Platform (SPEC 22.4.5) is cataloged on every target; OSF3b's InterruptFrame and two handler Contracts are
         // `Kimi.X86` entries (Entry.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
-        // (TheLibraryPassCompletesEveryQuery).
-        Assert.Equal(126, KimiLibraryCatalog.Entries.Length);
+        // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
+        // row (P3).
+        Assert.Equal(127, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -209,7 +209,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((126, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((127, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -288,7 +288,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var unnamed = c.Library.RegisteredSymbols.ToArray().Where(static x => x.LibraryDeclaration is null).ToArray();
-        Assert.Equal(87, unnamed.Length);
+        Assert.Equal(86, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3).
         foreach (var symbol in unnamed)
         {
             var function = Assert.IsType<FunctionKoto>(symbol.Declaration);
@@ -479,7 +479,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // SPEC 4.9.6, 12.4.3: each published row, as TyCtxt.Published gives it to the MIR: the requirement it runs and the parameter below
-    // which, the parameter below which it destroys (-1: none, so a row without user code destroys nothing), whether in place,
+    // which, the parameter slots below which it destroys (bit i: slot i; 0: none, so a row without user code destroys nothing), whether in place,
     // `replace` only (SPEC 15.6.3, 15.7; design A3 4.1: a `clear` destroys its target's elements and ends no child Loan), and the
     // by-value Callable parameter it calls, `removeAll`'s `matching` only (PLAN G264 U0′: `truncate` destroys as `clear` does); the
     // Array mutation operations SPEC 4.9.6 gives None have that row (R6-check H4).
@@ -491,15 +491,16 @@ public partial class KimiLibraryShapeTest
             .Select(x => (x.Id, Row: c.Types.Published(c.Library.GetSymbol(x.Id)!)!.Value)).Select(static x => $"{x.Id} {x.Row.Runs?.Name} {x.Row.On} {x.Row.Destroys} {x.Row.InPlace} {x.Row.Calls}");
         Assert.Equal(
             [
-                "Replace  -1 0 True -1", "Exchange  -1 -1 False -1", "Swap  -1 -1 False -1", "ArrayReserve  -1 -1 False -1", "ArrayAppend  -1 -1 False -1", "ArrayInsert  -1 -1 False -1", "ArrayPop  -1 -1 False -1", "ArrayRemove  -1 -1 False -1",
-                "ArrayClear  -1 0 False -1", "ArrayShrinkToFit  -1 -1 False -1", "ArraySwap  -1 -1 False -1", "ArrayCapacityImplementation  -1 -1 False -1", "ArrayRepeatingImplementation  -1 -1 False -1",
-                "TextToString format 0 -1 False -1", "TextTryFormat format 0 -1 False -1", "WriterWrite format 1 -1 False -1", "DictionaryReserve  -1 -1 False -1",
-                "DictionaryTryInsert equals 1 -1 False -1", "DictionaryInsertOrReplace equals 1 1 False -1", "DictionaryRemove equals 1 -1 False -1",
-                "DictionaryTryGet equals 1 -1 False -1", "DictionaryClear  -1 0 False -1", "DictionaryShrinkToFit  -1 -1 False -1",
-                "DictionaryIndexUniq equals 1 -1 False -1", "StorageArrayCapacity  -1 -1 False -1", "DictionaryStorageCapacity  -1 -1 False -1",
-                "DictionaryStorageFindEntry equals 1 -1 False -1", "ArrayAppendCopies  -1 -1 False -1",
-                "ArrayTruncate  -1 0 False -1", "ArrayRemoveAll  -1 0 False 1", "ArrayInsertPosition  -1 -1 False -1", "ArrayAppendAll  -1 -1 False -1",
-                "ArrayRemovePosition  -1 -1 False -1", "ArraySwapPositions  -1 -1 False -1", "ArraySwapRemove  -1 -1 False -1", "ArrayReverse  -1 -1 False -1",
+                "Replace  -1 1 True -1", "Exchange  -1 0 False -1", "Swap  -1 0 False -1", "ArrayReserve  -1 0 False -1", "ArrayAppend  -1 0 False -1", "ArrayInsert  -1 0 False -1", "ArrayPop  -1 0 False -1", "ArrayRemove  -1 0 False -1",
+                "ArrayClear  -1 1 False -1", "ArrayShrinkToFit  -1 0 False -1", "ArraySwap  -1 0 False -1", "ArrayCapacityImplementation  -1 0 False -1", "ArrayRepeatingImplementation  -1 0 False -1",
+                "TextToString format 0 0 False -1", "TextTryFormat format 0 0 False -1", "WriterWrite format 1 0 False -1", "DictionaryReserve  -1 0 False -1",
+                "DictionaryTryInsert equals 1 0 False -1", "DictionaryInsertOrReplace equals 1 2 False -1", "DictionaryRemove equals 1 0 False -1",
+                "DictionaryTryGet equals 1 0 False -1", "DictionaryClear  -1 1 False -1", "DictionaryShrinkToFit  -1 0 False -1",
+                "DictionaryIndexUniq equals 1 0 False -1", "StorageArrayCapacity  -1 0 False -1", "DictionaryStorageCapacity  -1 0 False -1",
+                "DictionaryStorageFindEntry equals 1 0 False -1", "ArrayAppendCopies  -1 0 False -1",
+                "ArrayTruncate  -1 1 False -1", "ArrayRemoveAll  -1 3 False 1", "ArrayInsertPosition  -1 0 False -1", "ArrayAppendAll  -1 0 False -1",
+                "ArrayRemovePosition  -1 0 False -1", "ArraySwapPositions  -1 0 False -1", "ArraySwapRemove  -1 0 False -1", "ArrayReverse  -1 0 False -1",
+                "ArraySortBy  -1 2 False 1",
             ],
             rows);
     }

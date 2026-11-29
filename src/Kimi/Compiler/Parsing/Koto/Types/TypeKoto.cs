@@ -35,4 +35,17 @@ public abstract class TypeKoto : Koto
         : base(codeContext, range)
     {
     }
+
+    /// <summary>Gets the node whose Type a transparent wrapper returns (SPEC 3.3.2: grouping and redundant <c>owner</c> prefixes
+    /// normalize away): a parenthesized Type's, or a Semantics layer's that adds no Semantics (a transparent wrapper, or <c>owner/</c>
+    /// without a Semantics parameter). It reads only the written syntax, and every reader of a written Type's normalized layer
+    /// follows it.</summary>
+    /// <param name="node">A Type node.</param>
+    /// <returns>The inner node, or <see langword="null"/> for any other node.</returns>
+    internal static Koto? TransparentInner(Koto node) => node switch
+    {
+        ParenthesizedTypeKoto p => p.Type,
+        TypeSemanticsKoto s when s.Type is not null && (s.IsTransparentWrapper || (s.SemanticsParameter is null && s.SemanticsKind == SemanticsKind.Owner)) => s.Type,
+        _ => null,
+    };
 }

@@ -48,8 +48,8 @@ public sealed partial class InstanceCollectorTest
         { "stored, called in a method", $"struct Box<T>\n    var f = {Sized}{Init}{Stored}", 2, string.Empty },
         { "nested Type", $"{NestedHead}({Sized})()\n        public init() => ()\n{Inner}", 2, string.Empty },
         { "naming no slot", $"{FieldHead}({Four})(){Init}{Built}", 2, string.Empty },
-        { "function in the initializer", $"{FieldHead}({Sizer}\n    )(){Init}{Built}", 2, "Unsupported_Kd size()" },
-        { "function in a getter", $"{GetterHead}{Make}{Read}", 0, "Unsupported_Kd make()" },
+        { "function in the initializer", $"{FieldHead}({Sizer}\n    )(){Init}{Built}", 2, string.Empty },
+        { "function in a getter", $"{GetterHead}{Make}{Read}", 0, string.Empty },
         { "item of a function in the initializer", $"{ItemBox}let a = Box<i32>.init().p()\nlet b = Box<i64>.init().p()\nlet n = a() + b()\n", 2, string.Empty },
         { "item of a function in the initializer, erased", $"{ItemBox}let e: () -> isize = Box<i32>.init().p()\nlet n = e()\n", 1, string.Empty },
         { "getter", $"{GetterHead} => ({Sized})()\n{Read}", 2, string.Empty },
@@ -119,7 +119,8 @@ public sealed partial class InstanceCollectorTest
     // the EnclosingInstance gap). Its held instance holding a generic function's Closure (Holder<C>), also through a function with an Origin
     // parameter or inside a second held context, is closed in each of the function's instances: one key per instance, none open (before:
     // InternalInvariant_Kd, R5's B1). An owner instance with an Origin position stays that gap, as before, until a use opens it (PLAN G300). A
-    // function nested in such an initializer or in a generic getter is the gap at its call, as in a method (PLAN G149). A Closure in a
+    // function nested in such an initializer or in a generic getter holds its chain's columns, as in a method, and its call has no record
+    // (DECISIONS R7-M153; before: the EnclosingInstance gap at its call, PLAN G149). A Closure in a
     // getter, a constructor or a method has one item per instance, a closed struct's initializer Closure is a root and an initializer
     // without a definition has none, each without a record. Every admitted representative closes its body: also Box<i64>'s n where Box<T>'s
     // member joins self.n and Holder<T>.g, the evidence for OneInstanceModuloOriginsHasOneClosureType's accepted row (BU-60's condition).
@@ -142,7 +143,7 @@ public sealed partial class InstanceCollectorTest
     // SPEC 3.2.1, 6.1.3, 8.13.3 (PLAN G846; DECISIONS R5-M157): the Item of a function declared in a Field initializer's Closure holds its
     // Container's instance, which its substitution carries as its declaring Type (TyCtxt.SubstOfItem), so a call of the Item value
     // admits one item of the function per instance (before: the EnclosingInstance gap at `return size`). A direct call of such a
-    // function is still that gap ("function in the initializer", PLAN G149).
+    // function admits one item per instance too ("function in the initializer"; DECISIONS R7-M153).
     [Fact]
     public void AnItemOfAFieldInitializersFunctionHasOneItemPerInstance()
     {

@@ -285,7 +285,8 @@ public partial class LayoutAttributeBindingTest
 
     // SPEC 19.4 checks Attribute placement in excluded syntax too, and 6.4.1 gives an override no attribute: G557 newly rejects these
     // invalid programs, which dev accepted (x1, x23, x37: in `#if false`; x25, x32: an override outside a derived struct, read as a test
-    // and never judged). The attribute's record rejects each; the misplaced override keeps its own, independent record.
+    // and never judged). The attribute's record rejects each; the misplaced override keeps its own, independent record, the parser's
+    // (SPEC 6.4.1 as a source check, PLAN G1511 c1).
     [Theory]
     [InlineData("open struct Base\n    public virtual func score(self: objref/Self, bonus: i32 = 1) -> i32\n        effect confined\n        return bonus\nstruct Derived : Base\n    #if false\n        #Test\n        override func score(self: objref/Self, bonus: i32) -> i32\n            return base.score(bonus) + 10", false)]
     [InlineData("open struct Base\n    public virtual func score(self: objref/Self) -> i32\n        return 1\nstruct Derived : Base\n    #Test\n    #if false\n    override func score(self: objref/Self) -> i32\n        return 2", false)]
@@ -295,10 +296,11 @@ public partial class LayoutAttributeBindingTest
     public void AnAttributeBeforeAnOverrideRejectsTheProgram(string source, bool misplacedOverride)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        var error = Assert.Single(TestDiagnostics.Of(c), static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Equal(nameof(DiagnosticCode.MisplacedSyntax_Kd), error.Code);
+        var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error).ToArray();
+        var error = Assert.Single(errors, static x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd));
         Assert.Equal("#Test", error.Text);
-        Assert.Equal(misplacedOverride, c.Binding.Issues.Any(static x => x.Code == DiagnosticCode.InvalidVirtualDeclaration_Kd));
+        Assert.Equal(misplacedOverride, errors.Any(static x => x.Code == nameof(DiagnosticCode.InvalidVirtualDeclaration_Kd)));
+        Assert.Equal(misplacedOverride ? 2 : 1, errors.Length);
     }
 
     [Theory]

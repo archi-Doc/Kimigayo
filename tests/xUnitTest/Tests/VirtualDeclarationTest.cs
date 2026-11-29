@@ -132,6 +132,15 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
     public void ADispatchLimitAtANodeRestingOnAnotherFailureIsLostUntilE5(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
+    // SPEC 6.4.1 rejects the original (a ref/Self receiver; no body), and the parser's record is its one record. The override is valid by
+    // its own header, and its target selection (6.4.2) reads the failed original, so it owes no record (23.1.2), such as a
+    // MissingOverrideTarget by receiver mode: Binding fails the original by its published admission (FunctionKoto.VirtualAdmission).
+    [Theory]
+    [InlineData("ivd-recv-ovr", "open struct S\n    public virtual func f(self: ref/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objref/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f(self: ref/Self) -> i32 => 1")]
+    [InlineData("ivd-nobody-ovr", "open struct S\n    #LibraryImport(\"codec\", \"touch\")\n    public virtual func f(self: objref/Self) -> i32\nstruct D : S\n    override func f(self: objref/Self) -> i32 => 2", "InvalidLibraryImport_Kd: #LibraryImport(\"codec\", \"touch\") | InvalidVirtualDeclaration_Kd: public virtual func f(self: objref/Self) -> i32")]
+    public void AnOverrideOfARejectedOriginalRestsOnItsAdmission(string form, string program, string records)
+        => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
+
     // SPEC F.6.3 and 19.4: an OverrideDeclaration takes no Access, other modifier, Type parameters, "!" boundary, parameter default or
     // parameter attribute; each is a grammar error with the same record in selected and excluded syntax, and Binding judges none again.
     [Theory]

@@ -326,9 +326,6 @@ public sealed partial class Binding
             case BindingFailure.ArrayAnnotationInference:
                 this.ReportArrayInference(node, store, index, problem);
                 break;
-            case BindingFailure.VirtualDeclaration when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
-                ReportVirtualDeclarationFailure((FunctionKoto)node, store, problem, (VirtualDeclarationCause)cause.Value);
-                break;
             case BindingFailure.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
                 ReportMatchCoverage(node, store, problem, coverage.Value);
                 break;

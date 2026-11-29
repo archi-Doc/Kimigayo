@@ -27,8 +27,10 @@ namespace Kimi.Compiler.Mir;
 // Move of a pointer read from it, which may write at that depth later), and depth 1 for every input where a call, or a drop A2 keeps in
 // the view (MirDrops.Elides: an elided Drop destroys nothing) whose need is decided (MirTypes.Need over A2's root Type), takes a value
 // that may hold a pointer, a store or borrow goes through a raw Place, or an Opaque site rests on an error; a landing at depth d holds
-// while that least depth is d or more. A kept drop of such a value whose need lies past the bound (Deep) is no redirect, so a landing
-// past depth 1, or a local root's Past element, holds only without it: the landing fact's answer past the bound (`landed`, Deep).
+// while that least depth is d or more. Whether a value may hold a pointer is the holding walk's outcome (MirTypes.HoldsLoans' Loan): a
+// write whose pointer answer, or a kept drop's need, lies past the bound (Deep) is no redirect; it takes the input's least resting
+// depth instead (`resting`; depth 1 for every input at such a call or drop), and a landing past that depth, or a local root's Past
+// element, holds only without it: the landing fact's answer past the bound (DECISIONS R7-M149, R7-M163).
 // A local root lands only through its own one element and one Deref, past an own step where its
 // element is past one or an own step follows the Deref.
 // The rule (Storing, at Flow.Store in the checks replay): a store in safe code whose destination lands past input i (depth 2 or more),
@@ -40,9 +42,9 @@ namespace Kimi.Compiler.Mir;
 // A body whose own contract is Deep (CallRetention.IsDeep: its rows a lower bound, with a part past a walk's bound beside them) is read
 // on its decided rows as on exact ones; where the rule refuses there, a missing Value or pair row is not conclusive, so the store takes
 // OwnershipDepthLimit_Kd instead, the record a Deep call takes (MirBorrows.Reports' Limit): the body's own check, independent of each
-// caller's record at its call (SPEC 23.1.2; the Middle's G408-B A5 ruling 1). So does a refusal at a landing past depth 1 where the
-// landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M149): the store's one outcome (`overstoredPast`) joins the contract's Deep and the
-// landing's, and Locations records by it.
+// caller's record at its call (SPEC 23.1.2; the Middle's G408-B A5 ruling 1). So does a refusal at a landing past an input's least
+// resting depth, where the landing fact is Deep (SPEC 8.3.3; DECISIONS R7-M149, R7-M163): the store's one outcome (`overstoredPast`)
+// joins the contract's Deep and the landing's, and Locations records by it.
 // Never where the value's own part is the destination's layer, reached through no own step (a self-link, O-56 (a), SPEC 5.2.1).
 // The own step applies only at a destination whose own address holds raw layers none of which states an Origin (MirBorrows.PunKeys'
 // RawInline and not AnyStated over TyCtxt.OwnLayers; `static` counts as stated). At any other destination (a stated, mixed or
@@ -53,10 +55,10 @@ namespace Kimi.Compiler.Mir;
 // `unsafe` scope, and an address of it gives Past(i).
 // Not read (silence, named limits): a store in an `unsafe` scope (the author's obligation, SPEC 5), Closure, accessor, default-template
 // and static-initializer bodies, a call's store (G581-2), a value or pointer whose fact a join, loop head, part, call result, read-back or
-// exposure lost, a landing any redirect may have moved, a record Binding joins over a storage where another position lets i by Value,
-// an owned value's Drop A2 keeps whose need is decided (its destruction may run code), and a body whose own contract is the Limit (no rows;
-// O-62 (a)). A Drop whose Type a case substitutes makes its body view-dependent (MirMoveData.ViewDependent), so the Drop row reads each
-// view's verdict.
+// exposure lost, a landing any redirect decided within the bound may have moved, a record Binding joins over a storage where another
+// position lets i by Value, an owned value's Drop A2 keeps whose need and pointer answer are decided (its destruction may run code), and
+// a body whose own contract is the Limit (no rows; O-62 (a)). A Drop whose Type a case substitutes makes its body view-dependent
+// (MirMoveData.ViewDependent), so the Drop row reads each view's verdict.
 // Must not decide retention (TyCtxt.Retains), read a raw layer's Origin, or decide by the syntax of a Type.
 internal sealed partial class MirBorrows
 {
@@ -64,13 +66,13 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(int Input, int Part), int> ownIndex = [];
     private int[] must = []; // By slot: M(h), in the checks replay (chain-local).
     private int[] redirected = []; // By local: the least depth at which the body may write a pointer layer of the input's region.
+    private int[] resting = []; // By local: the same of the writes whose redirect rests on the bound (a pointer or need answer Deep).
     private MirStep[] mustSteps = []; // Landing's and Redirects' step walk.
     private CallRetention? contract; // The body's own retention where the rule reads the body, else null.
     private int mustValue; // M of the value the location's Assign stores (Plan), read by the rule.
     private int mustKept; // What that store gives its whole destination: mustValue, or ∅ for an exposed one (Commit).
     private int overstored; // The input local whose own value the location's store puts where the contract refuses it, or 0 (Check).
     private MirOutcome overstoredPast; // Whether that refusal rests on the bound: the contract's Deep joined with the landing's (Locations).
-    private MirOutcome landed; // The landing fact past the bound: Deep where a kept Drop's need lies past it, its redirect not applied.
     private bool owning; // Whether the body forms an input's own part without a Loan (a raw address, a by-value pointer part): Run's producer.
 
     private static int Past(int input) => (2 * input) + 1;
@@ -136,7 +138,7 @@ internal sealed partial class MirBorrows
     // fact (Redirects).
     private void BeginStoring()
     {
-        (this.contract, this.overstored, this.owning, this.landed) = (null, 0, false, MirOutcome.None);
+        (this.contract, this.overstored, this.owning) = (null, 0, false);
         this.ownKeys.Clear();
         this.ownIndex.Clear();
         if (this.body.Key is not { Kind: MirBodyKind.Fn or MirBodyKind.Test, Decl: { } declaration } || !this.ReadsRaw(declaration) ||
@@ -176,12 +178,16 @@ internal sealed partial class MirBorrows
     private bool StoringInput(int local)
         => local >= 1 && this.body.Locals[local] is { Kind: MirLocalKind.Arg, Role: not MirLocalRole.Receiver } && !this.Exposed(local);
 
-    // The landing fact: per input, the least depth at which the body may write a pointer layer of its region (int.MaxValue: none).
+    // The landing fact: per input, the least depth at which the body may write a pointer layer of its region (int.MaxValue: none), and
+    // the least depth of such a write that rests on the bound (resting).
     private void Redirects()
     {
         MirDataflow.Grow(ref this.redirected, this.body.Locals.Length);
+        MirDataflow.Grow(ref this.resting, this.body.Locals.Length);
         Array.Fill(this.redirected, int.MaxValue, 0, this.body.Locals.Length);
+        Array.Fill(this.resting, int.MaxValue, 0, this.body.Locals.Length);
         var all = this.body.HasOpaque; // An Opaque site rests on an error, whatever it names: a part it reads reaches its form (DECISIONS Z17).
+        var rests = false; // A call or drop whose redirect, at depth 1 for every input, rests on the bound.
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
             ref readonly var data = ref this.body.Blocks[block];
@@ -194,14 +200,14 @@ internal sealed partial class MirBorrows
                 }
 
                 var rvalue = statement.Rvalue.Kind == MirRvalueKind.Adapt ? cases.Adapt(statement.Rvalue, out _) : statement.Rvalue;
-                all |= this.PointerType(statement.Place) ? this.Redirect(statement.Place, 0) : this.ThroughRaw(statement.Place);
+                all |= this.Redirect(statement.Place, 0, this.PointerType(statement.Place));
                 if (this.Reborrowing(statement) is var mode and not MirRefKind.Raw)
                 {
-                    all |= mode != MirRefKind.Shared && this.Redirect(this.body.Operands[rvalue.Start].Place, 1);
+                    all |= mode != MirRefKind.Shared && this.Redirect(this.body.Operands[rvalue.Start].Place, 1, MirOutcome.Decided);
                 }
                 else if (rvalue.Kind == MirRvalueKind.Ref && (MirRefKind)rvalue.Op is not (MirRefKind.Shared or MirRefKind.Raw))
                 {
-                    all |= this.Redirect(rvalue.Place, 0);
+                    all |= this.Redirect(rvalue.Place, 0, MirOutcome.Decided);
                 }
                 else if (rvalue.Kind is MirRvalueKind.Ref or MirRvalueKind.Storage)
                 {
@@ -211,10 +217,10 @@ internal sealed partial class MirBorrows
                 for (var o = rvalue.Start; rvalue.Kind is not (MirRvalueKind.Ref or MirRvalueKind.Storage) && o < rvalue.Start + rvalue.Count; o++)
                 {
                     if (this.body.Operands[o] is { Kind: not MirOperandKind.Const, Place: var read } && this.IsInput(read.Root) &&
-                        this.PointerType(read))
+                        this.PointerType(read) is { IsNone: false } pointer)
                     {
                         this.owning |= read.Projection != 0 && this.StoringInput(read.Root) && this.Depth(read) == 0; // A by-value input's pointer part.
-                        all |= this.body.Operands[o].Kind == MirOperandKind.Move && this.Redirect(read, 1); // It may write where it points.
+                        all |= this.body.Operands[o].Kind == MirOperandKind.Move && this.Redirect(read, 1, pointer); // It may write where it points.
                     }
                 }
             }
@@ -222,42 +228,47 @@ internal sealed partial class MirBorrows
             var terminator = data.Terminator;
             if (terminator.Kind == MirTerminatorKind.Call)
             {
-                all |= this.PointerType(terminator.Place) ? this.Redirect(terminator.Place, 0) : this.ThroughRaw(terminator.Place);
+                all |= this.Redirect(terminator.Place, 0, this.PointerType(terminator.Place));
                 all |= terminator.Callee.Kind == MirCalleeKind.Value && terminator.Operand.Kind != MirOperandKind.Const;
                 for (var o = terminator.Start; !all && o < terminator.Start + terminator.Count; o++)
                 {
-                    all = this.body.Operands[o] is { Kind: not MirOperandKind.Const, Place: var argument } && this.PointerType(argument);
+                    var argument = this.body.Operands[o] is { Kind: not MirOperandKind.Const, Place: var read } ? this.PointerType(read) : default;
+                    (all, rests) = (argument.IsDecided, rests || argument.IsDeep);
                 }
             }
             else if (terminator.Kind == MirTerminatorKind.Drop && !this.program.Drops.Elides(this.body.Ordinal, block, this.view) &&
-                this.PointerType(terminator.Place))
+                this.PointerType(terminator.Place) is { IsNone: false } held)
             {
                 // Its destruction may run code that writes a pointer it holds where its need is decided (A2's question, its root Type);
-                // past the bound the redirect is not applied, and the landing rests on the bound (DECISIONS R7-M149).
+                // where either answer lies past the bound the redirect is not applied, and the landing rests on the bound (DECISIONS
+                // R7-M149, R7-M163).
                 var need = MirTypes.Need(types, cases.TypeOf(terminator.Place), cases.View, this.entered);
-                all |= need.IsDecided;
-                this.landed = this.landed.Join(need.IsDeep ? MirOutcome.Deep : MirOutcome.None);
+                var decided = held.IsDecided && need.IsDecided;
+                (all, rests) = (all || decided, rests || (!decided && !need.IsNone));
             }
         }
 
-        for (var i = 1; all && i < this.body.Locals.Length && this.body.Locals[i].Kind == MirLocalKind.Arg; i++)
+        var (cap, rest) = (all ? 1 : int.MaxValue, rests ? 1 : int.MaxValue);
+        for (var i = 1; i < this.body.Locals.Length && this.body.Locals[i].Kind == MirLocalKind.Arg; i++)
         {
-            this.redirected[i] = Math.Min(this.redirected[i], 1);
+            (this.redirected[i], this.resting[i]) = (Math.Min(this.redirected[i], cap), Math.Min(this.resting[i], rest));
         }
     }
 
-    // A write that may redirect a pointer layer of an input's region, at a Place `extra` Derefs short of the depth it writes: the input's
-    // least depth; true where it goes through a raw Place (ThroughRaw).
-    private bool Redirect(MirPlace place, int extra)
+    // A write that may redirect a pointer layer of an input's region, at a Place `extra` Derefs short of the depth it writes, by the
+    // pointer answer of what it writes: decided, the input's least depth; Deep, its least resting depth; none, nothing. True where it goes
+    // through a raw Place (ThroughRaw).
+    private bool Redirect(MirPlace place, int extra, MirOutcome pointer)
     {
         if (this.ThroughRaw(place))
         {
             return true;
         }
 
-        if (this.IsInput(place.Root))
+        if (this.IsInput(place.Root) && !pointer.IsNone)
         {
-            this.redirected[place.Root] = Math.Min(this.redirected[place.Root], this.Depth(place) + extra);
+            ref var depth = ref pointer.IsDecided ? ref this.redirected[place.Root] : ref this.resting[place.Root];
+            depth = Math.Min(depth, this.Depth(place) + extra);
         }
 
         return false;
@@ -278,9 +289,10 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    // Whether a value of a Place's case Type may hold a pointer (MirTypes.HoldsLoans, a raw layer included); none of no Type, a whole
-    // write's destination (MirCases.KnownType, PLAN G1073).
-    private bool PointerType(MirPlace place) => this.Holds(cases.KnownType(this.body.TypeOf(place)), out _);
+    // Whether a value of a Place's case Type may hold a pointer, the holding walk's outcome (MirTypes.HoldsLoans' Loan, a raw layer
+    // included): decided within the storage bound, Deep where only past it; none of no Type, a whole write's destination
+    // (MirCases.KnownType, PLAN G1073).
+    private MirOutcome PointerType(MirPlace place) => this.HoldingOf(cases.KnownType(this.body.TypeOf(place))).Loan;
 
     // A chain head of the checks replay: every M is ∅ but each input's, Own(i, 0).
     private void EnterStoring()
@@ -438,9 +450,9 @@ internal sealed partial class MirBorrows
         {
             if (written.Output == slot && Refuses(depth > 1 ? this.ReachedEntry(written, type) ?? written.All : written.Own, slot))
             {
-                // A landing past depth 1 holds only where no kept drop's redirect past the bound reaches it (Redirects' landed).
+                // A landing at this depth holds only where no redirect resting on the bound reaches it (Redirects' resting).
                 var deep = this.contract.IsDeep ? MirOutcome.Deep : MirOutcome.None;
-                (this.overstored, this.overstoredPast) = (input, deep.Join(depth > 1 ? this.landed : MirOutcome.None));
+                (this.overstored, this.overstoredPast) = (input, deep.Join(this.resting[input] < depth ? MirOutcome.Deep : MirOutcome.None));
             }
         }
     }
