@@ -20,7 +20,11 @@ namespace Kimi.Compiler.Mir;
 // TyCtxt.RetainsErasedDestruction). Each drop's retention (TyCtxt.Retains over the drop and
 // its declaring layer) stores through its output as a Call's does (MirBorrows.Calls' Keep, W from the receiver, so an abstract part's
 // store reaches what R4-M170's reach rule lets it write, SPEC 15.6.4); a Limit retention, and a Deep one's part past the bound beside
-// the rows it stores through, is the depth limit at the location (R4-M153).
+// the rows it stores through, is the depth limit at the location (R4-M153). A row with no output at its receiver (OutputAt) takes route 1
+// there as a Call's no-output input does (R4-M221's site 5, MirBorrows.Reach's CarriedInput, with the row as the plan) at the row's TyCtxt
+// receiver key folded at 0: ErasedReceiverKey for an erased row, whose one hidden part is the erased part, DestructionReceiverKey,
+// unmarked, for a declared drop, which hides nothing; the receiver's referent is the whole holder (SPEC 15.6 Holders), so a nested part
+// composes as a direct one, through every receiver path alike.
 // A published operation's cleanup is the destruction its row lists (SPEC 4.9.6; PublishedRow.Destroys, DECISIONS BU-70), composed at the
 // call after its own rows over the receiver a kept Drop of the destroyed part would have (Destroying; R4-M226's rule): below a borrow
 // parameter the destroying argument's value, at a by-value one its Place's receiver entry (DestroyedInput), which replaces C3's referent
@@ -163,7 +167,8 @@ internal sealed partial class MirBorrows
 
     // A destruction of a case Type over a receiver value: each drop it runs, as a call whose input 0 is the receiver (the view's operand
     // `call.Operand`, position 0 = call.Count), through each output (Keep, with the drop row's retention as the plan: the drop composes
-    // as its own call does, whatever call or terminator destroys the value); a Limit retention is the depth limit at the location.
+    // as its own call does, whatever call or terminator destroys the value), and with no output there route 1 at the row's receiver key
+    // (CarriedInput; a no-output input's key is folded at 0, as PunCall's is); a Limit retention is the depth limit at the location.
     private void Compose(ulong[] state, in MirTerminator call, int receiver, BoundType type)
     {
         var (start, count) = this.DropRows(type);
@@ -173,7 +178,7 @@ internal sealed partial class MirBorrows
         (this.argValues[0], this.argReferents[0], this.slotPositions[0], this.referentCount) = (receiver, Unread, 0, 0);
         for (var i = start; i < start + count; i++)
         {
-            var retention = this.dropRows[i].Row;
+            var (retention, key) = this.dropRows[i];
             this.deep |= this.replaying && (retention.IsLimit || retention.IsDeep);
             if (retention.IsLimit)
             {
@@ -188,6 +193,11 @@ internal sealed partial class MirBorrows
             foreach (var written in retention.Writes)
             {
                 this.Keep(state, call, retention, written);
+            }
+
+            if (this.OutputAt(retention, 0) is null)
+            {
+                this.CarriedInput(state, receiver, this.Key(key, 0, cases.View), retention); // Site 5 at the receiver (R4-M221).
             }
         }
     }

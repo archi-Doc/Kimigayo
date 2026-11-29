@@ -984,9 +984,9 @@ internal sealed partial class MirBorrows
     // over the argument's own value at a hidden input key and over the state of each holder its non-shared direct Loans name at a hidden
     // key past the input key's layers. A holder reached receives nothing an input holds, only the call's own pointer (HiddenCarried) and
     // the bytes it may write (Φ_N, as Keep's targets). Only a call whose plan composes takes route 1 here (CallRetention.Composes, read
-    // in the Call that planned it): one whose writes SPEC states writes only them, and an unplanned call none A5 follows (no
-    // CallRetention, or the Limit), as Keep runs only over a plan's outputs. Where the plan has an output, Keep's walk takes route 1 at
-    // every hidden key (ReadAt).
+    // in the plan it is given: the Call's own, or a composed drop's row, MirBorrows.Destructions' Compose): one whose writes SPEC states
+    // writes only them, and an unplanned call none A5 follows (no CallRetention, or the Limit), as Keep runs only over a plan's outputs.
+    // Where the plan has an output, Keep's walk takes route 1 at every hidden key (ReadAt).
     private void CarriedInput(ulong[] state, int value, int index, CallRetention? plan)
     {
         this.walkComposes = plan is { Composes: true };

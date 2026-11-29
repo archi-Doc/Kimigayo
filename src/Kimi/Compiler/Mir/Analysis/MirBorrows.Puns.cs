@@ -200,7 +200,7 @@ internal sealed partial class MirBorrows
         return this.sets.Union(read, writable ? add : this.sets.Remove(add, this.writableSet));
     }
 
-    // The call's output through the input at `position` (the plan's Writes, as Keep reads them), null where none.
+    // The call's output through the input at `position` (the Writes of the plan it is given, as Keep reads them), null where none.
     private OutputRetention? OutputAt(CallRetention? plan, int position)
     {
         foreach (var written in plan is null ? default : plan.Writes)

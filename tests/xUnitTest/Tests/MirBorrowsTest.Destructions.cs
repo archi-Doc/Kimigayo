@@ -991,7 +991,7 @@ public sealed partial class MirBorrowsTest
     // V16: A5 on a program version it checked before allocates nothing at destructions: every site's composition, the published
     // destroying calls, a drop writing through a borrow Field and one through stated raw layers, and a Drop through an exclusive
     // reference, whose receiver is its Reborrow (D-918), also through two (D-935: the referent and the Remove nodes of rr2v, rr2td and
-    // adX2v interned once).
+    // adX2v interned once); and a nested Function part's erased destruction taking route 1 at its receiver key (PLAN G1575).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmDestructionAllocatesNothing()
@@ -1000,10 +1000,13 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        var c = MirBuildTest.Compile(DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n");
-        var program = c.BuildMir();
-        var stratum = new Stratum(c.Types);
-        Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.NotEmpty(Problems(c, program, LoanCodes));
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBad")) })
+        {
+            var c = MirBuildTest.Compile(source);
+            var program = c.BuildMir();
+            var stratum = new Stratum(c.Types);
+            Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
+            Assert.NotEmpty(Problems(c, program, LoanCodes));
+        }
     }
 }

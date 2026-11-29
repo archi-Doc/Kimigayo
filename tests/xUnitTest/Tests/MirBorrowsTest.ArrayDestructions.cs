@@ -858,6 +858,653 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
     }
 
+    // PLAN G1575's forms (SPEC 16.3.3, 15.6 Holders): P3's head lines (kk's exclusive Loan r reaches spare; q addresses other) beside a
+    // Function value whose erased destruction may write what its holder carries. FnPair and Outer nest one beside a raw Field, Mixed nests
+    // a declared drop, NLeaf is an open View Target's payload, and QPair is FnPair's shape over a part with no drop (the scaling baseline).
+    private const string ErasedForms = """
+        struct FnPair
+            public var f: (ref/i32) -> bool
+            public var p: raw/usize
+            public init(f: (ref/i32) -> bool)
+                self.f = f@move
+                self.p = null
+        struct QPair
+            public var f: QuietBox
+            public var p: raw/usize
+            public init(f: QuietBox)
+                self.f = f@move
+                self.p = null
+        struct Outer
+            public var inner: FnPair
+            public var n: i32
+            public init(inner: FnPair)
+                self.inner = inner@move
+                self.n = 0
+        struct Mixed
+            public var b: PunBox
+            public var p2: raw/usize
+            public init()
+                self.b = PunBox.init()
+                self.p2 = null
+        open struct NBase
+            public init() => ()
+        struct NLeaf : NBase
+            public var p: raw/usize
+            public init() : base()
+                self.p = null
+            drop
+                if self.p != null
+                    unsafe => *self.p = 7
+        func fnDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            var f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func p3FnValueDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func sortFnValueDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            let f: (ref/i32, ref/i32) -> i32 = func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func fnValueQuietDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = QuietBox.init()
+            box.p = q@raw@raw/usize
+            let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func fnValueJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            var box = PunBox.init()
+            box.p = junk@raw
+            let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func fnValueOtherHolderOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var other2: raw/u8 = null
+            var q2: raw/(raw/u8) = other2@raw
+            var box = PunBox.init()
+            box.p = q2@raw@raw/usize
+            let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = f@move
+            stash(q, spare)
+            kk = 2
+        func fnPairBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            var pair = FnPair.init(func [box@move] (v: ref/i32) -> bool => v > 0)
+            _ = pair@move
+            stash(q, spare)
+            kk = 2
+        func fnPairSiblingBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            stash(q, spare)
+            kk = 2
+        func fnPairNoStashOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            kk = 2
+        func fnPairJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            var box = PunBox.init()
+            box.p = junk@raw
+            var pair = FnPair.init(func [box@move] (v: ref/i32) -> bool => v > 0)
+            _ = pair@move
+            stash(q, spare)
+            kk = 2
+        func fnFieldStoreBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.f = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = pair@move
+            stash(q, spare)
+            kk = 2
+        func fnFieldStoreSiblingBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            var box = PunBox.init()
+            box.p = junk@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.f = func [box@move] (v: ref/i32) -> bool => v > 0
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            stash(q, spare)
+            kk = 2
+        func fnTupleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = PunBox.init()
+            box.p = q@raw@raw/usize
+            var f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            var t = (f@move, 0)
+            _ = t@move
+            stash(q, spare)
+            kk = 2
+        func tupSiblingBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var t = (g@move, q@raw@raw/usize)
+            _ = t@move
+            stash(q, spare)
+            kk = 2
+        func tupSharedSiblingOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var t = (g@move, q@ref)
+            _ = t@move
+            stash(q, spare)
+            kk = 2
+        func deepSiblingBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var o = Outer.init(FnPair.init(g@move))
+            o.inner.p = q@raw@raw/usize
+            _ = o@move
+            stash(q, spare)
+            kk = 2
+        func deepOtherHolderOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var other2: raw/u8 = null
+            var q2: raw/(raw/u8) = other2@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var o = Outer.init(FnPair.init(g@move))
+            o.inner.p = q2@raw@raw/usize
+            _ = o@move
+            stash(q, spare)
+            kk = 2
+        func mixedDropBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var m = Mixed.init()
+            m.b.p = q@raw@raw/usize
+            _ = m@move
+            stash(q, spare)
+            kk = 2
+        func mixedDropSiblingBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            var m = Mixed.init()
+            m.b.p = junk@raw
+            m.p2 = q@raw@raw/usize
+            _ = m@move
+            stash(q, spare)
+            kk = 2
+        func nbaseLeafBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var o: obj/NLeaf = Kimi.Intrinsics.makeObj<NLeaf>(NLeaf.init())
+            o.p = q@raw@raw/usize
+            var b: obj/NBase = o@move@obj/NBase
+            _ = b@move
+            stash(q, spare)
+            kk = 2
+        func nbaseLeafJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            var o: obj/NLeaf = Kimi.Intrinsics.makeObj<NLeaf>(NLeaf.init())
+            o.p = junk@raw
+            var b: obj/NBase = o@move@obj/NBase
+            _ = b@move
+            stash(q, spare)
+            kk = 2
+        func twoHopCallBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var q3: raw/(raw/(raw/u8)) = q@raw
+            var box = PunBox.init()
+            box.p = q3@raw@raw/usize
+            var a: Array<i32> = [1, 2]
+            let f: (ref/i32) -> bool = func [box@move] (v: ref/i32) -> bool => v > 0
+            a.removeAll(matching: f@move)
+            stash(q, spare)
+            kk = 2
+        func derefFnBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            let rp = pair@uniq
+            rp.f = g2@move
+            stash(q, spare)
+            kk = 2
+        func derefFnJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            let rp = pair@uniq
+            rp.f = g2@move
+            stash(q, spare)
+            kk = 2
+        func derefFnSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            let rp = pair@uniq
+            rp.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefFnSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            let rp = pair@uniq
+            rp.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefOuterSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var o = Outer.init(FnPair.init(g@move))
+            o.inner.p = q@raw@raw/usize
+            let ro = o@uniq
+            ro.inner.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefOuterSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var o = Outer.init(FnPair.init(g@move))
+            o.inner.p = junk@raw
+            let ro = o@uniq
+            ro.inner.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefThroughSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            let rp = pair@uniq
+            rp.p = q@raw@raw/usize
+            rp.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefThroughSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            let rp = pair@uniq
+            rp.p = junk@raw
+            rp.f = g2@move
+            stash(q, spare)
+            other = null
+            kk = 2
+        func derefNoDropSoleOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            stash(q, spare)
+            other = null
+            kk = 2
+        func arrFnClearBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            var a: Array<FnPair> = []
+            a.append(pair@move)
+            a.clear()
+            stash(q, spare)
+            kk = 2
+        func arrFnClearJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            var a: Array<FnPair> = []
+            a.append(pair@move)
+            a.clear()
+            stash(q, spare)
+            kk = 2
+        func arrLitClearSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            var a: Array<FnPair> = [pair@move]
+            a.clear()
+            stash(q, spare)
+            other = null
+            kk = 2
+        func arrLitClearSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            var a: Array<FnPair> = [pair@move]
+            a.clear()
+            stash(q, spare)
+            other = null
+            kk = 2
+        func arrLitTruncateSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            var a: Array<FnPair> = [pair@move]
+            a.truncate(0)
+            stash(q, spare)
+            other = null
+            kk = 2
+        func arrLitTruncateSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            var a: Array<FnPair> = [pair@move]
+            a.truncate(0)
+            stash(q, spare)
+            other = null
+            kk = 2
+        func replaceSoleBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            Kimi.Intrinsics.replace(pair@uniq, with: FnPair.init(g2@move))
+            stash(q, spare)
+            other = null
+            kk = 2
+        func replaceSoleJunkOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var junk: usize = 0
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            let g2: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = junk@raw
+            Kimi.Intrinsics.replace(pair@uniq, with: FnPair.init(g2@move))
+            stash(q, spare)
+            other = null
+            kk = 2
+        func arrLitNoClearSoleOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            let g: (ref/i32) -> bool = func [] (v: ref/i32) -> bool => v > 0
+            var pair = FnPair.init(g@move)
+            pair.p = q@raw@raw/usize
+            var a: Array<FnPair> = [pair@move]
+            stash(q, spare)
+            other = null
+            kk = 2
+
+        """;
+
+    // SPEC 16.3.3, 15.6 Holders, 15.6.4 route 1 (PLAN G1575): a Function value's erased destruction (and an open View Target's payload's)
+    // retains as an abstract value's drop, so it writes the holders its holder's Loans and addresses name and may leave its own pointer
+    // there; stash's store of spare, which carries r's Loan, through q may then lie in storage the body does not own, and kk = 2
+    // conflicts. A destruction row with no output at its receiver takes route 1 there (R4-M221's site 5 at TyCtxt's ErasedReceiverKey),
+    // whatever destroys the part: a Drop of the root or of a nested part beside the address (the whole holder), a Drop past a Deref
+    // (DropReceiver's Reborrow; in the *Sole rows `other = null` ends other's Loans before kk = 2, so that destruction is the only use
+    // carrying q's address), or an operation's cleanup (clear, truncate, replace; guards, since the operation's own Call puns q first).
+    // Labels from SPEC before any run; P0's fnPairOk, fnFieldStoreOk and mixedDropOk are the *SiblingBad rows. Fail-before (F's head
+    // 268f6f9c00): the direct, nested, nbaseLeafBad and deref*SoleBad rows are accepted. The guards (fnPairBad, mixedDrop*, twoHopCallBad,
+    // derefFnBad, arrFnClearBad, the arrLit* and replace Sole rows) give one record before and after. p3FnValueBad and p3DirectBad are
+    // ARemoveAllComposesItsMatchingsDestruction's rows; twoHopDirectBad (I, accepted: route 1's reach-on past q3) is G1575's open rest.
+    [Theory]
+    [InlineData("fnDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("p3FnValueDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortFnValueDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnValueQuietDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnValueJunkOk", "")]
+    [InlineData("fnValueOtherHolderOk", "")]
+    [InlineData("fnPairBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnPairSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnPairNoStashOk", "")]
+    [InlineData("fnPairJunkOk", "")]
+    [InlineData("fnFieldStoreBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnFieldStoreSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnTupleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("tupSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("tupSharedSiblingOk", "")]
+    [InlineData("deepSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("deepOtherHolderOk", "")]
+    [InlineData("mixedDropBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("mixedDropSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("nbaseLeafBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("nbaseLeafJunkOk", "")]
+    [InlineData("twoHopCallBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefFnBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefFnJunkOk", "")]
+    [InlineData("derefFnSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefFnSoleJunkOk", "")]
+    [InlineData("derefOuterSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefOuterSoleJunkOk", "")]
+    [InlineData("derefThroughSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefThroughSoleJunkOk", "")]
+    [InlineData("derefNoDropSoleOk", "")]
+    [InlineData("arrFnClearBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrFnClearJunkOk", "")]
+    [InlineData("arrLitClearSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrLitClearSoleJunkOk", "")]
+    [InlineData("arrLitTruncateSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrLitTruncateSoleJunkOk", "")]
+    [InlineData("replaceSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("replaceSoleJunkOk", "")]
+    [InlineData("arrLitNoClearSoleOk", "")]
+    public void AnErasedDestructionCarriesItsPartsAddresses(string form, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {Records(Erased(Form(ErasedForms, form)))}");
+
+    // SPEC 15.6.4, 16.3.3 (PLAN G1575): each Drop of a pair composes its Function part's erased destruction once, route 1 at the row's
+    // receiver key over the holder's one address, the drop rows memoized (DropRows), so the composition's own work over N drops (A5's
+    // work with FnPair less the same body with QPair, whose QuietBox part composes no row) grows linearly: at N = 8, 16 and 32 the second
+    // difference stays within 3 times the first.
+    [Fact]
+    public void AnErasedDestructionsWorkGrowsLinearly()
+    {
+        const string Drops = "func shape()\n    var other: raw/u8 = null\n    var q: raw/(raw/u8) = other@raw\n" +
+            "«N:    var pair{0} = PAIR\n    pair{0}.p = q@raw@raw/usize\n    _ = pair{0}@move\n»";
+        long[] work = [.. new[] { 8, 16, 32 }.Select(n =>
+            Measured(Erased(Expand(Drops.Replace("PAIR", "FnPair.init(func [] (v: ref/i32) -> bool => v > 0)", StringComparison.Ordinal), n, 0))).Work -
+            Measured(Erased(Expand(Drops.Replace("PAIR", "QPair.init(QuietBox.init())", StringComparison.Ordinal), n, 0))).Work)];
+        output.WriteLine($"N 8, 16, 32: composed work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
+    }
+
     // The published Error records of a program: each code and the first line of its subject, in order.
     internal static string Records(string source)
         => string.Join("; ", ContextualCaptureTest.PublishedRecords(source).Where(static x => x.Severity == DiagnosticSeverity.Error)
@@ -871,4 +1518,9 @@ public sealed partial class MirBorrowsTest
         var end = forms.IndexOf("\nfunc ", start + 1, StringComparison.Ordinal);
         return end < 0 ? forms[start..] : forms[start..(end + 1)];
     }
+
+    // A program over the erased forms' prelude (MatchingForms' and ErasedForms' declarations before their first form), then `body`.
+    private static string Erased(string body)
+        => MatchingForms[..MatchingForms.IndexOf("func p3QuietOk(", StringComparison.Ordinal)] +
+            ErasedForms[..ErasedForms.IndexOf("func fnDirectBad(", StringComparison.Ordinal)] + body + "public func main() => ()\n";
 }
