@@ -22,24 +22,28 @@ namespace Kimi.Compiler.Mir;
 // store reaches what R4-M170's reach rule lets it write, SPEC 15.6.4); a Limit retention, and a Deep one's part past the bound beside
 // the rows it stores through, is the depth limit at the location (R4-M153).
 // A published operation's cleanup is the destruction its row lists (SPEC 4.9.6; PublishedRow.Destroys, DECISIONS BU-70), composed at the
-// call after its own rows over the destroying argument's value (Destroying), which replaces C3's referent guard (R4-M143).
+// call after its own rows over the receiver a kept Drop of the destroyed part would have (Destroying; R4-M226's rule): below a borrow
+// parameter the destroying argument's value, at a by-value one its Place's receiver entry (DestroyedInput), which replaces C3's referent
+// guard (R4-M143).
 // Input: the view's kept Drops, what A2's groups destroy (Droppings), Binding's drop retention, the published rows and A4's Type below
-// a parameter (MirEffects.Below).
-// Output: by block, the Drop's receiver entry (Reborrowed past a Deref, -1: none); at the Drop's or the Call's plan, the drops' stores.
+// a parameter with the layer that selects it (MirEffects.Below).
+// Output: by block, the receiver entry of its Drop or its Call's by-value destroyed input (Reborrowed past a Deref, -1: none); at the
+// Drop's or the Call's plan, the drops' stores.
 // Invariants: the retentions of a case Type are walked once per definition and program version (the destructions memo's key).
 // Must not derive retention (TyCtxt), compute W (MirBorrows.Reach) or record a problem (MirBorrows.Locations).
 internal sealed partial class MirBorrows
 {
-    private const int Reborrowed = -2; // receivers: a Drop past a borrow or raw Deref, whose receiver is its Place's Reborrow (Destroyed).
+    private const int Reborrowed = -2; // receivers: a destroyed Place past a borrow or raw Deref, whose receiver is its Reborrow (DropReceiver).
 
     // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
     private readonly List<CallRetention> dropRows = []; // The composed retentions, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
-    private int[] receivers = []; // By block: its Drop's receiver entry, Reborrowed past a Deref, -1 for none.
+    private int[] receivers = []; // By block: its Drop's or DestroyedInput's receiver entry, Reborrowed past a Deref, -1 for none.
 
-    // The receivers of the view's Drops (pre-pass, after the addresses and before the holders): a Drop of a local whose destruction may run
-    // a drop (Dropping: Observe) gets its root's plain address where its Place lies in the root's storage, else Reborrowed (Through).
+    // The receivers of the view's destructions (pre-pass, after the addresses and before the holders): a Drop of a local whose destruction
+    // may run a drop (Dropping: Observe), and a Call's by-value destroyed input (DestroyedInput), get the root's plain address where the
+    // destroyed Place lies in its root's storage, else Reborrowed (Through).
     private void Receivers()
     {
         MirDataflow.Grow(ref this.receivers, this.body.Blocks.Length);
@@ -48,7 +52,13 @@ internal sealed partial class MirBorrows
             ref readonly var data = ref this.body.Blocks[block];
             this.receivers[block] = -1;
             var site = this.OpenAt(this.Location(block, data.Count));
-            if (data.Terminator is { Kind: MirTerminatorKind.Drop, Place: { Root: >= 0 } place } && this.Dropping(block) == AccessKind.Observe)
+            MirPlace? destroyed = data.Terminator.Kind switch
+            {
+                MirTerminatorKind.Drop when data.Terminator.Place.Root >= 0 && this.Dropping(block) == AccessKind.Observe => data.Terminator.Place,
+                MirTerminatorKind.Call => this.DestroyedInput(data.Terminator),
+                _ => null,
+            };
+            if (destroyed is { } place)
             {
                 this.receivers[block] = this.Through(place) ? Reborrowed : this.Address(new(place.Root), ~0, this.Location(block, data.Count));
             }
@@ -59,16 +69,56 @@ internal sealed partial class MirBorrows
         this.Work += this.body.Blocks.Length;
     }
 
+    // A Call's by-value destroyed input (SPEC 4.9.6, 15.6.4, 16.3.3): the argument Place at the Destroys slot whose parameter is by value
+    // (MirEffects.Below's layer Value: the destroyed part is the argument itself) and whose operand has one (a Const holds nothing); null
+    // for none. The one gate of a receiver: the destruction may run a drop and no A5 access reports its depth. A Drop's access reports Deep
+    // (MirBorrows.Locations' Limit(Deep)), so a Drop takes Observe; at a call A4's row Drop item reports it (MirEffects' Function and
+    // Enter, R4-M153), so a call takes Destruction not Destroy. A block has one receiver entry, so a row names at most one by-value slot
+    // (PublishedRow's Destroys, pinned by KimiLibraryShapeTest's PublishedRowsAreFixed); a second is a broken contract.
+    private MirPlace? DestroyedInput(in MirTerminator call)
+    {
+        if (call.Callee is not { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } || types.Published(symbol) is not { Destroys: not 0 } row)
+        {
+            return null;
+        }
+
+        MirPlace? input = null;
+        var byValue = false;
+        for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+        {
+            var slot = BitOperations.TrailingZeroCount(destroys);
+            if (effects.Below(symbol, call.Callee.Subst, slot, out var layer) is not { } type || layer != HirPlaceKind.Value)
+            {
+                continue;
+            }
+
+            if (byValue)
+            {
+                throw new InvalidOperationException($"`{symbol.Name}`'s row destroys a second by-value slot, {slot} (InternalInvariant).");
+            }
+
+            var operand = this.body.Operands[call.Start + MirCallee.Position(symbol, slot)];
+            byValue = true;
+            input = operand.Kind != MirOperandKind.Const && operand.Place.Root >= 0 && this.Destruction(type) != AccessKind.Destroy ? operand.Place : null;
+        }
+
+        return input;
+    }
+
+    // The receiver of the drops destroying a Place (SPEC 15.6.4, 16.3.1; DECISIONS R4-M226): the value a Reborrow of it carries, the
+    // destroyed root's address (its receiver entry), or past a Deref the Reborrow's parents.
+    private int DropReceiver(ulong[] state, MirPlace place, int entry)
+        => entry == Reborrowed ? this.Issued(state, place, reborrow: false, -1).Value : this.sets.Add(0, this.loanBase + entry);
+
     // A Drop's stores (SPEC 15.6.4, 16.3.1, 16.3.2): the destruction of each Type its group destroys whole (Droppings: the parts R5
-    // destroys) composed over the receiver, the value a Reborrow of the destroyed Place carries: the destroyed root's address, or past a
-    // Deref the Reborrow's parents.
+    // destroys) composed over the destroyed Place's receiver (DropReceiver).
     private void Destroyed(ulong[] state, in MirTerminator drop, int block)
     {
         var entry = this.receivers[block];
         if (entry != -1)
         {
             var call = drop with { Operand = MirOperand.Copy(drop.Place) };
-            var receiver = entry == Reborrowed ? this.Issued(state, drop.Place, reborrow: false, -1).Value : this.sets.Add(0, this.loanBase + entry);
+            var receiver = this.DropReceiver(state, drop.Place, entry);
             var (_, start, count) = this.droppings[block];
             for (var i = start; i < start + count; i++)
             {
@@ -77,12 +127,14 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A published operation's cleanup (SPEC 4.9.6, 15.6.4; DECISIONS BU-70): the destruction of the Type below each parameter slot its
-    // row's Destroys names, composed at the call after its own rows over the argument's value as the receiver: the borrow of the destroyed
-    // target (`clear`, `truncate`, `removeAll`, `replace`), or a by-value input's own value (`insertOrReplace`'s unused key, `removeAll`'s
-    // `matching`, which the callee destroys after its last call, SPEC 16.3.3). The slots
-    // compose in ascending order: Compose rewrites argValues[0], which the lowest slot, a receiver at position 0, reads first.
-    private void Destroying(ulong[] state, in MirTerminator call)
+    // A published operation's cleanup (SPEC 4.9.6, 15.6.4; DECISIONS BU-70, R4-M226): the destruction of the Type below each parameter slot
+    // its row's Destroys names, composed at the call after its own rows over the receiver a kept Drop of the destroyed part has. Below a
+    // borrow parameter (Below's layer Deref or PairLayer: `clear`, `truncate`, `replace`, `removeAll`'s target) the part lies past the
+    // argument, whose value is that Reborrow's parents; at a by-value parameter (`insertOrReplace`'s unused key, `removeAll`'s `matching`,
+    // `sort(by:)`'s `by`, which the callee destroys after its last call, SPEC 16.3.3) the part is the argument itself, so the receiver is
+    // its Place's (DropReceiver over the block's entry; none where DestroyedInput's gate gives none). The slots compose in ascending order:
+    // Compose rewrites argValues[0], which the lowest slot, a receiver at position 0, reads first.
+    private void Destroying(ulong[] state, in MirTerminator call, int block)
     {
         if (call.Callee is not { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } || types.Published(symbol) is not { Destroys: not 0 } row)
         {
@@ -92,11 +144,18 @@ internal sealed partial class MirBorrows
         for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
         {
             var slot = BitOperations.TrailingZeroCount(destroys);
-            if (effects.Below(symbol, call.Callee.Subst, slot) is { } type)
+            if (effects.Below(symbol, call.Callee.Subst, slot, out var layer) is { } type)
             {
                 var position = MirCallee.Position(symbol, slot);
                 var input = call with { Count = 0, Operand = this.body.Operands[call.Start + position] };
-                this.Compose(state, input, this.argValues[position], type);
+                if (layer != HirPlaceKind.Value)
+                {
+                    this.Compose(state, input, this.argValues[position], type);
+                }
+                else if (this.receivers[block] is not -1 and var entry)
+                {
+                    this.Compose(state, input, this.DropReceiver(state, input.Operand.Place, entry), type);
+                }
             }
         }
     }

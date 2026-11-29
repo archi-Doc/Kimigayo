@@ -210,12 +210,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution in the view, what a published row runs on or
     // destroys (A4's, and A5's MirBorrows.Destructions'): the declared Type's instance as every reader reads one (TyCtxt.ReadableInstance,
     // DECISIONS R4-M139), Rejected storage included; null where it is past Binding's storage bound (a storage Limit verdict, or a formation that
-    // does not complete), which A4 reads as Deep (Item, Process; R4-M153).
-    internal BoundType? Below(BindingSymbol callee, Subst? subst, int slot)
+    // does not complete), which A4 reads as Deep (Item, Process; R4-M153). `layer` is the layer that selects it (TyCtxt.Layer): Value at a
+    // by-value parameter, whose destroyed part is the argument itself (A5's receiver, MirBorrows.Destructions' DestroyedInput).
+    internal BoundType? Below(BindingSymbol callee, Subst? subst, int slot, out HirPlaceKind layer)
     {
         var declared = types.Signature(callee, null, slot, out _);
         var parameter = declared is null || subst is null ? declared : types.ReadableInstance(declared, subst);
-        _ = TyCtxt.Layer(parameter is null ? null : cases.Type(parameter), out var below, out _);
+        layer = TyCtxt.Layer(parameter is null ? null : cases.Type(parameter), out var below, out _);
         return below;
     }
 
@@ -317,12 +318,12 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             if (row.Runs is { } requirement)
             {
-                this.Item(this.Below(symbol, subst, row.On), Requires, requirement, TyCtxt.Contract(requirement));
+                this.Item(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement));
             }
 
             for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Item(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys)), Drop);
+                this.Item(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop);
             }
 
             if (row.Calls >= 0)
@@ -330,7 +331,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
                 // SPEC 4.9.6, 8.11.4: the row's Callable input, called through a shared borrow of the actual argument with its one
                 // signature (its destruction is a Destroys slot).
                 var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Item(signature is null ? null : this.Below(symbol, subst, row.Calls), Shared, signature: signature);
+                this.Item(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, signature: signature);
             }
 
             return;

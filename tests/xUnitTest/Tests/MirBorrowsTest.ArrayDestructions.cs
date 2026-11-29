@@ -463,6 +463,15 @@ public sealed partial class MirBorrowsTest
             drop
                 if self.p != null
                     unsafe => *self.p = self.v
+        struct StashBox
+            public var p: raw/(raw/u8)
+            public var v: raw/u8
+            public init()
+                self.p = null
+                self.v = null
+            drop
+                if self.p != null
+                    unsafe => *self.p = self.v
         func p3QuietOk()
             var kk: u8 = 1
             let r = kk@uniq
@@ -638,6 +647,135 @@ public sealed partial class MirBorrowsTest
             _ = d.insertOrReplace(k@move, 2)
             kk = 2
             usep(other)
+        func p3StoreSavedBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = spare
+            var a: Array<i32> = [1, 2]
+            a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
+            let saved = other
+            kk = 2
+            usep(saved)
+        func p3StoreSavedOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = null
+            var a: Array<i32> = [1, 2]
+            a.removeAll(matching: func [box@move] (v: ref/i32) -> bool => v > 0)
+            let saved = other
+            kk = 2
+            usep(saved)
+        func p3SiblingSavedBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = null
+            var a: Array<i32> = [1, 2]
+            a.removeAll(matching: func [box@move, spare] (v: ref/i32) -> bool => v > 0)
+            let saved = other
+            kk = 2
+            usep(saved)
+        func sortStoreSavedBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = spare
+            var a: Array<i32> = [2, 1]
+            a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
+            let saved = other
+            kk = 2
+            usep(saved)
+        func sortStoreSavedOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = null
+            var a: Array<i32> = [2, 1]
+            a.sort(by: func [box@move] (x: ref/i32, y: ref/i32) -> i32 => 0)
+            let saved = other
+            kk = 2
+            usep(saved)
+        func stashDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = spare
+            _ = box@move
+            let saved = other
+            kk = 2
+            usep(saved)
+        func stashClosureDirectBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var box = StashBox.init()
+            box.p = q
+            box.v = spare
+            let c = func [box@move] (v: ref/i32) -> bool => v > 0
+            _ = c@move
+            let saved = other
+            kk = 2
+            usep(saved)
+        func dictKeyStoreSavedBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var k = StashKey.init(n: 1)
+            k.p = q
+            k.v = spare
+            var d: Dictionary<StashKey, i32> = [:]
+            _ = d.insertOrReplace(StashKey.init(n: 1), 1)
+            _ = d.insertOrReplace(k@move, 2)
+            let saved = other
+            d = [:]
+            kk = 2
+            usep(saved)
+        func dictKeyStoreSavedOk()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var k = StashKey.init(n: 1)
+            k.p = q
+            k.v = null
+            var d: Dictionary<StashKey, i32> = [:]
+            _ = d.insertOrReplace(StashKey.init(n: 1), 1)
+            _ = d.insertOrReplace(k@move, 2)
+            let saved = other
+            d = [:]
+            kk = 2
+            usep(saved)
 
         """;
 
@@ -679,6 +817,29 @@ public sealed partial class MirBorrowsTest
     [InlineData("sortConvBad", "ComparisonLoanConflict_Kd kk = 2")]
     [InlineData("sortDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
     public void ASortByComposesItsBysDestruction(string form, string records)
+        => this.ARemoveAllComposesItsMatchingsDestruction(form, records);
+
+    // SPEC 15.6.4, 16.3.1 (DECISIONS R4-M226): a destruction's `self` refers to the destroyed part, so a by-value input a callee destroys
+    // (4.9.6: of `matching`, of `by`, the unused key) is read as a kept Drop of the argument's Place reads it: the argument's own value
+    // and, by 15.6's whole holder, every Loan its holder carries. Labels from SPEC, before any run: p3StoreSavedBad I at kk = 2 (the
+    // box's composed drop stores spare, r's Loan, into other, read after kk = 2 through saved; 4.9.6 "destruction of `matching`");
+    // p3StoreSavedOk V (the drop stores null); p3SiblingSavedBad I at kk = 2 (the drop stores box.v, null, but a read through `self`
+    // carries every Loan of its holder, the Closure, which captures spare; 15.6, tupDropOk's class); sortStoreSavedBad I at kk = 2 (4.9.6
+    // "destruction of `by`"); sortStoreSavedOk V; stashDirectBad, stashClosureDirectBad I at kk = 2 (the caller's own Drops of the box and
+    // of the Closure, the oracle twins); dictKeyStoreSavedBad I at kk = 2 and dictKeyStoreSavedOk V, guards (the key's Loans join d,
+    // 4.9.6, whose own destruction composes the same drop, so no key row observes the receiver; review C3). Fail-before (commit 3):
+    // p3StoreSavedBad, p3SiblingSavedBad and sortStoreSavedBad are accepted.
+    [Theory]
+    [InlineData("p3StoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("p3StoreSavedOk", "")]
+    [InlineData("p3SiblingSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortStoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortStoreSavedOk", "")]
+    [InlineData("stashDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("stashClosureDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("dictKeyStoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("dictKeyStoreSavedOk", "")]
+    public void AByValueInputsDestructionReadsItsArgumentAsAKeptDropDoes(string form, string records)
         => this.ARemoveAllComposesItsMatchingsDestruction(form, records);
 
     // SPEC 15.6.4 (P3): each `removeAll` call composes its `matching`'s destruction once, the drop rows of its Closure's Type memoized

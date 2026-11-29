@@ -8,8 +8,8 @@ namespace Kimi.Compiler.Mir;
 // what it does (KindOf, MirBorrows.Checks' AccessKind) and with the check set it takes, and a Call's or Drop's effect access after them
 // (MirBorrows.Effects); every write also goes to R26-access before the borrowed-root filter (MirBorrows.Defaults). Its classifier KindOf is
 // also read by MirBorrows.OwnSteps' MayDepart, Dropping by MirBorrows.Holders (drop slots), Dropping and Destruction by MirBorrows.Liveness
-// and MirBorrows.Activations, and Dropping and its Types (Droppings, one walk per Drop and view) by MirBorrows.Destructions' receivers and
-// stores.
+// and MirBorrows.Activations, Dropping and its Types (Droppings, one walk per Drop and view) by MirBorrows.Destructions' receivers and
+// stores, and Destruction by its DestroyedInput (a Call's receiver gate, Receivers).
 // Must not compare an access with a Loan (MirBorrows.Checks) or record a problem (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
