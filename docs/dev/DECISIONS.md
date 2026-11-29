@@ -11738,6 +11738,10 @@ resumed by R4-M86 (2026-10-20).
     gate `ContainsNested`, renamed from ContainsClosure) and producer; the readers' view is `TyCtxt.NestedInstance` (renamed from
     ClosureInstance), and `InheritedArguments` also withholds a definition held by a Container with an Origin slot (the owner's
     O-262 (a)).
+  - Amended by R7-M153 (R7-P7a phase 1 and 2, 2026-11-29): `NextEnclosing` and `Chain` sit beside `EnclosingDeclaration`. The
+    closing step closes a function-made context under any instance whose chain holds the holder (`HolderInstance`): the instance
+    itself when the holder is its target (its conforming `Self`, R5-M36), else the suffix of its chain columns, which differs
+    from the holder's own instance only in carrying no Origins, no Inputs and no `Self` (KD1: equal modulo Origins).
 
 - **BU-62 A declaration's rows through an Origin its declaration's failure left unbound are judged by R4-M118's rule, a Transitional
   copy in the declaration judge, and rest on the part that failed, `OriginDeclaration.PendingFailure`** (superseded in part by BU-69:
@@ -15388,7 +15392,7 @@ resumed by R4-M86 (2026-10-20).
     (R2)); `InferReferenceSlots` and `PerCallReferenceSlot`'s result read stay two-step pattern reads, rechecked by the one-pass
     `Bound`.
   - Amended by R7-M153 (R7-P7a phase 1, 2026-11-29): the one pass reads the own column, then the slot owner's chain column, then
-    `Declaring`; a pair's image reads the column the same pass picks.
+    `Declaring`; a pair's image reads the column the same pass picks. A nested callee's `Declaring` is its chain's container.
 
 - **BU-180 A list is read by index, a node's children by the one walk (PLAN G609)** (2026-11-11; Front, Binding and Parsing; Major;
   redesigned one level up by its first review's B1; design `front\G609\design-r2.md` and its review ACCEPT, implementation review
@@ -17459,6 +17463,9 @@ resumed by R4-M86 (2026-10-20).
     (its revision 2); the instance as an Item Component (a Closure's Components are its captures; a function's instance is no
     Type); the reviewer's nearest-declaration rule (O-258 (b)); Origins kept in a held instance (BU-60's rejection stands; G300
     opens them per use).
+  - Amended by R7-M153 (R7-P7a phase 2, 2026-11-29): an Item whose context a function's instance made (`NestedInstance` with no
+    `HeldType`) takes that context's `Declaring` and appends its chain columns after the Item's own (`SubstOfItem`); an open Item
+    has no instance, and its declaring Type stays null.
 - **BU-223 A callee variable that covariant evidence binds and a waiting argument also names is a region of the call, solved as
   `(E and ρ)`; a call's step-3 clause judge proves every Type the call instantiates, its result included** (2026-11-17; Front,
   Binding; PLAN G936 (J2) with its stated limits G942-G944; Q17 class 3; Major, an acceptance mover; the owner's O-358 (a), verbatim
@@ -32074,6 +32081,23 @@ Closure row of `MirCases.Branch`).
   - Owner: TyCtxt (`Chain`, its numbering); Binding (`CallSubstitution`'s one pass).
   - Rejected: a `Subst.Enclosing` link (`Intern` may not grow, CR-R2); chain columns in Binding's frames (they would misread
     own-only columns); a second walk.
+  - Amended by R7-P7a phase 2 (Back, 2026-11-29; `claude/b-r7p7a2`; design-a.md §3, §8; SPEC 6.1.3, 4.4.1, 8.13.1, 11.3):
+    - Instances: an instance of a definition declared in a body holds its own slots, then each enclosing function's or accessor
+      level's, innermost first (a specialization or an accessor adds none), up to the Container, `TyCtxt.Chain.Width` columns in
+      all; its declaring Type is the Container's occurrence (`HoldingType`, `CallDeclaringType`'s last arm). A substitution that
+      Binding builds holds its target's own columns only, a missing chain column being the identity.
+    - One producer: `TyCtxt.HolderInstance(instance, holder)` gives the instance itself when the holder is its target, else the
+      interned suffix of its chain columns from the holder's base (the holder's columns and Lengths, the same `Declaring`; no
+      Origins, no Inputs and no `Self`), else none. `Compose` completes an own-only inner from the outer instance's holder
+      instance; `SubstOfItem` appends a function-made context's columns; `ClosePartCore` closes a function-made context under it;
+      `CarriesInstance` admits an instance of the chain's width whose `Declaring` is the Container's.
+    - No chain level has an Origin slot (SPEC 15.3); keys erase every column.
+    - Owner: TyCtxt (`Chain`'s `Holder`, `Container`, `Width` and `Base`, `HolderInstance`, the columns); Binding
+      (`CallDeclaringType`, `HoldingType`, `ItemDeclaringType`).
+    - Removes: `CallDeclaringType`'s function value, `InstanceCollector.HasLengthSlot`, and the `EnclosingInstance` row's G149
+      member except the Item formed in a specialization's body.
+    - Rejected: a `Self` carried in the holder's suffix (no holder instance's `Self` is read; a take-when-null is a fallback,
+      P7-F2); a case per nesting form.
 - **R7-M154 A5-F7 closed: 2c-7's records on the ledger's successors** (2026-11-29, Middle; R7-Z10; Minor; A5 Step 2 plan 2c-7,
   2c-D's D-10). SPEC 15.8.2, 15.6.3, 15.6.4, 15.6.5, 8.15.2.
   - **Done condition restated.** 2c-7's "the 5 blocking rows 2x-T2 assigned are gone and no closure signature is unclassified" read
