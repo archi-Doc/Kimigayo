@@ -4882,8 +4882,14 @@ and migration obligations remain in force; no numeric cap changes are authorized
     walk cannot see the drop (`TyCtxt.RetainsErasedDestruction`). Each drop's Binding retention stores through the one store path a Call
     takes (`Calls.Keep`, W from the receiver), so Drops inherit R4-M160's Placed/Shared state unchanged. Memoized per case Type,
     definition and program version in a range table (warm runs allocate nothing). No vocabulary entry.
+  - Amended by R7-M162 (2026-11-29): a published destroying call composes every slot its row's `Destroys` mask names, so the call
+    sites are `clear`, `truncate`, `removeAll` (its removed elements and its `matching`), `sort(by:)`'s `by`, `replace` and
+    `insertOrReplace`'s unused key.
   - Amended by R4-M226 (D-918, 2026-11-20): a kept Drop's receiver is the destroyed root's plain address only where the Place lies in
     its root's storage; past a borrow or raw Deref, the destroyed Place's Reborrow's parents (`MirBorrows.Values.Issued`).
+  - Amended by R7-M162 (2026-11-29, commit 4): a destroying call's receiver is the destroying argument's value only below a borrow
+    parameter; at a by-value one (`insertOrReplace`'s unused key, `removeAll`'s `matching`, `sort(by:)`'s `by`), its argument Place's
+    receiver entry, formed by `Receivers` as a kept Drop's (R4-M226's rule; `MirEffects.Below` publishes the layer).
   - §5.6 composed: an abstract part not proven Copy composes its erased destruction (16.3.3, BU-47's `0 Content store 0`) at both sites
     A5 composes (a kept Drop: a scope end, a reassignment, a temporary's, `_ = x@move`; a published destroying call's row: `clear`,
     `truncate`, `removeAll`, `replace`, `insertOrReplace`'s key), one rule at a Drop and at a call. A handle whose payload is not proven
@@ -4907,8 +4913,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Why this candidate: §5.6 is composed now by one rule at both sites, with no recorded silent acceptance (the other staged it until a
     later U1c and kept R4-M147's `Unsupported_Kd` at a call for the same part); one store path (the other's Drop copy of Keep/Received
     had to be re-adapted to R4-M160 by hand at the merge and was cubic without it).
-  - Open (PLAN G264): `insertOrReplace`'s unused key is composed one level lower than an exact receiver; removeAllWriteBad (a
-    callback's store through its captures, no destruction) stays Explicit.
+  - Open (PLAN G264): removeAllWriteBad (a callback's store through its captures, no destruction) stays Explicit. (Its first sentence,
+    `insertOrReplace`'s unused key composed one level lower than an exact receiver, is closed by R7-M162, commit 4.)
   - S2 (2026-11-04, G264 (S); the owner, verbatim 「(e) に加えて S2 着地 (推奨)」 and 「(a) 加えて着地」 under 「両方その方針で」 (O-9):
     S2 lands without GXS): A4 and A5 compose an abstract part's erased destruction at Drop sites and destruction calls, and read one
     `Sealed` predicate, `MirTypes.SealedPayload` (a handle's View Target where Binding proves it Sealed, else an erased destruction
@@ -12051,6 +12057,7 @@ resumed by R4-M86 (2026-10-20).
       the handle); the atom walk's reading only adds rows (conservative).
 
 - **BU-70 A published row names the Callable input an operation calls: `PublishedRow.Calls`; `truncate` and `removeAll` have rows**
+  (superseded in part by R7-M162: `Calls` no longer implies destruction, `Destroys` is the destroyed slots; its Open closed)
   (2026-10-27, chosen 2026-10-31; PLAN G264 U0′, a Full change under WORKFLOW Q11: BU's design-first candidate and R4's prototype-first
   candidate (lane B), judged by the shared tests; R4-M150 stays U2's) SPEC 4.9.6 publishes Array `truncate` ("Destruction of the
   relevant `T`") and `removeAll` ("Calls of `matching`; destruction of the removed `T`") as rows, the operations' complete published
@@ -32284,6 +32291,34 @@ Closure row of `MirCases.Branch`).
   - **Rejected:** (b), P42's key in R7: a Major unit across TyCtxt, MIR, A4 and A5 that needs P42 split or its key designed early.
   - **Supersedes in part R7-M53** ("every no-stage producer removed, not excepted") for M4 and M7: they are excepted until P42, not
     removed in R7 (R7-M126 removed M5 and M6 with E7). R7's exit review of exceptions (the R7 plan's §10.1 item 5) lists this entry.
+- **R7-M162 A published row's `Destroys` is its destroyed slots and `Calls` names the calls only; `removeAll` and `sort(by:)` compose
+  their Callable input's destruction over the receiver a kept Drop has (PLAN G1562; supersedes BU-70 in part)** (2026-11-29; unit
+  m-p3fix commits 1-4) SPEC 4.9.6, 15.6.4, 16.3.1, 16.3.3; the owner's O-412 (1).
+  - Rule: a by-value Callable input a 4.9.6 row consumes (`removeAll`'s `matching`, `sort(by:)`'s `by`) is destroyed by the operation
+    (15.6.4: a callee that destroys a by-value input includes that cleanup in its contract; 16.3.3), so the call composes its
+    destruction as the caller's own drop of it would (15.6.4: a destruction retains as a call of each `drop` it runs). A4 composed
+    `matching`'s through `Calls` (BU-70's "destroyed after the last call"); A5 composed neither, so a Closure whose captured box's
+    `drop` puns a Loan's holder (5.2) was accepted at `removeAll` and `sort(by:)` and rejected at `_ = c@move`.
+  - Representation: `PublishedRow.Destroys` is the destroyed-slot mask (bit i: slot i, 0 none), the form of `AddedRow` and
+    `NoStoreRow`; `TyCtxt.Published` passes it. A4 (`MirEffects.Function`, `Enter`) and A5 (`MirBorrows.Destroying`, in ascending slot
+    order, since `Compose` rewrites `argValues[0]`) iterate it; `InPlaceTarget` reads its lowest bit. `Calls` is the by-value Callable
+    slot whose calls the row publishes through a shared borrow (`CheckCallsRows` unchanged) and no longer implies its destruction:
+    A4's two Calls Drop lines are gone, the destroyed-slot walk composes it. Rows: `Replace` and `Target` `0b1`, `CallsThenTarget`
+    (`removeAll`) `Destroys: 0b11, Calls: 1`, `insertOrReplace` `On: 1, Destroys: 0b10`, and `ArraySortBy` `Destroys: 0b10, Calls: 1`,
+    one more `KimiDeclarationId` with `#Lang("ArraySortBy")` on `sort<F>(by:)` (not a closed vocabulary; R5-M28's precedent). No
+    vocabulary entry.
+  - Closes BU-70's Open: SPEC 4.9.6's `removeAll` row names the destruction of `matching`, and its `sort(by:)` row that of `by`.
+  - Receiver (commit 4; extends R4-M226's rule, a Drop's receiver is the value of an exclusive Reborrow of the destroyed Place, to a
+    destroying call's by-value slot): a by-value destroyed input's receiver is its argument Place's receiver entry, formed by `Receivers`
+    as a kept Drop's (`MirBorrows.DestroyedInput`; `DropReceiver` forms both); `MirEffects.Below` publishes its layer (`out
+    HirPlaceKind`), and a slot below a borrow parameter keeps the argument's value (the Reborrow's parents). The call's gate is
+    `Destruction(type) != Destroy` (A4's row Drop item reports Deep at a call; a Drop's access reports it, so a Drop's gate stays
+    Observe). A row names at most one by-value destroyed slot (`PublishedRowsAreFixed`; a second is a broken contract, an internal
+    exception at the call). The address exposes the moved root (`NamedHolder | ExposedHolder`), as a kept Drop's does. Amends
+    R4-M150's Representation and closes its Open's first sentence (the key half by this shared path, not by a key row); its second
+    sentence (removeAllWriteBad) stays.
+  - Rejected: keeping `Calls` as an implied destruction and adding the same arm to A5 (a second owner of which slots a row destroys);
+    a second destruction column for the Callable input (one more field per form where the mask takes a bit).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
