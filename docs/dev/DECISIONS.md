@@ -32259,6 +32259,49 @@ Closure row of `MirCases.Branch`).
   - **Parameter symbols after a partial Origin completion (a2-0).** When a header's result alone is pending and its Origin
     contract is ready, `BindFunctionHeader` completes the Origin declaration and the parameter symbols take the completed Types,
     in the completion's one path (SPEC 15.4.1), so a named function's parameter symbol and its node agree in every state.
+  - **Record.** P2's `CallEvaluation` (R7-M52) is the pipeline's one record. A candidate row (`EvaluatedCandidate`) carries its
+    signature view `Signature` (`FnSig`), written once by the row writer beside `Symbol` for every FunctionKoto row, an inaccessible
+    one's included; a `SlotSolution` carries its row's `Signature`, so a holder of a solution reads the candidate's inputs from the
+    view, never from the declaration's syntax, except `CallRelations`' six reads, which keep the syntax read until a3 (their removal
+    condition: a3's Function Type source). Every maker that gives a solution a function `Binder` writes its `Signature`: a candidate's
+    from its row, a value call's solve its function binder's, a property call its accessor's header (`FnSig` of the accessor; its
+    executing function declares no parameter symbols). The record carries the call's `Receiver`, written once by `RentEvaluation`; the
+    two reads before the record exists (`RentCandidates`, and the receiver-shape check before `RentEvaluation`) call `CallReceiver`,
+    the rule's one owner. The record holds no form kind and no mode.
+  - **Table.** A call form supplies one row: its candidate source, its `FnSig` source (a function, an accessor, a Function Type, a
+    Case's synthesized constructor), its receiver, its expected Type, its plan kind (`CallPlan.Set`, `CallPlan.SetValue`,
+    `BoundEnumConstruction.Set`, an implicit constructor's decision row) and whether its construction target is inferred. A new form
+    adds a row; no step reads which form it serves.
+  - **Steps.** `BindCallCore` is the driver: SV (the row writer, `RentCandidates`, then `MeasureCandidates` over the rows) → AP
+    (`PrepareCallArguments`; once per pass from a2-2) → EV (`EvaluateCallCandidates`, `TryCandidate`; frames per candidate,
+    R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBestCandidate` in `Binding.CandidateEvaluation`) → dispatch of
+    `InvalidDeclaration` → CO (`CheckCallShapeContracts` over every candidate's columns, SPEC 7.4.4) → dispatch of RK's other
+    kinds → WC (`CompleteSelected`: `SolveSelected` with `CheckDefaulted`, `CompleteAtSelectedParameters` and the waiting
+    re-trial; I2's `Awaiting` fact from a2-3) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
+    plan kind; for an inferred construction target SPEC 10.8.1's check becomes a query of the same pipeline in e2). A query
+    (`SelectAt` with no publication, under `BeginSelectionQuery`) runs SV to RK.
+  - **Open-header rule (BU-79's rule W).** A trial, every fit and the candidate set's measure read a candidate's input through
+    `ParameterOf`, which reads a signature view, a row's or a solution's: `FnSig.Input`, or null, the wildcard, while it holds a
+    pending projection (probed per read; no row copy of the header's pending state); an Applicable or Waiting verdict over an
+    incomplete signature is Pending (`IncompleteSignature`). `take(1)` against `take(x: S.Item)` and `take(x: i32)` while no
+    evidence determines `S.Item` rests (SPEC 8.5.1, 8.5.5, 10.1, 23.1.2): for a concrete receiver through the header's failure, as
+    the projection is final. `FnSig.Input`'s partial value serves SPEC 9.1's comparisons (R7-M37). No SPEC-valid g1 or g2 program
+    exists (a pending input at a call's trial); the guard is g1n with oh1r and oh2r (P3-F2).
+  - **Removed (a2-1).** The direct call's 35 syntax reads of a declared parameter Type that R7-M37 staged to P3, through every step
+    and the candidate set's measure, `EvidenceNames`' receiver read (ResultPremises.cs), and
+    `ArgumentMapping.AllowsPositionalArgument`'s receiver read (now `FnSig.ReceiverIndex`); `BindCallCore`'s unused locals.
+    ShapeEvidence's two (ShapeEvidence.cs:154, :376: an anonymous literal's written header) join R7-Y4's. The other forms' candidate
+    loops, trials and `SelectBest` calls leave with their parts.
+  - Rejected: a new pipeline record with `CallEvaluation` its evaluation output (two records of one call, the call's inputs copied
+    or forwarded); a form kind or mode in the record (a switch arm per form); a trial reading `FnSig.Input`'s partial value (an
+    open candidate whose partial input mismatches would be Inapplicable instead of Pending, so a call beside it would select another
+    candidate on a value inference has not determined); `ParameterOf` over a row (a solution's holders would read beside the rule);
+    excluding the partial completion's window from the bp claim instead of resyncing (two representations of a parameter's Type
+    would stay); a1 as its own unit before the pipeline (its reads move with the row, part a2); a virtual-dispatch part (the
+    override slot is `CallPlan`'s fact of the selected target, no selection); the kept winner (PLAN G1347) for id's and ov's
+    linearity (the quadratic term is the re-probe of recorded parts).
+  - Builds on R7-M105's amendment of R7-M37 (`FnSig.Input` reads the parameter symbol's Type since R7-C4 commit 3, 636e7b641d);
+    this entry keeps the trial's reading of an open header unchanged through `ParameterOf`.
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
