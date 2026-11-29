@@ -15,8 +15,9 @@ namespace Kimi.Compiler;
 //   LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
-// - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation) and a
-//   comparison's rows in its query's row sink (comparisonRows).
+// - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
+//   initializer's declaration and bounds (InitializerDeclaration, BoundInitializerOrigin), the Type declarations' Origin declarations
+//   (BindTypeOriginContracts) and a comparison's rows in its query's row sink (comparisonRows).
 // - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw); between fixed Origins the judge reads premises
 //   alone, so a relation they do not prove is Unknown.
 // - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
@@ -28,9 +29,11 @@ public sealed partial class Binding
     private readonly List<BindingObligation> comparisonRows = new();
 
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
-    // local initializer inference, inherited declarations and the obligations whose region bounds R5 and J1 read. A reused environment (a
-    // premise session's, a Callable comparison's, a body's oracle) is valid only at the version it was built at, and a proof request
-    // leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests (DECISIONS R7-M120).
+    // local initializer inference, inherited declarations and every new obligation (AddObligation; R5 and J1 read their region bounds).
+    // A reused environment (a premise session's, a Callable comparison's, a body's oracle) is valid only at the version it was built at,
+    // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests; the
+    // region bounds written without an obligation (RecordRegionBound) move only regionVersion, so none may run inside an open session, an
+    // unchecked precondition (DECISIONS R7-M120, F-1).
     private int originStateVersion;
 
     // The candidate evaluations in progress (EvaluateCallCandidates): the Origin part of a fit there is the pure answer, since only the

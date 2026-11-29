@@ -17,8 +17,9 @@
 //   while binding; no body after binding); the formation context (BoundOrigin.Body, BindingSymbol.DeclaringBody, Binding.ExecutableBodies.cs)
 //   and whether a Closure is classified (BoundClosure.Classified).
 // - Outputs: the class, read by the judge (Binding.OriginProof.cs, Binding.LocalRegions.cs), the row former (FormBodyRelation,
-//   Binding.Obligations.cs), the declaration judge's records (Binding.OriginClauses.cs) and the view (Binding.OriginRows.Atoms.cs,
-//   ClassifyAtom).
+//   Binding.Obligations.cs), the declaration judge's records (Binding.OriginClauses.cs), the view (Binding.OriginRows.Atoms.cs,
+//   ClassifyAtom; its oracle, Binding.OriginRows.Oracle.cs), a local's region Types (Binding.LocalRegions.Types.cs), a Closure's
+//   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs).
 // - Invariants: each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark and bounds, LocalRegion.FixedByDeclaration and
 //   HasRecordedBound, read once no body is being bound), and the capture formation's with the regions' values (RegionValue),

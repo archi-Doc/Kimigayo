@@ -111,13 +111,13 @@ public class ArchitectureRulesTest
     private const string DeletedByR8InSources =
         @"\bBodylessWitnes[s]\b|\bLegacyRo[w]\b|\bBuiltinForma[t]\b|\bFormattin[g]Rows\b|\bForma[t](?:Buffer|Finish|Segment)\b";
 
-    // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list and its
-    // Origin relation slot, and the two names c replaced (FormCallRelation, ConstrainsRegions); no source or test names one, comments
-    // included. A letter in brackets keeps the pattern from matching its source.
+    // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list, its Origin
+    // relation slot and R4-M133's supplier member, and the old names of FormCallRelation and ConstrainsRegions (c's renames); no source
+    // or test names one, comments included. A letter in brackets keeps the pattern from matching its source.
     private const string DeletedByO1 =
         @"\b(?:RecordOriginFitFailur[e]|OriginFitSearc[h]|OriginFitMod[e]|OriginRelationFail[s]|RecordOriginChain[s]|IsTwinRecor[d]|" +
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
-        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n])\b";
+        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y])\b";
 
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
@@ -506,8 +506,9 @@ public class ArchitectureRulesTest
     [InlineData("Source references to R8's deleted components", "src", "*.cs", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Project references to R8's deleted components", "src/Kimi", "*.csproj", DeletedByR8 + "|" + DeletedByR8InSources, 0)]
     [InlineData("Test references to R8's deleted components", "tests", "*.cs", DeletedByR8, 0)]
-    // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced.
-    [InlineData("Compiler references to R7-O1's deleted body judge", "src/Kimi", "*.cs", DeletedByO1, 0)]
+    // R7-O1 c (RP6): the same for R7-O1's deleted body judge and the names c replaced, over every source as R8's rows (Benchmark sees
+    // Kimi's internals).
+    [InlineData("Source references to R7-O1's deleted body judge", "src", "*.cs", DeletedByO1, 0)]
     [InlineData("Test references to R7-O1's deleted body judge", "tests", "*.cs", DeletedByO1, 0)]
     // R7-I2 (RP6): a slot frame is private to InferCtxt (the type system admits no unlogged write); SlotSolution's trial copies of
     // its frame (PerCallCallables' stand-ins) fall to 0 with PLAN G988 (R7-I2 c keeps the copy: in place it moves constructors).
@@ -715,14 +716,18 @@ public class ArchitectureRulesTest
     // compilation, so a compilation's MIR builder can read library nodes after the freeze's Binding is dropped. The route's sites, file
     // by file: the route units lowered them to CodeContext's and the parser's, which R7 owns.
     [InlineData("Routes from a node to its compilation", "src/Kimi", @"CodeContext\.Compilation|Kotonoha\.Compilation", "Compiler/Core/CodeContext.cs=1;Compiler/Parsing/Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=2;Compiler/Parsing/Koto/Koto.Ownership.cs=3;Compiler/Parsing/Parser.Directives.cs=3;Compiler/Parsing/Parser.PrimaryExpressions.cs=3")]
-    // R7-O1 c (RP6; DECISIONS R7-M66, R7-M120, R7-M123): Binding judges no body relation, so the relation judge is read only by OJ1, the
+    // R7-O1 c (RP6; DECISIONS R7-M66, R7-M120, R7-M123): Binding judges no body relation, so the relation judge, internal and so within
+    // reach of every source (Benchmark sees Kimi's internals; OriginRecoveryTest reads its answer, no judge), is read only by OJ1, the
     // declaration frame (JudgeDeclarationPosition's two directions, JudgeOriginObligation's two), OJ3, Owned's static check
     // (RefutedStatic), and OJ4, a Callable comparison (the walk's OriginFailure, ComparedRegionLimit, LeavesBodyRows), besides its
-    // declaration and its meet recursion; and Binding constructs an Origin relation record only at V5 (the declaration judge's two), V6
-    // (an Unstated end; its other direction, in the same conditional, is target-typed), V7 (a holder place) and the Owned record (OJ3's
-    // judged `origin outlives static`, R7-M123). A further site fails here until its row is reviewed.
-    [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src/Kimi/Compiler/Binding", @"\bJudgeOriginRelation\(", "Binding.OriginClauses.cs=2;Binding.OriginProof.cs=6;Binding.OwnedConversions.cs=1;Binding.TypeRelations.Walk.cs=1")]
-    [InlineData("Binding's Origin relation records (V5, V6, V7)", "src/Kimi/Compiler", @"\bnew OriginRelationFact\(", "Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1;Binding/Binding.RawOrigins.Holder.cs=1")]
+    // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
+    // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
+    // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch), RecordResolvedOrigin
+    // (V6, an Unstated end; V7, a holder place) and the Owned record's kept OriginRecord (OJ3's judged `origin outlives static`,
+    // R7-M123). A contract record (`new(null, ...)`) and the A5 adapter's facts (Compilation.Publication) are not counted. A further site
+    // fails here until its row is reviewed.
+    [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
+    [InlineData("Binding's Origin relation records (V5, V6, V7, OJ3)", "src/Kimi/Compiler", @"\bRecord(?:Resolved)?Origin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=3;Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1;Binding/Binding.RawOrigins.Holder.cs=1")]
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, and a judge in the proof channel; no reader or search step does,
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit

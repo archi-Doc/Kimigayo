@@ -254,10 +254,12 @@ internal sealed partial class TyCtxt
     }
 }
 
-/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M153).</summary>
+/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M153): an instance of
+/// the definition holds its own slots, then each function or accessor level's, innermost first, <see cref="Width"/> columns in all; the
+/// Container's occurrence is its declaring Type.</summary>
 internal sealed class EnclosingChain
 {
-    /// <summary>The chain of a member or a top-level declaration: no level.</summary>
+    /// <summary>The chain of a member or a top-level declaration: no level, no holder and width 0.</summary>
     internal static readonly EnclosingChain Empty = new(0, []);
 
     private readonly BindingSymbol[] levels;
@@ -271,24 +273,43 @@ internal sealed class EnclosingChain
         this.bases = levels.Length == 0 ? [] : new int[levels.Length];
         for (var i = 0; i < levels.Length; i++)
         {
-            this.bases[i] = levels[i].Declaration is DeclarationContainerKoto ? -1 : own;
-            own += levels[i].Schema?.GenericSlots.Count ?? 0;
+            var container = levels[i].Declaration is DeclarationContainerKoto;
+            this.bases[i] = container ? -1 : own;
+            own += container ? 0 : levels[i].Schema?.GenericSlots.Count ?? 0;
         }
+
+        this.Width = levels.Length == 0 ? 0 : own;
     }
 
     /// <summary>Gets the enclosing declarations, innermost first, up to and including the first Container.</summary>
     internal ReadOnlySpan<BindingSymbol> Levels => this.levels;
 
+    /// <summary>Gets the declaration whose instance the definition's instance holds (the first level); null for no level.</summary>
+    internal BindingSymbol? Holder => this.levels.Length == 0 ? null : this.levels[0];
+
+    /// <summary>Gets the Container the chain ends at, whose occurrence an instance holds as its declaring Type; null for none.</summary>
+    internal BindingSymbol? Container => this.levels.Length != 0 && this.levels[^1].Declaration is DeclarationContainerKoto ? this.levels[^1] : null;
+
+    /// <summary>Gets the columns of an instance of the definition: its own slots and every function or accessor level's; 0 for no level.</summary>
+    internal int Width { get; }
+
+    /// <summary>Gets the column a function or accessor level's slots start at.</summary>
+    /// <param name="holder">A level's declaration.</param>
+    /// <returns>The column, or -1 for a Container or a declaration that is no level.</returns>
+    internal int Base(BindingSymbol holder) => this.BaseOf(holder.Declaration);
+
     /// <summary>Gets the column of a slot of a function or accessor level of the chain.</summary>
     /// <param name="parameter">A slot's symbol.</param>
     /// <returns>The column, or -1 for a slot no such level declares (a Container's included).</returns>
-    internal int Index(BindingSymbol parameter)
+    internal int Index(BindingSymbol parameter) => this.BaseOf(parameter.Scope.Owner) is >= 0 and var at ? at + parameter.Slot : -1;
+
+    private int BaseOf(Koto declaration)
     {
         for (var i = 0; i < this.levels.Length; i++)
         {
-            if (ReferenceEquals(this.levels[i].Declaration, parameter.Scope.Owner))
+            if (ReferenceEquals(this.levels[i].Declaration, declaration))
             {
-                return this.bases[i] < 0 ? -1 : this.bases[i] + parameter.Slot;
+                return this.bases[i];
             }
         }
 
