@@ -19,7 +19,9 @@
 // - Outputs: the class, read by the judge (Binding.OriginProof.cs, Binding.LocalRegions.cs), the row former (FormBodyRelation,
 //   Binding.Obligations.cs), the declaration judge's records (Binding.OriginClauses.cs), the view (Binding.OriginRows.Atoms.cs,
 //   ClassifyAtom; its oracle, Binding.OriginRows.Oracle.cs), a local's region Types (Binding.LocalRegions.Types.cs), a Closure's
-//   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs).
+//   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs); a receiver atom (ReceiverAtom)
+//   also by a Callable Constraint's record (Binding.CallableProofs.cs, ReportCallableConstraint), an Origin contract record
+//   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
 // - Invariants: each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark and bounds, LocalRegion.FixedByDeclaration and
 //   HasRecordedBound, read once no body is being bound), and the capture formation's with the regions' values (RegionValue),

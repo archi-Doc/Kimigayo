@@ -112,12 +112,13 @@ public class ArchitectureRulesTest
         @"\bBodylessWitnes[s]\b|\bLegacyRo[w]\b|\bBuiltinForma[t]\b|\bFormattin[g]Rows\b|\bForma[t](?:Buffer|Finish|Segment)\b";
 
     // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list, its Origin
-    // relation slot and R4-M133's supplier member, and the old names of FormCallRelation and ConstrainsRegions (c's renames); no source
-    // or test names one, comments included. A letter in brackets keeps the pattern from matching its source.
+    // relation slot and R4-M133's supplier member, and the old names of ConstrainsRegions and of a selected call's fit row (c's renames;
+    // CallFitRow since PLAN G1457 (i)) and of FormCallClauses and FormLocalClause (PLAN G1457 (iii)); no source or test names one,
+    // comments included. A letter in brackets keeps the pattern from matching its source.
     private const string DeletedByO1 =
         @"\b(?:RecordOriginFitFailur[e]|OriginFitSearc[h]|OriginFitMod[e]|OriginRelationFail[s]|RecordOriginChain[s]|IsTwinRecor[d]|" +
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
-        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y])\b";
+        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
