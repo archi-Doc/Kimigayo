@@ -31734,6 +31734,9 @@ Closure row of `MirCases.Branch`).
   - **Names.** `JudgeCallPosition` is `FormCallRelation`, a selected call's row with its `FixedBy`, without the `declared` flag (a
     clause's presence at every caller); `BodyChain` is `ConstrainsRegions` (SPEC 15.6.5: an end not fixed in the body or a region at
     either end, a row whatever the premises answer).
+    Amended by PLAN G1457 (i), (iii) (`76feca56cb`, `3187634a5f`): a fit's row is `CallFitRow` (with its `FixedBy`), the clause,
+    well-formedness and Within rows take the row's own constructor; `JudgeCallClauses` is `FormCallClauses` and `JudgeLocalClause`
+    `FormLocalClause` (they form rows and judge nothing).
   - **Ratchets** (`ArchitectureRulesTest`): no source in `src/Kimi` or test names the body judge's deleted members;
     `JudgeOriginRelation`'s calls in `src/Kimi/Compiler/Binding` and the explicit `new OriginRelationFact(` constructions (V5's two,
     V6, V7) stay at their sites. Their known limits: the records row does not count a target-typed `new(` (the A5 adapter's two at
