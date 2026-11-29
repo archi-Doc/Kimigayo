@@ -397,6 +397,11 @@ public static partial class Parser
     private static bool IsCompileTimeCaseStart(ref TokenReader reader)
         => reader.CurrentTokenKind == TokenKind.Sharp && reader.PeekKind(1) == TokenKind.Case;
 
+    /// <summary>Whether the reader stands where misplaced Case Group items end: the next SwitchArm or the arm list's end (SPEC F.11
+    /// <c>SwitchDirective</c>, whose list holds only SwitchArms), which the arm walk consumes.</summary>
+    private static bool IsCaseGroupBoundary(ref TokenReader reader)
+        => reader.CurrentTokenKind == TokenKind.EndBlock || IsCompileTimeCaseStart(ref reader);
+
     /// <summary>Scans the <c>"#" "case" (CompileCondition | "_")</c> of an arm (SPEC F.11) and evaluates it.</summary>
     /// <param name="scan">The scanning reader positioned at <c>#case</c>.</param>
     /// <param name="fallback">The <c>#case _</c> rule of the arm list.</param>

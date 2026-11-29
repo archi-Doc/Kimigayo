@@ -321,17 +321,13 @@ public static partial class Parser
     internal static ModifierKind ExtractAccessibilityModifiers(this ModifierKind kind)
         => kind & (ModifierKind)15;
 
-    /// <summary>Consumes attributes, modifiers, and optional compile-time directives before a declaration.</summary>
+    /// <summary>Consumes attributes, modifiers, and the compile-time directives before a declaration.</summary>
     /// <param name="reader">The token reader.</param>
-    /// <param name="isEnd">Whether the declaration sequence has ended.</param>
-    /// <param name="allowCompileTimeDirectives">Whether lowercase compile-time directives are accepted.</param>
     /// <param name="stopAtCaseGroupBoundary">Whether invalid Case Group items must leave the next arm or list end for its owner.</param>
-    /// <returns>Whether an unavailable declaration header was recognized and needs recovery.</returns>
-    public static bool ConsumeAttributeAndModifier(
-        ref TokenReader reader,
-        out bool isEnd,
-        bool allowCompileTimeDirectives = false,
-        bool stopAtCaseGroupBoundary = false)
+    /// <returns>Whether an unavailable declaration header was recognized and needs recovery; otherwise the reader stands at the item, past
+    /// the source's end, or, under <paramref name="stopAtCaseGroupBoundary"/>, at the Case Group boundary
+    /// (<see cref="IsCaseGroupBoundary"/>) with the prefix dropped.</returns>
+    private static bool ConsumeAttributeAndModifier(ref TokenReader reader, bool stopAtCaseGroupBoundary)
     {
         reader.ClearContext();
 
@@ -340,12 +336,11 @@ public static partial class Parser
         var openSpan = default(SourceSpan);
         while (reader.CanRead)
         {
-            if (stopAtCaseGroupBoundary && (reader.CurrentTokenKind == TokenKind.EndBlock || IsCompileTimeCaseStart(ref reader)))
+            if (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader))
             {
                 // A misplaced prefix cannot own an arm. Its placement already failed; do not invent a missing target or
                 // reinterpret this valid arm as an orphan #case while source-checking the preceding invalid segment.
                 reader.ClearContext();
-                isEnd = true;
                 return false;
             }
 
@@ -353,17 +348,13 @@ public static partial class Parser
             {
                 // A line of the prefix, or what follows a `#` form, may start the header: the item's is the last one (Appendix F.6).
                 reader.HeaderPosition = reader.Position;
-                if (allowCompileTimeDirectives)
+                var header = ScanHeaderModifiers(ref reader, HeaderWord.DeclarationIntroducer);
+                if (header == HeaderScan.Reported)
                 {
-                    var header = ScanHeaderModifiers(ref reader, HeaderWord.DeclarationIntroducer);
-                    if (header == HeaderScan.Reported)
-                    {
-                        isEnd = false;
-                        return true;
-                    }
-
-                    functionModifiers = header == HeaderScan.FunctionModifiers;
+                    return true;
                 }
+
+                functionModifiers = header == HeaderScan.FunctionModifiers;
             }
 
             inspectHeader = false;
@@ -431,12 +422,11 @@ public static partial class Parser
 
                 case TokenKind.Sharp:
                     inspectHeader = true;
-                    if (ConsumeSharpPrefix(ref reader, allowCompileTimeDirectives))
+                    if (ConsumeSharpPrefix(ref reader))
                     {
                         continue;
                     }
 
-                    isEnd = false;
                     return false;
 
                 default:
@@ -451,13 +441,11 @@ public static partial class Parser
                         reader.Unexpected(SyntaxForm.OpenModifier, openSpan);
                     }
 
-                    isEnd = false;
                     return false;
             }
         }
 
         ReportDanglingHeader(ref reader);
-        isEnd = true;
         return false;
     }
 
@@ -491,9 +479,8 @@ public static partial class Parser
 
     /// <summary>Consumes a <c>#</c> form of the item prefix: a compile-time directive prefix (Appendix F.11) or an attribute (F.6.1).</summary>
     /// <param name="reader">The token reader at <c>#</c>.</param>
-    /// <param name="allowCompileTimeDirectives">Whether lowercase compile-time directives are accepted.</param>
     /// <returns><see langword="false"/> when a <c>#switch</c> starts: it is the item itself; otherwise the prefix continues.</returns>
-    private static bool ConsumeSharpPrefix(ref TokenReader reader, bool allowCompileTimeDirectives)
+    private static bool ConsumeSharpPrefix(ref TokenReader reader)
     {
         if (reader.ModifierKind != ModifierKind.NoModifier)
         {
@@ -517,30 +504,22 @@ public static partial class Parser
             reader.SecondModifierSpan = default;
         }
 
-        if (allowCompileTimeDirectives && reader.PeekKind(1) == TokenKind.If)
+        if (reader.PeekKind(1) == TokenKind.If)
         {
             ParseCompileTimeIfPrefix(ref reader);
             reader.HasCompileTimeIfPrefix = true;
             return true;
         }
 
-        if (allowCompileTimeDirectives && reader.PeekKind(1) == TokenKind.Switch)
+        if (reader.PeekKind(1) == TokenKind.Switch)
         {
             return false;
         }
 
         if (reader.PeekKind(1) == TokenKind.Case)
         {
-            if (allowCompileTimeDirectives)
-            {
-                // Its Condition is validated and its body is parsed as excluded syntax (SPEC 19.4).
-                reader.HasCompileTimeIfPrefix |= ParseOrphanCompileTimeCase(ref reader);
-                return true;
-            }
-
-            reader.AddDiagnostic(DiagnosticCode.CompileTimeCaseOutsideSwitch_Kd);
-            SkipItemForRecovery(ref reader);
-            reader.ClearContext();
+            // Its Condition is validated and its body is parsed as excluded syntax (SPEC 19.4).
+            reader.HasCompileTimeIfPrefix |= ParseOrphanCompileTimeCase(ref reader);
             return true;
         }
 
