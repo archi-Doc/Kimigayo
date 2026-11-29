@@ -311,11 +311,7 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
     and `RestsBelowOpenPosition` (`BindNode`); the completion's unmarking walk (`CompleteOnSplit`, `OpenMarkRemover`, `Unmarked`);
     the HIR publisher's Broken check for a published mark (`Binding.Hir`); a proof's split read (`ReadsSplitDecided`, `HoldsMark`)
     and the obligation's split fact (`CallPlan.PremiseReadsMark`, read before `RequireClauses`); the closure binder's open parts
-    (`OpenParts.Of`) and `PublishClosure`'s typing of an open input's slot. BU-240 lists its other temporary members;
-  - R7-P9 U4a's, removed by R7-P9 U4b after P3's c (PLAN G331; DECISIONS R7-M151): `Binding.Names`' `SharesOwnLayer` gate on a
-    write or update accessor use (Transitional), refusing a receiver whose own outer layer is shared before its call with
-    ExclusiveAcquisitionDenial's code, until the accessor call's published receiver row lets the call (its value fit) be judged
-    beside the denial; U4b also removes Names' AdaptInput catch-all beside it (G331).
+    (`OpenParts.Of`) and `PublishClosure`'s typing of an open input's slot. BU-240 lists its other temporary members.
 - **Performance and allocation.** Generated native code may not regress in O2 run time or allocation counts (plan §18
   P1, P2); O0 run time and compiler processing time may, when recorded (P1, P3). A timing regression exceeds the
   variation of repeated matched runs (P4). Compiler allocations follow the owner's decision of 2026-10-11 (DECISIONS

@@ -30596,7 +30596,8 @@ Closure row of `MirCases.Branch`).
       its input at a late part, and it stays as the rule's one structure-first condition at every fixed destination.
     - **The representation.** A refused implicit acquisition (a spelling, a lending denial, a transfer or a limit) fails its
       subject, which delivers no Type, as its written twin does (SPEC 7.3.3): at a fixed destination the Place, at a receiver or
-      argument the call (the trial, ValueCalls), at an unsettled payload the construction. Its lent Type is read for structure only
+      argument the call (the trial, ValueCalls), at an unsettled payload the construction (an accessor call's receiver: superseded in
+      part by R7-M171, which keeps the accessor call's Type). Its lent Type is read for structure only
       (SPEC 15.6.1): no record and no delivered Type outside the failing subject reads it, so the RawOrigins.Borrows invariant holds
       without an exception. Readers rest on the failed node by the existing prerequisite rule; nothing is suppressed afterwards. An
       Origin relation or limit that would read the lent Type is dependent (AGENTS rule W).
@@ -32895,6 +32896,62 @@ Closure row of `MirCases.Branch`).
       of a set with a borrow case (`s is ref or obj`) are not judged as `obj/T`.
     - A borrow-case bound on a `var` region bounds it in every case (t4d; PLAN G1586).
     - A header refutation publishes null for every case; no witness after commit B; the t4d-j3 unit reads it with G1586.
+- **R7-M171 A denied Receiver Expression below any layer is formed as lent, so its call is judged; one FollowOrigin for a follow's Origin**
+  (Back, 2026-11-29; R7-P9 U4b, PLAN G331, G453 (remainder) (a) and (d)'s pj1; design `artifacts/units/r7p9/design-u4b.md` d2-d4
+  with its readers' conditions) SPEC 7.3.2, 7.3.3, 11.3.1, 11.5, 13.5.5, 15.1.5, 15.6.2, 15.6.3, 23.1.2. Extends R7-M151 (its
+  Transitional gate removed); supersedes in part R7-M95's E4a-4 for an accessor call.
+  - Rule. An implicit exclusive acquisition of a Receiver Expression below a layer is denied by ExclusiveAcquisitionDenial whatever
+    the layer. AdaptInput's one receiver arm forms the denied receiver as lent, at the receiver's referent, so its call is judged:
+    the call records the denial once (BindPropertyCall through FailAcquisition; a method trial's candidate through
+    RequireAcquisition), and the use keeps its Types, so the value fit, the route and the access record stand beside it. A stored
+    write stays CheckDestination's. Names' `SharesOwnLayer` gate (R7-M151's Transitional) and AdaptInput's two receiver
+    denials before it (the several-layer row's ask and the shared-reach arm) are removed.
+  - Reach. Every Receiver Expression adapted at `uniq/U`: accessor calls (BindPropertyCall, BindPropertyUpdate's storage receiver,
+    BindName's accessor adaptation) and method-call trials (`receiver: true, deferAcquisition: true`; SPEC 7.3.2 fixes the
+    acquisition before overload resolution, so a denied `uniq/Self` candidate is applicable and records SPA or IA at the Place,
+    not NoApplicableOverload_Kd).
+  - Layer kinds. BelowLayer names ref, uniq, obj, objuniq, rc, arc, objref and pair layers. The denial is null where LayerAuthority
+    grants Uniq (uniq, objuniq, a uniq-weakest pair) or the binding is writable, so valid receivers keep their path. A shared layer
+    gives SharedPathAccess_Kd; an owned parameter slot behind obj or an owner-admitting pair gives InvalidAssignment_Kd. Raw layers
+    are unreachable: member selection does not pass them.
+  - FollowOrigin (d3). The lent receiver takes the Origin of its written twin's Borrow `p@follow@uniq`: PlaceOrigins publishes
+    `FollowOrigin(operand, layer, layers = 1)` = `ReferentOrigin(operand, layer, layers) ?? PlaceOrigin(operand)`, never null (a
+    borrow layer or an object view keeps its reference's dependencies; an owning handle's payload is an own step, so the handle's own
+    Place answers: the binding's atom, the getter call's Temporary Place or the call temporary). It replaces five copies of that
+    meaning (PlaceOrigin's Follow/PayloadFollow return and its reached-payload return, InPlaceReads' shared-reference row and
+    SharedElementRead's dependency, AdaptObjectBorrow's lent object Origin) in a behaviour-preserving commit; the arm reads it. The
+    runtime type test's copy differs on an Origin-less pair layer and stays (PLAN G1592).
+  - Limits. A refused receiver's own limits (the projected receiver's proof, the object limit) are not judged (R7-M95 E4a-4). This
+    holds by outcome for JudgeSelectedCall's JudgeSelectedInput over the refused receiver: the arm's operation stays `Value`
+    (BorrowsStaticRoot reads only Borrow, BaseBorrow and PayloadProjection), and an OwnedLending refusal lends no static root.
+  - E4a-4 in part. An accessor call keeps its Type after a refused receiver acquisition, because JudgeSelectedCall reads the lent
+    Type, as R7-M151 planned (its value fit and route are judged beside the denial, SPEC 23.1.2); E4a-4's "delivers no Type" still
+    holds for every other subject.
+  - Names' catch-all. Where BindName's accessor adaptation neither lends nor denies a receiver, it records the located
+    `Unsupported_Kd` at the receiver (`RecordLocated`), not the sideless TypeMismatch_Kd or the use's Unsupported_Kd
+    (COMPILER_ARCHITECTURE had said U4b removes it).
+  - N-d. RefusedReceiver (`judged` false) is only a constructor's whole `self` (Binding.Structs.cs), whose Type is the struct (an
+    owner, no layer), so no `judged`-false receiver reaches AdaptInput's TransferRequired return.
+  - Moves (Q13; invalid programs only, no acceptance move, no record lost), by code (twins and tests in commit 2):
+    NoApplicableOverload_Kd -> SharedPathAccess_Kd at the receiver (rc, arc, objref, `ref` to an objuniq view, pair and object
+    pair layers, an rc element and an rc temporary); NoApplicableOverload_Kd -> InvalidAssignment_Kd at the receiver (an obj
+    parameter, an owner case of a pair layer, captured or not, an obj field); TypeMismatch_Kd -> SharedPathAccess_Kd (a custom
+    setter below `uniq/(rc/...)`); TypeMismatch_Kd -> InvalidAssignment_Kd at the binding (a base-projection custom setter on
+    a `let` or an owned parameter, `l.level = 1`); InvalidAssignment_Kd -> SharedPathAccess_Kd (a write below a shared layer:
+    `uniq/(s/P)`, `ref/Array<...>`); Unsupported_Kd -> InvalidAssignment_Kd (Names' catch-all, an obj parameter);
+    InvalidAssignment_Kd -> Unsupported_Kd (BU-15's located limit at `self.m` in `init()`); location (the catch-all's
+    Unsupported_Kd at the receiver: `g.o`, and `x` for a `uniq/Self` setter through a `var` of obj); records added beside the
+    denial (InvalidAssignment_Kd at `self.m` in `init()` beside the destination's, InaccessibleBinding_Kd,
+    NonNumericOperand_Kd, TypeMismatch_Kd, SharedPathAccess_Kd); related-location selections; and one HIR form move with no
+    record difference (a refused receiver's `owner.level += 1` forms no Error node). SharedObjectDiagnosticTest's two
+    authority-fact tests keep their subject on an `objuniq/Self` receiver (PLAN G453 (remainder) (c)).
+  - Remainder (d4). An obj handle read through a getter result (`g.o.bump()`, `g.o.level = 1`, `computed o: obj/Meter`) keeps
+    NoApplicableOverload_Kd and Unsupported_Kd: ExclusiveAcquisitionDenial(g.o) is null because PlaceAuthority grants Write past
+    the obj layer (PLAN G1591, class 1, a wrong acceptance on dev). When G1591's fix lands, the arm fires on the denial with no U4b
+    text. An `IsGetterResult` test beside obj in the arm was rejected (a symptom fix, two answers for one path).
+  - Rejected: waiting for c (it publishes nothing); CheckDestination reading a published row (a second reader); keeping the gate;
+    keeping the arm off method trials (a shape allowlist); for d3, keeping the lent receiver's `actual.Origin` (null for an owning
+    handle, so the second fit refuses on Origin presence).
 - **R7-M172 A pair layer's `s/U` is invariant in its target when its binder admits an invariant Semantics, in a declaration too**
   (2026-11-29; Front, SPEC; G1553-7, the owner's O-576 (a), 「O-576 a」) SPEC 15.3.5. Only the original `s/T` counts as covariant in
   declaration variance (it denotes `W`, 8.1.1); the old sentence let pairUniqLeak read a finished local. No code change (dev's
