@@ -306,6 +306,9 @@ public sealed class CompilationEntryTest
     // SPEC 19.4 lists modifier placement among the source checks, so the resting Compilation keeps ProtectedPlacement_Kd@5:20, the
     // parser's placement check (SRCCHK, G144-43; the merge that lands second takes r1-prot's move, SC-6).
     [InlineData("r1-prot-I", "NestingLimit_Kd@1:5 | ProtectedPlacement_Kd@5:20")]
+    // The same source check keeps InvalidVirtualDeclaration_Kd@5:5, the parser's virtual admission (SPEC 6.4.1; G1511 c1): `group G`
+    // lies outside the cut `#if`'s body, so it is selected syntax.
+    [InlineData("tb-virtual-group-rest-I", "NestingLimit_Kd@1:5 | InvalidVirtualDeclaration_Kd@5:5 <- 5:18")]
     public void ADirectiveThatCannotCompleteItsSelectionRestsTheCompilation(string row, string records)
         => Assert.Equal(records, CheckedSites(Resting(row)));
 
@@ -457,6 +460,7 @@ public sealed class CompilationEntryTest
             "r4-false-and-I" => $"#if false and ({ors})\n    func f() => ()\n\npublic func main() => f()\n",
             "r11-stacked-missing-I" => $"#if {ors}\n#if missing\nfunc f() => ()\n\npublic func main() => f()\n",
             "r1-prot-I" => $"#if {ors}\n    func f() => ()\n\ngroup G\n    protected func h() => ()\n\npublic func main() => ()\n",
+            "tb-virtual-group-rest-I" => $"#if {ors}\n    func f() => ()\n\ngroup G\n    virtual func v() => ()\npublic func main() => ()\n",
             _ => NestedIfDirective(1019),
         };
     }
