@@ -302,6 +302,9 @@ public partial class CallOriginRelationTest
     // c5-pair-vs (G1544 2a r3; dev at 27ce27522e or later: UnprovenOriginRelation_Kd at `t`): y's proven case-free fit records
     // `static` on q; x's, proven in the ref case alone, is omitted, and its b outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).
     [InlineData("func st() -> ref/i32 during static => $abort(\"no\")\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move), .Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
+    // c5-pair-v (G1544-20; dev at d3d7f1c08: UnprovenOriginRelation_Kd at `t`): c5-pair-i's ref case alone. Every admitted case of
+    // s is a borrow, so x's fit has Condition 0 and records b on q, which outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).
+    [InlineData("func mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
     // c5-pair-ws (vs without the clause): x's unproven fit is a row, so b bounds q beside `static` and does not outlive it in the ref
     // case; the call region with a recorded bound reads as forming, so the located limit, the same as dev.
     [InlineData("func st() -> ref/i32 during static => $abort(\"no\")\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let t = mk<s/T>(.Some(x@move), .Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "Unsupported_Kd@t")]
