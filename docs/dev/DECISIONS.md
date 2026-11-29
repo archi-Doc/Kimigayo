@@ -27883,6 +27883,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     none of them. No postponed stage is created, so no owner approval is needed.
   - Amended by R7-M126 (R7-P5a): E7 was the last producer of A4's `Limit` class, so M5 and M6 went with it in R7-P5a; Z7 keeps M4
     and M7.
+  - Superseded in part by R7-M161 (O-573 (a), 2026-11-29): M4 and M7 are an R7 exception until P42's static key, not removed in R7.
 - **R7-M54 `TyCtxt.Apply` is the substitution alone; the instance collector reads a substitution's formation, never its storage**
   (Back, 2026-11-19; R7-T1 c2 and c3a-c3e, Q-543, D-864; Major unit T1: design review by the Front (Binding), B's reviewer (the
   collector) and the Middle (RP17: `Signature`'s MIR readers, the publication rule, the newly accepted class); the Front's code review
@@ -32244,6 +32245,21 @@ Closure row of `MirCases.Branch`).
     qualifier); per head (the result depends on where candidates are declared); a Pattern-only lookup or a re-judgment after the
     member (two selections of one use).
   - Cost: one scope lookup per admitted enum candidate of an omitted expression left, until one has the member as a Case; warm 0 B.
+- **R7-M161 Z7's rest is an R7 exception until P42: A5 keeps the live-candidate reading for a static with several slots** (2026-11-29,
+  the owner's O-573 (a) in K's dialog, verbatim 「(a) 例外にする」, after K showed `artifacts\units\m-z7z13\owner-q-z7.md`'s
+  `Cache<T>.S` program and each option's records; Middle; R7 stream Z's Z7; DECISIONS Q22 Rule 1; PLAN G1200, G396 (3)) SPEC 15.6.4,
+  22.4.4.
+  - **The exception.** Under Q22 Rule 1 the owner approved and named this task's exception: R7 exits with Z7's rest open. A5's
+    initialization proof for a static with several slots (a generic container group's, one slot per static region key) keeps Z7's
+    live-candidate reading (Q, `Holds`) and Q's two located `Unsupported_Kd` arms, M4 and M7 (`MirBorrows.Effects`). In the
+    question's program, valid `gc` (the slot proved by an earlier Borrow) keeps a false `ComparisonLoanConflict_Kd` and valid `gq` (a
+    live shared Loan) a located `Unsupported_Kd`, and invalid `dd` keeps its correct error. R5-M82's `Unsupported_Kd` on such statics'
+    `var` declarations rejects the program either way, so acceptance, behaviour, generated code and compile time do not differ.
+  - **Removal stage: P42's per-access static key** (R4-M103's package). P decides, and Q, `Holds`, M4 and M7 go (PLAN G1200). No code
+    changes in R7.
+  - **Rejected:** (b), P42's key in R7: a Major unit across TyCtxt, MIR, A4 and A5 that needs P42 split or its key designed early.
+  - **Supersedes in part R7-M53** ("every no-stage producer removed, not excepted") for M4 and M7: they are excepted until P42, not
+    removed in R7 (R7-M126 removed M5 and M6 with E7). R7's exit review of exceptions (the R7 plan's §10.1 item 5) lists this entry.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
