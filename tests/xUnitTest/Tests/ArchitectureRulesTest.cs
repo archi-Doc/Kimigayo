@@ -397,6 +397,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
         "Binding.ResultSurvey.cs:SourceEvidence=1 kind",
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
+        "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Hands=1 key",
         "Binding.Retention.Rows.cs:Takes=1 kind",
         "Binding.Retention.Rows.cs:Writes=1 kind",
