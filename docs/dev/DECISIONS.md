@@ -757,6 +757,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Superseded in part by R7-M7: the HIR publisher walk stays a lasting component; R7 writes no column inline.
 - **R2b-D3** The declaration-table views (`ImplTable`, `VTableDef`, `UniversalRelations`, `EffectBoundTable`,
   `AvailableBounds`) are built by their first reader (R4, R5).
+  - Superseded for `EffectBoundTable` by R7-M164: the `EffectBounds` DeclQuery kind's output, not a view built by its first reader.
 - **R2b-D5** `BoundMatch` and `BoundClosure` keep their names (the plan's PatternPlan and ClosureDef) until R6.
   - Amended: until R7 (the owner, 2026-11-06, verbatim 「R7 に送る」; H15, R5-M194).
 - **R2b-D7** `HirAdjust` = `HirAcquire` + `HirAdaptation`: `@move` and `@copy` are operand Adjusts, `@ref`, `@uniq` and
@@ -20869,6 +20870,90 @@ resumed by R4-M86 (2026-10-20).
     (`SameModuleAttachmentImportsAVirtualDeclarationsRecord`).
   - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence (for selected syntax; c2 removes
     the excluded-syntax guard) and BU-111's owner of `VirtualDeclarationCause` (now `Parser`).
+- **BU-293 A value path fails at a function group with no receiver shape: one verdict, `ValuePathFailure`, its cause
+  `QualificationCause.ValuePath`, and `FunctionGroup.ReceiverShape` as the one statement of SPEC 7.3.2's receiver shape (PLAN
+  G1557)** (2026-11-29; Front, Binding; Minor, an acceptance mover; design `artifacts\units\g1557\design.md` d1 and d2, its review
+  and recheck, F's rulings G1557-1..6, design-mg; the owner's O-569 (a)) SPEC 9.6, 9.6.1, 7.3.2, 7.3.4, 8.6.4. Amends BU-238.
+  - Rule: SPEC 9.6 ¶2's "(roles, access, static or instance use)" fails a value path whose member is a function group none of whose
+    candidates takes a receiver, called or not (its static use through a receiver). `ValuePathFailure` (`Binding.MemberLookup`,
+    beside `TypePathFailure`) is the value path's one verdict at a member step: Ambiguous, MissingName, QualificationRequired for
+    such a group (the group the use's call measures, `GroupOf(step, head)`, never the head alone), Access for an inaccessible
+    member that is no function (against the receiver). `ValueStepMember` (PickReading's, LeftValue's and ValueWalk's unpublished
+    evaluation) and `SelectMember`'s value branch read it; an uncalled function step with a receiver shape still fails in
+    ValueStepMember (SPEC 7.3.4; FunctionItems' `BoundMethodValue_Kd`).
+  - The record: `QualificationRequired_Kd` at the member access with the cause `ValuePath`, written once where `SelectMember`
+    writes `TypePath`'s, its Container the scope declaring the member, no repair (`V.B(1)` would drop the receiver's evaluation).
+    The adapter reports both path causes in one branch; the Note and the related label are a two-arm conditional on the cause
+    (the adapter has no per-cause data to read them from).
+  - `FunctionGroup.ReceiverShape` (`Binding.FunctionGroups`): a function of the group taking a receiver (the lookup head's chain, the
+    last declared first), which states its one shape (SPEC 7.3.2), or none (`ReceiverIndex`, an indexing fact, so an unpublished evaluation reads it); read by
+    `MeasureCandidates` and `ValuePathFailure` (whether it is set) and by `BoundMethodReference` (SPEC 7.3.4: a value-qualified use
+    of a group with a receiver shape, whatever its head, is `BoundMethodValue_Kd`, related to that candidate's declaration).
+  - Count-once (amends BU-238): two paths to one Symbol count once (the Type reading) only when it is no function; a function a
+    value path admits takes a receiver, which a Type path never supplies, so the two are distinct paths (`AmbiguousBinding_Kd`).
+  - Removed: MeasureCandidates' per-candidate receiver OR, SelectMember's inline value-side verdict, ValueStepMember's partial
+    copy, PickReading's head test `!IsInstanceMember(valueMember)` and BoundMethodReference's head test `symbol.ReceiverIndex >= 0`
+    (both declaration-order dependent).
+  - Rejected: O2, a verdict for the called form only (a one-form clause and a second rule); O3, reading S's receiver-evaluation
+    form (a SPEC gap and another phase's call form); B2 (b), keeping PickReading's head test (a known second copy).
+- **BU-294 A call's slots are named only by the callee's declaration and fixed only by its seeding: a self-call's identical Types
+  meet part by part (`SlotFrame.Open`, AllSlots)** (2026-11-28; PLAN G1516; Front, Binding; Major: commit 1 behaviour-preserving,
+  commit 2 an acceptance mover; design `artifacts/units/selfcall/design.md` Revision 4, F's rulings SF-1 to SF-5) SPEC 8.1.3,
+  8.2.3, 8.3.3, 9.7, 10.8, 10.8.1, 6.5.2, 23.1.2. Applies R7-M40 (a solve's per-slot marks are its frame's) and BU-86's asserted
+  column.
+  - (a) Under R7-M40, a solve's frame marks the own slots its seeding leaves open (`SlotFrame.Open`/`SetOpen`, an InferCtxt
+    column `bool[][] open` beside BU-86's environment judgments: grown in Rent, cleared with the Types and at Return, and written
+    only with no snapshot open, asserted, not logged). Each seeding writes it where it decides: FixCallSlots' constructor loop
+    (`!OpenConstructionSlot`'s else arm) and the Case seeding (Enums.cs). FixedSlot reads it through its solution's frame. This
+    removes FixedSlot's `OwnSlot(bound, SlotOwner) != slot`: a fixed binding that is the slot's own parameter (a self-call's explicit
+    `f<T>`, an own construction's qualifier) is fixed, and only the seeding's mark makes a slot open.
+  - (b) A call-scope Type is never read as a call's slot, by symbol or by identity. Infer's identity shortcut
+    (`ReferenceEquals(pattern, actual)`) holds only where the pattern names no slot of the call (MentionsSlots over AllSlots,
+    SlotSet's read-only full form of CallSlotCount: the inline word up to 64 slots, beyond it Binding's one all-ones tail, never
+    written); otherwise the pair is compared part by part, so each slot the pattern names meets the caller's Type of the same
+    symbol. Every slot-naming kind is taken before the shortcut, so the leaf clauses still meet only non-identical pairs.
+    WholeEvidence's gather drops its identity term: a whole is gathered at an own slot (`OwnSlot >= 0`) no seeding fixes
+    (`!FixedSlot`); the `>= 0` test excludes a Parameter that is no slot of the call (t9-w3).
+  - Reason: in a self-call or an own construction the caller's Types and the callee's patterns intern to one instance, so the
+    unconditional shortcut held without binding the slot and a valid program got UnboundTypeArgument_Kd or UnresolvedBinding_Kd
+    (r2-in, p1, p4, c2-case). Cost: in a self-call Infer walks each identical level again, about d²/2 visits on a chain of depth d
+    (t7-deep, depth 40, is timed with G1516's commit 2); outside a callee's scope MentionsSlots returns false once per maximal identical pair.
+  - Rejected: distinct slot Types per call (re-interns every pattern); a self-call bool; FixedSlot re-deriving OpenConstructionSlot
+    (a second copy of the open rule, which misses the Case seeding); a recorded slot count in InferCtxt (restates CallSlotCount, and
+    its writer misses the Case seeding); a Binding parameter on SolveBinder's constructors (SolveBinder is formed per read); a
+    FixedSlots field (four rent and return pairs and an eighth FixCallSlots parameter; R7-M40 already places a solve's per-slot
+    marks in its frame).
+  - Moves (Q13, Q17 class 1): accepted where dev rejected them, each V by SPEC 10.8 (labels before any run): r2-in, r2c-in, p1, p2,
+    p2vm, p3, p4, p4vm, p5, p5v, t1-meth, t4-view, t5-exp, t7-deep, t10-ok (UnboundTypeArgument_Kd) and c2-case
+    (UnresolvedBinding_Kd). Counted by code (I on both): p3x, UnboundTypeArgument_Kd@3:12 to NoApplicableOverload_Kd@3:12.
+    Tests: GenericCallFormationBindingTest, CallableSignatureInferenceTest, TypeIdentityTest.Cycles, ConstructorTypeInferenceTest,
+    EnumBindingTest, ApplicabilityChainRegressionTest.ArgumentSources (WholeEvidence).
+- **BU-295 A solve's fixed bindings are its frame's: two InferCtxt columns, viewed by SlotSolution.Fixed (`SlotFrame.FixedTypes`,
+  `FixedLengths`, `Fixed`)** (2026-11-29; PLAN G1516, selfcall F1 commit A; Front, Binding; behaviour-preserving; design
+  `artifacts/units/selfcall/design-f1.md` revision 2 §3, F's rulings SF-8 (S1 = α) and SF-9 (S6 = (a))) SPEC 10.8, 10.8.1, 6.5.2.
+  Applies R7-M40 (a solve's per-slot marks are its frame's) and BU-86's asserted columns.
+  - Representation: InferCtxt keeps a solve's fixed slot bindings and lengths as two frame columns beside `open`: grown in Rent,
+    cleared with ClearTypes and ClearLengths and at Return, and written only by a seeding with no snapshot open (SetFixedType,
+    SetFixedLength; asserted `depth == 0`, not logged). SlotSolution.Fixed stays the one FixedSlots value, now their view with
+    the seeding's lengths (explicit arguments' counts, a declaring Type's Components count, a Case's slot count), so FixedSlot
+    and FixedPattern.Of answer as before.
+  - `SlotFrame.Fixed(slot)` (a fixed binding the seeding did not leave open) is the one predicate. FixedSlot reads it under the
+    view's length, so a post-selection solution, whose Fixed is empty, reads false as before. ShapeEvidence keeps its per-candidate
+    flag array as each candidate's record of that predicate at its seeding, because its pairs are compared after the loop, when
+    the one frame holds the last candidate's seeding; its slot check reads the frame.
+  - ConstructionSlots is the one producer of a declaring occurrence's fixed span (SPEC 10.8.1), with two uses: the framed seeding
+    copies it into the frame at offset 0 (SeedFixedSlots, which FixCallSlots' two arms share), and the frameless ConstructorType
+    reads it directly. A call's frames hold its explicit Type arguments too (`Math.Max(shape.Generics, explicitCount)`), because a
+    seeding copies them before their count is checked (ExplicitTypeArgumentsFit).
+  - Removed: the Case seeding's fixedTypes and fixedLengths rent and return pair (Enums.cs), and ShapeEvidence's
+    `bindings.Types[g] is not null` reading of "fixed".
+  - Reason: F1's commit B writes a method's container slots at `CallSlotCount - Components.Count`, so the fixed span must be a
+    buffer the solve owns, not a declaring Type's Components or a seeding's private rent.
+  - Rejected: β, SF-3's FixedSlots field (four rent and return pairs); γ, a second view that keeps the Case's rent pair (two owners
+    of one span); a frame per shape-check candidate (S6 (b): a rent per candidate per check for no semantic gain); growing the
+    fixed columns in their setters (a second sizing rule beside Rent).
+  - Cost: two arrays per pooled frame, grown with the others; no new per-call allocation (the
+    Purpose=Allocation rows pass unchanged).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -26817,8 +26902,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   reader"): the name now denotes Binding's store, which already existed as four unowned Binding fields read by the solver,
   `ResolveRequirementWitness`, Hover and the other Binding components, so it is not a view derived for a later reader. Refines
   R4-M11 for the name only: the MIR view R4-M11 declined stays unbuilt and its reason holds (MIR reads witnesses through `TyCtxt`;
-  `PublishedBindingTypes` is unchanged). R2b-D3 still holds for `UniversalRelations`, `EffectBoundTable` (R7-V2f decides) and
-  `AvailableBounds` (R7-C7). Demand-built paths come with R7-D2 d3. Rejected: keeping the fields in Registration (the readers would
+  `PublishedBindingTypes` is unchanged). R2b-D3 still holds for `UniversalRelations` and `AvailableBounds` (R7-C7); R7-M164
+  supersedes it for `EffectBoundTable`. Demand-built paths come with R7-D2 d3. Rejected: keeping the fields in Registration (the readers would
   change again in V2b, V2c and D2b); renaming the record in V2a (it is renamed in V2b, the part that changes its meaning).
   Amended by R7-V2a2 (Q-643, 2026-11-22): `Find` and `TryPath` hand out only what the running pass registered, as it reads it (an
   identity with a path, `PathsOf`, rule (a) included; an `Active` path), as `OfType`'s lists already did, so their readers test for
@@ -31649,6 +31734,9 @@ Closure row of `MirCases.Branch`).
   - **Names.** `JudgeCallPosition` is `FormCallRelation`, a selected call's row with its `FixedBy`, without the `declared` flag (a
     clause's presence at every caller); `BodyChain` is `ConstrainsRegions` (SPEC 15.6.5: an end not fixed in the body or a region at
     either end, a row whatever the premises answer).
+    Amended by PLAN G1457 (i), (iii) (`76feca56cb`, `3187634a5f`): a fit's row is `CallFitRow` (with its `FixedBy`), the clause,
+    well-formedness and Within rows take the row's own constructor; `JudgeCallClauses` is `FormCallClauses` and `JudgeLocalClause`
+    `FormLocalClause` (they form rows and judge nothing).
   - **Ratchets** (`ArchitectureRulesTest`): no source in `src/Kimi` or test names the body judge's deleted members;
     `JudgeOriginRelation`'s calls in `src/Kimi/Compiler/Binding` and the explicit `new OriginRelationFact(` constructions (V5's two,
     V6, V7) stay at their sites. Their known limits: the records row does not count a target-typed `new(` (the A5 adapter's two at
@@ -32480,6 +32568,85 @@ Closure row of `MirCases.Branch`).
     rule's must facts rested on the tracking answer; the reason that no longer holds) and R7-M149's `landed` and Residual line;
     amends R4-M190's silence as R7-M149 amended it ("a call, or a drop whose need is decided, taking a pointer" becomes "a call or
     drop taking a pointer within the storage bound, a drop's need decided").
+- **R7-M164 R7-C9's V2f part: a Contract's effect bounds are the sixth DeclQuery kind** (2026-11-29; plan §5.1 C9, revisions 132
+  and 134; the Middle; Major, behaviour-preserving; a record by K's ruling of 11-29 05:31: `DeclQueryKind` is not a closed
+  vocabulary, and a new kind adds a row, as BU-147 and BU-265 did). `DeclQueryKind.EffectBounds`, owned by
+  `Binding.EffectDeclarations` (`EnsureEffectBounds`), outputs a Contract declaration's `BoundContract.EffectBounds` and
+  `HasEffectBounds` on its own shape (Error none, Not ready none; re-entry reads the table formed so far; Frozen Done: the library
+  pass's `CompleteEffectBounds` completes every library Contract declaration, and the freeze's `LibraryQueryFault` refuses any other
+  state). A bound Contract reference keeps no table and no state: its reads take its declaration's table (`EffectTable`), each
+  entry's identity Contract read under the reference by `IdentityContractUnder` (SPEC 8.11.1, 8.4.3, 8.9.2), the one form of the
+  rule `BoundContractReference` applies to a reference's requirements and associated Types. Removed: `BoundContract.EffectState`,
+  its resets in `PrepareContracts` and `BoundContractReference`, the reference copy, and `CompleteEffectBounds`' fixed point with
+  its scratch list. Supersedes R2b-D3 for `EffectBoundTable` (R7-M16's clause "R7-V2f decides"): the name denotes the declaration's
+  query output, which each pass's steps complete (`PrepareEffectBounds`; the library pass's `CompleteEffectBounds`) and any read
+  demands, so it is not a view derived for a later reader. Rejected: (b) the byte beside `State` with its two resets and the copy
+  (two state machines for one fact, design-v2f (c)); the kind on references' symbols with `SetQueryState`'s frozen rule narrowed
+  (loosens G949 S1-1); a per-reference memo of the substituted table (the copy again).
+- **R7-M166 (G1502, G1504) A declaration's outlives cycles are read from one strongly connected pass, OutlivesCycles; each is
+  one variable whose members keep their own rows** (Middle, 2026-11-29; Major, behaviour-preserving: records unchanged; design
+  `artifacts/units/g1504/design.md` r2.8, its reviews `review-r2.md` and `review-f-r2.md`, the implementation reviews
+  `review-impl-r28a.md`, `review-f-impl-r28a.md` and `review-r28a-edits.md`, the Middle's `m-ruling-review.md`) SPEC 15.2.2,
+  15.3.5, 15.3.6 (chapter 15 :442). **Closes PLAN G1502.** Supersedes in part R7-M128 (below).
+  - **JoinVariance.** `JoinVariance(a, b)` (Binding.OriginDeclarations, beside ComposeVariance) owns the join of one variable's
+    positions (SPEC 15.3.5, 15.3.6): equal positions keep their variance, different ones are invariant, and no position (Unused)
+    adds none, in either order. Its readers are OccurrenceVariance and LocalRegionSlot. It replaced OccurrenceVariance's local
+    `Join` and LocalRegionSlot's join expression, and equals each on every input that caller passes.
+  - **The pass.** OutlivesCycles (Binding.LocalRegions) computes the outlives cycles once per FixDeclaredRegions close and once per
+    `var` candidate (RegionValue). They are Tarjan's strongly connected sets over the upper bounds BoundAtoms reads. Their nodes
+    are the root and the regions ReadThrough admits: an own `var` region with an answer, and a waiting `let` region not at a
+    contravariant row.
+    - Each set is one variable, `OutlivesVariable(Start, Count, Bounded, Visit)`. `Bounded` means a member has an upper bound
+      outside the set. Each member keeps its own row and its own lower bounds. A contravariant waiting region is admitted by no
+      edge, so it closes alone.
+    - One table holds the variables: `regionVariables`, `outlivesMembers`, `outlivesVariables` and `outlivesStack`.
+      - Each run records both list counts on entry. In a `finally` it removes its members' keys and truncates both lists
+        (EndOutlivesRun), so a run nested in another leaves the outer one intact.
+      - Readers reach the tables by index only. ResetLocalRegions clears all four each pass.
+    - A visit reads no candidate, since BoundAtoms reads published values only. So a run never starts inside another run's visit;
+      OutlivesCycles throws an internal invariant if it does.
+  - **The readers.**
+    - VarCandidate(region, variable) is SPEC 15.3.6's table at the member's own row. Where `ReadsLowerBounds(row, Bounded)` holds,
+      it takes the member's LowerBound: its own Targets, as R7-M128 states. Otherwise it takes the variable's UpperBound. A row
+      that reads lower bounds reads no UpperBound, which is G1502's unused upper-bound read.
+    - UpperBound(variable) meets every member's upper bounds. It is read once per variable at its set's close, and each member
+      whose row reads it takes that one value. An upper bound naming a member is the variable itself (15.2.2: V outlives (V and y)),
+      so it is skipped (InVariable).
+    - FixWaiting's reading cycles (the owner's O-544 (b)) are Tarjan's sets over these variables. A variable's edges are its
+      members' own reads, by each member's own row: its Parents unless the row is contravariant, and its Targets where
+      ReadsLowerBounds takes them over the variable's Bounded. A reading cycle's variables are each their own, so O-544 (b) is
+      unchanged.
+    - PublishWaiting publishes by variable: each variable a member's candidate names first, then each member with its own
+      candidate.
+  - **This join is SPEC :442's,** as the read-through before it was. It is not O-544 (a)'s rejected "one candidate per reading
+    cycle at its members' joined row".
+  - **Order.** The sets do not depend on the slot order or on a run's root. A variable's UpperBound is one interned meet in every
+    fold order, because Meet sorts and deduplicates its operands. The one residual is a fold over an anchor, an Unstated atom and a
+    third atom: the members already differed there by their walk order, and no program is known to reach it. So R7-M128's result
+    in every slot order stands.
+  - **Q-879's marks (R7-M155) follow the published values.** PublishRegionValue alone writes FixedByDeclaration, so the marks'
+    rule does not change.
+  - **Cost.**
+    - `OriginProofMetrics.CandidateSteps` counts BoundAtoms' calls: one per region whose recorded bounds OutlivesCycles or
+      UpperBound reads. A FixDeclaredRegions close of W waiting regions makes at most 2W, not counting the `var` runs its
+      LowerBound starts.
+    - OriginProofScalingTest asserts the term walks, CandidateSteps and the proof's insertions linear, and CandidateSteps <= 2n,
+      on three rows: the covariant chain (2n), the Sink chain (n: a contravariant row reads no UpperBound), and the ring (2n;
+      Θ(n³) by ReachesRegion before, G1502's ring).
+  - **Removed:** ReachesRegion and its scratch (`reachWork`, `reachAtoms`, `reachSeen`), UpperBound's work list (`valueWork`,
+    `valueRead`) and `waitingIndex`.
+  - **Supersedes in part R7-M128's Reading-cycles and Cost bullets**, each part because its reason no longer holds:
+    - "`FixWaiting`, Tarjan's strongly connected sets over the bounds each member's own `VarCandidate` reads": the sets were over
+      regions because no table held the outlives cycles; each UpperBound found its cycle by reaching back. Read now: over the
+      outlives variables (OutlivesCycles), each member by its own row's reads.
+    - "A member upper bound that is not contravariant and reaches back closes an outlives cycle and is read through with it as one
+      variable". Read now: the outlives cycle is computed once (OutlivesCycles), not by reaching back, and its admitted members are
+      one variable. The rest of the sentence stands, its contravariant departure (PLAN G1504) included.
+    - Its Cost sentence, "On a reading cycle, FixDeclaredRegions' walk is O(N·E²) BoundAtoms steps … (PLAN G1502: one upper-bound
+      strongly connected pass at the close)": the pass reads each waiting region's bounds once, and UpperBound reads them once per
+      variable.
+    - Its CandidateSteps definition, "one per region whose recorded bounds UpperBound's or ReachesRegion's walk enters":
+      ReachesRegion is gone, so this entry's definition replaces it.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -32587,6 +32754,16 @@ Closure row of `MirCases.Branch`).
     linearity (the quadratic term is the re-probe of recorded parts).
   - Builds on R7-M105's amendment of R7-M37 (`FnSig.Input` reads the parameter symbol's Type since R7-C4 commit 3, 636e7b641d);
     this entry keeps the trial's reading of an open header unchanged through `ParameterOf`.
+  - **Arguments prepared once per pass (a2-2).** `PrepareArgument`, AP's one preparation, reads BU-2's per-pass record (`KindOf`)
+    before it probes: a Join, on which the call rests when it failed, and a Call the probe deferred are prepared already. A deferred
+    Call is bound again only at a Type (its call's completion, a value call's, the split's canonical case's, or a join's of a
+    waiting source) or alone by its call's defaults, and a call that selects none leaves it unbound; `PrepareArgument` never probes
+    it again (SPEC 10.5.1, 23.1.2). The probe again at each completion had the first probe's inputs and outcome (no expected Type,
+    the same scope, the same record, memo hits or no query; an operand probe defers only what the argument probe defers), so no
+    record moves; it made nested calls quadratic in their depth, and `NestedArgumentsTakeWorkLinearInTheirDepth` id and ov are now
+    linear guards. Rejected: a "prepared" side table (a second record of BU-2's); folding `SolveConstruction`'s `AwaitsCall` payload
+    guard into this row now (over every awaiting kind it skips a Case's payload re-preparation and a Reference's re-check, and it
+    counts a waiting failed Join as prepared where this row does not, so records could move; PLAN G1582).
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
