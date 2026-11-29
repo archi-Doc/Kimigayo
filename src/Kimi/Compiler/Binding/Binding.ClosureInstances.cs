@@ -233,8 +233,9 @@ public sealed partial class Binding
 
     // SPEC 6.1.3, 6.3.3, 3.2.1: each nested definition's Type without a context, a Closure Type or the Item of a function declared in a
     // body (one declaration or expression and instantiation; PLAN G846, G856), gets the instance of the declaration whose instance it
-    // holds (TyCtxt.EnclosingDeclaration), when the inputs carry it: a function's is the instance when that is its binder, its conforming Self
-    // included (DECISIONS R5-M36), its result's formation there the failure check (TyCtxt.Apply: substitution alone, never a storage
+    // holds (TyCtxt.EnclosingDeclaration), when the inputs carry it: a function's is the holder's instance the instance holds (TyCtxt.
+    // HolderInstance: the instance itself when that is its binder, its conforming Self included, DECISIONS R5-M36; else the suffix of the
+    // instance's chain columns, R7-M153), its result's formation there the failure check (TyCtxt.Apply: substitution alone, never a storage
     // verdict, so closing reads no storage; R7-T1); a Type's is what the one producer (TyCtxt.HeldContext; BU-60) makes
     // of its identity's image in the environment Type, an instance of it or of a declaration it encloses (EnvironmentInstance), the instance
     // closed first in the same query; a group has none (its statics are R5-M82's gap). A held context is closed again: its instance closed
@@ -293,13 +294,13 @@ public sealed partial class Binding
             {
                 switch (this.types.EnclosingDeclaration(symbol))
                 {
-                    case { Declaration: FunctionKoto } function when instance is not null && ReferenceEquals(function, instance.Target):
-                        if (closure is not null && this.types.Apply((closure.Signature ?? throw new InvalidOperationException("A Closure value's definition has no Signature (InternalInvariant; BoundClosure.Of).")).Components[1], instance).Type is null)
+                    case { Declaration: FunctionKoto } function when instance is not null && this.types.HolderInstance(instance, function) is { } held:
+                        if (closure is not null && this.types.Apply((closure.Signature ?? throw new InvalidOperationException("A Closure value's definition has no Signature (InternalInvariant; BoundClosure.Of).")).Components[1], held).Type is null)
                         {
                             return null;
                         }
 
-                        context = instance;
+                        context = held;
                         break;
                     case { Kind: BindingSymbolKind.Type } declaration
                         when (TyCtxt.HeldType(type) ?? this.EnvironmentInstance(declaration, environment)) is { } held:

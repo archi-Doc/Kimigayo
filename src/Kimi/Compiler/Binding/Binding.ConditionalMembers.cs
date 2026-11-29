@@ -29,8 +29,14 @@ public sealed partial class Binding
             : callee is SyntheticKoto { DeclaringType: { } syntheticType } ? syntheticType
             : callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
             : this.ImportedEnvironment(callee) is { } environment ? environment
-            : member.Scope.Owner is StructKoto or EnumKoto || member.Scope.Owner.BoundSymbol?.Schema is { GenericSlots.Count: > 0 } ? this.SelfType(member.Scope.Owner.BoundSymbol!) : null)
+            : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
             is { } declaringType ? this.ContractType(declaringType, scope) : null;
+
+    // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a
+    // member's scope's owner; for a function declared in a body, its chain's Container (none at a module's root), the enclosing
+    // functions' slots being its instance's columns (TyCtxt.Chain).
+    private BindingSymbol? HoldingType(BindingSymbol member)
+        => this.types.Chain(member) is { Holder: not null } chain ? chain.Container : member.Scope.Owner.BoundSymbol;
 
     private ConstraintProof ProveMemberConditions(BindingSymbol member, BoundType? declaringType, BindingScope scope, QuerySite site)
     {
