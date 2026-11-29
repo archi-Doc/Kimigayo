@@ -1042,7 +1042,7 @@ public sealed partial class Binding
         }
 
         // SPEC 9.7 ¶1: a mismatching declaration is kept for its formation record; a qualifier-position mismatch published
-        // Selected(First) is PLAN G<n>, removed when a populated stage without a Match ends as a ¶1 mismatch instead. A populated nearer
+        // Selected(First) is PLAN G1576, removed when a populated stage without a Match ends as a ¶1 mismatch instead. A populated nearer
         // stage must never fall through to an outer or default stage.
         var symbol = candidates.Match ?? candidates.First;
         if (candidates.Import.Environment is not null)

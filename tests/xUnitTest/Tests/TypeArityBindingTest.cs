@@ -122,7 +122,7 @@ public class TypeArityBindingTest
     public void AFailedHeadOrArityKeepsItsArgumentsOwnFailures(string source, string records)
         => AssertRecords(source, records);
 
-    // SPEC 9.7 ¶2, 9.6, F.10.3, 23.1.2 (R7-M<m>; PLAN G1545, G1546): an omitted own list before a Case reference, in an expression, a
+    // SPEC 9.7 ¶2, 9.6, F.10.3, 23.1.2 (R7-M159; PLAN G1545, G1546): an omitted own list before a Case reference, in an expression, a
     // Pattern, a nested, inherited or rooted path or through an alias import, selects the zero-own-arity references, else the single
     // generic one; several are ambiguous whatever the declaration order, the expected Type or the arguments. A Case Pattern keeps its
     // record beside its qualifier's (R7-M145), a value whose own path succeeds is the sole success (9.6 ¶2), and a non-Case member
