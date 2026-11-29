@@ -79,6 +79,8 @@ public class ClosureEnvironmentOriginTest
     // A local clause in a Closure body relating the local's slot to a capture's Origin (the final review's k06, k07, k09).
     private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
 
+    private const string CallHolder = "    public func call(self: ref/Self, y: ref/i32 during s) -> ref/i32 during s => y\n";
+
     private const string ClauseOverParameter = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
         "        let h: H{x} = H.init(r)\n            origin x.s outlives p\n        return h.item@follow\n    return f()\npublic func main() => ()\n";
 
@@ -492,7 +494,8 @@ public class ClosureEnvironmentOriginTest
     // them. Storing the call's own input or another capture's Origin into the environment is Unknown, and storing a borrow local to the call
     // is Refuted. dev accepted the first rows and read the dead argument natively (`leak 41`); the class S rows (TwoRegions
     // to StaticDirect) are memory-safe and rejected because SPEC 15.6.5 stays (the owner, 2026-10-23), their rewrites over a written Origin
-    // being PLAN's open issue (a). A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
+    // are valid (the G229 rows of AnEnvironmentReadOrItsOwnOriginStaysValid), and a written element Origin alone does not admit an input
+    // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
     // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
     // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is bound, so its own errors stay (BodyError, BU's N15). Since the MIR decides (R6-check
@@ -513,6 +516,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData(MovedStore, Unsatisfied, "inner@move", "let local: i32 = 1")]
     [InlineData(TwoRegions, Unproven, "a1[0]")]
     [InlineData(CapturedParameter, Unproven, "p)")]
+    [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
+    [InlineData("func g(p: ref/i32, q: ref/i32) -> isize\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\npublic func main() => ()\n", Unproven, "p)")]
+    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "y)")]
     [InlineData(CopiedOption, Unproven, "p)")]
     [InlineData(EntryBorrow, Unproven, "outer)")]
     [InlineData(CapturedBorrow, Unproven, "r)")]
@@ -715,7 +721,7 @@ public class ClosureEnvironmentOriginTest
 
     // The valid twins: reading the environment, also into an inferred result or a body local, storing the environment's own Origin back,
     // an outer store after a Copy capture, two levels of Closures, a raw pointer over a `var` region kept unused and an element written
-    // `during static` are accepted.
+    // `during static`, over a parameter (p3, p3d), a local (r4), a set slot (k5) or an enclosing premise (r6; PLAN G229) are accepted.
     [Theory]
     [InlineData("func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize => arr.length\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    let a: Option<ref/i32> = .None\n    var f = func [var a] (n: i32) -> i32 => n\n    return f@uniq(2)\n")]
@@ -730,6 +736,11 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func ok(p: ref/i32) -> i32\n    var o: Option<ref/i32> = .None\n    var f = func [var o] (n: i32) -> i32\n        match o\n            .Some(let r) => return r@follow\n            _ => return n\n    o = .Some(p)\n    return f@uniq(1)\n")]
     [InlineData("func ok() -> i32\n    let n: i32 = 1\n    var v = n@ref\n    let q = v@follow@raw\n    var f = func [var q@move] () -> i32 => 0\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    var arr: Array<ref/i32 during static> = []\n    let f = func [arr@move] () -> ref/i32 => arr[0]\n    return f()@follow\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32 during p) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
+    [InlineData("func ok() -> isize\n    let y: i32 = 1\n    let r = y@ref\n    var arr: Array<ref/i32 during r> = []\n    var f = func [var arr@move] (x: ref/i32 during r) -> isize\n        arr.append(x)\n        return arr.length\n    return f(r)\n")]
+    [InlineData(Holder + CallHolder + "func ok(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32 during x.s) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\n")]
+    [InlineData("func ok(p: ref/i32, q: ref/i32) -> isize\n    origin p outlives q\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
     [InlineData(TwoEnv + "    let c = func [n, m] () -> i32 => second(n@ref, m@ref)@follow\n    return c()\n")]
     [InlineData(Pass + EnvBorrow + "    let c = func [n] () -> i32 => pass(n)@follow\n    return c()\n")]
     [InlineData(EnvBorrow + "    let c = func [n] () -> i32\n        let o: Option<ref/i32> = .Some(n@ref)\n        return 0\n    return c()\n")]
