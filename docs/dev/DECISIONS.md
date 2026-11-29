@@ -20870,6 +20870,32 @@ resumed by R4-M86 (2026-10-20).
     (`SameModuleAttachmentImportsAVirtualDeclarationsRecord`).
   - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence (for selected syntax; c2 removes
     the excluded-syntax guard) and BU-111's owner of `VirtualDeclarationCause` (now `Parser`).
+- **BU-293 A value path fails at a function group with no receiver shape: one verdict, `ValuePathFailure`, its cause
+  `QualificationCause.ValuePath`, and `FunctionGroup.ReceiverShape` as the one statement of SPEC 7.3.2's receiver shape (PLAN
+  G1557)** (2026-11-29; Front, Binding; Minor, an acceptance mover; design `artifacts\units\g1557\design.md` d1 and d2, its review
+  and recheck, F's rulings G1557-1..6, design-mg; the owner's O-569 (a)) SPEC 9.6, 9.6.1, 7.3.2, 7.3.4, 8.6.4. Amends BU-238.
+  - Rule: SPEC 9.6 ¶2's "(roles, access, static or instance use)" fails a value path whose member is a function group none of whose
+    candidates takes a receiver, called or not (its static use through a receiver). `ValuePathFailure` (`Binding.MemberLookup`,
+    beside `TypePathFailure`) is the value path's one verdict at a member step: Ambiguous, MissingName, QualificationRequired for
+    such a group (the group the use's call measures, `GroupOf(step, head)`, never the head alone), Access for an inaccessible
+    member that is no function (against the receiver). `ValueStepMember` (PickReading's, LeftValue's and ValueWalk's unpublished
+    evaluation) and `SelectMember`'s value branch read it; an uncalled function step with a receiver shape still fails in
+    ValueStepMember (SPEC 7.3.4; FunctionItems' `BoundMethodValue_Kd`).
+  - The record: `QualificationRequired_Kd` at the member access with the cause `ValuePath`, written once where `SelectMember`
+    writes `TypePath`'s, its Container the scope declaring the member, no repair (`V.B(1)` would drop the receiver's evaluation).
+    The adapter reports both path causes in one branch; the Note and the related label are a two-arm conditional on the cause
+    (the adapter has no per-cause data to read them from).
+  - `FunctionGroup.ReceiverShape` (`Binding.FunctionGroups`): a function of the group taking a receiver (the lookup head's chain, the
+    last declared first), which states its one shape (SPEC 7.3.2), or none (`ReceiverIndex`, an indexing fact, so an unpublished evaluation reads it); read by
+    `MeasureCandidates` and `ValuePathFailure` (whether it is set) and by `BoundMethodReference` (SPEC 7.3.4: a value-qualified use
+    of a group with a receiver shape, whatever its head, is `BoundMethodValue_Kd`, related to that candidate's declaration).
+  - Count-once (amends BU-238): two paths to one Symbol count once (the Type reading) only when it is no function; a function a
+    value path admits takes a receiver, which a Type path never supplies, so the two are distinct paths (`AmbiguousBinding_Kd`).
+  - Removed: MeasureCandidates' per-candidate receiver OR, SelectMember's inline value-side verdict, ValueStepMember's partial
+    copy, PickReading's head test `!IsInstanceMember(valueMember)` and BoundMethodReference's head test `symbol.ReceiverIndex >= 0`
+    (both declaration-order dependent).
+  - Rejected: O2, a verdict for the called form only (a one-form clause and a second rule); O3, reading S's receiver-evaluation
+    form (a SPEC gap and another phase's call form); B2 (b), keeping PickReading's head test (a known second copy).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
