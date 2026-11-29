@@ -588,15 +588,13 @@ public sealed partial class Binding
             var inputCount = InputCount(context.Owner);
             for (var i = 0; i < inputCount; i++)
             {
-                var type = this.BoundInputType(context.Owner, i);
-                if (type?.Origin is not { } input || (!IsBorrow(type.Semantics) && type.Kind != BoundTypeKind.SemanticsApplication))
+                if (this.BoundInputType(context.Owner, i) is not { } type || DirectBorrowSlot(type, out var condition) is not { } input)
                 {
                     continue;
                 }
 
                 meet = meet is null ? input : this.Meet(meet, input);
-                guaranteedBorrow |= IsBorrow(type.Semantics) || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition)) ||
-                    (type.Symbol?.WholeType is { } whole && this.HasSemanticsRole(whole, SemanticsMask.ValueBorrow | SemanticsMask.ObjRef | SemanticsMask.ObjUniq, scope));
+                guaranteedBorrow |= condition == 0 || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
             }
 
             if (meet is not null)
@@ -623,19 +621,8 @@ public sealed partial class Binding
 
             if (requirement != LoanRequirement.Uniq)
             {
-                if (aggregateSlot >= 0)
-                {
-                    this.failedCause = null;
-                    for (var i = 0; i < inputCount; i++)
-                    {
-                        if (this.BoundInputType(context.Owner, i) is { } input && this.ProveDefaultOwned(input, use, aggregateSlot) is not ConstraintProof.Proven and var proof)
-                        {
-                            return this.MissingOrigin(use, proof);
-                        }
-                    }
-                }
-
-                return Provisional(BoundOrigin.Static);
+                return aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var proof
+                    ? this.MissingOrigin(use, proof) : Provisional(BoundOrigin.Static);
             }
         }
 
@@ -677,6 +664,18 @@ public sealed partial class Binding
         // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
         BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
 
+        // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the case it is stored in, by PairCases.StoredSlot
+        // (a borrow's in every case, 0; a pair layer's, the original's o included, in its binder's borrow cases, a binder out of reach
+        // MaxValue), or null for any other input and a layer stored in no case.
+        BoundOrigin? DirectBorrowSlot(BoundType type, out ulong condition)
+        {
+            condition = 0;
+            var at = new UseScope(use);
+            return IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.StoredSlot(type, ref at, out condition, default) : null;
+        }
+
+        // SPEC 15.4.3 rule 3: every input Owned, rule 1's pair operands at their target (their borrow cases are rule 1's) and every other
+        // input whole, whose pair cases SymbolicCapability judges one by one.
         ConstraintProof OwnedWithoutConditionalBorrows()
         {
             this.failedCause = null;
@@ -684,9 +683,9 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var input = this.BoundInputType(context.Owner, i);
-                if (input?.Kind == BoundTypeKind.SemanticsApplication)
+                if (input is not null && TryPairLayer(input, out _, out var target) && DirectBorrowSlot(input, out _) is not null)
                 {
-                    input = input.Components[0];
+                    input = target;
                 }
 
                 if (input is not null && this.ProveDefaultOwned(input, use, aggregateSlot) is not ConstraintProof.Proven and var proof)
