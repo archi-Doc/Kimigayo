@@ -459,7 +459,6 @@ public class ArchitectureRulesTest
         "TyCtxt.Retention.Calls.cs:Retains=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
-        "TyCtxt.Substitutions.cs:Synthesized=1 representation",
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",

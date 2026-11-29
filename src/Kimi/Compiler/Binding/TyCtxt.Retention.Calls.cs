@@ -77,8 +77,8 @@ internal sealed partial class TyCtxt
         for (var i = 0; i < contract.Contract!.Requirements.Count; i++)
         {
             var requirement = contract.Contract!.Requirements[i];
-            var subst = requirement.Contract.Type is { } reference ? this.Synthesized(requirement.Symbol, self, reference)
-                : this.Intern(requirement.Symbol, self, null, [], [], [], []);
+            var reference = requirement.Contract; // SF-15: a bound reference (BoundContracts), or the declaration, which is no reference.
+            var subst = this.Synthesized(requirement.Symbol, self, ReferenceEquals(reference.Declaration.BoundSymbol, reference) ? null : reference.Type);
             var substituted = requirement.Symbol.Property is { } property
                 ? this.AccessorSignature(property.Getter, subst, signatures) && this.AccessorSignature(property.Setter, subst, signatures)
                 : this.FunctionSignature(requirement.Symbol, subst, signatures);

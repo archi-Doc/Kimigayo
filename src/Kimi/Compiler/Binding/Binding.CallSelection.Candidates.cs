@@ -22,8 +22,8 @@ public sealed partial class Binding
             this.inferenceCandidateChecks++;
         }
 
-        var (savedAcquisition, savedContract) = (this.acquisitionFailure, this.activeRequirementContract);
-        (this.acquisitionFailure, this.activeRequirementContract) = (null, solution.RequirementContract);
+        var savedAcquisition = this.acquisitionFailure;
+        this.acquisitionFailure = null;
         var unformedMark = this.unformedWrites;
         var enclosing = this.OpenTrial(); // A candidate trial is a frame (design-r2 Amendment 5; r2-6).
         var wholesMark = this.wholes.Count;
@@ -61,7 +61,7 @@ public sealed partial class Binding
             this.wholes.RemoveRange(wholesMark, this.wholes.Count - wholesMark);
             this.ownTypes.RemoveRange(ownTypesMark, this.ownTypes.Count - ownTypesMark);
             this.CloseTrial(enclosing);
-            (this.acquisitionFailure, this.activeRequirementContract) = (savedAcquisition, savedContract);
+            this.acquisitionFailure = savedAcquisition;
         }
     }
 
@@ -233,9 +233,9 @@ public sealed partial class Binding
         var frame = solution.Frame;
         var pattern = solution.Pattern(type);
         if (pattern is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { WholeType: { } whole } pair, Components: [var open] } &&
-            ContainerSlot(solution.SlotOwner, pair) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null)
+            FrameSlot(solution.SlotOwner, pair) is >= 0 and var slot && slot < frame.Types.Length && frame.Selectors[slot] is not null)
         {
-            if (IsExactSource(pattern, solution.SlotOwner, frame) || this.SubstituteType(open, solution.SlotOwner, solution.Types, solution.Lengths) is not { } target)
+            if (IsExactSource(pattern, solution.SlotOwner, frame) || solution.FrameType(open) is not { } target)
             {
                 return true;
             }
@@ -254,10 +254,11 @@ public sealed partial class Binding
 
         return pattern is not null and not { Kind: BoundTypeKind.SemanticsApplication } || this.RestsOnSplitCases(
             this.unformedWrites,
-            (type, solution.Binder, solution.SlotOwner, frame, solution.Scope, solution.Self, solution.DeclaringType, part, actual),
+            (type, solution.SlotOwner, frame, solution.Scope, solution.Self, solution.DeclaringType, part, actual),
             static (binding, check) =>
-                binding.CallMemberPattern(check.type, check.Binder, check.DeclaringType) is { } member &&
-                binding.SubstituteType(binding.ContractType(member, check.Scope, check.Self), check.SlotOwner, check.frame.Types, check.frame.Lengths) is { } formed &&
+                binding.Substitute(
+                    binding.ContractType(binding.CallMemberPattern(check.type, check.DeclaringType), check.Scope, check.Self, normalize: false),
+                    SubstitutionOf(check.SlotOwner, check.DeclaringType, check.frame.Types, check.frame.Lengths)) is { } formed &&
                 !binding.AdaptsAtLayer(check.part, check.actual, formed, check.Scope, check.DeclaringType));
     }
 
@@ -280,7 +281,7 @@ public sealed partial class Binding
 
         var owner = solution.SlotOwner;
         var frame = solution.Frame;
-        return IsEvidencedSource(member, owner, frame) && !this.IsSource(frame, ContainerSlot(owner, selector), actual, target);
+        return IsEvidencedSource(member, owner, frame) && !this.IsSource(frame, FrameSlot(owner, selector), actual, target);
     }
 
     // SPEC 10.8 Solving ("collected together": every source before the expected result fills; G812 ruling 147): the waiting inputs
@@ -328,7 +329,7 @@ public sealed partial class Binding
         // Result expectations use the selected receiver's container Origins, just like inputs.
         // An abstract container binder must not become a rigid call-site lifetime constraint.
         var self = solution.Self;
-        returnPattern = this.CallMemberPattern(self is null ? returnPattern : this.ContractType(returnPattern, solution.Scope, self), function, declaringType)!;
+        returnPattern = this.CallMemberPattern(self is null ? returnPattern : this.ContractType(returnPattern, solution.Scope, self, normalize: false), declaringType);
 
         // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
         // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.
@@ -448,7 +449,7 @@ public sealed partial class Binding
                 if (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
                     !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))
                 {
-                    if (this.CallMemberPattern(parameterType, function, declaringType) is { } memberType && this.ContractType(memberType, scope, self) is { } required && SharedObjectAuthorityMismatch(receiverType, required))
+                    if (solution.Type(parameterType) is { } required && SharedObjectAuthorityMismatch(receiverType, required))
                     {
                         operations[^1] = new(receiver, receiverType, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, receiverPath, receiverSlot);
                     }
@@ -1003,7 +1004,7 @@ public sealed partial class Binding
             for (var i = 0; solution.OriginInference is { } inference && i < function.Parameters.Count; i++)
             {
                 if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } parameter && solution.Pattern(parameter) is { } pattern &&
-                    this.SubstituteType(pattern, solution.SlotOwner, solution.Types, solution.Lengths) is { } instantiated)
+                    solution.FrameType(pattern) is { } instantiated)
                 {
                     this.DiscoverPremiseOrigins(solution, inference, instantiated);
                     this.CollectInputPremises(pattern, instantiated, inference, call); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).

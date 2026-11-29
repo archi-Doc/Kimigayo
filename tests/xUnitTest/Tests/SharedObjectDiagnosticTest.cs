@@ -50,20 +50,23 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 13.5.5, 13.6.2: the required receiver is named in the caller's terms, a generic container's slots included.
     // The `objuniq/Self` receiver's NoApplicableOverload_Kd is PLAN G453 (remainder) (c), as for U4b's k3o; it moves when that lands.
     // (R7-M171: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
     [Theory]
-    [InlineData("rc")]
-    [InlineData("arc")]
-    public void ExclusiveReceiversRetainTheirRequiredType(string mode)
+    [InlineData("rc", "Item", "Item")]
+    [InlineData("arc", "Item", "Item")]
+    [InlineData("rc", "Item<T>", "Item<i32>")]
+    [InlineData("arc", "Item<T>", "Item<i32>")]
+    public void ExclusiveReceiversRetainTheirRequiredType(string mode, string declaration, string receiver)
     {
-        var text = $"struct Item\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: {mode}/Item) => value.edit()";
+        var text = $"struct {declaration}\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: {mode}/{receiver}) => value.edit()";
         var result = Report(text);
         var error = Assert.Single(result.Diagnostics);
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
         Assert.Equal("value.edit()", text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
-        Assert.Contains(mode + "/Item", error.Note, StringComparison.Ordinal);
-        Assert.Contains("objuniq/Item", error.Note, StringComparison.Ordinal);
+        Assert.Contains($"Receiver: {mode}/{receiver};", error.Note, StringComparison.Ordinal);
+        Assert.Contains($"required: objuniq/{receiver}", error.Note, StringComparison.Ordinal);
         Assert.Contains("shared payload access only", error.Note, StringComparison.Ordinal);
         this.CheckOutputs(result);
     }
