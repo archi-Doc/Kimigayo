@@ -346,7 +346,7 @@ public sealed partial class Binding
             if (fact.Type)
             {
                 var candidates = default(TypeCandidates);
-                this.AddTypeCandidates(ref candidates, MemberTypes(member.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity);
+                this.AddTypeCandidates(ref candidates, MemberTypes(member.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
                 selected = !candidates.Ambiguous && candidates.Match is not null;
                 if (!selected)
                 {

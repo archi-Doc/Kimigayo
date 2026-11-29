@@ -81,7 +81,7 @@ public sealed partial class Binding
         if (use.CodeContext.SourceDocument is { } source &&
             this.namedAliases.TryGetValue((source, name), out var named) && named.Declaration!.BindingState == BindingState.Resolved)
         {
-            this.AddTypeCandidates(ref candidates, named.Declaration!.BoundSymbol, scope, role, arity, named);
+            this.AddTypeCandidates(ref candidates, named.Declaration!.BoundSymbol, scope, role, arity, use, named);
         }
 
         Koto? failed = null;
@@ -92,7 +92,7 @@ public sealed partial class Binding
             failed ??= target is null ? alias.Declaration : null;
             if (target is not null)
             {
-                this.AddTypeCandidates(ref candidates, MemberTypes(target, name), scope, role, arity, alias);
+                this.AddTypeCandidates(ref candidates, MemberTypes(target, name), scope, role, arity, use, alias);
             }
         }
 
@@ -105,7 +105,7 @@ public sealed partial class Binding
         {
             var (target, import) = this.DefaultAliasTarget(row);
             failed ??= target is null ? import.Declaration : null;
-            this.AddTypeCandidates(ref candidates, target is null ? null : MemberTypes(target, name), scope, role, arity, import);
+            this.AddTypeCandidates(ref candidates, target is null ? null : MemberTypes(target, name), scope, role, arity, use, import);
         }
 
         return candidates.First is not null ? this.SelectedPath(candidates, use, step) : this.ImportMiss(use, failed);
