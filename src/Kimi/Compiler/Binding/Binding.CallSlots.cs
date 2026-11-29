@@ -8,8 +8,10 @@ namespace Kimi.Compiler;
 // - Responsibility: the declaration owning a callee's slots (CallSlotOwner: a function its own, a constructor its structure's, an enum
 //   constructing a Case its own), their count and the binder's Origin count; a member pattern as a call reads it (CallMemberPattern); a
 //   solution's slot bindings fixed before any evidence (FixedSlots, a view of the solve's frame, SlotFrame.FixedTypes), seeded by
-//   FixCallSlots for a candidate (a function's explicit Type arguments and lengths; a constructor's declaring Type, ConstructionSlots's
-//   span, its enclosing slots always and its own unless an inferred construction leaves them open) and by a Case construction's seeding
+//   FixCallSlots for a candidate (a function's explicit Type arguments and lengths; a method's or a requirement's container slots,
+//   seeded fixed from Declaring after its own slots (SeedDeclaringSlots), an own slot that no explicit argument supplies left open
+//   beside them (SlotFrame.Open); a constructor's declaring Type, ConstructionSlots's span, its enclosing slots always and its own unless an
+//   inferred construction leaves them open) and by a Case construction's seeding
 //   (its qualifier's and expected Type's bindings, Binding.Enums.cs); ConstructionSlots for a construction Type (also read by
 //   ConstructorType, which has no frame); the own slots an inferred
 //   construction, a structure's or a Case's (SPEC 9.7), leaves open (OpenConstructionSlot); the adaptation entry's only input, a
@@ -25,9 +27,11 @@ namespace Kimi.Compiler;
 //   (SlotBinding; G1128), whose Origins the late solve values (SPEC 10.8 as revised); under `relateLater` or `evidence` an Origin never
 //   fails a structurally equal binding, and a function reference's met bindings stay its Origin conflict or limit: Infer meets
 //   Origins (CommonOriginType) only at a function reference's slot, which no late solve values (SPEC 10.5.3), until a reference's
-//   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Only an
-//   inferred construction (a structure's `.init` or a Case's qualifier with its own list omitted, SPEC 9.7) leaves an own slot open
-//   beside fixed slots; its seeding marks it in the frame where it decides it (SlotFrame.Open, R7-M40), and FixedSlots holds it as its
+//   solve owns its bindings and values the met Type's readers (PLAN's R1.3 (h) line). Two seedings leave an own slot open beside
+//   fixed slots: an inferred construction (a structure's `.init` or a Case's qualifier with its own list omitted, SPEC 9.7), and a
+//   method's or a requirement's (its container slots seeded fixed from Declaring after its own slots, SeedDeclaringSlots, and an own
+//   slot that no explicit argument supplies left open beside them); its seeding marks it in the frame where it decides it
+//   (SlotFrame.Open, R7-M40), and FixedSlots holds it as its
 //   own parameter, the value FixedPattern.Of keeps, never read as the open fact; none fixed is no Types. An argument's adaptation is
 //   planned only at a FixedPattern made by Of (a pattern under a solution's FixedSlots, an open slot staying a slot) or Open (a
 //   completed or slot-free Type, stated at the call), so the build names every reader of the adaptation entry. A candidate's part
@@ -857,12 +861,13 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.8.1, 6.5.2 step 2 (DECISIONS: the fixed bindings): a solution's slot bindings fixed before any evidence, over the slot
     // owner's slots (FixCallSlots for a candidate, ConstructionSlots for a construction Type, a Case construction's seeding): each slot's
-    // binding, an open slot as its own parameter (only an inferred construction, a structure's or a Case's, leaves one beside fixed ones;
-    // whether a slot is open is the seeding's mark, SlotFrame.Open, never this value), and the lengths, null where none is fixed; no Types
-    // when no slot is fixed. The adaptation reads it through FixedPattern; whether a
-    // pattern is complete under it is read from the frame before any evidence instead (the contract above). A seeding's FixedSlots views
-    // its frame's fixed columns (SlotFrame.FixedTypes, FixedLengths), so its spans live until the frame is seeded again or returned;
-    // ConstructorType's, which has no frame, views the declaring Type's components.
+    // binding, an open slot as its own parameter (an inferred construction, a structure's or a Case's, leaves one beside fixed ones, and
+    // so does a method or a requirement: its container slots seeded fixed from Declaring after its own slots, SeedDeclaringSlots, and an
+    // own slot that no explicit argument supplies left open beside them; whether a slot is open is the seeding's mark, SlotFrame.Open,
+    // never this value), and the lengths, null where none is fixed; no Types when no slot is fixed. The adaptation reads it through
+    // FixedPattern; whether a pattern is complete under it is read from the frame before any evidence instead (the contract above). A
+    // seeding's FixedSlots views its frame's fixed columns (SlotFrame.FixedTypes, FixedLengths), so its spans live until the frame is
+    // seeded again or returned; ConstructorType's, which has no frame, views the declaring Type's components.
     private readonly ref struct FixedSlots(Koto owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
     {
         internal Koto? Owner { get; } = owner;

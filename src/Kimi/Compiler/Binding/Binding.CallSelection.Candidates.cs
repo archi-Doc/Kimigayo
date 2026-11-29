@@ -449,7 +449,7 @@ public sealed partial class Binding
                 if (this.ParameterOf(solution.Signature, receiverSlot) is { } parameterType &&
                     !solution.InferInput(parameterType, receiverType, receiver, receiverPath, receiver: true))
                 {
-                    if (this.ContractType(this.CallMemberPattern(parameterType, declaringType), scope, self) is { } required && SharedObjectAuthorityMismatch(receiverType, required))
+                    if (solution.Type(parameterType) is { } required && SharedObjectAuthorityMismatch(receiverType, required))
                     {
                         operations[^1] = new(receiver, receiverType, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, receiverPath, receiverSlot);
                     }
@@ -836,7 +836,7 @@ public sealed partial class Binding
 
             var proofMark = this.unformedWrites;
             var slots = frame.Types[..CallOwnSlots(function).Count];
-            var proof = solution.Prove(frame.Types[..CallSlotCount(function)], waitingCallables, unsolvedSlots);
+            var proof = solution.Prove(slots, waitingCallables, unsolvedSlots);
             var splitDecided = this.ReadsSplitDecided(proofMark, slots);
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error && splitDecided)
             {
