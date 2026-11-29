@@ -120,7 +120,7 @@ public sealed partial class Binding
     {
         if (storage == StorageOutcome.Rejected && this.Result.IsComplete)
         {
-            throw new InvalidOperationException($"The storage of {type.Name} is Rejected in a complete compilation.");
+            throw new InvalidOperationException($"The storage of {TyCtxt.Name(type)} is Rejected in a complete compilation.");
         }
 
         return storage != StorageOutcome.Limit;

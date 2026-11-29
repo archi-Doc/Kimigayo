@@ -62,11 +62,12 @@ public sealed partial class Binding
         InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
     {
         var (left, right) = (pair.Left, pair.Right);
+        var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            var a = leftMap[i] < 0 ? null : left.Parameters[leftMap[i]].Type.BoundType;
-            var b = rightMap[i] < 0 ? null : right.Parameters[rightMap[i]].Type.BoundType;
+            var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
+            var b = rightMap[i] < 0 ? null : this.ParameterOf(rightSignature, rightMap[i]);
             var start = this.OpenPosition(call.ArgumentNodes[i]);
             var same = Position(start, a, b);
             this.ClosePosition(start);
@@ -346,7 +347,7 @@ public sealed partial class Binding
                 for (var a = 0; a < call.ArgumentNodes.Count; a++)
                 {
                     var mapped = mapping[a];
-                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern && this.CallMemberPattern(pattern, function, declaring) is { } memberPattern)
+                    if (mapped >= 0 && this.ParameterOf(candidates[c].Signature, mapped) is { } pattern && this.CallMemberPattern(pattern, function, declaring) is { } memberPattern)
                     {
                         CollectArgument(memberPattern, call.ArgumentNodes[a], candidateSlots);
                     }
@@ -364,6 +365,7 @@ public sealed partial class Binding
                 // adapted, and a Function Type takes its call signature, at the pattern under the candidate's fixed bindings (FixedPattern).
                 // Its trial's AdaptationPattern also forms the structured applications whose binder a source fixed; here no source has
                 // fixed one and CollectTypes enters no application (CollectionEnters), so a formed application is no evidence either way.
+                // A literal without a Type gives its parts' evidence, each at its own position (LiteralPart; SPEC 7.4.4, 10.5.1; G980-5).
                 void CollectArgument(BoundType pattern, Koto source, in FixedSlots candidateSlots)
                 {
                     source = KotoHelper.UnwrapParentheses(source);
@@ -409,18 +411,12 @@ public sealed partial class Binding
                     }
 
                     pattern = this.ExpectedTypeOf(pattern);
-                    if (source is TupleLiteralKoto tuple && TupleShapeAt(tuple, pattern))
+                    for (int i = 0, parts = LiteralPartCount(source); i < parts; i++)
                     {
-                        for (var e = 0; e < tuple.Elements.Count; e++)
+                        var part = LiteralPart(source, i, out var child);
+                        if (ExpectedChild(source, child, pattern) is { } position)
                         {
-                            CollectArgument(ExpectedChild(tuple, e, pattern)!, tuple.Elements[e], candidateSlots);
-                        }
-                    }
-                    else if (source is ArrayLiteralKoto array && pattern.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Array)
-                    {
-                        for (var e = 0; e < array.Elements.Count; e++)
-                        {
-                            CollectArgument(ExpectedChild(array, e, pattern)!, array.Elements[e], candidateSlots);
+                            CollectArgument(position, part, candidateSlots);
                         }
                     }
                 }
