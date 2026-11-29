@@ -795,7 +795,8 @@ public sealed partial class InstanceCollectorTest
             string.Concat(arguments.Split(' ').Select(x => $"    h<{Text(x)}>(.None)\n")) + "    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var program = c.BuildMir();
-        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
+        // The collector walks on the compile stack, as its pipeline site does (CompilerThread.Run; DECISIONS R4-M178).
+        CompilerThread.Run((c.Types, c.Layout, program), static s => new InstanceCollector(s.Types, s.Layout).Run(s.program, 1));
         Assert.Equal(
             refused.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => (DiagnosticCode.Unsupported_Kd, $"h<{Text(x)}>(.None)")),
             program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
@@ -2537,7 +2538,7 @@ public sealed partial class InstanceCollectorTest
             var program = analysis.Run(builder.Build(SyntaxTable.LibraryModule + 1), 1); // The collector replays stepped bodies (PLAN G951).
             var body = program.LibraryBodies[0];
             var source = body.Blocks[0].Terminator.Source;
-            var operand = MirOperand.Copy(new(body.AddLocal(new(wide, MirLocalKind.Temp, source)))); // A stored body interns nothing.
+            var operand = MirOperand.Copy(new(body.AddLocal(c.Types, new(wide, MirLocalKind.Temp, source)))); // A stored body interns nothing.
             var first = body.AddOperand(operand);
             _ = body.AddOperand(operand);
             var block = body.AddBlock();
@@ -2748,7 +2749,7 @@ public sealed partial class InstanceCollectorTest
         var program = c.BuildMir();
         var main = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "main");
         var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
-        main.AddLocal(main.Locals.ToArray().Single(static x => x.Name == "x") with { Type = slot });
+        main.AddLocal(c.Types, main.Locals.ToArray().Single(static x => x.Name == "x") with { Type = slot });
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal([(DiagnosticCode.InternalInvariant_Kd, "let x = 1")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
     }
@@ -2768,7 +2769,7 @@ public sealed partial class InstanceCollectorTest
         var block = Enumerable.Range(0, main.Blocks.Length).Single(b => main.Blocks[b].Terminator is { Kind: MirTerminatorKind.Call, Callee.Kind: MirCalleeKind.Value });
         var call = main.Blocks[block].Terminator;
         Assert.Equal(0, call.Operand.Place.Projection);
-        var forged = main.AddLocal(main.Locals[call.Operand.Place.Root] with { Type = c.Types.Intern(BoundTypeKind.Closure, plain, SemanticsKind.Owner, []) });
+        var forged = main.AddLocal(c.Types, main.Locals[call.Operand.Place.Root] with { Type = c.Types.Intern(BoundTypeKind.Closure, plain, SemanticsKind.Owner, []) });
         main.Terminate(block, call with { Operand = call.Operand with { Place = new(forged) } });
         new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal([(DiagnosticCode.InternalInvariant_Kd, "f()")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));

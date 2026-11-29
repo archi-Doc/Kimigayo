@@ -92,7 +92,7 @@ internal sealed partial class MirBuilder
             return;
         }
 
-        var through = new MirPlace(this.body.AddLocal(new(view.Rvalue.Type!, MirLocalKind.Temp, view.Source with { StatementStart = false })));
+        var through = new MirPlace(this.body.AddLocal(compilation.Types, new(view.Rvalue.Type!, MirLocalKind.Temp, view.Source with { StatementStart = false })));
         this.body.Push(this.current, MirStatement.Of(MirStatementKind.StorageLive, through, this.body.Locals[through.Root].Source));
         this.First(this.current, view, start, starts, key, through);
         this.body.Push(this.current, MirStatement.Of(MirStatementKind.StorageDead, through, view.Source with { StatementStart = false }));
@@ -156,7 +156,7 @@ internal sealed partial class MirBuilder
             else
             {
                 var role = local.Role == MirLocalRole.Result ? MirLocalRole.None : local.Role;
-                mapped = this.body.AddLocal(local with { Type = this.FoldType(local.Type, subst), Source = this.FoldInfo(local.Source), Role = role });
+                mapped = this.body.AddLocal(compilation.Types, local with { Type = this.FoldType(local.Type, subst), Source = this.FoldInfo(local.Source), Role = role });
             }
 
             map.Add(mapped);

@@ -81,19 +81,23 @@ public sealed class VirtualHoverTest
     }
 
     // GR-1a (H0b §2.1; DECISIONS R5-M183): a body in which a construction record lies is not judged without a problem. The virtual
-    // function's body holds the builder's located Unsupported_Kd, a Field of a Place whose Type an identity premise makes a struct
-    // (MirBuildTest.AnUnsupportedFieldsSiteNamesItsReceiver), the analysis's one row, so its line is pending (fail-before:
-    // completed, since a record's body is its class, never an ordinal).
+    // function's body holds the builder's body-budget refusal, ExpansionLimit_Kd at its second `F.f12()` (MirBuildTest.RefusalChain as
+    // group F's members, since lookup from a Container never finds document-local functions, SPEC 6.1.1), the analysis's one row and no
+    // Language record, so its line is pending (fail-before: completed, since a record's body is its class, never an ordinal). Before R7-C3e the carrier was G168's located Unsupported_Kd at a Field of a Place whose Type an identity premise
+    // makes a struct, which R7-C3e builds at its premised Type (SPEC 8.2.3).
     [Fact]
     public void OwnershipChecksArePendingForABodyHoldingAConstructionRecord()
     {
-        const string Text = "struct Pair\n    public var a: i32 = 1\n    public init() => ()\nopen struct A<T>\n    T is Pair\n" +
-            "    public virtual func read(self: objref/Self, s: ref/T) -> i32 => s.a\n()\n";
-        var c = Create(Text);
+        var text = "group F\n" + MirBuildTest.RefusalChain.Replace("func ", "    public func ", StringComparison.Ordinal) + "open struct A\n" +
+            "    public virtual func read(self: objref/Self) -> i32\n        _ = F.f12()\n        return F.f12()\n()\n";
+        var c = Create(text);
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         c.Analyze();
-        Assert.Equal(DiagnosticCode.Unsupported_Kd, Assert.Single(c.Problems).Code);
-        var info = At(HoverBuilder.Create(c), Text.IndexOf("func read", StringComparison.Ordinal) + "func ".Length);
+        var problem = Assert.Single(c.Problems);
+        var at = text.LastIndexOf("F.f12()", StringComparison.Ordinal); // read's second call.
+        Assert.Equal((DiagnosticCode.ExpansionLimit_Kd, at), (problem.Code, c.SyntaxOf(problem.Subject).Span.Start));
+        Assert.DoesNotContain(c.Binding.Issues.Select(static x => x.Code).Append(problem.Code), MirBorrowsTest.IsLanguage);
+        var info = At(HoverBuilder.Create(c), text.IndexOf("func read", StringComparison.Ordinal) + "func ".Length);
         Assert.Contains("Ownership checks: pending", HoverRenderer.Render(info, false, HoverPlacement.Canonical).Body);
     }
 

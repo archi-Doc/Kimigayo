@@ -134,6 +134,9 @@ public static partial class Parser
     /// <returns>The key of the first Error, or <see langword="null"/> for a well-formed list.</returns>
     private static DiagnosticKey? ParseForTupleBindings(ref TokenReader reader, List<IdentifierNameKoto> bindings, ref bool[]? mutableSlots)
     {
+        // Each slot is a delimiter region of its own, as an element in parentheses is (SPEC F.4.4), so an enclosing if body's else
+        // ends no skipped slot.
+        var region = reader.EnterRegion();
         reader.Advance();
         DiagnosticKey? malformed = null;
         while (true)
@@ -168,22 +171,26 @@ public static partial class Parser
 
             if (reader.TryConsume(TokenKind.CloseParenthesis))
             {
-                return malformed;
+                break;
             }
 
             if (reader.CurrentTokenKind == TokenKind.In || IsExpressionBoundary(ref reader))
             {
                 var missing = reader.Expect(SyntaxForm.CloseParenthesis);
-                return malformed ?? missing;
+                malformed ??= missing;
+                break;
             }
 
             // Two slots without a comma between them; the next one is read, unless nothing of this one could be.
             malformed ??= reader.Expect(SyntaxForm.Comma);
             if (reader.Position == start)
             {
-                return malformed;
+                break;
             }
         }
+
+        reader.RestoreRegion(region);
+        return malformed;
     }
 
     // SPEC 14.6.1, F.10.2: ForSlot := Name | "var" Name | "_"; a bare Name is an immutable let binding. Returns the slot's Name, or
