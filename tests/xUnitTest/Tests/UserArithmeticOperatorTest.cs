@@ -574,6 +574,8 @@ public class UserArithmeticOperatorTest
     // each was ArithmeticSelection_Kd NoFit, with the ancestor in its Contract's terms (`Addable<Self>`). The guards: the inherited
     // premise (ar-inh), written beside it as one conformance (ar-inh-dup, 8.3.1), unary `-` two links down (ar-neg-proj2) and a Left
     // premise a Contract supplies (ar-left-d1) are accepted; a `string` T contradicts the inherited premise (ar-str-n, 13.3.3, 8.2.3).
+    // Under `U is V`, `T is Addable<U>` and `T is Addable<V>` are one conformance (8.3.1): an operand of either spelling fits it (al-u,
+    // al-v, the guards of the row's Alias choice), and so does a literal (al-lit, was ArithmeticSelection_Kd: both fit).
     [Theory]
     [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
     [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
@@ -583,6 +585,9 @@ public class UserArithmeticOperatorTest
     [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    T is HasM\n    return a * b\n", "clean")]
     [InlineData("ar-neg-proj2", "contract MyNeg: Negatable\ncontract HasNeg\n    associate N is MyNeg\ncontract HasHas\n    associate H is HasNeg\nfunc neg<T>(a: ref/T.(HasHas).H.(HasNeg).N) -> T.(HasHas).H.(HasNeg).N.(Negatable).Output\n    T is HasHas\n    return -a\n", "clean")]
     [InlineData("ar-left-d1", "contract HasL\n    associate U\n    associate V is LeftAddable<Self.(HasL).U>\nfunc addFrom<T>(u: ref/T.(HasL).U, v: ref/T.(HasL).V) -> T.(HasL).V.(LeftAddable<T.(HasL).U>).Output\n    T is HasL\n    return u + v\n", "clean")]
+    [InlineData("al-u", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
+    [InlineData("al-v", "func f<T, U, V>(a: ref/T, b: ref/V) -> T.(Addable<V>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
+    [InlineData("al-lit", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    U is PrimitiveInteger\n    return a + 1\n", "clean")]
     public void AnOperatorSelectsAmongTheRowsThePremisesSupply(string name, string program, string records)
     {
         _ = name;

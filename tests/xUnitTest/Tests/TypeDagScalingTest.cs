@@ -423,8 +423,9 @@ public partial class TypeDagScalingTest
     }
 
     // SPEC 8.3.2, 13.3.4 (R7-C2 c3 site 12): an operator's selection reads its provider's rows (PremiseRows) in the view its premise
-    // test (PremiseRefines) read, at most one more walk of the same links per use, so the closure index work a function's uses of
-    // `a + b` add to the same function without them is linear in the uses and in the depth of the provider's projection (measured: 162
+    // test (PremiseRefines) read. The row guards the closure index work (ClosureIndexWork: indexed entries, not link-walk steps, which
+    // no counter sees) of the whole operator path, selection and premise test together: what a function's uses of `a + b` add to the
+    // same function without them is linear in the uses and in the depth of the provider's projection (measured: 162
     // and 642 at 16 and 64 uses, depth 1; 102 and 342 for 4 uses at depth 4 and 16; without uses the program indexes 85 and 889 there
     // beyond the library's, which no operator reads).
     // Valid: `T is H0` supplies each link's Contract down to `MyNum`, whose ancestor `Addable<P>` at the provider P fits `ref/Rhs` =
