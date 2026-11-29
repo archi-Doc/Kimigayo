@@ -16591,6 +16591,19 @@ resumed by R4-M86 (2026-10-20).
     equality where the use admits only `ref`); the fix is that row's. `CommonOriginType` is not a reader of this point: SPEC 14.9.2
     forms a join by the structural part only, so its invariant read belongs to the join formation's departure (PLAN G394, G443) and
     stays until that row's rule replaces it.
+- **BU-296 One set of target-invariant Semantics for both arms of IsInvariantLayer (PLAN G1553 commit 2, R1)** (2026-11-29;
+  Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §3.6; F's G1553-3 (a), G1553-8)
+  - SPEC 15.3.5 (and 15.8.1's View Target): `uniq`, `obj`, `objuniq` and `raw` are invariant in their target. The set is one
+    `private const SemanticsMask InvariantTargets` (Binding.TypeRelations.cs). IsInvariantLayer's concrete arm reads it through
+    `ToMask` (total: each concrete kind its own bit, Parameter none, a non-layer Type Owner), and its pair arm InvariantAdmitted
+    (Binding.PairCases.cs, BU-209) reads the same constant.
+  - It removes the second spelling: the concrete arm's pattern (`Uniq or ObjUniq or Raw`) had lost `obj`, so `obj/X` was covariant
+    in `X` at every relation walk, every A5 decomposition and declaration variance.
+  - Readers (census, none with its own set): RelationWalk.Relate (Walk.cs), CheckTypeUsePart (ValueFits.cs), RequirementPart's
+    declaration variance (TypeOrigins.cs), OriginDeclarations.cs, OriginInference.cs and CallRelations.cs.
+  - By SPEC 13.6.2 a creation keeps its operand's Origins, so `var h = Rh.init(x)@obj` is `obj/Rh<ref/i32 during x>` and a later
+    `w` fit needs `x == w` (G1553-8: objLocalBad, objLocalAnn).
+  - Rejected: `or SemanticsKind.Obj` at the concrete arm alone (it keeps the two spellings whose divergence was the cause).
 - **BU-210 FunctionGroup: one representation of a use's function group (PLAN G906, O3)** (Back for the Front's area, 2026-11-15;
   Binding; Major; design review, implementation review and its revision 2; the Front's rulings C-339 and C-344; the Middle's RP17
   consent C-347). SPEC 7.4.4, 8.13.3, 9.5, 9.5.1, 9.6, 10.5.3.
@@ -32880,6 +32893,11 @@ Closure row of `MirCases.Branch`).
       of a set with a borrow case (`s is ref or obj`) are not judged as `obj/T`.
     - A borrow-case bound on a `var` region bounds it in every case (t4d; PLAN G1586).
     - A header refutation publishes null for every case; no witness after commit B; the t4d-j3 unit reads it with G1586.
+- **R7-M172 A pair layer's `s/U` is invariant in its target when its binder admits an invariant Semantics, in a declaration too**
+  (2026-11-29; Front, SPEC; G1553-7, the owner's O-576 (a), 「O-576 a」) SPEC 15.3.5. Only the original `s/T` counts as covariant in
+  declaration variance (it denotes `W`, 8.1.1); the old sentence let pairUniqLeak read a finished local. No code change (dev's
+  `TypeOrigins.cs:485`). Rejected: (b) per-case variance, (c) every `s/U` invariant (rejects pairRefRead). Rows (PairVarianceTest):
+  pairApplyCovOk I (by this decision), pairUniqLeak I, pairRefRead V.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
