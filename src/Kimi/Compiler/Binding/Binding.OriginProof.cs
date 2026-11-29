@@ -426,7 +426,8 @@ public sealed partial class Binding
             // Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's clause does
             // (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none; LeavesBodyRows,
             // DECISIONS R4-M222). The region graph's entry is case-free (RecordLocalRegionBound reads no Condition), so only a proof
-            // required in every Semantics case (`condition == 0`, SPEC 15.6.5) is recorded. Temporary (the Middle's t4d open issue): once
+            // required in every Semantics case (`condition == 0`, SPEC 15.6.5) is recorded; an omitted proof's bound outlives `static` or
+            // the recorded opening (15.3.6), so the meet of the region's sources is unchanged. Temporary (the Middle's t4d open issue): once
             // t4d-j3's R1 gives the entry its Condition, the gate goes and the call passes the row's Condition, as it does now.
             if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
                 ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
