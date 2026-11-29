@@ -6,11 +6,12 @@ namespace Kimi.Compiler;
 
 // Binding's own judgment of declared Origin relations (SPEC 15.3.3, 15.3.6, 15.6.1, 15.6.5; DECISIONS BU-26, R4-M101, R7-M66): once
 // per pass, after the bodies, the clauses of each completed declaration that proof alone does not establish, then the declaration rows.
-// - Responsibility: ValidateOriginRelations judges a clause by its owner's part, a local's (JudgeLocalClause) or a Field's, Case's,
-//   alias's or associated formation's (JudgeDeclaredRelation), both over FailedDeclaredRelation, and forms the own clauses' rows of each
-//   written Type formed in a declaration frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); JudgeDeclarationRows is the
-//   one judge of the Origin rows Binding formed with no executable body (DeclarationAtom, UnboundAtom), through R4-M118's chain rule for
-//   a row with an Unbound end (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
+// - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's,
+//   alias's or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
+//   row (JudgeLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
+//   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); JudgeDeclarationRows is the one judge of the Origin rows Binding
+//   formed with no executable body (DeclarationAtom, UnboundAtom), through R4-M118's chain rule for a row with an Unbound end
+//   (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
 // - Inputs: the completed Origin declarations, the pass's obligations, the pass's nodes with their FormedTypes rows' frames, and the proof
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
 // - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), the derived
