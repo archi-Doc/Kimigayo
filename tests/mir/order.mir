@@ -35,6 +35,8 @@ fn f @9
     * _3 = const () @13
       StorageDead(_3) @13
       _0 = const () @13
+      StorageDead(_2) @10
+      StorageDead(_1) @11
       return @13
 setter level.Set @19
   _0: () return @19
@@ -52,6 +54,8 @@ setter level.Set @19
       StorageDead(_4) @24 s1
       StorageDead(_3) @23 s1
       _0 = const () @22 s1
+      StorageDead(_2) @19
+      StorageDead(_1) @19
       return @22
 fn init @26
   _0: Gauge return (Receiver) @26
@@ -83,6 +87,8 @@ fn give2 @30
     * _3 = const () @33
       StorageDead(_3) @33
       _0 = const () @33
+      StorageDead(_2) @32
+      StorageDead(_1) @31
       return @33
 fn inner @34
   _0: () return @44
@@ -99,15 +105,19 @@ fn inner @34
       _0 = move _3 @34
       goto bb1 @34
   bb3:
+      StorageDead(_2) @43
       drop _1 -> bb4 [elide] @41
   bb4:
+      StorageDead(_1) @41
       goto bb2 @34
   bb5:
       _3 = const () @46 s1
       goto bb3 @46 s1
   bb6:
+      StorageDead(_2) @43
       drop _1 -> bb7 [elide] @41
   bb7:
+      StorageDead(_1) @41
       unreachable @45
 fn named @47
   _0: () return @47
@@ -130,6 +140,8 @@ fn named @47
   bb2:
       StorageDead(_5) @55 s1
       _0 = const () @50 s1
+      StorageDead(_2) @49
+      StorageDead(_1) @48
       return @50
 fn unbound @59
   _0: () return @59
@@ -152,6 +164,8 @@ fn unbound @59
   bb2:
       StorageDead(_5) @70 s1
       _0 = const () @63 s1
+      StorageDead(_2) @61
+      StorageDead(_1) @60
       return @63
 fn setter @75
   _0: () return @75
@@ -177,6 +191,7 @@ fn setter @75
       StorageDead(_3) @84 s1
       _0 = const () @77 s1
       StorageDead(_2) @78 s1
+      StorageDead(_1) @76
       return @77
 fn captures @89
   _0: () return @89
@@ -208,18 +223,21 @@ fn captures @89
       StorageDead(_6) @100 s1
       StorageDead(_3) @96 s1
       StorageDead(_2) @92 s1
+      StorageDead(_1) @90
       return @91
 closure @98
   _0: () return @98
   _1: ref/closure () -> () arg @98
   bb0:
     * _0 = const () @99
+      StorageDead(_1) @98
       return @99
 closure @102
   _0: () return @102
   _1: ref/closure () -> () arg @102
   bb0:
     * _0 = const () @103
+      StorageDead(_1) @102
       return @103
 fn pairs @104
   _0: () return @104
@@ -277,8 +295,10 @@ fn pairs @104
       StorageDead(_3) @115 s1
       drop _2 -> bb9 [elide] @113
   bb9:
+      StorageDead(_2) @113
       drop _1 -> bb10 [elide] @111
   bb10:
+      StorageDead(_1) @111
       return @114
 fn give3 @140
   _0: () return @140
@@ -291,6 +311,9 @@ fn give3 @140
     * _4 = const () @146
       StorageDead(_4) @146
       _0 = const () @146
+      StorageDead(_3) @144
+      StorageDead(_2) @142
+      StorageDead(_1) @141
       return @146
 fn namedDefault @147
   _0: () return @147
@@ -319,4 +342,6 @@ fn namedDefault @147
       StorageDead(_4) @153 s1
       StorageDead(_3) @151 s1
       _0 = const () @150 s1
+      StorageDead(_2) @149
+      StorageDead(_1) @148
       return @150

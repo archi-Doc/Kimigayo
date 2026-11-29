@@ -16,6 +16,7 @@ fn init @9
       _2 = const () @11
       FakeRead(_0) @9
       StorageDead(_2) @11
+      StorageDead(_1) @10
       return @11
 fn equals @16
   _0: bool return @21
@@ -23,6 +24,8 @@ fn equals @16
   _2: ref/Key arg other @19
   bb0:
     * _0 = Eq(copy (*_1).0, copy (*_2).0) proven @22
+      StorageDead(_2) @19
+      StorageDead(_1) @17
       return @22
 fn compare @29
   _0: i32 return @34
@@ -30,6 +33,8 @@ fn compare @29
   _2: ref/Key arg other @32
   bb0:
     * _0 = Sub(copy (*_1).0, copy (*_2).0) @35
+      StorageDead(_2) @32
+      StorageDead(_1) @30
       return @35
 fn top-level#0 @42
   _0: () return @42
@@ -64,6 +69,8 @@ fn less @44
       StorageDead(_5) @54
       StorageDead(_4) @53
       StorageDead(_3) @52
+      StorageDead(_2) @48
+      StorageDead(_1) @45
       return @52
 fn nested @55
   _0: bool return @66
@@ -92,6 +99,8 @@ fn nested @55
       StorageDead(_5) @69
       StorageDead(_4) @68
       StorageDead(_3) @67
+      StorageDead(_2) @61
+      StorageDead(_1) @56
       return @67
 fn text @70
   _0: bool return @77
@@ -122,8 +131,10 @@ fn text @70
       StorageDead(_3) @78
       drop _2 -> bb2 [keep] @74
   bb2:
+      StorageDead(_2) @74
       drop _1 -> bb3 [keep] @71
   bb3:
+      StorageDead(_1) @71
       return @78
 fn generic @81
   _0: bool return @92
@@ -157,8 +168,10 @@ fn generic @81
   bb4:
       drop _2 -> bb5 [keep] @89
   bb5:
+      StorageDead(_2) @89
       drop _1 -> bb6 [keep] @86
   bb6:
+      StorageDead(_1) @86
       goto bb3 @81
   bb7:
       StorageDead(_7) @95 s1
@@ -178,6 +191,8 @@ fn generic @81
       StorageDead(_3) @95 s1
       drop _2 -> bb10 [keep] @89
   bb10:
+      StorageDead(_2) @89
       drop _1 -> bb11 [keep] @86
   bb11:
+      StorageDead(_1) @86
       unreachable @93

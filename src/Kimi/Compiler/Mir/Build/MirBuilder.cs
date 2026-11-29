@@ -386,7 +386,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // A body: _0 of the result Type, the arguments with the receiver first (an owned one dropped when the body is left, SPEC 16.2.1), a
     // Closure's being its environment in the mode of its call (SPEC 7.7.3), the value into _0 with its temporaries, then Return where the
     // value completes. A destructor's self (_1) is no owner but its destruction receiver (MirLocalRole.Receiver, SPEC 16.3.1): storage the
-    // destroyed value's creation made; the body's end cleans up its layer's parts (FieldCleanup, SPEC 16.3.2). A
+    // destroyed value's creation made; the body's end cleans up its layer's parts (FieldCleanup, SPEC 16.3.2), then ends its storage. A
     // constructor builds its object in _0, its self (MirLocalRole.Receiver), in the fresh storage its caller's construction expression
     // made (SPEC 6.3.2-6.3.4): the base constructor into the base subobject, this layer's Field initializers in declaration order, then the
     // body, whose Unit value is set aside (6.3.5); a layer body only places the initializers into its _0, also its receiver, and returns
@@ -456,10 +456,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         }
         else if (special is not null)
         {
-            var layer = this.body.AddLocal(
-                compilation.Types,
-                new(special.Type, MirLocalKind.Arg, this.Info(declaration, local: true), Name: special.Name, Role: MirLocalRole.Receiver));
-            this.Register(Cleanup.Fields, this.locals[special] = layer, null, parameters);
+            this.locals[special] = this.ArgumentAt(special.Type, special.Name, declaration, parameters, MirLocalRole.Receiver, -1);
         }
         else if (key.Kind == MirBodyKind.Closure && BoundClosure.Of((FunctionKoto)declaration) is { EnvironmentType: { } environment } plan)
         {
@@ -559,12 +556,27 @@ internal sealed partial class MirBuilder(Compilation compilation)
         return true;
     }
 
-    // An argument local located at a syntax node, dropped when the body is left where its Type may need drop (SPEC 16.2.1), that Drop at
-    // an offset of its document (MirTerminator.Offset).
+    // An argument local located at a syntax node (SPEC 16.2.1, 7.2.3, 16.3.1-16.3.2). The storage of every Arg but a default template's
+    // PreparedInput (the caller's pending slot, which the caller's temporaries scope ends) ends with the body's parameters scope after its
+    // value is destroyed: a destructor's receiver (MirLocalRole.Receiver) by its layer's parts, any other where its Type may need drop, that
+    // Drop at an offset of its document (MirTerminator.Offset).
     private int ArgumentAt(BoundType? type, string? name, Koto source, int parameters, MirLocalRole role, int offset)
     {
         var local = this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
-        this.Created(local, parameters, offset);
+        if (role != MirLocalRole.PreparedInput)
+        {
+            this.Register(Cleanup.StorageDead, local, null, parameters);
+        }
+
+        if (role == MirLocalRole.Receiver)
+        {
+            this.Register(Cleanup.Fields, local, null, parameters);
+        }
+        else
+        {
+            this.Created(local, parameters, offset);
+        }
+
         return local;
     }
 }

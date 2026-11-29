@@ -172,6 +172,7 @@ fn init @6
       _2 = const () @8
       FakeRead(_0) @6
       StorageDead(_2) @8
+      StorageDead(_1) @7
       return @8
 fn grow @13
   _0: i32 return @19
@@ -179,6 +180,8 @@ fn grow @13
   _2: i32 arg by @15
   bb0:
     * _0 = Add(copy (*_1).0, copy _2) @20
+      StorageDead(_2) @15
+      StorageDead(_1) @14
       return @20
 fn top-level#0 @25
   _0: () return @25
@@ -192,6 +195,8 @@ fn scale @27
   _2: i32 arg factor @29
   bb0:
     * _0 = Mul(copy _1, copy _2) @34
+      StorageDead(_2) @29
+      StorageDead(_1) @28
       return @34
 fn pick @37
   _0: T return @45
@@ -213,8 +218,10 @@ fn pick @37
   bb3:
       drop _2 -> bb4 [keep] @43
   bb4:
+      StorageDead(_2) @43
       drop _1 -> bb5 [keep] @42
   bb5:
+      StorageDead(_1) @42
       goto bb2 @37
   bb6:
       drop _3 -> bb7 [elide] @48 s1
@@ -231,8 +238,10 @@ fn pick @37
       StorageDead(_3) @48 s1
       drop _2 -> bb11 [keep] @43
   bb11:
+      StorageDead(_2) @43
       drop _1 -> bb12 [keep] @42
   bb12:
+      StorageDead(_1) @42
       unreachable @46
 fn count @49
   _0: i32 return @64
@@ -240,6 +249,8 @@ fn count @49
   _2: i32 arg value @51
   bb0:
     * _0 = copy _2 @65
+      StorageDead(_2) @51
+      StorageDead(_1) @50
       return @65
 fn run @66
   _0: i32 return @76
@@ -254,12 +265,15 @@ fn run @66
       StorageDead(_3) @78
       drop _2 -> bb2 [keep] @68
   bb2:
+      StorageDead(_2) @68
+      StorageDead(_1) @67
       return @77
 closure @71
   _0: i32 return @72
   _1: ref/closure () -> i32 arg @71
   bb0:
     * _0 = Add(copy (*_1).0, const 1_i32) @73
+      StorageDead(_1) @71
       return @73
 fn use @79
   _0: i32 return @81
@@ -394,20 +408,23 @@ fn use @79
       _27 = grow(move _28, move _29) -> bb13 @117 s1
   bb13:
       _23 = Add(move _24, move _27) @109 s1
-      goto bb18 check bb19 @108 s1
+      goto bb19 check bb20 @108 s1
   bb14:
       return @79
   bb15:
       _0 = move _31 @79
       goto bb14 @79
   bb16:
-      StorageDead(_18) @103 s1
-      StorageDead(_14) @98 s1
-      StorageDead(_10) @93 s1
-      StorageDead(_6) @88 s1
-      StorageDead(_2) @83 s1
+      StorageDead(_1) @80
       goto bb15 @79
   bb17:
+      StorageDead(_18) @103 s1
+      StorageDead(_14) @98 s1
+      StorageDead(_10) @93 s1
+      StorageDead(_6) @88 s1
+      StorageDead(_2) @83 s1
+      goto bb16 @79
+  bb18:
       StorageDead(_30) @117 s1
       StorageDead(_29) @117 s1
       StorageDead(_28) @119 s1
@@ -416,11 +433,11 @@ fn use @79
       StorageDead(_25) @111 s1
       StorageDead(_24) @110 s1
       StorageDead(_23) @109 s1
-      goto bb16 @79
-  bb18:
-      _31 = move _23 @108 s1
-      goto bb17 @108 s1
+      goto bb17 @79
   bb19:
+      _31 = move _23 @108 s1
+      goto bb18 @108 s1
+  bb20:
       StorageDead(_30) @117 s1
       StorageDead(_29) @117 s1
       StorageDead(_28) @119 s1
@@ -434,6 +451,7 @@ fn use @79
       StorageDead(_10) @93 s1
       StorageDead(_6) @88 s1
       StorageDead(_2) @83 s1
+      StorageDead(_1) @80
       unreachable @82
 fn halt @121
   _0: i32 return @128
@@ -441,6 +459,8 @@ fn halt @121
   _2: i32 arg value @123
   bb0:
     * _0 = copy _2 @129
+      StorageDead(_2) @123
+      StorageDead(_1) @122
       return @129
 fn stopped @130
   _0: i32 return @131
@@ -468,8 +488,10 @@ fn evaluate @135
   _2: i32 arg marker @138
   bb0:
     * _0 = copy _2 @168
+      StorageDead(_2) @138
       drop _1 -> bb1 [keep] @137
   bb1:
+      StorageDead(_1) @137
       return @168
 fn replicas @169
   _0: () return @169

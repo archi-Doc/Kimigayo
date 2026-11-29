@@ -16,7 +16,7 @@ internal enum MirStatementKind : byte
 {
     Assign, // Place = Rvalue.
     StorageLive, // The storage of a Var or Temp local begins; its value is uninitialized.
-    StorageDead, // The storage of a Var or Temp local ends.
+    StorageDead, // The storage of a Var or Temp local ends, or that of every Arg local but a PreparedInput (a parameter's begun at the body's entry).
     FakeRead, // The Place is read for the analyses only (a guard's Subject, a constructor's exit request, a part a rejected form reads,
     // DECISIONS R4-M21, Z17); nothing is generated.
     EndBorrow, // A use of a reference local, after which its carrying ends (an abandoned comparison or reservation, which ends unactivated);
@@ -185,7 +185,7 @@ internal enum MirLocalKind : byte
 internal enum MirLocalRole : byte
 {
     None,
-    PreparedInput, // A parameter a later default reads (SPEC 7.2.3).
+    PreparedInput, // A parameter a later default reads (SPEC 7.2.3); the caller's pending slot, whose storage the template does not own (no StorageDead).
     PendingSlot, // A prepared argument slot of an inline default.
     GuardCandidate, // A match guard's candidate binding: its value carries γ, which its EndBorrow ends (SPEC 14.8.3, err(ended)).
     Subject, // A match subject.
