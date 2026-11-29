@@ -40,7 +40,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Equal(0, publish.GetProperty("params").GetProperty("diagnostics").GetArrayLength());
     }
 
-    // DECISIONS R7-M<b>, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
+    // DECISIONS R7-M160, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
     // HirTables.Revoke; after the open, a change to a second text and the change back, each text's diagnostics are a fresh session's.
     [Fact]
     public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText()

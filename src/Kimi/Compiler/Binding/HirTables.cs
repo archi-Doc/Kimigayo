@@ -174,7 +174,7 @@ internal partial struct HirTables
     /// <param name="parent">The edited parent.</param>
     internal static void Revoke(Koto parent)
     {
-        // DECISIONS R7-M<b>: the copy clears the lookup with its symbol, so it bypasses WriteSymbol's selected-lookup check
+        // DECISIONS R7-M160: the copy clears the lookup with its symbol, so it bypasses WriteSymbol's selected-lookup check
         // (R7-N1e2-1R), as Reset's does.
         if (parent.SyntaxOwner is { } table)
         {

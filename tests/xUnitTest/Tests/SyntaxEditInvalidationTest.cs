@@ -129,7 +129,7 @@ public class SyntaxEditInvalidationTest
         ParseTestHelper.VerifyParents(c.Kotonoha.RootKoto);
     }
 
-    // DECISIONS R7-M<b>: an edit through each entry (ReplaceAt, ReplaceChild, RemoveAttribute, a container's Clear, and a `for` loop's
+    // DECISIONS R7-M160: an edit through each entry (ReplaceAt, ReplaceChild, RemoveAttribute, a container's Clear, and a `for` loop's
     // slot), then a rebind, gives the facts a compilation gives whose first Bind follows the same edit: every tree node's semantic line
     // and HIR row, and the records (SemanticSnapshotTest.SemanticPrinter). Both trees hold the same nodes at the same source spans, so
     // the snapshot compares every node the numbering reaches. The ReplaceArgument row is a defect's regression: the Type use
