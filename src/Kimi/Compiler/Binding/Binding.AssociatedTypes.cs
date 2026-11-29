@@ -223,7 +223,7 @@ public sealed partial class Binding
 
     // SPEC 8.5.1: two keyed shapes SearchAssociated found name one conformance when they are of one declaration and one key, at `type`'s
     // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). Keys, not instances: a key's Contract Self stays,
-    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M<n>'s
+    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M253's
     // limit). Removed when SearchAssociated's keys are instantiated on both sides.
     private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
         => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||

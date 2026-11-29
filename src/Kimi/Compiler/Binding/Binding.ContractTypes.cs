@@ -101,7 +101,7 @@ public sealed partial class Binding
     // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the declaring Type first, then the receiver's
     // arguments, so a Self they carry from the receiver's context stays the context's (DECISIONS R4-M166, InstantiatedContract's order).
     // Precondition: `receiver` is a Type of the identity's declaring Type, as every reader's `ConformancesOf(receiver.Symbol)` gives (an
-    // inherited identity is read with the heir as Self, DECISIONS R4-M<n>'s limit). A `formal` without a Contract Self is StoredType's
+    // inherited identity is read with the heir as Self, DECISIONS R4-M253's limit). A `formal` without a Contract Self is StoredType's
     // image unchanged; so is every identity of an Array, Slice or Dictionary receiver (ResolveConformance), since no library Contract
     // refines a Self-carrying parent and no declaration adds a conformance to a library Type (SPEC 8.6.1).
     private BoundType? ConformanceInstance(BoundType formal, BoundType receiver)
