@@ -3606,7 +3606,7 @@ public sealed partial class MirBorrowsTest
     private static MirBody InPlace(TyCtxt types, MirBody built, int local)
     {
         var borrowed = built.Statements.ToArray().Single(x => x.Place == new MirPlace(local) && x.Rvalue.Kind == MirRvalueKind.Ref).Rvalue.Place;
-        return Copied(built, body => place => Map(body, place));
+        return Copied(types, built, body => place => Map(body, place));
 
         // The Place's projections, root first, re-made in the copy; past the local's Deref, onto the borrowed Place.
         MirPlace Map(MirBody body, MirPlace place)
