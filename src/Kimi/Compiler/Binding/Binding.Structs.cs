@@ -52,7 +52,7 @@ public sealed partial class Binding
     {
         if (this.storageStack.Count != 0)
         {
-            throw new InvalidOperationException($"Storage preparation of {type.Name} was queried during another storage walk.");
+            throw new InvalidOperationException($"Storage preparation of {TyCtxt.Name(type)} was queried during another storage walk.");
         }
 
         var rejected = false;

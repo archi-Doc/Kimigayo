@@ -167,7 +167,7 @@ public sealed partial class Binding
                 // SPEC 7.7.3, 8.10: the closure argument's minimum call receiver is the candidate's only refuted condition (TryCandidate);
                 // the receiver Note reads that parameter's own syntax.
                 var parameter = function.Parameters[receiverParameter];
-                var pattern = parameter.Type.BoundType;
+                var pattern = this.ParameterOf(new FnSig(function), receiverParameter);
                 var slot = (pattern is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? pattern.Components[0] : pattern)?.Symbol?.Name ?? "F";
                 label = $"{function.Name}: closure requires {((SemanticsKind)closureReceiver).ToString().ToLowerInvariant()}; Callable requires {((SemanticsKind)callableReceiver).ToString().ToLowerInvariant()}";
                 shapeNote ??= $"{label}. The closure argument of {parameter.InternalName} needs {CallReceiverText((SemanticsKind)closureReceiver)}, and the Callable Constraint of {slot} permits {PermittedCallsText((SemanticsKind)callableReceiver)} (SPEC 7.7.3, 8.10)";

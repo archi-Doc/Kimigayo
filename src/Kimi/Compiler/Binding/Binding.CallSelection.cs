@@ -4,6 +4,13 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
+// Call selection (SPEC 7.4.4, 10.1, 10.5.1, 10.8.1; DECISIONS R7-M52, R7-M132): the call pipeline over CallEvaluation, the one record of
+// a call's selection. A form supplies a row of its table (candidate source, FnSig source, receiver, expected Type, plan kind, inferred
+// construction target), and every form runs the same steps: the row writer, argument preparation once per pass, side-effect-free
+// evaluation in per-candidate frames, ranking (SelectBest), SPEC 7.4.4's call contract, completion of waiting arguments, the selected
+// candidate's judgments and SPEC 10.8.1's check as a query, the row's plan. SelectAt is the one selection entry, a query under
+// BeginSelectionQuery (DECISIONS BU-244, BU-252); a trial reads an input through ParameterOf (rule W while a header is open).
+//
 // SPEC 10.2-10.4, 8.4.8.2: candidate evaluation and selection, shared by a call and by a query that must not publish, the omitted base
 // selection of an implicit constructor (SPEC 6.3.6). Each candidate's accessibility is decided and its header bound before the set is
 // measured (RentCandidates); RentEvaluation and ReturnEvaluation are the one place the call's scratch is rented and returned, and
@@ -34,58 +41,6 @@ public sealed partial class Binding
         {
             throw new InvalidOperationException($"`{function.BoundSymbol?.Name}` has more Origin slots than its call measured (InternalInvariant; R7-P2 A9).");
         }
-    }
-
-    // The scratch sizes a candidate set needs, read from the bound headers of its accessible candidates (RentCandidates). Origins are
-    // solved when the caller or the enclosing Type can carry them, or when a candidate declares one, returns one or takes one. Receiver:
-    // the group has a receiver shape (SPEC 7.3.2), some candidate taking a receiver (ReceiverIndex), so a value-qualified call acquires its
-    // Receiver Expression by the Name before selection.
-    private static CandidateShape MeasureCandidates(FunctionGroup candidates, bool solveOrigins)
-    {
-        var shape = new CandidateShape { SolveOrigins = solveOrigins };
-        foreach (var candidate in candidates)
-        {
-            if (candidate.Declaration is FunctionKoto function)
-            {
-                shape.Count++;
-                shape.Receiver |= candidate.ReceiverIndex >= 0;
-                shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
-                shape.Generics = Math.Max(shape.Generics, CallSlotCount(function));
-                shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
-                shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
-                shape.SolveOrigins |= function.Origins.Count != 0 || (candidate.Type is { } resultPattern && resultPattern.CarriesOrigin);
-                for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)
-                {
-                    shape.SolveOrigins |= function.Parameters[p].Type.BoundType is { } input && input.CarriesOrigin;
-                }
-            }
-        }
-
-        return shape;
-    }
-
-    // SPEC 7.7.4, 10.1, 10.2.2: the common Function Type a call's argument is declared at by every candidate a case can still select,
-    // each one not Inapplicable (the first one's, for the record: the Owned proof does not read it). Null where one of them declares
-    // another Type there, so that some case erases nothing (an applicable `f: F` beside a resting `f: (Z, Box) -> i32`), or none is left.
-    private static BoundType? ErasedByEveryCandidate(ref CallEvaluation evaluation, int argument)
-    {
-        BoundType? erased = null;
-        for (var i = 0; i < evaluation.Count; i++)
-        {
-            if (evaluation.Evaluated[i] is not { State: not CandidateApplicability.Inapplicable, Symbol.Declaration: FunctionKoto function })
-            {
-                continue;
-            }
-
-            if (function.Parameters[evaluation.MappingOf(i)[argument]].Type.BoundType is not { Kind: BoundTypeKind.Function } declared)
-            {
-                return null;
-            }
-
-            erased ??= declared;
-        }
-
-        return erased;
     }
 
     // SPEC 10.1, 10.4, 8.3: whether a selection's classification is the call's own failure, as BindCall records it: no candidate, an
@@ -159,13 +114,63 @@ public sealed partial class Binding
         return generic?.Identifier ?? inner;
     }
 
+    // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
+    // an input through ParameterOf. Origins are solved when the caller or the enclosing Type can carry them, or when a candidate declares
+    // one, returns one or takes one. Receiver: the group has a receiver shape (SPEC 7.3.2), some candidate taking a receiver
+    // (ReceiverIndex), so a value-qualified call acquires its Receiver Expression by the Name before selection.
+    private CandidateShape MeasureCandidates(ReadOnlySpan<EvaluatedCandidate> rows, bool solveOrigins)
+    {
+        var shape = new CandidateShape { Count = rows.Length, SolveOrigins = solveOrigins };
+        foreach (ref readonly var row in rows)
+        {
+            var function = row.Signature.Function!;
+            shape.Receiver |= row.Symbol!.ReceiverIndex >= 0;
+            shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
+            shape.Generics = Math.Max(shape.Generics, CallSlotCount(function));
+            shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
+            shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
+            shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol.Type is { } resultPattern && resultPattern.CarriesOrigin);
+            for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)
+            {
+                shape.SolveOrigins |= this.ParameterOf(row.Signature, p) is { } input && input.CarriesOrigin;
+            }
+        }
+
+        return shape;
+    }
+
+    // SPEC 7.7.4, 10.1, 10.2.2: the common Function Type a call's argument is declared at by every candidate a case can still select,
+    // each one not Inapplicable (the first one's, for the record: the Owned proof does not read it). Null where one of them declares
+    // another Type there, so that some case erases nothing (an applicable `f: F` beside a resting `f: (Z, Box) -> i32`), or none is left.
+    private BoundType? ErasedByEveryCandidate(ref CallEvaluation evaluation, int argument)
+    {
+        BoundType? erased = null;
+        for (var i = 0; i < evaluation.Count; i++)
+        {
+            if (evaluation.Evaluated[i] is not { State: not CandidateApplicability.Inapplicable, Symbol.Declaration: FunctionKoto })
+            {
+                continue;
+            }
+
+            if (this.ParameterOf(evaluation.Evaluated[i].Signature, evaluation.MappingOf(i)[argument]) is not { Kind: BoundTypeKind.Function } declared)
+            {
+                return null;
+            }
+
+            erased ??= declared;
+        }
+
+        return erased;
+    }
+
     // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its requirements' or a requirement
     // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and ProbeSelection. The rows go
     // into the evaluation RentEvaluation rents (returned with it by ReturnEvaluation), or are returned alone before it is rented.
     private (EvaluatedCandidate[] Evaluated, BoundType? Self, CandidateShape Shape) NamedCandidates(Koto callee, BindingSymbol group, in FunctionGroup candidates, BindingScope scope)
     {
         var self = candidates.Requirements?.Self ?? (callee as RequirementCalleeKoto)?.Self;
-        return (this.RentCandidates(candidates, callee, scope), self, MeasureCandidates(candidates, self is not null || group.Scope.Owner is StructKoto or EnumKoto));
+        var rows = this.RentCandidates(candidates, callee, scope, out var count);
+        return (rows, self, this.MeasureCandidates(rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
     }
 
     // SPEC 10.1, 10.4, 10.5.1, 8.3 (G812 rulings 122, 123, 126, 139): a named call's own selection at `expected`, judged in full as
@@ -261,10 +266,10 @@ public sealed partial class Binding
     // its row, the one verdict its evaluation reads; a synthesized range construction pins its Kimi target, which source access does not
     // restrict (SPEC 4.6.2). Each accessible candidate's header is bound here, so the set is measured once, after every header fact
     // MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a candidate. The caller
-    // returns the rows.
-    private EvaluatedCandidate[] RentCandidates(in FunctionGroup candidates, Koto callee, BindingScope scope)
+    // returns the rows; `count` is how many it wrote, one per function candidate.
+    private EvaluatedCandidate[] RentCandidates(in FunctionGroup candidates, Koto callee, BindingScope scope, out int count)
     {
-        var count = 0;
+        count = 0;
         foreach (var candidate in candidates)
         {
             count += candidate.Declaration is FunctionKoto ? 1 : 0;
@@ -274,11 +279,12 @@ public sealed partial class Binding
         var index = 0;
         foreach (var candidate in candidates)
         {
-            if (candidate.Declaration is FunctionKoto)
+            if (candidate.Declaration is FunctionKoto function)
             {
                 var accessible = callee is SyntheticKoto || this.Accessible(candidate, scope, receiverType: this.CallReceiver(callee)?.BoundType);
                 ref var row = ref rows[index++]; // A returned row is cleared; the evaluation writes its other fields.
                 row.Symbol = candidate;
+                row.Signature = new(function);
                 row.Accessible = accessible;
                 if (accessible)
                 {
@@ -289,6 +295,12 @@ public sealed partial class Binding
 
         return rows;
     }
+
+    // SPEC 10.1, DECISIONS BU-79 (rule W): a candidate's input as a trial reads it: its signature's, or no evidence (null, which fits
+    // every argument), as a failed input is (BU-79, G206), while it holds a pending projection (the probe is memoized). No parameter
+    // Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
+    private BoundType? ParameterOf(in FnSig signature, int index)
+        => signature.Input(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
 
     // The scratch of one call's candidate evaluation, sized by its measured candidate set and returned by ReturnEvaluation: the one
     // place a selection's scratch is rented, for a call that publishes and for a query that does not. The candidate rows
@@ -306,6 +318,7 @@ public sealed partial class Binding
             Call = call,
             Callee = callee,
             Generic = generic,
+            Receiver = this.CallReceiver(callee),
             Scope = scope,
             Expected = expected,
             FrameCount = candidateCount,
@@ -591,8 +604,8 @@ public sealed partial class Binding
         for (var a = 0; a < call.ArgumentNodes.Count; a++)
         {
             var part = call.ArgumentNodes[a];
-            if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto function } && part.BoundType is null &&
-                this.KindOf(part) != PartKind.Typed && function.Parameters[evaluation.MappingOf(shaped)[a]].Type.BoundType is { } declared)
+            if (shaped >= 0 && evaluation.Evaluated[shaped] is { Symbol.Declaration: FunctionKoto } && part.BoundType is null &&
+                this.KindOf(part) != PartKind.Typed && this.ParameterOf(evaluation.Evaluated[shaped].Signature, evaluation.MappingOf(shaped)[a]) is { } declared)
             {
                 completion ??= this.CompleteNamedPartOnSplit(
                     (call, a, declared, evaluation.Scope),
@@ -600,7 +613,7 @@ public sealed partial class Binding
                     static (binding, s, type) => binding.CallType(type, s.Evaluation.Evaluated[s.Candidate].Symbol!.Declaration, s.Evaluation.Frames[s.Candidate].Types, s.Evaluation.Scope, s.Evaluation.Self, s.Evaluation.OriginsOf(s.Candidate), s.Evaluation.InputsOf(s.Candidate), s.Evaluation.Evaluated[s.Candidate].DeclaringType, s.Evaluation.Frames[s.Candidate].Lengths));
             }
 
-            if (ErasedByEveryCandidate(ref evaluation, a) is not { } erased)
+            if (this.ErasedByEveryCandidate(ref evaluation, a) is not { } erased)
             {
                 continue;
             }
@@ -725,6 +738,7 @@ public sealed partial class Binding
         internal InvocationKoto Call;
         internal Koto Callee;
         internal GenericsKoto? Generic;
+        internal Koto? Receiver; // The call's receiver (CallReceiver), written once by RentEvaluation (DECISIONS R7-M132).
         internal BindingScope Scope;
         internal BoundType? Expected;
         internal BoundType? Self;
