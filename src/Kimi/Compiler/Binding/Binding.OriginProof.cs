@@ -7,16 +7,17 @@ namespace Kimi.Compiler;
 // The Origin proof and the relation judge (SPEC 15.3.3, 15.3.6, 15.4.4, 15.6.1, 15.6.5; PLAN G74; DECISIONS R7-M66, R7-M120).
 // - Responsibility: the pure proof (ProvesOriginOutlives; Final's IsVerifiedOriginObligation) and an Origin's one resolution at its
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
-//   (FitOriginOutlives, CollectInitializerBound); a Type's clauses, proven (CheckTypeOriginRelations) or obligations at an occurrence
-//   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
-//   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
-//   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
-//   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (OriginFailure, ComparedRegionLimit,
-//   LeavesBodyRows).
+//   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
+//   proven (CheckTypeOriginRelations) or obligations at an occurrence (AddTypeClauseObligations), a callee's in a comparison
+//   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
+//   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
+//   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
+//   Callable comparison (OriginFailure, ComparedRegionLimit, LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
-// - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation) and a
-//   comparison's rows in its query's row sink (comparisonRows).
+// - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), a proven
+//   body chain's bound in the region graph with no obligation (RecordLocalRegionBound) and a comparison's rows in its query's row sink
+//   (comparisonRows).
 // - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw); between fixed Origins the judge reads premises
 //   alone, so a relation they do not prove is Unknown.
 // - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
@@ -415,10 +416,24 @@ public sealed partial class Binding
     // contract) and CallableSignatureFits set it too and form no row: no entry reads it there, and the next fit's entry clears it.
     private bool FitOrigin(BoundOrigin writtenLonger, BoundOrigin writtenShorter, Koto use, in CallableInstance comparison, ulong condition = 0)
     {
-        var longer = this.OriginAtUse(comparison.Instantiate(writtenLonger), use, comparison);
-        var shorter = this.OriginAtUse(comparison.Instantiate(writtenShorter), use, comparison);
+        var (rowLonger, rowShorter) = (comparison.Instantiate(writtenLonger), comparison.Instantiate(writtenShorter));
+        var longer = this.OriginAtUse(rowLonger, use, comparison);
+        var shorter = this.OriginAtUse(rowShorter, use, comparison);
         if (this.FitConjunct(longer, shorter, use, comparison, condition))
         {
+            // SPEC 15.3.6 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain bounds
+            // the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as recorded.
+            // Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's clause does
+            // (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none; LeavesBodyRows,
+            // DECISIONS R4-M222). The region graph's entry is case-free (RecordLocalRegionBound reads no Condition), so only a proof
+            // required in every Semantics case (`condition == 0`, SPEC 15.6.5) is recorded. Temporary (the Middle's t4d open issue): once
+            // t4d-j3's R1 gives the entry its Condition, the gate goes and the call passes the row's Condition, as it does now.
+            if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
+                ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
+            {
+                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
+            }
+
             return true;
         }
 
