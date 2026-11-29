@@ -3883,8 +3883,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // V16 (A3 6.3, shapes 1–6): N Copies of one reference, N loops with three live references and N writes through one reference keep the
     // work linear; a straight line of N borrowed locals, N borrow/write pairs of one root and N borrow/write pairs in loops grow it within
-    // the bound's dense terms, quadratically at most: each write, StorageLive and StorageDead ends its Loans in every holder, each borrow's
-    // temporary included ((ended points) × holders), and N references used at the end make each borrow scan the live holders (accesses ×
+    // the bound's dense terms, quadratically at most: each write, StorageLive and StorageDead ends its Loans in every held slot, each borrow's
+    // temporary included ((ended points) × held slots), and N references used at the end make each borrow scan the live holders (accesses ×
     // live nodes). N loops that each write a root, borrow it again into one reference and read it (review V1) leave k Loans in the
     // reference in loop k, an output quadratic in N: the worklist settles each loop before the next (R4-M65), so the passes stay constant
     // and the work and the Loan-set bytes (ν) are dense, not cubic. One operation with N operands, each carrying a Loan and each an
@@ -4024,7 +4024,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // A3 12 E8, V16 (review B3): destroying a Move Path ends the Loans of its subtree as one set, made once per path, so N borrow/write pairs
-    // of one root make Loan-set bytes (ν) linearly, though their work is dense ((ended points) × holders).
+    // of one root make Loan-set bytes (ν) linearly, though their work is dense ((ended points) × held slots).
     [Fact]
     public void TheEndedSetsOfAMovePathAreMadeOnce()
     {

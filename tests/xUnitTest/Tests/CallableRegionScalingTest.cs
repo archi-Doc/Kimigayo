@@ -41,10 +41,11 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     }
 
     // R6-check H8c D8 (H8a OQ2): A5's work and Loan-set bytes (A3 6.2's ν) on each axis at N = 16, 32, 64 grow within the axis's bound.
-    // Work: A3 6.3's dense terms "(ended points) × holders" and "accesses × live nodes" with the factor 5 of the dense rows of
-    // MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives and StorageDeads or N references are
-    // read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR term and no row: its N Callable
-    // constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant over N.
+    // Work: A3 6.3's dense terms "(ended points) × holders" (over E8's held slots, MirBorrows.Solve) and "accesses × live nodes" with
+    // the factor 5 of the dense rows of MirBorrowsTest.TheWorkScalesWithTheProgram, where N holders live across N writes, StorageLives
+    // and StorageDeads or N references are read at the end; linear (2) on results. Bytes: linear on every axis. candidates has no MIR
+    // term and no row: its N Callable constraints are Binding's, and A5's work and bytes, the MIR size and the cold analysis are constant
+    // over N.
     [Theory]
     [InlineData("results", 2)]
     [InlineData("regions", 5)]
