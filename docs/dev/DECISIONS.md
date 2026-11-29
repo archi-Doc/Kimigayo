@@ -36206,9 +36206,8 @@ Closure row of `MirCases.Branch`).
     nested or root function's written Origin naming an enclosing `let` local's written Type (`func pk(x: ref/u8 during r)` over `let r:
     ref/u8 = anchor0`; y5ok, y5ok2) is the located `Unsupported_Kd` at `during r`, no Language error, until PLAN G230 (A) removes the
     interim for both forms.
-  - **Known class-1 gaps, not moves (each accepted on dev too).** vl1c (PLAN G1085: the Callable constraint over a `let` region a
-    signature names is unchecked) and e-owsin (PLAN G1099: an Owned judgment inside a nested body of a capture whose Type names an
-    enclosing `let` region through the nested signature reads the region's value).
+  - **Known class-1 gaps: none.** vl1c is valid (G1085 closed): the comparison of vl1a and vl1cv, its environment Owned by
+    the `let` value; e-owsin's G1099 is closed by R7-M89.
   - **A captured local's region reads at its candidate (the owner's O-443 (a), verbatim 「O-443 a」 and 「「9本を一時的に拒否する」は許容します」,
     2026-11-19; SPEC 15.6.5; the Middle's R7-O2 design Revision 2 §7-§8; the scope and term of K's independent review, REVISE, whose
     fix the Middle adopted).** In a Closure body, an enclosing body's inferred region that an environment binding's Type carries
