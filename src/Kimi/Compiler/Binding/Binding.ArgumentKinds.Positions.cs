@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 // slot (WholeEvidence, Binding.ArgumentKinds.Wholes.cs) recurse into.
 // - Responsibility: the expected Type of every part's child positions (ExpectedChild) and of a value part (ExpectedTypeOf); a position
 //   is the argument parts at one parameter position, a range of positionParts: a call argument or a Case
-//   payload; each element of a Tuple or array literal part, which SPEC 10.5.1 classifies one by one at its component or element Type;
+//   payload; each part of a Tuple, array or Dictionary literal part (LiteralPart), which SPEC 10.5.1 classifies one by one at its
+//   component, element, key or value Type;
 //   and a control-flow part its call classifies by element (ClassifiedByCall; the owner, 2026-10-26): its one child position is its
 //   results at its own parameter Type, the parts of a join that supplies no candidate (Binding.ResultPropagation.Parts.cs), whose
 //   child positions are its aggregate parts' by index (SPEC 10.5.1: an array result's too, at every number of sources, each index
@@ -115,8 +116,8 @@ public sealed partial class Binding
 
     private void ClosePosition(int start) => this.positionParts.RemoveRange(start, this.positionParts.Count - start);
 
-    // The child positions of [start, end), by index (SPEC 10.5.1; the owner, 2026-10-31): of one part, its Tuple or array literal's
-    // elements (bound or not: the late evidence walks a bound one's), or the one position of a join's results its call classifies; of
+    // The child positions of [start, end), by index (SPEC 10.5.1; the owner, 2026-10-31): of one part, its literal's (IndexedChildren;
+    // bound or not: the late evidence walks a bound one's), or the one position of a join's results its call classifies; of
     // several parts, a join's, those of its aggregate parts (IndexedChildren), so that arrays of unequal length have the longest one's.
     private int ChildPositions(int start, int end)
     {
@@ -137,11 +138,12 @@ public sealed partial class Binding
         return this.ChildPositions(this.positionParts[start]);
     }
 
-    // The child positions of one part: its Tuple or array literal's elements, or the one position of a join's results.
+    // The child positions of one part: its literal's (LiteralPartCount's forms, IndexedChildren), or the one position of a join's
+    // results.
     private int ChildPositions(Koto part)
     {
         part = KotoHelper.UnwrapParentheses(part);
-        return part is TupleLiteralKoto or ArrayLiteralKoto ? IndexedChildren(part) : this.ComposedJoin(part) is null ? 0 : 1;
+        return LiteralPartCount(part) >= 0 ? IndexedChildren(part) : this.ComposedJoin(part) is null ? 0 : 1;
     }
 
     // Appends the parts of child position `index` of [start, end), each part's there (AddIndexedChild), and gives the parameter Type at
@@ -163,7 +165,7 @@ public sealed partial class Binding
         }
 
         var part = KotoHelper.UnwrapParentheses(this.positionParts[start]);
-        if (part is TupleLiteralKoto or ArrayLiteralKoto)
+        if (LiteralPartCount(part) >= 0)
         {
             this.AddIndexedChild(part, index);
         }

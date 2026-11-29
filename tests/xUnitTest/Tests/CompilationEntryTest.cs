@@ -17,12 +17,10 @@ namespace XunitTest;
 /// records generates nothing, and <c>kimi test</c> publishes its records as <c>kimi build</c> does.</summary>
 public sealed class CompilationEntryTest
 {
-    // The MIR's one Unsupported record here, at the selection `Call`: a selection through an identity premise (MirBuildTest.Unbuilt;
-    // PLAN G168b).
-    private const string Call = "s.0";
+    // The MIR's one construction record here, ExpansionLimit_Kd at g's second `Call` (MirBuildTest.Refused).
+    private const string Call = "f12()";
 
-    private static readonly string Unbuilt = MirBuildTest.Unbuilt.Declarations +
-        $"func same<T>(s: ref/T) -> i32\n    {MirBuildTest.Unbuilt.Premise}\n    return {Call}.a\nlet x = 1\n";
+    private static readonly string Unbuilt = MirBuildTest.Refused + "let x = 1\n";
 
     // R5 K1, C0b1 (DECISIONS R5-M65, R5-M146): the checked set exists after check; MIR code generation writes the module of each output
     // form, an Application's (with its entry), a test build's (the test runtime's entry; C10a, DECISIONS R5-M136) or a Library's, never
@@ -72,7 +70,7 @@ public sealed class CompilationEntryTest
             Assert.True(c.Prepare(TargetProfile.Windows.Target));
             c.Kotonoha.AddSource(new SourceDocument("Hello.kimi", Unbuilt));
             Assert.False(Analyze(c, OutputKind.Application));
-            Assert.Equal(DiagnosticCode.Unsupported_Kd, Assert.Single(c.Problems).Code);
+            Assert.Equal(DiagnosticCode.ExpansionLimit_Kd, Assert.Single(c.Problems).Code);
             c.Project.Directory = directory;
             c.Project.Name = "Hello";
             c.Project.ProjectFile.OutputPath = "out/Hello.ll";
@@ -185,7 +183,7 @@ public sealed class CompilationEntryTest
         Assert.False(c.Diagnostics.HasErrorsIn(DiagnosticPartition.Emission));
     }
 
-    // DECISIONS R5-M156 (superseding R3-1): check publishes the MIR's construction records, here the unbuilt selection's (Unbuilt), as the
+    // DECISIONS R5-M156 (superseding R3-1): check publishes the MIR's construction records, here the refused copy's (Unbuilt), as the
     // analysis's problems, control-flow Errors that reject the program and block generation.
     [Fact]
     public void CheckPublishesTheMirRecords()
@@ -198,11 +196,11 @@ public sealed class CompilationEntryTest
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         Assert.False(c.Analyze().IsVerified);
         var problem = Assert.Single(c.Problems);
-        Assert.Equal((DiagnosticCode.Unsupported_Kd, Call), (problem.Code, c.SyntaxOf(problem.Subject).ToString()));
+        Assert.Equal((DiagnosticCode.ExpansionLimit_Kd, Call), (problem.Code, c.SyntaxOf(problem.Subject).ToString()));
         Assert.Equal((false, 1), (c.Analysis.IsVerified, c.Analysis.ErrorCount));
         c.ReportAnalysis();
         var record = Assert.Single(TestDiagnostics.Of(c), x => x.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(("Unsupported_Kd", Call), (record.Code, record.Text));
+        Assert.Equal(("ExpansionLimit_Kd", Call), (record.Code, record.Text));
         Assert.False(c.Generate(TextWriter.Null)); // the gate's step 1: the MIR's record, which check published, adds no Emission record
         Assert.False(c.Diagnostics.HasErrorsIn(DiagnosticPartition.Emission));
     }
@@ -286,6 +284,118 @@ public sealed class CompilationEntryTest
     public void BuildMirBuildsOnACompilerThread() // Calls 480; the MIR builder overflowed from about 450.
         => AcceptsAndGenerates(Source(Calls(480)));
 
+    // IMPL 21.3.2 (G144x U3, O-551 (a)): a directive outside excluded syntax whose Condition is an Error only through parts the syntax
+    // depth limit cut cannot complete its selection, so the Compilation analyzes no semantic check: the cut's NestingLimit_Kd is its
+    // record, whether the program is valid past the cut or not (`(cut) and false` too: the Error absorbs the other operand; c3-ifs-1030,
+    // the parser's own skip of `true` under 1,019 parentheses). Fail-before: each I row also had dev's UnresolvedBinding_Kd at
+    // `missing` (class 4, Q13).
+    [Theory]
+    [InlineData("m-dir-use-V", "NestingLimit_Kd@1:5")]
+    [InlineData("m-dir-sel-I", "NestingLimit_Kd@1:5")]
+    [InlineData("tw-dir-I", "NestingLimit_Kd@1:5")]
+    [InlineData("t-se-return-V", "NestingLimit_Kd@2:9")]
+    [InlineData("t-se-init-V", "NestingLimit_Kd@3:9")]
+    [InlineData("t-se-return-I", "NestingLimit_Kd@2:9")]
+    [InlineData("example-I", "NestingLimit_Kd@1:1028")]
+    [InlineData("y-and-false-I", "NestingLimit_Kd@1:6")]
+    [InlineData("c3-ifs-1030-I", "NestingLimit_Kd@6:1038")]
+    // G144-37 N4, N5: a later #if's Condition is a source check and keeps its record (r1-src), as a target directive's does (r11).
+    [InlineData("r1-src-I", "NestingLimit_Kd@1:5 | UnknownCompileTimeName_Kd@4:5")]
+    [InlineData("r4-false-and-I", "NestingLimit_Kd@1:16")]
+    [InlineData("r11-stacked-missing-I", "NestingLimit_Kd@1:5 | UnknownCompileTimeName_Kd@2:5")]
+    // SPEC 19.4 lists modifier placement among the source checks, so the resting Compilation keeps ProtectedPlacement_Kd@5:20, the
+    // parser's placement check (SRCCHK, G144-43; the merge that lands second takes r1-prot's move, SC-6).
+    [InlineData("r1-prot-I", "NestingLimit_Kd@1:5 | ProtectedPlacement_Kd@5:20")]
+    public void ADirectiveThatCannotCompleteItsSelectionRestsTheCompilation(string row, string records)
+        => Assert.Equal(records, CheckedSites(Resting(row)));
+
+    // SPEC 19.4, IMPL A.4 (G144x U3): a directive inside excluded syntax selects nothing, so its cut Condition rests nothing, in a body
+    // and a member list too (review-design-u3 B1); a Condition the parser reads within L completes its selection at the parser's
+    // count (c3-ifs-1023 to -1025, E: `true` at reader count 1,020). An `#if` whose target is missing has another part in error (SPEC
+    // F.11: the target is the directive's), so its cut rests nothing (r12, G144-37 B2; fail-before: the rest dropped the
+    // UnresolvedBinding_Kd at `missing`). Each keeps dev's records.
+    [Theory]
+    [InlineData("y-rest-in-excl-I", "NestingLimit_Kd@2:9 | UnresolvedBinding_Kd@5:23")]
+    [InlineData("y-rest-in-excl-body-I", "NestingLimit_Kd@3:13 | UnresolvedBinding_Kd@6:23")]
+    [InlineData("y-rest-in-excl-member-I", "NestingLimit_Kd@3:13 | UnresolvedBinding_Kd@6:23")]
+    [InlineData("c3-ifs-1023-I", "UnresolvedBinding_Kd@10:23")]
+    [InlineData("c3-ifs-1024-I", "UnresolvedBinding_Kd@10:23")]
+    // The band open issue (PLAN G1512; G144-38): A.4's limit cuts this Condition, the parser's count does not, so the head
+    // selects and keeps the UnresolvedBinding_Kd where IMPL 21.3.2 rests on NestingLimit_Kd alone; a known limit, rejected either way.
+    [InlineData("c3-ifs-1025-I", "NestingLimit_Kd@6:1038 | UnresolvedBinding_Kd@10:23")]
+    [InlineData("r12-no-target-eof-I", "UnresolvedBinding_Kd@1:23 | NestingLimit_Kd@2:5 | MissingSyntax_Kd@2:24001")]
+    [InlineData("r12-no-target-body-I", "NestingLimit_Kd@2:9 | MissingSyntax_Kd@2:24005 | UnresolvedBinding_Kd@3:23")]
+    public void ADirectiveThatSelectsNothingOrCompletesItsSelectionRestsNothing(string row, string records)
+        => Assert.Equal(records, CheckedSites(Resting(row)));
+
+    // IMPL 21.3.2 (G144-37 N4, r6): the rest is the Compilation's, not a document's, in either order of the module's documents: the
+    // other document's source check keeps its record (UnknownCompileTimeName_Kd), its semantic ones go (dev's TypeMismatch_Kd,
+    // MixedStartupBodies_Kd and UnresolvedBinding_Kd, class 4). Records are code@document:offset.
+    [Theory]
+    [InlineData("r6-later-doc-I", "NestingLimit_Kd@A.kimi:4 | UnknownCompileTimeName_Kd@B.kimi:4")]
+    [InlineData("r6-later-doc-rev-I", "UnknownCompileTimeName_Kd@A.kimi:4 | NestingLimit_Kd@B.kimi:4")]
+    public void ARestingCompilationRunsEveryDocumentsSourceChecks(string row, string records)
+    {
+        string[] documents = [$"#if {Ors(3000)}\n    func f() => ()\n", "#if missing\n    func g() => ()\n\nlet s: string = 1\npublic func main() => f()\n"];
+        if (row == "r6-later-doc-rev-I")
+        {
+            Array.Reverse(documents);
+        }
+
+        var c = Compilation.CreateForTest();
+        c.Project.ProjectFile.OutputKind = OutputKind.Application;
+        Assert.True(c.Prepare(TargetProfile.Windows.Target));
+        c.Kotonoha.AddSource(new SourceDocument("A.kimi", documents[0]));
+        c.Kotonoha.AddSource(new SourceDocument("B.kimi", documents[1]));
+        c.Check();
+        var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(records, string.Join(" | ", errors.Select(static x => $"{x.Code}@{x.Path}:{x.Span.Start}")));
+    }
+
+    // G144-39 (G144-38 N7): a root `#if` whose Condition is 1,100 terms joined by `or`, `true` but the one p from the end (0-based) or
+    // every one an interpolated string, which a Condition does not admit (SPEC 19.2: PlainString has no interpolation). At the root the
+    // reader's count is A.4's, so F-I's mark meets the module walk where its cut stands. A string above the cut keeps its
+    // InvalidCompileTimeCondition_Kd beside the NL (no rest); at L (p 1,022) the string, whose segments take no mark, is the cut: its
+    // mark stands one level above the node past L (ErrorKoto.SkipReach) and is cut as the string, NL alone, the rest (the invalid-form
+    // record under a cut is commit (c)'s F-I move, as under the cut). Fail-before: p 1,022 and every-term threw "A skip mark at depth
+    // 1024 lies under no cut" (CheckFaulted_Kd).
+    // Rows: the interpolated term's place p (n7-interp-p<p>-I), or null for every term (n7-interp-all-I).
+    public static TheoryData<int?, string> InterpolatedTerms => new()
+    {
+        { 1018, "NestingLimit_Kd@1:5 | InvalidCompileTimeCondition_Kd@1:653" },
+        { 1019, "NestingLimit_Kd@1:5 | InvalidCompileTimeCondition_Kd@1:645" },
+        { 1020, "NestingLimit_Kd@1:5 | InvalidCompileTimeCondition_Kd@1:637" },
+        { 1021, "NestingLimit_Kd@1:5 | InvalidCompileTimeCondition_Kd@1:629" },
+        { 1022, "NestingLimit_Kd@1:5 | NestingLimit_Kd@1:621" },
+        { 1023, "NestingLimit_Kd@1:5" },
+        { 1024, "NestingLimit_Kd@1:5" },
+        { 1025, "NestingLimit_Kd@1:5" },
+        { 1026, "NestingLimit_Kd@1:5" },
+        { 1027, "NestingLimit_Kd@1:5" },
+        { null, string.Join(" | ", ["NestingLimit_Kd@1:5", "NestingLimit_Kd@1:852", .. Enumerable.Range(78, 1022).Select(static i => $"InvalidCompileTimeCondition_Kd@1:{5 + (11 * i)}")]) },
+    };
+
+    [Theory]
+    [MemberData(nameof(InterpolatedTerms))]
+    public void AMarkAboveASlotThatTakesNoMarkStandsAtTheCut(int? interpolated, string records)
+    {
+        var terms = Enumerable.Repeat(interpolated is null ? "\"a\\(1)\"" : "true", 1100).ToArray();
+        if (interpolated is { } p)
+        {
+            terms[1099 - p] = "\"a\\(1)\"";
+        }
+
+        Assert.Equal(records, CheckedSites($"#if {string.Join(" or ", terms)}\nfunc f() => ()\n\npublic func main() => ()\n"));
+    }
+
+    // `#if` with `true or` written `terms` times (G144x U3's `<ors>`): a left-deep chain past L at 1,025 terms.
+    internal static string Ors(int terms)
+        => string.Join(" or ", Enumerable.Repeat("true", terms));
+
+    // A program checked as a Library build checks it, as its errors' sites (TestDiagnostics.ErrorSites).
+    internal static string CheckedSites(string source)
+        => TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source, output: OutputKind.Library), source);
+
     // G444's probe shapes: `public func f(c: bool) -> i32` with `depth` nested levels.
     internal static string NestedIfs(int depth)
     {
@@ -319,6 +429,50 @@ public sealed class CompilationEntryTest
         }
 
         return source.Append("    return y0\n").ToString();
+    }
+
+    // G144x U3's rows (design-u3 §6).
+    private static string Resting(string row)
+    {
+        var ors = Ors(3000);
+        return row switch
+        {
+            "m-dir-use-V" => $"#if {ors}\nfunc f() => ()\n\npublic func main() => f()\n",
+            "m-dir-sel-I" => $"#if {ors}\nfunc f() -> i32 => missing\n\npublic func main() => ()\n",
+            "tw-dir-I" => $"#if {Ors(2000)}\nfunc f() => ()\n#if true\nfunc g() -> i32 => missing\n\npublic func main() => ()\n",
+            "t-se-return-V" => $"func g() -> i32\n    #if {ors}\n        return 1\n",
+            "t-se-init-V" => $"func g() -> i32\n    let x: i32\n    #if {ors}\n        x = 1\n    return x\n",
+            "t-se-return-I" => $"func g(b: bool) -> i32\n    #if {ors}\n        return 1\n    missing()\n",
+            "example-I" => $"#if {new string('(', 1100)}debug{new string(')', 1100)}\n    func helper() -> i32 => 1\nfunc main() -> ()\n    let a = helper()\n    let b: i32 = missing\n",
+            "y-and-false-I" => $"#if ({ors}) and false\nfunc f() => ()\n\npublic func main() => f()\n",
+            "y-rest-in-excl-I" => $"#if false\n    #if {ors}\n        func f() => ()\n\npublic func main() => f()\n",
+            "y-rest-in-excl-body-I" => $"#if false\n    func g() -> ()\n        #if {ors}\n            let x = 1\n\npublic func main() => missing\n",
+            "y-rest-in-excl-member-I" => $"#if false\n    struct S\n        #if {ors}\n            let x: i32\n\npublic func main() => missing\n",
+            "c3-ifs-1023-I" => NestedIfDirective(1012),
+            "c3-ifs-1024-I" => NestedIfDirective(1013),
+            "c3-ifs-1025-I" => NestedIfDirective(1014),
+            "r12-no-target-eof-I" => $"public func main() => missing\n#if {ors}",
+            "r12-no-target-body-I" => $"func h() -> ()\n    #if {ors}\npublic func main() => missing\n",
+            "r1-src-I" => $"#if {ors}\n    func f() => ()\n\n#if missing\n    func g() => ()\n\npublic func main() => f()\n",
+            "r4-false-and-I" => $"#if false and ({ors})\n    func f() => ()\n\npublic func main() => f()\n",
+            "r11-stacked-missing-I" => $"#if {ors}\n#if missing\nfunc f() => ()\n\npublic func main() => f()\n",
+            "r1-prot-I" => $"#if {ors}\n    func f() => ()\n\ngroup G\n    protected func h() => ()\n\npublic func main() => ()\n",
+            _ => NestedIfDirective(1019),
+        };
+    }
+
+    // `#if` with `parentheses` parentheses around `true` in four nested `if c` (G144x U3's c3 rows): the Condition's root stands at
+    // IMPL A.4 depth 11 and at reader count 6, so `true` stands at 11 + parentheses and at 6 + parentheses.
+    private static string NestedIfDirective(int parentheses)
+    {
+        var source = new System.Text.StringBuilder("func f(c: bool) -> i32\n");
+        for (var i = 0; i < 4; i++)
+        {
+            source.Append(' ', 4 * (i + 1)).Append("if c\n");
+        }
+
+        return source.Append(' ', 20).Append("#if ").Append('(', parentheses).Append("true").Append(')', parentheses).Append('\n')
+            .Append(' ', 24).Append("let z = 1\n    return 1\n\npublic func main() => missing\n").ToString();
     }
 
     private static Compilation Source(string source)

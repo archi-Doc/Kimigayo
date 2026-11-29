@@ -262,6 +262,7 @@ public static partial class Parser
         scan.Advance(); // The arm list is not a new lookup scope.
         var armCount = 0;
         var selected = -1;
+        Koto? cause = null; // The cause of the Conditions that are an Error.
         var fallback = default(CaseFallbackRule);
         while (scan.CanRead)
         {
@@ -290,9 +291,15 @@ public static partial class Parser
                 continue;
             }
 
-            // SwitchArm := "#" "case" (CompileCondition | "_") IndentedList<Item> (SPEC F.11), part by part.
-            var result = ScanCompileTimeCaseCondition(ref scan, ref fallback, marker);
-            invalid |= result == CompileTimeConditionResult.Error;
+            // SwitchArm := "#" "case" (CompileCondition | "_") IndentedList<Item> (SPEC F.11), part by part. The Conditions' cause
+            // follows each Condition's rule (G144-23): a recorded Error's takes it from a skip mark, so it is a skip mark only where
+            // every Condition that is an Error is cut.
+            var result = ScanCompileTimeCaseCondition(ref scan, ref fallback, marker, out var conditionCause);
+            if (result == CompileTimeConditionResult.Error)
+            {
+                _ = CompileTimeConditionEvaluator.Fail(conditionCause!, ref cause);
+            }
+
             invalid |= !ExpectCompileTimeHeaderEnd(ref scan);
             if (scan.TrySkipSeparatorsTo(TokenKind.StartBlock))
             {
@@ -319,12 +326,18 @@ public static partial class Parser
             return new(-1, scan.Diagnostic.LastError);
         }
 
-        if (invalid || fallback.Broken)
+        var partsPresent = !invalid && !fallback.Broken;
+        if (RestOnCutSelection(ref reader, marker, cause, partsPresent))
+        {
+            return new(-1, null); // The marker takes no recovery cause.
+        }
+
+        if (!partsPresent || cause is not null)
         {
             return new(-1, scan.Diagnostic.LastError);
         }
 
-        if (selected < 0 && !reader.InExcludedSyntax && !reader.IsExcluded)
+        if (selected < 0 && reader.InSelectedSyntax)
         {
             // A valid #switch with no True arm and no catch-all, where selection actually happens (SPEC 19.3). The Case Group ends
             // at its last written token, before the blank and comment lines that precede the dedented line.
@@ -333,6 +346,36 @@ public static partial class Parser
         }
 
         return new(selected, null);
+    }
+
+    /// <summary>Rests the Compilation on a directive whose selection cannot complete (IMPL 21.3.2): selection happens at it, outside
+    /// excluded syntax, its Conditions are an Error only through parts the syntax depth limit cut, and every other part of the directive
+    /// (SPEC F.11: its header lines, each arm's body, an <c>#if</c>'s target) is present, nothing else of it in error.</summary>
+    /// <param name="reader">The token reader at the directive.</param>
+    /// <param name="marker">The directive's marker.</param>
+    /// <param name="cause">The cause of the directive's Conditions that are an Error (G144-23), or <see langword="null"/>: they are
+    /// an Error only through cut parts where it is an <see cref="ErrorKoto.IsSkip"/> mark.</param>
+    /// <param name="partsPresent">Whether every other part of the directive is present and in no error.</param>
+    /// <returns><see langword="true"/> when the Compilation rests on the directive.</returns>
+    private static bool RestOnCutSelection(ref TokenReader reader, CompileTimeSwitchKoto marker, Koto? cause, bool partsPresent)
+    {
+        if (cause is not ErrorKoto { IsSkip: true } || !partsPresent || !reader.InSelectedSyntax)
+        {
+            return false;
+        }
+
+        reader.CodeContext.Kotonoha.RecordRestingSelection(marker);
+        return true;
+    }
+
+    /// <summary>Gets whether an <c>#if</c>'s target (SPEC F.11: <c>NEWLINE Item | IndentedList&lt;Item&gt;</c>) follows its header's
+    /// line: it is missing where the enclosing list or the source ends there.</summary>
+    /// <param name="next">A copy of the token reader at the header's end.</param>
+    /// <returns><see langword="true"/> when an item or an indented list follows.</returns>
+    private static bool HasCompileTimeIfTarget(TokenReader next)
+    {
+        next.SkipSeparators();
+        return next.CanRead && next.CurrentTokenKind != TokenKind.EndBlock;
     }
 
     /// <summary>Consumes a <c>#switch</c> header whose diagnostics <see cref="ScanCompileTimeSwitch"/> reported.</summary>
@@ -358,9 +401,11 @@ public static partial class Parser
     /// <param name="scan">The scanning reader positioned at <c>#case</c>.</param>
     /// <param name="fallback">The <c>#case _</c> rule of the arm list.</param>
     /// <param name="marker">The marker of the <c>#switch</c>, which receives the Condition.</param>
+    /// <param name="cause">The Error's cause (<see cref="CompileTimeConditionEvaluator.Evaluate"/>), or <see langword="null"/>.</param>
     /// <returns>The Condition's result; a <c>_</c> is True.</returns>
-    private static CompileTimeConditionResult ScanCompileTimeCaseCondition(ref TokenReader scan, ref CaseFallbackRule fallback, CompileTimeSwitchKoto marker)
+    private static CompileTimeConditionResult ScanCompileTimeCaseCondition(ref TokenReader scan, ref CaseFallbackRule fallback, CompileTimeSwitchKoto marker, out Koto? cause)
     {
+        cause = null;
         if (fallback.TryRead(ref scan))
         {
             return CompileTimeConditionResult.True;
@@ -368,7 +413,7 @@ public static partial class Parser
 
         var condition = ParseRequiredCompileTimeCondition(ref scan);
         marker.AddSource(condition);
-        return CompileTimeConditionEvaluator.Evaluate(scan.CodeContext.Compilation, condition);
+        return CompileTimeConditionEvaluator.Evaluate(scan.CodeContext.Compilation, condition, out cause);
     }
 
     // A directive header ends with its line: a NEWLINE or an IndentedList follows it (SPEC F.11).
@@ -405,7 +450,7 @@ public static partial class Parser
         reader.IsParsingCompileTimeCondition = true;
         try
         {
-            return ParseHeaderExpression(ref reader);
+            return SyntaxNesting.MarkPastLimit(ParseHeaderExpression(ref reader), reader.Depth); // Evaluated before the module's walk.
         }
         finally
         {
@@ -420,7 +465,7 @@ public static partial class Parser
         reader.Advance(2); // The caller saw '#' and 'if'.
         var condition = ParseRequiredCompileTimeCondition(ref reader);
         var invalidHeader = !ExpectCompileTimeHeaderEnd(ref reader);
-        var result = CompileTimeConditionEvaluator.Evaluate(reader.CodeContext.Compilation, condition);
+        var result = CompileTimeConditionEvaluator.Evaluate(reader.CodeContext.Compilation, condition, out var cause);
         var owner = OwningMarker(ref reader);
         var marker = owner ?? new CompileTimeSwitchKoto(ref reader, SourceSpan.FromBounds(start, reader.PreviousEnd));
         if (owner is null)
@@ -428,6 +473,8 @@ public static partial class Parser
             PlaceMarker(ref reader, marker);
         }
 
+        // The parts besides the Condition are the header's line and the target (SPEC F.11).
+        _ = RestOnCutSelection(ref reader, marker, cause, !invalidHeader && HasCompileTimeIfTarget(reader));
         marker.AddSource(condition);
         if (invalidHeader || result != CompileTimeConditionResult.True)
         {
@@ -450,7 +497,7 @@ public static partial class Parser
         if (!reader.TryConsume(TokenKind.Underscore))
         {
             condition = ParseRequiredCompileTimeCondition(ref reader);
-            _ = CompileTimeConditionEvaluator.Evaluate(reader.CodeContext.Compilation, condition);
+            _ = CompileTimeConditionEvaluator.Evaluate(reader.CodeContext.Compilation, condition, out _);
         }
 
         _ = ExpectCompileTimeHeaderEnd(ref reader);

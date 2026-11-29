@@ -52,7 +52,7 @@ public sealed partial class Binding
     {
         if (this.storageStack.Count != 0)
         {
-            throw new InvalidOperationException($"Storage preparation of {type.Name} was queried during another storage walk.");
+            throw new InvalidOperationException($"Storage preparation of {TyCtxt.Name(type)} was queried during another storage walk.");
         }
 
         var rejected = false;
@@ -330,7 +330,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var path = this.NamePath(member.Left, scope, arity: -1);
+        var path = this.NamePath(member.Left, scope, arity: Omitted);
         var projection = path.End == PathEnd.Projection ? UseNode(member.Left) as MemberAccessKoto : null;
         var projected = projection is not null ? this.BindAssociatedProjection(projection, scope) : null;
         if (path.Symbol is null && projected is null)
