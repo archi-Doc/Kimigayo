@@ -84,10 +84,10 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 7.3.2: whether the group has a receiver shape, some candidate taking a receiver (ReceiverIndex, an indexing fact: no header
-        // is bound, so an unpublished evaluation reads it too). The one statement of the fact, read by a call's measure (MeasureCandidates)
-        // and by the value path's verdict (ValuePathFailure, SPEC 9.6 ¶2); it stops at the first such candidate.
-        internal bool ReceiverShape
+        // SPEC 7.3.2: the group's receiver shape, stated by its first candidate taking a receiver (ReceiverIndex, an indexing fact: no
+        // header is bound, so an unpublished evaluation reads it too), or none. The one statement of the fact, read by a call's measure
+        // (MeasureCandidates) and by the value path's verdict (ValuePathFailure, SPEC 9.6 ¶2); it stops at the first such candidate.
+        internal BindingSymbol? ReceiverShape
         {
             get
             {
@@ -95,11 +95,11 @@ public sealed partial class Binding
                 {
                     if (candidate is { Declaration: FunctionKoto, ReceiverIndex: >= 0 })
                     {
-                        return true;
+                        return candidate;
                     }
                 }
 
-                return false;
+                return null;
             }
         }
 

@@ -459,7 +459,7 @@ public sealed partial class Binding
     private BindingFailure ValuePathFailure(SideSelection side, MemberAccessKoto step, BoundType? receiver, BindingScope scope)
         => side.Selection.Ambiguous ? BindingFailure.Ambiguous
             : side.Member is not { } found ? BindingFailure.MissingName
-            : found.Kind == BindingSymbolKind.Function && !this.GroupOf(step, found).ReceiverShape ? BindingFailure.QualificationRequired
+            : found.Kind == BindingSymbolKind.Function && this.GroupOf(step, found).ReceiverShape is null ? BindingFailure.QualificationRequired
             : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope, receiverType: receiver) ? BindingFailure.Access
             : BindingFailure.None;
 

@@ -42,7 +42,7 @@ public sealed partial class Binding
     // the Name before selection.
     private static CandidateShape MeasureCandidates(FunctionGroup candidates, bool solveOrigins)
     {
-        var shape = new CandidateShape { SolveOrigins = solveOrigins, Receiver = candidates.ReceiverShape };
+        var shape = new CandidateShape { SolveOrigins = solveOrigins, Receiver = candidates.ReceiverShape is not null };
         foreach (var candidate in candidates)
         {
             if (candidate.Declaration is FunctionKoto function)
