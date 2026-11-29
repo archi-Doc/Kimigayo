@@ -719,7 +719,7 @@ public sealed partial class Binding
     // SPEC 15.4.4, 15.3.6 (R7-O2 A4-L): `local`'s declaration fixes its regions once its last bound is recorded (BindVariableCore: after
     // its fit and its Type's well-formedness). (a) Each of its clauses but an equality (whose slot FixedRegion fixed) and one with an
     // Unstated end (SPEC 15.6.1: a failed relation adds no constraint; UnstatedRelation) is recorded as a region bound, `let` or `var`
-    // alike: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (JudgeLocalClause judges the clause
+    // alike: the clause's row (LocalClauseRow) stamped as AddObligation stamps it, with no obligation (FormLocalClause forms the row
     // after the body). (b) A `let` local's regions that have no value, the slots its written Type omits (InferLocalOrigins), are
     // published with their candidates (VarCandidate), complete at the declaration (15.4.4), or stay regions with no value (DECISIONS
     // R4-M112). (c) Waiting regions whose candidates read each other, a reading cycle (a strongly connected set over the bounds
@@ -738,7 +738,7 @@ public sealed partial class Binding
         foreach (var relation in declaration.Relations)
         {
             // AddObligation's Unstated test, read through the same predicate (UnstatedRelation): a clause with an Unstated end bounds
-            // no region, and its record, if Refuted, is AddObligation's when JudgeLocalClause judges the clause.
+            // no region, and its record, if Refuted, is AddObligation's when FormLocalClause forms the clause's row.
             if (!relation.Equality && UnstatedRelation(relation.Longer, relation.Shorter) is null)
             {
                 this.RecordLocalRegionBound(this.Stamped(this.LocalClauseRow(declaration, relation)));

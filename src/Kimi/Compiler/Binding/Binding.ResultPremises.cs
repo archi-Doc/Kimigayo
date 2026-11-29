@@ -240,7 +240,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3, 15.6.4 step 3: a clause of a selected call's result Type (a constructor's construction Type included,
-    // JudgeCallClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
+    // FormCallClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
     // DECISIONS BU-104); every other one stays the formation proof's (CheckTypeOriginRelations). With an input Type's clauses
     // (RequireInputPremises) this is the one judge of such a relation: a Type derived from an input, a slot's solution or the result holds
     // the call's region only through them.
