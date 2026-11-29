@@ -167,6 +167,23 @@ internal partial struct HirTables
         }
     }
 
+    /// <summary>Revokes an edited parent's row: its base row becomes row 0's and its plan row is dropped, so the next Bind visits
+    /// it as new and builds its plans again. The orphaned plan row goes at the next renumbering, since <see cref="Move"/> copies
+    /// referenced rows only. Its one caller is <see cref="Compilation.NoteSyntaxEdit"/>, the one edit notice; Parsing writes no
+    /// row at an edit. A node with no table has no row to revoke.</summary>
+    /// <param name="parent">The edited parent.</param>
+    internal static void Revoke(Koto parent)
+    {
+        // DECISIONS R7-M<b>: the copy clears the lookup with its symbol, so it bypasses WriteSymbol's selected-lookup check
+        // (R7-N1e2-1R), as Reset's does.
+        if (parent.SyntaxOwner is { } table)
+        {
+            table.EnsureWritable(nameof(Revoke));
+            table.Hir.CopyBase(0, table.Hir, parent.SyntaxId);
+            table.Hir.PlanIndexes[parent.SyntaxId] = 0;
+        }
+    }
+
     /// <summary>Gives the columns a renumbering of this table's module moves its rows into (<see cref="Move"/>): the base columns new, each
     /// node family's column empty over the spare arena its kept rows move into (PagedColumn.Renumbered).</summary>
     /// <param name="length">The renumbered module's id count.</param>

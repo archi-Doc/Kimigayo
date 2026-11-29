@@ -65,8 +65,7 @@ public class ArchitectureRulesTest
     // static `BoundType.X` argument is neither, and neither is the HIR table's own accessor `HirTables.X(node)`, R7-Y4's target form).
     private const string SemanticSlotReads = @"(?<!Compiler|HirTables)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:" + SemanticSlots + @")(?:\.\w+)*\s*:";
     private const string ParsingSemanticSlotSites = "Koto/Declarations/FunctionKoto.cs=2;Koto/Expressions/BinaryKoto.cs=5;" +
-        "Koto/Expressions/ControlFlow/ForKoto.cs=1;Koto/Expressions/FormattingKoto.cs=2;" +
-        "Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.Ownership.cs=4;Koto/Koto.cs=1";
+        "Koto/Expressions/FormattingKoto.cs=2;Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.cs=1";
 
     // DECISIONS R5-M162 and R5-M163 (plan §4.9 row G10, §5.4 item 4): the old generator's components R6-gen deleted, their stems
     // included, and the old analysis's instance entry points; the R8 runtime helpers are not among them. A letter in brackets keeps the

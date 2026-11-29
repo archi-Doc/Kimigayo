@@ -150,12 +150,5 @@ public sealed class ForKoto : ExpressionKoto
         slots.List(this.bindings);
         this.Iterable = slots.Slot(this.Iterable);
         this.Body = slots.Slot(this.Body);
-        if (slots.Replaced)
-        {
-            // Synthetic calls and arms retain source children; a syntax edit must not reuse the old entry or body.
-            this.Iteration?.Decomposition.Reset(null);
-            this.EntryCall = null;
-            this.Iteration = null;
-        }
     }
 }

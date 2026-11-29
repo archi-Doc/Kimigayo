@@ -40,6 +40,39 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Equal(0, publish.GetProperty("params").GetProperty("diagnostics").GetArrayLength());
     }
 
+    // DECISIONS R7-M<b>, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
+    // HirTables.Revoke; after the open, a change to a second text and the change back, each text's diagnostics are a fresh session's.
+    [Fact]
+    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText()
+    {
+        var path = Path.Combine(this.directory, "Hello.kimi");
+        string[] texts = [Broken, "func one() -> i32 => true\n", Broken];
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
+        await client.OpenAsync(path, texts[0]);
+        for (var version = 1; version <= texts.Length; version++)
+        {
+            if (version > 1)
+            {
+                await client.ChangeAsync(path, version, LspTestClient.Full(texts[version - 1]));
+            }
+
+            var publish = (await client.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params");
+            Assert.Equal(version, publish.GetProperty("version").GetInt32());
+            Assert.Equal(await Fresh(texts[version - 1]), publish.GetProperty("diagnostics").ToString());
+        }
+
+        async Task<string> Fresh(string text)
+        {
+            await using var fresh = new LspTestClient();
+            await fresh.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
+            await fresh.OpenAsync(path, text);
+            var diagnostics = (await fresh.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params").GetProperty("diagnostics");
+            Assert.NotEqual(0, diagnostics.GetArrayLength());
+            return diagnostics.ToString();
+        }
+    }
+
     // DECISIONS R5-M180: a document opened under another spelling of its file gets its diagnostics and related locations under that
     // spelling; closed, its list is cleared under that spelling, where the client holds it.
     [Theory]

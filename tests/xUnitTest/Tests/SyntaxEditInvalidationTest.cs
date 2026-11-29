@@ -129,6 +129,85 @@ public class SyntaxEditInvalidationTest
         ParseTestHelper.VerifyParents(c.Kotonoha.RootKoto);
     }
 
+    // DECISIONS R7-M<b>: an edit through each entry (ReplaceAt, ReplaceChild, RemoveAttribute, a container's Clear, and a `for` loop's
+    // slot), then a rebind, gives the facts a compilation gives whose first Bind follows the same edit: every tree node's semantic line
+    // and HIR row, and the records (SemanticSnapshotTest.SemanticPrinter). Both trees hold the same nodes at the same source spans, so
+    // the snapshot compares every node the numbering reaches. The ReplaceArgument row is a defect's regression: the Type use
+    // `Array<i32>` keeps its published selection (Binding.NamePath), and the edit's reset of its symbol threw (R7-N1e2-1R).
+    [Theory]
+    [InlineData("ReplaceArgument")]
+    [InlineData("ReplaceChild")]
+    [InlineData("RemoveAttribute")]
+    [InlineData("Clear")]
+    [InlineData("For")]
+    public void AnEditThenARebindEqualsABindAfterTheEdit(string entry)
+    {
+        var (source, edit) = Edit(entry);
+        var edited = MinimalEmissionTest.Analyze(source);
+        edit(edited);
+        var fresh = Compilation.CreateForTest();
+        Assert.True(fresh.Prepare(TargetProfile.Windows.Target));
+        fresh.Kotonoha.AddSource(new SourceDocument("Hello.kimi", source));
+        edit(fresh);
+        Assert.Equal(Snapshot(fresh), Snapshot(edited));
+    }
+
+    // A row's source and its edit, each replacement parsed from the edited source and detached.
+    private static (string Source, Action<Compilation> Edit) Edit(string entry)
+    {
+        const string Loop = "func total() -> i32\n    var values = Values.init()\n    var others = Values.init()\n    var sum = 0\n" +
+            "    for item in values\n        sum += item\n    return sum\n";
+        return entry switch
+        {
+            "ReplaceArgument" => ("func count(a: Array<i32>) -> i32\n    return 0\n", static c =>
+            {
+                var argument = Donor<GenericsKoto>("func count(a: Array<i64>) -> i32\n    return 0\n").ArgumentNodes[0];
+                Walk<GenericsKoto>(c).ReplaceArgument(0, ParseTestHelper.Detach(argument, new CodeBlockKoto(argument.CodeContext)));
+            }),
+            "ReplaceChild" => (Source, static c =>
+            {
+                var body = Twice(ParseTestHelper.ParseSuccess(Source.Replace("n * 2", "n * 3", StringComparison.Ordinal)).RootKoto).ExpressionBody!;
+                var twice = Twice(c.Kotonoha.RootKoto);
+                Assert.True(KotoHelper.Replace(twice, twice.ExpressionBody!, ParseTestHelper.Detach(body, new CodeBlockKoto(body.CodeContext))));
+            }),
+            "RemoveAttribute" => ("#Layout(\"C\")\nstruct P\n    public var a: i32\n    public var b: u8\n", static c =>
+            {
+                var type = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "P");
+                Assert.True(type.RemoveAttribute(Assert.IsType<AttributeKoto>(type.AttributeChain)));
+            }),
+            "Clear" => ("$abort(\"before\")", static c =>
+            {
+                c.Kotonoha.RootKoto.Clear();
+                c.Kotonoha.CreateCodeContext().Parse(c.Kotonoha.RootKoto, "\n$abort(\"after\")");
+            }),
+            _ => (BorrowingIterationTest.Declarations(false) + Loop, static c =>
+            {
+                var iterable = Donor<ForKoto>(BorrowingIterationTest.Declarations(false) + Loop.Replace("in values", "in others", StringComparison.Ordinal)).Iterable;
+                var loop = Walk<ForKoto>(c);
+                Assert.True(KotoHelper.Replace(loop, loop.Iterable, ParseTestHelper.Detach(iterable, new CodeBlockKoto(iterable.CodeContext))));
+            }),
+        };
+
+        static T Donor<T>(string source) => KotoTree.Walk(ParseTestHelper.ParseSuccess(source).RootKoto).OfType<T>().Single();
+
+        static T Walk<T>(Compilation c) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<T>().Single();
+
+        static FunctionKoto Twice(DeclarationContainerKoto root)
+            => root.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "twice");
+    }
+
+    // The semantic snapshot of a compilation bound after its edit, taken as SemanticSnapshotTest.Take takes a case's with its HIR rows.
+    private static string Snapshot(Compilation c)
+    {
+        c.Bind();
+        c.Binding.CheckStartup(OutputKind.Application);
+        HirTables.Publish(c);
+        c.Analyze();
+        var printer = new SemanticSnapshotTest.SemanticPrinter(hir: true);
+        printer.Print(c, c.Kotonoha);
+        return printer.ToString() + "\n" + printer.Hir;
+    }
+
     private static IReadOnlyList<Koto> Statements(Compilation c) => c.Kotonoha.GeneratedFunction!.Body!.Items;
 
     private static VariableKoto Field(Compilation c)
