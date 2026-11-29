@@ -17,10 +17,11 @@ namespace Kimi.Compiler;
 // Written, Holder, Signature, the Loan mark and the Let mark: a part reached both through a Loan's Type argument and directly, or both
 // within a `let` and a `var` environment binding, is listed both ways), so a parameter key may list a part a root key of the same Type
 // lists once.
-// Invariants: a function of the key (and of the selected part); every producer of a key (Select, Base, Leading, a Past key) steps the
-// Signature by the one rule (View, then Binding.Retention.Declared.cs's pairing and Below); Hidden only where the declared counterpart, in the declaring
-// function's view, is an abstract Type of that function itself; total over what Binding accepts (an unbound part: Type null, one
-// Unsupported entry); allocates nothing warm. The `self` test reads the step Holdings publishes (Own; Own with Raw on a past entry),
+// Invariants: a function of the key (and of the selected part); every producer of a key (Select, Base, Leading, a Past key: PastKey, the
+// one former of Select's past step and OwnParts' layers and parts) steps the Signature by the one rule (View, then
+// Binding.Retention.Declared.cs's pairing and Below); Hidden only where the declared counterpart, in the declaring function's view, is
+// an abstract Type of that function itself; total over what Binding accepts (an unbound part: Type null, one Unsupported entry);
+// allocates nothing warm. The `self` test reads the step Holdings publishes (Own; Own with Raw on a past entry),
 // never the raw Origin role (DECISIONS BU-24).
 // Must not: decide a pun, a covering, a designation or what a hidden layer reaches (A5's), read a solved Origin, a call's arguments or
 // retention (the storage walk's limit included).
@@ -189,9 +190,9 @@ public sealed partial class Binding
         var past = new PlaceKey(null, null, null, -1, at.Through);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
-            if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { } target } entry)
+            if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: not null } entry)
             {
-                past = new(target, entry.Written, entry.Holder, -1, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry));
+                past = this.PastKey(type, entry, at, declared);
                 break;
             }
         }
@@ -245,7 +246,7 @@ public sealed partial class Binding
         if (raw && complete)
         {
             var layer = this.retentionHeld[start];
-            var past = new PlaceKey(layer.Part, layer.Written, layer.Holder, -1, this.PastThrough(type, layer, part), this.SignaturePast(signature, type, layer));
+            var past = this.PastKey(type, layer, part, signature);
             into.Add(new(type, this.LayerStep(layer.Step, part), past) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
         }
 
@@ -262,14 +263,18 @@ public sealed partial class Binding
             }
             else if (entry.Step != HoldStep.Loan || entry.Part is null)
             {
-                var (through, reached) = (this.PastThrough(type, entry, part), this.SignaturePast(signature, type, entry));
-                into.Add(new(null, entry.Step, new(entry.Part, entry.Written, entry.Holder, -1, through, reached)) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
+                into.Add(new(null, entry.Step, this.PastKey(type, entry, part, signature)) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
             }
         }
 
         this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         return complete;
     }
+
+    // SPEC 5.7 (C-189): the key past `entry`, a Holdings entry of a value of `type` at `at` read with the declared counterpart
+    // `declared`: the one rule of Select's past step and OwnParts' (a raw layer's and any other part's).
+    private PlaceKey PastKey(BoundType type, in Hold entry, in PlaceKey at, BoundType? declared)
+        => new(entry.Part, entry.Written, entry.Holder, -1, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry));
 
     // SPEC 5.7 Reading a Field (C-189): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is `entry`. A
     // `during self` layer (Holdings steps it Own with Raw: DeclaredStep's `self`, review B5) is read with the path's Origin (ReplaceHolder,
