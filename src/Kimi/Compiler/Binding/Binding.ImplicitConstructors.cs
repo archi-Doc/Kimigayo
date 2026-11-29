@@ -60,8 +60,8 @@ public sealed partial class Binding
         }
 
         var candidates = FunctionGroup.Of(group);
-        var evaluated = this.RentCandidates(candidates, call.Method, this.scopes[constructor]);
-        var shape = MeasureCandidates(candidates, true);
+        var evaluated = this.RentCandidates(candidates, call.Method, this.scopes[constructor], out var count);
+        var shape = this.MeasureCandidates(candidates, evaluated.AsSpan(0, count), true);
         var query = this.BeginSelectionQuery();
         var evaluation = this.RentEvaluation(call, call.Method, null, this.scopes[constructor], null, shape); // The call has no argument.
         evaluation.Evaluated = evaluated;
