@@ -260,6 +260,9 @@ public class QualificationRequiredTest
     // the call's, whatever its head: a group with a receiver shape passes (p9 and its swap keep the call's record, a Constraint-gathered
     // group its group's own), and two paths to one function never count once (a mixed group through a value named as its Type, in both
     // orders; fail-before: the instance function first was accepted, its lookup head the Type function), as two paths to two functions do not (an instance function on H).
+    // An uncalled mixed group through a value is SPEC 7.3.4's bound method in both orders, with or without an expected Function Type,
+    // relating the receiver function (mg1-mg4; fail-before: Unsupported_Kd with the receiver function first, the lookup head the Type
+    // function: mg2, mg4); called, it selects it (mg7).
     [Theory]
     [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)\n", "QualificationRequired_Kd A.B", "V")] // p1
     [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nstruct W\n    public var v: V = V.init()\nfunc f(w: W) -> i32 => w.v.B(1)\n", "QualificationRequired_Kd w.v.B", "V")] // p3
@@ -280,6 +283,11 @@ public class QualificationRequiredTest
     [InlineData("struct A\n    public func B(x: i32) -> i32 => x\n    public func B(self, x: i32, y: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9a
     [InlineData("struct A\n    public func B(self, x: i32, y: i32) -> i32 => x\n    public func B(x: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9b
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\n    public func zero(self) -> i32 => 0\nfunc d(T: ref/H) -> i32 => T.zero()\n", "AmbiguousBinding_Kd T.zero", "")] // T4's control
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32\n    let h = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg1
+    [InlineData("struct V\n    public func m(self) -> i32 => 0\n    public func m(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg2
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32\n    let h: (i32) -> i32 = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg3
+    [InlineData("struct V\n    public func m(self) -> i32 => 0\n    public func m(x: i32) -> i32 => x\nfunc f(v: V) -> i32\n    let h: (i32) -> i32 = v.m\n    return 0\n", "BoundMethodValue_Kd v.m", "")] // mg4
+    [InlineData("struct V\n    public func m(x: i32) -> i32 => x\n    public func m(self) -> i32 => 0\nfunc f(v: V) -> i32 => v.m()\n", "", "")] // mg7
     public void AValuePathToAGroupWithNoReceiverShapeFails(string source, string records, string container)
     {
         var diagnostics = DiagnosticCorpus.Check(source, "Library", string.Empty).Diagnostics;
@@ -289,6 +297,13 @@ public class QualificationRequiredTest
             Assert.Equal("ValuePath", Assert.Single(record.Reason!, static x => x.Name == "cause").Value);
             Assert.Equal(container, Assert.Single(record.Reason!, static x => x.Name == "container").Value);
             Assert.Empty(record.Repairs ?? []);
+        }
+
+        foreach (var record in diagnostics.Where(static x => x.Code == "BoundMethodValue_Kd"))
+        {
+            // SPEC 7.3.4: the related declaration is the group's receiver function (FunctionGroup.ReceiverShape), whatever the head.
+            var related = Assert.Single(record.Related!, static x => x.Role == "declaration").Span!.Value.Start;
+            Assert.Equal(source.LastIndexOf('\n', source.IndexOf("(self", StringComparison.Ordinal)), source.LastIndexOf('\n', related));
         }
     }
 
