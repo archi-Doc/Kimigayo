@@ -86,9 +86,10 @@ public sealed partial class Binding
         }
 
         // The Type of a parameter as this candidate reads it: the declaring occurrence's Origins substituted (its Type arguments are the
-        // frame's fixed slots) and Self replaced.
+        // frame's fixed slots) and Self replaced, in the callee's terms (`normalize: false`): the caller's terms are reached only after
+        // the one pass (Type, FrameType; selfcall SF-18).
         internal readonly BoundType Pattern(BoundType pattern)
-            => this.Binding.ContractType(this.Binding.CallMemberPattern(pattern, this.DeclaringType), this.Scope, this.Self);
+            => this.Binding.ContractType(this.Binding.CallMemberPattern(pattern, this.DeclaringType), this.Scope, this.Self, normalize: false);
 
         // SPEC 10.8: one argument part's evidence for the slots of the pattern at its position (Pattern), in the early or the late pass.
         internal bool InferArgument(BoundType pattern, Koto part, bool late)
@@ -187,7 +188,7 @@ public sealed partial class Binding
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source);
                 if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
-                    var required = this.Type(memberSignature) ?? memberSignature;
+                    var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed).Type;
                     operations[i] = new(source, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }

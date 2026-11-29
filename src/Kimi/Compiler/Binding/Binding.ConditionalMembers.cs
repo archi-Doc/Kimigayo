@@ -21,14 +21,16 @@ public sealed partial class Binding
     // SPEC 9.7.1, 8.6.4: the occurrence of the Type declaring a call's candidate, whose components the candidate's container slots
     // take (FixCallSlots): a requirement candidate's is the Type of the Contract reference it is tried under (ContractReferenceType, the
     // owning inverse: a bound reference's Type, a declaration's SelfType); otherwise the callee's published declaring Type, an import's
-    // environment or the owner's own Type.
-    private BoundType? CallDeclaringType(Koto callee, BindingSymbol member, BindingSymbol? contract)
-        => contract is { } requirementContract ? this.ContractReferenceType(requirementContract)
+    // environment or the owner's own Type; null where none. It is an image of the call, so it is decided in normal form in the caller's
+    // scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring read meet one normal value.
+    private BoundType? CallDeclaringType(Koto callee, BindingSymbol member, BindingSymbol? contract, BindingScope scope)
+        => (contract is { } requirementContract ? this.ContractReferenceType(requirementContract)
             : callee is FormattingKoto { DeclaringType: { } formattingType } ? formattingType
             : callee is SyntheticKoto { DeclaringType: { } syntheticType } ? syntheticType
             : callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
             : this.ImportedEnvironment(callee) is { } environment ? environment
-            : member.Scope.Owner is StructKoto or EnumKoto || member.Scope.Owner.BoundSymbol?.Schema is { GenericSlots.Count: > 0 } ? this.SelfType(member.Scope.Owner.BoundSymbol!) : null;
+            : member.Scope.Owner is StructKoto or EnumKoto || member.Scope.Owner.BoundSymbol?.Schema is { GenericSlots.Count: > 0 } ? this.SelfType(member.Scope.Owner.BoundSymbol!) : null)
+            is { } declaringType ? this.ContractType(declaringType, scope) : null;
 
     private ConstraintProof ProveMemberConditions(BindingSymbol member, BoundType? declaringType, BindingScope scope, QuerySite site)
     {

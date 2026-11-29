@@ -435,7 +435,7 @@ public sealed partial class Binding
         operations.Clear();
         evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
-        var declaringType = this.CallDeclaringType(callee, candidate, evaluation.RequirementContractOf(index));
+        var declaringType = this.CallDeclaringType(callee, candidate, evaluation.RequirementContractOf(index), scope);
         (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (this.MeasureCallInference)
         {

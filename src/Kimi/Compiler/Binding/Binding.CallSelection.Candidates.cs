@@ -257,7 +257,7 @@ public sealed partial class Binding
             (type, solution.SlotOwner, frame, solution.Scope, solution.Self, solution.DeclaringType, part, actual),
             static (binding, check) =>
                 binding.Substitute(
-                    binding.ContractType(binding.CallMemberPattern(check.type, check.DeclaringType), check.Scope, check.Self),
+                    binding.ContractType(binding.CallMemberPattern(check.type, check.DeclaringType), check.Scope, check.Self, normalize: false),
                     SubstitutionOf(check.SlotOwner, check.DeclaringType, check.frame.Types, check.frame.Lengths)) is { } formed &&
                 !binding.AdaptsAtLayer(check.part, check.actual, formed, check.Scope, check.DeclaringType));
     }
@@ -329,7 +329,7 @@ public sealed partial class Binding
         // Result expectations use the selected receiver's container Origins, just like inputs.
         // An abstract container binder must not become a rigid call-site lifetime constraint.
         var self = solution.Self;
-        returnPattern = this.CallMemberPattern(self is null ? returnPattern : this.ContractType(returnPattern, solution.Scope, self), declaringType);
+        returnPattern = this.CallMemberPattern(self is null ? returnPattern : this.ContractType(returnPattern, solution.Scope, self, normalize: false), declaringType);
 
         // SPEC 10.8 (two phases): a structured application in the result is formed after the result's own exact sources, so a pattern
         // that held an open application is inferred again while a pass fixed something, whatever the order its parts are written in.

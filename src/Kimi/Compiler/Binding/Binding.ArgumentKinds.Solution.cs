@@ -175,9 +175,10 @@ public sealed partial class Binding
             => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs);
 
         // SPEC 10.8, 9.7.1 (selfcall F1): a pattern under the frame's Type and length slots alone, a method's container slots read from the
-        // declaring occurrence its frame is seeded from (CallSubstitution.Slot); null where a slot it names is unbound.
+        // declaring occurrence its frame is seeded from (CallSubstitution.Slot), then normalized in the caller's terms (CallType's order,
+        // selfcall SF-18); null where a slot it names is unbound.
         internal readonly BoundType? FrameType(BoundType pattern)
-            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths));
+            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths)) is { } t ? this.Binding.ContractType(t, this.Scope, this.Self) : null;
 
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
@@ -554,7 +555,7 @@ public sealed partial class Binding
                 if (this.Function.Parameters[this.Mapping[i]].Type.BoundType is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     source.BoundType is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self)) is not { } required ||
+                    this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
                     binding.PerCallStandIn(required, source, required, fixedOnly) is null)
                 {
                     continue;

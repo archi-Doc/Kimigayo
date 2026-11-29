@@ -215,6 +215,14 @@ public class GenericCallFormationBindingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 8.5.1, 10.1 step 4 (selfcall F1, S7: c1-assoc, c1-assocx): under `W<C>` the parameter `x: T.(Source).Item` is C's i32 for a
+    // typed and a literal argument; `true` is no i32, so the one candidate is inapplicable.
+    [Theory]
+    [InlineData("let i: i32 = 1\n    return w.take(i) + w.take(1)", "clean")] // c1-assoc
+    [InlineData("return w.take(true)", "1*NoApplicableOverload_Kd")] // c1-assocx
+    public void AContainerSlotsProjectionIsReadUnderTheReceiversBinding(string body, string profile)
+        => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(AssociatedOverloads + "    public func take(self: ref/Self, x: T.(Source).Item) -> i32 => 1\nfunc pick(w: ref/W<C>) -> i32\n    " + body + "\n"));
+
     // SPEC 7.4.4 step 3 (selfcall F1, c1-assoc-ovl and c1-assoc-ovl1; SF-14 item 3): `x: T.(Source).Item` and `x: bool` have one shape,
     // so the second declaration's parameter is the one record, and neither call records one of its own (dev's set, unmoved).
     [Theory]
@@ -266,6 +274,19 @@ public class GenericCallFormationBindingTest
                 throw new InvalidOperationException("Generic call formation failed.");
             }
         }));
+    }
+
+    // design-f1 §9 (selfcall F1): a call of a generic container's method with no own slot (`list.append(1)` on `Array<i32>`) rents a
+    // frame and infers over the container's fixed slots, as a constructor does; a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmContainerMethodCallWithNoOwnSlotAllocatesNothing()
+    {
+        var c = MinimalEmissionTest.Analyze("func fill(list: uniq/Array<i32>)\n    list.append(1)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var complete = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
+        Assert.True(complete, MinimalEmissionTest.Describe(c));
     }
 
     private static InvocationKoto Call(Compilation c)
