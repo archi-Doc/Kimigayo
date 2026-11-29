@@ -15487,6 +15487,8 @@ resumed by R4-M86 (2026-10-20).
     `Bound`.
   - Amended by R7-M153 (R7-P7a phase 1, 2026-11-29): the one pass reads the own column, then the slot owner's chain column, then
     `Declaring`; a pair's image reads the column the same pass picks. A nested callee's `Declaring` is its chain's container.
+  - Amended by R7-M173 (selfcall F1, 2026-11-29): CallMemberPattern, InferReferenceSlots and PerCallReferenceSlot's result read
+    leave the kept two-step reads; a method's container slots are its frame's fixed slots, read through Declaring.
 
 - **BU-180 A list is read by index, a node's children by the one walk (PLAN G609)** (2026-11-11; Front, Binding and Parsing; Major;
   redesigned one level up by its first review's B1; design `front\G609\design-r2.md` and its review ACCEPT, implementation review
@@ -32898,6 +32900,51 @@ Closure row of `MirCases.Branch`).
   declaration variance (it denotes `W`, 8.1.1); the old sentence let pairUniqLeak read a finished local. No code change (dev's
   `TypeOrigins.cs:485`). Rejected: (b) per-case variance, (c) every `s/U` invariant (rejects pairRefRead). Rows (PairVarianceTest):
   pairApplyCovOk I (by this decision), pairUniqLeak I, pairRefRead V.
+- **R7-M173 A method's solve owns its container's slots after its own, in its frame only; requirement plans publish
+  ContractReferenceType; a candidate's Types reach the caller's terms only as images of the one pass (PLAN G457 (R1)(a), G1516,
+  G711 (H1) in part; selfcall F1 commit B)** (Front unit, Back implementer, 2026-11-29; design artifacts\units\selfcall\design-f1.md
+  r4 with F's SF-8 to SF-18; an acceptance mover) SPEC 9.7.1, 10.1 step 5, 10.8, 10.8.1, 8.6.4, 8.1.3.
+  - Layout (frame only, SF-16): a method's or a requirement's frame holds its own slots, then its declaring container's effective
+    slots (`CallSlotCount`); `FrameSlot` (CallSlots) is their frame index (`own + p`), read by inference alone (Infer, the
+    exact-source and selector reads). `FixCallSlots` seeds them fixed from the declaring occurrence's Components after the explicit
+    own arguments (`SeedDeclaringSlots`, one loop with the constructor's; precondition an InternalInvariant: an occurrence of the
+    callee's container, one component per slot); an own slot no explicit argument supplies is held as its own parameter and left open.
+    `ContainerSlot`, `CallSubstitution.Slot` and `ColumnSlot` are unchanged (R7-M153): every substitution, the frame's included
+    (`SlotSolution.FrameType`, `FixedSlots.Declaring`), reads a container slot from its declaring occurrence; the solved substitution
+    keeps its own columns only (the plan's TypeArguments), Declaring the receiver's occurrence (`CallDeclaringType`). Function
+    references seed their frames the same way (`SeedReferenceContainer`).
+  - Images (SF-18): a candidate's Types reach the caller's terms only as images of the one pass, normalized after it (CallType's
+    order), and an image is decided in normal form. `CallDeclaringType` takes the call's BindingScope and returns its arm through
+    `ContractType` in that scope (null stays null), so the frame's seeded container slots and every Declaring read meet one normal
+    value. The pre-pass reads substitute Self only (`ContractType(..., normalize: false)`): `SlotSolution.Pattern`, the expected
+    result's pattern (`InferExpectedResult`), `RestsOnSplitCases`' formation, `StandIns` and CallType's Self pre-step;
+    `SlotSolution.FrameType` normalizes after the pass, as `CallType` does. No question in the callee's terms is asked in the
+    caller's scope, so a program's call caches no library-layer identity. A failed callable signature publishes
+    `this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed).Type` (its fixed slots substituted, open own
+    slots kept). Rejected: normalizing the pattern in the caller's scope before the pass (G711 (H1)'s mechanism: an identity premise
+    on the callee's own slot rewrites the slot away).
+  - Patterns: `CallMemberPattern` keeps one arm (the declaring occurrence's Origins substituted); the MemberType arm and the
+    reference sites' MemberType reads are removed, so a method's container slot reaches inference as a fixed slot, as a
+    constructor's enclosing slot does.
+  - Requirement route: `CallDeclaringType`'s first arm is the requirement group's Contract read through `ContractReferenceType`
+    (a bound reference's Type, or the declaration's SelfType). Every requirement plan's DeclaringType is ContractReferenceType of its
+    RequirementContract: the route (Calls.cs), PropertyCalls' accessor plan and RequirementItemContext; this replaces BoundContract.
+    `Synthesized` passes the reference its caller gives, with no test of its own (SF-14, SF-15): Witness(item) its Item's Components[1];
+    TyCtxt.Comparison and InstanceCollector.Witnesses (x2) `contract.Type`; Retention's RequirementSignatures the bound reference,
+    else null (a declaration is no reference, BoundContracts' published symbol); MirEffects.Solve's call-less requirement and
+    MirBuilder's tuple Composite null (a query by declaration).
+  - CandidateBindings' Owner: none for `FunctionKoto.IsRequirement` (`this.Owner = function.IsRequirement ? null : owner;`),
+    because 10.1 step 5 forms no owner clause for a requirement candidate (7.5, 8.4.2, 9.7.1, 8.1.3); SF-11, SF-12 ruled the form;
+    the uniform alternative (c1-methform) is a separate unit.
+  - Temporary: `CheckSignatureTypeConstraints` takes a required `requirement` (the Contract reference a requirement candidate is
+    tried under; its one non-null caller is Prove; FunctionItems x2 and FunctionReferences pass null). Removal: R7-C2 (b) (PLAN
+    G375). Rejected: splitting the check at the callers.
+  - Removed: the trial windows that cleared `activeRequirementContract` (Candidates, Calls x1: the winner window, BindCall's
+    boundary stays; Completion x2, InferenceBoundaries, SelectAt), BoundContract, SubstOf's `??` arm, PerCallReferenceSlot's and
+    InferReferenceSlots' MemberType.
+  - Rejected: container slots as substitution columns (`ContainerSlot`'s method arm; SF-16 (b), a second representation of
+    R7-M153's fact); design-f1 §1.3's `[..CallSlotCount]` substitution span (Prove keeps its `constructor ?` arm).
+  - Supersedes BU-182's kept item (a) for CallMemberPattern, InferReferenceSlots and PerCallReferenceSlot's result read.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
