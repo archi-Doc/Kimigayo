@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 //   the build does not include is resolved without indexing its signature or body, which the ExcludedTest context walks for its
 //   Layout and misplaced Test attributes only; a valid one is still declared, so its declaration is judged in every build (SPEC
 //   6.7.2, 18.6), and access keeps it from every product candidate set. A node no context indexes (an effect item's selector and
-//   Name, SPEC 8.11.1; a handled attribute's operand) has only its row reset (ResetOnly). The steps keep each action after the
+//   Name, SPEC 8.11.1; a handled attribute's operand; a capture entry, which its literal judges, SPEC 7.7.2) has only its row
+//   reset (ResetOnly). The steps keep each action after the
 //   subtree it follows: a loop binding's declaration after its entry, a Self context's Self after its declaration's subtree (so its
 //   parameters' provisional slots do not count it), an arm's candidates after its Pattern's subtree, a match's arms after its
 //   Expression's.
@@ -260,7 +261,7 @@ public sealed partial class Binding
     private void IndexNode(Koto node, BindingScope scope, IndexEntryKind context)
     {
         var stack = this.indexStack;
-        if (context == IndexEntryKind.ResetOnly)
+        if (context == IndexEntryKind.ResetOnly || node is CaptureKoto)
         {
             stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.ResetOnly);
             return;
