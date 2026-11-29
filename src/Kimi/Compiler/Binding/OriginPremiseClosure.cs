@@ -8,7 +8,8 @@ internal enum OriginPremiseRule : byte
     /// <summary>I1: the target itself.</summary>
     Target,
 
-    /// <summary>I2/I3: `static` or a raw-borrow anchor, which outlive every target.</summary>
+    /// <summary>I2/I3: `static`, and a raw-borrow anchor in its own body, outlive every target; in another body an anchor equals its
+    /// stated Origin (two edges, Node).</summary>
     Top,
 
     /// <summary>I4: an operand outlives its meet.</summary>
@@ -191,10 +192,21 @@ internal sealed class OriginPremiseClosure
         node = this.Node();
         this.nodes[node] = origin;
         this.index.Add(origin, node);
-        if (origin.Kind is OriginKind.Static or OriginKind.Anchor)
+        if (origin.Kind == OriginKind.Static || (origin.Kind == OriginKind.Anchor && Binding.AnchorsTopIn(origin, this.Body)))
         {
             Grow(ref this.topNodes, this.topCount + 1);
             this.topNodes[this.topCount++] = node;
+        }
+        else if (origin.Kind == OriginKind.Anchor)
+        {
+            // SPEC 15.6.5's raw sentence: in a body that carries it, an anchor equals the Origin its pointer states (I3), and has no
+            // premise where the pointer states none.
+            if (origin.Within is { } within)
+            {
+                var stated = this.Node(within, out _);
+                this.AddEdge(node, stated, OriginPremiseRule.Top);
+                this.AddEdge(stated, node, OriginPremiseRule.Top);
+            }
         }
         else if (origin.Kind == OriginKind.Intersection)
         {

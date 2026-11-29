@@ -266,6 +266,27 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(moves[0] == moves[2], series);
     }
 
+    // SPEC 15.6.5's raw sentence, 5.2.2 (PLAN G1526 P2a): n nested Closures, each capturing in turn the raw Borrow of a pointer that
+    // states `static` and relating it to `static`: in each body that carries it the anchor is no top node but one node with two edges to
+    // its stated Origin (BoundOrigin.Within), so the premise closures' work grows linearly with n = 15, 30, 60 (asserted; the time is
+    // printed). Each is valid.
+    [Fact]
+    public void ACarriedAnchorAddsItsStatedOriginOncePerEnvironment()
+    {
+        var (work, times) = (new long[3], new long[3]);
+        int[] depths = [15, 30, 60];
+        for (var i = 0; i < depths.Length; i++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(CarriedAnchor(depths[i]));
+            (work[i], times[i]) = (metrics.Insertions + metrics.Activations + metrics.Decrements, watch.ElapsedMilliseconds);
+            Assert.NotEqual(0, work[i]);
+        }
+
+        output.WriteLine($"carried anchor N {string.Join(", ", depths)}: closure work {string.Join(", ", work)}; ms {string.Join(", ", times)}");
+        Assert.True(MirBorrowsTest.Grows(work, 2.5), $"closure work {string.Join(", ", work)}");
+    }
+
     // R7-N5 B8a (R7-O2's ValueIn memo, one run's): a second Bind of the same compilation, warm (the edit counter moved or not), reads every
     // carried candidate again (as many ValueIn reads as the first run, never the first run's entries at an equal region-graph version).
     [Theory]
@@ -567,6 +588,22 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append("public func main() => ()\n").ToString();
+    }
+
+    // ACarriedAnchorAddsItsStatedOriginOncePerEnvironment's program: c1 ... c{depth} nested, each capturing x0, a raw Borrow through a
+    // pointer that states `static`, and relating it to `static`.
+    private static string CarriedAnchor(int depth)
+    {
+        var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: raw/i32 during static)\n    unsafe\n        let x0 = (*p)@ref\n");
+        var indent = "        ";
+        for (var i = 1; i <= depth; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"{indent}let c{i} = func [x0] ()\n");
+            indent += "    ";
+            source.Append(CultureInfo.InvariantCulture, $"{indent}let w{i}: ref/i32 during static = x0\n{indent}see(w{i})\n");
+        }
+
+        return Called(source, indent, depth);
     }
 
     private static OriginProofMetrics CarriedMetrics(string source) => CarriedMetrics(Carried(source));

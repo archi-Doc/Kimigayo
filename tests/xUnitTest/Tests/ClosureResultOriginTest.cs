@@ -197,6 +197,16 @@ public partial class ClosureResultOriginTest
             Records(Generic + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n" +
                 "            return func [r] () -> i32 => r@follow\n    let a = outer(p)\n    let r = applyG(a@ref)\npublic func main() => ()\n"));
 
+    // SPEC 15.8.2, 05:96, 15:914 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow formed in a
+    // Closure body is judged there as in its own body: a body-local source returned beside it stays Refuted at the returned value
+    // (rwcr-i), and the raw Borrow returned under a written result is fitted to it, in a function (rw3) and in a Closure (rw3c).
+    [Theory]
+    [InlineData("rwcr-i", "func f(p: raw/i64, c: bool) -> i64\n    let g = func [p, c] ()\n        let local: i64 = 1\n        if c\n            unsafe => return (*p)@ref\n        return local@ref\n    let r = g()\n    return 0\nConsole.writeLine(\"ok\")\n", "UnsatisfiedOriginRelation_Kd: return local@ref")]
+    [InlineData("rw3", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        return (*p)@ref\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw3c", "func f(p: raw/i64) -> i64\n    let g = func [p] (x: ref/i64) -> ref/i64 during x\n        unsafe\n            return (*p)@ref\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    public void ARawBorrowIsJudgedInTheBodyThatFormsIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // B1 (C-488's coverage rows B6, B7; SPEC 15.8.2, 15.6.4, 15.2.3, 10.1, 23.1.2; the owner's O-523 (a)): each call of a maker images its
     // per-call result Origin as its own region, so a holder fitted twice is a fit that holds (f_raw_two, valid; f_g_var and f_g_twice give
     // the literal's record alone). The region has no source: through a `let` holder or as a direct argument, `apply`'s erasure is Unknown,

@@ -3,7 +3,10 @@
 // SPEC 15.6.5's classes of an Origin in a body B, as Binding's judge and the C1-F4 view read them: fixed by the contract (FixedOrigin), fixed
 // in B (FixedIn), a region B judges through its sources (RegionIn), an enclosing body's region B reads as its value (CarriedRegion, from
 // the capture formation's fact, in turn through the regions' values), an Origin B judges through the sources the region graph records
-// (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn), a relation that takes part in region inference
+// (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn), an atom B formed (FormedIn), which a Closure's
+// inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
+// and elsewhere it equals the Origin its pointer states, BoundOrigin.Within, with no premise without one; SPEC 15.6.5's raw sentence,
+// 5.2.2), a relation that takes part in region inference
 // (ConstrainsRegions, RegionChain), a Refuted relation (RefutesOriginRelation), a pending atom (PendingAtom) and a call's region still
 // forming (FormingCallRegion: the view's row 6 marks it for the nested-body limit). They share one rule, the
 // view's row 6 (EnclosingAtom; 2a0-D section 3, DECISIONS R4-M101 E5, BU-28): in a Closure body the Origins of its captures, atoms an
@@ -22,7 +25,8 @@
 //   inferred result (Binding.ClosureResults.cs) and Owned's static check (Binding.OwnedConversions.cs); a receiver atom (ReceiverAtom)
 //   also by a Callable Constraint's record (Binding.CallableProofs.cs, ReportCallableConstraint), an Origin contract record
 //   (Binding.Diagnostics.cs, ReportOriginContract) and a value call's receiver dependence (Binding.ValueCalls.cs, HasEnvironmentOrigin).
-// - Invariants: each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
+// - Invariants: AnchorsTopIn reads only the atom's Body, and the premise graph is Within's one reader (OriginPremiseClosure.Node).
+//   Each class is decided here once, by one predicate that every reader shares; only SourcesIn, CarriedRegion and
 //   FormingCallRegion read state, the region graph's (FormingCallRegion its row's mark and bounds, LocalRegion.FixedByDeclaration and
 //   HasRecordedBound, read once no body is being bound), and the capture formation's with the regions' values (RegionValue),
 //   CarriedRegion's walk formed once per Closure
@@ -143,6 +147,27 @@ public sealed partial class Binding
     internal static bool RefutesOriginRelation(BoundOrigin longer, BoundOrigin shorter, ExecutableBody body)
         => UnstatedRelation(longer, shorter) == false || (BodyLocalIn(longer, body) && FixedIn(shorter, body));
 
+    // SPEC 15.6.5's raw sentence, 5.2.2: whether each anchor `origin` is or meets outlives every Origin in `body`: an anchor `body` formed
+    // does (RootOf's own-body row), and so does every anchor where no body is named; in a body that carries it, an anchor is a fixed Origin
+    // equal to the Origin its pointer states (BoundOrigin.Within, the premise graph's two edges), with no premise without one.
+    internal static bool AnchorsTopIn(BoundOrigin origin, ExecutableBody body)
+    {
+        if (origin.Kind == OriginKind.Anchor)
+        {
+            return !body.IsBody || RootOf(origin, ProjectionRole.None, body);
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (!AnchorsTopIn(origin.Operands[i], body))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in
     // `body`, is never followed.
     internal bool SourcesIn(BoundOrigin origin, ExecutableBody body) => this.HasRegionBounds(origin) && !EnclosingAtom(origin, body);
@@ -223,10 +248,10 @@ public sealed partial class Binding
         => atom.Kind is OriginKind.Projection or OriginKind.Anchor && !EnclosingAtom(atom, body) && !PendingAtom(atom);
 
     // SPEC 15.6.5: a finite Origin local to `body` (a Borrow's), or a meet with one; an enclosing body's Borrow is fixed in it, a pending
-    // atom neither.
+    // atom neither, and a raw anchor is never finite (AnchorsTopIn).
     private static bool BodyLocalIn(BoundOrigin origin, ExecutableBody body)
     {
-        if (origin.Kind is OriginKind.Projection or OriginKind.Anchor)
+        if (origin.Kind == OriginKind.Projection)
         {
             return FormedIn(origin, body);
         }

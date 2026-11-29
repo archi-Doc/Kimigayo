@@ -78,7 +78,7 @@ public sealed partial class Binding
 
     // SPEC 15.4.4, 15.6.5 (PLAN G492-a (ii) revision 2): whether a local region of a body takes part in a fit at `use`, each Type read
     // there (RegionValuesAt), so a `let` region of the use's own body takes part as its value: the fit then leaves its Origin positions
-    // as rows at the use (FitsValueAt, a control-flow join), and otherwise is judged where it is formed.
+    // as rows at the use (FitsValueAt, its one reader), and otherwise is judged where it is formed.
     internal bool RegionalAt(BoundType actual, BoundType expected, Koto use)
         => this.HasLocalRegion(this.RegionValuesAt(actual, use)) || this.HasLocalRegion(this.RegionValuesAt(expected, use));
 

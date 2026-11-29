@@ -620,6 +620,60 @@ public class ClosureEnvironmentOriginTest
     public void EachBorrowOfALocalOrParameterRootHasItsOwnOrigin(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 15:914, 05:96, 15:913 (PLAN G1526 P2a; labels from SPEC b3ed3d884 before the runs, temp\g1526): a raw Borrow's anchor
+    // outlives every Origin only in the body that forms it. A Closure body that carries it reads it as a fixed Origin equal to its
+    // pointer's stated Origin, with no premise when the pointer states none, so the carried relation is Unknown (class 1, accepted
+    // before): the anchor beside a later `static` bound (pd2), alone (rws), and a `var` an assignment bounds by an anchor beside `a` (rwm),
+    // beside `static` (rwm-s) or by `a` beside a parameter's Origin (rwm-q; G1526-20: an assignment's fit is the row). Valid: the anchor's
+    // own body (ow1), no anchor (t5; t10 keeps dev's records, the located Unsupported_Kd of a group Field's Borrow and the open issue's
+    // InvalidOriginBinding_Kd), one atom at both ends (rw1, rw2, rwl, rwlb, rwlb-c, rwc, sv1, sv2), and a stated `static` (rw2s, carried
+    // twice in rw2s2) or parameter Origin (rw2q).
+    [Theory]
+    [InlineData("pd2", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let h: ref/i64 during a = s\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rws", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a] () -> ref/i64 during static => a")]
+    [InlineData("rwm", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during a => x")]
+    [InlineData("rwm-s", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = s\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x")]
+    [InlineData("rwm-q", "func f(p: raw/i64, q: ref/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = q\n        b = a\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x\n    return 0\nConsole.writeLine(\"ok\")\n", "UnprovenOriginRelation_Kd: let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during q => x")]
+    [InlineData("rw2s", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during static => a\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2s2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> i64\n            let h = func [a] () -> ref/i64 during static => a\n            return 0\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2q", "func f(x: ref/i64, p: raw/i64 during x) -> i64\n    unsafe\n        let a = (*p)@ref\n        let g = func [a] () -> ref/i64 during x => a\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("ow1", "func f(p: raw/i64, x: ref/i64) -> ref/i64 during x\n    unsafe\n        var v = (*p)@ref\n        return v\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t5", "group Api\n    public let item: i64 = 0\n        get() -> i64\n            let b = storage@ref\n            let a = b\n            let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n            return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("t10", "group Api\n    public let item: i64 = 0\nfunc f(p: ref/i64) -> i64\n    var v = Api.item@ref\n    let a = v\n    v = p\n    let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd: var v = Api.item@ref | InvalidOriginBinding_Kd: let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x")]
+    [InlineData("rw1", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rw2", "func f(p: raw/i64 during static) -> i64\n    unsafe\n        let a = (*p)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwl", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb", "func f(p: raw/i64) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwlb-c", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        v = s\n        let a = v\n        var b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("rwc", "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        let c: ref/i64 during a = a\n        let g = func [a, c] (x: ref/i64 during a) -> ref/i64 during c => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv1", "func f(p: raw/i64, s: ref/i64 during static) -> i64\n    unsafe\n        var v = (*p)@ref\n        let a = v\n        v = s\n        let g = func [a, v] (x: ref/i64 during v) -> ref/i64 during a => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    [InlineData("sv2", "func f(p: raw/i64) -> i64\n    unsafe\n        let r = (*p)@ref\n        let q = r@follow@raw\n        let a = (*q)@ref\n        let b = a\n        let g = func [a, b] (x: ref/i64 during a) -> ref/i64 during b => x\n    return 0\nConsole.writeLine(\"ok\")\n", "")]
+    public void ACarriedRawBorrowsAnchorIsItsStatedOrigin(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    // SPEC 15:442, 15:913-914, 23.1 (PLAN G1526 P2a, ruling G1526-20; label from SPEC b3ed3d884 before the runs, temp\g1526\rwm-st):
+    // rwm's `b` fitted to `static` is rejected either way, since neither anchor outlives `static`; an assignment's anchor bounds `b` as an
+    // initializer's does, so `x` has a record for each raw Borrow, each relating its Borrow as the origin (before P2a's fit rule: the
+    // first alone).
+    [Fact]
+    public void AnAssignedAnchorIsAnOriginOfTheCarriedVariablesRecord()
+    {
+        const string Source = "func f(p: raw/i64) -> i64\n    unsafe\n        let a = (*p)@ref\n        var b = a\n        b = (*p)@ref\n        let g = func [a, b] (x: ref/i64 during b) -> ref/i64 during static => x\n    return 0\nConsole.writeLine(\"ok\")\n";
+        var records = DiagnosticCorpus.Check(Source).Diagnostics.Select(static x => $"{x.Code} {At(x.Span)} <- {string.Join(", ", (x.Related ?? []).Select(static r => $"{r.Role} {At(r.Span)}"))}");
+        Assert.Equal($"{Unproven} 6:79 <- origin 3:17 | {Unproven} 6:79 <- origin 5:13", string.Join(" | ", records));
+
+        static string At(SourceSpan? span)
+        {
+            if (span is not { } at)
+            {
+                return "?";
+            }
+
+            var line = Source.AsSpan(0, at.Start).Count('\n') + 1;
+            return $"{line}:{at.Start - Source.LastIndexOf('\n', at.Start - 1)}";
+        }
+    }
+
     // SPEC 3.6, 7.7.3, 15.6.5, 15.8.2 (PLAN G922 envr Revision 2; DECISIONS BU-17's pattern; labels from SPEC before the runs,
     // design-envr-r2 and review-envr-r2): a Closure literal's own temporary is a Place of the body that evaluates it, apart from its
     // call receiver ρ, so a Borrow of the literal, a literal argument's implicit Borrow and a Shared call's receiver Borrow are

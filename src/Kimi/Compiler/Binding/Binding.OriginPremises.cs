@@ -46,7 +46,8 @@ public sealed partial class Binding
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
     // `condition` (none: every case). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable
-    // relations (Binding.Retention.cs) all write through it.
+    // relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body
+    // that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition = 0)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
@@ -78,13 +79,14 @@ public sealed partial class Binding
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first. Otherwise one environment
+    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
+    // are top in `body` (AnchorsTopIn); in a body that carries it the closure decides. Otherwise one environment
     // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
     // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
     private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
-        if (OriginOutlives(longer, shorter))
+        if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
             return true;
         }
