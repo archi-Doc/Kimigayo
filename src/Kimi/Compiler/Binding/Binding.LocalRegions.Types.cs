@@ -114,17 +114,18 @@ public sealed partial class Binding
             return own;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var typeParts = this.PartsOf(type);
+        for (var i = 0; i < typeParts.Origins.Count; i++)
         {
-            if (this.RegionCarrier(type.OriginArguments[i], origin, use) is { } argument)
+            if (this.RegionCarrier(typeParts.Origins[i], origin, use) is { } argument)
             {
                 return argument;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < typeParts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.CarrierPart(type.Components[i], origin, use, query) is { } part)
+            if (this.FirstVisit(typeParts.Types[i], query) && this.CarrierPart(typeParts.Types[i], origin, use, query) is { } part)
             {
                 return part;
             }
@@ -149,17 +150,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (HasLocalRegion(type.OriginArguments[i]))
+            if (HasLocalRegion(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.LocalRegionPart(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query) && this.LocalRegionPart(parts.Types[i], query))
             {
                 return true;
             }
@@ -180,17 +182,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (this.HasRegionBounds(type.OriginArguments[i]))
+            if (this.HasRegionBounds(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.RegionBoundsPart(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query) && this.RegionBoundsPart(parts.Types[i], query))
             {
                 return true;
             }
@@ -316,16 +319,17 @@ public sealed partial class Binding
         }
 
         Mark(part.Origin);
-        for (var i = 0; i < part.OriginArguments.Count; i++)
+        var parts = this.PartsOf(part);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            Mark(part.OriginArguments[i]);
+            Mark(parts.Origins[i]);
         }
 
-        for (var i = 0; i < part.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(part.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.MarkMerged(part.Components[i], owner, query);
+                this.MarkMerged(parts.Types[i], owner, query);
             }
         }
 

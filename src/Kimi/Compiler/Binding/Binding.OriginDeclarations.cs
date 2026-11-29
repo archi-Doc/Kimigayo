@@ -14,6 +14,12 @@ public sealed partial class Binding
     private readonly DiscoveredOriginRows discoveredOrigins;
     private OriginRewriteVisitor? originRewriteVisitor;
 
+    // SPEC 15.3.5, 6.1.3 (R7-P7b-2): a Type's parts as every relation, identity, inference, rewrite and display walk reads them, in one
+    // numbering: its Origin arguments, then its held row's Origin slots (Origins), and its components, then its held row's Type slots
+    // (Types), the held row being the instance a Type-held definition is read in (TyCtxt.HeldInstance), numbered as InheritedArguments
+    // numbers it. No held row yet: the Type's own parts.
+    internal TypeParts PartsOf(BoundType type) => new(type.OriginArguments, type.Components);
+
     private static Koto? OriginOwner(Koto node)
     {
         for (var current = node; current is not null; current = current.Parent)
@@ -771,6 +777,9 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
     }
+
+    // A Type's parts in PartsOf's numbering: its Origin parts and its Type parts.
+    internal readonly record struct TypeParts(IReadOnlyList<BoundOrigin> Origins, IReadOnlyList<BoundType> Types);
 
     private sealed class OriginRewriteVisitor(Binding binding) : KotoVisitor
     {

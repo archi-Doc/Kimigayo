@@ -590,7 +590,7 @@ public sealed partial class Binding
                 // class's form in the solve's view (SlotFrame.View), once, before every comparison below; the Completion unthreaded
                 // (ClassForm's contract). The evidence is formed at Infer's head (R7-C3), so a first binding and a decomposition read it formed.
                 previous = this.ClassForm(previous, frame.View, out _); // the evidence is formed at Infer's head
-                if (!ReferenceEquals(previous, actual) && (HasOpenOrigin(previous) || HasOpenOrigin(actual)))
+                if (!ReferenceEquals(previous, actual) && (this.HasOpenOrigin(previous) || this.HasOpenOrigin(actual)))
                 {
                     // SPEC 10.8: no argument fixes a slot first by traversal order. Another argument's Origin at an open position
                     // solves it, whichever comes first; two open positions keep the earlier region.
@@ -713,19 +713,20 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < pattern.OriginArguments.Count; i++)
+        var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
+        for (var i = 0; i < patternParts.Origins.Count; i++)
         {
-            if (!inferOrigins && evidence is null && !ReferenceEquals(pattern.OriginArguments[i], actual.OriginArguments[i]))
+            if (!inferOrigins && evidence is null && !ReferenceEquals(patternParts.Origins[i], actualParts.Origins[i]))
             {
                 return false;
             }
         }
 
-        for (var i = 0; i < pattern.Components.Count; i++)
+        for (var i = 0; i < patternParts.Types.Count; i++)
         {
             if (!this.Infer(
-                pattern.Components[i],
-                actual.Components[i],
+                patternParts.Types[i],
+                actualParts.Types[i],
                 binder,
                 frame,
                 inferOrigins,

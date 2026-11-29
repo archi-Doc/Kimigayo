@@ -303,43 +303,45 @@ public sealed partial class Binding
             this.CollectCallRelations(actual.Components[i], expected.Components[i], pattern?.Components[i], invariant || exclusive, context, slot);
         }
 
-        for (var i = 0; i < actual.OriginArguments.Count; i++)
+        var (actualParts, expectedParts) = (this.PartsOf(actual), this.PartsOf(expected));
+        var patternParts = pattern is null ? (TypeParts?)null : this.PartsOf(pattern);
+        for (var i = 0; i < actualParts.Origins.Count; i++)
         {
             var variance = this.OriginArgumentVariance(actual, i, this);
             var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
             if (both || variance == OriginVariance.Covariant)
             {
-                this.FormCallRelation(context.At, actual.OriginArguments[i], expected.OriginArguments[i], both, pattern?.OriginArguments[i], null, context: context, slot: slot);
+                this.FormCallRelation(context.At, actualParts.Origins[i], expectedParts.Origins[i], both, patternParts?.Origins[i], null, context: context, slot: slot);
             }
             else
             {
-                this.FormCallRelation(context.At, expected.OriginArguments[i], actual.OriginArguments[i], false, pattern?.OriginArguments[i], null, context: context, slot: slot);
+                this.FormCallRelation(context.At, expectedParts.Origins[i], actualParts.Origins[i], false, patternParts?.Origins[i], null, context: context, slot: slot);
             }
         }
 
-        for (var i = 0; i < actual.Components.Count && actual.Kind != BoundTypeKind.Semantics; i++)
+        for (var i = 0; i < actualParts.Types.Count && actual.Kind != BoundTypeKind.Semantics; i++)
         {
-            var part = pattern?.Components[i];
+            var part = patternParts?.Types[i];
             if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count)
             {
                 var variance = schema.GenericSlots[i].OriginVariance;
                 if (invariant || variance is OriginVariance.Invariant or OriginVariance.Unused)
                 {
-                    this.CollectCallRelations(actual.Components[i], expected.Components[i], part, true, context, slot);
+                    this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, true, context, slot);
                 }
                 else if (variance == OriginVariance.Covariant)
                 {
-                    this.CollectCallRelations(actual.Components[i], expected.Components[i], part, false, context, slot);
+                    this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, false, context, slot);
                 }
                 else
                 {
-                    this.CollectCallRelations(expected.Components[i], actual.Components[i], null, false, context, slot);
+                    this.CollectCallRelations(expectedParts.Types[i], actualParts.Types[i], null, false, context, slot);
                 }
 
                 continue;
             }
 
-            this.CollectCallRelations(actual.Components[i], expected.Components[i], part, invariant, context, slot);
+            this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, invariant, context, slot);
         }
     }
 

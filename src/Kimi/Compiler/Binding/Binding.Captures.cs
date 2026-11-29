@@ -281,16 +281,17 @@ public sealed partial class Binding
         }
 
         this.CarryOrigin(plan, type.Origin);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            this.CarryOrigin(plan, type.OriginArguments[i]);
+            this.CarryOrigin(plan, parts.Origins[i]);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CarryPart(plan, type.Components[i], query);
+                this.CarryPart(plan, parts.Types[i], query);
             }
         }
     }

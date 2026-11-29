@@ -156,10 +156,11 @@ public sealed partial class Binding
             Add(p, a, polarity, SlotCondition(actual, this, inference.Use, inference.Comparison));
         }
 
-        for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, actual.OriginArguments.Count); i++)
+        var (patternParts, actualParts) = (this.PartsOf(pattern), this.PartsOf(actual));
+        for (var i = 0; i < Math.Min(patternParts.Origins.Count, actualParts.Origins.Count); i++)
         {
             var variance = this.OriginArgumentVariance(pattern, i, this);
-            Add(pattern.OriginArguments[i], actual.OriginArguments[i], ComposePolarity(polarity, variance), 0);
+            Add(patternParts.Origins[i], actualParts.Origins[i], ComposePolarity(polarity, variance), 0);
         }
 
         // SPEC 15.3.4, 10.7: inside a Function Type pair, each side's own per-call Origins (an Input Origin of its BoundType.Binder) are

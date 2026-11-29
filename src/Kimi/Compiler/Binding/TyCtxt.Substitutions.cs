@@ -8,7 +8,9 @@
 // with its Formation (Apply); a substitution in an instance by the substitution alone, with its Formation (Compose); a Type in an
 // instance with its storage verdict (Instance: Apply, then Binding's one storage query, Binding.PrepareTypeStorage; DECISIONS BU-36,
 // BU-38, R4-M139); Binding's completeness, the premise of a Rejected verdict's contract (BindingComplete); and the instance a reader of
-// an instance's storage reads (ReadableInstance: Instance, then Binding.Readable's guard; R4-M139).
+// an instance's storage reads (ReadableInstance: Instance, then Binding.Readable's guard; R4-M139); the held row's accessors (R7-P7b-2):
+// the instance a Type-held definition is read in (HeldInstance), its context once a rewrite maps that instance (MapHeld), and the identity
+// of two Types' contexts and of their own layers but their Origins (SameContext, SameExceptOrigins).
 // Formation, this file's representation: whether a substitution formed its instance, the cause travelling with a null one (Apply's
 // Type, Compose's Subst): Formed (and only then an instance), Incomplete (a step that does not complete; read as a broken contract in a
 // complete compilation, R5-M151), HeightLimit (Binding.TypeHeight's
@@ -89,6 +91,29 @@ internal sealed partial class TyCtxt
     // per-use opening. A reader reads a Type after its closing step, so the gate is decided on the closed, normalized instance.
     internal static Subst? NestedInstance(BoundType nested)
         => HeldType(nested) is { } held && HasOriginPosition(held) ? null : nested.InstanceContext;
+
+    // SPEC 6.1.3 (R7-P7b-2): the instance a Type-held definition is read in, the one accessor of the held row: its held instance
+    // (HeldType), or for a Closure or an Item with no context whose declaring Type is a Type, the own frame's (SelfType); null for any
+    // other Type. Every reader that maps or reads that instance reads it here (Binding.PartsOf, SameContext, MapHeld's callers).
+    internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? (nested is { InstanceContext: null, Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol: { } symbol } && this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null);
+
+    // SPEC 6.1.3 (R7-P7b-2): the context of a Type-held definition whose held instance a rewrite mapped to `image` (HeldInstance): the
+    // context itself where the image is the held instance, or where there is none (the own frame keeps its identity); else HeldContext's.
+    internal Subst? MapHeld(BoundType type, BoundType image)
+        => type.InstanceContext is null || ReferenceEquals(image, HeldType(type)) ? type.InstanceContext : this.HeldContext(type.Symbol!, image);
+
+    // SPEC 8.2.3 (R7-P7b-2): whether two Types' contexts are one for their identity (a reference test).
+    internal bool SameContext(BoundType a, BoundType b) => ReferenceEquals(a.InstanceContext, b.InstanceContext);
+
+    // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
+    // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
+    // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides; their contexts are one
+    // (SameContext). A raw layer's Origin is compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
+    internal bool SameExceptOrigins(BoundType a, BoundType b)
+        => a.Kind == b.Kind && ReferenceEquals(a.Symbol, b.Symbol) && a.Name == b.Name && a.Semantics == b.Semantics && a.Length == b.Length &&
+            ReferenceEquals(a.LengthExpression, b.LengthExpression) && this.SameContext(a, b) &&
+            a.LengthArguments.AsSpan().SequenceEqual(b.LengthArguments) && a.Components.Count == b.Components.Count &&
+            a.OriginArguments.Count == b.OriginArguments.Count && ReferenceEquals(a.RawOrigin, b.RawOrigin);
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-60): the one producer of a holder's instance from an instance of a definition nested in it at any
     // depth (Chain): the instance itself where it is the holder's; else the suffix of its columns from the holder's base, with its

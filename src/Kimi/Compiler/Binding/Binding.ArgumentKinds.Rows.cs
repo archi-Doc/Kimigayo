@@ -298,18 +298,19 @@ public sealed partial class Binding
             AddName(slot, polarity, ref covariant, ref other, ref contract);
         }
 
+        var parts = this.PartsOf(type);
         if (type.CarriesOrigin)
         {
             this.AddOriginNames(type.Origin, polarity, solution, ref covariant, ref other, ref contract);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                this.AddOriginNames(type.OriginArguments[i], OriginArgumentPolarity(type, i, polarity, this), solution, ref covariant, ref other, ref contract);
+                this.AddOriginNames(parts.Origins[i], OriginArgumentPolarity(type, i, polarity, this), solution, ref covariant, ref other, ref contract);
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            this.AddNames(type.Components[i], this.SlotComponentPolarity(type, i, polarity), solution, ref covariant, ref other, ref contract);
+            this.AddNames(parts.Types[i], this.SlotComponentPolarity(type, i, polarity), solution, ref covariant, ref other, ref contract);
         }
     }
 

@@ -362,7 +362,7 @@ public sealed partial class Binding
             var inferredLength = expected.Kind == BoundTypeKind.FixedArray && expected.Length < 0;
             var openLength = actual.LengthExpression is { ContainsOpenSlot: true } || expected.LengthExpression is { ContainsOpenSlot: true };
             var same = actual.Kind == expected.Kind && actual.Semantics == expected.Semantics && ReferenceEquals(actual.Symbol, expected.Symbol) &&
-                ReferenceEquals(actual.InstanceContext, expected.InstanceContext) && actual.LengthArguments.AsSpan().SequenceEqual(expected.LengthArguments) &&
+                this.owner.types.SameContext(actual, expected) && actual.LengthArguments.AsSpan().SequenceEqual(expected.LengthArguments) &&
                 (inferredLength || openLength || (actual.Length == expected.Length && ReferenceEquals(actual.LengthExpression, expected.LengthExpression))) &&
                 actual.Components.Count == expected.Components.Count && actual.OriginArguments.Count == expected.OriginArguments.Count;
             this.metOpenSlot |= same && openLength && !ReferenceEquals(actual.LengthExpression, expected.LengthExpression);
@@ -451,10 +451,11 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < actual.OriginArguments.Count; i++)
+            var (actualParts, expectedParts) = (this.owner.PartsOf(actual), this.owner.PartsOf(expected));
+            for (var i = 0; i < actualParts.Origins.Count; i++)
             {
-                var a = actual.OriginArguments[i];
-                var b = expected.OriginArguments[i];
+                var a = actualParts.Origins[i];
+                var b = expectedParts.Origins[i];
                 if (ReferenceEquals(a, b) || structural)
                 {
                     continue;
@@ -497,10 +498,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < actual.Components.Count; i++)
+            for (var i = 0; i < actualParts.Types.Count; i++)
             {
-                var a = actual.Components[i];
-                var b = expected.Components[i];
+                var a = actualParts.Types[i];
+                var b = expectedParts.Types[i];
                 if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema)
                 {
                     var variance = schema.GenericSlots[i].OriginVariance;
@@ -593,7 +594,7 @@ public sealed partial class Binding
         }
 
         private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, ulong condition = 0)
-            => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.binding, this.use, condition) :
+            => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.owner, this.binding, this.use, condition) :
                 this.binding is null ? OriginOutlives(a, b) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits
