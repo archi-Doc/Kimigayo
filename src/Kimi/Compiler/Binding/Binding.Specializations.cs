@@ -26,7 +26,7 @@ public sealed partial class Binding
 
     /// <summary>Gets an Origin of a generic body in the instance a substitution makes (TyCtxt.Compose): its Origins and inputs, the pair
     /// Origins its Type arguments bind and the stored Origins of the Type declaring its target, in one pass over the binder pair the
-    /// instance's Types are read under (SubstitutionOf(Subst), as StorageInstance; R7-M&lt;m&gt;).</summary>
+    /// instance's Types are read under (SubstitutionOf(Subst), as StorageInstance; R7-M153).</summary>
     /// <param name="origin">The body's Origin.</param>
     /// <param name="subst">The instance's substitution.</param>
     /// <returns>The Origin in the instance.</returns>
@@ -418,7 +418,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            this.partPrerequisites[function] = part;
+            this.Rest(function, RestRole.Part, part);
             this.Fail(function, BindingFailure.Unsupported, true);
             return true;
         }

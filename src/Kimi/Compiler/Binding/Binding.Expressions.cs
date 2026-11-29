@@ -308,7 +308,7 @@ public sealed partial class Binding
         else if (temporary is not null)
         {
             actual = this.BindNodeCore(node, scope, temporary);
-            if (actual is null && node.BindingFailure == BindingFailure.None && this.prerequisites.ContainsKey(node))
+            if (actual is null && node.BindingFailure == BindingFailure.None && this.HasRest(node, RestRole.Read))
             {
                 actual = node.BoundType = temporary;
             }
