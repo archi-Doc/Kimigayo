@@ -12,6 +12,11 @@ namespace XunitTest;
 
 public class OriginProofScalingTest(ITestOutputHelper output)
 {
+    // The chain rows' View and Sink (LetChain; Sink is contravariant in input, SPEC 15.3.5's Callback).
+    private const string ChainView = "struct View<T> {source}\n    public let data: ref/T during source\n";
+
+    private const string SinkView = "struct Sink<T> {input}\n    public let call: (View<T> during input) -> ()\n";
+
     public static TheoryData<string, string?> Families
     {
         get
@@ -101,34 +106,30 @@ public class OriginProofScalingTest(ITestOutputHelper output)
 
     // SPEC 15.3.6, 15.6.1 (R7-O2 A4-L; its implementation review's C1): one `let` of a Tuple of n `View<T>{r_i}` slots, each fit to its own
     // x_i, with the local clauses `origin r_{i+1}.source outlives r_i.source` written in reverse order, so each slot's upper bounds name
-    // the next slot: r_i is x_i and every later x. Each size is valid. The candidate walks' steps (CandidateSteps, two per slot), the
-    // proof's worklist insertions and the term walks grow linearly at n = 16 to 128 (asserted; the time is printed); the chain has no
-    // reading cycle, so no reach walk runs.
+    // the next slot: r_i is x_i and every later x. Each size is valid. The chain has no outlives cycle: each slot is its own variable,
+    // its bounds read once by OutlivesCycles and once by its UpperBound (CandidateSteps 2n, G1504 design.md r2.8's C4). AssertLinearChain
+    // asserts it at n = 16 to 128.
     [Fact]
     public void ALetsChainOfOmittedSlotsGrowsLinearly()
-    {
-        var rows = new[] { 16, 32, 64, 128 }.Select(static n =>
-        {
-            var source = new StringBuilder("struct View<T> {source}\n    public let data: ref/T during source\nfunc f<T>(");
-            source.AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"x{i}: View<T>"));
-            source.Append(") -> ()\n    let t: (").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"View<T>{{r{i}}}"));
-            source.Append(") = (").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"x{i}@move")).Append(")\n");
-            for (var i = n - 2; i >= 0; i--)
-            {
-                source.Append(CultureInfo.InvariantCulture, $"        origin r{i + 1}.source outlives r{i}.source\n");
-            }
+        => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, string.Empty));
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var c = Carried(source.Append("public func main() => ()\n").ToString());
-            var metrics = CarriedMetrics(c);
-            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
-        }).ToArray();
-        output.WriteLine($"slots 16, 32, 64, 128: {string.Join(' ', rows)}");
-        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
-        {
-            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
-        }
-    }
+    // SPEC 15.3.6, 15.3.5 (G1504 design.md r2.8's C4): the chain row in Sink form, each slot contravariant (a stored Function Type's
+    // parameter, the Callback row) and fit to `Sink<T> during a`: r_i outlives a, and r_{i+1} outlives r_i, with no outlives cycle, so
+    // each r_i is its own variable whose candidate is its strongest lower bound, a. Each size is valid. A contravariant row reads no upper
+    // bound (ReadsLowerBounds), so its bounds are read once, by OutlivesCycles (CandidateSteps n). AssertLinearChain asserts it at n = 8
+    // to 64.
+    [Fact]
+    public void ALetsContravariantChainOfOmittedSlotsGrowsLinearly()
+        => this.AssertLinearChain([8, 16, 32, 64], static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
+
+    // SPEC 15.3.6, chapter 15 :442 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
+    // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
+    // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
+    // V's UpperBound over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
+    // n = 16 to 128.
+    [Fact]
+    public void ALetsRingOfOmittedSlotsGrowsLinearly()
+        => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
 
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
@@ -659,6 +660,43 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.NotEqual(0, metrics.Closures);
         Assert.Equal(0, metrics.BoundViolations);
         return metrics;
+    }
+
+    // The chain rows' program after `head`: one `let` of a Tuple of n `slot{r_i}` slots, each fit to its own parameter x_i of Type
+    // `parameter`, with the local clauses `origin r_{i+1}.field outlives r_i.field` written in reverse order, then `clauses`.
+    private static string LetChain(string head, string parameter, string slot, string field, int n, string clauses)
+    {
+        var source = new StringBuilder(head).Append("func f<T>(");
+        source.AppendJoin(", ", Enumerable.Range(0, n).Select(i => $"x{i}: {parameter}"));
+        source.Append(") -> ()\n    let t: (").AppendJoin(", ", Enumerable.Range(0, n).Select(i => $"{slot}{{r{i}}}"));
+        source.Append(") = (").AppendJoin(", ", Enumerable.Range(0, n).Select(static i => $"x{i}@move")).Append(")\n");
+        for (var i = n - 2; i >= 0; i--)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"        origin r{i + 1}.{field} outlives r{i}.{field}\n");
+        }
+
+        return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // A chain row's term walks (TermWalkWork), candidate steps (CandidateSteps) and the proof's worklist insertions at each
+    // size, each growing linearly, and the steps at most two per slot (G1504 design.md r2.8's C4); the time is printed.
+    private void AssertLinearChain(int[] sizes, Func<int, string> program)
+    {
+        var rows = sizes.Select(n =>
+        {
+            var source = program(n);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = Carried(source);
+            var metrics = CarriedMetrics(c);
+            return (Slots: n, Walks: (long)c.Binding.TermWalkWork, Steps: metrics.CandidateSteps, metrics.Insertions, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"slots {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Walks).ToArray(), rows.Select(static x => x.Steps).ToArray(), rows.Select(static x => x.Insertions).ToArray() })
+        {
+            Assert.True(MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+
+        Assert.True(rows.All(static x => x.Steps <= 2 * x.Slots), string.Join(' ', rows));
     }
 
     [Collection<AllocationIsolationCollection>]
