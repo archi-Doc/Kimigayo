@@ -20744,6 +20744,97 @@ resumed by R4-M86 (2026-10-20).
   - The two rest rules (BU-287) read it: a skip-mark cause means the Condition is an Error only through the cut. An Error operand of
     `and` or `or` still absorbs the other, so `(cut) and false` rests.
   - Rejected: a fourth `Evaluate` value; a list of causes (only the first is read).
+- **BU-291 A node's record keys have one walk, `RecordKeys`, which both moves of its diagnostic owner carry (PLAN G1511, G1559)**
+  (2026-11-29; Major; `artifacts/units/g1511` design d3, review-d3, F's G1511-9 to G1511-11) SPEC 23.1.2; DIAGNOSTICS §4.3. **Amends
+  AST2** (a syntax transplant imports referenced recovery causes): the keys a transplant imports are the walk's rows, on both moves.
+  - **Representation.** A record key is the `DiagnosticKey` of a syntax-partition record that a later check of the node rests on.
+    `RecordKeys` (`Parsing/Koto/Common/RecordKeys.cs`, a ref struct built like ChildSlots: two constructors, collect and carry, no mode
+    argument) is the one walk; each node lists its keys once in `Koto.ForEachRecordKey` (beside `ForEachChildSlot`), each row
+    `this.Key = keys.Key(this.Key)` or a held off-tree node's own rows; the recovery a context records is the walk's own row.
+  - **Rows:** the recovery (`CodeContext.RecoveryCause`, the walk's), `ErrorKoto.Cause`, `CharLiteralKoto.Cause`, `FunctionKoto.Placement`
+    (its ErrorKoto's rows), `EffectBoundKoto.Misplacement` and, with c1b, `FunctionKoto.VirtualAdmission` (BU-292). A new key is one row.
+  - **Paths.** Both moves live in `Koto.Relocation.cs`: relocation (Visit collects, MoveNodes carries) and root provenance replacement
+    (`ReplaceProvenance`, the setter's, moved from Core's `CodeContext.CopyRecoveryTo`, which is removed; Core keeps the recovery map).
+    No path names a key.
+  - **Invariants:** a node without keys reads no diagnostic collection (a detached library context has none) and makes no transfer; a
+    move makes at most one transfer per donor owner, and none where donor and destination share a target (relocation now checks it
+    too: dev's identity transfer within one owner and module was a no-op).
+  - **Named record corrections (c1d):** relocation now imports a held placement's MisplacedSyntax_Kd and an effect item's
+    InvalidEffectBound_Kd, and root provenance replacement a malformed char literal's InvalidCharLiteral_Kd, where dev lost them (a lost
+    independent error, or a PrerequisiteUnavailable_Kd on a key the destination does not hold); twins in
+    `SourceDocumentAndDiagnosticTest.Transplants`.
+  - **Rejected:** a `CopyRecoveryTo` row per key (one more case of an open family, G1511-9); `slots.Fixed(this.Placement)` in
+    `ForEachChildSlot` (every visitor would walk Placement); a key-set object per node (an allocation per node); `CopyRecoveryTo` kept in
+    Core with a Koto callback (two owners of one walk).
+  - **Not in the family (open-issue candidates, d3 §4):** AST2 imports only referenced causes, so a donor record no key names stays
+    with the donor; root provenance replacement is root-only, so a root's derived record resting on a descendant's key under another
+    target cannot find it.
+- **BU-292 SPEC 6.4.1's virtual/override admission is a source check, and the parse-time record a Binding failure rests on has one
+  query (PLAN G1511)** (2026-11-29; Major; `artifacts/units/g1511`, F's rulings G1511-1 to G1511-8, design d2) SPEC 3.3.2, 6.4.1,
+  6.4.2, 7.3.1, 19.4, 23.1.2; DIAGNOSTICS §4.3.
+  - **The row.** `Parser.JudgeVirtualAdmission` (`Parser.ItemPrefixes`, beside `JudgeProtectedPlacement`; N7: not `Parser.Functions`,
+    whose output is a function without its body) judges dev's seven causes (`VirtualDeclarationCause`, BU-111) in dev's order from the
+    written header, body, Constraint region and `FunctionKoto.DeclaringContainer` (its kind and `open`). It is called at the two
+    named-function sites (a Container's func item, `ParseFunctionItem`) once the body is parsed; in c1 only in selected syntax
+    (`!reader.InExcludedSyntax`, "Removed by G1511 c2"). It writes InvalidVirtualDeclaration_Kd under the `Syntax` requirement with
+    dev's span (`DispatchModifierSpan`), evidence `[cause, rule]` and related location. The cause-to-rule text is its own member,
+    `VirtualDeclarationRule`, beside the row (moved verbatim from the Binding adapter; the catalog keeps `Label="{1}"`).
+  - **The receiver (F-Q1 (a)).** 6.4.1 adds only the written outer Semantics: the last parameter named `self`, its Type's outer layer
+    once grouping and redundant `owner` prefixes normalize away; the shorthand is ref/Self. Its target stays Binding's (7.3.1).
+  - **B1.** `TransparentInner` (SPEC 3.3.2's grouping and redundant owner) moves from Binding.TypeOrigins to `TypeKoto`, its one
+    owner, which Binding's readers and the row read (c1a, behaviour unchanged).
+  - **No recovery (G1511-2).** An IVD function's syntax is complete: the record makes it no recovery, so every Binding check on it
+    other than slot eligibility reports by its own inputs (the objuniq dispatch limit stays beside IVD, SPEC 23.1.2); a recovered
+    function (SecondModifier, OverrideHeader, ReceiverParameter) is not judged. An IVD function keeps its hover.
+  - **Representation.** `FunctionKoto.VirtualAdmission` holds the key of the parser's InvalidVirtualDeclaration_Kd record on a complete
+    declaration, or null when admitted or not judged. Parsing writes it with the record (`JudgeVirtualAdmission`: the Report's own key,
+    `KeyOf(Syntax)`), as `CharLiteralKoto.Cause` holds a literal's lexical Error; it is one row of the record-key walk (BU-291,
+    `RecordKeys`), so both moves carry it as they carry that one. The cause enum stays `Parser`'s, private.
+  - **Reader.** Its one reader is Binding's `RestsOnSyntaxRecord(node, requirement, out record)`, the one query of the parser record that
+    a node's own check of a requirement rests on. A recovery (`IsRecovery`) rests every requirement. A verdict on complete syntax rests
+    only the requirement that reads it: here `Binding.VirtualDeclaration`, slot eligibility. The query's readers:
+    - `ValidateVirtualDeclarations` fails the slot (`Fail(function, VirtualDeclaration)`, no record), as dev failed it, so slot matching
+      (`PrepareVirtualOverrides`) and `GuardPendingVirtualDeclarations` read dev's state: an override of a rejected original owes no
+      record of its own (6.4.2 reads the failed original);
+    - `IsDerived` derives that failure;
+    - `PrerequisiteKeys` names the record, and takes the derived issue's requirement (`ReportDerived`: the issue's; `CauseKeys`: the
+      node's recorded failure, which never changes its result).
+  - **Unchanged.** `CauseKeys`, `FailureReported`, `RestsOnRecoveryOrLimit` (its question is whether a cause is a guess; the admission
+    explains nothing a reader of the function combined), the key walk, `PrepareVirtualOverrides` and hover.
+  - **Placement keeps its part form until R7-E5.** `FunctionKoto.Placement` is an ErrorKoto part on which only a specialization's target
+    search rests (`Binding.Specializations`). The admission cannot take that form: rests are per node, so a part rest at the function
+    derives every problem at it, the objuniq limit included (G1511-2's loss). Per-problem inputs are R7-E5's (the `[Transitional]` in
+    `Binding.Diagnostics.Prerequisites`); until then the two are a staged pair, not two answers.
+  - **Removed:** Binding's own 6.4.1 evaluation (`VirtualDeclarationCause`, `VirtualDeclarationFailure`, the record branch),
+    `ReportVirtualDeclarationFailure` and its `Binding.Problems` arm; `IsRecovery`'s two own-failure uses (IsDerived, PrerequisiteKeys),
+    now the query. The first cause drops five flags (IsConstructor, IsDestructor, IsAnonymous, IsSpecialization, IsRequirement): none
+    can be true at the two sites (`init`/`drop` have their own arms, specializations and function expressions are parsed elsewhere, a
+    requirement's DeclaringContainer is a Contract).
+  - **Q13 moves (counted by code, c1b's message):** m1 (B4: -IVD where the receiver's bound Type failed and its formation record is
+    reported: r7-missing, b4-extra, r8a), m3 (the IVD record's requirement and partition, `Binding.VirtualDeclaration` to `Syntax`).
+    No other record moves; no PrerequisiteUnavailable_Kd and no second IVD appear.
+  - **Rejected:**
+    - `CodeContext.RecoveryCause` for IVD (IVD is no recovery: the limit is lost, G1511-2), and a recovery that exempts the limit by
+      kind (a one-form clause) or judging the limit apart from recovery (a second dependence rule beside `IsDerived`);
+    - Binding calling the 6.4.1 rule again (a second evaluation of the owner's rule), and a query of `DiagnosticCollection` by node and
+      code (a record is not a fact);
+    - each reader naming the fact (three copies of one rule; keyed by node alone, it would explain and hide a further problem whose own
+      chain ends unresolved), including one IsDerived row (G1511-5) whose derived issue then names no key;
+    - a CodeContext verdict map beside `RecordRecovery` (a new Core representation whose key does not say which requirement reads it:
+      a function's Syntax key is shared with ProtectedPlacement_Kd);
+    - Binding not failing the function, reading the fact in `PrepareVirtualOverrides` (two representations of a rejected original, an
+      override with no resting key, and E5 rest-0's pending limit pulled into c1b);
+    - an ErrorKoto part (Placement's form), whose per-node rests derive the limit;
+    - the record as a prerequisite (a prerequisite is a Binding node with Binding state);
+    - no other owner judges 6.4.1.
+  - **Root provenance replacement (G1511-8 C1, G1511-9 (c)):** a caller of the CodeContext setter can pass a judged FunctionKoto
+    (`KotoHelper.Replace` -> `ReplaceChild` -> `TakeSource`, the setter), so `VirtualAdmission` is a row of the record-key walk
+    (BU-291), which root provenance replacement carries as relocation does: the destination imports the parser's record and the
+    donor owner keeps it (AST2). Named difference from dev: c's InvalidVirtualDeclaration_Kd is the imported parser record at the
+    custom source's location, no longer Binding's record in c's document, and the custom owner's record is new
+    (`SameModuleAttachmentImportsAVirtualDeclarationsRecord`).
+  - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence (for selected syntax; c2 removes
+    the excluded-syntax guard) and BU-111's owner of `VirtualDeclarationCause` (now `Parser`).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
