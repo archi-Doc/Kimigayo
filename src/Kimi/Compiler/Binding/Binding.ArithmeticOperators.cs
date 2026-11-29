@@ -209,20 +209,15 @@ public sealed partial class Binding
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // SPEC 8.6: the provider's declared conformances, each with its declaration's ancestors.
+        // SPEC 8.6, 8.4.3: the provider's declared conformances, each identity at the provider (ConformanceInstance); a refined Contract's
+        // ancestor is an identity of its own (registered with its refinement), so it is read here as every other.
         if (self.Symbol is { } owner && this.ConformancesOf(owner) is { } identities)
         {
             for (var i = 0; i < identities.Count; i++)
             {
-                if (identities[i].Contract.Type is { } reference && this.StoredType(reference, self) is { } bound)
+                if (identities[i].Contract.Type is { } reference && this.ConformanceInstance(reference, self) is { } bound)
                 {
-                    var conformance = this.BoundContractReference(bound);
-                    var source = identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration;
-                    Candidate(conformance, source);
-                    for (var a = 0; conformance.Contract is { } shape && a < shape.Ancestors.Count; a++)
-                    {
-                        Candidate(shape.Ancestors[a], source);
-                    }
+                    Candidate(this.BoundContractReference(bound), identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration);
                 }
             }
         }

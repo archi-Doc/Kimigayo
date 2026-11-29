@@ -258,6 +258,12 @@ public class UserArithmeticOperatorTest
     private const string MyNum = "contract MyNum: Addable<Self>\n";
     private const string HasNum = "contract HasNum\n    associate N is MyNum\n";
 
+    // G1554's rows: V2 conforms to MyNum, so to Addable<V2> (SPEC 8.4.3), and Box<T> to Pairs<T>.
+    private const string V2Members = "    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/V2) -> V2\n        return V2.init(self.x + right.x)\n";
+    private const string V2 = MyNum + "struct V2\n    Self is MyNum\n    associate Addable<V2>.Output is V2\n" + V2Members;
+    private const string UseV2 = "func use(a: ref/V2, b: ref/V2) -> V2\n    return a + b\n";
+    private const string PairsBox = "contract Pairs<R>\n    associate Out\n    func pair(self: ref/Self, r: ref/R) -> Self.Out\nstruct Box<T>\n    Self is Pairs<T>\n    associate Pairs<T>.Out is i32\n    public func pair(self: ref/Self, r: ref/T) -> i32 => 0\n";
+
     // PLAN G882 (SPEC 13.3.4 under 8.2.3 and 8.3.2): the coverage table's programs (labels from SPEC first; design-g882 §3) and the
     // independent review's twins (t*). One operand pair is one up to the view's identity, on either side and in either direction, and
     // its opposite premise may be written or supplied by a Contract premise at any depth; the contradiction is recorded once, at the
@@ -591,6 +597,39 @@ public class UserArithmeticOperatorTest
         const string Program = MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, c: ref/i64) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + c\n" + MainLine;
         Assert.Equal(["ArithmeticSelection_Kd 6:12 a + c, Addable<T.N>"], DiagnosticCorpus.LocatedRecords(Program));
     }
+
+    // SPEC 8.4.3, 8.6.1, 13.3.4 (G1554, DECISIONS R4-M166's order): a declared identity's reference is read at the receiver with the
+    // declaration's Self as the declaring Type first (ConformanceInstance), so MyNum's implied `Addable<Self>` is V2's `Addable<V2>`:
+    // the operator fits it and the specification qualifies by it (t0; t5 in reverse order), a premise `T is Addable<T>` at V2 is
+    // proven (t8), at `W<Option<T>>` the slot is substituted once (t10), and the implied and the explicit identity are one conformance
+    // (t11). Each was rejected (AssociatedTypeInferenceFailed_Kd, ArithmeticSelection_Kd); a valid program generates. The guards: a
+    // Contract whose ancestor names no Self (t3), a direct conformance (t4), and a Self the receiver carries from K's context (t9).
+    [Theory]
+    [InlineData("t0-main", V2 + UseV2)]
+    [InlineData("t5-sw", UseV2 + "struct V2\n    Self is MyNum\n    associate Addable<V2>.Output is V2\n" + V2Members + MyNum)]
+    [InlineData("t8-gcall", V2 + "func twice<T>(x: ref/T) -> T.(Addable<T>).Output\n    T is Addable<T>\n    return x + x\nfunc use(a: ref/V2) -> V2\n    return twice(a)\n")]
+    [InlineData("t10-ownslot", MyNum + "struct W<T>\n    Self is MyNum\n    public func added(self: ref/Self, right: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, a: ref/W<Option<T>>, b: ref/W<Option<T>>) -> i32\n        return a + b\n")]
+    [InlineData("t11-redund", MyNum + "struct V2\n    Self is MyNum\n    Self is Addable<V2>\n    associate Addable<V2>.Output is V2\n" + V2Members + UseV2)]
+    [InlineData("t3-gen", "contract MyNum<R>: Addable<R>\nstruct V2\n    Self is MyNum<V2>\n    associate Addable<V2>.Output is V2\n" + V2Members + UseV2)]
+    [InlineData("t4-direct", MyNum + "struct V2\n    Self is Addable<V2>\n    associate Addable<V2>.Output is V2\n" + V2Members + UseV2)]
+    [InlineData("t9-ctxself", PairsBox + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<Self>).Out\n")]
+    public void AnImpliedIdentityIsReadAtTheConformingType(string form, string program)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1554]", program + MainLine, string.Empty);
+
+    // The twins (G1554, Q13): t7's `added` takes ref/i32, so Addable<V2> has no implementation (SPEC 8.6.1; was
+    // AssociatedTypeInferenceFailed_Kd) and `a + b` now selects Addable<V2> and records over that failed conformance (was
+    // ArithmeticSelection_Kd; whether that record is derived is R7-E5's question); in K, V2's only Addable is Addable<V2>, so
+    // `V2.(Addable<Self>).Output` has no evidence (t12, Unknown: 8.3.3; were V2's AssociatedTypeInferenceFailed_Kd and
+    // InvalidAssociatedType_Kd and InvalidConstraint_Kd at the projection); `Box<Self>` in K is only `Pairs<Self>` (t9n); D's inherited
+    // identity is read with D as Self (t14, the named limit: `right: ref/B` fits no `Addable<D>`; B's own conformance is verified, so
+    // its false InvalidConstraint_Kd at `added` is gone).
+    [Theory]
+    [InlineData("t7-badimpl", MyNum + "struct V2\n    Self is MyNum\n    public let x: i32\n    public init(x: i32)\n        self.x = x\n    public func added(self: ref/Self, right: ref/i32) -> V2\n        return V2.init(self.x)\n" + UseV2, "MissingContractImplementation_Kd 3:5 Self is MyNum,  | InvalidConstraint_Kd 10:12 a + b")]
+    [InlineData("t12-ctxI", V2 + "contract K\n    func f(self: ref/Self) -> V2.(Addable<Self>).Output\n", "UnprovenConstraint_Kd 11:10 f(self: ref/Self) -> V2.(Addable<Self>).Output | UnprovenConstraint_Kd 11:31 V2.(Addable<Self>).Output")]
+    [InlineData("t9n-ctxself", PairsBox + "contract K\n    func f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out\n", "UnsatisfiedConstraint_Kd 9:10 f(self: ref/Self) -> Box<Self>.(Pairs<Box<Self>>).Out | UnsatisfiedConstraint_Kd 9:31 Box<Self>.(Pairs<Box<Self>>).Out")]
+    [InlineData("t14-inh-dd", MyNum + "open struct B\n    Self is MyNum\n    public func added(self: ref/Self, right: ref/B) -> i32 => 0\nstruct D : B\nfunc use(d: ref/D, d2: ref/D) -> i32\n    return d + d2\n", "ArithmeticSelection_Kd 7:12 d + d2, Addable<D>")]
+    public void AnInstanceThatIsNotTheRequiredReferenceStaysRejected(string form, string program, string records)
+        => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + MainLine))}");
 
     [Theory]
     [InlineData("0..1")]
