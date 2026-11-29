@@ -1557,14 +1557,13 @@ and migration obligations remain in force; no numeric cap changes are authorized
     returns the set in O(1), before the memo, with no entry or scan, so E8's visits of holders whose sets lie apart from the ended
     set cost no memo; the visits themselves stay R4-M57's dense term.
 - **R4-M57** (2026-10-17; design A3 §3, §5, §6 and §8 with its §12 errata E3, E5, E6, E8 and E12; its check sets amended by R4-M66: a
-  borrow's stored value only seeding and 1b-3's CS_call over
-  live_in(ℓ) superseded; its 1b-3 activation codes amended by R4-M68; its τ_s elements and 1b-4's γ element superseded by R4-M70;
-  1b-4's guard code settled and its merge's unit moved to 2a by R4-M72) A5's Loan stratum, its joint core. `MirBorrows`
-  (`MirBorrows.cs`, the pre-pass; `.Liveness`, `.Flow`, `.Checks`) checks a body per Semantics case view, once for a body no view
-  decides (as A1), and reports each conflict as `ComparisonLoanConflict_Kd` at its access with the Loan's anchor and its witness as
-  facts: the witness holder's next use in its chain, or the store whose value carries the Loan. `MirReport` gains pooled fact rows
-  per problem (`MirFact`, kinds `Anchor`, `Use`, `Store`; a merge keeps the first problem's, R4-M3a, superseded by R4-M132's merge);
-  A6's code mapping is unit 1c's.
+  borrow's stored value only seeding and 1b-3's CS_call over live_in(ℓ) superseded; its 1b-3 activation codes amended by R4-M68; its τ_s
+  elements and 1b-4's γ element superseded by R4-M70; 1b-4's guard code settled and its merge's unit moved to 2a by R4-M72; its E8 Dense
+  term superseded by R7-M158) A5's Loan stratum, its joint core. `MirBorrows` (`MirBorrows.cs`, the pre-pass; `.Liveness`, `.Flow`,
+  `.Checks`) checks a body per Semantics case view, once for a body no view decides (as A1), and reports each conflict as
+  `ComparisonLoanConflict_Kd` at its access with the Loan's anchor and its witness as facts: the witness holder's next use in its chain, or
+  the store whose value carries the Loan. `MirReport` gains pooled fact rows per problem (`MirFact`, kinds `Anchor`, `Use`, `Store`; a merge
+  keeps the first problem's, R4-M3a, superseded by R4-M132's merge); A6's code mapping is unit 1c's.
   The choices within A3:
   - Holder slots: E is slot 0, then the flow holders, then the chain-local ones. A holder is a flow holder when MirMoveData makes its
     root a flow root or a direct Loan names it, since content, refs and the closure read a named holder's state at any location;
@@ -32195,6 +32194,29 @@ Closure row of `MirCases.Branch`).
     (R8-M9's OT2 rejection: `ContractType` normalizes completed projections too).
   - **Moves, rows, cost:** class 3: s4 (`q.v = make()`, a valid program the base rejects), refusedV (rejected on base and head alike);
     t3's records moved from `p.v.k` to `S<H>` (counted, Q13); RP8's numbers as M records them.
+- **R7-M158 An ending walks E8's held-slot index, the slots that may hold an element it removes (PLAN G768; G1549)** (Middle,
+  2026-11-29; Major; supersedes R4-M57's "(ended points) × holders stays a Dense term (A3 6.3)").
+  - **Reason:** a shape that V16 and A3 E13 (5) bound at N + K reached that term: G1549's Arg endings, and the Var twin on dev, whose
+    K let-bound y_k have three endings each (6 per (N, K) pair in `ALocationReadsEachEntryOnce`, which its mixed bound rejected).
+  - **Rule:** `MirBorrows.Solve` owns the index (`held`, `inHeld`, `heldCount`, `Hold`, `End`, reset by `Initial`, sized by `Run`).
+    End removes a location's ended set from the held slots only. Any other slot's sets lie Apart from every ended set, so its Remove is
+    the identity: the states are those of a walk over every holder, bit for bit, and no reader changes.
+  - **Invariant:** every slot holding an element at or above `Endable` (the first indirect marker, `Mark(0)`, named once beside `Mark`
+    in `MirBorrows.Causes`) is in the index. Commit, the only writer that adds elements, adds its slot (one `Hold` call in
+    `MirBorrows.Flow`); a flow slot stays from its first such Commit to the end of the Run, the solve and the replay, since a Chain or
+    Join refills it without a Commit; a chain-local slot leaves only when End finds it holding none; the only reset is `Initial`.
+    `States.Ends(state)` reads each part's greatest element against `Endable`.
+  - **Remaining term:** over n chained borrows every a_k holds a Loan, so (ended points) × (held slots) stays dense there (PLAN G768).
+    The gather's ⌈H/64⌉ at each gathering location (A3 6.2, the Based pass of `MirBorrows.CheckSets`) is linear in N and not E8's.
+    Exposure: none; no limit reads Work.
+  - **Rejected:** a per-Loan (element-to-slots) index, as R4-M57 rejects it; lazy E8 (ended elements stay until a reader meets them,
+    so every reader of slot states would interpret endedness, a second copy of the ending rule and a change to `States`' contract;
+    it stays G768 B's open option); a fully monotone index (the N chain-local temps would stay in it, so End would keep N × K); a
+    per-chain restriction (the N flow Arg holders would still give N × K); special-casing the Var or Arg shapes.
+  - **Tests:** `MirBorrowsTest`'s Var twin row of `ALocationReadsEachEntryOnce` (fails on the base, passes on the head), k23a (a
+    chain-local slot added at Commit) and k23b (a flow slot whose ended element arrived by a Join; two loops in turn). A slot holding
+    only a rule-W marker at an ending is equivalent at A5's public layer (only `Retained`, D-935, makes it, and only `Kept` reads it), so
+    it has no row. The grid measures N = 32, 96 and 224 at K = 32, so a per-64-holder-word term grows by its slope in each step.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
