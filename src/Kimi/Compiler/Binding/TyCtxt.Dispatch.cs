@@ -208,7 +208,7 @@ internal sealed partial class TyCtxt
             return new(RequirementTargetKind.Storage, property.Implementation.Property.Symbol, subst, property.Kind);
         }
 
-        var binder = ((FunctionKoto)requirement.Declaration).Accessor!.Binder;
+        var binder = HirTables.Accessor((FunctionKoto)requirement.Declaration)!.Binder;
         var origins = Fit(ref this.witnessOrigins, property.Origins.Count + property.InputOrigins.Count);
         for (var i = 0; i < origins.Length; i++)
         {

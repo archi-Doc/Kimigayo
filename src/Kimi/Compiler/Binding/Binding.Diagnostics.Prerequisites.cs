@@ -185,7 +185,7 @@ public sealed partial class Binding
 
         if (symbol is { Kind: BindingSymbolKind.Function, Declaration: FunctionKoto definition })
         {
-            return definition.Accessor?.Declaration is PropertyAccessorKoto executed
+            return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
                 ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto ?? Accessor(executed).Property.Declaration
                 : definition.ReturnType ?? definition;
         }

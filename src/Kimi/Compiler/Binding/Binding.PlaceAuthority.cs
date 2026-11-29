@@ -567,7 +567,7 @@ public sealed partial class Binding
     // (HirTables.DestroysInPlace).
     private bool DestroysInPlace(DiscardKoto discard)
         => KotoHelper.UnwrapParentheses(discard.Operand) is ConversionKoto transfer &&
-            HirTables.PlanOf(transfer).Conversion == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
+            HirTables.Conversion(transfer) == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
 
     // SPEC 3.5: a bare Place, as opposed to a Temporary Value or an explicit @ operation. Only a Place's
     // acquisition is restricted by the lending rule; a temporary transfers its ownership freely. SPEC 3.4.1, 5.2: a raw Place is a Place.
