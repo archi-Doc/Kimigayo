@@ -21040,6 +21040,22 @@ resumed by R4-M86 (2026-10-20).
     fixed columns in their setters (a second sizing rule beside Rent).
   - Cost: two arrays per pooled frame, grown with the others; no new per-call allocation (the
     Purpose=Allocation rows pass unchanged).
+- **BU-297 An erased destruction's receiver key (PLAN G1575; the Front's half, 2026-11-29).**
+  `TyCtxt.DestructionReceiverKey(part)` is `PlaceKey.Root(DestructionReceiver(part))`, a destruction's receiver key, nothing
+  Hidden at any depth; `TyCtxt.ErasedReceiverKey(part)` is that key with `PlaceKey.ErasedPart = part`. The mark rides the receiver
+  borrow once: PastKey, the one former of Select's past step and OwnParts' layers and parts, passes it only from a key with no
+  dereference (the receiver root), so the key past the borrow keeps it and nothing below does. At that key, whose Type is the
+  marked part (`ReferenceEquals(at.Type, at.ErasedPart)`), `OwnLayers` lists P first as one `HoldStep.Abstract` part with `Kept =
+  Erase(P)` and Past the key itself (SPEC 16.3.3: the erased call `(uniq/P) -> ()`'s P is its own abstract part; R4-M52, BU-47;
+  the second Hidden source beside BU-202's), then the unmarked key's records. Only A5 reads a marked key (site 5, at fold 0, the
+  key's Hidden alone); Shown and WhollyHidden there are not the erased call's fact, so a reader of them revisits this entry.
+  Declared rows take DestructionReceiverKey. Rejected:
+  - ownLet's walk state: its trigger, a null-Origin borrow, is MIR's own inferred reference too;
+  - a marked receiver Type: a Type made only for a key;
+  - hiding every listed part: an open handle's shown raw Fields are read (SPEC 15.6.4);
+  - per-row stamping or subsumption under the mark: no reader reads past the key's Hidden, and without a carry they differ by
+    depth;
+  - a null key for declared rows (F-4): the unmarked key moves no record.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
