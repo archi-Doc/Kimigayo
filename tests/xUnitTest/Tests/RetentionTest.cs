@@ -215,11 +215,12 @@ public sealed partial class RetentionTest
         "    public init(item: T, q: raw/u8)\n        self.item = item@move\n        self.p = null\n        self.q = q\n    drop\n        unsafe => *self.p = self.q\n" + Flush;
 
     // Callable-bounded values of the erased call `(uniq/P) -> ()`, each called on its part: an open struct, an object handle of it, an
-    // abstract part and a Function value (the G264 design's probe d9).
+    // abstract part, a Function value (the G264 design's probe d9) and an open struct with no Field (PLAN G1575's NBase).
     private const string ErasedParts = "open struct WB\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n" +
         "func callWB<F>(x: uniq/WB, f: F)\n    F is Callable<(uniq/WB) -> ()>\n    f(x)\nfunc callOWB<F>(x: uniq/(obj/WB), f: F)\n" +
         "    F is Callable<(uniq/(obj/WB)) -> ()>\n    f(x)\nfunc callT<T, F>(x: uniq/T, f: F)\n    F is Callable<(uniq/T) -> ()>\n    f(x)\n" +
-        "func callFn<F>(x: uniq/(() -> ()), f: F)\n    F is Callable<(uniq/(() -> ())) -> ()>\n    f(x)\n";
+        "func callFn<F>(x: uniq/(() -> ()), f: F)\n    F is Callable<(uniq/(() -> ())) -> ()>\n    f(x)\n" +
+        "open struct NB\nfunc callNB<F>(x: uniq/NB, f: F)\n    F is Callable<(uniq/NB) -> ()>\n    f(x)\n";
 
     // A function whose body relies on its enclosing function's premise c outlives o (y's well-formedness), called while *q is written.
     private const string Enclosing = "func outer(y: ref/(ref/i32 during c) during o, q: uniq/i32 during c) -> i32\n";
@@ -2283,17 +2284,42 @@ public sealed partial class RetentionTest
     // SPEC 16.3.3, 15.6.4 (DECISIONS BU-47, R4-M52): an erased destruction, of a part whose `drop` the destruction walk cannot see, retains
     // as the erased call `(uniq/P) -> ()` over its destruction receiver, as its twin does, a Callable-bounded value of that signature called
     // on the part: an open struct and an object handle of it through their unstated raw Fields (rule A), an abstract part in its generic
-    // body by its carrier (Content), and a Function value's environment by nothing (R4-M131's open item), memoized per part and scope.
+    // body by its carrier (Content), a Function value's environment and a Field-less open struct by nothing (R4-M131's open item), each
+    // composed at its destruction, memoized per part and scope.
     [Fact]
     public void AnErasedDestructionRetainsAsTheErasedCall()
     {
         var c = Bind(ErasedParts);
-        string[] expected = ["store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Content}, reached {0 Content}", string.Empty];
+        string[] expected = ["store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Content}, reached {0 Content}", string.Empty, string.Empty];
         Assert.Equal(expected, ValueCalls(c));
-        var parts = new[] { "callWB", "callOWB", "callT", "callFn" }.Select(x => Function(c, x).SymbolOf()!)
+        var parts = new[] { "callWB", "callOWB", "callT", "callFn", "callNB" }.Select(x => Function(c, x).SymbolOf()!)
             .Select(x => (Part: c.Types.Signature(x, null, 0, out _)!.Components[0], Definition: x)).ToArray();
         Assert.Equal(expected, parts.Select(x => Show(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []))));
+        Assert.All(parts, x => Assert.True(c.Types.RetainsErasedDestruction(x.Part, x.Definition, []).Composes));
         Assert.Same(c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []), c.Types.RetainsErasedDestruction(parts[2].Part, parts[2].Definition, []));
+    }
+
+    // SPEC 16.3.3, 15.6.4 (DECISIONS R4-M52, BU-47, BU-297): an erased destruction's receiver key (TyCtxt.ErasedReceiverKey) lists, past
+    // its receiver borrow, P first as one Abstract part kept as Erase(P), then the records its unmarked twin (DestructionReceiverKey) lists
+    // there, their Past keys included; nothing on the unmarked key is Hidden, and the borrow's Past is Select's past key (one former).
+    // Fail-before: no ErasedReceiverKey.
+    [Theory]
+    [InlineData("callWB", "Exclusive shown | Abstract kept, Address shown, Address shown")]
+    [InlineData("callNB", "Exclusive shown | Abstract kept")]
+    [InlineData("callFn", "Exclusive shown | Abstract kept, Erased shown")]
+    [InlineData("callT", "Exclusive shown | Abstract kept, Abstract shown")]
+    public void AnErasedReceiverKeyHoldsItsPartAsOneAbstractPart(string function, string expected)
+    {
+        var c = Bind(ErasedParts);
+        var part = c.Types.Signature(Function(c, function).SymbolOf()!, null, 0, out _)!.Components[0];
+        var (marked, plain) = (c.Types.ErasedReceiverKey(part), c.Types.DestructionReceiverKey(part));
+        var (markedRoot, plainRoot) = (Layers(c, marked), Layers(c, plain));
+        var (markedPast, plainPast) = (Layers(c, markedRoot.Single().Past), Layers(c, plainRoot.Single().Past));
+        Assert.Equal(expected, $"{Steps(markedRoot)} | {Steps(markedPast)}");
+        Assert.Same(c.Types.Erase(part), markedPast[0].Kept);
+        Assert.Equal(plainPast, markedPast.Skip(1));
+        Assert.DoesNotContain(plainRoot.Concat(plainPast), static x => x.Hidden);
+        Assert.Equal(markedRoot[0].Past, c.Types.Select(marked, 0, []));
     }
 
     // SPEC 15.3.5, 15.6.4 (the G160-2c reviews' R1 and R4's B1): a Type whose storage grows through an indirection (a raw pointer, an
@@ -2490,9 +2516,9 @@ public sealed partial class RetentionTest
     }
 
     // A warm rebind that reads every call's retention again, C1 (also under a calling definition's premises) and C8, and a destruction's,
-    // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47), allocates nothing: an unchanged pass reuses the
-    // rows, and interning an instance, a destruction receiver and an Item whose pair argument states a raw Origin binds it in TyCtxt's
-    // reused scratch (DECISIONS BU-34).
+    // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
+    // its borrow, allocates nothing: an unchanged pass reuses the rows, and interning an instance, a destruction receiver and an Item whose
+    // pair argument states a raw Origin binds it in TyCtxt's reused scratch (DECISIONS BU-34).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmRebindReusesRetentions()
@@ -2508,6 +2534,8 @@ public sealed partial class RetentionTest
         var writer = AdtDef.ReceiverType(c.Binding, destructor)!;
         var gen = Function(c, "gen").SymbolOf()!;
         var part = c.Types.Signature(gen, null, 0, out _)!.Components[0];
+        var layers = Layers(c, c.Types.ErasedReceiverKey(part));
+        layers.AddRange(Layers(c, layers[0].Past)); // Warmed to the measured reads' count.
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             c.Binding.Bind(BindingMode.Final);
@@ -2520,6 +2548,9 @@ public sealed partial class RetentionTest
 
             _ = c.Types.Retains(drop, c.Types.Synthesized(drop, writer, [], []), null, []);
             _ = c.Types.RetainsErasedDestruction(part, gen, []);
+            layers.Clear();
+            _ = c.Types.OwnLayers(c.Types.ErasedReceiverKey(part), [], layers);
+            _ = c.Types.OwnLayers(layers[0].Past, [], layers);
         }));
     }
 
@@ -2636,6 +2667,17 @@ public sealed partial class RetentionTest
 
     // Each Value call over its declared Callable signature, in its definition, in source order.
     private static string[] ValueCalls(Compilation c) => [.. ValueRetentions(c).Select(Show)];
+
+    // The layers OwnLayers lists at a key.
+    private static List<OwnLayer> Layers(Compilation c, PlaceKey key)
+    {
+        var into = new List<OwnLayer>();
+        Assert.True(c.Types.OwnLayers(key, [], into));
+        return into;
+    }
+
+    // Each layer's step, and whether it is kept (OwnLayer.Kept) or shown.
+    private static string Steps(List<OwnLayer> layers) => string.Join(", ", layers.Select(static x => $"{x.Step} {(x.Kept is null ? "shown" : "kept")}"));
 
     private static CallRetention[] ValueRetentions(Compilation c)
         => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Call: CallPlan.Of(c.Binding, x, 0))).Where(static x => x.Call is { Kind: CalleeKind.Value })
