@@ -5,7 +5,7 @@ namespace Kimi.Compiler;
 // SPEC 4.9.6, 12.4.3: the user-code effects a library operation publishes beside its input accesses, allocation and Abort: the requirement
 // of Contract Runs on the Type below parameter On, a destruction of the Type below each parameter slot Destroys names (bit i: slot i, as
 // AddedRow's; 0: none; a consumed by-value input is destroyed by the operation, SPEC 15.6.4, 16.3.3: its cleanup is the callee's; at most
-// one by-value slot per row, as A5 forms one receiver per call, MirBorrows.Destructions' DestroyedInput, InternalInvariant_Kd otherwise),
+// one by-value slot per row, as A5 forms one receiver per call, MirBorrows.Destructions' DestroyedInput, an internal exception otherwise),
 // and the calls of the by-value Callable input at parameter Calls (-1: none; `removeAll`'s `matching`), which the operation calls through a
 // shared borrow of it, the receiver its Callable premise declares (SPEC 8.11.4); Calls names the calls only, and the input's destruction
 // after the last call is its Destroys slot. Callers compose those calls and those destructions through the actual arguments. InPlace:

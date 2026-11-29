@@ -70,11 +70,12 @@ internal sealed partial class MirBorrows
     }
 
     // A Call's by-value destroyed input (SPEC 4.9.6, 15.6.4, 16.3.3): the argument Place at the Destroys slot whose parameter is by value
-    // (MirEffects.Below's layer Value: the destroyed part is the argument itself) and whose operand has one (a Const holds nothing); null
-    // for none. The one gate of a receiver: the destruction may run a drop and no A5 access reports its depth. A Drop's access reports Deep
-    // (MirBorrows.Locations' Limit(Deep)), so a Drop takes Observe; at a call A4's row Drop item reports it (MirEffects' Function and
-    // Enter, R4-M153), so a call takes Destruction not Destroy. A block has one receiver entry, so a row names at most one by-value slot
-    // (PublishedRow's Destroys, pinned by KimiLibraryShapeTest's PublishedRowsAreFixed); a second is a broken contract.
+    // (MirEffects.Below's layer Value: the destroyed part is the argument itself) and whose operand has one (a Const holds nothing); null for
+    // none. The one gate of a receiver: the destruction may run a drop, no A5 access reports its depth, and the operand is a local's Place
+    // (`Root >= 0`), never a static's. A Drop's access reports Deep (MirBorrows.Locations' Limit(Deep)), so a Drop takes Observe; at a call
+    // A4's row Drop item reports it (MirEffects' Function and Enter, R4-M153), so a call takes Destruction not Destroy. A block has one
+    // receiver entry, so a row names at most one by-value slot (PublishedRow's Destroys, pinned by KimiLibraryShapeTest's
+    // PublishedRowsAreFixed); a second is a broken contract.
     private MirPlace? DestroyedInput(in MirTerminator call)
     {
         if (call.Callee is not { Kind: MirCalleeKind.Fn, Arg: 0, Symbol: { } symbol } || types.Published(symbol) is not { Destroys: not 0 } row)
