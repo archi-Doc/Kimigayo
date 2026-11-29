@@ -5834,6 +5834,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Limits: a concrete Type's ancestor path is still keyed by the written `D<Self>` (PLAN G397, the identity unit after C3); a clause's
     Types keep the earlier order, so inside a Contract's own scope an argument-dependent clause's subject is still mapped to the
     expansion's subject (valid forms such as `T.(C2<Self>).X.(D<Self>).N` stay rejected); removed with the availability gap above.
+  - Applied by R4-M253 to a declared conformance identity's reference (ConformanceInstance, G1554).
 - **R4-M167 A published operation's body is held within its row by a test over A4's items (R6-check H4)** (2026-11-03; H0b-8 (A),
   answer R4-8 with N6 and N7, R4 r2 N2). SPEC 4.9.6 makes a row an operation's complete user-code effect: callers compose it, never the
   body, and the library implementation stays within it. The check is test-level
