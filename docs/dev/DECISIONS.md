@@ -32603,6 +32603,16 @@ Closure row of `MirCases.Branch`).
     linearity (the quadratic term is the re-probe of recorded parts).
   - Builds on R7-M105's amendment of R7-M37 (`FnSig.Input` reads the parameter symbol's Type since R7-C4 commit 3, 636e7b641d);
     this entry keeps the trial's reading of an open header unchanged through `ParameterOf`.
+  - **Arguments prepared once per pass (a2-2).** `PrepareArgument`, AP's one preparation, reads BU-2's per-pass record (`KindOf`)
+    before it probes: a Join, on which the call rests when it failed, and a Call the probe deferred are prepared already. A deferred
+    Call is bound again only at a Type (its call's completion, a value call's, the split's canonical case's, or a join's of a
+    waiting source) or alone by its call's defaults, and a call that selects none leaves it unbound; `PrepareArgument` never probes
+    it again (SPEC 10.5.1, 23.1.2). The probe again at each completion had the first probe's inputs and outcome (no expected Type,
+    the same scope, the same record, memo hits or no query; an operand probe defers only what the argument probe defers), so no
+    record moves; it made nested calls quadratic in their depth, and `NestedArgumentsTakeWorkLinearInTheirDepth` id and ov are now
+    linear guards. Rejected: a "prepared" side table (a second record of BU-2's); folding `SolveConstruction`'s `AwaitsCall` payload
+    guard into this row now (over every awaiting kind it skips a Case's payload re-preparation and a Reference's re-check, and it
+    counts a waiting failed Join as prepared where this row does not, so records could move; PLAN G1582).
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
