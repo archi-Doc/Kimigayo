@@ -119,7 +119,7 @@ internal sealed partial class TyCtxt
     internal Subst? SubstOf(CallPlan call) => call.Kind == CalleeKind.Value ? null
         : call is { Kind: CalleeKind.Virtual, VirtualIsDirect: true, VirtualImplementation.BoundSymbol: { } implementation }
             ? this.Intern(implementation, null, call.VirtualImplementingType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins)
-            : this.Intern(call.Target, call.ConformingType, call.DeclaringType ?? BoundContract(call), call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
+            : this.Intern(call.Target, call.ConformingType, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
     // SPEC 6.1.3, 8.1.3: a closure's substitution, the context of the instance that closed it as its readers see it (NestedInstance); a
     // closure no instance closed is in the identity of the declaration whose instance it holds (EnclosingDeclaration), a function or a
@@ -203,11 +203,15 @@ internal sealed partial class TyCtxt
     internal Subst InView(Subst call, BoundType self, BoundType? reference)
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
 
-    // A call of a requirement on a Self through a Contract reference that a compiler function or a requirement's function item makes (a
-    // comparison's Requirement leaf, a compiler function's call of a user witness, an Item's call): a bound reference is its declaring Type
-    // (F fact 5, as SubstOf holds a call's), a Contract's own Type binds nothing; its Origins are the analyses' to relate.
-    internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType reference)
-        => this.Intern(requirement, self, ReferenceEquals(reference.Symbol?.Type, reference) ? null : reference, [], [], [], []);
+    // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
+    // Contract reference its caller has, as a call plan's is (ContractReferenceType), else null; its Origins are the analyses' to relate.
+    // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
+    // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
+    // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
+    // pass the bound reference BoundContracts publishes, null for a declaration; a call-less requirement (MirEffects.Solve) and a tuple
+    // operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
+    internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
+        => this.Intern(requirement, self, reference, [], [], [], []);
 
     // SPEC 4.4.1, 8.1.3: a length in the instance a substitution makes, Binding.InstanceLength, the one statement of an instance's length
     // (Compose's lengths), which a default's copy and code generation's Length constant read (MirBuilder.Instantiates and Inline,
@@ -356,11 +360,6 @@ internal sealed partial class TyCtxt
             return instance;
         }
     }
-
-    // SPEC 8.4.1, 8.6.4: the bound Contract reference a requirement call dispatches through (Indexable<isize>), which declares the requirement as a
-    // generic container's instance declares a member; null for a reference to the requirement's own Contract or another call.
-    private static BoundType? BoundContract(CallPlan call)
-        => call is { Kind: CalleeKind.Requirement, RequirementContract: { Type: { } bound } contract } && !ReferenceEquals(bound.Symbol, contract) ? bound : null;
 
     private static Span<T> Fit<T>(ref T[] scratch, int length)
     {
