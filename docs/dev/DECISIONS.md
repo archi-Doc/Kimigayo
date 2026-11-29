@@ -10668,6 +10668,8 @@ resumed by R4-M86 (2026-10-20).
     unties; `unlinkOk` is SPEC-invalid (`Node.init` stores through the null `next` into storage the body does not own: R4's triage).
   - Amended by BU-179's D-933 line (Q-586): `exchange`'s `with` is a NoStore input, so no output; `TransferWrites`' Exchange arm is
     deleted and N5's `exchange` half is closed (its `append<raw/(raw/u8)>` store-1 half stays open).
+  - Amended by R7-M165 (Q-909, 2026-11-29): `TransferWrites` is deleted; an input a 4.9 operation does not write is no output
+    (Binding.NoStore), so no rule-A row and no untie forms there. N5 is closed.
 - **BU-41 An instance keeps its stored parts with their raw Origins: `TyCtxt.StoredParts`, `RawSupplied`** (superseded in part by
   BU-46; amended by BU-58: `TyCtxt.WrittenAt`) (2026-10-26; design S1′, with P13's v3; PLAN G148 (1), P13's U0, unit bu46; the owner's
   answers on P13, Q1 (a), Q2 (a) and 「進める (推奨)」, and SPEC 5.7's clarification ② of 2026-10-26) P13's per-part guard (R4-M76) reads, for
@@ -10749,6 +10751,8 @@ resumed by R4-M86 (2026-10-20).
     `0 Chain store 0`, its elements' pointees), which 4.9.6 does not write: conservative, BU-40 N5's family. Range's and
     ClosedRange's members in conditional conformance blocks (`iterate`, `iterateUniq`, `intoIterator`) are outside the identity key,
     as before (their parent is the block); their stores hold no Loan.
+  - Amended by R7-M165 (Q-909, 2026-11-29): the Open item's subject `TransferWrites` is deleted; the receiver-by-value rows stay,
+    kept by the union's receiver test (Binding.NoStore leaves the receiver).
 - **BU-44 A conditional slot's Loan requirement and Phantom status per admitted Semantics case: `SlotRequirement`,
   `Binding.RequirementAt`** (2026-10-27; designs A and B, the choice (A's representation with B's findings), revision 2; PLAN G86, unit
   bu48; the owner's D5 exception of 2026-10-26, 「(a) 場合ごとの読みを許可 (推奨)」) SPEC 15.3.5 and 8.1.2 judge a conditional slot's Loan
@@ -11439,6 +11443,8 @@ resumed by R4-M86 (2026-10-20).
   - R4-M170 (S1′, 9f85ecc46): S1′'s ledger resolves no row of the interim's class (BU-67 had ruled it correct errors; its test is
     unchanged); the MIR-only rows it removes are 415c46cf5501 (count<S>) and fbcdc06e387e's record at `var local = first@move`, both
     reached only through a shared Loan.
+  - Amended by R7-M165 (Q-909, 2026-11-29): Hold's `TransferWrites` gate is deleted: the output it guarded is no output
+    (Binding.NoStore), and at every output Hold meets the gate was true.
 
 - **BU-53 An instance accessor's body is a derived instance body: a direct base call takes lexical self and the lexical declaring
   struct from `TyCtxt.EnclosingFunction` of its scope** (2026-10-29; PLAN G301, unit bu63, on bu60's `EnclosingFunction`) SPEC 6.4.4,
@@ -14396,6 +14402,8 @@ resumed by R4-M86 (2026-10-20).
   - Rejected: a separate Type-level dereference rule (review 2 B2); a closed step vocabulary (Select takes MIR's Arg); the nearest
     instance's key (review 1 B1); a path-span reader; a `LayerOrigin` reader; a raw Origin in the key (review 3 N14); an
     Origin-erased key; Binding computing the pun facts; a `CallRetention` or `MirDescriptors` column for the no-store bit.
+  - Amended by R7-M165 (Q-909, 2026-11-29): TyCtxt.NoStore publishes Binding.NoStore, which is also true at a 4.9 operation's
+    non-receiver inputs and at every input of a construction (SPEC 4.9.6); "false for a body" holds for every other body.
 - **BU-146 A raw Place's parts: `TyCtxt.RawPart`** (2026-11-10; PLAN G672; Major, an acceptance mover; design review 2 ACCEPT,
   implementation review ACCEPT; the Middle's consent C-194; supersedes R4-M21's untracked-Take clause; superseded in part by BU-166)
   SPEC 3.4, 4.7.1, 5.2, 5.2.2,
@@ -15208,6 +15216,8 @@ resumed by R4-M86 (2026-10-20).
     declaration's body. Moves: `replace(r@follow@uniq, with: W)` (W a `Writer` whose `drop` stores through a raw Field) is accepted;
     rule A had kept the target's own value in storage written through `with`'s raw Field (records at `var x` and `x@ref`).
     Rejected: a `TransferWrites` case for `replace` (a clause for one form; `replace` is no transfer operation).
+  - Amended by R7-M165 (Q-909, 2026-11-29): Retains reads Binding.NoStore, which TyCtxt.NoStore publishes (the catalog's rows and
+    the inputs a 4.9 operation does not write); BU-40 N5's `append<raw/(raw/u8)>` store-1 half is closed: that input is no output.
 - **BU-175 A Type walk has no count of its own (PLAN G647)** (2026-11-12; Front, Binding and MIR; Major; the Binding half's design
   review 1 REVISE, design review 2 ACCEPT, implementation review 1 REJECT and its re-check ACCEPT, F's rulings 1-3; the Middle's
   consent C-205, REVISE then ACCEPT WITH NOTES) IMPL A.4; SPEC 13.5.3, 22.6.
@@ -32583,6 +32593,19 @@ Closure row of `MirCases.Branch`).
   demands, so it is not a view derived for a later reader. Rejected: (b) the byte beside `State` with its two resets and the copy
   (two state machines for one fact, design-v2f (c)); the kind on references' symbols with `SetQueryState`'s frozen rule narrowed
   (loosens G949 S1-1); a per-reference memo of the substituted table (the copy again).
+- **R7-M165 "The contract stores no value through input j" has one published answer (PLAN G160-r3; F's G160r-3, G160r-4)**
+  (2026-11-29; the Front's design d1 with d1b, its independent review ACCEPT WITH CONDITIONS C1-C5; the Middle's ruling (a) on
+  PunCall.) Binding.NoStore owns it and TyCtxt.NoStore publishes it: the catalog's NoStoreRows united with the inputs a 4.9 operation
+  does not write (SPEC 4.9.6: an Array or Dictionary member's non-receiver inputs, and every input of a construction). Binding's
+  RetentionRows output loop reads it (no output, so no premise, Hold or Written row), and so does A5's PunCall (no pun scan).
+  OwnerKey, the owner's declaring-identity key, is the one reading TransferKey and NoStore make. BU-179's split after the gate
+  stays. It removes `TransferWrites` and Hold's `writes` gate, amends BU-145's NoStore bullet (TyCtxt.NoStore is no longer false
+  for every body: it is true at a 4.9 operation's non-receiver inputs and at every input of a construction), BU-179 (Retains reads
+  Binding.NoStore, which TyCtxt.NoStore publishes; BU-40 N5's `append<raw/(raw/u8)>` store-1 half is closed), BU-40 (its
+  TransferWrites sentence; N5 is closed), BU-52 (Hold's TransferWrites gate is deleted: the output it guarded is no output) and
+  BU-42's Open item (the receiver-by-value rows stay, kept by the union's receiver test), and closes G160-r3. Rejected: the output
+  loop's own TransferWrites skip with PunCall on NoStoreRows, because that gives one question two answers, and A5 would judge a
+  write the contract rules out.
 - **R7-M166 (G1502, G1504) A declaration's outlives cycles are read from one strongly connected pass, OutlivesCycles; each is
   one variable whose members keep their own rows** (Middle, 2026-11-29; Major, behaviour-preserving: records unchanged; design
   `artifacts/units/g1504/design.md` r2.8, its reviews `review-r2.md` and `review-f-r2.md`, the implementation reviews
