@@ -238,7 +238,8 @@ internal sealed class MirBody
     }
 
     /// <summary>Gets whether a Place of a Type admits a projection, and the Type it selects (plan 5.4): the one projection rule, which the
-    /// builder interns projections by (<see cref="Project"/>, through <see cref="ProjectedType"/>) and the validator checks them against.</summary>
+    /// builder interns projections by (<see cref="Project"/>, through <see cref="ProjectedType"/>) and the validator checks them against;
+    /// the part as the body's scope makes it (SPEC 8.2.3, <see cref="MirTypes.Premised"/>), the one point a projection's Type enters a Place.</summary>
     /// <param name="types">The reader's Type context, whose instances' stored Types a part's Type reads.</param>
     /// <param name="type">The Type of the Place projected.</param>
     /// <param name="kind">The projection.</param>
@@ -248,6 +249,7 @@ internal sealed class MirBody
     /// <returns>Whether the Type admits the projection.</returns>
     internal bool Selects(TyCtxt types, BoundType? type, MirProjectionKind kind, int arg, out BoundType? part)
     {
+        var slot = false; // SelectsPart's answer, which admits a stored Field whose own slot failed, a part of no Type.
         switch (kind)
         {
             case MirProjectionKind.Deref or MirProjectionKind.PairLayer:
@@ -269,10 +271,12 @@ internal sealed class MirBody
                     ReferenceEquals(this.locals[arg].Type, BoundType.ISize) ? type.Components[0] : null;
                 break;
             default:
-                return SelectsPart(types, type, kind, arg, out part);
+                slot = SelectsPart(types, type, kind, arg, out part);
+                break;
         }
 
-        return part is not null;
+        part = MirTypes.Premised(types, this, part);
+        return slot || part is not null;
     }
 
     /// <summary>Gets the Type a projection selects from a Place of a Type, <see cref="Selects"/>' answer for a reader that takes none as
@@ -332,7 +336,9 @@ internal sealed class MirBody
         this.guessedSiteCount = Store(ref this.guessedSites, built.GuessedSites);
     }
 
-    internal int AddLocal(in MirLocal local) => Add(ref this.locals, ref this.localCount, local);
+    // SPEC 8.2.3: a local's Type is the Type the body's scope makes it (MirTypes.Premised), the one point a local's Type enters a Place.
+    internal int AddLocal(TyCtxt types, in MirLocal local)
+        => Add(ref this.locals, ref this.localCount, local with { Type = MirTypes.Premised(types, this, local.Type) });
 
     internal int AddBlock() => Add(ref this.blocks, ref this.blockCount, new MirBlock(this.statementCount, 0, Unterminated));
 

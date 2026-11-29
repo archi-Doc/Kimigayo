@@ -143,8 +143,7 @@ internal sealed class MirProgram
     internal MirDropTable Drops { get; } = new();
 
     /// <summary>Gets or sets the work of the builder's layer walks in this version (PLAN G647): one per iteration of a walk (a layer's
-    /// step and a targeted walk's agreement test together), and a premising as the premised Type's height plus one, the parts premising
-    /// visits on a layer spine and fewer than it visits on a wide Type; the walks' scaling rows read it, and <see cref="Clear"/> and
+    /// step and a targeted walk's agreement test together); the walks' scaling rows read it, and <see cref="Clear"/> and
     /// <see cref="ClearProgram"/> reset it.</summary>
     internal long LayerWalkWork { get; set; }
 

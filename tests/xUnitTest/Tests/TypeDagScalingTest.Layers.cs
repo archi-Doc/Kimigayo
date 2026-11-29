@@ -28,7 +28,7 @@ public partial class TypeDagScalingTest
     // SPEC 3.4.3, 13.5.5: a Field read, a receiver call, a shared-reference argument, arithmetic, comparisons, a `for`, a `match` and a
     // range key through n layers. Each walk's work grows with the layers: Binding's layer walks and the component walks of the fits
     // (TermWalkWork), the layers HIR publishes (HirPlace.Layers: one step of its loop each) and the MIR builder's layer walks
-    // (MirProgram.LayerWalkWork: their steps, a targeted walk's agreement tests and its premising), the counted walk (the Field read, the
+    // (MirProgram.LayerWalkWork: their steps and a targeted walk's agreement tests), the counted walk (the Field read, the
     // `for` Subject, the `match` Subject), the targeted walk (the receiver's lent referent, the argument's referent, the terminals `==`
     // compares on Point) and the walk to the value (the range key, through ref layers in both rows). The sizes pass every count the walks had (8, 16, 32, 64) where the
     // proof cost of the named Origins allows.

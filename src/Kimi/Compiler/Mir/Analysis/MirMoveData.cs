@@ -313,9 +313,9 @@ internal sealed class MirMoveData(TyCtxt types)
         return found;
     }
 
-    // Whether a view decides what a Drop of the Place destroys: its Type as the body's identity premises make it (A2's root,
-    // MirCases.PremisedTypeOf; PLAN G355's interim until R7-Y5) contains a pair layer, the only Types a case substitutes (SPEC 8.15).
-    private bool ViewDecided(MirPlace place) => MirTypes.Premised(types, this.body, this.body.TypeOf(place)) is { ContainsPairLayer: true };
+    // Whether a view decides what a Drop of the Place destroys: its Type (A2's root, formed by the body's scope, SPEC 8.2.3) contains a
+    // pair layer, the only Types a case substitutes (SPEC 8.15).
+    private bool ViewDecided(MirPlace place) => this.body.TypeOf(place) is { ContainsPairLayer: true };
 
     // The base subobject at a depth, one Base step per depth.
     private int Bases(int path, int depth)
