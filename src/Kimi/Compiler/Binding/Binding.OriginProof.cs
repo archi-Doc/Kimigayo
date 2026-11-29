@@ -42,6 +42,11 @@ public sealed partial class Binding
     // bounds of Origins omitted in open initializers are recorded for that call (FitsOriginOutlives).
     private bool collectingFits;
 
+    // Whether a fit or a node's commit records its facts now (its Origin bounds and rows, a rested fit's record, its borrow facts):
+    // outside candidate trials and collected fits, whose facts are the selected candidate's, recorded when its node is bound; a
+    // collected fit records only the bounds of its open initializers' omitted Origins (FitsOriginOutlives).
+    private bool RecordsFacts => this.candidateTrials == 0 && !this.collectingFits;
+
     internal bool IsVerifiedOriginObligation(in BindingObligation obligation)
     {
         if (obligation.Kind == BindingObligationKind.OriginInference && obligation.Longer is { } pending)
@@ -422,7 +427,7 @@ public sealed partial class Binding
             return this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null);
         }
 
-        this.fitRested |= !this.collectingFits && this.candidateTrials == 0;
+        this.fitRested |= this.RecordsFacts;
         return true;
     }
 
@@ -542,7 +547,7 @@ public sealed partial class Binding
     // fit failed (SPEC 23.1.2: each an independent requirement; a failed comparison kept none, RelationWalk); the segment is then dropped.
     private void FormComparisonRows(int start)
     {
-        for (var i = start; this.candidateTrials == 0 && !this.collectingFits && i < this.comparisonRows.Count; i++)
+        for (var i = start; this.RecordsFacts && i < this.comparisonRows.Count; i++)
         {
             this.AddObligation(this.comparisonRows[i]);
         }
@@ -556,8 +561,8 @@ public sealed partial class Binding
 
     // The ordinary answer of one conjunct, its ends resolved at the use: pure in a candidate trial or a collected fit, recording otherwise.
     private bool FitConjunct(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition)
-        => this.collectingFits || this.candidateTrials != 0 ? this.FitsOriginOutlives(longer, shorter, use, comparison, condition) :
-            this.FitOriginOutlives(longer, shorter, use, comparison, condition);
+        => this.RecordsFacts ? this.FitOriginOutlives(longer, shorter, use, comparison, condition) :
+            this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
     // The collector's record (CollectFitBounds): `bound` bounds the Origin `variable` that `local` omits.
     private void CollectInitializerBound(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, ulong condition)

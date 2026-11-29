@@ -642,7 +642,7 @@ public sealed partial class Binding
             set
             {
                 HirTables.Of(node).Families.Adaptations.Ref(node.SyntaxId, binding) = value;
-                if (binding.FormsBorrows)
+                if (binding.RecordsFacts)
                 {
                     binding.AdaptationBorrow(value, binding.borrows); // An adaptation is a borrow fact of its node (Binding.RawOrigins.Borrows).
                 }

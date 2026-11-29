@@ -100,12 +100,12 @@ public sealed partial class Binding
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
     // The raw fit's one entry rule (G147 ruling 76 C4), for both sources (FitOuterOrigins' pointer arm, a call's substituted clause): a
-    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (FormsBorrows: outside a
+    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (RecordsFacts: outside a
     // candidate trial and a collected fit) and both ends are stated (`null` states none, SPEC 5.1; a layer stating none has no atom) and
     // differ (one atom is no fit of another Origin).
     private void AddRawFit(List<RawFit> fits, BoundOrigin? target, BoundOrigin? value, bool equality)
     {
-        if (this.FormsBorrows && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
+        if (this.RecordsFacts && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
         {
             fits.Add(new(holder, source, equality));
         }

@@ -139,10 +139,6 @@ public sealed partial class Binding
     // The program part's rows as tests read them (TyCtxtTest), every pass's rows being their own part's.
     internal IEnumerable<KeyValuePair<BoundOrigin, BorrowList>> ProgramBorrows => this.programPart.Borrows;
 
-    // Whether a commit forms its borrow facts now: outside candidate trials and collected fits (their facts are the selected candidate's,
-    // formed when its node is bound).
-    private bool FormsBorrows => this.candidateTrials == 0 && !this.collectingFits;
-
     // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context, a pointer conversion whose written target states an
     // Origin; that Origin, null for any other node. The one classification of a claim (the publication's marks read it).
     internal static BoundOrigin? ClaimedOrigin(Koto node)

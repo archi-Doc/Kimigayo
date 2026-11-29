@@ -330,7 +330,7 @@ public sealed partial class Binding
             return null; // The entry's, or the evaluating body's, record at the literal, or a pending entry source it rests on (SPEC 23.1.2).
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.CaptureBorrows(plan, this.borrows); // The entries' Borrows, before the body that states their atoms (Binding.RawOrigins.Borrows).
         }

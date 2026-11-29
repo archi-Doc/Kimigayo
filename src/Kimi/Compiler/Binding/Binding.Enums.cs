@@ -935,7 +935,7 @@ public sealed partial class Binding
 
             operations[i] = new(source, actual, type, kind, quality, ParameterIndex: i, AdaptedType: adaptedType);
             adapted[i] = adaptedType;
-            if (this.FormsBorrows)
+            if (this.RecordsFacts)
             {
                 // Its writer forms its Borrow, before the payloads after it bind: an awaiting one's header can state its atom
                 // (Binding.RawOrigins.Borrows).
