@@ -160,6 +160,29 @@ public partial class SourceDocumentAndDiagnosticTest
         Assert.Contains(owner.Finalize().Diagnostics, diagnostic => diagnostic.Code == expected.Code);
     }
 
+    // Root provenance replacement carries a virtual admission's key: a custom owner's `virtual func changed() => ()` (I,
+    // InvalidVirtualDeclaration_Kd: SPEC 6.4.1, not a struct function) replaces c's root function; c holds the parser's record,
+    // imported, and no PrerequisiteUnavailable_Kd, and the custom owner keeps its own (AST2).
+    [Fact]
+    public void SameModuleAttachmentImportsAVirtualDeclarationsRecord()
+    {
+        var c = CompilationTestHelper.ParseSuccess("func original() => ()");
+        var owner = new DiagnosticOwner();
+        c.Kotonoha.CreateCodeContext(owner.GetOrAddCollection("custom.kimi")).Parse(c.Kotonoha.RootKoto, new SourceDocument("custom.kimi", "virtual func changed() => ()"));
+        var original = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "original");
+        var changed = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), node => node.Name == "changed");
+        var expected = Assert.Single(owner.Finalize().Diagnostics);
+        Assert.Equal("InvalidVirtualDeclaration_Kd", expected.Code);
+        ParseTestHelper.Detach(changed, new CodeBlockKoto(changed.CodeContext));
+        Assert.True(KotoHelper.Replace(original.Parent!, original, changed));
+        var imported = Assert.Single(TestDiagnostics.Of(c));
+        Assert.Equal(expected.Code, imported.Code);
+        Assert.False(c.Bind().IsComplete);
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(imported, Assert.Single(TestDiagnostics.Of(c)));
+        Assert.Contains(owner.Finalize().Diagnostics, diagnostic => diagnostic.Code == expected.Code);
+    }
+
     // Relocation carries a held placement Error's key: a specialization in a body (I, MisplacedSyntax_Kd: SPEC 8.13.1, F.6) moves
     // with its function into another compilation, whose store then holds the placement's record and nothing derived from it.
     [Fact]

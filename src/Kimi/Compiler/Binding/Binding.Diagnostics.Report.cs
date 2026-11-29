@@ -223,7 +223,7 @@ public sealed partial class Binding
         }
     }
 
-    // Publishes one derived failure with its node's prerequisite keys (SPEC 23.1.2) into Core's store decision for the node.
+    // Publishes one derived failure with the keys its own requirement rests on (SPEC 23.1.2) into Core's store decision for the node.
     private void ReportDerived(BindingIssue issue)
-        => issue.Node.ReportDerivedIn(this.compilation.StoreOf(issue.Node), DiagnosticRequirement.Binding(issue.Failure), this.PrerequisiteKeys(issue.Node), this.ConditionOf(issue.Problem));
+        => issue.Node.ReportDerivedIn(this.compilation.StoreOf(issue.Node), DiagnosticRequirement.Binding(issue.Failure), this.PrerequisiteKeys(issue.Node, issue.Failure), this.ConditionOf(issue.Problem));
 }
