@@ -79,7 +79,6 @@ public sealed partial class Binding
     /// <returns>Whether <paramref name="type"/> is a pair layer with an invariant admitted Semantics.</returns>
     internal bool InvariantAdmitted(BoundType type, Koto? use, in CallableInstance comparison)
     {
-        const SemanticsMask invariant = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
         if (type.Kind == BoundTypeKind.SemanticsAdaptation)
         {
             // Each child is a complete case Type and enforces its own layer variance.
@@ -87,7 +86,7 @@ public sealed partial class Binding
         }
 
         return TryPairLayer(type, out var whole, out _) && whole.Symbol is { } binder &&
-            (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & invariant) != 0;
+            (this.AdmittedSemantics(whole, AdmittedScope(binder, this.RelationScope(use, comparison))) & InvariantTargets) != 0;
     }
 
     /// <summary>Gets the scope a relation is judged in (SPEC 8.3.4, 8.8.2; PLAN G801): its comparison's own (a conformance scope),
