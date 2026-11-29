@@ -70,7 +70,7 @@ public class ComparisonContractTest
     // (Binding.OperandTerminal premises by CallableContractType, as MIR reads it), so the pair target T under `T is string` or `T is i32`
     // compares as string or i32 (t2, t3), as T does under the chain `T is H.Item`, `H.Item is f64` (nf1), and their mismatches are the
     // Language records at the premised Types (x6, x7; nb1, bool has no ordering). An index through a ref layer on a chain-premised
-    // [2 of i32] is the implementation limit (nc3), and on i32 is NotIndexable_Kd. Before, t2, t3, x6 and x7 were UnprovenConstraint_Kd,
+    // [2 of i32] is indexed as [2 of i32] (nc3; R7-C3e, before Unsupported_Kd), and on i32 is NotIndexable_Kd. Before, t2, t3, x6 and x7 were UnprovenConstraint_Kd,
     // nf1 and nb1 UnsatisfiedConstraint_Kd and nc3 NotIndexable_Kd.
     [Theory]
     [InlineData("t2", PairTarget + "string\n    return b == \"x\"\n", "")]
@@ -79,7 +79,7 @@ public class ComparisonContractTest
     [InlineData("x7", PairTarget + "i32\n    return b < \"x\"\n", "TypeMismatch_Kd: return b < \"x\"")]
     [InlineData("nf1", Chain + "bool\n    H is Holder\n    H.Item is f64\n    T is H.Item\n    return a < b\n", "")]
     [InlineData("nb1", Chain + "bool\n    H is Holder\n    H.Item is bool\n    T is H.Item\n    return a < b\n", "OperatorNotDefined_Kd: return a < b")]
-    [InlineData("nc3", Chain + "i32\n    H is Holder\n    H.Item is [2 of i32]\n    T is H.Item\n    return a[1]\n", "Unsupported_Kd: return a[1]")]
+    [InlineData("nc3", Chain + "i32\n    H is Holder\n    H.Item is [2 of i32]\n    T is H.Item\n    return a[1]\n", "")]
     [InlineData("nc4", Chain + "i32\n    H is Holder\n    H.Item is i32\n    T is H.Item\n    return a[1]\n", "NotIndexable_Kd: return a[1]")]
     public void AnOperandIsReadAtItsPremisedTerminal(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);

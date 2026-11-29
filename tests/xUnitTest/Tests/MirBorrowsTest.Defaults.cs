@@ -213,8 +213,8 @@ public sealed partial class MirBorrowsTest
     // V16 "F9 template calls" (A3 6.2; VERIFICATION has no V16 table): M omitting calls of a recursive default with N preceding parameters
     // in one body, each argument carrying one Loan. A template call reads N Content rows (its scratch N, N × (N + 1) before); the shape's
     // work is dense, as TheWorkScalesWithTheProgram's dense shapes are: a call's N prologue borrows each scan the temps live across them
-    // (shape 8's accesses × distinct live nodes, also in the template's own call) and its endings the body's holders (E8's ended points ×
-    // holders), so the work in N at M = 8 and in M at N = 8 stays within the dense bound (2e-1 measured 169,071, 355,746, 1,047,000 in N
+    // (shape 8's accesses × distinct live nodes, also in the template's own call) and its endings the body's held slots (E8's ended points
+    // × held slots), so the work in N at M = 8 and in M at N = 8 stays within the dense bound (2e-1 measured 169,071, 355,746, 1,047,000 in N
     // and 169,071, 382,110, 1,205,759 in M; 176,777, 376,636, 1,112,306 and 176,777, 396,656, 1,233,985 before).
     [Fact]
     public void ATemplateCallsWorkStaysDense()
@@ -975,9 +975,9 @@ public sealed partial class MirBorrowsTest
     }
 
     // V16 "F9 omitting calls" (A3 6.2; VERIFICATION has no V16 table): N omitting calls in one body, each moving a slot its default inspected.
-    // R-a's term is one memoized Remove per holder at each such call in every solve pass and in the replay (E8's dense term, N × holders);
-    // it replaces the taint's two scope walks per pending-slot store. The shape's work is dense, as E8's ended points × holders are (2e-3
-    // measured 92,830, 108,960, 165,923; 91,673, 104,859, 149,790 with the taint before).
+    // R-a's term is one memoized Remove per held slot at each such call in every solve pass and in the replay (E8's dense term, N × held
+    // slots); it replaces the taint's two scope walks per pending-slot store. The shape's work is dense, as E8's ended points × held
+    // slots are (2e-3 measured 92,830, 108,960, 165,923; 91,673, 104,859, 149,790 with the taint before).
     [Fact]
     public void AnOmittingCallsWorkStaysDense()
     {
@@ -1237,8 +1237,8 @@ public sealed partial class MirBorrowsTest
         body.Reset(shape.Key, default);
         var outer = form == "nested" ? body.AddScope(0, MirScopeKind.Inlined, new(0, 800)) : 0;
         var copy = body.AddScope(outer, MirScopeKind.Inlined, new(0, 900));
-        body.AddLocal(new(BoundType.Unit, MirLocalKind.Return, default));
-        MirPlace Local(BoundType? type, MirLocalKind kind = MirLocalKind.Var) => new(body.AddLocal(new(type, kind, default)));
+        body.AddLocal(c.Types, new(BoundType.Unit, MirLocalKind.Return, default));
+        MirPlace Local(BoundType? type, MirLocalKind kind = MirLocalKind.Var) => new(body.AddLocal(c.Types, new(type, kind, default)));
         SourceInfo At(int id, int scope) => new(new(0, id), scope, true);
         int Constant(MirConstKind kind, BoundType type, long value) => body.AddOperand(MirOperand.Const(body.Const(new(kind, type, value))));
         void Assign(int block, MirPlace place, MirRvalue value, int id, int scope) => body.Push(block, MirStatement.Assign(place, value, At(id, scope)));
@@ -1336,7 +1336,7 @@ public sealed partial class MirBorrowsTest
     // V16 "F9 copies" (A3 6.2; VERIFICATION has no V16 table): N Loan-issuing copies at depth 2 in a loop. Entry(B)'s terms are the pre-pass's
     // one pass over the Loans and the locations, one gather per issuing copy's entry in the replay (a check's Based pass, with the live words),
     // and an Add only for a Loan carried in from an earlier evaluation (none here); Covered runs only for a conflicting candidate. The copies'
-    // work over their explicit-argument twin's stays within the body's dense terms (E8's ended points × holders, as each copy adds a holder).
+    // work over their explicit-argument twin's stays within the body's dense terms (E8's ended points × held slots, as each copy adds one).
     [Fact]
     public void ACopysEntryWorkStaysDense()
     {

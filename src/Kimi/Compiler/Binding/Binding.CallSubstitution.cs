@@ -20,6 +20,10 @@ namespace Kimi.Compiler;
 //   Type's slots (a call in the callee's body, a call from another member of the same Type) is kept. Declaring is an occurrence of a
 //   declaration or null (the value normalizes it). An image past the binder's slots is never read (SlotImage reads by the atom's slot),
 //   so the columns are taken as given. Its interned form after selection is Subst (TyCtxt.Substitutions), column for column.
+//   R7-M153: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
+//   builder from a Subst (SubstitutionOf(Subst)) sets Chain, the slot owner's TyCtxt.Chain, derived there and never passed in, so a
+//   slot the slot owner does not own is read in the chain's column before the declaring occurrence, and a chain column at or past the
+//   column picks none.
 // - Prohibitions: no site assembles a call's substitution from parts (a second pass for the declaring Type, its own Origin columns); the
 //   value holds no verdict.
 // - Kept two-step reads (PLAN G457 (R1)), open there, no call's substitution and none of them a model for a new site:
@@ -49,6 +53,20 @@ public sealed partial class Binding
     // A selected call's substitution, from its plan's columns.
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
+
+    // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
+    // Origin binder (an accessor's) the Origins and inputs, and its target's chain (TyCtxt.Chain) numbers the columns past its own.
+    private CallSubstitution SubstitutionOf(Subst subst)
+    {
+        var binder = subst.Binder;
+        return new(binder is FunctionKoto function ? OriginBinder(function) : binder, subst.Types, subst.Lengths, subst.Origins)
+        {
+            SlotOwner = binder,
+            Images = subst.Inputs,
+            Declaring = subst.Declaring,
+            Chain = this.types.Chain(subst.Target),
+        };
+    }
 
     // One outermost application is one query of the substitution table, the value fixed, so a part shared within the Type is substituted
     // once (DECISIONS BU-19).
@@ -82,6 +100,7 @@ public sealed partial class Binding
             this.Types = types;
             this.Lengths = lengths;
             this.Origins = origins;
+            this.Chain = EnclosingChain.Empty;
         }
 
         // The binder of the Origins and the per-call atoms: the callee, or an accessor's binder.
@@ -99,6 +118,9 @@ public sealed partial class Binding
         // The images of the binder's per-call atoms: its inputs and, at a value call of a Closure, its reserved atoms.
         internal PerCallImages Images { get; init; }
 
+        // R7-M153: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).
+        internal EnclosingChain Chain { get; init; }
+
         // The occurrence of the Type declaring the callee, the second binder; null for a binder's own substitution and for a Type that
         // is no occurrence of a declaration (no Symbol), which has no slots.
         internal BoundType? Declaring
@@ -110,19 +132,39 @@ public sealed partial class Binding
         // Whether the slot owner's column binds the slot.
         internal bool OwnsSlot(int slot) => (uint)slot < (uint)this.Types.Length;
 
-        // The slot a Type's symbol names and the column binding it: the slot owner's, else the declaring occurrence's (the one pass over
-        // both binders). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to
-        // the declaring occurrence. -1 for no symbol and for a symbol neither binder owns.
-        internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column)
+        // The slot owner's column index of a slot and the binder owning that column: its own (ContainerSlot; the slot owner), else, only
+        // where it owns none, its chain's (ChainSlot; the slot's declaration).
+        internal int ColumnSlot(BindingSymbol parameter, out Koto owner)
+        {
+            owner = this.SlotOwner;
+            if (ContainerSlot(this.SlotOwner, parameter) is var own and >= 0)
+            {
+                return own;
+            }
+
+            owner = parameter.Scope.Owner;
+            return this.ChainSlot(parameter, this.Types.Length);
+        }
+
+        // R7-M153: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
+        internal int ChainSlot(BindingSymbol parameter, int columns) => this.Chain.Index(parameter) is var at && (uint)at < (uint)columns ? at : -1;
+
+        // The slot a Type's symbol names, the column binding it and the binder owning that column: the slot owner's own or chain column
+        // (ColumnSlot), else the declaring occurrence's (the one pass over both binders), which a pair's `o` reads too (PairOuterImage;
+        // R7-M153). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
+        // declaring occurrence. -1 for no symbol and for a symbol neither binder owns.
+        internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column, out Koto owner)
         {
             column = this.Types;
-            var slot = parameter is null ? -1 : ContainerSlot(this.SlotOwner, parameter);
+            owner = this.SlotOwner;
+            var slot = parameter is null ? -1 : this.ColumnSlot(parameter, out owner);
             if (parameter is null || this.OwnsSlot(slot) || this.declaring is null || ContainerSlot(this.declaring.Symbol!.Declaration, parameter) is not (>= 0 and var outer))
             {
                 return slot;
             }
 
             column = (BoundType[])this.declaring.Components;
+            owner = this.declaring.Symbol!.Declaration;
             return outer;
         }
     }

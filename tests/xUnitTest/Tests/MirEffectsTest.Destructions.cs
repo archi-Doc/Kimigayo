@@ -24,6 +24,8 @@ public sealed partial class MirEffectsTest
     // T-14a's ruling, DIAGNOSTICS' bound-violation paragraph).
     private const string AtSink = Confined + " Self is Sink";
 
+    private const string AtRun = Confined + " Self is Run";
+
     // A struct without a destructor, the quiet twin of `Loud`, and a local of each that a Closure captures by move.
     private const string Quiet = "struct Quiet\n    public var n: i32 = 0\n";
 
@@ -140,6 +142,27 @@ public sealed partial class MirEffectsTest
     public void AConfinedWitnessMayDestroyAFixedArrayWithoutAnElement(string form, string declarations, string witness, string body, bool valid)
         => AssertRows(
             form, Sink + Loud + declarations + witness + Put + body + "        return .Ok(())\n", valid ? string.Empty : Failed, valid ? string.Empty : AtSink);
+
+    // SPEC 8.2.3, 8.11.2, 8.11.3, 16.3 (R7-C3e, C3E-3; the Middle's ruling item 10): a move below a declared part the destruction walk
+    // cannot name (`p.v.a` under `H.Item is Pair`, `v: H.Item`) in a `confined` implementation is A2's refusal, one location-only
+    // Unsupported_Kd at `S<H>` and no InternalInvariant_Kd, so the program is never accepted; the refused row is Keep, read whole as the
+    // unformed `H.Item` as dev reads it inside its parent's destruction, so A4's records are dev's by code and location. The I twin's Res
+    // writes the Console when `p.v.b` is destroyed at run's exit (an environment effect: I by 8.11.2, an error at the conformance by
+    // 8.11.3). The V counterpart's Res destroys nothing (V: the form valid, A4's bound held by 8.2.3 and 8.11.2), so its row is SPEC's,
+    // the refusal alone with no A4 record. It is Explicit until PLAN G355's remaining limit goes: the destruction walk reads `v: H.Item`
+    // unformed (8.11.2's abstract row), so A4 records the conformance on base and head alike, a class 3 rejection.
+    [Theory]
+    [InlineData("refusedI", "Console.writeLine(\"drop\")", "Unsupported_Kd S<H> 1|" + AtRun + " 18446744073709551615", AtRun + "; Unsupported_Kd S<H>")]
+    [InlineData("refusedV", "()", "Unsupported_Kd S<H> 1", "Unsupported_Kd S<H>", Explicit = true)]
+    public void ARefusedPartKeepsTheEffectsOfItsDestruction(string form, string drop, string problems, string records)
+    {
+        var source = $"contract Holder\n    associate Item\nstruct Res\n    var n: i32 = 0\n    public init() => ()\n    drop => {drop}\n" +
+            "struct Pair\n    public var a: Res\n    public var b: Res\nstruct S<H>\n    H is Holder\n    public var v: H.Item\n" +
+            "contract Run\n    func run<H>(self: uniq/Self, p: S<H>) -> Res\n        H is Holder\n        H.Item is Pair\n        effect confined\n" +
+            "struct W\n    Self is Run\n    var n: i32 = 0\n    public func run<H>(self: uniq/Self, p: S<H>) -> Res\n        H is Holder\n" +
+            "        H.Item is Pair\n        return p.v.a@move\n";
+        AssertRows(form, source, problems, records);
+    }
 
     // A form's A4 problems on the MIR and its published Error records, each as the form's row. Check publishes them
     // (DECISIONS R5-M156, PLAN G314).

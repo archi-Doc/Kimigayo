@@ -43,7 +43,8 @@ internal sealed partial class MirBuilder(Compilation compilation)
     private readonly List<MirOperand> arguments = []; // The evaluated arguments of the calls being built, innermost last.
     private readonly List<int> leastAfter = []; // By argument of the calls being built: the least position of those evaluated after it.
     private readonly List<int> inspections = []; // The pending position of the left operand of each comparison being built, innermost last.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // A Type walk's scratch (MayNeedDrop, HoldsRaw).
+    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // HoldsRaw's scratch.
+    private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private MirBody body = null!;
     private Koto declaration = null!;
     private int named; // The bodies of the version whose program pass ran: a position of the build-order list (Name).
@@ -417,9 +418,10 @@ internal sealed partial class MirBuilder(Compilation compilation)
         var layered = key.Kind == MirBodyKind.Layer; // Its _0 is its struct's object, of the result Type (Definition).
         var self = layered ? result : !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
         this.entry = this.Info(declaration, local: true);
-        body.AddLocal(self is null
+        MirLocal returned = self is null
             ? new(result, MirLocalKind.Return, template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true))
-            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver));
+            : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver);
+        body.AddLocal(compilation.Types, returned);
         if (self is not null)
         {
             this.receiver = 0;
@@ -455,6 +457,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
         else if (special is not null)
         {
             var layer = this.body.AddLocal(
+                compilation.Types,
                 new(special.Type, MirLocalKind.Arg, this.Info(declaration, local: true), Name: special.Name, Role: MirLocalRole.Receiver));
             this.Register(Cleanup.Fields, this.locals[special] = layer, null, parameters);
         }
@@ -560,7 +563,7 @@ internal sealed partial class MirBuilder(Compilation compilation)
     // an offset of its document (MirTerminator.Offset).
     private int ArgumentAt(BoundType? type, string? name, Koto source, int parameters, MirLocalRole role, int offset)
     {
-        var local = this.body.AddLocal(new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
+        var local = this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Arg, this.Info(source, local: true), Name: name, Role: role));
         this.Created(local, parameters, offset);
         return local;
     }

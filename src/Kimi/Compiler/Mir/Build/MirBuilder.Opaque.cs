@@ -116,8 +116,9 @@ internal sealed partial class MirBuilder
     // naming its Place (a Place whose bare Move rests on an Error Copy proof is published Failed without an Error node), so every take of
     // step 1 precedes step 2. Step 2: its target's kept operands are evaluated, the in-place ones enclosing (TargetUses), and the write's
     // site names them. The write's own taking, securing the value at the destination Type (its acquisition and adaptation), rests on the
-    // failure (rule W) and is not built: the failed target gives no Type, and Binding decides no taking for a consumer with failure causes
-    // but a bare one (DECISIONS R4-M145 C2, BU-27), so a Closure's receiver counts none of a capture's.
+    // failure (rule W) and is not built, whether or not the failed target has a Type (an access-refused stored destination keeps its
+    // Types, R7-M151): Binding decides no taking for a consumer with failure causes but a bare one (DECISIONS R4-M145 C2, BU-27), so a
+    // Closure's receiver counts none of a capture's takes there; the write's own operation still counts, by its form (Binding.UseOf).
     private void DerivedWrite(Koto node, MirPlace destination)
     {
         if (node is BinaryKoto { Right: { } right })

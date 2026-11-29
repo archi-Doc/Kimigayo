@@ -52,7 +52,7 @@ public sealed partial class Binding
     {
         if (this.storageStack.Count != 0)
         {
-            throw new InvalidOperationException($"Storage preparation of {type.Name} was queried during another storage walk.");
+            throw new InvalidOperationException($"Storage preparation of {TyCtxt.Name(type)} was queried during another storage walk.");
         }
 
         var rejected = false;
@@ -86,8 +86,7 @@ public sealed partial class Binding
     internal BoundType? StorageInstance(BoundType type, Subst subst)
     {
         var binder = subst.Binder;
-        var originBinder = binder is FunctionKoto function ? OriginBinder(function) : binder;
-        var result = this.Substitute(type, new CallSubstitution(originBinder, subst.Types, subst.Lengths, subst.Origins) { SlotOwner = binder, Images = subst.Inputs, Declaring = subst.Declaring });
+        var result = this.Substitute(type, this.SubstitutionOf(subst));
         if (result is not null)
         {
             result = this.ContractType(result, this.ConstraintScope(binder), subst.Self);

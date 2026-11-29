@@ -219,7 +219,7 @@ public sealed partial class Binding
                     return this.BindNode(conversion, conversionScope);
                 }
 
-                return this.BindConversionTarget(conversion.Right, conversionScope, this.TypeContext(conversion.Right, conversionScope));
+                return this.IndependentTargetType(conversion, conversionScope);
             case IdentifierNameKoto name:
                 var symbol = this.Lookup(name.IdentifierName, this.NodeScope(name, scope), name);
                 if (symbol?.Kind == BindingSymbolKind.Function)
@@ -404,7 +404,7 @@ public sealed partial class Binding
             return;
         }
 
-        context.HasValue |= IsAggregateArgument(expression) || expression is DictionaryLiteralKoto;
+        context.HasValue |= IsAggregateArgument(expression);
 
         var evidence = this.ResultEvidence(expression, scope, context.HasLiteral);
         if (evidence is not null && !ReferenceEquals(evidence, BoundType.Never))
