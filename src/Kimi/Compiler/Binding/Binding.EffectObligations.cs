@@ -54,7 +54,7 @@ public sealed partial class Binding
                 // A virtual witness dispatches: its slot's bound decides, never its own body (virtual-dispatch 6).
                 var slot = witness.Implementation.Declaration as FunctionKoto;
                 var dispatched = slot is { IsVirtual: true };
-                if (!dispatched || !this.AvailableEffectBounds(slot!, null, path.Scope, QuerySite.AfterPass))
+                if (!dispatched || !this.AvailableEffectBounds(slot!, null, path.Scope))
                 {
                     var target = dispatched ? null : witness.Implementation;
                     var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.EffectBound);
@@ -112,7 +112,7 @@ public sealed partial class Binding
         }
 
         return TyCtxt.ClosedRequirement(callee) ||
-            this.AvailableEffectBounds(function, self, this.EffectPremises(definition), QuerySite.AfterPass, reference: contract);
+            this.AvailableEffectBounds(function, self, this.EffectPremises(definition), reference: contract);
     }
 
     // SPEC 8.11.4: the bounds a call through an abstract Callable input may use under the calling definition's premises, those of the

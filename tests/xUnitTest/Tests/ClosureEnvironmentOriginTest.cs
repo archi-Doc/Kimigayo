@@ -79,6 +79,8 @@ public class ClosureEnvironmentOriginTest
     // A local clause in a Closure body relating the local's slot to a capture's Origin (the final review's k06, k07, k09).
     private const string Holder = "struct H {s}\n    public let item: ref/i32 during s\n    public init(item: ref/i32 during s) => self.item = item\n";
 
+    private const string CallHolder = "    public func call(self: ref/Self, y: ref/i32 during s) -> ref/i32 during s => y\n";
+
     private const string ClauseOverParameter = Holder + "func g(p: ref/i32) -> i32\n    let a: i32 = 1\n    let r = a@ref\n    let f = func [r, p] () -> i32\n" +
         "        let h: H{x} = H.init(r)\n            origin x.s outlives p\n        return h.item@follow\n    return f()\npublic func main() => ()\n";
 
@@ -121,6 +123,9 @@ public class ClosureEnvironmentOriginTest
 
     private const string GetterLocal = "struct M\n    var n: i32 = 0\n    public computed v: i32\n        get() -> i32\n            let y: i32 = 1\n" +
         "            let r = y@ref\n";
+
+    // A Property initializer's Closure literal's local `r` (SPEC 7.7), which the functions declared there name.
+    private const string PropertyLocal = "group K\n    public let v: i32 = run(func [] () -> i32\n        let y: i32 = 1\n        let r = y@ref\n";
 
     // T1's and T2's reborrow of a `during r` input passed to `read`.
     private const string Peek = "func peek(v: ref/i32 during r) -> i32 => read(v@follow@ref)\nlet k = peek(r)\n";
@@ -489,7 +494,8 @@ public class ClosureEnvironmentOriginTest
     // them. Storing the call's own input or another capture's Origin into the environment is Unknown, and storing a borrow local to the call
     // is Refuted. dev accepted the first rows and read the dead argument natively (`leak 41`); the class S rows (TwoRegions
     // to StaticDirect) are memory-safe and rejected because SPEC 15.6.5 stays (the owner, 2026-10-23), their rewrites over a written Origin
-    // being PLAN's open issue (a). A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
+    // are valid (the G229 rows of AnEnvironmentReadOrItsOwnOriginStaysValid), and a written element Origin alone does not admit an input
+    // of another Origin. A local clause over a capture's Origin is Binding's record at the initializer, as one over an enclosing
     // parameter's (the final review's B1; ClauseOverCaptureFromInput); where the initializer's capture is a `let` local, its Origin is
     // that local's region, an enclosing region of the Closure, so the relation is A5's row and its one record is at the clause (PLAN
     // G492-a (ii), superseding BU-28 in part; BU-127: ClauseOverParameter and ClauseOverCapture, at the initializer before). The body is bound, so its own errors stay (BodyError, BU's N15). Since the MIR decides (R6-check
@@ -510,6 +516,9 @@ public class ClosureEnvironmentOriginTest
     [InlineData(MovedStore, Unsatisfied, "inner@move", "let local: i32 = 1")]
     [InlineData(TwoRegions, Unproven, "a1[0]")]
     [InlineData(CapturedParameter, Unproven, "p)")]
+    [InlineData("func g(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\npublic func main() => ()\n", Unproven, "x)")]
+    [InlineData("func g(p: ref/i32, q: ref/i32) -> isize\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\npublic func main() => ()\n", Unproven, "p)")]
+    [InlineData(Holder + CallHolder + "func g(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\npublic func main() => ()\n", Unproven, "y)")]
     [InlineData(CopiedOption, Unproven, "p)")]
     [InlineData(EntryBorrow, Unproven, "outer)")]
     [InlineData(CapturedBorrow, Unproven, "r)")]
@@ -712,7 +721,7 @@ public class ClosureEnvironmentOriginTest
 
     // The valid twins: reading the environment, also into an inferred result or a body local, storing the environment's own Origin back,
     // an outer store after a Copy capture, two levels of Closures, a raw pointer over a `var` region kept unused and an element written
-    // `during static` are accepted.
+    // `during static`, over a parameter (p3, p3d), a local (r4), a set slot (k5) or an enclosing premise (r6; PLAN G229) are accepted.
     [Theory]
     [InlineData("func ok() -> isize\n    let arr: Array<ref/i32> = []\n    var f = func [var arr@move] () -> isize => arr.length\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    let a: Option<ref/i32> = .None\n    var f = func [var a] (n: i32) -> i32 => n\n    return f@uniq(2)\n")]
@@ -727,6 +736,11 @@ public class ClosureEnvironmentOriginTest
     [InlineData("func ok(p: ref/i32) -> i32\n    var o: Option<ref/i32> = .None\n    var f = func [var o] (n: i32) -> i32\n        match o\n            .Some(let r) => return r@follow\n            _ => return n\n    o = .Some(p)\n    return f@uniq(1)\n")]
     [InlineData("func ok() -> i32\n    let n: i32 = 1\n    var v = n@ref\n    let q = v@follow@raw\n    var f = func [var q@move] () -> i32 => 0\n    return f@uniq()\n")]
     [InlineData("func ok() -> i32\n    var arr: Array<ref/i32 during static> = []\n    let f = func [arr@move] () -> ref/i32 => arr[0]\n    return f()@follow\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move] (x: ref/i32 during p) -> isize\n        arr.append(x)\n        return arr.length\n    return f(p)\n")]
+    [InlineData("func ok(p: ref/i32) -> isize\n    var arr: Array<ref/i32 during p> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
+    [InlineData("func ok() -> isize\n    let y: i32 = 1\n    let r = y@ref\n    var arr: Array<ref/i32 during r> = []\n    var f = func [var arr@move] (x: ref/i32 during r) -> isize\n        arr.append(x)\n        return arr.length\n    return f(r)\n")]
+    [InlineData(Holder + CallHolder + "func ok(p: ref/i32) -> i32\n    var h: H{x} = H.init(p)\n    let f = func [var h@move] (y: ref/i32 during x.s) -> ref/i32 during x.s => h.call(y)\n    return f(p)@follow\n")]
+    [InlineData("func ok(p: ref/i32, q: ref/i32) -> isize\n    origin p outlives q\n    var arr: Array<ref/i32 during q> = []\n    var f = func [var arr@move, p] () -> isize\n        arr.append(p)\n        return arr.length\n    return f()\n")]
     [InlineData(TwoEnv + "    let c = func [n, m] () -> i32 => second(n@ref, m@ref)@follow\n    return c()\n")]
     [InlineData(Pass + EnvBorrow + "    let c = func [n] () -> i32 => pass(n)@follow\n    return c()\n")]
     [InlineData(EnvBorrow + "    let c = func [n] () -> i32\n        let o: Option<ref/i32> = .Some(n@ref)\n        return 0\n    return c()\n")]
@@ -745,7 +759,9 @@ public class ClosureEnvironmentOriginTest
     // getter naming the getter's local (acc_inv) are d6's: the relation's record at the input alone, the root form's call storing no
     // borrow of `inner` since put's signature relates `v` to nothing (SPEC 15.4, 15.6.4). A root function passing its own input to one
     // that needs it `during r` (rv2_relay_inv) and one returning its own input as `during r` of a top-level `var` r (rv8_var_bound: no
-    // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. A
+    // record in the module body, the relation bounding no top-level region there) are the relation's record at the input alone. Their
+    // valid twins (rf_ok, acc_ok, pi_ok3, T2b_group, T3) read r at MIR sites, where a broken contract throws since Z9 c2; pi3 is
+    // acc_inv's form in a Property initializer's literal, and x1 a meet with the enclosing body's r (SPEC 15.4.3 rule 1). A
     // Reborrow through such an input passed on is valid (T1, T2b; SPEC 15.6.3, 15.6.4) and an independent error beside it is its own
     // record alone (T1x; T2, whose getter sees no document-local `read`, SPEC 6.1.1). The default template's edge (SPEC 7.2.3; F's O3-21
     // (4)): g, declared in a capture-free Closure literal that is f's default for `action`, has the Closure as its declaring body, whose
@@ -794,6 +810,14 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "let y: i32 = 1\nvar r = y@ref\nfunc f(v: ref/i32 during r, w: ref/i32) -> ref/i32 during r => w\nlet k = f(r, y@ref)@follow\nr = y@ref\n",
         "UnprovenOriginRelation_Kd w\n")] // rv8_var_bound
+    [InlineData(RootLocal + "func put(slot: uniq/Array<ref/i32 during r>, v: ref/i32 during r) => slot@follow.append(v)\nput(arr@uniq, r)\nlet n = arr.length\n")] // rf_ok
+    [InlineData(GetterLocal + "            func h(x: ref/i32 during r) -> ref/i32 during r => x\n            return h(r)@follow\npublic func main() => ()\n")] // acc_ok
+    [InlineData(PropertyLocal + "        func h(x: ref/i32 during r) -> ref/i32 during r => x\n        return h(r)@follow\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n")] // pi_ok3
+    [InlineData(PropertyLocal + "        func h(x: ref/i32 during r, q: ref/i32) -> ref/i32 during q => x\n        return 0\n    )\n    func run(f: () -> i32) -> i32 => f()\npublic func main()\n    let n = K.v\n", "UnprovenOriginRelation_Kd x\n")] // pi_inv3
+    [InlineData("group G\n    public func read(x: ref/i32) -> i32 => x@follow\n" + GetterLocal + "            func h(x: ref/i32 during r) -> i32 => G.read(x@follow@ref)\n            return h(r)\npublic func main() => ()\n")] // T2b_group
+    [InlineData(RootLocal + "func keep(x: ref/i32) -> i32 => x@follow\nfunc peek(v: ref/i32 during r) -> i32\n    let w = v\n    return keep(w)\nlet k = peek(r)\n")] // T3
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 => b\n    return h(r, p)@follow\npublic func main() => ()\n")] // x1_meet
+    [InlineData("func outer(p: ref/i32) -> i32\n    let y: i32 = 1\n    let r = y@ref\n    func h(a: ref/i32 during r, b: ref/i32) -> ref/i32 during a => b\n    return h(r, p)@follow\npublic func main() => ()\n", "UnprovenOriginRelation_Kd b\n")] // x1i_meet
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during r => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n")] // a_nf_nest2
     [InlineData("func f(p: ref/i32) -> i32\n    let r = p\n    func outer(v: ref/i32 during r) -> i32\n        func inner(w: ref/i32 during r) -> ref/i32 during p => w\n        return inner(v)@follow\n    return outer(r)\npublic func main() => ()\n", "UnprovenOriginRelation_Kd w\n")] // a_nf_lift_nest2
     [InlineData("public func main() => ()\nfunc f(p: ref/i32) -> i32\n    let r: ref/i32 = p\n    func pick(v: ref/i32 during r) -> ref/i32 during r => v\n    let w = pick(r)\n    return w@follow\n")] // a_ann_res

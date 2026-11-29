@@ -7,7 +7,7 @@
 //   arguments, then its Origin parts and the inherited Origin arguments; InheritedArguments, a nested definition's inherited arguments
 //   read through its held instance; EnvironmentTuple, the one form of an environment's parts as a Type, which CapabilityParts reads back.
 // - Inputs: complete Types: a judgment's subject, an erasure's callable; a nested definition's chain of enclosing declarations
-//   (TyCtxt.EnclosingDeclaration) and its held instance as its readers see it (TyCtxt.NestedInstance).
+//   (TyCtxt.Chain, the one walk; R7-M153) and its held instance as its readers see it (TyCtxt.NestedInstance).
 // - Outputs: the parts in one numbering with their members; interned environment Tuples; InheritedArguments' null where the instance
 //   is withheld (PLAN G300, the owner's O-262 (a)) or an image is not readable (TyCtxt.ReadableInstance, DECISIONS R4-M139), which each
 //   reader answers with BU-22's located limit: at the withheld definition (StructuralCapability; ErasureSubject through it), at the
@@ -43,7 +43,7 @@ public sealed partial class Binding
     // SPEC 6.1.3, 15.2.3, 3.2.1 (PLAN G846, G856; the owner's O-249 Q4 (a) and O-258 (a)): a nested definition's inherited arguments, the
     // arguments that the instance it was formed in binds to the parameters of the declarations enclosing it, used or not, as one
     // environment Tuple (EnvironmentTuple). For a Closure Type or the Item of a function declared in a body: each generic slot (a length
-    // slot adds no Owned part) of every declaration on the chain TyCtxt.EnclosingDeclaration publishes (a named function, an accessor's
+    // slot adds no Owned part) of every declaration on the chain TyCtxt.Chain publishes (a named function, an accessor's
     // function; never a call's callee or an anonymous function), up to the nearest Container, whose identity (SelfType) holds its outer
     // Containers' slots and its Origin slots (a function has no Origin parameter list, SPEC 15.3), each read through the Type's held
     // instance as its readers see it (TyCtxt.NestedInstance): the slot itself in that declaration's identity (no context), else its image.
@@ -53,7 +53,7 @@ public sealed partial class Binding
     private BoundType? InheritedArguments(BoundType type)
     {
         if (type.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || type.Symbol is not { } definition ||
-            this.types.EnclosingDeclaration(definition) is not { } enclosing)
+            this.types.Chain(definition).Levels is not [var enclosing, ..] chain)
         {
             return BoundType.Unit;
         }
@@ -71,7 +71,7 @@ public sealed partial class Binding
 
         var typeCount = 0;
         var originCount = 0;
-        for (var declaration = enclosing; declaration is not null; declaration = this.NextEnclosing(declaration))
+        foreach (var declaration in chain)
         {
             typeCount += declaration.Schema?.GenericSlots.Count ?? 0;
             originCount += declaration.Declaration is DeclarationContainerKoto ? declaration.Schema?.Origins.Count ?? 0 : 0;
@@ -88,7 +88,7 @@ public sealed partial class Binding
         {
             var t = 0;
             var o = 0;
-            for (var declaration = enclosing; declaration is not null; declaration = this.NextEnclosing(declaration))
+            foreach (var declaration in chain)
             {
                 if (declaration.Schema is not { } schema || schema.GenericSlots.Count + schema.Origins.Count == 0)
                 {
@@ -138,11 +138,6 @@ public sealed partial class Binding
             this.originScratch.Return(origins, clearArray: true);
         }
     }
-
-    // The next declaration on a nested definition's chain of enclosing declarations: none above a Container, whose identity holds its outer
-    // Containers' slots.
-    private BindingSymbol? NextEnclosing(BindingSymbol declaration)
-        => declaration.Declaration is DeclarationContainerKoto ? null : this.types.EnclosingDeclaration(declaration.Scope);
 
     // The parts a capability judgment decomposes a Type into when no declaration judges it (SPEC 15.2.3): its components, a requirement
     // Item's Contract reference replaced by that reference's Type arguments (Argument), then a nested definition's inherited Type

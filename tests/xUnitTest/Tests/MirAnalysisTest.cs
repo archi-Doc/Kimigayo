@@ -1186,8 +1186,8 @@ public sealed class MirAnalysisTest
             var program = builder.Build(SyntaxTable.LibraryModule + 1);
             var body = program.LibraryBodies[0];
             var source = body.Blocks[0].Terminator.Source;
-            var unset = new MirPlace(body.AddLocal(new(BoundType.I32, MirLocalKind.Var, source)));
-            var into = new MirPlace(body.AddLocal(new(BoundType.I32, MirLocalKind.Var, source)));
+            var unset = new MirPlace(body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Var, source)));
+            var into = new MirPlace(body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Var, source)));
             var block = body.AddBlock();
             body.Push(block, MirStatement.Assign(into, MirRvalue.Use(body.AddOperand(MirOperand.Copy(unset))), source));
             body.Terminate(block, body.Blocks[0].Terminator);

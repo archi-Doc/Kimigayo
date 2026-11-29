@@ -13,8 +13,8 @@ public sealed partial class Binding
     private readonly PropertyUpdateInputRows propertyUpdateInputs;
 
     // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment,
-    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult (UseOf reads the same role from the
-    // parent's HirOp: D-827).
+    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult, and a target's own operation, read
+    // by UseOf whatever the write's verdict (SPEC 7.7.3; R7-M151).
     internal static bool IsWriteTarget(Koto node, out bool write)
     {
         var target = Grouped(node);
@@ -63,9 +63,10 @@ public sealed partial class Binding
     // (Binding.Names), BindPropertyUpdate's two sides, CallsAccessor and DirectAccess.
     private static bool StorageAccess(Koto node, BoundAccessor accessor) => (IsSpecialField(node, out var special) && special.IsConstructor) || accessor.IsStandard;
 
-    // Whether Binding accesses a stored Property's storage directly at a node it did not refuse: the operation's accessor (an update's
-    // `get`), and an update's `set`, are the storage there (StorageAccess); otherwise the access binding binds their calls. Read by the
-    // access binding and by FailedField, for which it is the Field Op's storage fact, not an Op decision.
+    // Whether Binding accesses a stored Property's storage directly at a node (a stored destination its access refuses included,
+    // R7-M151): the operation's accessor (an update's `get`), and an update's `set`, are the storage there (StorageAccess); otherwise
+    // the access binding binds their calls. Read by the access binding and by FailedField, for which it is the Field Op's storage fact,
+    // not an Op decision.
     private static bool DirectAccess(Koto node, BoundProperty property)
     {
         var update = IsWriteTarget(node, out var write) && !write;
@@ -377,9 +378,11 @@ public sealed partial class Binding
                     rows[i] = new(i, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
                 }
 
+                // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
                 var solution = new SlotSolution
                 {
-                    Binding = this, Call = call, Binder = function, Origins = origins, Inputs = inputs, DeclaringType = declaringType, Rows = rows.AsSpan(0, count),
+                    Binding = this, Call = call, Binder = function, Signature = new(accessor), Origins = origins, Inputs = inputs, DeclaringType = declaringType,
+                    Rows = rows.AsSpan(0, count),
                 };
                 this.JudgeSelectedCall(call, solution, operations.AsSpan(0, count + 1), []);
                 this.RequireResultPremises(function, result, call); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.

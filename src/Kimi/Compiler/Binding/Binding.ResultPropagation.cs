@@ -154,9 +154,7 @@ public sealed partial class Binding
 
         return node switch
         {
-            TupleLiteralKoto tuple => this.PartsAwait(tuple.Elements),
-            ArrayLiteralKoto array => this.PartsAwait(array.Elements),
-            DictionaryLiteralKoto dictionary => this.EntriesAwait(dictionary.Entries),
+            _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
             _ when DeliversResult(node) => this.resultContexts.TryGetValue(node, out var context)
                 ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context) // DECISIONS BU-87: published.
                 : Awaiting.None,
@@ -165,23 +163,13 @@ public sealed partial class Binding
         };
     }
 
-    private Awaiting PartsAwait(List<Koto> parts)
+    // A literal's parts (LiteralPart), each as AwaitsFor reads a part.
+    private Awaiting PartsAwait(Koto aggregate)
     {
         var awaiting = Awaiting.None;
-        for (var i = 0; i < parts.Count; i++)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            awaiting |= this.PartAwaits(parts[i]);
-        }
-
-        return awaiting;
-    }
-
-    private Awaiting EntriesAwait(List<DictionaryLiteralEntry> entries)
-    {
-        var awaiting = Awaiting.None;
-        for (var i = 0; i < entries.Count; i++)
-        {
-            awaiting |= this.PartAwaits(entries[i].Key) | this.PartAwaits(entries[i].Value);
+            awaiting |= this.PartAwaits(LiteralPart(aggregate, i, out _));
         }
 
         return awaiting;
@@ -237,15 +225,14 @@ public sealed partial class Binding
     private bool WaitsForPosition(Koto node, BoundType? expected)
         => expected is null && node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) && this.DecidedLater(node);
 
-    // The result target to which the position an expression supplies belongs, or null. The one walk passes the forms that deliver it
-    // (DeliveredOperand) and the Tuple, array (a fill's included, DECISIONS BU-43) and dictionary literals it is a part of; `collecting`
-    // tells whether one of them collects its element evidence (collectingElements, SPEC 4.3).
+    // The result target to which the position an expression supplies belongs, or null. The one walk (PartHolder) passes the forms that
+    // deliver it and the literals it is a part of (a fill's included, DECISIONS BU-43); `collecting` tells whether one of them collects
+    // its element evidence (collectingElements, SPEC 4.3).
     private Koto? PositionTarget(Koto node, out bool collecting)
     {
         collecting = false;
         var source = node;
-        while (source.Parent is { } parent &&
-            (ReferenceEquals(DeliveredOperand(parent), source) || parent is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto))
+        while (PartHolder(source) is { } parent)
         {
             collecting |= ReferenceEquals(parent, this.collectingElements);
             source = parent;
@@ -317,7 +304,7 @@ public sealed partial class Binding
             return part.BindingFailure != BindingFailure.None || context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
         }
 
-        if (part is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto)
+        if (LiteralPartCount(part) >= 0)
         {
             return part.BindingFailure != BindingFailure.None || IsRecovery(part, out _);
         }
@@ -327,7 +314,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1, 14.9.2 (DECISIONS BU-43, BU-74): whether a waited source's parts are bound since, by its call (TakeWaiting) or its
     // join's step 3, whoever bound them, through the forms that made its anonymous functions wait (CallableTarget): bound, a form that
-    // delivers one, an aggregate each of whose parts at least one (CallableParts) was; a Waiting result target is bound since by its
+    // delivers one, an aggregate each of whose parts at least one (LiteralPart) was; a Waiting result target is bound since by its
     // outcome (ResultContext.Wait; DECISIONS BU-87), a decision whatever its sources hold since. Position waiting (Deferred), not a
     // call relation: it holds before any selection.
     private bool BoundSince(Koto source)
@@ -338,14 +325,14 @@ public sealed partial class Binding
         }
 
         return this.WaitingResult(source) is not null || source.BoundType is not null ||
-            (CallableParts(source) is { Count: > 0 } parts && this.AllBoundSince(parts));
+            (LiteralPartCount(source) > 0 && this.AllBoundSince(source));
     }
 
-    private bool AllBoundSince(List<Koto> parts)
+    private bool AllBoundSince(Koto aggregate)
     {
-        foreach (var part in parts)
+        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
         {
-            if (!this.BoundSince(part))
+            if (!this.BoundSince(LiteralPart(aggregate, i, out _)))
             {
                 return false;
             }
@@ -466,7 +453,7 @@ public sealed partial class Binding
         }
 
         var common = this.JudgeOwn(node, context, out var shape, out var defaults);
-        if (context.Outcome == JoinOutcome.Undecided && (later || (shape is not DictionaryLiteralKoto && this.ClassifiedByCall(node, shape))))
+        if (context.Outcome == JoinOutcome.Undecided && (later || this.ClassifiedByCall(node, shape)))
         {
             context.Wait(this.SourcesAwait(context));
             return true;
@@ -689,7 +676,7 @@ public sealed partial class Binding
                 }
 
                 return;
-            case PartKind.Aggregate when this.PartsShape(start, end) is not DictionaryLiteralKoto:
+            case PartKind.Aggregate:
                 for (int i = 0, count = this.ChildPositions(start, end); i < count; i++)
                 {
                     var child = this.positionParts.Count;
@@ -699,7 +686,6 @@ public sealed partial class Binding
                 }
 
                 return;
-            case PartKind.Aggregate: // A Dictionary, taken whole (BU-43): its source's binding at `target`, BindWaitedSources' loop.
             case PartKind.Literal: // Its literals take `target` with their sources, BindWaitedSources' loop.
             case PartKind.Call: // Its parts await the call, which binds them at its candidate's Type (CompleteArguments, the loop).
                 return;

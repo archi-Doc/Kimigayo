@@ -212,20 +212,20 @@ public sealed partial class MirBuildTest
     }
 
     // DECISIONS R5-M183's GR-1a line: a builder record marks the ordinary function body it lies in alone (MirBody.HasConstructionRecord).
-    // f's Unbuilt selection records one located Unsupported_Kd at the selection with its Opaque value, and f is marked; g, calling f, is
-    // not. Before PLAN G396 (3)'s B3 the row was a call omitting a default past Binding's storage bound, now built; before R7-T1 c4 the
-    // deleted ATupleOperatorWithoutItsComparisonIsUnsupported held it on the tuple operator without its comparison (fail-before: none).
+    // g's refused copy (Refused) records one ExpansionLimit_Kd at its second `f12()` with its Opaque value, and g is marked; h, calling g,
+    // and the f-chain's bodies and templates are not. Before R7-C3e the row was Unbuilt's selection through an identity premise, now
+    // built; before PLAN G396 (3)'s B3 a call omitting a default past Binding's storage bound, now built; before R7-T1 c4 the deleted
+    // ATupleOperatorWithoutItsComparisonIsUnsupported held it on the tuple operator without its comparison (fail-before: none).
     [Fact]
     public void AConstructionRecordMarksItsOwnBodyAlone()
     {
-        var c = Compile(Unbuilt.Declarations + $"func f<T>(x: ref/T) -> i32\n    {Unbuilt.Premise}\n    return x.0.a\n" +
-            "func g(y: ref/(Pair, i32)) -> i32 => f(y)\n");
+        var c = Compile(Refused + "func h() -> () => g()\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
-        Assert.Equal((DiagnosticCode.Unsupported_Kd, "x.0"), (record.Code, c.SyntaxOf(record.Subject).ToString()));
-        Assert.True(program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" }).HasOpaque);
-        Assert.Equal(["f"], program.Bodies.ToArray().Where(static x => x.HasConstructionRecord && x.Source.Module == 0).Select(static x => x.Key.Decl?.Name));
+        Assert.Equal((DiagnosticCode.ExpansionLimit_Kd, "f12()"), (record.Code, c.SyntaxOf(record.Subject).ToString()));
+        Assert.True(program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "g" }).HasOpaque);
+        Assert.Equal(["g"], program.Bodies.ToArray().Where(static x => x.HasConstructionRecord && x.Source.Module == 0).Select(static x => x.Key.Decl?.Name));
     }
 
     // SPEC 7.2.3, 23.1.1 (DECISIONS R4-M127, R7-M54 m2; PLAN G396 (3)): a copy is decided before it is written, by the instance's

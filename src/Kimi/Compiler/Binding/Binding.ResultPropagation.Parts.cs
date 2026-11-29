@@ -60,7 +60,7 @@ public sealed partial class Binding
     // a part that awaits its position. A failed part (PartFailed) is no waiting part: the position it is at has no Type formed part by
     // part (BU-9: a literal is bound once).
     private bool IsAggregatePart(Koto part)
-        => part is TupleLiteralKoto or ArrayLiteralKoto or DictionaryLiteralKoto && !this.PartFailed(part) &&
+        => LiteralPartCount(part) >= 0 && !this.PartFailed(part) &&
             (part.BoundType is null || this.AwaitsPosition(part));
 
     // Adds a part at a position: none for Never; the operand of the forms that deliver it; a result target that supplies no candidate
@@ -200,7 +200,7 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 (PLAN G368 (3)): the one walk to the parts a source holds at its positions, through the forms that deliver it
-    // (DeliveredOperand) and the parts of Tuple, array and Dictionary literals, appending each part it stops at, a held join among them,
+    // (DeliveredOperand) and a literal's parts (LiteralPart), appending each part it stops at, a held join among them,
     // to heldParts. Returns the range's start; the caller reads [start, end) and closes it (CloseHeldParts).
     private int AddHeldParts(Koto part)
     {
@@ -217,33 +217,16 @@ public sealed partial class Binding
             return;
         }
 
-        switch (part)
+        var count = LiteralPartCount(part);
+        if (count < 0)
         {
-            case TupleLiteralKoto tuple:
-                foreach (var element in tuple.Elements)
-                {
-                    this.AppendHeldParts(element);
-                }
+            this.heldParts.Add(part);
+            return;
+        }
 
-                return;
-            case ArrayLiteralKoto array:
-                foreach (var element in array.Elements)
-                {
-                    this.AppendHeldParts(element);
-                }
-
-                return;
-            case DictionaryLiteralKoto dictionary:
-                foreach (var entry in dictionary.Entries)
-                {
-                    this.AppendHeldParts(entry.Key);
-                    this.AppendHeldParts(entry.Value);
-                }
-
-                return;
-            default:
-                this.heldParts.Add(part);
-                return;
+        for (var i = 0; i < count; i++)
+        {
+            this.AppendHeldParts(LiteralPart(part, i, out _));
         }
     }
 

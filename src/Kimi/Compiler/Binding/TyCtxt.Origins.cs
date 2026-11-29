@@ -34,16 +34,15 @@ internal enum OriginRowSource : byte
     Contained,
 }
 
-/// <summary>SPEC 15.6.5's kinds of an Origin relative to the checked body (2a0-D D6); Unclassed, which forms no edge (§3 row 9: another
-/// declaration's or body's atom, a located limit); and Dependent (SPEC 23.1.2, DECISIONS R4-M118), an end a Binding failure left Unbound,
-/// an unclassified Closure's pending atom (R4-M126 §2.5 (c)), or a meet with such an operand and no Unclassed one, never in a complete
-/// compilation: never a source or a judged target, it records nothing itself, and a chain through it is judged between its ends.</summary>
+/// <summary>SPEC 15.6.5's kinds of an Origin relative to the checked body (2a0-D D6); and Dependent (SPEC 23.1.2, DECISIONS R4-M118), an
+/// end a Binding failure left Unbound, an unclassified Closure's pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete
+/// compilation (§3 rows 1 and 9, BU-102's placeholder), or a meet with such an operand, never in a complete compilation: never a source or
+/// a judged target, it records nothing itself, and a chain through it is judged between its ends.</summary>
 internal enum OriginAtomKind : byte
 {
     Fixed,
     Finite,
     Inferred,
-    Unclassed,
     Dependent,
 }
 
@@ -78,8 +77,9 @@ internal readonly record struct OriginRow(
     Koto? FixedBy,
     BoundOrigin Supplier);
 
-/// <summary>An atom of a body's table with its class there; <c>EnclosingCallRegion</c>: the atom is an enclosing body's call region, or a meet
-/// with such an operand (row 6), which A5's failing chains read (the nested-body limit); <c>Value</c>: an enclosing body's local region's solved
+/// <summary>An atom of a body's table with its class there; <c>EnclosingCallRegion</c>: the atom is an enclosing body's call region still
+/// forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
+/// <c>Value</c>: an enclosing body's local region's solved
 /// value (row 6; PLAN G492-a (ii), DECISIONS BU-127, O-422 (a)), whose operands A5 judges where the region fails at a longer end, null for
 /// any other atom.</summary>
 internal readonly record struct OriginAtomEntry(BoundOrigin Atom, OriginAtomKind Kind, ProjectionRole Role, bool EnclosingCallRegion = false, BoundOrigin? Value = null)
