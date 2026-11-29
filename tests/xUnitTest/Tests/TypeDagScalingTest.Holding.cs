@@ -52,12 +52,12 @@ public partial class TypeDagScalingTest
     // leaf, whose members are read where its Origin is bound (`e: raw/i32 during x`, x's `uniq/i32`: an i32 admits no Loan; PLAN G148 (1),
     // R7 plan Z6; FAIL-FIRST: the Limit). T_12's answers are the per-position walk's.
     [Theory]
-    [InlineData("a", 12, "True None")]
-    [InlineData("a", 30, "True None")]
-    [InlineData("b", 12, "True None")]
-    [InlineData("b", 30, "True None")]
-    [InlineData("e", 12, "True None")]
-    [InlineData("e", 30, "True None")]
+    [InlineData("a", 12, "Decided None")]
+    [InlineData("a", 30, "Decided None")]
+    [InlineData("b", 12, "Decided None")]
+    [InlineData("b", 30, "Decided None")]
+    [InlineData("e", 12, "Decided None")]
+    [InlineData("e", 30, "Decided None")]
     public void ARawLeafBelowTheWrittenRegionIsReadOncePerType(string leaf, int size, string answer)
     {
         var (c, p) = HoldingProbe();
@@ -98,8 +98,8 @@ public partial class TypeDagScalingTest
         var (c, p) = HoldingProbe();
         var te = Tuple(c, p["e"], BoundType.I32);
         var wrapped = With(c, p["w"], te);
-        Assert.Equal("True None", Holding(c, Tuple(c, te, wrapped), out _));
-        Assert.Equal("True None", Holding(c, Tuple(c, wrapped, te), out _));
+        Assert.Equal("Decided None", Holding(c, Tuple(c, te, wrapped), out _));
+        Assert.Equal("Decided None", Holding(c, Tuple(c, wrapped, te), out _));
     }
 
     // R3: the written Type decides. Q2's part keeps one interned Tuple at [0], which the declaration writes (its layers capped Shared by
@@ -113,7 +113,7 @@ public partial class TypeDagScalingTest
         var twin = With(c, p["q2"], shared);
         var kept = c.Types.StoredParts(twin, out _)[1]!;
         Assert.Same(kept.Components[0], kept.Components[1]);
-        Assert.Equal("True Through", Holding(c, twin, out _));
+        Assert.Equal("Decided Through", Holding(c, twin, out _));
     }
 
     // R3, both written: Q3's part keeps one interned Tuple at [0] and [1], written differently (a ref-required slot, capped Shared; and
@@ -125,7 +125,7 @@ public partial class TypeDagScalingTest
         var kept = c.Types.StoredParts(p["q3"], out _)[1]!;
         Assert.Same(kept.Components[0], kept.Components[1]);
         Assert.NotSame(TyCtxt.WrittenAt(p["q3"], 1, [0]), TyCtxt.WrittenAt(p["q3"], 1, [1]));
-        Assert.Equal("True Through", Holding(c, p["q3"], out _));
+        Assert.Equal("Decided Through", Holding(c, p["q3"], out _));
     }
 
     // The holder decides inside the written region (implementation review 1's N1): SP<i32> and SP<B> keep one interned part with one
@@ -137,8 +137,8 @@ public partial class TypeDagScalingTest
         var (c, p) = HoldingProbe();
         var (plain, lent) = (p["sp"], With(c, p["sp"], p["u"]));
         Assert.Same(c.Types.StoredParts(plain, out _)[0], c.Types.StoredParts(lent, out _)[0]);
-        Assert.Equal("True Through", Holding(c, Tuple(c, plain, lent), out _));
-        Assert.Equal("True Through", Holding(c, Tuple(c, lent, plain), out _));
+        Assert.Equal("Decided Through", Holding(c, Tuple(c, plain, lent), out _));
+        Assert.Equal("Decided Through", Holding(c, Tuple(c, lent, plain), out _));
     }
 
     // R3b: E3's Cases A and B keep one interned payload at `E3 during static`, A's layer capped Shared, B's stepping Static past a ref
@@ -149,7 +149,7 @@ public partial class TypeDagScalingTest
         var (c, p) = HoldingProbe();
         var payloads = c.Types.StoredParts(p["e3"], out _);
         Assert.Same(payloads[0], payloads[1]);
-        Assert.Equal("True Through", Holding(c, p["e3"], out _));
+        Assert.Equal("Decided Through", Holding(c, p["e3"], out _));
     }
 
     // R5 (DECISIONS R4-M157, R4-M153's per-Type rule on the key): an inline part of a stored part past the bound gives the bound's facts
@@ -157,14 +157,14 @@ public partial class TypeDagScalingTest
     // is D's part at depth 2 and again at depth 32 below 30 levels of N (each (N, i32)); S's written (i32, i32) and P's written region are
     // a stored part's root at depth 33 below N30 and at depth 3 beside it; i32 beside N30 enters no shallower key.
     [Theory]
-    [InlineData("W,N30", false, "False None")]
-    [InlineData("W,N30", true, "True None")]
-    [InlineData("i32,N30", false, "True Deep")]
-    [InlineData("N30(S),S", false, "False None")]
-    [InlineData("S,N30(S)", false, "False None")]
-    [InlineData("N30(P),i32", false, "True Deep")]
-    [InlineData("N30(P),P", false, "True None")]
-    [InlineData("P,N30(P)", false, "True None")]
+    [InlineData("W,N30", false, "None None")]
+    [InlineData("W,N30", true, "Decided None")]
+    [InlineData("i32,N30", false, "Deep Deep")]
+    [InlineData("N30(S),S", false, "None None")]
+    [InlineData("S,N30(S)", false, "None None")]
+    [InlineData("N30(P),i32", false, "Deep Deep")]
+    [InlineData("N30(P),P", false, "Decided None")]
+    [InlineData("P,N30(P)", false, "Decided None")]
     public void APartPastTheBoundGivesTheBoundsFactsOnlyWhereItsKeyIsNeverEntered(string shape, bool reference, string answer)
     {
         var (c, p) = HoldingProbe();
@@ -194,7 +194,7 @@ public partial class TypeDagScalingTest
     {
         var (c, p) = HoldingProbe();
         var all = With(c, p[$"all{count}"], Doubled(c, BoundType.I32, 30));
-        Assert.Equal("False None", Holding(c, all, out var seen));
+        Assert.Equal("None None", Holding(c, all, out var seen));
         Assert.Equal(30, seen.Keys.Count(static x => x.Stored));
     }
 
@@ -203,12 +203,12 @@ public partial class TypeDagScalingTest
     // `loan` Field first). The raw leaves reach Binding's raw-Origin walks of that chain, linear since PLAN G309, and every leaf the
     // declaration judge's clause walk at x's root (AddTypeClauseObligations), each distinct part once per root (DECISIONS BU-19).
     [Theory]
-    [InlineData("i32", 12, "True None", 12)]
-    [InlineData("i32", 40, "True Deep", 33)]
-    [InlineData("raw/i32 during static", 12, "True None", 12)]
-    [InlineData("raw/i32 during static", 30, "True None", 30)]
-    [InlineData("raw/i32 during s", 12, "True None", 12)]
-    [InlineData("raw/i32 during s", 30, "True None", 30)]
+    [InlineData("i32", 12, "Decided None", 12)]
+    [InlineData("i32", 40, "Decided Deep", 33)]
+    [InlineData("raw/i32 during static", 12, "Decided None", 12)]
+    [InlineData("raw/i32 during static", 30, "Decided None", 30)]
+    [InlineData("raw/i32 during s", 12, "Decided None", 12)]
+    [InlineData("raw/i32 during s", 30, "Decided None", 30)]
     public void AWrittenTypeDagIsWalkedOncePerWrittenType(string leaf, int size, string answer, int keys)
     {
         var type = leaf;
@@ -255,7 +255,7 @@ public partial class TypeDagScalingTest
             var counter = new Meetings();
             var seen = new Dictionary<MirHoldingKey, MirModeDepths>(counter);
             var holding = MirTypes.HoldsLoans(Tuple(c, With(c, p["d"], f), Uniq(c, f)), [], c.Types, seen, [], []);
-            Assert.True(holding.Loan);
+            Assert.True(holding.Loan.IsDecided);
             Assert.Equal(MirWrites.Through, holding.Writes);
             (meetings[i], keys[i]) = (counter.Count, seen.Count); // 402, 1229 and 1569 over 26, 46 and 66 keys on dev 5f5a3c67a.
             var modes = seen[new(f, false, null, null)];
@@ -293,7 +293,7 @@ public partial class TypeDagScalingTest
         return (c, body.Locals.ToArray().Skip(1).TakeWhile(static x => x.Kind == MirLocalKind.Arg).ToDictionary(static x => x.Name!, static x => x.Type!));
     }
 
-    // The holding walk's answer in Own mode, whether the value may hold a Loan and the guard, with its keys.
+    // The holding walk's answer in Own mode, the Loan answer (decided within the bound, Deep past it, or none) and the guard, with its keys.
     private static string Holding(Compilation c, BoundType type, out Dictionary<MirHoldingKey, MirModeDepths> seen)
     {
         seen = new();
