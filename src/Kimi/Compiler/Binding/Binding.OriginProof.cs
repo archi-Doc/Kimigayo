@@ -447,8 +447,9 @@ public sealed partial class Binding
     // naming a deferred result slot's atom not yet completed, at either end (DeferredIn, R7-O2 O2-F), is one row before that guard: its
     // premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it with the atom completed or reads a refuted atom's Dependent
     // end, never a record judged without the fact; a row with another declaration's end as written is that signature's declaration row
-    // (Stamped), and a deferred end completed to another declaration's atom is O1's latent row 1, a broken contract (Z9 c2). The ends
-    // arrive as written; the comparison instantiates them here.
+    // (Stamped). A deferred slot's provisional Origin is its meet with its pending atom, so a call images the meet's operands and the
+    // completion names no other declaration's atom (one that did is BU-102's broken contract). The ends arrive as written; the
+    // comparison instantiates them here.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
