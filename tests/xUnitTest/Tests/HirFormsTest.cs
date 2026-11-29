@@ -655,7 +655,8 @@ public sealed partial class HirFormsTest
         var shared = MinimalEmissionTest.Analyze(
             Source.Replace("require rcs[0].level() == 2 else => $abort(\"rc\")", "rcs[0].bump()", StringComparison.Ordinal));
         var issue = Assert.Single(shared.Binding.Issues);
-        Assert.Equal("rcs[0].bump() NoApplicableOverload_Kd", $"{issue.Node} {issue.Code}");
+        // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd
+        Assert.Equal("rcs[0].bump() SharedPathAccess_Kd", $"{issue.Node} {issue.Code}");
 
         static string Line(int offset) => Source[(Source.LastIndexOf('\n', offset) + 1)..Source.IndexOf('\n', offset)].Trim();
     }

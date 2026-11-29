@@ -288,7 +288,7 @@ public class SemanticsAdaptationTypeTest
     [InlineData("s is objuniq", false, "y.n = 1|return y.n", "")]
     [InlineData("s is objref", true, "return y.n", "")]
     [InlineData("s is objref", false, "y.n = 1|return 0", nameof(DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("s is objref", false, "y.bump()|return 0", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("s is objref", false, "y.bump()|return 0", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("s is objref", false, "let z = p@move|return y.n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData("s is objref", true, "y.n = 1|return 0", nameof(DiagnosticCode.SharedPathAccess_Kd))]
     public void AFamilyHasTheCasesAdmittedWhereItIsFormed(string premise, bool block, string body, string code)

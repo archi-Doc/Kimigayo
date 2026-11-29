@@ -165,7 +165,12 @@ public sealed partial class Binding
         var owner = node.Left.BoundType!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [referent], origin: this.PlaceOrigin(node.Left));
-        if (!this.AdaptInput(node.Left, FixedPattern.Open(type), owner, scope, null, null, out var adapted, out var quality, out var kind, receiver: true))
+        // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
+        var enclosing = this.acquisitionFailure;
+        this.acquisitionFailure = null;
+        var adapts = this.AdaptInput(node.Left, FixedPattern.Open(type), owner, scope, null, null, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
+        this.acquisitionFailure = enclosing;
+        if (!adapts)
         {
             this.FailWrite(node, node);
             return null;
@@ -277,24 +282,38 @@ public sealed partial class Binding
                     return false;
                 }
 
-                if (!this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true))
+                // SPEC 7.3.3, 11.3, 23.1.2 (rule D): the call's receiver row records a denied acquisition once and the call is judged on;
+                // a use that only the accessor's wrongly shaped written receiver rejects rests on that declaration.
+                var enclosing = this.acquisitionFailure;
+                this.acquisitionFailure = null;
+                var adapts = this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
+                var refused = this.acquisitionFailure;
+                this.acquisitionFailure = enclosing;
+                if (!adapts || refused is not null)
                 {
-                    if (!this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
+                    if (this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
                     {
-                        this.FailWrite(node, node);
+                        return false;
                     }
 
-                    return false;
+                    if (!adapts)
+                    {
+                        this.FailWrite(node, node);
+                        return false;
+                    }
                 }
 
                 var proof = selection.Path is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(accessor.Property.Symbol, accessor);
-                if (proof != ConstraintProof.Proven)
+                if (refused is { } denial)
+                {
+                    this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
+                }
+                else if (proof != ConstraintProof.Proven)
                 {
                     this.Fail(node, proof == ConstraintProof.Unknown ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, proof == ConstraintProof.Unknown);
                     return false;
                 }
-
-                if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
+                else if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                     return false;

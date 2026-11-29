@@ -362,9 +362,9 @@ public sealed partial class Binding
     // it is a raw Place's root or an inline part of one (SPEC 5.2), owner the prefix it is selected from (Owner).
     private bool Writes(Koto node, SemanticsKind access, bool raw, PathPrefix? owner)
     {
-        if (node.BoundSymbol?.Property is { IsStored: false, Setter.IsPresent: true })
+        if (node.BoundSymbol?.Property is { Setter.IsPresent: true } property && (!property.IsStored || (IsWriteTarget(node, out _) && !StorageAccess(node, property.Setter))))
         {
-            return true; // The accessor's Receiver Expression checks its own capability.
+            return true; // A setter's call (CallsAccessor's set): its Receiver Expression checks its own capability (rule D).
         }
 
         // SPEC 5.2, 5.7: binding mutability does not decide pointee write permission, nor does any raw Origin (condition 3 of SPEC 5.2.1

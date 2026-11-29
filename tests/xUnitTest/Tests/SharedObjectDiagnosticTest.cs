@@ -50,18 +50,20 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // The `objuniq/Self` receiver's NoApplicableOverload_Kd is PLAN G453 (remainder) (c), as for U4b's k3o; it moves when that lands.
+    // (R7-M<n>: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
     [Theory]
     [InlineData("rc")]
     [InlineData("arc")]
     public void ExclusiveReceiversRetainTheirRequiredType(string mode)
     {
-        var text = $"struct Item\n    public func edit(self: uniq/Self) => ()\nfunc run(value: {mode}/Item) => value.edit()";
+        var text = $"struct Item\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: {mode}/Item) => value.edit()";
         var result = Report(text);
         var error = Assert.Single(result.Diagnostics);
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
         Assert.Equal("value.edit()", text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         Assert.Contains(mode + "/Item", error.Note, StringComparison.Ordinal);
-        Assert.Contains("uniq/Item", error.Note, StringComparison.Ordinal);
+        Assert.Contains("objuniq/Item", error.Note, StringComparison.Ordinal);
         Assert.Contains("shared payload access only", error.Note, StringComparison.Ordinal);
         this.CheckOutputs(result);
     }
@@ -83,13 +85,15 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
     }
 
+    // The `objuniq/Self` receiver's NoApplicableOverload_Kd is PLAN G453 (remainder) (c), as for U4b's k3o; it moves when that lands.
+    // (R7-M<n>: a `uniq/Self` receiver records SharedPathAccess_Kd at `value`.)
     [Fact]
     public void AuthorityFactsSurviveLongTypeNames()
     {
         var name = "Payload" + new string('x', 180);
-        var error = Assert.Single(Report($"struct {name}\n    public func edit(self: uniq/Self) => ()\nfunc run(value: arc/{name}) => value.edit()").Diagnostics);
+        var error = Assert.Single(Report($"struct {name}\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: arc/{name}) => value.edit()").Diagnostics);
         Assert.Contains("arc/", error.Note, StringComparison.Ordinal);
-        Assert.Contains("uniq/", error.Note, StringComparison.Ordinal);
+        Assert.Contains("objuniq/", error.Note, StringComparison.Ordinal);
         Assert.Contains("shared payload access only", error.Note, StringComparison.Ordinal);
     }
 

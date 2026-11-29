@@ -571,11 +571,11 @@ public class ClosureReceiverClassificationTest
 
     // SPEC 7.3.3, 3.5 (DECISIONS R4-M145, C1): a method call's receiver is its call's input, taken by the call's receiver operation: a
     // `ref/Self` receiver borrows the captured pair layer, so its Closure stays Shared under `let` and `var`, also in parentheses; a
-    // `uniq/Self` receiver that the pair layer cannot supply is only the call's NoApplicableOverload_Kd, with no net record.
+    // `uniq/Self` receiver that the pair layer cannot supply is only its receiver's InvalidAssignment_Kd (R7-M<n>), with no net record.
     [Theory]
     [InlineData("        let k = value.load()\n        _ = k\n", "")]
     [InlineData("        let k = (value).load()\n        _ = k\n", "")]
-    [InlineData("        value.bump()\n", "NoApplicableOverload_Kd value.bump()")]
+    [InlineData("        value.bump()\n", "InvalidAssignment_Kd value")] // R7-M<n>, Q13 (recode): was NoApplicableOverload_Kd value.bump()
     public void AReceiverIsTakenByItsCallsReceiverOperation(string use, string records)
     {
         var source = Node + "func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    T is Copy and Loaded and Bump\n    var h = func [value] () -> ()\n" + use +
