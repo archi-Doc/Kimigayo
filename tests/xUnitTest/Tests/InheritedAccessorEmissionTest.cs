@@ -64,15 +64,15 @@ public class InheritedAccessorEmissionTest
         => Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(DiagnosticCorpus.Check(Source + body).Diagnostics).Code);
 
     [Theory]
-    [InlineData("Leaf.init()")]
-    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())")]
-    public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value)
+    [InlineData("Leaf.init()", "x.number")]
+    [InlineData("Kimi.Intrinsics.makeObj(Leaf.init())", "x")] // R7-M171, Q13 (location): was x.number; Names' catch-all, at the receiver
+    public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
     {
         var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) -> i32 => 42\n        set(self: uniq/Self, value: i32) -> () => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
         var result = DiagnosticCorpus.Check(code);
         var record = Assert.Single(result.Diagnostics);
         Assert.Equal("Unsupported_Kd", record.Code);
-        Assert.Equal("x.number", code.Substring(record.Span!.Value.Start, record.Span.Value.Length));
+        Assert.Equal(span, code.Substring(record.Span!.Value.Start, record.Span.Value.Length));
         var console = new DiagnosticContractTest.DiagnosticConsole();
         new Kimigayo(console).Render(new(result.Diagnostics, result.Sources), string.Empty);
         Assert.Contains(record.Message, console.Text, StringComparison.Ordinal);

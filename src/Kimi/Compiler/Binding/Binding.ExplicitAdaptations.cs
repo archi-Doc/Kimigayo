@@ -228,7 +228,7 @@ public sealed partial class Binding
             return unsupported ? null : true;
         }
 
-        var operation = ExplicitAdaptationPlan.Select(source, target, shorthand);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target, shorthand);
         if (operation == ConversionBinding.None)
         {
             this.FailMismatch(conversion, conversion, writtenSource, writtenTarget, ComparisonFailure.Shape);

@@ -68,7 +68,7 @@ public sealed partial class Binding
             {
                 var part = this.Call.ArgumentNodes[i];
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
-                var type = pattern is null ? null : this.Binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths);
+                var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part));
             }
         }
@@ -80,15 +80,16 @@ public sealed partial class Binding
             for (var i = 0; i < payload.Length; i++)
             {
                 var part = this.Call.ArgumentNodes[i];
-                var type = payload[i].BoundType is { } pattern ? this.Binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths) : null;
+                var type = payload[i].BoundType is { } pattern ? this.FrameType(pattern) : null;
                 this.Rows[i] = new(i, -1, 0, part, payload[i].BoundType, type, this.Binding.PartContribution(part));
             }
         }
 
-        // The Type of a parameter as this candidate reads it: the declaring Type's slots substituted and Self replaced; null when it fails.
-        internal readonly BoundType? Pattern(BoundType pattern)
-            => this.Binding.CallMemberPattern(pattern, this.Binder, this.DeclaringType) is { } member
-                ? this.Binding.ContractType(member, this.Scope, this.Self) : null;
+        // The Type of a parameter as this candidate reads it: the declaring occurrence's Origins substituted (its Type arguments are the
+        // frame's fixed slots) and Self replaced, in the callee's terms (`normalize: false`): the caller's terms are reached only after
+        // the one pass (Type, FrameType; selfcall SF-18).
+        internal readonly BoundType Pattern(BoundType pattern)
+            => this.Binding.ContractType(this.Binding.CallMemberPattern(pattern, this.DeclaringType), this.Scope, this.Self, normalize: false);
 
         // SPEC 10.8: one argument part's evidence for the slots of the pattern at its position (Pattern), in the early or the late pass.
         internal bool InferArgument(BoundType pattern, Koto part, bool late)
@@ -187,7 +188,7 @@ public sealed partial class Binding
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source);
                 if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
-                    var required = this.Type(memberSignature) ?? memberSignature;
+                    var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed).Type;
                     operations[i] = new(source, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
@@ -220,7 +221,7 @@ public sealed partial class Binding
                 if (met is not { } formed)
                 {
                     var target = binding.LiteralInputType(memberPattern);
-                    return binding.SubstituteType(target, this.SlotOwner, this.Types, this.Lengths) is { } complete
+                    return this.FrameType(target) is { } complete
                         ? binding.FitsLiteralPart(literal, complete, this.Scope) : binding.Infer(target, shape, this.Solve, this.Frame);
                 }
 
@@ -280,7 +281,7 @@ public sealed partial class Binding
         {
             var (pattern, part, at) = this.Binding.ownTypes[index];
             argument = at;
-            return this.Binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths) is not null || this.InferOwnType(pattern, part);
+            return this.FrameType(pattern) is not null || this.InferOwnType(pattern, part);
         }
 
         // SPEC 10.8: the evidence of the parts at a position (Binding.ArgumentKinds.Positions.cs) for the slots of its pattern.
@@ -323,7 +324,7 @@ public sealed partial class Binding
                     // SPEC 14.9.2 step 3: a part that awaits its position is evidence as a Literal's default is, only for slots no other
                     // evidence binds, in the late pass.
                     return binding.AwaitsPosition(node)
-                        ? !late || binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths) is not null ||
+                        ? !late || this.FrameType(pattern) is not null ||
                             this.InferAdapted(pattern, actual, part)
                         : late || this.InferAdapted(pattern, actual, part);
             }
@@ -473,7 +474,7 @@ public sealed partial class Binding
             while (pattern is { Kind: BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication, Components: [var inner] })
             {
                 if (pattern.Kind == BoundTypeKind.SemanticsApplication &&
-                    this.Binding.SubstituteType(inner, this.SlotOwner, this.Types, this.Lengths) is { } fixedTarget)
+                    this.FrameType(inner) is { } fixedTarget)
                 {
                     (layer, target) = (pattern, fixedTarget);
                     return false;
@@ -498,7 +499,7 @@ public sealed partial class Binding
             }
 
             var binding = this.Binding;
-            var fixedType = binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths);
+            var fixedType = this.FrameType(pattern);
             BoundType? layer = null;
             BoundType? target = null;
             if (fixedType is null && this.DefaultBindsAt(pattern, out layer, out target))
@@ -507,7 +508,7 @@ public sealed partial class Binding
             }
 
             if (layer is { Symbol: { } selector } && IsExactSource(layer, this.SlotOwner, this.Frame) &&
-                ContainerSlot(this.SlotOwner, selector) is >= 0 and var slot && Selector(this.Frame, slot) is null)
+                FrameSlot(this.SlotOwner, selector) is >= 0 and var slot && Selector(this.Frame, slot) is null)
             {
                 _ = binding.IsSource(this.Frame, slot, target!, layer.Components[0]); // No source to compare with: it fixes the binder.
             }
@@ -584,7 +585,7 @@ public sealed partial class Binding
                 // SPEC 4.3.1 Places, 10.8: in the late pass only a slot that steps 3 and 4 left unbound (Left) takes its literals
                 // whole; a slot they bound gives the parts their expected Type, as a fixed binding does.
                 var fixedType = FixedPattern.Of(binding, pattern, this.Fixed).Type;
-                var solved = ReferenceEquals(fixedType, pattern) ? binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths) : fixedType;
+                var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
                 if (!ReferenceEquals(solved, pattern) && ReferenceEquals(fixedType, pattern) &&
                     (solved is null || !late || this.Left.Contains(OwnSlot(pattern, this.SlotOwner))))
                 {
@@ -693,7 +694,7 @@ public sealed partial class Binding
         // SPEC 4.6.2: in the late pass, a literal-only boundary whose S or E no other evidence fixed takes the other boundary's integer
         // Type (rule 2), or its default once DefaultArguments applied it to the selected candidate.
         private readonly bool InferLiteralBoundary(BoundType pattern, Koto boundary, BoundType? other, bool late)
-            => !late || this.Binding.SubstituteType(pattern, this.SlotOwner, this.Types, this.Lengths) is not null ||
+            => !late || this.FrameType(pattern) is not null ||
                 (this.Binding.DefaultOf(boundary) ?? this.Binding.RangeTyping(boundary, other)) is not { } type ||
                 this.Binding.Infer(pattern, type, this.Solve, this.Frame, lengths: true);
 

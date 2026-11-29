@@ -96,7 +96,8 @@ public static partial class Parser
     /// <typeparam name="TList">The item category of the list.</typeparam>
     /// <param name="reader">The token reader after the list's StartBlock.</param>
     /// <param name="list">The list, shared by its directive targets and arms.</param>
-    /// <param name="stopAtCaseGroupBoundary">Whether Case Group recovery must leave its next arm or end unconsumed.</param>
+    /// <param name="stopAtCaseGroupBoundary">Whether Case Group recovery must leave its next arm or end unconsumed
+    /// (<see cref="IsCaseGroupBoundary"/>).</param>
     /// <returns>The end offset of the list.</returns>
     /// <remarks>
     /// Directive targets and arms are parsed by this same loop (SPEC 19.4): a selected one adds its items to the list; excluded
@@ -151,7 +152,7 @@ public static partial class Parser
                 continue;
             }
 
-            var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, out var isEnd, allowCompileTimeDirectives: true, stopAtCaseGroupBoundary);
+            var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
             if (unavailableDeclaration)
             {
                 hasSourceItem = true;
@@ -159,7 +160,8 @@ public static partial class Parser
                 continue;
             }
 
-            if (isEnd)
+            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
+            if (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)))
             {
                 break;
             }

@@ -106,8 +106,10 @@ public sealed partial class Binding
         // environment receiver gave it no evidence (Infer); read by the candidate's trial (EnvironmentJudgment).
         internal PendingJudgment? EnvironmentJudgment(int slot) => this.store.EnvironmentJudgment(this.id, slot);
 
-        // SPEC 10.8.1, 9.7 (R7-M40): whether the solve's seeding left the own slot open (an inferred construction's, FixCallSlots or a
-        // Case's seeding), so that its FixedSlots binding, its own parameter, fixes nothing (SlotSolution.FixedSlot).
+        // SPEC 10.8.1, 9.7 (R7-M40): whether the solve's seeding left the own slot open (an inferred construction's, a structure's or a
+        // Case's; or a method's or a requirement's, an own slot that no explicit argument supplies, left open beside its container slots
+        // seeded fixed from Declaring, SeedDeclaringSlots), so that its FixedSlots binding, its own parameter, fixes nothing
+        // (SlotSolution.FixedSlot).
         internal bool Open(int slot) => this.store.Open(this.id, slot);
 
         // SPEC 10.8, 10.8.1: the slot bindings and lengths the solve's seeding fixed before any evidence, an open own slot as its own
