@@ -48,7 +48,7 @@ internal sealed partial class MirBorrows
         {
             if (data.Terminator.Kind == MirTerminatorKind.Call)
             {
-                this.Call(state, data.Terminator);
+                this.Call(state, data.Terminator, block);
             }
             else if (data.Terminator.Kind == MirTerminatorKind.Drop)
             {
