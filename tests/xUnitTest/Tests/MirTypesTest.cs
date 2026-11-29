@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
@@ -203,9 +202,26 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         static string Nested(string inner, int levels) => new string('(', levels) + inner + string.Concat(Enumerable.Repeat(", i32)", levels));
     }
 
+    // SPEC 16.3, 23.1.1 (DECISIONS R7-M149, R4-M153's revision 3): the need walk enters a Type at the shallowest depth it meets it, so a
+    // Type met past the bound (40 levels down a Tuple of i32) and entered within it beside (8 levels down, the deep one's tail being the
+    // shallow one's Type) is no Deep part: nothing needs a drop, the deep component first or last (a walk that met each Type once per
+    // query would answer may-need where the deep one comes first).
+    [Fact]
+    public void ATypeMetPastAndWithinTheBoundNeedsNoDropInEitherOrder()
+    {
+        var deep = new string('(', 40) + "i32" + string.Concat(Enumerable.Repeat(", i32)", 40));
+        var shallow = new string('(', 8) + "i32" + string.Concat(Enumerable.Repeat(", i32)", 8));
+        var (body, c) = Probe($"func probe(deepFirst: ({deep}, {shallow}), shallowFirst: ({shallow}, {deep}))\n    return\n");
+        var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
+        Assert.Equal(
+            [("deepFirst", false), ("shallowFirst", false)],
+            Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], entered))).ToArray());
+    }
+
     // SPEC 23.1.1, 23.1.2 (DECISIONS R4-M153's revision 3): a walk's answer is the Join of its parts' outcomes, the same in every order of
     // a Tuple's components, an Array element's components and a struct's Fields. Beside a part past the bound (deep, a Tuple of i32
-    // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes; the guard:
+    // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes; the need
+    // walk, DECISIONS R7-M149: a string, whose release runs, and an abstract part, whose instance decides; the guard:
     // an exclusive reference to a borrow, and a stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a
     // Loan), and a Limit part outranks it (an abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a
     // shared path, NamedLimit, in either order: gLimitP, gPLimit). At depth 10 nothing is past the bound (deep: none) and each answer is
@@ -218,18 +234,23 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var deep = new string('(', depth) + "i32" + string.Concat(Enumerable.Repeat(", i32)", depth));
         var past = depth > 32 ? "Deep" : "None";
         var observed = Rows("o", "Logger", "T", "Decided", "Limit");
+        var needed = Rows("n", "string", "T", "Decided", "Decided");
         var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8 during x>", "Through", "Through");
+        var parts = observed.Concat(needed).Concat(guarded);
         var (body, c) = Probe(
             "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
-            $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", observed.Concat(guarded).Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
+            $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
             NamedLimit + "    let gLimitP = (Wrap.init(nc@follow@follow@raw@raw/u8), deep)\n    let gPLimit = (deep, Wrap.init(nc@follow@follow@raw@raw/u8))\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         var walked = new Dictionary<MirHoldingKey, MirModeDepths>();
         Assert.Equal(
-            [.. observed.Concat(guarded).Select(static x => (x.Name, x.Answer)), ("deep", past), ("gLimitP", "Limit"), ("gPLimit", "Limit")],
-            Parameters(body).Skip(1).Concat(Locals(body, "gLimitP", "gPLimit")).Select(x => (x.Name, x.Name[0] == 'o' ? Observed(x.Type) : Guard(x.Type))).ToArray());
+            [.. parts.Select(static x => (x.Name, x.Answer)), ("deep", past), ("gLimitP", "Limit"), ("gPLimit", "Limit")],
+            Parameters(body).Skip(1).Concat(Locals(body, "gLimitP", "gPLimit"))
+                .Select(x => (x.Name, x.Name[0] switch { 'o' => Observed(x.Type), 'n' => Needed(x.Type), _ => Guard(x.Type) })).ToArray());
 
         string Observed(BoundType type) => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString();
+
+        string Needed(BoundType type) => MirTypes.Need(c.Types, type, [], entered).ToString();
 
         string Guard(BoundType type)
         {
@@ -412,10 +433,10 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             "struct Empty {a}\n    var none: [0 of Logger during a]\n" +
             "func probe<length N>(none: [0 of Logger], pair: ([0 of Logger], i32), maybe: Option<[0 of Logger]>, empty: Empty, " +
             "one: [1 of Logger], many: [N of Logger], array: Array<[0 of Logger]>)\n    return\n");
-        var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
+        var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         Assert.Equal(
             [("none", false), ("pair", false), ("maybe", false), ("empty", false), ("one", true), ("many", true), ("array", true)],
-            Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], seen))).ToArray());
+            Parameters(body).Select(x => (x.Name, MirTypes.MayNeedDrop(c.Types, x.Type, [], entered))).ToArray());
     }
 
     // SPEC 8.11.2 (DECISIONS R4-M58): a value holds raw authority where a part is a raw pointer or an rc handle; each Type is walked once
@@ -462,7 +483,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         var walk = new Walk(seen);
         Assert.False(MirTypes.Destruction(c.Types, pairs, [], ref walk));
         Assert.Equal((26, 51), (seen.Count, walk.Met)); // P24..P0 and i32; each struct's two Fields met once each.
-        Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], seen));
+        Assert.False(MirTypes.MayNeedDrop(c.Types, pairs, [], new(ReferenceEqualityComparer.Instance)));
         Assert.True(MirTypes.Observation(pairs, [], c.Types, body.Key.Decl, new(ReferenceEqualityComparer.Instance)).IsNone);
         Assert.False(MirTypes.HoldsRaw(c.Types, pairs, seen) || MirTypes.HoldsLoans(pairs, [], c.Types, new(), [], []).Loan);
     }
@@ -610,11 +631,11 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     {
         public int Entered { get; private set; }
 
-        public readonly bool Past => entered.ContainsValue(MirDepths.Past);
+        public readonly bool Past => MirDepths.StaysPast(entered);
 
         public bool First(BoundType type, int depth)
         {
-            var enters = MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _), depth);
+            var enters = MirDepths.Enter(entered, type, depth);
             this.Entered += enters ? 1 : 0;
             return enters;
         }
@@ -623,7 +644,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _));
+            MirDepths.Meet(entered, type);
             return false;
         }
     }

@@ -70,7 +70,7 @@ internal sealed class MirMoveData(TyCtxt types)
     private readonly MirTable<int> nevers = new(); // An Assign's Never parts' run, by statement index; a temp's newest tracked run, by ~local.
     private readonly MirTable<int> carried = new(); // An Assign's carries' run (pairs of a temp's path and the component's), by statement.
     private readonly MirTable<int> tested = new(); // A case test's run of Case paths, by block.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private int[] runs = []; // Runs of paths: a count, the next run of the same temp (-1: none), then the paths.
     private int[] trail = []; // Mirror's steps from a path up to its temp.
     private int runCount;
@@ -313,9 +313,9 @@ internal sealed class MirMoveData(TyCtxt types)
         return found;
     }
 
-    // Whether a view decides what a Drop of the Place destroys: its Type as the body's identity premises make it (A2's root,
-    // MirCases.PremisedTypeOf; PLAN G355's interim until R7-Y5) contains a pair layer, the only Types a case substitutes (SPEC 8.15).
-    private bool ViewDecided(MirPlace place) => MirTypes.Premised(types, this.body, this.body.TypeOf(place)) is { ContainsPairLayer: true };
+    // Whether a view decides what a Drop of the Place destroys: its Type (A2's root, formed by the body's scope, SPEC 8.2.3) contains a
+    // pair layer, the only Types a case substitutes (SPEC 8.15).
+    private bool ViewDecided(MirPlace place) => this.body.TypeOf(place) is { ContainsPairLayer: true };
 
     // The base subobject at a depth, one Base step per depth.
     private int Bases(int path, int depth)

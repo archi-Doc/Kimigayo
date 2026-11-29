@@ -376,8 +376,9 @@ public sealed class BoundOrigin
     // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
     // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask about
-    // any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
+    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. It is also read by an adaptation target's step, which
+    // frees only a stand-in (IsTargetOmission, HoldsTargetStandIn; DECISIONS R7-M147). `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
@@ -417,6 +418,9 @@ internal enum TypePosition : byte
     Local,
     InstanceStorage,
     StaticStorage,
+
+    // SPEC 15.4.2 ("Adaptation Target: From the operand"), 13.5.1: a conversion's target outside a local's declaration; Owner is the conversion.
+    AdaptationTarget,
 }
 
 // SPEC 15.3.7, the owner's (a): the required signatures of the Callable comparisons that enclose one, innermost first. A proof request

@@ -85,16 +85,30 @@ public class GenericCallFormationBindingTest
     }
 
     // PLAN G464, E3e rulings 15 (b) and 18 (SPEC 23.1.2): a conversion's target is written Type syntax under its own syntax, so a
-    // conversion whose target has failed, for any cause, when the conversion is decided rests on it: here each `objref/Base` is
-    // MissingOriginBinding_Kd at its own binding (a moved value supplies no Origin), the conversion writes nothing and the Loans over it
-    // record nothing (DECISIONS Q13: dev's two ComparisonLoanConflict_Kd, dependent records, go; MirValidatorTest's R5-M72 row borrows
-    // instead). A target failing by a later check keeps dev's records (MirBorrowsTest's uSliceBad3; ruling 18, PLAN's open issue).
+    // conversion whose target has failed, for any cause, when the conversion is decided rests on it: here each `objref/Missing` is
+    // UnresolvedBinding_Kd at its own binding (SPEC 9.2), the conversion writes nothing and the Loans over it record nothing.
+    // A target failing by a later check keeps dev's records (MirBorrowsTest's uSliceBad3; ruling 18, PLAN's open issue).
     [Fact]
     public void AFailedConversionTargetRestsTheConversion()
     {
         var source = "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc own(x: objref/Base) -> () => ()\n" +
-            "func probe<s/T>(flag: bool, a: s/Derived, b: s/Derived) -> ()\n    s is obj\n    own(if flag => a@move@objref/Base else => b@move@objref/Base)\n";
-        Assert.Equal("2*MissingOriginBinding_Kd", DiagnosticCorpus.RecordProfile(source));
+            "func probe<s/T>(flag: bool, a: s/Derived, b: s/Derived) -> ()\n    s is obj\n    own(if flag => a@move@objref/Missing else => b@move@objref/Missing)\n";
+        Assert.Equal("2*UnresolvedBinding_Kd", DiagnosticCorpus.RecordProfile(source));
+    }
+
+    // SPEC 3.6, 13.5.3, 13.5.6, 13.6.1 (PLAN G464's program; R7-P9 U3a, DECISIONS R7-M147): `a@move` is a Temporary Value and
+    // `@objref/Base` a shared object Borrow of its materialization, which ends with its selection source, so the borrow cannot leave
+    // the source: A5's two ComparisonLoanConflict_Kd. The target's outer Origin is the Borrow's new Loan (13.5.1), so the conversion
+    // binds it (SuppressOuter) and the result survey takes no Type from it (Binding.IndependentTargetType). Borrowing the Places
+    // themselves is valid (14.9.2 step 3).
+    [Theory]
+    [InlineData("a@move@objref/Base else => b@move@objref/Base", "2*ComparisonLoanConflict_Kd")]
+    [InlineData("a@objref/Base else => b@objref/Base", "clean")]
+    public void ABorrowOfASelectionSourcesTemporaryCannotLeaveTheSource(string branches, string records)
+    {
+        var source = "open struct Base\n    public let value: i32 = 9\nstruct Derived: Base\n    public init() => ()\nfunc own(x: objref/Base) -> () => ()\n" +
+            $"func probe<s/T>(flag: bool, a: s/Derived, b: s/Derived) -> ()\n    s is obj\n    own(if flag => {branches})\n";
+        Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
     }
 
     // PLAN G464, O-8 (a) (SPEC 23.1.2, 15.3.4, 8.3): an explicit Type argument whose written occurrence inside a Function Type failed

@@ -4,10 +4,10 @@
 // class of its views: the graph of the body's rows (the C1-F4 view) with its Refs' containment edges and the meet law's edges (SPEC
 // 15.3.6: a non-Fixed meet at a shorter end outlives the canonical meet of each choice of one bound per operand, at its in-edge's site
 // and row, at the cost of its operands' walks plus its choices, in Work and the arena; MirOrigins.Meets.cs, BU-104), the Refuted and
-// Unknown chains through it and the relations between two fixed Origins (MirOrigins.Chains.cs), and the located limit at an end the view
-// leaves unclassed or at a failing chain with an enclosing body's call region (the nested-body limit); and, for the Loan stratum's rule W,
-// each Ref's causes and whether a receiving Type's Origins are Fixed, an Inferred one where every class of the run's views makes it equal
-// to a Fixed one (MirOrigins.Causes.cs, R4-M132; PLAN G824).
+// Unknown chains through it and the relations between two fixed Origins (MirOrigins.Chains.cs), and the located limit at a failing chain
+// with an enclosing body's call region (the nested-body limit); and, for the Loan stratum's rule W, each Ref's causes and whether a
+// receiving Type's Origins are Fixed, an Inferred one where every class of the run's views makes it equal to a Fixed one
+// (MirOrigins.Causes.cs, R4-M132; PLAN G824).
 // - Inputs: a validated body and the views A1 and A2 completed (MirDropTable.ViewsOf); MirCases (a view's borrow binders and case Types);
 //   MirSteps (a Ref's classed steps); the C1-F4 view (TyCtxt.OriginRows, OriginAtom, MeetAtom, MeetOperand, an atom's part, whether
 //   it is an enclosing body's call region, and an enclosing body's local region's solved value, OriginAtomEntry.Value: Binding's
@@ -23,12 +23,12 @@
 //   at its last edge's site with Reason (fixed source, fixed target, false), or (Longer, Shorter, true) for an Equality row failing both
 //   ways, and the fact Relation, where a failed fixed source with a solved value (off Direct's Equality row) is recorded as each failing
 //   operand of its value, each read once per judgement (the nested-body limit reached through such an operand too; PLAN G492-a (ii));
-//   Unsupported_Kd (Ownership.Unsupported) at a row or Ref with an Unclassed end (2a0-D §3 row 9, D19),
-//   whatever Binding's completeness (DECISIONS R4-M113), and in place of either record above at a failing chain with an end the view marks
-//   an enclosing body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound or an unclassified
-//   Closure's pending atom (R4-M126 §2.5 (c)), is never a source or a judged target, so only a chain through it is judged, between its
-//   ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a body whose arena MirDataflow.Within refuses, through
-//   MirDataflow.StorageLimit with its arguments (G213), which the stratum then skips (D20).
+//   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
+//   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
+//   pending atom (R4-M126 §2.5 (c)) or an atom no row classes in an incomplete compilation (BU-102's placeholder), is never a source or a
+//   judged target, so only a chain through it is judged, between its ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a
+//   body whose arena MirDataflow.Within refuses, through MirDataflow.StorageLimit with its arguments (G213), which the stratum then
+//   skips (D20).
 // - Invariants: no liveness, CFG order, Loan set or syntax is read; every Origin comes through the view, a row's ends by index and a Ref's
 //   or a dereferenced layer's through OriginAtom at the Ref's site, a meet's operands and a solved value's as the view holds them
 //   (MeetOperand); a chain's
@@ -302,8 +302,7 @@ internal sealed partial class MirOrigins(TyCtxt types, MirCases cases)
     // A containment edge: the layer's Origin outlives the Ref's (both table indices), at Ref.
     private readonly record struct Edge(int Tail, int Head, int Ref);
 
-    // An edge of a class's graph (ClassEdges): its ends (-1: a row or Ref with an Unclassed end, which forms none), site and row (-1: a
-    // containment edge).
+    // An edge of a class's graph (ClassEdges): its ends, site and row (-1: a containment edge).
     private readonly record struct ClassEdge(int Tail, int Head, SourceRef Site, int Row);
 
     // A class of views: their bits, the borrow binders they all share and its containment edges in `contained`.

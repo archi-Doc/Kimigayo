@@ -97,7 +97,7 @@ internal sealed partial class MirBuilder
     // and Made, once the value is complete, registers its Drop after the temporaries created while it was evaluated, so they are destroyed
     // after it; an exit that interrupts the build only ends its storage. Temp holds and makes a temp written from operands evaluated before.
     private MirPlace Hold(BoundType? type, Koto node, MirLocalRole role = MirLocalRole.None, string? name = null)
-        => new(this.Allocated(this.body.AddLocal(new(type, MirLocalKind.Temp, this.Info(node, local: true), Name: name, Role: role)), this.temporaries));
+        => new(this.Allocated(this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Temp, this.Info(node, local: true), Name: name, Role: role)), this.temporaries));
 
     // A held temp's value complete (Hold), in the scope of temporaries it was held in.
     private MirPlace Made(MirPlace temp)
@@ -114,9 +114,9 @@ internal sealed partial class MirBuilder
         return local;
     }
 
-    // The drop rule (MirTypes.MayNeedDrop) over a Type as the body's identity premises make it (MirTypes.Premised; PLAN G355's interim,
-    // removed at R7-Y5), so no Drop is built of a value only the premised parameter's row would destroy. Every Drop site reads it.
-    private bool MayNeedDrop(BoundType? type) => MirTypes.MayNeedDrop(compilation.Types, MirTypes.Premised(compilation.Types, this.body, type), [], this.walked);
+    // The drop rule (MirTypes.MayNeedDrop) over a Place's Type, which the body's scope forms (MirBody.AddLocal and MirBody.Selects,
+    // SPEC 8.2.3), so no Drop is built of a value only the premised parameter's row would destroy. Every Drop site reads it.
+    private bool MayNeedDrop(BoundType? type) => MirTypes.MayNeedDrop(compilation.Types, type, [], this.entered);
 
     // A local's value created, dropped with the scope at an index, before what the scope registered earlier, where its Type may need drop;
     // the Drop at an offset of its document where that is its declaration's start (MirTerminator.Offset), else -1.
@@ -230,7 +230,7 @@ internal sealed partial class MirBuilder
         for (long rank = 0, count = MirTypes.LevelCount(compilation.Types, type); rank < count; rank++)
         {
             var (step, arg) = MirTypes.LevelPart(compilation.Types, type, rank);
-            if (MirBody.SelectsPart(compilation.Types, type, step, (int)arg, out var part) && this.MayNeedDrop(part))
+            if (this.MayNeedDrop(this.body.ProjectedType(compilation.Types, type, step, (int)arg)))
             {
                 this.DropAt(this.body.Project(compilation.Types, new(local), step, (int)arg), source);
             }
