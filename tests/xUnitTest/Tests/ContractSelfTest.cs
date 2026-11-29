@@ -108,10 +108,11 @@ public class ContractSelfTest
         Inner + "struct S\n    Self is C\n    public func f<T>(value: T.(D<S>).N) -> ()\n        T is C2<i32>\n        ()",
         "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd")]
 
-    // Not G180: a concrete Type's ancestor path is keyed by the written `D<Self>` (PLAN G397, the identity unit after G170's C3), so it
-    // names no `D<S>`; read in S's terms it is `D<S>`, no known difference, so the path is not ruled out: Unknown, never Refuted (G866).
+    // Not G180: SPEC 8.3.2, `S is C` supplies C's ancestor `D<Self>` as `D<S>`; NamesReference reads it at S (G1554b, k-397s's rule), so
+    // `needs<S, S>` is Proven. Its twin: S's only D ancestor is `D<S>`, and `S` is not `i32`.
+    [InlineData("contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n" + Needs + "func probe(s: ref/S)\n    needs<S, S>(s)", "")]
     [InlineData(
-        "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n" + Needs + "func probe(s: ref/S)\n    needs<S, S>(s)", "UnprovenConstraint_Kd")]
+        "contract D<U>\ncontract C: D<Self>\nstruct S\n    Self is C\n" + Needs + "func probe(s: ref/S)\n    needs<S, i32>(s)", "NoApplicableOverload_Kd")]
     public void ContractReferenceArgumentsNameTheConformingType(string source, string codes)
     {
         var c = MinimalEmissionTest.Analyze(source + "\nlet x = 1");

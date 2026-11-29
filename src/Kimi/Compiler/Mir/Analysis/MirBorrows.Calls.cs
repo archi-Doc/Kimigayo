@@ -72,7 +72,7 @@ internal sealed partial class MirBorrows
     // output's store reaches (Keep) and into E what the call may store past its result's raw layers (KeepResult), then the result into the
     // destination; Φ_E for an untied result. A Value callee's value is read with
     // the arguments', the callee operand's position (Input): a Closure's call receiver (R4-M148). In the checks replay, an undecided store sets the location's limit.
-    private void Call(ulong[] state, in MirTerminator call)
+    private void Call(ulong[] state, in MirTerminator call, int block)
     {
         MirDataflow.Grow(ref this.argValues, call.Count + 1);
         MirDataflow.Grow(ref this.argReferents, call.Count + 1);
@@ -133,7 +133,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.Destroying(state, call);
+        this.Destroying(state, call, block);
 
         result = untie != RetentionUntie.None ? this.sets.Union(result, this.escapedSet) : result;
         result = this.sets.Union(result, this.unformedSet); // Never certainly null (PLAN G598): a call without a row may return any pointer.

@@ -6,8 +6,11 @@ namespace Kimi.Compiler.Parsing;
 
 public abstract partial class Koto
 {
+    // Owns both moves of a node's diagnostic owner: relocation (a cross-module attachment gives the subtree contexts of the destination
+    // module) and root provenance replacement (the moved root takes the destination context, possibly another diagnostic target in the
+    // same module). Each move carries its nodes' record keys through RecordKeys only: collect, copy the transfers, then carry.
     // Attachment establishes the current module before a consumer can read semantic state. Source documents stay immutable.
-    // The ordinary path has no walk or allocation; all operation-local maps below are discarded after a cross-module move.
+    // The ordinary path walks no tree and allocates nothing; all operation-local maps below are discarded after a cross-module move.
     private void ChangeModule(CodeContext destination)
     {
         if (!ReferenceEquals(this.codeContext.Kotonoha, destination.Kotonoha))
@@ -16,11 +19,28 @@ public abstract partial class Koto
         }
     }
 
+    // Root provenance replacement: only the root's own keys move; relocation already moved a cross-module subtree's.
+    private void ReplaceProvenance(CodeContext destination)
+    {
+        var keys = new RecordKeys(destination, null);
+        keys.Walk(this);
+        if (keys.Transfers is { } transfers)
+        {
+            foreach (var transfer in transfers.Values)
+            {
+                transfer.Copy();
+            }
+        }
+
+        var carry = new RecordKeys(keys.Transfers, destination);
+        carry.Walk(this);
+    }
+
     private sealed class Relocation(CodeContext destination) : KotoVisitor
     {
         private readonly HashSet<Koto> moved = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<CodeContext, CodeContext?> contexts = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<DiagnosticOwner, DiagnosticOwner.SyntaxTransfer> diagnostics = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<DiagnosticOwner, DiagnosticOwner.SyntaxTransfer> transfers = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<Kotonoha> modules = new(ReferenceEqualityComparer.Instance);
 
         public override void Visit(Koto node)
@@ -33,21 +53,8 @@ public abstract partial class Koto
 
             this.contexts.TryAdd(context, null);
             this.modules.Add(context.Kotonoha);
-            if (context.RecoveryCause(node) is { } recovery)
-            {
-                this.Import(context).Include(recovery);
-            }
-
-            if (node is ErrorKoto { Cause: { } error })
-            {
-                this.Import(context).Include(error);
-            }
-
-            if (node is CharLiteralKoto { Cause: { } malformed })
-            {
-                this.Import(context).Include(malformed);
-            }
-
+            var keys = new RecordKeys(destination, this.transfers);
+            keys.Walk(node);
             node.VisitChildren(this);
         }
 
@@ -58,7 +65,7 @@ public abstract partial class Koto
         internal void Run(Koto root)
         {
             this.Visit(root);
-            foreach (var transfer in this.diagnostics.Values)
+            foreach (var transfer in this.transfers.Values)
             {
                 transfer.Copy();
             }
@@ -76,23 +83,9 @@ public abstract partial class Koto
         {
             foreach (var node in this.moved)
             {
-                var source = node.codeContext;
-                var target = this.contexts[source]!;
-                if (source.RecoveryCause(node) is { } recovery)
-                {
-                    target.RecordRecovery(node, this.Import(source).Key(recovery));
-                }
-
-                if (node is ErrorKoto { Cause: { } cause } error)
-                {
-                    error.Cause = this.Import(source).Key(cause);
-                }
-
-                if (node is CharLiteralKoto { Cause: { } own } literal)
-                {
-                    literal.Cause = this.Import(source).Key(own);
-                }
-
+                var target = this.contexts[node.codeContext]!;
+                var keys = new RecordKeys(this.transfers, target);
+                keys.Walk(node);
                 node.codeContext = target;
                 // Plan rows can own opaque synthetic syntax; a foreign row is rebuilt, never copied or selectively repaired.
                 node.SyntaxOwner = null;
@@ -123,18 +116,6 @@ public abstract partial class Koto
                     target!.Documentation = copy;
                 }
             }
-        }
-
-        private DiagnosticOwner.SyntaxTransfer Import(CodeContext source)
-        {
-            var owner = source.DiagnosticCollection.Owner;
-            if (!this.diagnostics.TryGetValue(owner, out var transfer))
-            {
-                transfer = new(owner, destination.DiagnosticCollection);
-                this.diagnostics.Add(owner, transfer);
-            }
-
-            return transfer;
         }
     }
 }

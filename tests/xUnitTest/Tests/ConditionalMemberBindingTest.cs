@@ -303,15 +303,24 @@ public class ConditionalMemberBindingTest
         Assert.Null(Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>()).CallOf());
     }
 
+    // SPEC 8.8.1: a non-call use judges the member's condition after lookup, over a path that selects it: a Type path for the Type
+    // function `f` (a value path fails before it, SPEC 9.6 ¶2: QualificationRequiredTest's ValuePath Theory), a value path for `item`.
     [Theory]
-    [InlineData("f", "public func f() -> i32 => 1")]
-    [InlineData("item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
-    public void NonCallUsesCheckTheSameConditionAndKeepUnsupportedOperationsPending(string name, string member)
+    [InlineData("S<string>", "f", "public func f() -> i32 => 1")]
+    [InlineData("x", "item", "public computed item: i32\n            get(self: ref/Self) -> i32 => 1")]
+    public void NonCallUsesCheckTheSameConditionAndKeepUnsupportedOperationsPending(string left, string name, string member)
     {
-        var c = Parse($"contract C\nstruct S<T>\n    Self is C when T is Copy\n        {member}\nfunc use(x: ref/S<string>) => x.{name}");
+        var c = Parse($"contract C\nstruct S<T>\n    Self is C when T is Copy\n        {member}\nfunc use(x: ref/S<string>) => {left}.{name}");
         Assert.False(c.Bind().IsComplete);
         var access = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(x => x.Right.ToString() == name);
         Assert.Contains(c.Binding.Issues, x => ReferenceEquals(x.Node, access) && x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd);
+    }
+
+    [Fact]
+    public void ANonCallUseOfAProvenConditionalFunctionIsAccepted()
+    {
+        var c = Parse("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f() -> i32 => 1\nfunc use() => S<i32>.f");
+        Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
     [Theory]

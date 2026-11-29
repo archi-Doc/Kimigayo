@@ -177,39 +177,6 @@ public sealed class CodeContext
     internal bool HasSameSource(CodeContext other)
         => ReferenceEquals(this.SourceDocument ?? this.sourceIdentity ?? this, other.SourceDocument ?? other.sourceIdentity ?? other);
 
-    // Root provenance replacement can select a custom diagnostic target in the same module.
-    internal void CopyRecoveryTo(Koto node, CodeContext destination)
-    {
-        var recovery = this.RecoveryCause(node);
-        var error = node as ErrorKoto;
-        var cause = error?.Cause;
-        if ((recovery is not null || cause is not null) && !this.DiagnosticCollection.HasSameTarget(destination.DiagnosticCollection))
-        {
-            var transfer = new DiagnosticOwner.SyntaxTransfer(this.DiagnosticCollection.Owner, destination.DiagnosticCollection);
-            if (recovery is { } recorded)
-            {
-                transfer.Include(recorded);
-            }
-
-            if (cause is { } missing)
-            {
-                transfer.Include(missing);
-            }
-
-            transfer.Copy();
-            recovery = recovery is { } original ? transfer.Key(original) : null;
-            if (cause is { } expression)
-            {
-                error!.Cause = transfer.Key(expression);
-            }
-        }
-
-        if (recovery is { } key)
-        {
-            destination.RecordRecovery(node, key);
-        }
-    }
-
     /// <summary>Gets the syntax error that a recovered node stands for; a check that depends on the node's guessed form rests on it.</summary>
     /// <param name="node">The node.</param>
     /// <returns>The key of the syntax error, or <see langword="null"/> when the node is not a recovery.</returns>

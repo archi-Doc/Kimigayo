@@ -77,9 +77,9 @@ public sealed partial class Binding
             return this.BindRequirementItem(use, requirements, scope, required, erase);
         }
 
-        if (this.BoundMethodReference(use, symbol))
+        if (this.BoundMethodReference(use, symbol) is { } method)
         {
-            return this.FailBoundMethodValue(use, symbol.Declaration);
+            return this.FailBoundMethodValue(use, method.Declaration);
         }
 
         var unbound = this.UnboundMemberReference(use);

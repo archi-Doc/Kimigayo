@@ -8,7 +8,7 @@ namespace Kimi.Compiler;
 // per pass, after the bodies, the clauses of each completed declaration that proof alone does not establish, then the declaration rows.
 // - Responsibility: ValidateOriginRelations takes a clause proof alone does not establish by its owner's part: a Field's, Case's,
 //   alias's or associated formation's it judges over FailedDeclaredRelation (JudgeDeclaredRelation), a local's it forms as the clause's
-//   row (JudgeLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
+//   row (FormLocalClause, a body relation A5 judges); and it forms the own clauses' rows of each written Type formed in a declaration
 //   frame at its root (DeclarationTypeRoot, AddTypeClauseObligations); JudgeDeclarationRows is the one judge of the Origin rows Binding
 //   formed with no executable body (DeclarationAtom, UnboundAtom), through R4-M118's chain rule for a row with an Unbound end
 //   (Binding.OriginClauses.Chains.cs; DECISIONS BU-62).
@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 //   and relation judge (Binding.OriginProof.cs, JudgeDeclarationPosition).
 // - Outputs: Origin relation records (RecordOrigin; a declaration row's and a chain's through PublishCallRelations), the derived
 //   Unsupported failure of a row with an Unbound end (UnboundCause), obligations for the clauses the judge leaves to region inference,
-//   and a local clause's row (JudgeLocalClause; a body relation, which A5 judges, DECISIONS R7-M66).
-// - Invariants: a clause is judged by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
+//   and a local clause's row (FormLocalClause; a body relation, which A5 judges, DECISIONS R7-M66).
+// - Invariants: a clause is taken by its owner's part only, and FailedDeclaredRelation takes no steering flag; a clause's rows are its
 //   owner's body's (a local's, or none for a declaration's); the declaration judge judges in its own frame (ExecutableBody.Declarations,
 //   DECISIONS BU-89), a judged declaration row leaves the obligations, and a row whose ends are not declaration atoms stays for the
 //   view's validation (R4-M101 E2).
@@ -74,10 +74,10 @@ public sealed partial class Binding
             node.Parent is not TypeKoto && (node.Parent is null || !FormedTypeRows.Contains(node.Parent)) &&
             this.TypeContext(node, this.ConstraintScope(node)).Position is not (TypePosition.Parameter or TypePosition.Result));
 
-    // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, in declaration order, judged by
-    // their owner's part: a local's (a FieldKoto, the parser's local declaration) by the local part, JudgeLocalClause, and any other
-    // owner's, a Field's, Case's, alias's or associated formation's, by the declaration part, JudgeDeclaredRelation: a declaration's
-    // own clause, which Binding alone judges. Then the declaration's rows, JudgeDeclarationRows.
+    // SPEC 15.3.3: the clauses of each completed declaration that proof alone does not establish, in declaration order, taken by
+    // their owner's part: a local's (a FieldKoto, the parser's local declaration) formed as its row by the local part, FormLocalClause,
+    // and any other owner's, a Field's, Case's, alias's or associated formation's, judged by the declaration part, JudgeDeclaredRelation:
+    // a declaration's own clause, which Binding alone judges. Then the declaration's rows, JudgeDeclarationRows.
     private void ValidateOriginRelations()
     {
         foreach (var declaration in this.originDeclarations.Values.In(this.pass))
@@ -279,7 +279,7 @@ public sealed partial class Binding
             (!row.Equality || this.ProvesOriginOutlives(shorter, longer, row.Use, default(CallableInstance), row.Condition, excluded));
     }
 
-    // The clauses of one completed declaration that proof alone does not establish, judged by their owner's part.
+    // The clauses of one completed declaration that proof alone does not establish, taken by their owner's part.
     private void ValidateOriginRelations(OriginDeclaration declaration)
     {
         foreach (var relation in declaration.Relations)
@@ -289,7 +289,7 @@ public sealed partial class Binding
             {
                 if (declaration.IsLocal)
                 {
-                    this.JudgeLocalClause(declaration, relation);
+                    this.FormLocalClause(declaration, relation);
                 }
                 else
                 {
@@ -347,9 +347,9 @@ public sealed partial class Binding
     // The local part (SPEC 15.3.6, 15.6.5; R7-O1): a local's clause in a body is a relation of the body, a row A5 judges, never Binding's
     // record. The caller found it unproven by the premises, the proof a clause takes (SPEC 15.3.3: it assumes no new facts, so it bounds
     // no open initializer as a fit's answer does, FormBodyRelation's step 2), so the row forms directly (LocalClauseRow).
-    private void JudgeLocalClause(OriginDeclaration local, OriginRelation relation) => this.AddObligation(this.LocalClauseRow(local, relation));
+    private void FormLocalClause(OriginDeclaration local, OriginRelation relation) => this.AddObligation(this.LocalClauseRow(local, relation));
 
-    // A local clause's row (JudgeLocalClause; FixDeclaredRegions records it as a region bound): its ends are the clause's as written,
+    // A local clause's row (FormLocalClause; FixDeclaredRegions records it as a region bound): its ends are the clause's as written,
     // which the view resolves at the clause (its Supplier, R4-M133, is the written longer end). Its record is at the clause, or at the
     // initializer when that supplies one of its ends, an Origin the local's Type omits (one the declaration resolves to a region slot of
     // the local that no equality fixed, LocalRegion.Equality, or a meet holding one), as the value that does not fit (H11b D5).

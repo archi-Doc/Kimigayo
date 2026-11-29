@@ -8,7 +8,8 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Owns a node's direct failure (Fail), consultation and declaration-part prerequisites, their derived failures and published diagnostic keys,
-// and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16).
+// and RestingCauses, the one cause query of a node a later phase derives a value or a check from (DECISIONS Z16); RestsOnSyntaxRecord is
+// the one query of the parser's record that a node's own check of a requirement rests on (docs/dev/DIAGNOSTICS.md §4.3).
 // Checks record the parts they read; publication follows those records without binding or proving them again.
 // A node's rests (R7-E5 rest-0, DECISIONS R7-M152): the failed inputs a problem-less failed node rests on, each a Cause fact of its rest
 // row (RestRows, a Work pass family, DECISIONS BU-220) that holds the input's Koto and its role, the rule that wrote it (RestRole: a read,
@@ -113,6 +114,27 @@ public sealed partial class Binding
         }
 
         cause = default;
+        return false;
+    }
+
+    // SPEC 23.1.2 (DIAGNOSTICS 4.3): the parser's record that a node's own check of `requirement` rests on. A recovery's syntax Error
+    // (IsRecovery) rests every check of the guessed node. A verdict on complete syntax rests only the requirement that reads it: a
+    // virtual or override function's admission (SPEC 6.4.1, FunctionKoto.VirtualAdmission), which slot eligibility reads. The one
+    // query of that rule: ValidateVirtualDeclarations fails the slot by it, IsDerived derives the failure and PrerequisiteKeys names
+    // the record.
+    internal static bool RestsOnSyntaxRecord(Koto node, BindingFailure requirement, out DiagnosticKey record)
+    {
+        if (IsRecovery(node, out record))
+        {
+            return true;
+        }
+
+        if (requirement == BindingFailure.VirtualDeclaration && node is FunctionKoto { VirtualAdmission: { } admission })
+        {
+            record = admission;
+            return true;
+        }
+
         return false;
     }
 
@@ -619,12 +641,13 @@ public sealed partial class Binding
         }
     }
 
-    // A recovery node derives from its syntax error, and so does every failure of a check that consulted a recovery node,
-    // directly or through unresolved operands: the parser's guess explains what the check combined (DIAGNOSTICS.md §4.3), except a
-    // requirement judged by declared names alone (JudgedByDeclaredNames), whose check reads no guess. A failure that reports missing
-    // information is derived when the check consulted a prerequisite that stayed unresolved and whose own record, or the record it rests
-    // on, is reported (RestsOnReported; AGENTS Diagnostics, G812 rulings 163-164): a pending prerequisite with no record (a part that
-    // rests on what is not decided yet) derives nothing. A failure explained by the Origin rule, or any other definite failure, is direct.
+    // A node whose own requirement rests on the parser's record (RestsOnSyntaxRecord: a recovery, or a verdict that requirement reads)
+    // derives from it, and so does every failure of a check that consulted a recovery node, directly or through unresolved operands: the
+    // parser's guess explains what the check combined (DIAGNOSTICS.md §4.3), except a requirement judged by declared names alone
+    // (JudgedByDeclaredNames), whose check reads no guess. A failure that reports missing information is derived when the check consulted
+    // a prerequisite that stayed unresolved and whose own record, or the record it rests on, is reported (RestsOnReported; AGENTS
+    // Diagnostics, G812 rulings 163-164): a pending prerequisite with no record (a part that rests on what is not decided yet) derives
+    // nothing. A failure explained by the Origin rule, or any other definite failure, is direct.
     // A constraint proof that a declaration-level check found failing because a part it read failed, such as the invalid
     // declaration context of a Property (AddPrerequisite), is a consequence of that part. A Type mismatch over a Type in an erroneous
     // identity class rests on the premise error recorded at the declaration (SPEC 8.2.3: never again at uses). The issue is the problem
@@ -633,7 +656,7 @@ public sealed partial class Binding
     private bool IsDerived(Koto node, in BindingIssue issue)
     {
         var part = this.InputPart(node, issue);
-        return (!JudgedByDeclaredNames(issue.Failure) && (IsRecovery(node, out _) || this.RestsOnRecoveryOrLimit(node, part, issue.Code))) ||
+        return (!JudgedByDeclaredNames(issue.Failure) && (RestsOnSyntaxRecord(node, issue.Failure, out _) || this.RestsOnRecoveryOrLimit(node, part, issue.Code))) ||
             (issue.Failure is BindingFailure.MissingName or BindingFailure.MissingType or BindingFailure.Unsupported && this.RestsOnReported(node, part)) ||
             (part is not null &&
                 ((issue.Failure is BindingFailure.InvalidConstraint or BindingFailure.Unsupported && (this.RecordedState(part) == BindingState.Invalid || this.HasFailureCauses(part))) ||
@@ -780,15 +803,17 @@ public sealed partial class Binding
     /// <param name="node">The unresolved node.</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
     private DiagnosticKey[] CauseKeys(Koto node)
-        => !IsRecovery(node, out _) && this.RecordedFailure(node) is var failure && failure != BindingFailure.None ? [node.KeyOf(DiagnosticRequirement.Binding(failure))] : this.PrerequisiteKeys(node, this.UnresolvedPart(node));
+        => !IsRecovery(node, out _) && this.RecordedFailure(node) is var failure && failure != BindingFailure.None ? [node.KeyOf(DiagnosticRequirement.Binding(failure))] : this.PrerequisiteKeys(node, this.RecordedFailure(node), this.UnresolvedPart(node));
 
-    /// <summary>Gets the check keys a derived failure rests on; a skipped prerequisite contributes its own prerequisites.</summary>
+    /// <summary>Gets the check keys a derived failure of a requirement rests on: the parser's record it rests on
+    /// (<see cref="RestsOnSyntaxRecord"/>), else what its prerequisites name; a skipped prerequisite contributes its own prerequisites.</summary>
     /// <param name="node">The derived node.</param>
+    /// <param name="requirement">The requirement whose failure is derived.</param>
     /// <param name="part">Its part as an input of the record keyed (InputPart), or of its verdict (UnresolvedPart).</param>
     /// <returns>The keys; the unresolved mark when no cause was recorded.</returns>
-    private DiagnosticKey[] PrerequisiteKeys(Koto node, Koto? part)
+    private DiagnosticKey[] PrerequisiteKeys(Koto node, BindingFailure requirement, Koto? part)
     {
-        if (IsRecovery(node, out var own))
+        if (RestsOnSyntaxRecord(node, requirement, out var own))
         {
             return [own];
         }

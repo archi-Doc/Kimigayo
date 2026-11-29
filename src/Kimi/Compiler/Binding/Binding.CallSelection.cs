@@ -116,20 +116,19 @@ public sealed partial class Binding
 
     // The scratch sizes a candidate set needs, read from its rows (RentCandidates, which binds the accessible candidates' headers first),
     // an input through ParameterOf. Origins are solved when the caller or the enclosing Type can carry them, or when a candidate declares
-    // one, returns one or takes one. Receiver: the group has a receiver shape (SPEC 7.3.2), some candidate taking a receiver
-    // (ReceiverIndex), so a value-qualified call acquires its Receiver Expression by the Name before selection.
-    private CandidateShape MeasureCandidates(ReadOnlySpan<EvaluatedCandidate> rows, bool solveOrigins)
+    // one, returns one or takes one. Receiver: the group's receiver shape (FunctionGroup.ReceiverShape, SPEC 7.3.2), so a value-qualified
+    // call acquires its Receiver Expression by the Name before selection.
+    private CandidateShape MeasureCandidates(in FunctionGroup candidates, ReadOnlySpan<EvaluatedCandidate> rows, bool solveOrigins)
     {
-        var shape = new CandidateShape { Count = rows.Length, SolveOrigins = solveOrigins };
+        var shape = new CandidateShape { Count = rows.Length, SolveOrigins = solveOrigins, Receiver = candidates.ReceiverShape is not null };
         foreach (ref readonly var row in rows)
         {
             var function = row.Signature.Function!;
-            shape.Receiver |= row.Symbol!.ReceiverIndex >= 0;
             shape.Parameters = Math.Max(shape.Parameters, function.Parameters.Count);
             shape.Generics = Math.Max(shape.Generics, CallSlotCount(function));
             shape.Origins = Math.Max(shape.Origins, function.Origins.Count);
             shape.InputOrigins = Math.Max(shape.InputOrigins, InputOriginCount(function));
-            shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol.Type is { } resultPattern && resultPattern.CarriesOrigin);
+            shape.SolveOrigins |= function.Origins.Count != 0 || (row.Symbol!.Type is { } resultPattern && resultPattern.CarriesOrigin);
             for (var p = 0; !shape.SolveOrigins && p < function.Parameters.Count; p++)
             {
                 shape.SolveOrigins |= this.ParameterOf(row.Signature, p) is { } input && input.CarriesOrigin;
@@ -170,7 +169,7 @@ public sealed partial class Binding
     {
         var self = candidates.Requirements?.Self ?? (callee as RequirementCalleeKoto)?.Self;
         var rows = this.RentCandidates(candidates, callee, scope, out var count);
-        return (rows, self, this.MeasureCandidates(rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
+        return (rows, self, this.MeasureCandidates(candidates, rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
     }
 
     // SPEC 10.1, 10.4, 10.5.1, 8.3 (G812 rulings 122, 123, 126, 139): a named call's own selection at `expected`, judged in full as
@@ -328,7 +327,8 @@ public sealed partial class Binding
             Winner = -1,
             PremisesOnly = true,
         };
-        evaluation.Frames = this.RentFrames(candidateCount, shape.Generics, call, scope);
+        // Each frame holds the call's explicit arguments too, which a candidate's seeding copies before their count is checked (FixCallSlots).
+        evaluation.Frames = this.RentFrames(candidateCount, Math.Max(shape.Generics, explicitCount), call, scope);
         evaluation.ExplicitTypes = this.typeScratch.Rent(explicitCount);
         evaluation.ExplicitLengths = this.lengthScratch.Rent(explicitCount);
         evaluation.Mapping = this.indexScratch.Rent(candidateCount * argumentCount);

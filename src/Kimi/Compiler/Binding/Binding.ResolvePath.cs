@@ -592,13 +592,15 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: a Name left of both readings: each namespace's path, evaluated without publishing; the sole successful one is selected,
-    // and paths to one Symbol that the value access uses with no receiver count once (the Type reading). A path fails at its own stage
-    // (a 9.5 stop or a conflict), at a missing, inaccessible or ambiguous member, and the Type path at a member that needs a receiver and
-    // is no function (its static use; a Type-qualified instance function takes its receiver as an argument, 9.6.1). The Type path's
-    // member is looked up over the qualifier declaration's own Type (arguments never change the selection), the value path's over the
-    // value's declared Type (QueryValueType); a value named with Type arguments is a function, whose value has no members, but its
-    // lookup's own stage failure is its path's (B3). A member-access left comes here when its value reading did not succeed. When no
-    // path succeeds, a path that failed at its own stage keeps its record (the value reading's when only it did), else the Type path's.
+    // and paths to one Symbol that is no function count once (the Type reading): a function a value path admits takes a receiver
+    // (ValuePathFailure), which a Type path never supplies, so the two are distinct paths. A path fails at its own stage (a 9.5 stop or a
+    // conflict), at a missing, inaccessible or ambiguous member, the Type path at a member that needs a receiver and is no function (its
+    // static use; a Type-qualified instance function takes its receiver as an argument, 9.6.1), and the value path at a function group
+    // with no receiver shape (its static use through a receiver). The Type path's member is looked up over the qualifier declaration's
+    // own Type (arguments never change the selection), the value path's over the value's declared Type (QueryValueType); a value named
+    // with Type arguments is a function, whose value has no members, but its lookup's own stage failure is its path's (B3). A
+    // member-access left comes here when its value reading did not succeed. When no path succeeds, a path that failed at its own stage
+    // keeps its record (the value reading's when only it did), else the Type path's.
     private LeftReading PickReading(MemberAccessKoto member, in ResolvedPath qualifierPath, in ResolvedPath valuePath, string name, BindingScope scope)
     {
         var valueMember = this.ValuePathMember(member, valuePath, name, scope);
@@ -607,7 +609,7 @@ public sealed partial class Binding
 
         if (typeMember is not null && valueMember is not null)
         {
-            return ReferenceEquals(typeMember, valueMember) && !IsInstanceMember(valueMember) ? LeftReading.Type : LeftReading.Ambiguous;
+            return ReferenceEquals(typeMember, valueMember) && valueMember.Kind != BindingSymbolKind.Function ? LeftReading.Type : LeftReading.Ambiguous;
         }
 
         return typeMember is not null ? LeftReading.Type : valueMember is not null ? LeftReading.Value
@@ -625,14 +627,15 @@ public sealed partial class Binding
     private BoundType? HeadReceiver(MemberAccessKoto step, in ResolvedPath headPath)
         => step.Left is IdentifierNameKoto && headPath is { End: PathEnd.Selected, Symbol: { Kind: not BindingSymbolKind.Function } value } ? this.DeclaredValueType(value) : null;
 
-    // SPEC 9.6, 7.3.4: the one verdict of the value path at a member step over a receiver Type: the member (ReceiverMember), or none where
-    // the path fails: an ambiguous, missing or inaccessible member, or a function member at a step that is not called (no bound method,
-    // 7.3.4). `valueType` is the member's value Type, its declared Type in its declaring layer, when known before publication.
+    // SPEC 9.6, 7.3.4: the value path at a member step over a receiver Type: the member (ReceiverMember) where the path's verdict
+    // (ValuePathFailure, SelectMember's too) passes, else none; a function member at a step that is not called fails too (no bound
+    // method, 7.3.4: FunctionItems' BoundMethodValue_Kd is the published record). `valueType` is the member's value Type, its declared
+    // Type in its declaring layer, when known before publication.
     private BindingSymbol? ValueStepMember(MemberAccessKoto step, BoundType receiver, string name, BindingScope scope, out BoundType? valueType)
     {
         valueType = null;
         var side = this.ReceiverMember(step, name, scope, receiver, out _);
-        if (side.Selection.Ambiguous || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
+        if (this.ValuePathFailure(side, step, receiver, scope) != BindingFailure.None || side.Member is not { } found || (found.Kind == BindingSymbolKind.Function && !IsCallee(step)))
         {
             return null;
         }

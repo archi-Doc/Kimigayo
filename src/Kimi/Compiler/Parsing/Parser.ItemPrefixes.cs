@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Helper;
 using Kimi.Compiler.Lexing;
@@ -15,7 +16,10 @@ namespace Kimi.Compiler;
 // its written header starts (TokenReader.HeaderPosition); whether an unavailable declaration header was recognized, which its caller skips;
 // an attribute chain's nodes; and the protected-placement judgment (SPEC 9.4.1, 19.4): the Syntax-requirement record at the function's
 // SignatureSpan or the binding's Name (else at the declaration), written by JudgeProtectedPlacement at its four sites (a Container, a
-// Property, a function and the root group) once the declaration has taken its prefix.
+// Property, a function and the root group) once the declaration has taken its prefix; and the virtual/override admission (SPEC 6.4.1,
+// 19.4): InvalidVirtualDeclaration_Kd under the Syntax requirement at the dispatch modifier, a record on complete syntax and no recovery,
+// with its record's key published on the function (FunctionKoto.VirtualAdmission), written by JudgeVirtualAdmission at the two
+// named-function sites (a Container's func item, ParseFunctionItem) once the body is parsed.
 // Invariants: a modifier shares the line of the word that introduces its declaration, and modifiers that end their line are dropped with one
 // report; a static, and an open anywhere but before struct, is reported where it is read and kept only for recovery (Judged); the prefix's
 // attributes attach only to the declaration that takes the prefix, and a misplaced or rejected attribute attaches to nothing.
@@ -54,6 +58,18 @@ public static partial class Parser
 
         /// <summary>An unavailable modifier or a dispatch modifier off a function was reported; the reader stands at the introducer.</summary>
         Reported,
+    }
+
+    // SPEC 6.4.1's eligibility and inherited-header rules, in check order; VirtualDeclarationRule explains each (DECISIONS BU-111).
+    private enum VirtualDeclarationCause : byte
+    {
+        NotStructFunction,
+        OwnGenericParameters,
+        Receiver,
+        NoBody,
+        NotOpen,
+        Private,
+        RedeclaredConstraints,
     }
 
     /// <summary>Reports the pending attributes before an item whose production takes none (SPEC 6.7, Appendix F), such as a Contract
@@ -163,6 +179,122 @@ public static partial class Parser
         };
         declaration.Report(DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
     }
+
+    /// <summary>Judges a virtual or override declaration's admission (SPEC 6.4.1, 19.4): the first cause it breaks, in check order, read
+    /// from the function's written header, body and Constraint region and from the container that declares it
+    /// (<see cref="FunctionKoto.DeclaringContainer"/>: its kind and <c>open</c>). The receiver's Semantics is its written outer layer once
+    /// grouping and redundant <c>owner</c> prefixes normalize away (<see cref="TypeKoto.TransparentInner"/>); its target is Binding's
+    /// (SPEC 7.3.1), and an override's base clause is slot matching's (merging, SPEC 6.1.2). The function's syntax is complete, so the
+    /// record makes it no recovery: each Binding check on it reports by its own inputs (SPEC 23.1.2), and the record's key, written with
+    /// it (<see cref="FunctionKoto.VirtualAdmission"/>), is what its slot eligibility rests on (Binding's RestsOnSyntaxRecord); a recovered
+    /// function (Syntax.SecondModifier, Syntax.OverrideHeader, Syntax.ReceiverParameter) is not judged. Called once the body and the
+    /// Constraint region are parsed.</summary>
+    /// <param name="function">A named function: a Container's func item, or a function of the execution scope or of a body.</param>
+    internal static void JudgeVirtualAdmission(FunctionKoto function)
+    {
+        if ((!function.IsVirtual && !function.IsOverride) || function.CodeContext.RecoveryCause(function) is not null ||
+            VirtualDeclarationFailure(function) is not { } cause)
+        {
+            return;
+        }
+
+        function.Report(
+            DiagnosticRequirement.Syntax,
+            DiagnosticCode.InvalidVirtualDeclaration_Kd,
+            span: function.DispatchModifierSpan,
+            evidence: [cause, VirtualDeclarationRule(cause)],
+            related: [("declaration", function, "the virtual or override declaration")]);
+        function.VirtualAdmission = function.KeyOf(DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
+    }
+
+    // SPEC 6.4.1: the first cause a virtual or override function breaks, or null. The container's kind is the whole first cause at the two
+    // sites: ParseFuncDeclaration sets IsAnonymous, IsConstructor and IsSpecialization from its form (Parser.Functions), and the sites pass
+    // Requirement, Member or Function; IsDestructor is set by the drop item alone; and the Requirement form is a Contract's, whose
+    // DeclaringContainer is a Contract (CreateDetached keeps the kind).
+    private static VirtualDeclarationCause? VirtualDeclarationFailure(FunctionKoto function)
+    {
+        if (function.DeclaringContainer is not StructKoto structure)
+        {
+            return VirtualDeclarationCause.NotStructFunction;
+        }
+
+        if (function.GenericArguments.Count != 0)
+        {
+            return VirtualDeclarationCause.OwnGenericParameters;
+        }
+
+        if (ReceiverSemantics(function) is not (SemanticsKind.ObjRef or SemanticsKind.ObjUniq))
+        {
+            return VirtualDeclarationCause.Receiver;
+        }
+
+        if (function.Body is null && function.ExpressionBody is null && !function.MissingBody)
+        {
+            return VirtualDeclarationCause.NoBody;
+        }
+
+        if (function.IsVirtual)
+        {
+            if ((structure.Modifier & ModifierKind.Open) == 0)
+            {
+                return VirtualDeclarationCause.NotOpen;
+            }
+
+            if (function.Modifier.ExtractAccessibilityModifiers() is ModifierKind.NoModifier or ModifierKind.Private)
+            {
+                return VirtualDeclarationCause.Private;
+            }
+        }
+        else if (function.TypeConstraints.Count != 0)
+        {
+            // The parser judged the rest of the override's header (Syntax.OverrideHeader, F.6.3).
+            return VirtualDeclarationCause.RedeclaredConstraints;
+        }
+
+        return null;
+    }
+
+    // SPEC 6.4.1, 7.3.1: the receiver's written Semantics, or null without a receiver. The receiver is the last parameter named self, as
+    // Binding's ReceiverIndex is. Its Semantics is the outer layer once grouping and redundant owner prefixes normalize away (SPEC 3.3.2);
+    // the shorthand is ref/Self, and any other written Type is an owner Type.
+    private static SemanticsKind? ReceiverSemantics(FunctionKoto function)
+    {
+        Koto? type = null;
+        var parameters = function.Parameters;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            if (parameters[i].InternalName == "self")
+            {
+                type = parameters[i].Type;
+            }
+        }
+
+        while (type is not null && TypeKoto.TransparentInner(type) is { } inner)
+        {
+            type = inner;
+        }
+
+        return type switch
+        {
+            null => null,
+            SyntaxFormKoto { Akind: KotoKind.InferredType } => SemanticsKind.Ref,
+            TypeKoto written => written.SemanticsKind,
+            _ => SemanticsKind.Owner,
+        };
+    }
+
+    // SPEC 6.4.1: the rule a cause breaks, the record's Label; each rule fits DiagnosticLimits.ValueLength, so none is elided.
+    private static string VirtualDeclarationRule(VirtualDeclarationCause cause) => cause switch
+    {
+        VirtualDeclarationCause.NotStructFunction => "virtual and override require a direct struct instance function",
+        VirtualDeclarationCause.OwnGenericParameters => "a virtual slot has no own generic parameters; enclosing Type parameters remain allowed",
+        VirtualDeclarationCause.Receiver => "the receiver must be objref/Self or objuniq/Self; bare self means ref/Self",
+        VirtualDeclarationCause.NoBody => "a virtual or override function requires a body",
+        VirtualDeclarationCause.NotOpen => "an original virtual slot requires an open struct",
+        VirtualDeclarationCause.Private => "an original virtual slot cannot be private; omitted accessibility is private",
+        VirtualDeclarationCause.RedeclaredConstraints => "an override inherits constraints; do not redeclare them",
+        _ => throw new UnreachableException(),
+    };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ModifierKind GetAccessibilityModifier(TokenKind tokenKind)

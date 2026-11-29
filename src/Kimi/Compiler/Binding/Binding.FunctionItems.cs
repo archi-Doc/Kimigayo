@@ -230,9 +230,10 @@ public sealed partial class Binding
     private bool UnboundMemberReference(Koto use)
         => ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is null;
 
-    // SPEC 7.3: value.method without invocation forms no bound-method value.
-    private bool BoundMethodReference(Koto use, BindingSymbol symbol)
-        => symbol.ReceiverIndex >= 0 && ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is not null;
+    // SPEC 7.3.4, 7.3.2: value.method without invocation forms no bound-method value: a value-qualified use of a group with a receiver
+    // shape, whatever its head (FunctionGroup.ReceiverShape), whose stating candidate the record relates; else none.
+    private BindingSymbol? BoundMethodReference(Koto use, BindingSymbol symbol)
+        => ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is not null ? this.GroupOf(use, symbol).ReceiverShape : null;
 
     // SPEC 7.3.4: the family's one record (R7-E3 E3c-2), the method the value names as Related role 0, whose declaration shows the receiver
     // it would need; fact-less when no method is at hand. B1 none at each site: each returns at once, and BoundMethodReference fails nothing.
@@ -255,9 +256,9 @@ public sealed partial class Binding
             return this.BindRequirementItem(use, requirements, scope);
         }
 
-        if (this.BoundMethodReference(use, symbol))
+        if (this.BoundMethodReference(use, symbol) is { } method)
         {
-            return this.FailBoundMethodValue(use, symbol.Declaration);
+            return this.FailBoundMethodValue(use, method.Declaration);
         }
 
         if (KotoHelper.UnwrapParentheses(use) is GenericsKoto explicitReference)

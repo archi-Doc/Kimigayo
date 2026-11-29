@@ -35,7 +35,9 @@ public sealed class BoundContract
     /// <summary>Gets the effective associated-Type declarations and their bound declaring Contracts.</summary>
     public IReadOnlyList<BoundRequirement> AssociatedTypes => this.AssociatedStorage;
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape and valid once that query is Done in the pass; empty on a bound
+    /// reference, whose readers read its declaration's (Binding.EffectTable).</summary>
     public IReadOnlyList<BoundEffectBound> EffectBounds => this.EffectBoundStorage;
 
     internal List<BindingSymbol> AncestorStorage { get; } = new();
@@ -46,13 +48,12 @@ public sealed class BoundContract
 
     internal List<IsKoto> ClauseStorage { get; } = new();
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; empty on a bound reference, whose readers read EffectTable.</summary>
     internal List<BoundEffectBound> EffectBoundStorage { get; } = new();
 
-    /// <summary>Gets or sets the progress of building <see cref="EffectBoundStorage"/> in this pass: 0 unbuilt, 1 building, 2 built.</summary>
-    internal byte EffectState { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built.</summary>
+    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; false on a bound reference, whose readers read EffectTable.</summary>
     internal bool HasEffectBounds { get; set; }
 
     /// <summary>Gets or sets a value indicating whether this Contract declaration holds a Type-identity clause, its own or through its

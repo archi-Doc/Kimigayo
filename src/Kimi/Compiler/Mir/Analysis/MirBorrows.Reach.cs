@@ -399,13 +399,14 @@ internal sealed partial class MirBorrows
     // Whether a case Type may hold a Loan, with what a call may write past a value of it (MirTypes.HoldsLoans, one walk per distinct case
     // Type and program version), memoized: the answer is a function of the interned Type and of what Binding publishes it holds
     // (TyCtxt.Holdings), which a version fixes, so the memo is cleared when the program's version changes (DECISIONS R4-M140). The
-    // holder test and the walk's guard ask it of a local's Type, the storing rule's landing fact of a Place's (MirBorrows.Storing). A local
-    // of no Type (a slot Binding failed, PLAN G1073) holds nothing and a call writes nothing past it: rule W finds nothing to judge there.
+    // holder test and the walk's guard ask it of a local's Type. A local of no Type (a slot Binding failed, PLAN G1073) holds nothing and
+    // a call writes nothing past it: rule W finds nothing to judge there. Its yes is the Loan answer's fail-closed projection: Deep, a part
+    // past the bound, counts (DECISIONS R4-M153); the storing rule's landing fact reads the outcome itself (MirBorrows.Storing, R7-M163).
     private bool Holds(BoundType? type, out MirWrites writes)
     {
         var known = this.HoldingOf(type);
         writes = known.Writes;
-        return known.Loan;
+        return !known.Loan.IsNone;
     }
 
     // Whether a value of a case Type reaches storage past its own writable (MirHolding.Writable): Initial's mode at an argument.

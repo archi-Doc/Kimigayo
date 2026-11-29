@@ -9,61 +9,6 @@ public sealed partial class Binding
 {
     private List<FunctionKoto> virtualDeclarations; // The running pass's part (PassPart, EnterPass).
 
-    // SPEC 6.4.1's eligibility and inherited-header rules, in check order; the adapter explains each (DECISIONS BU-111).
-    private enum VirtualDeclarationCause : byte
-    {
-        NotStructFunction,
-        OwnGenericParameters,
-        Receiver,
-        NoBody,
-        NotOpen,
-        Private,
-        RedeclaredConstraints,
-    }
-
-    private static VirtualDeclarationCause? VirtualDeclarationFailure(FunctionKoto function, BindingSymbol symbol)
-    {
-        if (symbol.Scope.Owner is not StructKoto structure || function.IsConstructor || function.IsDestructor || function.IsRequirement || function.IsAnonymous || function.IsSpecialization)
-        {
-            return VirtualDeclarationCause.NotStructFunction;
-        }
-
-        if (function.GenericArguments.Count != 0)
-        {
-            return VirtualDeclarationCause.OwnGenericParameters;
-        }
-
-        if (symbol.ReceiverIndex < 0 || ReceiverShape(symbol) is not (SemanticsKind.ObjRef or SemanticsKind.ObjUniq))
-        {
-            return VirtualDeclarationCause.Receiver;
-        }
-
-        if (function.Body is null && function.ExpressionBody is null && !function.MissingBody)
-        {
-            return VirtualDeclarationCause.NoBody;
-        }
-
-        if (function.IsVirtual)
-        {
-            if ((structure.Modifier & ModifierKind.Open) == 0)
-            {
-                return VirtualDeclarationCause.NotOpen;
-            }
-
-            if (function.Modifier.ExtractAccessibilityModifiers() is ModifierKind.NoModifier or ModifierKind.Private)
-            {
-                return VirtualDeclarationCause.Private;
-            }
-        }
-        else if (function.TypeConstraints.Count != 0)
-        {
-            // The parser judged the rest of the override's header (Syntax.OverrideHeader, F.6.3).
-            return VirtualDeclarationCause.RedeclaredConstraints;
-        }
-
-        return null;
-    }
-
     private void ResetVirtualDeclarations()
     {
         this.virtualDeclarations.Clear();
@@ -73,26 +18,22 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 6.4: declaration eligibility precedes slot matching and body proofs.
+    // SPEC 6.4: declaration eligibility precedes slot matching and body proofs; the parser judges it (Parser.JudgeVirtualAdmission).
     private void ValidateVirtualDeclarations()
     {
         for (var i = 0; i < this.nodes.Count; i++)
         {
-            if (this.nodes[i] is not FunctionKoto { BoundSymbol: { } symbol } function || (!function.IsVirtual && !function.IsOverride))
+            if (this.nodes[i] is not FunctionKoto { BoundSymbol: not null } function || (!function.IsVirtual && !function.IsOverride))
             {
                 continue;
             }
 
             this.virtualDeclarations.Add(function);
-            if (IsRecovery(function, out _))
+            if (RestsOnSyntaxRecord(function, BindingFailure.VirtualDeclaration, out _))
             {
-                // A rejected header (Syntax.SecondModifier, Syntax.OverrideHeader) rests the declaration and its slot matching, which
-                // read it.
+                // A rejected header (Syntax.SecondModifier, Syntax.OverrideHeader) or admission (SPEC 6.4.1), the parser's record
+                // (RestsOnSyntaxRecord), rests the declaration's slot eligibility and the slot matching that reads it.
                 this.Fail(function, BindingFailure.VirtualDeclaration);
-            }
-            else if (VirtualDeclarationFailure(function, symbol) is { } cause)
-            {
-                this.Record(function, BindingFailure.VirtualDeclaration, [new(ProblemFactKind.Reason, SourceRef.Of(function), (long)cause)]);
             }
         }
     }
