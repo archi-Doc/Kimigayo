@@ -1543,6 +1543,8 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   guards gone and 2 no guards, so `normalizingAssociated` is the one left; the fixed points no one memo, each loop going in or
   after its named part; `IdentityPremise`'s closure gone), and its Prereq cell adds C6 b/c and D2 d3 and f; §6's `ImplTable`
   row names the three folded files. No SPEC or IMPL text. Nothing frozen.
+- Revision 133 (2026-11-29, plan §14; the Middle's R7-C9 census row 7, Q-898, `artifacts/units/m-c579/d-row-ct.md`): §5.1's C9
+  row records that `batch.CheckedTypes` became a `visitedParts` query (a209f8d440). No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
