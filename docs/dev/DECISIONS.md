@@ -31854,11 +31854,9 @@ Closure row of `MirCases.Branch`).
     with J2's solved bounds, through `RecordRegionBound` (`Binding.LocalRegions.cs`). Premise environments read the bounds they write
     (R5 and J1 through `LocalRegionBound`), so f's contract holds only while none of these writes runs inside an open premise
     session. The whole suite under an uncommitted assertion showed none (48,464 tests, on 0ed650c96); no check remains, unlike G74's
-    and the oracle's throws.
-    - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a fourth region-graph write moves only regionVersion: FitOrigin's
-      RecordLocalRegionBound with no obligation (Binding.OriginProof.cs :435-438), gated by RecordsFacts and !InComparison. The
-      whole suite under an uncommitted assertion that it never runs inside an open premise session showed none (50,420 tests, on
-      307d09e71f); no check remains.
+    and the oracle's throws. Amended by R7-M174: checked at the session environment's reuse; the list is gone.
+    - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a fourth such write, FitOrigin's RecordLocalRegionBound with no obligation;
+      replaced by R7-M174, which checks every such write (full text in commit 6831184bae).
   - **Rejected:** deleting it with openers only over settled state (false for that session; its stage is R7-O1 e's per-body
     closure); a version per state kind (a second reading of one state); keeping `JudgeCallPosition` (it judges nothing since R7-M51)
     and `BodyChain` (its contrast with Binding's judgment ended with R7-M66).
@@ -33018,6 +33016,38 @@ Closure row of `MirCases.Branch`).
   - Rejected: container slots as substitution columns (`ContainerSlot`'s method arm; SF-16 (b), a second representation of
     R7-M153's fact); design-f1 §1.3's `[..CallSlotCount]` substitution span (Prove keeps its `constructor ?` arm).
   - Supersedes BU-182's kept item (a) for CallMemberPattern, InferReferenceSlots and PerCallReferenceSlot's result read.
+- **R7-M174 R7-M120's F-1 checked at the session environment's reuse** (Middle, 2026-11-29; R7-M120 F-1; Minor,
+  behaviour-preserving: diagnostic snapshot 0, semantic HIR+MIR 0; design `artifacts/units/m-r7m120-f1/design.md`, review
+  `review.md`, ruling `m-ruling.md`) SPEC 15.3.6.
+  - **Contract.** Within an open premise session, `RegionVersion` (`Binding.LocalRegions.cs`) does not move between a session
+    environment's build and its reuse at the same `originStateVersion`. BeginRequest (`Binding.OriginPremises.cs`) stores the
+    environment's `RegionVersion` with its `Version` when it builds it; a reused environment whose `Version` equals
+    `originStateVersion` and whose `RegionVersion` differs is InternalInvariant without recovery. The key stays
+    `originStateVersion`; `RegionVersion` only refutes, as `Binding.Check.cs`'s Final check does.
+  - **Scope.** Every region bound written without an obligation is covered by construction, today's and future ones. A Closure's
+    classification is covered through the region graph's move after it (`Binding.Closures.cs`, after Classify); a re-binding's
+    reset of a classification moves nothing and stays under the session's unchecked sentence, with scopes and bound input Types.
+  - **Conservative for a bound outside a comparison:** outside a comparison an environment reads no region bound (`LocalRegionBound`
+    is read only by a comparison's R5 and J1, in AddComparisonPlaces), so a bound's move there is caught conservatively; the
+    contract forbids it there too. A classification's move is no such case: an environment outside a comparison reads it
+    (AddReceiverPremises), so a hit there is a stale input.
+  - **Evidence:** the whole suite with the check committed (50,549 tests, 0 failed, on 82a24f1d13; on the merge with 2a, R7-M170's
+    FitOrigin bound included, 50,590 tests, 0 failed, diagnostic snapshot and semantic HIR+MIR 0, on 6fc9f4a48c);
+    FixDeclaredRegions' clause bounds (R7-O2 A4-L), the openings SolveValueCallOrigins records (ResultPremises, beside
+    CallRelations') and the classification's move had never run under an assertion before. Mutant: without `AddObligation`'s move
+    of `originStateVersion`, two valid rows of CallOriginRelationTest's `AWaitedVariablesSolutionIsOneValueForEveryReader`
+    (`Gc.init(t1@ref, .Some(t2@ref))`, and the overloaded `h(.None, t@ref)`) end as CheckFaulted_Kd with this check's text as the
+    Note; the CLI shows no stack, so the opener is attributed by reasoning (only a session that adds an obligation between two
+    requests can throw), not observed.
+  - **Q5:** F-1's commit 82a24f1d13: 2 files, +29 -16 (net +13); the merge 6fc9f4a48c (dev b7d64a8b0f into it): 0 lines of its own
+    (the merged tree differs from dev by F-1's +29 -16).
+  - **Cost:** one int compare per reused session request, two int stores per build, no allocation, no complexity change; no RP8 slot
+    (R7-M22).
+  - **Rejected:** the unchecked list (an open family: A4-L's clause bound joined it unlisted and unrun); a check at the writes (their
+    members are shared with AddObligation's and ResolveInitializerOrigins' writes, which are legal in a session, so it needs a mode
+    or a copy per write); a rebuild on either version (R7-M120's rejected key, which turns a broken contract into a silent rebuild);
+    making every region write move `originStateVersion` (it widens G74's and the oracle's throws to every region write in a
+    request).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
