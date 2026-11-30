@@ -19,8 +19,9 @@ namespace Kimi.Compiler;
 //   initializer's declaration and bounds (InitializerDeclaration, BoundInitializerOrigin), the Type declarations' Origin declarations
 //   (BindTypeOriginContracts), a proven body chain's bound in the region graph with no obligation (RecordLocalRegionBound) and a
 //   comparison's rows in its query's row sink (comparisonRows).
-// - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw); between fixed Origins the judge reads premises
-//   alone, so a relation they do not prove is Unknown.
+// - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw), and a session environment reused at it finds
+//   regionVersion unchanged (BeginRequest's throw; DECISIONS R7-M120 F-1); between fixed Origins the judge reads premises alone, so a
+//   relation they do not prove is Unknown.
 // - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
 //   no message text.
 public sealed partial class Binding
@@ -32,9 +33,11 @@ public sealed partial class Binding
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
     // local initializer inference, inherited declarations and every new obligation (AddObligation; R5 and J1 read their region bounds).
     // A reused environment (a premise session's, a Callable comparison's, a body's oracle) is valid only at the version it was built at,
-    // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests; the
-    // region bounds written without an obligation (RecordRegionBound) move only regionVersion, so none may run inside an open session, an
-    // unchecked precondition (DECISIONS R7-M120, F-1).
+    // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests.
+    // Within an open premise session, regionVersion does not move between a session environment's build and its reuse at the same
+    // version; a reuse that finds it moved is InternalInvariant without recovery (BeginRequest's throw; DECISIONS R7-M120 F-1). Outside
+    // a comparison an environment reads no region bound (LocalRegionBound is read only by a comparison's R5 and J1,
+    // AddComparisonPlaces), so a bound's move there is caught conservatively; the contract forbids it there too.
     private int originStateVersion;
 
     // The candidate evaluations in progress (EvaluateCallCandidates): the Origin part of a fit there is the pure answer, since only the
