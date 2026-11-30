@@ -193,14 +193,6 @@ public sealed partial class Binding
         return symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Property ? symbol.Declaration : null;
     }
 
-    // Whether a match (a `try` included) or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
-    // R4-M145): CompleteDependent's walk stops short of it.
-    private static bool IsSubject(Koto node)
-    {
-        var taken = Grouped(node);
-        return ReferenceEquals(taken, taken.Parent switch { MatchKoto match => match.Expression, ForKoto loop => loop.Iterable, _ => null });
-    }
-
     // DIAGNOSTICS 4.3 (a problem is derived only from what its check read): a requirement whose check compares only what declarations
     // declare (their names, normalized signatures, conformance targets or specialization arguments), never what the node's own binding
     // consulted, so neither the node's own recovery nor a recovery or limit it rests on derives it. Census (E2-3b), Duplicate alone, at every
@@ -471,10 +463,11 @@ public sealed partial class Binding
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
     // Check's on a called declaration validation failed) takes them with it: each enclosing group, and each Place whose path's next step
     // (NextPathStep) is the node, rests on it, so no Resolved Place stands over an untyped node (the HIR's compound Place has a Place
-    // root). The Places are found before any Type is cleared, since a step's form reads its operand's Type. A walk that ends at a match
-    // (a `try` included) or `for` Subject (SPEC 15.1.6) rests nothing above the node: that Subject Place, and each part of it, is the
-    // construct's, whose own binding owns a resting Subject (BindMatch; open: PLAN G1076, its arms and body published with failed-slot
-    // bindings). While binding, a node's consumers are not bound yet, so the walk stops at once.
+    // root). The Places are found before any Type is cleared, since a step's form reads its operand's Type. A walk that ends at a Subject
+    // its match (a `try` included) or `for` borrows in place (IsBorrowedSubject, SPEC 15.1.6) rests nothing above the node: that Subject
+    // Place, and each part of it, is the construct's, which keeps the Type its binding read (BoundMatch.SubjectType). A Subject held by
+    // value (a `try`'s operand, a temporary) is consumed as an initializer is, so the Places built on the node inside it rest. While
+    // binding, a node's consumers are not bound yet, so the walk stops at once.
     private BoundType? CompleteDependent(Koto node, Koto cause)
     {
         this.RecordRead(node, cause);
@@ -486,7 +479,7 @@ public sealed partial class Binding
                 top = parent;
             }
 
-            if (IsSubject(top))
+            if (this.IsBorrowedSubject(top))
             {
                 top = node;
             }
@@ -510,6 +503,22 @@ public sealed partial class Binding
     // path's forms).
     private bool BuiltOn(Koto parent, Koto place)
         => IsGroup(parent) || (this.NextPathStep(parent, out var next) is not (PathStep.Root or PathStep.Candidate or PathStep.Receiver) && ReferenceEquals(next, place));
+
+    // Whether a match (a `try` included) or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
+    // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (BoundMatch.Of, as HIR's Subject rule reads it; a loop
+    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (ForKoto.Mode) for a `for`.
+    // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue
+    // is a Subject Place borrowed in place.
+    private bool IsBorrowedSubject(Koto node)
+    {
+        var taken = Grouped(node);
+        return taken.Parent switch
+        {
+            MatchKoto match => ReferenceEquals(taken, match.Expression) && BoundMatch.Of(this, match) is { Mode: not SubjectMode.ByValue },
+            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && loop.Mode != SubjectMode.ByValue,
+            _ => false,
+        };
+    }
 
     private (int Start, Koto? Node, bool Held) BeginConsultation(Koto node)
     {
