@@ -73,7 +73,7 @@ public partial record class ProjectFile
     /// <remarks>Preserves case-sensitive names; the file loader rejects duplicate names before dictionary deserialization.</remarks>
     public Dictionary<string, CompileTimeSetting> CompileTimeSettings { get; set; } = new(StringComparer.Ordinal);
 
-    // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M<x>): the file's failures leave only as
+    // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text's
     // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
     // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other entry alone;
@@ -403,11 +403,11 @@ public partial record class ProjectFile
     }
 
     // The settings whose read runs compiler code (OutputKind's setter, NativeLibraries' reader), named once: the walk reads their values
-    // and the value read never does (DECISIONS R9-M<x>). A member whose read gains compiler code joins them.
+    // and the value read never does (DECISIONS R9-M15). A member whose read gains compiler code joins them.
     private static bool WalkReadsValue(string setting) => setting is "OutputKind" or "NativeLibraries";
 
     // The value read (IMPL 20.2): Tinyhand alone reads the value, so its failure is the value's own, an ill-typed value. The members it
-    // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M<x>); a member whose read runs compiler code is the walk's.
+    // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M15); a member whose read runs compiler code is the walk's.
     private static bool TryRead<T>(ReadOnlySpan<byte> value, out T? result)
     {
         var reader = new TinyhandReader(value);
