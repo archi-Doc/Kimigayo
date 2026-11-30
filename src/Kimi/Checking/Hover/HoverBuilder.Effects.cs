@@ -71,7 +71,7 @@ internal sealed partial class HoverBuilder
                 }
 
                 text.Append(this.TypeName(valueCall.DeclaredSignature)).AppendLine(">");
-                WriteBounds(text, available);
+                WriteBounds(text, available == ConstraintProof.Proven);
             }
         }
         else

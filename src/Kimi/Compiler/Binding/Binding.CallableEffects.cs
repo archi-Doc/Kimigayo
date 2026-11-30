@@ -18,17 +18,24 @@ public sealed partial class Binding
         return terminal is { Kind: BoundTypeKind.Semantics, Components: [var view] } && IsObjectSemantics(terminal.Semantics) ? view : terminal;
     }
 
-    /// <summary>Gets explicit bounds available on a Callable subject and signature under the local premises.</summary>
+    /// <summary>Gets whether confined is available on a Callable subject and signature under the local premises, a proof part.</summary>
     /// <param name="type">The callable Type, without its acquisition layer.</param>
     /// <param name="signature">The selected public signature.</param>
     /// <param name="receiver">The selected receiver acquisition.</param>
-    /// <param name="at">The call or binding whose premises apply.</param>
-    /// <returns>Whether confined is available from matching clauses with an equal or stronger receiver.</returns>
-    internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, Koto at)
-        => this.AvailableCallableEffects(type, signature, receiver, this.ConstraintScope(at));
-
-    internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence = null)
+    /// <param name="scope">The premises that apply.</param>
+    /// <param name="evidence">Collects every applying bound of the matching premises.</param>
+    /// <returns>Proven where a matching clause declares confined; Refuted where none does over a complete closure, or where the scope
+    /// states no Callable premise that could; Unknown where none does over cut rows, the declaration's refusal read into the proof in
+    /// progress (SPEC 8.3.3; BU-22).</returns>
+    internal ConstraintProof AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence = null)
     {
+        // SPEC 8.3.3 (Finality): where the scope states no premise that could confine the use, no row the cut loses could either, so
+        // the miss is exact and reads no limit.
+        if (!this.StatesCallableBound(signature, receiver, scope))
+        {
+            return ConstraintProof.Refuted;
+        }
+
         // SPEC 8.11.4: the evidence is a premise on the Type with the signature, an equal or stronger receiver and the bound: the
         // Type's available Callable rows whose Source is a written premise (a Contract-wide clause carries no bound list), each
         // with the union of the bounds of the clauses of its fact's Statements in its environment (ContractSolver's FirstRows;
@@ -48,13 +55,10 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        if (!confined)
-        {
-            // e2-7 R3.3: false over cut rows is a negative answer, read by the open site frame's node (QuerySite's carrier).
-            this.ReadIdentityLimit(this.consultationNode, scope, classes);
-        }
 
-        return confined;
+        // e2-7 R3.3, SPEC 8.3.3: a miss over cut rows is the limit's, read by the open site frame's node (QuerySite's carrier) into the
+        // proof in progress (RefuseProof); over complete rows it is Refuted.
+        return confined ? ConstraintProof.Proven : this.ReadIdentityLimit(this.consultationNode, scope, classes) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
     }
 
     private static bool ReceiverCovers(SemanticsMask premise, SemanticsKind receiver)
@@ -100,6 +104,34 @@ public sealed partial class Binding
         }
 
         return bound;
+    }
+
+    // SPEC 8.11.4, 8.3.3: whether the scope states a Callable premise that could confine a use with `signature` and `receiver`: a
+    // covering receiver and an applying bound (CallablePremiseBound, the row loop's predicate), then the signature, compared only where
+    // both ContractType images are free of abstract parts, where ClassForm is the identity and the comparison reads no closure; one
+    // with an abstract part counts. Every confining row is such a premise (FirstRows' rows are the facts of the scope's chain, which
+    // confine only through States), so a miss here refutes without the cut, as AvailableEffectBounds' `bounded` does.
+    private bool StatesCallableBound(BoundType signature, SemanticsKind receiver, BindingScope scope)
+    {
+        var written = this.ContractType(signature, scope);
+        for (var s = scope; s is not null; s = s.Parent)
+        {
+            if (s.Constraints is not { } environment)
+            {
+                continue;
+            }
+
+            foreach (var raw in environment.DirectFacts)
+            {
+                if (raw.Kind == ConstraintKind.Callable && this.CallablePremiseBound(raw, s, receiver, null) && this.ContractType(raw.RequiredType!, scope) is var form &&
+                    (form.HasAbstractPart || written.HasAbstractPart || this.SameCallableSignature(form, written)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // SPEC 8.11.4: an implementation's bounded Callable clause its requirement's premises do not declare, from its facts: the clause
