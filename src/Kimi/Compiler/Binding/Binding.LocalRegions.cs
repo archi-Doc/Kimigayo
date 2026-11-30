@@ -43,9 +43,10 @@ namespace Kimi.Compiler;
 // local), which a use in that body reads as the region and RegionValue as its candidate, which reads each bound's region with a
 // value through it and the body's `var` regions of the region's outlives cycle (OutlivesCycles) as one variable, so each further read moves down
 // that body's definitions or one body outward and ends (DECISIONS R8-M56 (ii) fact (a), as amended); values and bounds are reset each pass
-// (ResetLocalRegions); a `var` region publishes no value unless its slot is fixed by equality (SPEC 15.3.6): a use in its own body
-// reads the region, and only RegionValue (where a body carries it, or its own body's oracle) reads its candidate over its recorded
-// bounds. A bound's parent is stored as its store read it at the bound's use (the owner's
+// (ResetLocalRegions), and so are the outlives tables with their kept prefix; an outlives-cycle run starts at BeginOutlivesRun, and
+// ReadsAtVersion is the one staleness test of ValueIn's reads and the kept prefix; a `var` region publishes no value unless its slot
+// is fixed by equality (SPEC 15.3.6): a use in its own body reads the region, and only RegionValue (where a body carries it, or its own
+// body's oracle) reads its candidate over its recorded bounds. A bound's parent is stored as its store read it at the bound's use (the owner's
 // O-385 (a): a body row's ends as the row reads them, SuppliedAtUse with the row; a `let` value as published; an initializer alias as
 // its producers read it) and read as held: LocalRegionSources, LocalRegionBound and LocalRegionSourceUse apply the receiver resolution
 // alone over its completion (ResolveReceiver over CompletedOrigin; a Closure is classified after its body's bounds are stored, which
@@ -406,20 +407,20 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6's candidate of a carried region slot as entries (Origin, Condition) in the case whose non-borrows are `cases` (R2),
-    // appended to `into` (the caller's list: each reader reads its own range by index and removes it, as readers nest). `reading` is the
-    // candidate's polarity (ReadsLowerBounds, read once per row as VarCandidate reads it), and `opposite` its other end in every case
-    // (r4.1). A published value (`let`, or fixed by equality): [(value, 0)], Covariant, `opposite` the value. A row reading its upper
-    // bounds: its upper entries (UpperEntries), `opposite` their meet, value(0), formed in the same walk, only where some entry is present
+    // appended to `into` (the caller's list: each reader reads its own range by index and removes it, as readers nest). Returns `Reading`,
+    // the candidate's polarity (ReadsLowerBounds, read once per row as VarCandidate reads it), and `Opposite`, its other end in every case
+    // (r4.1). A published value (`let`, or fixed by equality): [(value, 0)], Covariant, `Opposite` the value. A row reading its upper
+    // bounds: its upper entries (UpperEntries), `Opposite` their meet, value(0), formed in the same walk, only where some entry is present
     // in every case (Condition 0); none without one. A row reading its lower bound: LowerBound in `cases` as one entry with Condition 0,
-    // `opposite` LowerBound in 0 (until PLAN G1584's per-case pass). Read only where RegionValue answers (Or's gate, Value).
-    internal void CandidateEntries(BoundOrigin origin, ulong cases, List<RegionEntry> into, out OriginVariance reading, out BoundOrigin? opposite)
+    // `Opposite` LowerBound in 0 (until PLAN G1584's per-case pass). Read only where RegionValue answers (Or's gate, Value).
+    internal (OriginVariance Reading, BoundOrigin? Opposite) CandidateEntries(BoundOrigin origin, ulong cases, List<RegionEntry> into)
     {
         var region = this.Region(origin)!;
         if (region.Value is { } value)
         {
-            (reading, opposite) = (OriginVariance.Covariant, this.ResolveReceiver(this.CompletedOrigin(value)));
-            into.Add(new(opposite, 0));
-            return;
+            var published = this.ResolveReceiver(this.CompletedOrigin(value));
+            into.Add(new(published, 0));
+            return (OriginVariance.Covariant, published);
         }
 
         var (binder, (members, variables)) = (origin.Binder!, this.BeginOutlivesRun());
@@ -432,13 +433,13 @@ public sealed partial class Binding
             {
                 var lower = this.LowerBound(origin, region, body, binder, cases);
                 var every = cases == 0 ? lower : this.LowerBound(origin, region, body, binder, 0);
-                (reading, opposite) = (OriginVariance.Contravariant, every is null ? null : this.ResolveReceiver(this.CompletedOrigin(every)));
+                var opposite = every is null ? null : this.ResolveReceiver(this.CompletedOrigin(every));
                 if (lower is not null)
                 {
                     into.Add(new(this.ResolveReceiver(this.CompletedOrigin(lower)), 0)); // after LowerBound returns: its proofs may nest readers
                 }
 
-                return;
+                return (OriginVariance.Contravariant, opposite);
             }
 
             // Nb: a row whose upper entries are all absent in `cases` appends none, where SPEC 15.3.6 reads L_k; a valid program reaching
@@ -447,14 +448,14 @@ public sealed partial class Binding
             this.UpperEntries(variable, body, into);
             for (var i = start; i < into.Count; i++)
             {
-                meet = this.Meet(meet, into[i].Origin); // UpperBound's meet at cases 0, so `opposite` is RegionValue's value(0), dev's node
+                meet = this.Meet(meet, into[i].Origin); // UpperBound's meet at cases 0, so `Opposite` is RegionValue's value(0), dev's node
                 everyCase |= RegionEntry.PresentIn(into[i].Condition, 0);
                 into[i] = new(this.ResolveReceiver(this.CompletedOrigin(into[i].Origin)), into[i].Condition);
             }
 
             // Na: with no entry present in every case, value(0) is not the region's value in the case with every pair owner, so no edge
             // claims it there.
-            (reading, opposite) = (OriginVariance.Covariant, everyCase ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null);
+            return (OriginVariance.Covariant, everyCase ? this.ResolveReceiver(this.CompletedOrigin(meet)) : null);
         }
         finally
         {
@@ -855,6 +856,10 @@ public sealed partial class Binding
         return own;
     }
 
+    // Whether the kept outlives variables hold: at their region-graph version, with no body being bound. The one test of both ends of a
+    // run (BeginOutlivesRun drops them where they do not, EndOutlivesRun extends them where they do).
+    private bool KeptHold() => !this.formingBody.IsBody && this.outlivesKept.Version == this.regionVersion;
+
     // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to. A run that begins on the kept variables where
     // they do not hold (stale, or a body being bound) drops them: their keys removed and both lists cleared, capacity kept. Kept
     // variables beyond the lists are a broken contract (InternalInvariant).
@@ -871,7 +876,7 @@ public sealed partial class Binding
             throw new InvalidOperationException("An outlives-cycle run began on kept variables the tables no longer hold (InternalInvariant).");
         }
 
-        if (this.outlivesVariables.Count == kept.Variables && (this.formingBody.IsBody || kept.Version != this.regionVersion))
+        if (this.outlivesVariables.Count == kept.Variables && !this.KeptHold())
         {
             for (var m = 0; m < kept.Members; m++)
             {
@@ -892,7 +897,7 @@ public sealed partial class Binding
     private void EndOutlivesRun(int members, int variables)
     {
         var kept = this.outlivesKept;
-        if (variables < kept.Variables || (variables == kept.Variables && !this.formingBody.IsBody && kept.Version == this.regionVersion))
+        if (variables < kept.Variables || (variables == kept.Variables && this.KeptHold()))
         {
             this.outlivesKept = (this.outlivesMembers.Count, this.outlivesVariables.Count, kept.Version);
             return;

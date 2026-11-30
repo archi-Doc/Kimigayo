@@ -156,7 +156,7 @@ public sealed partial class Binding
                     }
                     else if (this.Value(source) is not null)
                     {
-                        binding.CandidateEntries(source, ~k & this.mask, this.entries, out _, out _);
+                        _ = binding.CandidateEntries(source, ~k & this.mask, this.entries);
                     }
 
                     this.solved[(source, k)] = known = this.EntriesOutlive(start, k);
@@ -343,7 +343,7 @@ public sealed partial class Binding
                 }
 
                 var start = this.entries.Count;
-                binding.CandidateEntries(region, this.mask, this.entries, out var reading, out var opposite);
+                var (reading, opposite) = binding.CandidateEntries(region, this.mask, this.entries);
                 this.entries.RemoveRange(start, this.entries.Count - start);
                 this.equated[region] = reading;
                 var node = closure.Node(region, out _);
