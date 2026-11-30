@@ -162,7 +162,7 @@ public sealed partial class Binding
 
     // The environment binding of `source` in `function`, null when it cannot hold it, or `source` itself when its Type failed. Any
     // Type is held but those of the interim rows below (PLAN G254's family limit, G254c, G170). A written entry's refusal is recorded at
-    // its Closure here, its one record point; an omitted list's use records its own (CaptureOuterUse).
+    // the entry here, its one record point (R7-M150); an omitted list's use records its own (CaptureOuterUse).
     private BindingSymbol? Capture(FunctionKoto function, BindingSymbol source, BindingScope scope, CaptureKoto? entry = null)
     {
         if (entry is null && IsContextualBinding(source))
@@ -182,12 +182,13 @@ public sealed partial class Binding
         {
             if (entry is not null)
             {
-                this.Record(function, BindingFailure.Capture, []);
+                this.Record(entry, BindingFailure.Capture, []);
             }
 
             return null;
         }
 
+        var named = source; // The binding the entry names; `held` may be an enclosing omitted list's environment binding of it.
         source = held;
 
         // SPEC 23.1.2: no environment holds a binding whose Type failed; a use of the source itself rests on its declaration.
@@ -212,13 +213,23 @@ public sealed partial class Binding
         {
             if (entry is { } written)
             {
-                this.RecordLocated(function, written.Span);
+                this.RecordLocated(written, written.Span);
             }
             else
             {
                 this.Fail(function, BindingFailure.Unsupported);
             }
 
+            return null;
+        }
+
+        // SPEC 7.7.2, 15.1.5: `x@uniq` borrows the named binding's slot exclusively, which a let binding's slot does not grant. As
+        // `let x = x@uniq`, whose refused borrow forms no Type, no environment holds it: CaptureEntries declares the entry's binding
+        // without a Type, on which a value use rests (TypeSource).
+        if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(named))
+        {
+            this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), named);
+            this.RecordCapture(entry, BindingFailure.InvalidAssignment);
             return null;
         }
 
@@ -318,11 +329,11 @@ public sealed partial class Binding
 
     // SPEC 7.7.2: each explicit entry initializes one environment binding exactly as `let x = x` or `let x = x@op` would.
     // A bare entry Copies a Copy binding and Reborrows a binding storing an exclusive reference; `x@ref` and `x@uniq`
-    // borrow the outer binding's slot, adding a reference layer, and an exclusive slot borrow needs a writable slot. A bare entry that
-    // Reborrows an enclosing Closure's environment binding `u: uniq/T during o` is contained in that Closure's call receiver too, so its
-    // binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan Reborrows the layer: the bare
-    // Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an enclosing local's
-    // or parameter's keeps its Type (BU-28).
+    // borrow the outer binding's slot, adding a reference layer (an exclusive one of a writable slot, which Capture judges first).
+    // A bare entry that Reborrows an enclosing Closure's environment binding `u: uniq/T during o` is contained in that Closure's call
+    // receiver too, so its binding has `uniq/T during meet(o, ρ)`, a pair layer that meet on its outer-Origin slot where its plan
+    // Reborrows the layer: the bare Reborrow's one rule, ReborrowedType (DECISIONS R4-M123's 7.7.2, R4-M126 P4, PLAN G254); an
+    // enclosing local's or parameter's keeps its Type (BU-28).
     private BindingFailure? CaptureEntry(FunctionKoto function, CaptureKoto capture, BindingSymbol source, BindingSymbol environment)
     {
         var type = source.Type!;
@@ -350,11 +361,6 @@ public sealed partial class Binding
         }
 
         var exclusive = capture.Operation == Constants.UniqKeyword;
-        if (exclusive && !Reassignable(source))
-        {
-            return BindingFailure.InvalidAssignment; // A let binding's slot grants no Write (SPEC 15.1.5).
-        }
-
         var binder = source.Declaration ?? function;
         environment.Type = this.types.Intern(BoundTypeKind.Semantics, null, exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, [type], origin: this.PlaceAtom(binder, SymbolOriginSlot(source), source, function));
         environment.CaptureAcquisition = exclusive ? CaptureAcquisition.ExclusiveSlotBorrow : CaptureAcquisition.SharedSlotBorrow;

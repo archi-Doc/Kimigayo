@@ -167,8 +167,9 @@ public sealed partial class Binding
     // SPEC 23.1.2 (PLAN G1073): the declaration part that gives a slot its Type, where Binding records that Type's failure: a
     // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
     // function's written result, else its Property's Type or the Property, a function's or Closure's written result Type, else the
-    // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; null for any other binding. A use or a
-    // written capture entry of a binding without a Type rests on it (ConsultTypeSource: not for a variable, a Property included).
+    // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; a capture's, its written entry (R7-M150);
+    // null for any other binding. A use or a written capture entry of a binding without a Type rests on it (ConsultTypeSource: not for a
+    // variable, a Property included).
     private static Koto? TypeSource(BindingSymbol symbol)
     {
         if (symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count)
@@ -188,6 +189,11 @@ public sealed partial class Binding
             return HirTables.Accessor(definition)?.Declaration is PropertyAccessorKoto executed
                 ? executed.ReturnType ?? Accessor(executed).Property.Declaration.TypeKoto ?? Accessor(executed).Property.Declaration
                 : definition.ReturnType ?? definition;
+        }
+
+        if (symbol is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal })
+        {
+            return CaptureEntryOf(literal, symbol.Name); // None for an omitted list's capture.
         }
 
         return symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Property ? symbol.Declaration : null;

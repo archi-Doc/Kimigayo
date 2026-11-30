@@ -941,7 +941,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c = func [zz] () -> i32\n        func h(v: ref/i32) -> i32\n            origin qq outlives v\n            return v@follow\n" +
             "        return 0\n    return c()\npublic func main() => ()\n",
-        "InvalidCaptureBinding_Kd func [zz]",
+        "InvalidCaptureBinding_Kd zz]",
         "MissingOriginBinding_Kd qq outlives")] // clo_bad_entry_hdr
     [InlineData(
         ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        func h(v: ref/(ref/i32 during p) during p) -> i32 => 0\n" +
