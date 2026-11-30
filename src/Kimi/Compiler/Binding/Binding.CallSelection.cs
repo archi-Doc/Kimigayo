@@ -481,6 +481,7 @@ public sealed partial class Binding
         var checkedPart = this.TakeTrialChecked(call); // SPEC 10.5.1: the reason of an inapplicable candidate only.
         row.DeclaringType = declaringType;
         row.HeldRefusal = this.TakeTrialRefusal(call);
+        row.StableConstruction = function.IsConstructor && StableConstructionPremises(state, row.Unsolved, declaringType, operations);
         row.PremiseReadsMark = this.premiseReadsSplit && HoldsMark(evaluation.Frames[index].Types); // DECISIONS BU-240 (G812 ruling 159)
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
         // The trial's judgment is taken once, in the selection's frame (DECISIONS BU-86); an unformed split (BU-240) only of a candidate that

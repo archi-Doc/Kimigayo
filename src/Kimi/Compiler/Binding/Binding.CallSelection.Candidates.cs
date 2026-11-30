@@ -13,7 +13,7 @@ public sealed partial class Binding
     // Bindings), so a nested call bound while it is evaluated keeps its own. The trial writes its verdict and facts into `row`, whose
     // ArgumentMap its caller wrote: State, DefaultsUsed, Unsolved (the required structural slots that no evidence binds, SPEC 10.8: an
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
-    // FailUnboundSlots), ClosureReceiver, ConstraintFailure, PremiseUnknown and Acquisition, each on every path. It
+    // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown and Acquisition, each on every path. It
     // runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
     private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
     {
@@ -388,6 +388,7 @@ public sealed partial class Binding
             row.DefaultsUsed = argumentMap.DefaultsUsed;
             row.ClosureReceiver = null;
             row.Unsolved = false;
+            row.IndependentRejection = false;
             row.ConstraintFailure = null;
             row.PremiseUnknown = false;
             row.Deferred = false;
@@ -485,6 +486,7 @@ public sealed partial class Binding
                 {
                     if (part.BoundType is { } actual)
                     {
+                        row.IndependentRejection = function.IsConstructor && IndependentInputPattern(type) && !actual.CarriesOrigin;
                         // Retain this failed comparison in existing candidate scratch space. It is used only if no candidate
                         // applies; a successful overload selection publishes nothing from rejected alternatives.
                         if (DifferentRangeShapes(actual, type))

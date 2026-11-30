@@ -35,56 +35,142 @@ public sealed partial class Binding
         return false;
     }
 
+    // A failed typed-input obligation with no slot, projection, length or Origin premise is
+    // independent of inference mode. Other rejections must be revisited, even after a partial fit.
+    private static bool IndependentInputPattern(BoundType type)
+    {
+        if (type.CarriesOrigin || type.LengthExpression is not null || type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.AssociatedProjection)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (!IndependentInputPattern(type.Components[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool StableConstructionPremises(CandidateApplicability state, bool unsolved, BoundType? construction, ReadOnlySpan<BoundArgumentOperation> operations)
+    {
+        if (state != CandidateApplicability.Applicable || unsolved || construction is null || construction.CarriesOrigin)
+        {
+            return false;
+        }
+
+        foreach (var operation in operations)
+        {
+            if (operation.Source is null)
+            {
+                continue;
+            }
+
+            // A complete, exact input has no literal/default or waiting-context dependency.
+            // Its checked acquisition and constraints remain valid at the same fixed bindings.
+            if (operation.Source.BoundType is not { } actual || operation.ParameterType is not { } required ||
+                operation.Adaptation != ArgumentAdaptation.Exact || !ReferenceEquals(actual, required))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // SPEC 10.8.1: whether each row of the call's group already is the query's answer at the construction (FB's contract): the
+    // selected row Stable, without an Unknown premise, at this construction; every other row rejected at every construction.
+    private static bool AnswersFixedConstruction(in CallEvaluation evaluation, BoundType construction, int selected)
+    {
+        var rows = evaluation.Evaluated.AsSpan(0, evaluation.Count);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            ref readonly var row = ref rows[i];
+            if (i == selected
+                ? !row.StableConstruction || row.PremiseUnknown || !ReferenceEquals(row.DeclaringType, construction)
+                : row.ArgumentMap.Valid && row.Accessible && !row.IndependentRejection)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // SPEC 10.8.1 (the pipeline's FB): the fixed-binding check is a query of the call's own pipeline (BeginSelectionQuery) over its
     // original group, inference-rejected candidates included, in RentCandidates' order, so an index names the same candidate, whose
     // Origin state is the call's (DECISIONS BU-255). It keeps the original argument mapping (MapCallArguments, syntax only) and untyped
     // literals, with the construction Type WC formed explicit (Construction); an inferred construction binds no explicit argument.
     // EV gives each verdict, RK the ranking; the check owns its three Reasons (JudgeFixedConstruction, Reject). Accepted only on the
     // same winner, whose Origins, input Origins and operations at the fixed Type replace the call's, its frame reseeded fixed.
+    // The group answers the query itself (DECISIONS R7-M181, the owner's O-582 B) when its selected row is Stable at the construction
+    // and every other row is rejected at every construction (AnswersFixedConstruction): the query's rows would equal the call's, so
+    // its verdict is the call's selection and nothing is asked. Either way the selected frame is reseeded at the fixed Type.
     private bool ValidateFixedConstruction(in CallEvaluation evaluation, in FunctionGroup candidates, in CandidateShape shape, BoundType construction, int selected)
     {
         var call = evaluation.Call;
         var selectedFunction = (FunctionKoto)evaluation.Evaluated[selected].Symbol!.Declaration;
-        (ConstructionCheck? Check, FunctionKoto? Other) verdict;
-        var query = this.BeginSelectionQuery();
-        var fixedCall = this.RentEvaluation(call, evaluation.Callee, null, evaluation.Scope, evaluation.Expected, shape);
-        var ownStates = fixedCall.Inferences;
-        fixedCall.Inferences = evaluation.Inferences; // BU-255: candidate i's trial solves on the call's state i.
-        fixedCall.Evaluated = this.RentCandidates(candidates, evaluation.Callee, evaluation.Scope, out _);
-        fixedCall.Self = evaluation.Self;
-        fixedCall.Requirements = evaluation.Requirements;
-        fixedCall.Construction = construction;
-        try
+        (ConstructionCheck? Check, FunctionKoto? Other) verdict = (null, null);
+        if (AnswersFixedConstruction(evaluation, construction, selected))
         {
-            this.EvaluateCallCandidates(ref fixedCall, candidates);
-            Debug.Assert(fixedCall.Count == evaluation.Count, "The query evaluates the call's group in its order.");
-            for (var i = 0; i < fixedCall.Count; i++)
-            {
-                Debug.Assert(fixedCall.Evaluated[i].Symbol == evaluation.Evaluated[i].Symbol, "BU-255: the query's index i names the call's candidate i.");
-            }
-
             if (this.MeasureCallInference)
             {
-                this.inferenceFixedChecks += fixedCall.Count;
-            }
-
-            verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected);
-            if (verdict.Check is null)
-            {
-                fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
-                fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
-                fixedCall.OperationsOf(selected).CopyTo(evaluation.OperationsOf(selected));
-                _ = this.FixCallSlots(this.Solution(fixedCall, selected, selectedFunction, construction) with { Frame = evaluation.Frames[selected] });
+                this.inferenceFixedReuses += evaluation.Count;
             }
         }
-        finally
+        else
         {
-            fixedCall.Inferences = ownStates; // Returned unused: the call's ReturnEvaluation returns its states.
-            this.EndSelectionQuery(query);
-            this.ReturnEvaluation(fixedCall);
+            var query = this.BeginSelectionQuery();
+            var fixedCall = this.RentEvaluation(call, evaluation.Callee, null, evaluation.Scope, evaluation.Expected, shape);
+            var ownStates = fixedCall.Inferences;
+            fixedCall.Inferences = evaluation.Inferences; // BU-255: candidate i's trial solves on the call's state i.
+            fixedCall.Evaluated = this.RentCandidates(candidates, evaluation.Callee, evaluation.Scope, out _);
+            fixedCall.Self = evaluation.Self;
+            fixedCall.Requirements = evaluation.Requirements;
+            fixedCall.Construction = construction;
+            try
+            {
+                this.EvaluateCallCandidates(ref fixedCall, candidates);
+                Debug.Assert(fixedCall.Count == evaluation.Count, "The query evaluates the call's group in its order.");
+                for (var i = 0; i < fixedCall.Count; i++)
+                {
+                    Debug.Assert(fixedCall.Evaluated[i].Symbol == evaluation.Evaluated[i].Symbol, "BU-255: the query's index i names the call's candidate i.");
+                }
+
+                if (this.MeasureCallInference)
+                {
+                    this.inferenceFixedChecks += fixedCall.Count;
+                }
+
+                verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected);
+                if (verdict.Check is null)
+                {
+                    fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
+                    fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
+                    fixedCall.OperationsOf(selected).CopyTo(evaluation.OperationsOf(selected));
+                }
+            }
+            finally
+            {
+                fixedCall.Inferences = ownStates; // Returned unused: the call's ReturnEvaluation returns its states.
+                this.EndSelectionQuery(query);
+                this.ReturnEvaluation(fixedCall);
+            }
         }
 
-        return verdict.Check is not { } check || Reject(verdict.Other, check);
+        if (verdict.Check is { } check)
+        {
+            return Reject(verdict.Other, check);
+        }
+
+        // The call's own solution at the fixed Type: its frame, function and declaring Type; FB writes FixedConstruction (WC's
+        // construction's owner), since the call's evaluation has no Construction column.
+        Debug.Assert(evaluation.Construction is null, "The call's own evaluation is not a query.");
+        _ = this.FixCallSlots(this.Solution(evaluation, selected, selectedFunction, construction) with { FixedConstruction = true });
+        return true;
 
         // SPEC 10.8: the check (Reason), the tentative selection (role 0) with the construction it was selected for (its Instance, a
         // construction's constructed Type), and the constructor the check found instead (role 1), when it is another.
