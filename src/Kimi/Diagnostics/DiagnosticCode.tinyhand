@@ -849,10 +849,6 @@
     Category="Input"
     Message="The project cannot be loaded"
 
-  + Name="TargetSelectionRequired_Kd"
-    Category="Input"
-    Message="Select a target in the session settings: this project configures several targets and none is the host target"
-
   + Name="UnsupportedTarget_Kd"
     Category="Input"
     Message="The target '{0}' is not supported by this compiler"

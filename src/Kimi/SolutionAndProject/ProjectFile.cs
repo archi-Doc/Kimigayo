@@ -115,6 +115,18 @@ public partial record class ProjectFile
         return failures is null ? file : throw new ProjectConfigurationException(failures);
     }
 
+    // IMPL 20.3's target selection, its one rule (PLAN G1364): the configured target --Target names, else the sole configured one. No
+    // target configured, a --Target the project does not configure, or several without --Target is the failure, one note each; a
+    // selection is never several. Its readers add no clause: the project's own result records the failure (Project.SelectTarget, for
+    // check, emit, build, test preparation and run's host rule), restore's resolution makes it the root's TargetSelection failure, the
+    // check document's unit.target reads it, and the language server takes the sole target from it.
+    internal (string? Target, string? Failure) SelectTarget(string? selected)
+        => this.Targets.Length == 0 ? (null, "At least one compilation target must be configured.") :
+            string.IsNullOrEmpty(selected) && this.Targets.Length == 1 ? (this.Targets[0], null) :
+            string.IsNullOrEmpty(selected) ? (null, "One of the configured targets must be selected.") :
+            this.Targets.Contains(selected, StringComparer.Ordinal) ? (selected, null) :
+            (null, "The selected target is not configured in this project.");
+
     // The walk: each top-level entry's name, then its value by setting. A setting fails when its entries add a note (a repeated
     // setting, a failure inside its map, its own rule or an ill-typed value); every other entry the walk does not read itself is read
     // alone (the value read). Returns the entries construction reads: the named entries of every setting that did not fail.

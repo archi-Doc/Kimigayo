@@ -92,7 +92,7 @@ public class Solution
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
+    /// <param name="cancellationToken">Cancels the checks.</param>
     /// <returns>Whether the loaded projects pass front-end checks.</returns>
     public async Task<bool> Check(CancellationToken cancellationToken)
         => this.AllProjectsLoaded() && await this.BuildCore(false, cancellationToken).ConfigureAwait(false);
@@ -119,8 +119,8 @@ public class Solution
     }
 
     /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one loaded
-    /// project and not several selected targets (its artifact target's reason), each else a command input error, and its target the
-    /// host's (the project's host rule).</summary>
+    /// project, else a command input error, and its selected target the host's (the project's host rule, which records the selection's
+    /// failure).</summary>
     /// <returns>Whether the project may be built and run; false after the project's record.</returns>
     public bool PrepareRun()
     {
@@ -132,11 +132,6 @@ public class Solution
         var project = this.Projects.Values.Single();
         project.KimiOptions = this.KimiOptions;
         project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
-        if (project.ArtifactTarget(out var reason) is null && reason == Project.NoArtifactTarget.Several)
-        {
-            throw new CommandInputException("Run requires one selected target; select one with --Target.");
-        }
-
         return project.RunsOnHost();
     }
 
@@ -147,7 +142,7 @@ public class Solution
         => this.Projects.Values.Single().Run(cancellationToken);
 
     /// <summary>Generates checked LLVM/manifest pairs for the loaded projects.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
+    /// <param name="cancellationToken">Cancels checking and generation.</param>
     /// <returns>Whether every project published its artifacts.</returns>
     public async Task<bool> Generate(CancellationToken cancellationToken = default)
     {
