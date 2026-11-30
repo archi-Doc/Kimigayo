@@ -544,10 +544,12 @@ internal sealed class MirMoveData(TyCtxt types)
     {
         for (var c = this.carryCount - 2; c >= 0; c -= 2)
         {
-            var (run, defined) = (this.carryRuns[c], this.carryRuns[c + 1]);
+            var run = this.carryRuns[c];
+            var defined = this.carryRuns[c + 1];
             for (var at = run + 2; at < run + 2 + this.runs[run]; at += 2)
             {
-                var (source, destination) = (this.runs[at] < 0 ? ~this.runs[at] : this.runs[at], this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1]);
+                var source = this.runs[at] < 0 ? ~this.runs[at] : this.runs[at];
+                var destination = this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1];
                 if (destination == defined)
                 {
                     continue;
@@ -570,7 +572,8 @@ internal sealed class MirMoveData(TyCtxt types)
     // with a Move Path (a borrowed Subject's Deref Place has none); its run lists the Place's Downcast paths whose payload may need a drop.
     private void Tested(int block)
     {
-        var (data, read) = (this.body.Blocks[block], this.body.Blocks[block].Terminator.Operand);
+        var data = this.body.Blocks[block];
+        var read = this.body.Blocks[block].Terminator.Operand;
         if (data.Count == 0 || read.Kind != MirOperandKind.Copy || read.Place.IsStatic || read.Place.Projection != 0)
         {
             return;

@@ -147,7 +147,8 @@ internal sealed partial class MirBorrows
             var whole = count == 0 && place.Root >= 0;
             if (slot >= 0)
             {
-                var (arrived, issued) = (this.Arrive(slot, receiving, whole, 0, value), this.Arrive(slot, receiving, whole, 0, own));
+                var arrived = this.Arrive(slot, receiving, whole, 0, value);
+                var issued = this.Arrive(slot, receiving, whole, 0, own);
                 arrived = place.Root >= 0 && this.Exposed(place.Root) ? this.sets.Union(arrived, this.unformedSet) : arrived;
                 this.AddSlot(slot, arrived, issued, whole ? Replaced : Joined, issue);
             }
