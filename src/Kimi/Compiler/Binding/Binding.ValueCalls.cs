@@ -487,8 +487,9 @@ public sealed partial class Binding
     }
 
     [Transitional("R7", Reason = "A part's structural misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's NoApplicableCandidate from an earlier part of the same fit loop or from AcquireValueCallPart, so a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, BoundType signature, SemanticsKind receiver = SemanticsKind.Ref)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver)
     {
+        var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
         // the receiver checks below read the bound callee, which a generic application never is.
         if (call.Method is GenericsKoto)
@@ -501,7 +502,7 @@ public sealed partial class Binding
         // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's consultation (CompleteUnselected),
         // none a prerequisite of either record.
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
-        if (!MapValueCallArguments(call, signature).Valid)
+        if (!row.ArgumentMap.Valid)
         {
             return this.Record(call, BindingFailure.NoApplicableCandidate, []);
         }
@@ -635,7 +636,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.FormCallClauses(call, conditioned, operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
+                this.FormCallClauses(call, conditioned, new(conditioned), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.

@@ -411,6 +411,7 @@ public sealed partial class Binding
         }
 
         context.Outcome = JoinOutcome.Undecided;
+        context.ConflictKind = ComparisonFailureKind.None;
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (context.Sources[i] is null && context.SourceNodes[i] is { BoundType: not null } source)
@@ -461,7 +462,7 @@ public sealed partial class Binding
 
         if (defaults)
         {
-            context.Conflict();
+            context.Conflict(ComparisonFailureKind.Shape);
         }
 
         types.Clear(); // A nested result decided above reused the lists.

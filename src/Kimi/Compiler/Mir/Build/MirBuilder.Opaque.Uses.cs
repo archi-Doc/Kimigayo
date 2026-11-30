@@ -119,7 +119,8 @@ internal sealed partial class MirBuilder
         {
             var part = this.kept[i].Node;
             var place = this.Place(part, Reserved(HirTables.KeptInput(part), part, HirTables.KeptAdjust(part), expected: null));
-            this.kept[i] = (part, this.Secures(part, place) ? this.Secure(MirOperand.Copy(place), i <= last ? part : site).Place : place);
+            var node = i <= last ? part : site;
+            this.kept[i] = (part, this.Secures(part, place) ? this.Secure(MirOperand.Copy(place), node).Place : place);
         }
 
         return start;

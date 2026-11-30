@@ -184,17 +184,18 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < part.OriginArguments.Count; i++)
+            var parts = this.PartsOf(part);
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                if (includeOrigins && part.OriginArguments[i].Kind != OriginKind.Static)
+                if (includeOrigins && parts.Origins[i].Kind != OriginKind.Static)
                 {
                     return true;
                 }
             }
 
-            for (var i = 0; i < part.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                if (this.FirstVisit(part.Components[i], query) && Dependent(part.Components[i]))
+                if (this.FirstVisit(parts.Types[i], query) && Dependent(parts.Types[i]))
                 {
                     return true;
                 }
@@ -326,7 +327,7 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a

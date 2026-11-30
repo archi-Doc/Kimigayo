@@ -217,9 +217,20 @@ internal sealed partial class MirValidator
         }
 
         // The Type of an aggregate's operand, as its shape (Shape) gives it: its element, or the base, then the Fields of its parts.
-        private readonly BoundType? Component(in AggregateShape shape, int index) => shape.Element ?? (shape.Base is null
-            ? body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index)
-            : index == 0 ? shape.Base : body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index - 1));
+        private readonly BoundType? Component(in AggregateShape shape, int index)
+        {
+            if (shape.Element is { } element)
+            {
+                return element;
+            }
+
+            if (shape.Base is null)
+            {
+                return body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index);
+            }
+
+            return index == 0 ? shape.Base : body.ProjectedType(types, shape.Parts, MirProjectionKind.Field, index - 1);
+        }
 
         // SPEC 8.14: an Adapt acquires its operand by value, a Place's Copy or a temporary's Move, beside the token of Binding's source Type,
         // into its target Type. A Place or a constant out of range is the walk's finding.

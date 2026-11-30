@@ -77,23 +77,30 @@ public sealed partial class Binding
     };
 
     // Whether two Types are one Type but for the Origins their raw layers state, which a contract compares by subtyping (SPEC 15.3.7).
-    private static bool SameExceptRawOrigins(BoundType a, BoundType b)
+    private bool SameExceptRawOrigins(BoundType a, BoundType b)
     {
         if (ReferenceEquals(a, b))
         {
             return true;
         }
 
-        if (a.IsPointer
-            ? !b.IsPointer
-            : !a.SameExceptOrigins(b) || !ReferenceEquals(a.Origin, b.Origin) || !a.OriginArguments.SequenceEqual(b.OriginArguments))
+        if (a.IsPointer ? !b.IsPointer : !this.types.SameExceptOrigins(a, b) || !ReferenceEquals(a.Origin, b.Origin))
         {
             return false;
         }
 
-        for (var i = 0; i < a.Components.Count; i++)
+        var (left, right) = (this.PartsOf(a), this.PartsOf(b));
+        for (var i = 0; !a.IsPointer && i < left.Origins.Count; i++)
         {
-            if (!SameExceptRawOrigins(a.Components[i], b.Components[i]))
+            if (!ReferenceEquals(left.Origins[i], right.Origins[i]))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 0; i < left.Types.Count; i++)
+        {
+            if (!this.SameExceptRawOrigins(left.Types[i], right.Types[i]))
             {
                 return false;
             }

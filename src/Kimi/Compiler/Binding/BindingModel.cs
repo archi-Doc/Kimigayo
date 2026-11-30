@@ -763,6 +763,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
 
+    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
+    /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC
+    /// 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
+    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
+    internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
+
     /// <summary>Gets a value indicating whether this subtree carries an Origin, a raw layer's included, or a Type Parameter.</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
@@ -872,16 +878,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// name a Type through the diagnostics adapter.</summary>
     /// <returns>The spelling.</returns>
     public override string ToString() => Binding.DiagnosticTypeName(this);
-
-    // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
-    // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
-    // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides. A raw layer's Origin is
-    // compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
-    internal bool SameExceptOrigins(BoundType other)
-        => this.Kind == other.Kind && ReferenceEquals(this.Symbol, other.Symbol) && this.Name == other.Name && this.Semantics == other.Semantics && this.Length == other.Length &&
-            ReferenceEquals(this.LengthExpression, other.LengthExpression) && ReferenceEquals(this.InstanceContext, other.InstanceContext) &&
-            this.LengthArguments.AsSpan().SequenceEqual(other.LengthArguments) && this.Components.Count == other.Components.Count &&
-            this.OriginArguments.Count == other.OriginArguments.Count && ReferenceEquals(this.RawOrigin, other.RawOrigin);
 
     // SPEC 3.1's row of a numeric Core, the one table of its category and an integer Core's width in bits; isize and usize have the
     // profile's (SPEC 22; DECISIONS BU-130). A wrapping integer Type copies its argument's row (SPEC 3.1.1).

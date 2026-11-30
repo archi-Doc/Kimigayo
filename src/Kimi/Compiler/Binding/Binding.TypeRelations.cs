@@ -80,8 +80,9 @@ public sealed partial class Binding
     // comparison's required signatures (the owner's (a)), and a fixed Origin outlives one only when it is static, since the call that
     // binds it may come after every point of the enclosing body. A meet outlives an Origin when each operand does, and an Origin
     // outlives a meet when it outlives one operand; nested meets stop at depth 8. `condition` is the Semantics cases the relation is
-    // required in (SPEC 15.6.5), so a premise of those cases proves it.
-    private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding? binding, Koto? use, ulong condition = 0)
+    // required in (SPEC 15.6.5), so a premise of those cases proves it. `owner` is the walk's Binding, which reads Types' parts (PartsOf);
+    // `binding` gives the region facts, null for a walk that judges without them.
+    private static bool InstanceOutlives(BoundOrigin a, BoundOrigin b, in CallableInstance instance, Binding owner, Binding? binding, Koto? use, ulong condition = 0)
     {
         var comparison = instance;
         return Outlives(a, b, 0);
@@ -136,7 +137,7 @@ public sealed partial class Binding
                     binding.LeavesBodyRows(writtenLonger, writtenShorter, use!, comparison, condition, null));
             }
 
-            if (shorter is { Kind: OriginKind.Inference, Open: true } && comparison.IsResultOnlyOrigin(longer))
+            if (shorter is { Kind: OriginKind.Inference, Open: true } && comparison.IsResultOnlyOrigin(longer, owner))
             {
                 return true;
             }
@@ -320,14 +321,14 @@ public sealed partial class Binding
 
         // DECISIONS BU-60: the Type instance a closure's context holds is a part of the Closure Type.
         var context = type.InstanceContext;
-        if (TyCtxt.HeldType(type) is { } held)
+        if (this.types.HeldInstance(type) is { } held)
         {
             if (this.SubstitutePart(held, substitution, query) is not { } image)
             {
                 return null;
             }
 
-            context = ReferenceEquals(image, held) ? context : this.types.HeldContext(type.Symbol!, image);
+            context = this.types.MapHeld(type, image);
         }
 
         if (type.Components.Count == 0 && type.LengthArguments.Length == 0 && !type.CarriesOrigin)

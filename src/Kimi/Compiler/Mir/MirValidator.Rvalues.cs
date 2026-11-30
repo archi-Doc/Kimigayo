@@ -71,14 +71,33 @@ internal sealed partial class MirValidator
         // parameters the body definition's or an enclosing declaration's (Scoped): a closed term is an Integer (MirBuilder.LengthOperand).
         private static bool Holds(in MirConst constant, BindingSymbol? definition) => constant.Kind switch
         {
-            MirConstKind.Integer => constant.Type.Width is > 0 and var width ? TyCtxt.Normalize(constant.Bits, width) == constant.Bits
-                : MirTypes.HoldsIntegerConstant(constant.Type) && (ReferenceEquals(constant.Type, BoundType.Char)
-                    ? constant.Bits >= 0 && constant.Bits <= 0x10FFFF && Rune.IsValid((int)constant.Bits)
-                    : constant.Bits >= 0 && constant.Bits <= (constant.Type.IsPointer ? 0 : 127)),
+            MirConstKind.Integer => HoldsInteger(constant),
             MirConstKind.Length => ReferenceEquals(constant.Type, BoundType.ISize) && constant.Value is BoundLength { IsConstant: false } length &&
                 Scoped(length, definition),
             _ => true,
         };
+
+        // Holds' Integer row, SPEC's integer constant range: (i) a sized width's canonical payload; else, of the family
+        // MirTypes.HoldsIntegerConstant publishes, (ii) a char's Unicode scalar value, (iii) and (iv) a raw pointer's 0, a generic literal's 0 through 127.
+        private static bool HoldsInteger(in MirConst constant)
+        {
+            if (constant.Type.Width is > 0 and var width)
+            {
+                return TyCtxt.Normalize(constant.Bits, width) == constant.Bits;
+            }
+
+            if (!MirTypes.HoldsIntegerConstant(constant.Type))
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(constant.Type, BoundType.Char))
+            {
+                return constant.Bits >= 0 && constant.Bits <= 0x10FFFF && Rune.IsValid((int)constant.Bits);
+            }
+
+            return constant.Bits >= 0 && constant.Bits <= (constant.Type.IsPointer ? 0 : 127);
+        }
 
         // Whether a term's slots and its value Types' parameters are each declared by the definition or a declaration enclosing it.
         private static bool Scoped(BoundLength length, BindingSymbol? definition)

@@ -416,10 +416,20 @@ internal sealed partial class MirBuilder(Compilation compilation)
         PairBinder.Collect(compilation.Binding, declaration, body.Binders);
         var special = template || function is null ? null : CallPlan.Parameter(compilation.Binding, function, -1); // A constructor's or destructor's self.
         var layered = key.Kind == MirBodyKind.Layer; // Its _0 is its struct's object, of the result Type (Definition).
-        var self = layered ? result : !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
+        BoundType? self;
+        if (layered)
+        {
+            self = result;
+        }
+        else
+        {
+            self = !template && AdtDef.IsConstructor(function) ? AdtDef.ReceiverType(compilation.Binding, (FunctionKoto)declaration) : null;
+        }
+
         this.entry = this.Info(declaration, local: true);
+        var resultInfo = template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true);
         MirLocal returned = self is null
-            ? new(result, MirLocalKind.Return, template ? this.entry : this.Info(TyCtxt.SignatureSite(declaration, -1), local: true))
+            ? new(result, MirLocalKind.Return, resultInfo)
             : new(self, MirLocalKind.Return, this.entry, Role: MirLocalRole.Receiver);
         body.AddLocal(compilation.Types, returned);
         if (self is not null)

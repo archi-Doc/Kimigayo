@@ -44,15 +44,26 @@ public sealed partial class Binding
         _ => null,
     };
 
+    // SPEC 14.9.2 step 2, 15.6.1 (R7-P7b-2 STOP 8 N4): the failure of several comparisons, independent of their order: Shape over any
+    // other kind, then the kinds the interim does not cover, then Limit, then Position (a total order; equal ranks by enum value).
+    internal static ComparisonFailureKind JoinFailure(ComparisonFailureKind a, ComparisonFailureKind b)
+        => (FailureRank(a), a).CompareTo((FailureRank(b), b)) >= 0 ? a : b;
+
     /// <summary>Selects the result Type that every supplied Type fits, independently of source order (SPEC 14.9.2).</summary>
-    /// <param name="types">The non-Never source Types.</param>
-    /// <param name="scope">The scope supplying read-Type Constraints.</param>
+    /// <param name="types">The non-Never source Types, a scratch list formed in place.</param>
+    /// <param name="scope">The join's view, which forms the sources and supplies read-Type Constraints.</param>
     /// <param name="site">The site of the judgment that needs the answer (QuerySite).</param>
-    /// <param name="conflict">Whether no single supplied Type accepts all sources.</param>
+    /// <param name="failure">The join's failure where no single supplied Type accepts all sources, else None (SPEC 14.9.2 step 2,
+    /// 15.6.1): Shape where a source's structural part differs from the first source's, else the first failing pair's kind.</param>
     /// <returns>The common Type, or null when none is supplied or the sources conflict.</returns>
-    internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, QuerySite site, out bool conflict)
+    internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, QuerySite site, out ComparisonFailureKind failure)
     {
-        conflict = false;
+        failure = ComparisonFailureKind.None;
+        for (var i = 0; i < types.Count; i++)
+        {
+            types[i] = this.ClassForm(types[i], scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
+        }
+
         for (var i = 0; i < types.Count; i++)
         {
             var candidate = types[i];
@@ -77,21 +88,43 @@ public sealed partial class Binding
 
         // SPEC 14.9.2 step 2 (PLAN G758, G443's part for sources that differ in Origins alone): their common Type meets the Origins at
         // covariant positions, a pair layer's slot included, and joins differing raw Origins unstated (CommonOriginType). This does not
-        // search common bases or change variance.
-        var common = types.Count > 0 ? types[0] : null;
-        for (var i = 1; i < types.Count && common is not null; i++)
+        // search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape exactly where a source's structural part
+        // differs from the first source's (SPEC 15.6.1, SameStructure, symmetric, so independent of order), judged from the first failing
+        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructure holds being Position.
+        BoundType? first = null, common = null;
+        for (var i = 0; i < types.Count; i++)
         {
-            common = ReferenceEquals(common, BoundType.Never) ? types[i] : ReferenceEquals(types[i], BoundType.Never) ? common : this.CommonOriginType(common, types[i], site, out _);
-        }
+            var type = types[i];
+            if (ReferenceEquals(type, BoundType.Never))
+            {
+                continue;
+            }
 
-        if (common is not null)
-        {
-            return common;
+            if (first is null)
+            {
+                first = common = type;
+                continue;
+            }
+
+            if (failure == ComparisonFailureKind.None)
+            {
+                if ((common = this.CommonOriginType(common!, type, site, out var pair)) is not null)
+                {
+                    continue;
+                }
+
+                failure = pair.Kind == ComparisonFailureKind.Shape ? ComparisonFailureKind.Position : pair.Kind;
+            }
+
+            if (!this.SameStructure(first, type))
+            {
+                failure = ComparisonFailureKind.Shape;
+                break;
+            }
         }
 
         // No common base is searched; unrelated sources require an annotation.
-        conflict = types.Count > 0;
-        return null;
+        return failure == ComparisonFailureKind.None ? common : null;
     }
 
     /// <summary>Gets whether Binding inferred Unit for a result target that no declaration, construct rule or expected Type
@@ -102,6 +135,16 @@ public sealed partial class Binding
     internal bool InfersUnit(Koto target)
         => this.resultContexts.TryGetValue(target, out var context) && context.Inferred && target.BindingState == BindingState.Resolved &&
             ReferenceEquals(target is FunctionKoto function ? function.BoundSymbol?.Type : target.BoundType, BoundType.Unit);
+
+    // JoinFailure's rank (SPEC 14.9.2 step 2): Shape, the structural part (15.6.1), is the only Type mismatch and outranks every kind.
+    private static int FailureRank(ComparisonFailureKind kind) => kind switch
+    {
+        ComparisonFailureKind.None => 0,
+        ComparisonFailureKind.Position => 1,
+        ComparisonFailureKind.Limit => 2,
+        ComparisonFailureKind.Shape => 4,
+        _ => 3,
+    };
 
     // SPEC 14.5.2, 14.9.1 (DECISIONS BU-101): the construct a transfer goes to (TransferTarget), which the jump binding writes
     // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10): it supplies no result source and its
@@ -329,7 +372,7 @@ public sealed partial class Binding
 
         BoundType? failed = null;
         var failure = default(ComparisonFailure);
-        var conflict = false;
+        var conflict = ComparisonFailureKind.None;
         if (common is null)
         {
             common = this.SelectCommonType(types, this.ConstraintScope(node), node, out conflict);
@@ -346,7 +389,7 @@ public sealed partial class Binding
                 var value = values[i] ?? node;
                 if (!(this.RegionalAt(types[i], common, value) ? this.CheckTypeUse(types[i], common, value, OriginVariance.Covariant, out fit) : this.FitsValueAt(types[i], common, node, value, out fit)))
                 {
-                    context.Conflict();
+                    context.Conflict(fit.Kind);
                     if (failed is null)
                     {
                         (failed, failure) = (types[i], fit);
@@ -359,21 +402,21 @@ public sealed partial class Binding
         // (a)) or, holding a typed part (HasTyped), it holds a failed source (G368 (1), DECISIONS BU-78 as amended), or an aggregate
         // source awaits its position (PLAN G924 B2: its sources meet at the parameter's places, 10.5.1 ¶1, 4.3.1); under its call's
         // argument probe it waits, and its call classifies it and binds it at the selected candidate's Type.
-        if (conflict ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
+        if (conflict != ComparisonFailureKind.None ? this.ConflictWaits(node) : this.WaitsForItsCall(node, context, awaiting))
         {
             context.Wait(this.SourcesAwait(context));
             return Complete(node, null);
         }
 
-        if (conflict)
+        if (conflict != ComparisonFailureKind.None)
         {
-            context.Conflict();
+            context.Conflict(conflict);
         }
 
         // SPEC 14.9.2 step 3: each source that awaits its position takes the Target Result Type, by its late Type (no Never fitting).
         if (awaiting && common is not null && this.BindWaitedSources(node, context, common) is { } misfit)
         {
-            context.Conflict();
+            context.Conflict(ComparisonFailureKind.Shape);
             failed ??= misfit;
         }
 
@@ -479,6 +522,10 @@ public sealed partial class Binding
         // what a Dependent one rests on: its failed part, or the join it waited for.
         internal JoinOutcome Outcome { get; set; }
 
+        // The kind of the join's own conflict (SPEC 14.9.2 step 2, 15.6.1; R7-P7b-2 STOP 8 §2.1): its comparisons' failures by one rank
+        // (JoinFailure), written with a Conflict outcome (Conflict) and None wherever the outcome leaves it (Clear, Wait, DecideWaiting).
+        internal ComparisonFailureKind ConflictKind { get; set; }
+
         internal Koto? Cause { get; set; }
 
         // What a Waiting join awaits its position for (SPEC 14.9.2 step 3; DECISIONS BU-87): published with the outcome (Wait) from its
@@ -515,6 +562,7 @@ public sealed partial class Binding
             this.Inferred = expected is null;
             this.Pending = this.Collecting = false;
             this.Outcome = JoinOutcome.Undecided;
+            this.ConflictKind = ComparisonFailureKind.None;
             this.Awaiting = Awaiting.None;
             this.Cause = null;
             this.Sources.Clear();
@@ -536,11 +584,17 @@ public sealed partial class Binding
         internal void Wait(Awaiting awaiting)
         {
             this.Outcome = JoinOutcome.Waiting;
+            this.ConflictKind = ComparisonFailureKind.None;
             this.Awaiting = awaiting;
         }
 
-        // Records the join's own conflict, whose record it writes; it prevails over a dependence (RestOn).
-        internal void Conflict() => this.Outcome = JoinOutcome.Conflict;
+        // Records the join's own conflict, whose record it writes, with its kind (SPEC 14.9.2 step 2, JoinFailure); it prevails over a
+        // dependence (RestOn).
+        internal void Conflict(ComparisonFailureKind kind)
+        {
+            this.Outcome = JoinOutcome.Conflict;
+            this.ConflictKind = JoinFailure(this.ConflictKind, kind);
+        }
 
         // Records the first failure the join did not find and will rest on (SPEC 23.1.2), unless it found a conflict. U1.6h: a failed source
         // takes no part in its join's kind, so recording it decides nothing; the join rests on it at its verdict (DecideRest).

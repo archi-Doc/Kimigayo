@@ -9648,7 +9648,9 @@ resumed by R4-M86 (2026-10-20).
   proof-scope read like the U fact, and an Owned failure no work judged is a derived failure on its failed operand context (BU-75);
   amended by R4-M155: the channel also carries a Callable proof's U fact, under BU's conditions 1-3 and design-r2 Amendments 4-5;
   amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
-amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L))
+amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
+amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance past its ancestors) are one scope, whose limits settle at
+its close)
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
@@ -9699,7 +9701,7 @@ amended by R7-M178: it also carries a Callable effect bound's answer, whose Unkn
   `Chain<i32>`, `Nest`, `Nest15`, `Ping`/`Pong`, `Grow`, `Fold`); a requirement resting on a projection family gets one located
   `Unsupported_Kd` at the family's stored Type, its use derived, in place of `UnprovenConstraint_Kd`; no old-path guard (R4's Q6): such
   a value meets the old Emission's existing generation depth limit. X-2 register (PD28): the family site, the bound and the option-2
-  site. Open (PLAN G207): a reader that combines two scoped proofs itself settles each. Rejected: L as an Unknown that
+  site. Open (PLAN G207): ReferenceArgumentProof settles each scoped proof itself, ProveConformance's assumption beside a resolution would answer Error where Proven decides, and a refinement's verification reads each ancestor path's as a settled answer. Rejected: L as an Unknown that
   `RequireConstraint` takes (the other consumers), a fifth `ConstraintProof`, a second channel, publishing a site where its proof
   settles whatever the reader does (an explanation such as `CandidateConstraintFailure` reads a clause whose L decides nothing), a
   solve per strongly connected set (a conformance binding can name a declaration no written storage of the set names), option 1 (the
@@ -26953,6 +26955,8 @@ R8-M* and R9-M* by the stage of the recording unit.
   - Discharged by R8-M11 (R8-K1b-2): `StoragePlaceDictionaryEntry`'s temporary `WritesThrough` row; `placeEntry` is a Kimigayo body.
   - Extended by R7-M151 (R7-P9 U4a d1): the assignment or update target is IsWriteTarget's write role by form, whatever Binding's
     verdict on the write.
+  - Extended by R7-M180 (PLAN G1594): 5.2.1 condition 3's raw-pointer conversion is decided by the conversion's owner
+    (DerivesFromOperand), a case adaptation's in some admitted case.
 - **R7-M12 ClosureEffects reads `Take` for Consuming, the by-case mark and a nested entry** (2026-11-08; R7-Y2b, PLAN G251's staged sentence; Major; design review ACCEPT and implementation review 2 ACCEPT, F, C-145) SPEC 3.2, 3.5, 7.7.3, 8.14.
   - **The rule.** ClosureEffects reads the one rule, `Binding.Take` (R7-M11), for three decisions: the environment's Consuming, the by-case mark, and a nested entry's need.
   - **Consuming** is a Move by the rule, of the capture or of a stored part of it (Visit's climb).
@@ -26995,6 +26999,14 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **Open:**
     - pointers held in body-local aggregates, Pattern bindings and `for` slots, which stay accepted on base and head;
     - the generated gate's pre-existing t01-mutate-in-loop and t04-shared-path-for, both invalid and accepted on both sides.
+  - Extended by R7-M180 (PLAN G1594): Below steps through a case adaptation that derives in some admitted case
+    (DerivesFromOperand), so a local defined from one is Environment, and one also defined from its own pointer is the named limit
+    (pairMixedLocalPoke).
+  - Extended by G1595 (PLAN G1595): a pointer-typed body local is one whose Type is possibly a raw pointer in some admitted case
+    (SPEC 8.15.2): Binding.IsPointerInSomeCase, ResultSemantics' conservative Raw bit (Binding.SemanticsAdaptations.cs), read by
+    ClosureEffects' PointerLocal for the local's uses and definitions. "Some case", not "every case": the receiver is one answer for
+    every case, the strongest over them (7.7.3; usizeCopyLocalPoke). ContractWritesThrough and Below's displacement arm keep
+    IsPointer until PLAN G1607 makes their pair-layer forms bind.
 - **R7-M14 An Integer constant's Type is a closed family** (2026-11-08; G620 U2, PLAN G620; Major; design review 1 REVISE, re-check ACCEPT, implementation review 1 ACCEPT, F, C-149; amended 2026-11-09 by G643-G644, PLAN G643-G645: design review and implementation review 1 ACCEPT, the Middle's reviewer, and G645 (the Back's review ACCEPT, C-171)).
   - **Where.** `MirValidator` checks this in `Checker.Holds`, at each Const operand, by MIR's published family `MirTypes.HoldsIntegerConstant`, and code generation reads it in an instance (`FunctionCodegen.Constant`).
   - **The rule.** It accepts an Integer `MirConst` only in these cases:
@@ -33226,6 +33238,162 @@ Closure row of `MirCases.Branch`).
     over a cut reading, so a failed test would be a Refuted that depends on the cut (ce-b2-v; 8.3.3); (6) a subject condition in the
     test: no published reading refutes the premise's subject against the goal's soundly (the joint reading is a no-op, one side's
     reading is unsound on tw-subj, equality alone on tw-veq80); the fact is Binding.TypeIdentity's (G1601).
+- **R7-M179 SPEC 5.4's pointer table and 5.7's claim check have one owner** (Front, 2026-11-30; PLAN G843; Q-932; Major; design
+  `artifacts/units/g843/design.md` d4, reviews `review.md`, `recheck-d2.md` and `recheck-d3.md`, rulings `f-ruling.md` G843-1 to
+  G843-9) SPEC 5.4, 5.7, 13.5.1.
+  - **Landed as** `claude/f-g843` on dev 6465f0e1dc: commit 1 df892d3bd2 (the plain path reaches CheckAdaptationCase), commit 2
+    6479ea8a09 (CheckPointerClaim and RawClaim), commit 3 72f2e27ee9 (PointerOperation). Lines below are 72f2e27ee9's:
+    - `ExplicitAdaptationPlan.cs`: Select's tail :57-60 calls PointerOperation; IsRawPointerForm :71; PointerOperation :75-78.
+    - `Binding.Conversions.Raw.cs`: CompletePointerConversion :65-98 (PointerOperation at :82); CheckPointerClaim :104-123.
+    - `Binding.ExplicitAdaptations.cs`: CheckAdaptationCase :257, its Pointer row :294-297.
+    - `Binding.Conversions.cs`: BindConversion's clear :277; the plain route on IsRawPointerForm :626.
+    - `RawClaim.cs` :8 (the enum); `HirTables.cs` :649 (PlanRow.RawClaim, the row 64 bytes, measured); `BinaryKoto.cs` :271
+      (ConversionKoto.RawClaim, `[Transitional("R7")]`).
+    - Readers: `Binding.Lints.cs` :386 (the unsafe lint); `Binding.RawOrigins.Borrows.cs` :145 (ClaimedOrigin, read by MarkLimits).
+    - Outside unsafe, two admitted cases whose fits fail alike form one equal record, which the report keeps once (AddOriginRecord,
+      `Binding.CallRelations.Records.cs`): twoCaseClaimOut has one UnsatisfiedOriginRelation_Kd at y, not d4's two.
+  - **Rule.** SPEC 5.4's conversion rows (`E@raw/U`, `E@(raw/U during o)`, `E@usize`, and same pointee as an ordinary Copy), their domain (13.5.1's raw pointer forms) and 5.7's fit-or-claim check are each stated once. Both pointee choosers read them: the case path (CheckAdaptationRows) and the plain path (CompletePointerConversion). A pair binder's case whose operand is a pointer, in the raw case or the owner case, therefore applies 5.4 and 5.7 as SPEC 13.5.5 requires.
+  - **Owner.** The adaptation table's Pointer row, which has two columns:
+    - the selection: `ExplicitAdaptationPlan.PointerOperation`, on the domain `ExplicitAdaptationPlan.IsRawPointerForm` (`source.IsPointer || target.IsPointer`). Select's tail and Conversions.cs's plain route read the domain; Select's tail and CompletePointerConversion call PointerOperation. G1553's ReferenceEquals Identity row stays in Select's tail for every other Type.
+    - the check: CheckAdaptationCase's Pointer row calls `CheckPointerClaim` (Binding.Conversions.Raw.cs) once per admitted case. It is the one decision of 5.7's fit or claim, and it publishes the verdict as `ConversionKoto.RawClaim`, a new byte enum `RawClaim { None, Fit, Unproven, Claim }` held in PlanRow's free byte (PlanRow stays 64 bytes). The raw Origin role stays at its BU-24 sites.
+    `P@raw` stays with the Address row (BindAddress, Select's shorthand row).
+  - **Inputs.**
+    - The operand and target Types after input inference. On the plain path, PointerOperation reads the completed target (stand-ins and the kept raw Origin). The check reads the target after the stand-ins, so the claim reads only an Origin the target states.
+    - `BoundType.RawOrigin`.
+    - `KotoHelper.IsUnsafeContext(conversion)`.
+    - The pass's raw fits (Binding.ValueFits.cs' `rawFits`), which the walk appends to.
+  - **Outputs.**
+    - The operation: `Identity` for the same Type, `Pointer` for the other 5.4 rows, `None` otherwise.
+    - The plain path publishes it as `ConversionKoto.ConversionBinding`, which HIR, MIR and the lints read. The case path publishes CaseAdaptation and the plan's operation bits, and its MIR calls Select again for each view.
+    - Outside an unsafe context, RawClaim is None, and dev's one CheckTypeUse decides fit or error: a non-fit gives `UnsatisfiedOriginRelation_Kd` at the operand, once in each admitted case that converts a pointer. No claim exists outside unsafe (SPEC 5.7), and a Fit or Unproven published there would be a second proof of the same fit.
+    - RawClaim None has two meanings:
+      - "no claim is possible here; the fit is CheckTypeUse's";
+      - the target states no raw Origin.
+    - Inside an unsafe context, one walk decides the fit: the walk's one entry, `FitsTypeAt` with the pass's raw fits, read as FitsValueAt reads it.
+      - If it holds, the case is Fit.
+      - If it fails, the case is Claim where the operand states no raw Origin (a `usize` included), and Unproven otherwise.
+      - A `null` operand has the target's Type, so it is Fit.
+      - A conversion takes its strongest case.
+    - In both contexts the walk appends the raw fit of a stated, differing raw Origin by its one entry rule (AddRawFit). FittedIntoHolder therefore reads the same raw fit inside and outside unsafe, and a Fit keeps no `Claimed`.
+    - RawClaim has two readers:
+      - The unsafe lint (Lints.cs) maps Claim to used, Unproven to unknown, and everything else to unused. This includes the case path, which Lints.cs:386 misses on dev.
+      - ClaimedOrigin, and through it MarkLimits, marks `Claimed` for Claim and Unproven. This includes the case path.
+    - ClaimFits (Binding.RawOrigins.cs) is removed.
+  - **Invariants.**
+    - No other component restates 5.4's table, its domain or the claim check.
+    - No reader decides a claim from the conversion kind, the operand's written Type or the unsafe context. Unproven and Claim appear only inside unsafe, on a pointer target that states a raw Origin.
+    - The walk is the only fit test. CheckPointerClaim reads neither UnstatedRelation nor ProvesOriginOutlives.
+    - Lowering makes no second decision: an Identity becomes a Group/Use, and a Pointer becomes a Proven Cast whose kind `MirTypes.PointerCast` chooses by representation only.
+    - The claim record leaves the result Type (verdict true), so no dependent record follows.
+    - A `null` verdict for a Pointer operation is InternalInvariant.
+    - ProveCopy proves every pointer and usize operand without reading a pointee (raw/T is Copy for every T).
+  - **Rejected options.**
+    - CompletePointerConversion calling all of Select. Select's SafeReferent row would select `Borrow` for an alias-spelled reference target that the plain path cannot complete.
+    - The claim as an OriginFit arm (G1553). That is a different contract: 13.5.2's Origin restriction, not 5.7's fit or claim in an unsafe context. One arm would need the conversion as an input, and FitsValueAt would replace CheckTypeUse.
+    - The claim's text in CheckAdaptationCase. That opens a new BU-24 raw Origin site (ArchitectureRulesTest's RawOriginRoleSites).
+    - Two spellings of the pointer test (Select's tail and Conversions.cs:625).
+    - A `ConversionBinding?` result.
+    - A clause that skips ProveCopy for Pointer.
+    - Replaying held/f-g821b (593448e35), which carries the gate.
+    - Keeping CompletePointerConversion's copy alongside a Select row, which would be a second copy.
+    - The verdict in a side table, or as a bool that steers a reader.
+    - Keeping ClaimFits for the lint. It reads `Left.BoundType`, a pair layer's absent raw Origin or a reference operand, and it is a second decision.
+    - A second proof outside unsafe. CheckTypeUse already decides fit or error there, with A5's rows and the raw fits.
+    - A fit test of CheckPointerClaim's own inside unsafe (d3's UnstatedRelation and ProvesOriginOutlives). It would be a second fit test, and its Fit would form no raw fit, so an Unsafe Block would relax an ownership check (SPEC 14.3).
+    - A Fit across differing Origins keeping `Claimed` (G843-7). That is the over-mark RawClaim removes.
+    - CheckTypeUse inside unsafe. Its rows would make A5 report a claim as an Origin relation error.
+    - Readers that keep reading the context or `ConversionBinding.Pointer`, which miss the case path.
+    - The fact in its own behaviour-preserving commit. Every reader switch moves records or marks.
+  - **O-252, as G821 recorded it.**
+    - The owner answered (a), verbatim 「O-252 a」 (11-13 22:3x, via K). That allowed one more fix at the rule (three-valued walk inputs).
+    - G821 did not converge after that (C-302 round 3, G821-8) and stopped for good (ruling 20): held/f-g821b@593448e35, and Q-394 withdrawn.
+    - D-595 makes the O-237 miscompiles STATUS known defects until U8.
+    - "G843 with D-582's claim check stays": this unit is that claim check.
+- **R7-M180 A conversion's derivation from its operand has one owner: `ExplicitAdaptationPlan.Derived`, read through
+  `Binding.DerivesFromOperand`** (Front, 2026-11-30; PLAN G1594; a class 1 fix (an unsound acceptance closed); F's rulings G1594-1 and
+  G1594-2, fresh recheck ACCEPT WITH CONDITIONS) SPEC 5.2.1 condition 3, 5.4, 5.5, 7.7.3, 8.15.2.
+  - **Rule.** Whether a conversion's result is a raw pointer derived from its operand (5.2.1 condition 3, 5.4) is decided once, by
+    the conversion's owner. One case derives when its operation is Pointer or Identity and both of the case's Types are raw pointers
+    (`ExplicitAdaptationPlan.Derives`); never `usize`'s (5.5) or an address (`P@raw`, the Address row).
+  - **Case path.** CheckAdaptationRows' leaf ORs Derives over each admitted case's Types, beside the operation bits, and
+    BindCaseAdaptation sets the column `ExplicitAdaptationPlan.Derived` once (an assignment: the plan is reused across passes). It
+    is "some admitted case": each case has its own receiver (8.15.2) and Classify publishes the strongest (PLAN G13), so the fact
+    must cover every deriving case; a `usize` case does not save a raw one (usizePoke).
+  - **Entry.** `Binding.DerivesFromOperand(ConversionKoto)`, beside BorrowsExclusively: a case adaptation reads its plan's
+    Derived; any other conversion reads Derives over its published operation and Types.
+  - **Reader.** ClosureEffects' Below (R7-M13's one walk step) reads it in place of its own Pointer/Identity and IsPointer clause,
+    so UsesExclusively's climb and RootOf's descent step through a case-path conversion. A pair layer's Type is a Parameter or
+    SemanticsApplication, never IsPointer, so the old clause stopped the walk there.
+  - **Not shared with RawClaim (R7-M179).** RawClaim is 5.7's fit or claim, read by the unsafe lint and ClaimedOrigin; Derived
+    is 5.2.1 condition 3, read by Below. Neither value fixes the other (`y@raw/u32` derives with RawClaim None; `n@(raw/u32 during o)`
+    of a usize is a Claim and does not derive), so they stay two facts of the conversion's owner.
+  - **Size.** The bool sits in ExplicitAdaptationPlan's padding next to IsShorthand; no allocation changes. PlanRow is untouched.
+  - **Moves.**
+    - Class 1 (accepted to InvalidAssignment_Kd at a `let` Closure's call): a write through a pointer a pair layer's conversion
+      derives from the environment, directly or through a body local (closurePairPoke, usizePoke, pairLocalPoke).
+    - Receiver: a `var` Closure with such a write stays accepted and its receiver moves from Shared to Exclusive (pairVarPoke): MIR's
+      environment parameter and the callee borrow become exclusive, and A5's call rows read the exclusive receiver (RP17 consent).
+    - C1 (G1594-2 item 2): a body local defined from a case-path conversion of an environment pointer and from a pointer of its own
+      is now R7-M13's mixed definition, so a write through it moves from accepted to the located `Unsupported_Kd` (O-83 (a)), as the
+      plain path already gives (pairMixedLocalPoke; plainMixedLocalPoke unchanged).
+  - **Rejected.**
+    - "Every admitted case" (Operations holding only Pointer or Identity): accepts usizePoke unsoundly, and the operation bits
+      cannot tell a raw case from a `usize` case.
+    - Reading `conversion.BoundType`'s IsPointer for a pair-layer result: false in every case.
+    - One representation with RawClaim: two contracts with different readers.
+    - An extraction commit first: Derives would have one caller (a wrapper without semantics).
+  - **Open (not this fact).** pairCopyLocalPoke: ClosureEffects gates a body local by `Type.IsPointer`, which misses a pair-layer
+    local (PLAN G1595). The displacement row (ClosureReceivers.cs, Below's BinaryKoto arm) is unreachable while `+` on a pair-layer
+    pointer records OperatorNotDefined_Kd (pairDisplacePeek, a PLAN open issue under G1595).
+- **R7-M182 A Type's parts are one numbering with one rebuild, and a failed join publishes its kind** (Back, 2026-11-30;
+  R7-P7b-2 commits 1 and 1′, behaviour unchanged; designs artifacts\units\r7p7\design-b2a.md §3-§6 and design-b23-stop8.md d2;
+  B's rulings b-ruling-b23.md (m), (q) and (r)). Commit 2 (the owner's O-560 (a)) builds on these.
+  - **PartRow (representation).** A Type's parts in PartsOf's one numbering are two rows, `PartRow<BoundOrigin>` (Origins) and
+    `PartRow<BoundType>` (Types). Each row is a readonly struct over the Type's own list and then its held instance's list
+    (TyCtxt.HeldInstance), with a `Count` and an indexer and no enumerator, so reading parts allocates nothing.
+  - **Per-index variance.** A Type part's variance by its PartsOf index is `PartVariance(type, index, binding)`: ComponentVariance for
+    an own component and HeldSlotVariance for a held Type slot (design-b3a §3e's numbering), beside OriginArgumentVariance for
+    Origin parts. Relate, Occurrences, PlaceCommonType and ComponentPolarity read a held Type part's variance only through it.
+  - **RebuildParts (component).** Every rewrite and place walk over a Type's parts writes its result through
+    `RebuildParts(type, own, components, origins)`. `own` is the Type the caller built from the own parts: by Rebuild, or by its own
+    Intern where it also changes fields that are not parts (SubstituteTypeCore's lengths, StoredOriginParts' binder lengths,
+    PlaceCommonType's unstated raw Origin). Where the Type has a held instance, RebuildParts rebuilds that instance from the held
+    entries and gives it as `own`'s context (`WithContext(own, MapHeld(type, ..))`). So a held row is rewritten wherever the own rows
+    are, and no walk forms a held context itself.
+  - **One published join failure (representation; d2 §1, §2.1; B's (q) 1, 2, 6).** A join or position that forms no common Type
+    publishes its failure as a `ComparisonFailureKind`, and no site re-runs a comparison to learn it:
+    - SelectCommonType's `out failure` (Binding.ControlFlow.cs:53) replaces `out bool conflict`. The kind is Shape exactly when a
+      source's structural part differs from the first source's (SPEC 15.6.1, `SameStructure`, judged from the first failing pair on),
+      so it does not depend on source order. Otherwise it is the first failing pair's kind, and a CommonOriginType Shape on a pair
+      that SameStructure holds is Position (SPEC 14.9.2 step 2; BU-240's Open kind, open length expressions).
+    - PositionType's `out failure` (Binding.ResultPropagation.Parts.cs:310) is SelectCommonType's. CommonTypeByParts' `ref` failure
+      (:341) replaces `PartsConflict.Typed` (:34); a SameShape miss is Shape.
+    - `ResultContext.ConflictKind` is written by `Conflict(kind)` (Binding.ControlFlow.cs:543) and reset to None in Clear (:510),
+      Wait (:536) and DecideWaiting's re-entry (Binding.ResultPropagation.cs:413), the three places Outcome leaves Conflict.
+    - `JoinFailure` combines several comparisons by one commutative rank: Shape, then the kinds the interim does not cover, then
+      Limit, then Position (a total order; equal ranks by enum value).
+    - Commit 1′ moves no record: each site still records `TypeMismatch_Kd` for any kind but None. Commit 2's FailJoin (BU-156 as
+      amended) is the kind's one record reader.
+  - **`BoundType.RelatesOrigin` (A1; d2 §2.1).** `StoresOrigin || CarriesOrigin` (BindingModel.cs:764, beside StoresOrigin) is the
+    one gate of LocalBorrowType (Binding.LocalRegions.Types.cs:212), OpenPart (:274), MarkMerged (:313) and JudgeCallFit's relation
+    gate (Binding.CallRelations.cs:257). An own row's CarriesOrigin implies its StoresOrigin, so it reads as StoresOrigin until commit
+    2's held fold carries a held instance's Origins (STOP 7 §1).
+- **R7-M183 G1301 U0: one layer predicate with its memo; a read past a Deref whose Type holds no pointer inline has no row** (2026-11-30;
+  Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design.md` Revision 2g;
+  `m-ruling-u2.md` items 1 and 6-8; after R7-M129; stacked on G668-R c3) SPEC 5.7, 15.6 Holders. U1 follows as its own unit and
+  extends this entry.
+  - **Layer predicate (U0).** A Place's Type may be or hold a `during self` layer only where it is a pointer, or a Tuple or fixed
+    array holding one inline (SPEC 5.7, element by element). One predicate, `MayLayer` (`MirBorrows.Addresses`), with its own memo
+    (`mayLayer`, by Tuple or fixed array, cleared per pre-pass), serves `Layering`, the rows (`Layer`, after the `ownAt` lookup) and
+    PQ-10's mark (`Owns`). Their kind tests go, and `visited` is `Encloses`' alone.
+  - Record move (Q13, order 3, `tabling` views only): nt1hr (V) U at the write `h2 = ((5, 6), b.pair@ref)` -> accepted. A read past a
+    Deref whose Type holds no pointer inline, with no exact lent position, has no row, so it carries `layer` alone, where R7-M129's
+    carried `layer ∪ Rest(Indirect(parents))`; outside `tabling` both carry `layer`. nt1hi (I) keeps its U at `h2 = Packet.init()` on the
+    base and on U0 (the regression-1 boundary: the Type holds a pointer inline); nt1 stays accepted; bn3 (pinned) is the invalid
+    counterpart. No decided record is lost.
+  - Reason: SPEC 5.7 makes only a `during self` layer, or a Tuple or fixed array holding one inline, keep the Loans of the reference it
+    is read through; any other read carries what the reference reaches (15.6 Holders), which `layer` keeps.
+  - Q5: src +27 -22 (net +5); tests +9 -3 (net +6); total +36 -25 (net +11).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -33293,8 +33461,8 @@ Closure row of `MirCases.Branch`).
   - **Record.** P2's `CallEvaluation` (R7-M52) is the pipeline's one record. A candidate row (`EvaluatedCandidate`) carries its
     signature view `Signature` (`FnSig`), written once by the row writer beside `Symbol` for every FunctionKoto row, an inaccessible
     one's included; a `SlotSolution` carries its row's `Signature`, so a holder of a solution reads the candidate's inputs from the
-    view, never from the declaration's syntax, except `CallRelations`' six reads, which keep the syntax read until a3 (their removal
-    condition: a3's Function Type source). Every maker that gives a solution a function `Binder` writes its `Signature`: a candidate's
+    view, never from the declaration's syntax (`CallRelations`' six reads too, through `ParameterOf`, since a3). Every maker that
+    gives a solution a function `Binder` writes its `Signature`: a candidate's
     from its row, a value call's solve its function binder's, a property call its accessor's header (`FnSig` of the accessor; its
     executing function declares no parameter symbols). The record carries the call's `Receiver`, written once by `RentEvaluation`; the
     two reads before the record exists (`RentCandidates`, and the receiver-shape check before `RentEvaluation`) call `CallReceiver`,
@@ -33305,7 +33473,7 @@ Closure row of `MirCases.Branch`).
     adds a row; no step reads which form it serves.
   - **Steps.** `BindCallCore` is the driver: SV (the row writer, `RentCandidates`, then `MeasureCandidates` over the rows) → AP
     (`PrepareCallArguments`; once per pass from a2-2) → EV (`EvaluateCallCandidates`, `TryCandidate`; frames per candidate,
-    R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBestCandidate` in `Binding.CandidateEvaluation`) → dispatch of
+    R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBest` in `Binding.CandidateEvaluation`) → dispatch of
     `InvalidDeclaration` → CO (`CheckCallShapeContracts` over every candidate's columns, SPEC 7.4.4) → dispatch of RK's other
     kinds → WC (`CompleteSelected`: `SolveSelected` with `CheckDefaulted`, `CompleteAtSelectedParameters` and the waiting
     re-trial; I2's `Awaiting` fact from a2-3) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
@@ -33322,7 +33490,18 @@ Closure row of `MirCases.Branch`).
     and the candidate set's measure, `EvidenceNames`' receiver read (ResultPremises.cs), and
     `ArgumentMapping.AllowsPositionalArgument`'s receiver read (now `FnSig.ReceiverIndex`); `BindCallCore`'s unused locals.
     ShapeEvidence's two (ShapeEvidence.cs:154, :376: an anonymous literal's written header) join R7-Y4's. The other forms' candidate
-    loops, trials and `SelectBest` calls leave with their parts.
+    loops, trials and `SelectBest` calls leave with their parts, except the value form's (a3), in the next two bullets.
+  - **Kept by contract (a3).** A value call's trial (`ProbeValueCall`) and completion (`BindValueCall`) stay its own: a value call
+    selects no callee, so an argument's failed acquisition stops none of its other judgments and its parts keep their own records
+    (ValueCalls.cs:20-:26, BU-96). A named trial folds a failed acquisition into its verdict (CallSelection.Candidates.cs:35-:40);
+    a value trial does not (ValueCalls.cs:21-:26).
+  - **Kept by contract (a3, G1599).** A value call's receiver and parameter-shape loop (CallableSelection.cs:112-:133) is SPEC
+    8.10's check of the Callable signatures gathered at the use, an error at the call whatever its arguments (7.4.4). It is not the
+    call contract that `CheckCallShapeContracts` checks (7.4.4 step 2, over generic slots). Like SPEC 9.6's receiver loop and
+    `CheckGatheredParameterShapes` (ContractCalls.cs:98-:124), it shares the shape rule (`ParameterShapesConflict`) and keeps its own
+    record. Its dispatch writes premise parties (`FailCallableCandidates`); a named dispatch's party facts read declarations. It
+    records as a failed selection (`FailWaitingSelection`). It ranks with the one ranking owner (`SelectBest`, CallableSelection.cs:163);
+    `ClassifySelection`'s other arms read `CallEvaluation`, which (3) rejects for this form.
   - Rejected: a new pipeline record with `CallEvaluation` its evaluation output (two records of one call, the call's inputs copied
     or forwarded); a form kind or mode in the record (a switch arm per form); a trial reading `FnSig.Input`'s partial value (an
     open candidate whose partial input mismatches would be Inapplicable instead of Pending, so a call beside it would select another
@@ -33343,6 +33522,21 @@ Closure row of `MirCases.Branch`).
     linear guards. Rejected: a "prepared" side table (a second record of BU-2's); folding `SolveConstruction`'s `AwaitsCall` payload
     guard into this row now (over every awaiting kind it skips a Case's payload re-preparation and a Reference's re-check, and it
     counts a waiting failed Join as prepared where this row does not, so records could move; PLAN G1582).
+  - **Strict-best choice (m).** RK's strict-best choice has one owner, `Binding.CandidateEvaluation`: `Binding.StrictBest` (SPEC
+    10.4, 8.3.3; static, so it reads only its order) over `Binding.IStrictCandidateOrder`, called by `SelectBest` and `PremisedBest`
+    (commit 357f527f89; behavior-preserving). The root helper `src/Kimi/Compiler/StrictBestCandidate.cs` went, and with it R6-check
+    H14's row for that file in `ArchitectureRulesTest` (R5-M9): the file left the scope outside Binding, and `StrictBest`'s static
+    signature (no instance, no Koto parameter) keeps the purity the row guarded.
+  - **Value calls and the accessor's call index (a3, with R7-P3 c1).** A value call is a row source: one row writer
+    (`ValueCallRow`) writes one `EvaluatedCandidate` per distinct Callable signature, its `Signature` the callee's Function Type,
+    read only as `FnSig.FunctionType` (its steps read the Type whole), and its `ArgumentMap` mapped once and counted. A lone
+    signature's row goes to `BindValueCall` (SPEC 8.10); two or more are tried and ranked (`SelectBest`, SPEC 10.4), and the winner's
+    row is `BindValueCall`'s input. `ParameterOf` reads `FnSig.Parameter`: a call parameter's input in the executed function's
+    order (CallPlan's mapping), which for a static accessor, having no receiver (SPEC 11.3), is `Input(index + 1)`; `Input` keeps
+    the signature's two positions for SPEC 9.1 and the Origin inputs. `CallRelations`' reads and `CallableOriginFailure` read
+    `ParameterOf` over the solution's or row's view, bounded by the executed function's parameter count. Rejected: probing a lone
+    signature (its misfit would gain a "none of 1" party); renting the whole `CallEvaluation` for a form with no slots; `Input`
+    over a Function Type (no reader); `FnSig.InputCount` as the bound (2 for an accessor whose instance getter executes 1).
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
@@ -37384,13 +37578,13 @@ Closure row of `MirCases.Branch`).
     close; G1012 keeps the `finally`'s fault.
   - Amended by PLAN G1010 (R9 part B, Q-724, 2026-11-24): `Project.TryCreate` and `DependencyResolver.Load` classify only their own
     reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read) and the
-    configuration's two types around `ProjectFile.Load` (its deserializer's span a recorded limit, PLAN G1363); any other exception in
+    configuration's type around `ProjectFile.Load` (one type since R9-M15; its deserializer's span was a recorded limit, G1363); any other exception in
     a load propagates. The check entry owns the load's unit result (`CheckService.Load`: Blocked `ProjectLoadFailed_Kd` per failure,
     or one `CheckFaulted_Kd` at the project file), which `check --Format json` publishes and every language-server unit of the
     project shares; `WorkspaceCheck.Reusable` is the one reuse rule (a loaded project or a unit's result kept while its inputs are
     valid, unless Faulted). A load's every reason is written once through the service and logged. `ProjectFile`'s map checks own a
-    key's kind: one reader of a setting name, a key that is not a name the configuration's own note, so no reader exception leaves
-    `ProjectFile.Load` for a text `ConfigurationText` accepts (R9 part B's Revision 2). The Open line's `Project.TryCreate`'s
+    key's kind: one reader of a setting name, a key that is not a name the configuration's own note (R9 part B's Revision 2); a value
+    that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
@@ -37454,6 +37648,38 @@ Closure row of `MirCases.Branch`).
     rollback of six state pieces, a third run for a Drop chain; P1: the prefix is 7-9 % of the FIFO); a snapshot of the admission state
     at the miss (a second copy of each piece); a per-process store of analysed library bodies (B's ruling 1 on the parent design,
     O-381 (b)); the clean-end step (above).
+
+- **R9-M15 The project load's one failure type: the walk owns value kinds, a value read keeps Tinyhand alone (PLAN G1363, G1365)**
+  (Middle, 2026-11-30; Major; amends R9-M12 (its parse bullet: the callers receive the parse's failure as Load's
+  `ProjectConfigurationException`, not `TinyhandException`; and its G1010 amendment); under SPEC 23.1.2, 23.2.3, IMPL 20.1, 20.2;
+  design review ACCEPT WITH CONDITIONS, C1-C3)
+  - Rule: `ProjectFile.Load` throws only `ProjectConfigurationException` for the file's failures, one note per independent failure;
+    the text's parse (`ConfigurationText.ToBinary`, R9-M12) is its one note. Any other exception is the compiler's: it reaches
+    `CheckService.Load` (Faulted). `Project.TryCreate` and `DependencyResolver.Load` catch that type alone, so a dependency's parse
+    or value failure is the resolver's `InvalidConfiguration`, the root's form ("Invalid project configuration '<leaf>': …"), no
+    longer `InvalidProjectInput` (the read-failure path); `DependencyResolutionTest` pins that code.
+  - Three steps. The walk (`ValidateMapNames`) owns setting names, map kinds (one reader, `ReadSettingMap`: "{position} must be a
+    map.", the position naming the value: `NativeRequirements target 't'`, `Test.Environment`), OutputKind's rule (`KindOf`, the
+    setter's mapping too; the setter's fallback is an invariant) and NativeLibraries' array record rules (a nil or ill-typed record,
+    a self record without Name, a repeated self Name). The value read reads every other entry alone, framed as a one-entry map, by
+    `TinyhandSerializer.Deserialize<ProjectFile>` with one catch (`TryRead<T>`: "{setting} has an ill-typed value.", IMPL 20.2).
+    Construction reads, with no catch, exactly the named entries of the settings without a note; a failed setting reads as its
+    default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
+  - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
+    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
+  - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
+    initializers over `KotonohaIdentifier`, `DependencyReference`, `PackageSource`, `Testing.TestSettings`, `NativeRequirement`,
+    `CompileTimeSetting`, `NativeLibraryInput` and `NativePackageTarget`. A member with a custom formatter or a rule in its setter
+    joins the walk (`WalkReadsValue`, the set named once); its read is never left inside the value read's catch.
+  - Rejected: classifying by `InnerException` (a type list over a span with compiler code); a string-backed OutputKind (a second
+    representation); re-reading after a failure (try-then-fallback); one shared instance read setting by setting (relies on Tinyhand
+    reusing it); the shorthand's rule in the walk (a second owner beside `ValidateSupply`).
+  - Residual: the root's re-read of its serialized settings (`BuildTarget`, Project.cs:564; DependencyResolver.cs:394) is a load
+    too; a round trip whose text the walk rejects is the root's `InvalidConfiguration` (Blocked), not Faulted (PLAN G1605).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (36 rows),
+    `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
+    `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
+    `CheckJsonOutputTest.AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException`.
 
 ## Tatara (adopted 2026-11-19)
 
@@ -39864,3 +40090,19 @@ current plan's prefix (R7-M* during R7).
     verdict). Cost, which the owner accepted (O-562 (a), 2026-11-28): a disagreeing COFF archive that lld-link links consistently
     fails, and the verdict is per archive, so an archive that disagrees only for names the program does not reference fails too;
     llvm-ar, llvm-lib and the four supplies agree.
+- **T-M69 A native build runs in a process whose Tatara is alive** (Back, 2026-11-29; PLAN G1411; Major; design and probe
+  artifacts\units\b-build\design-g1411.md, probe-g1411.md; the Middle's reviews review-m-g1411.md, review-m-g1411-r2.md and its
+  diff review review-m-impl-g1411.md; the IMPL review review-impl-g1411.md; owner O-561 (c), 2026-11-28 23:12, which covers the vocabulary entry `--Native`). After a Tatara call
+  returns 2 (a fatal LLVM or LLD error, a crash caught by recovery, or LLD's canRunAgain false; tatara.h), every later call of the
+  process returns 2, so a solution's later valid project failed. NativeToolchain.Build, the one entry of a project's native build,
+  owns the process: its own until Tatara.FirstRefusal is non-null, then a fresh compiler process per build,
+  `build --Native <Name.link.json> <input>` (BuildForCaller; IMPL 20.3, 20.3.2), started as a JobProcess (T-M12) under the caller's
+  lock and reporting by JSON lines on its standard output. JobProcess gains a required input, its arguments, every argument quoted
+  as CommandLineToArgvW reads it (the runtime rebuilds the parsed arguments, so a quoted command name still matches: R3's probe);
+  run and test pass none. Solution.LoadProject, one input's load, is shared by PrepareProject and build --Native. The refused build
+  fails as itself and is never retried.
+  - Rejected: a child for every build (about +1.7 s in the dev form and +90 ms in AOT per build, measured under 17-87% load);
+    recovery in-process (LLD's contract; Tatara is linked into kimi.exe); a child per project (loses the solution's LangVersion,
+    misses kimi test); build --Manifest as the child (its parent's lock, no supply check); ending the command at the refusal (a valid
+    project never builds); System.Diagnostics.Process (the child outlived its parent); a child proving its parent (the internal
+    form's contract is stated; test's builds hold no lock either); a bare word left unquoted (dead code: R3's quoted child built).

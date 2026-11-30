@@ -515,11 +515,11 @@ internal readonly struct CallableInstance
     // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
     // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the
     // call, a local region that holds no Loans and is solved by its uses.
-    internal bool IsResultOnlyOrigin(BoundOrigin origin)
+    internal bool IsResultOnlyOrigin(BoundOrigin origin, Binding owner)
         => this.actual is not null && this.actualBinder is FunctionKoto && origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, this.actualBinder) &&
-            !Mentions(this.actual.Components[0], origin);
+            !Mentions(owner, this.actual.Components[0], origin);
 
-    private static bool Mentions(BoundType type, BoundOrigin origin)
+    private static bool Mentions(Binding owner, BoundType type, BoundOrigin origin)
     {
         if (!type.CarriesOrigin)
         {
@@ -531,17 +531,18 @@ internal readonly struct CallableInstance
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = owner.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (Names(type.OriginArguments[i], origin))
+            if (Names(parts.Origins[i], origin))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (Mentions(type.Components[i], origin))
+            if (Mentions(owner, parts.Types[i], origin))
             {
                 return true;
             }

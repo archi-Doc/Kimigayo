@@ -28,6 +28,7 @@ public class KimiOptions
         ("--locked", Kind.BareBoolean, Compiling, null),
         ("--Format", Kind.Value, [CheckCommand.Name, TestCommand.Name], ["text", "json"]),
         ("--Manifest", Kind.Value, [BuildCommand.Name], null),
+        ("--Native", Kind.Value, [BuildCommand.Name], null),
         ("--no-build", Kind.BareBoolean, [RunCommand.Name], null),
         ("--Report", Kind.Value, [ToolchainCommand.Name], null),
         ("--list", Kind.Flag, Testing, null),
@@ -68,6 +69,8 @@ public class KimiOptions
     public string Format { get; set; } = "text";
 
     public string? Manifest { get; set; }
+
+    public string? Native { get; set; }
 
     public bool NoBuild { get; set; }
 
@@ -159,6 +162,7 @@ public class KimiOptions
             Locked = Boolean("--locked"),
             Format = values.GetValueOrDefault("--Format") ?? "text",
             Manifest = values.GetValueOrDefault("--Manifest"),
+            Native = values.GetValueOrDefault("--Native"),
             NoBuild = Boolean("--no-build"),
             Report = values.GetValueOrDefault("--Report"),
         };
