@@ -15,9 +15,17 @@ internal sealed class ExplicitAdaptationPlan
 
     internal bool IsShorthand { get; set; }
 
+    // SPEC 5.2.1 condition 3, 8.15.2: whether the result derives from the operand in some admitted case (Derives over each case's Types).
+    internal bool Derived { get; set; }
+
     internal BoundType? AddressBorrow { get; set; }
 
     internal bool Creates => (this.Operations & (1U << (int)ConversionBinding.ObjectCreation)) != 0;
+
+    // SPEC 5.2.1 condition 3, 5.4, 5.5: whether an operation derives its result from the operand: a conversion between raw pointer Types or
+    // a raw pointer's Copy, never usize's or an address (P@raw).
+    internal static bool Derives(ConversionBinding operation, BoundType? source, BoundType? target)
+        => operation is ConversionBinding.Pointer or ConversionBinding.Identity && source is { IsPointer: true } && target is { IsPointer: true };
 
     internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, bool shorthand = false)
     {

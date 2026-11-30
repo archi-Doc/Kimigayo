@@ -234,8 +234,9 @@ public sealed partial class Binding
         // One step of the walk from a node toward what it is reached from (UsesExclusively climbs it): a group's operand, the path's next
         // Place (NextPathStep, step), or a derived pointer's operand, SPEC 5.2.1 condition 3's closed list (5.3, 5.4): a displacement
         // `p + n` or `p - n`, a conversion between raw pointer Types, an Origin-stating or Origin-dropping conversion or fit, or an identity
-        // conversion, each keeping the operand's provenance; null where none. No other form derives: a `usize` round trip has none (5.5), and
-        // a pointer a call with a body returns is not derived from its arguments (the owner's O-76 (b) (i)).
+        // conversion, each keeping the operand's provenance, a case adaptation's in some admitted case (DerivesFromOperand, 8.15.2); null
+        // where none. No other form derives: a `usize` round trip has none (5.5), and a pointer a call with a body returns is not derived
+        // from its arguments (the owner's O-76 (b) (i)).
         private Koto? Below(Koto node, out PathStep step)
         {
             step = binding.NextPathStep(node, out var next);
@@ -246,8 +247,7 @@ public sealed partial class Binding
                 _ when !ReferenceEquals(next, node) => next,
                 BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus } displacement when displacement.BoundType is { IsPointer: true } &&
                     displacement.Left.BoundType is { IsPointer: true } => displacement.Left,
-                ConversionKoto { ConversionBinding: ConversionBinding.Pointer or ConversionBinding.Identity } conversion when
-                    conversion.BoundType is { IsPointer: true } && conversion.Left.BoundType is { IsPointer: true } => conversion.Left,
+                ConversionKoto conversion when binding.DerivesFromOperand(conversion) => conversion.Left,
                 _ => null,
             };
         }

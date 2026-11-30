@@ -21,6 +21,13 @@ public sealed partial class Binding
                 (this.ResultSemantics(plan.Target, this.ConstraintScope(conversion), conversion) & (SemanticsMask.Uniq | SemanticsMask.ObjUniq)) != 0
             : conversion.BoundType is { } target && AdaptationBorrow(conversion.ConversionBinding, target) == true;
 
+    // SPEC 5.2.1 condition 3, 5.4, 8.15.2: whether the result is a raw pointer derived from the operand in some admitted case: a conversion
+    // between raw pointer Types or a raw pointer's Copy, never usize's or an address. The conversion's owner decides it once, per case on
+    // the case path (ExplicitAdaptationPlan.Derived).
+    internal bool DerivesFromOperand(ConversionKoto conversion)
+        => conversion.ConversionBinding == ConversionBinding.CaseAdaptation ? this.AdaptationOf(conversion) is { Derived: true }
+            : ExplicitAdaptationPlan.Derives(conversion.ConversionBinding, conversion.Left.BoundType, conversion.BoundType);
+
     // Inputs and acquisition were verified at definition. A context substitutes them and selects the canonical factory.
     internal CallPlan ResolveObjectCreation(ConversionKoto conversion, BoundType source, BoundType target, CallPlan destination)
     {
@@ -112,6 +119,7 @@ public sealed partial class Binding
         }
 
         uint operations = 0;
+        var derived = false;
         BoundType? creationSource = null;
         BoundType? creationTarget = null;
         var caseCount = this.caseBinders.Count;
@@ -129,6 +137,7 @@ public sealed partial class Binding
                 cases.AsSpan(0, caseCount),
                 0,
                 ref operations,
+                ref derived,
                 ref creationSource,
                 ref creationTarget);
             if (verdict != true)
@@ -151,6 +160,7 @@ public sealed partial class Binding
         plan.Target = target;
         plan.Operations = operations;
         plan.IsShorthand = shorthand;
+        plan.Derived = derived;
         plan.AddressBorrow = (operations & (1U << (int)ConversionBinding.Address)) == 0 ? null
             : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left));
         if (plan.Creates)
@@ -164,7 +174,7 @@ public sealed partial class Binding
     }
 
     // Judges the cases a row selects up to the first that fails (false); otherwise null when some hold only but for a Borrow Binding
-    // cannot form yet, true when all hold (CheckAdaptationCase).
+    // cannot form yet, true when all hold (CheckAdaptationCase). Each admitted case adds its operation and whether it derives (Derives).
     private bool? CheckAdaptationRows(
         ConversionKoto conversion,
         BindingScope scope,
@@ -176,6 +186,7 @@ public sealed partial class Binding
         Span<PairCase> cases,
         int caseCount,
         ref uint operations,
+        ref bool derived,
         ref BoundType? creationSource,
         ref BoundType? creationTarget)
     {
@@ -214,6 +225,7 @@ public sealed partial class Binding
                         cases,
                         caseCount + 1,
                         ref operations,
+                        ref derived,
                         ref creationSource,
                         ref creationTarget);
                     if (row == false)
@@ -242,6 +254,7 @@ public sealed partial class Binding
         }
 
         operations |= 1U << (int)operation;
+        derived |= ExplicitAdaptationPlan.Derives(operation, source, target);
         if (operation == ConversionBinding.ObjectCreation)
         {
             creationSource ??= source;
