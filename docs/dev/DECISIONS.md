@@ -19561,6 +19561,46 @@ its close)
     not the parameter, because `Binding.ContainerReferences.cs:232` reads a parameter's `Declaration`, which is its function. The
     fix at the cause (`reader.md` §4): `BeginOriginDeclaration` records the binding it hit as the Related fact, and
     `EarlierBindingName` goes. PLAN G1375 keeps that half.
+- **BU-299 A construct's Subject Place keeps the Type its binding read (PLAN G1076's late remainder)** (2026-12-01; Front, Binding
+  with one MIR hunk the Middle read; Major; design `artifacts\units\g1076l\design.md` §3 as F's G1076L-2 (items 2-3) and G1076L-3
+  revised it; the independent review `review.md` (B1, B2 taken); the Middle's read of R2 `m-read\read.md`, SOUND WITH CONDITIONS,
+  conditions 1-3 taken) SPEC 15.1.6, 17.3, 23.1.2. Supersedes PLAN G1076's "common fix" (a construct over a resting Subject
+  publishing its arms and body with failed-slot Pattern bindings, BU-234's representation): applied late, the bindings become failed
+  slots after their bodies bound, so their uses stay Resolved and typed; a dependent record would need a rebind, a second walk over
+  the bodies or a second copy of ConsultTypeSource's rule, and it would drop b.moptq's independent `TransferRequired_Kd q`
+  (G1076L-1 item 1). BU-251's early path is unchanged.
+  - **Rule.** The Subject is evaluated once into its construct's Subject Place (15.1.6). As a local keeps its Type over a late-rested
+    initializer (rule W, R7-M64, BU-103), the Subject Place keeps the Type its binding read: a late rest of the Subject expression
+    only derives its value. One place both rests meet: the plan's one read of the Subject's Type.
+  - **R1 (Binding):** `BoundMatch.SubjectType`, the Subject value's Type as bound, written once by each plan's producer: BindMatch
+    right after BindNode (a match's Subject, a `try`'s operand; before AcquireSubject rebuilds an acquired Subject at the construct's
+    region, so a bare stored `ref`/`objref` Subject keeps BU-270's named Origin) and BeginIterationStep (a `for`'s iterable as bound;
+    the Middle's condition 1: a bare stored reference iterable forms no borrow, so `$for.subject` would otherwise have no Type).
+    `Reset` clears it. Null exactly where the Subject failed at binding (BU-251's resting leaves). It differs from the root
+    position's `MatchedType` by the named Origin against the region, and by surviving a late rest.
+  - **R2 (MIR, the Middle's file):** `MirBuilder.HoldSubject` holds the Subject at `SubjectBorrow ?? SubjectType`, replacing
+    `KnownType(expression)` (a consumer re-deriving what the plan owns). `Assign` of an Error expression into the typed Subject Place
+    derives its value, as for a typed local. Without a late rest the two Types are equal (the Middle's read §3), so no MirDumpTest
+    golden moves; MirBuildTest `ABareStoredReferenceSubjectIsHeldAtItsBoundType` pins the parameter's Type (ReferenceEquals) for
+    `match r` and iterations.kimi's `sum`.
+  - **R3 (Binding, `CompleteDependent`):** the late walk stops short of a Subject only where its construct borrows it in place:
+    `IsBorrowedSubject` reads `BoundMatch.Mode` for a match or `try` (by `BoundMatch.Of`, HIR's accessor: a loop step's synthetic
+    match has no indexed plan and borrows nothing) and `ForKoto.Mode` for a `for` (never the decomposition plan's Mode, always
+    ByValue). A Subject held by value (a `try`'s operand, 17.3; a temporary) is consumed as an initializer is, so the Places built on
+    the node inside it rest (D-823's invariant); the walk climbs only groups and Place steps (BuiltOn), so a mode other than ByValue
+    is a Subject Place borrowed in place.
+  - **HIR:** the Subject rule (`Binding.Hir.Patterns.cs`) reads `SubjectType` for the stored Type that chooses ReferenceRead,
+    SharedBorrow or Reborrow, the same fact (the Middle's condition 3), so a late rest of the Subject node itself leaves the
+    published Adjust (twin `temp\g1076l\idxlate`, a late-rested index Subject: the same cell on the base and the head).
+  - **Moves (Q13; only `InternalInvariant_Kd` goes):** PropertyBindingTest rows a.mopt, q.moptnob, q.mtup, c1r, c1rloop, g.moptlocal
+    (R1+R2), `try w.pos.o` and `try (w.pos.o)` (R3+R2); new rows b.moptq (keeps `TransferRequired_Kd q`), the guard twin of a.mopt
+    and the `try` V twin. By-value group Subjects (rows 720-721, `match (w.opt)`) are unchanged though R3 now rests the group. No V
+    program gains a record; no record is dropped.
+  - **Landed as:** `claude/f-g1076l` 476b41b0ad (R1, R2 and the Origin row) and c7b120e39c (R3, HIR, the comment, the `try` rows and
+    both twins); Q5 net +19 and +12.
+  - **Cost:** one field per plan, one read per construct, one Mode read at the walk's top; no scaling row.
+  - **Rejected:** the root `MatchedType` as the held Type (it moves BU-270's Origin to the region; review B1 fix 2); the plan Mode
+    for a `for` (review B2); failed-slot bindings applied late (above).
 - **BU-260 G464: no per-use formation enters a nested signature; one judge of each half and of a call's instantiated input; a
   decision over a written Type rests on its failed occurrence where it is made** (2026-11-24; Q-765, D-1265; PLAN G464, Q17 classes 3
   and 4; R7-E3 E3e; B's planning decision, rulings 1-24; Major; design review C-523 Revision 1: the Middle ACCEPT WITH CONDITIONS, the Front
