@@ -743,7 +743,7 @@ public sealed partial class Binding
                 {
                     var normalized = this.ContractConstraint(substituted, premises, self);
                     var receiver = normalized.Mask == SemanticsMask.Ref ? SemanticsKind.Ref : normalized.Mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
-                    var available = this.AvailableCallableEffects(normalized.Subject!, normalized.RequiredType!, receiver, premises);
+                    var available = this.AvailableCallableEffects(normalized.Subject!, normalized.RequiredType!, receiver, premises) == true;
                     for (var e = 0; e < clause.EffectBounds.Count; e++)
                     {
                         if (!this.AppliesBound(clause.EffectBounds[e]))

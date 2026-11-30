@@ -25,15 +25,16 @@ public sealed partial class Binding
     /// <param name="at">The call or binding whose premises apply.</param>
     /// <returns>Whether confined is available from matching clauses with an equal or stronger receiver.</returns>
     internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, Koto at)
-        => this.AvailableCallableEffects(type, signature, receiver, this.ConstraintScope(at));
+        => this.AvailableCallableEffects(type, signature, receiver, this.ConstraintScope(at)) == true;
 
-    internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence = null)
+    internal bool? AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence = null)
     {
         // SPEC 8.11.4: the evidence is a premise on the Type with the signature, an equal or stronger receiver and the bound: the
         // Type's available Callable rows whose Source is a written premise (a Contract-wide clause carries no bound list), each
         // with the union of the bounds of the clauses of its fact's Statements in its environment (ContractSolver's FirstRows;
         // ConstraintEnvironment.States: the in-place one and each recorded, as an override's inherited premise's, SPEC 6.4.2 step 3).
-        // The evidence names the clause's declaration and written premise.
+        // The evidence names the clause's declaration and written premise. Null where the answer is negative over cut rows and refused
+        // (e2-7 R3.3: read by the open site frame's node, QuerySite's carrier; SPEC 8.3.3: an Unknown, never the bound's absence).
         var confined = false;
         var required = this.CallableContractType(signature, scope);
         var start = this.premiseRows.Count;
@@ -70,13 +71,7 @@ public sealed partial class Binding
         }
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
-        if (!confined)
-        {
-            // e2-7 R3.3: false over cut rows is a negative answer, read by the open site frame's node (QuerySite's carrier).
-            this.ReadIdentityLimit(this.consultationNode, scope, classes);
-        }
-
-        return confined;
+        return confined || !this.ReadIdentityLimit(this.consultationNode, scope, classes) ? confined : null;
     }
 
     private static bool ReceiverCovers(SemanticsMask premise, SemanticsKind receiver)
@@ -99,7 +94,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.11.4: the selected uses of bounded Callable clauses: each selected call, function reference and Type formation, located at
-    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass.
+    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass,
+    // where each use's answer is read (CheckCallableEffectUses).
     private void CollectCallableEffectUses()
     {
         this.callableEffectUses.Clear();
@@ -179,7 +175,14 @@ public sealed partial class Binding
                 }
             }
 
-            this.callableEffectUses.Add(new(at, use, clause, subject, substituted.RequiredType!, receiver));
+            var found = new CallableEffectUse(at, use, clause, subject, substituted.RequiredType!, receiver);
+            this.callableEffectUses.Add(found);
+
+            // SPEC 8.3.3: the obligation's answer (CallableUseAnswer), read while the pass records, in a site frame at the use outside
+            // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
+            var frame = this.BeginConsultation(at);
+            this.CallableUseAnswer(found);
+            this.DropConsultation(frame);
         }
     }
 
