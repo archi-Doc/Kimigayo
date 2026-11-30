@@ -11,7 +11,7 @@ public sealed partial class Binding
 
     internal static bool SupportsIdentityAcquisition(BoundType type)
         => type.HandleMode is not null ||
-            type.Semantics is SemanticsKind.Owner or SemanticsKind.Raw;
+            type.Semantics is SemanticsKind.Owner;
 
     // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
     internal static bool IsCopyOperation(ConversionKoto conversion)
@@ -624,7 +624,7 @@ public sealed partial class Binding
 
         if (source.IsPointer || target.IsPointer)
         {
-            return this.CompletePointerConversion(conversion, source, target);
+            return this.CompletePointerConversion(conversion, scope, source, target);
         }
 
         if (!plain)

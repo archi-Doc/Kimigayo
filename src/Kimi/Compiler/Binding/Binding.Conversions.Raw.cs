@@ -57,7 +57,7 @@ public sealed partial class Binding
     // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer. SPEC 5.7: a pointer keeps its raw
     // Origin unless the target states one, which is a fit of the source's Origin (none for usize) outside an unsafe context and a
     // claim, which records no relation, inside one.
-    private BoundType? CompletePointerConversion(ConversionKoto conversion, BoundType source, BoundType target)
+    private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         if ((source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||
             (ReferenceEquals(source, BoundType.USize) && target.IsPointer))
@@ -76,6 +76,14 @@ public sealed partial class Binding
                         target = this.types.Rebuild(target, [source.Components[0]], null, []);
                         break;
                 }
+            }
+
+            switch (this.CheckAdaptationCase(conversion, scope, source, target, ConversionBinding.Pointer, []))
+            {
+                case null:
+                    throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
+                case false:
+                    return Complete(conversion, null);
             }
 
             if (target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer)
