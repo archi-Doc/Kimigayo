@@ -71,9 +71,11 @@ public sealed partial class Binding
     // the regions read through (ReadThrough), each set one variable whose members keep their own rows. regionVariables: a region's
     // variable, an index into outlivesVariables; while the pass's visit of it is open, its outlivesStack position complemented (< 0); a
     // waiting region not yet visited, Unvisited. outlivesMembers: each variable's members, one run per variable in closing order. A run
-    // (FixDeclaredRegions' close, RegionValue's `var` candidate) records both list counts on entry and, in a `finally`, removes the keys of
-    // the members it added and truncates both lists to those counts (EndOutlivesRun), so a run nested in another leaves the outer one
-    // intact. Readers reach the tables by index only, as a nested run appends to them.
+    // (FixDeclaredRegions' close, RegionValue's `var` candidate) records both list counts on entry (BeginOutlivesRun) and, in a `finally`,
+    // removes the keys of the members it added and truncates both lists to those counts (EndOutlivesRun), so a run nested in another
+    // leaves the outer one intact. Readers reach the tables by index only, as a nested run appends to them. outlivesKept: the first
+    // Members members and Variables variables, earlier runs' closed variables, which later runs meet as closed; they hold at region-graph
+    // version Version (-1 once stale) while no body is being bound (DECISIONS R7-M<t4d-j3>).
     private readonly Dictionary<BoundOrigin, int> regionVariables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> outlivesMembers = new();
     private readonly List<OutlivesVariable> outlivesVariables = new();
@@ -95,6 +97,7 @@ public sealed partial class Binding
     private int regionVersion;
     private int regionValues;
     private int valueInVersion = -1;
+    private (int Members, int Variables, int Version) outlivesKept; // The outlives cycles' kept variables (above).
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a local region with
     // no answer yet (RegionBounded false), which stays the region: the reader's answer depends on that body's binding (StaticOrigin).
@@ -309,12 +312,7 @@ public sealed partial class Binding
             return this.ReadValueIn(origin, function);
         }
 
-        if (this.valueInVersion != this.regionVersion)
-        {
-            this.valueInReads.Clear();
-            this.valueInVersion = this.regionVersion;
-        }
-
+        this.ReadsAtVersion();
         var body = SourceRef.Written(function);
         Debug.Assert(function is null || body != default, "A body ValueIn's memo keys is numbered: an unnumbered one would key as no body (SourceRef.Written's default).");
         var key = (origin, body);
@@ -343,7 +341,8 @@ public sealed partial class Binding
     // `var` region of the own body in the region's outlives cycle (OutlivesCycles; a cycle of definitions, which share one solved value)
     // is read through its own bounds, so a value names regions of enclosing bodies and `var` regions of its own body outside the cycle:
     // each read moves down that body's definitions or one body outward. A `var` region's value is computed once per graph version once
-    // its body is bound (the owner's O-426 (a)); a frozen row of the library layer is read, never written (contract C, PLAN G949 S1-1),
+    // its body is bound (the owner's O-426 (a)), each `var` region visited once per version (outlivesKept); a frozen row of the library
+    // layer is read, never written (contract C, PLAN G949 S1-1),
     // so its value is computed at each read. Each result is read as a judging reader reads it, its receivers resolved over its completion
     // (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw: so every reader of a value,
     // the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its receiver.
@@ -365,7 +364,7 @@ public sealed partial class Binding
             return region.Solution is { } solved ? this.ResolveReceiver(this.CompletedOrigin(solved)) : null;
         }
 
-        var (body, members, variables) = (BodyOwner(binder), this.outlivesMembers.Count, this.outlivesVariables.Count);
+        var (body, (members, variables)) = (BodyOwner(binder), this.BeginOutlivesRun());
         var upper = default((bool Read, BoundOrigin? Value));
         BoundOrigin? solution;
         try
@@ -523,6 +522,18 @@ public sealed partial class Binding
         return changed ? read : origin;
     }
 
+    // ValueIn's reads and the kept outlives variables (outlivesKept) hold for one region-graph version once no body is being bound
+    // (valueInVersion; stale at each run's start, BeginRun, and at a completed default): at a new version the reads are cleared, capacity
+    // kept, and the kept variables marked stale.
+    private void ReadsAtVersion()
+    {
+        if (this.valueInVersion != this.regionVersion)
+        {
+            this.valueInReads.Clear();
+            (this.valueInVersion, this.outlivesKept.Version) = (this.regionVersion, -1);
+        }
+    }
+
     // SPEC 15.3.6 (R7-O2 A1): whether a local region's recorded bounds are complete, so that its candidate has an answer: its body is not
     // being bound, that is the forming body is neither its body nor evaluated or declared in it (a Closure's body, bound at its literal, or
     // a named function's: the EvaluatingBody chain, R7-O3 O3-A), or its body is a Closure whose binding has ended
@@ -650,7 +661,8 @@ public sealed partial class Binding
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded. Each
     // set closes at its root as one variable (OutlivesVariable, created fixed), its members in stack order. A root that has a variable
-    // already is not visited again. A run starts with an empty stack: a visit reads no candidate (BoundAtoms), so no run nests in it.
+    // already, a kept one (outlivesKept) included, is not visited again. A run starts with an empty stack: a visit reads no candidate
+    // (BoundAtoms), so no run nests in it.
     private void OutlivesCycles(BoundOrigin root, Koto? body)
     {
         if (this.outlivesStack.Count != 0)
@@ -712,10 +724,43 @@ public sealed partial class Binding
         return own;
     }
 
-    // The end of an outlives-cycle run that began at these list counts: the keys of the members it added are removed and both lists
-    // truncated, so the enclosing run's entries stay. O(the run's members).
+    // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to. A run that begins on the kept variables where
+    // they do not hold (stale, or a body being bound) drops them: their keys removed and both lists cleared, capacity kept.
+    private (int Members, int Variables) BeginOutlivesRun()
+    {
+        if (!this.formingBody.IsBody)
+        {
+            this.ReadsAtVersion();
+        }
+
+        var kept = this.outlivesKept;
+        if (this.outlivesVariables.Count == kept.Variables && (this.formingBody.IsBody || kept.Version != this.regionVersion))
+        {
+            for (var m = 0; m < kept.Members; m++)
+            {
+                this.regionVariables.Remove(this.outlivesMembers[m]);
+            }
+
+            this.outlivesMembers.Clear();
+            this.outlivesVariables.Clear();
+            this.outlivesKept = (0, 0, this.regionVersion);
+        }
+
+        return (this.outlivesMembers.Count, this.outlivesVariables.Count);
+    }
+
+    // The end of an outlives-cycle run that began at these list counts: a run that began below the kept variables, or on them while they
+    // hold, adds its closed variables to them; any other has the keys of the members it added removed and both lists truncated, so the
+    // enclosing run's entries stay. O(the run's members).
     private void EndOutlivesRun(int members, int variables)
     {
+        var kept = this.outlivesKept;
+        if (variables < kept.Variables || (variables == kept.Variables && !this.formingBody.IsBody && kept.Version == this.regionVersion))
+        {
+            this.outlivesKept = (this.outlivesMembers.Count, this.outlivesVariables.Count, kept.Version);
+            return;
+        }
+
         for (var m = members; m < this.outlivesMembers.Count; m++)
         {
             this.regionVariables.Remove(this.outlivesMembers[m]);
@@ -876,7 +921,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (table, members, variables, body) = (this.regionVariables, this.outlivesMembers.Count, this.outlivesVariables.Count, BodyOwner(local));
+        var (table, (members, variables), body) = (this.regionVariables, this.BeginOutlivesRun(), BodyOwner(local));
         try
         {
             foreach (var (_, region) in declaration.SubstitutionPairs)
