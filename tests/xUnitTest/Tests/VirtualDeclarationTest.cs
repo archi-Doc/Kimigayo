@@ -218,10 +218,15 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 19.4 checks modifier placement in excluded syntax too, so an excluded root virtual function keeps 6.4.1's record at its
+    // modifier (G1511 c2).
     [Fact]
     public void ExcludedDeclarationsAndDuplicateModifiersKeepOrdinarySyntaxRules()
     {
-        AssertValid(Parse("#if false\nvirtual func excluded() => ()\nlet value = 1"));
+        const string Excluded = "#if false\nvirtual func excluded() => ()\nlet value = 1";
+        var placement = Assert.Single(TestDiagnostics.Of(Parse(Excluded)));
+        Assert.Equal("InvalidVirtualDeclaration_Kd", placement.Code);
+        Assert.Equal(Excluded.IndexOf("virtual", StringComparison.Ordinal), placement.Span.Start);
         const string Source = "open struct Base\n    public virtual virtual func read(self: objref/Self) => ()\nstruct Following";
         var tree = Parse(Source);
         var error = Assert.Single(TestDiagnostics.Of(tree));
