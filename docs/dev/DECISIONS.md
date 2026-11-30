@@ -19914,7 +19914,7 @@ its close)
     run (not ready) records nothing and a later run re-reads the entries it formed. Done and a re-entry read the formed entries. Error
     rests: the literal's binding fails with the entry's recorded failure, and the demanding local completes as dependent on the
     literal, as body order binds no body after a failed entry (SPEC 23.1.2; clo_bad_entry_hdr's two independent records, the entry's
-    InvalidCaptureBinding_Kd 2:13 and the early header's own MissingOriginBinding_Kd 4:20). An entry's record that a body header's
+    InvalidCaptureBinding_Kd 2:13 and the early header's own MissingOriginBinding_Kd 4:20). Superseded in part by R7-M150's N6b Entries item: the literal rests on its first failed entry and its body is bound, since the reason that body order binds no body after a failed entry no longer holds (R7-M150 binds every part). The Not ready item's two Error causes are not the only ones: a repeated name and a failed enclosing literal's environment also make the query Error (`FormEnvironment`, `CaptureEntries`). An entry's record that a body header's
     demand made first is no input of the literal's header fit, so `FailClosureHeader`'s transitional branch (a header's earlier located
     limit) does not count the Environment query's failure (`QueryRecord`) and the mismatch is its own record beside it (SPEC 23.1.2;
     F's G230H-12 C-b: thdr_inf TypeMismatch_Kd 2:18 and DuplicateBinding_Kd 2:27).
@@ -32330,15 +32330,46 @@ Closure row of `MirCases.Branch`).
     satisfy the requirement, nothing it reads failed, is the conformance's own record with the requirement and the specification (F's
     N6-7). The check continues past the hole to the other requirements (rid-i's MissingContractImplementation_Kd, SPEC 8.6.3, its
     label; PLAN G1530).
+  - **Representation (N6b).** A capture entry is a node (`CaptureKoto : Koto`, `KotoKind.CaptureEntry`; Parsing): the indexer lists
+    it and indexes nothing under it, HIR reads it as syntax and Binding binds it only through its literal (no BindNode arm). Reason:
+    the range rule works per node (Binding.Diagnostics.Prerequisites.cs's read rests, R7-M152), and publication walks only listed
+    nodes. An entry's problem takes its entry as subject and key (DIAGNOSTICS.md, the capture-entry paragraph). An effect item's
+    syntax is indexed in its own context (`IndexEntryKind.Selector`, Binding.Indexing.cs): reset, except that the Type arguments of
+    its written argument lists, Type positions whatever the head (SPEC 9.7), are indexed (`IsSelectorArgument`, also read by
+    `EffectSyntaxCompleter`), so they publish their own records. Reason: indexing the head would publish the former's arity record
+    beside the item's own NotReference.
+  - **Entries (N6b).** Every entry of a written list is judged once, at its node (`CaptureEntries`): its own record there, or a
+    rest on its source where that source's TypeSource is Invalid (BU-265's test, kept). A source with no Type and a TypeSource not
+    Invalid is pending (BU-265). The query is Error where the list repeats a name, an entry failed, or the enclosing literal's
+    environment failed (SPEC 7.7.2: an inner entry acquires through it). The literal then rests on the first failed entry, else on
+    the enclosing literal. Its body is bound (`BindConcreteClosure`; a body local through `BindVariableCore`), and its completion
+    keeps that rest (`PublishClosure` reads the Environment answer): the creation has no Type, so HIR publishes it as an Error
+    (`HasFacts`' Closure row reads the Type the builder reads, R4-M61), and its definition is published (R5-M63). R4-M61's fact
+    list now reads the Closure creation's Type (and its definition), where it read its Signature. An entry
+    initializes its binding as `let x = x@op` would (SPEC 7.7.2). Each entry whose binding did not form, failed before it or
+    pending, declares its binding without a Type; an `x@uniq` of a let binding forms none, as `let x = x@uniq` forms no Type
+    (`Capture` refuses it before the binding forms). A value use of it rests on the entry (TypeSource's row: a Capture binding's
+    source is its entry), and a pending entry rests on the list's failure. A bare entry that must move keeps its binding's Type, as
+    `let x = x` does, so the body's uses are judged on it. Otherwise a pending source leaves the query abandoned with nothing recorded, the
+    literal resting on it, as BU-265 states. Reason: an entry's own record is independent of the others (SPEC 23.1.2). Pending
+    decides only where nothing failed, so no record is made twice, and an Error answer is final in the pass, so no list rests
+    forever. BU-265's Invariant reason, that body order binds no body after a failed entry, no longer holds: this rule binds every
+    part. Rejected:
+    - `HasFailureCauses` as the pending test (N6-8), and a walk of `FailureReported` or `RestsOnReported`. A local's provisional
+      MissingType at an early demand counts (t12h-header-names-k, p-pending-pattern-h; through a chain, p-pending-chain-h).
+    - A Type-less source failed at the literal's own binding (N6-10's fact). An early demand runs that binding before the source
+      binds, so a valid program would record (b-early-literal: UnresolvedBinding_Kd 6:9 by code). A fact telling a final record from
+      a provisional one is a new representation, so G1465 stays open for the list case.
+    - An inner body left unbound under a failed enclosing literal (N2 (ii)): it loses the inner entry's own record (n2-i's 4:23).
   - **Rows (N6a):** function reference, associated specification, conformance, a parameter's attribute chain and a Case Pattern's
-    payloads. G747 is the first application. N6b adds the Closure literal and its entries (a capture entry becomes a node); N6c the
-    import requirements. The effect selector (G533) and the requirement Type (G686 h2) stay open.
+    payloads. G747 is the first application. N6b adds the Closure literal and its entries (a capture entry is a node) and the effect
+    selector's Type arguments (G533); N6c the import requirements. The requirement Type (G686 h2) stays open.
   - **Records:** on rejected programs only (Q13); no acceptance move. Counted by code: a comparison reading a failed identity only
     through a requirement's premise records (reqcx, +1 IncompatibleContractImplementation_Kd), since `TypeHole`'s fact is the
     conformance's own identities; casefailqual's `.Some` over A's failed payload Type rests (rule W, -1 InvalidPattern_Kd); t-k7g's
     parameter over the failed Item keeps get's identification record (+1 MissingContractImplementation_Kd, a dependent record). The
     relation-owned rule (an identity with no Type read as a held one, part by part: Unknown, no evidence) would drop reqcx's record
-    and replace `CompatibleRequirement`'s read; it is the Front's open issue (PLAN G1551).
+    and replace `CompatibleRequirement`'s read; it is the Front's open issue (PLAN G1551). N6b: an entry's record moves from its literal to the entry (InvalidCaptureBinding_Kd, 20; among them clo_bad_entry_hdr's `zz` and the diagnostic snapshot's mutation/missing-capture 19:39). Added: later entries' records (InvalidCaptureBinding_Kd +4), the now-bound bodies' and later entries' own lookups and an inner literal's entries and body under a failed enclosing literal (UnresolvedBinding_Kd +13; t13's missing3, n2-i's nope2 and missing5, n2-ii's missing6), beside an entry that must move ConditionalCaptureTest's `value@follow` (TransferRequired_Kd +1), a second entry's interim row (Unsupported_Kd +1, g317-move-pair's `x@move`), and at an Origin use of an unformed entry in a body now bound InvalidOriginBinding_Kd (o-entry-origin-body 4:31, +1; the read is PLAN G1625's). The selector's argument records are added (UnresolvedBinding_Kd +10). InvalidEffectBound_Kd is removed under rule W where the selector failed only in an argument (-4; f03 and the `P<>` rows of EffectBoundDeclarationTest, whose syntax-Error argument the item now rests on; BU-281's second record stays for own faults). No acceptance move.
   - **Rejected:**
     - a "bind the rest" flag;
     - suppressing records afterwards;
@@ -37613,6 +37644,7 @@ Closure row of `MirCases.Branch`).
     key's kind: one reader of a setting name, a key that is not a name the configuration's own note (R9 part B's Revision 2); a value
     that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
+  - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's fifth step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD (PLAN G1624). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables, and `Console.Out` is restored in the step's own `finally`. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
