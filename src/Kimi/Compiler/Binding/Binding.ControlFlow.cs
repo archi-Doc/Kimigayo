@@ -50,8 +50,8 @@ public sealed partial class Binding
         => (FailureRank(a), a).CompareTo((FailureRank(b), b)) >= 0 ? a : b;
 
     /// <summary>Selects the result Type that every supplied Type fits, independently of source order (SPEC 14.9.2).</summary>
-    /// <param name="types">The non-Never source Types.</param>
-    /// <param name="scope">The scope supplying read-Type Constraints.</param>
+    /// <param name="types">The non-Never source Types, a scratch list formed in place.</param>
+    /// <param name="scope">The join's view, which forms the sources and supplies read-Type Constraints.</param>
     /// <param name="site">The site of the judgment that needs the answer (QuerySite).</param>
     /// <param name="failure">The join's failure where no single supplied Type accepts all sources, else None (SPEC 14.9.2 step 2,
     /// 15.6.1): Shape where a source's structural part differs from the first source's, else the first failing pair's kind.</param>
@@ -59,6 +59,11 @@ public sealed partial class Binding
     internal BoundType? SelectCommonType(List<BoundType> types, BindingScope scope, QuerySite site, out ComparisonFailureKind failure)
     {
         failure = ComparisonFailureKind.None;
+        for (var i = 0; i < types.Count; i++)
+        {
+            types[i] = this.ClassForm(types[i], scope, out _); // SPEC 8.2.3, 14.9.2 step 2: the sources meet in their classes' form in the join's view ((ii); PLAN G1226)
+        }
+
         for (var i = 0; i < types.Count; i++)
         {
             var candidate = types[i];
@@ -382,7 +387,7 @@ public sealed partial class Binding
             {
                 ComparisonFailure fit;
                 var value = values[i] ?? node;
-                if (!(this.RegionalAt(types[i], common, value) ? this.CheckTypeUse(types[i], common, value, out fit) : this.FitsValueAt(types[i], common, node, value, out fit)))
+                if (!(this.RegionalAt(types[i], common, value) ? this.CheckTypeUse(types[i], common, value, OriginVariance.Covariant, out fit) : this.FitsValueAt(types[i], common, node, value, out fit)))
                 {
                     context.Conflict(fit.Kind);
                     if (failed is null)

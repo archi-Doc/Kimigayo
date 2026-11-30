@@ -269,7 +269,7 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
-        "Binding.Conversions.cs:BindConversion=10 formed",
+        "Binding.Conversions.cs:BindConversion=6 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
         "Binding.Conversions.cs:IsNeverValue=1 kind",
         "Binding.Conversions.cs:IsRuntimeRecordType=3 kind",
@@ -325,8 +325,6 @@ public class ArchitectureRulesTest
         "Binding.NumericConversions.cs:TryFloatLiteral=1 kind",
         "Binding.ObjectViews.cs:FindObjectErasure=1 declared",
         "Binding.ObjectViews.cs:FindObjectErasure=2 key",
-        "Binding.ObjectViews.cs:ObjectUpcastFits=1 formed",
-        "Binding.ObjectViews.cs:RequireObjectErasure=1 sufficient",
         "Binding.OpenOrigins.cs:FillOpenOrigins=1 sufficient",
         "Binding.OpenOrigins.cs:FillOpenOrigins=1 unchanged",
         "Binding.OpenOrigins.cs:OpenKnownOrigins=1 unchanged",
@@ -453,7 +451,7 @@ public class ArchitectureRulesTest
         "BindingModel.cs:IsWrappingInteger=1 representation",
         "ExplicitAdaptationPlan.cs:PointerOperation=1 formed",
         "ExplicitAdaptationPlan.cs:PointerOperation=2 kind",
-        "ExplicitAdaptationPlan.cs:Select=7 formed",
+        "ExplicitAdaptationPlan.cs:Select=1 formed",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
@@ -651,7 +649,8 @@ public class ArchitectureRulesTest
     // bound-slot branch; J4's parameter side, a pattern's Type parameter that is no slot of the solve, a nested callee's enclosing
     // parameter: R7-C3, F's C2 rulings 276 (1), 278), and (ii) a use's binding
     // input (Expressions.cs: the expected and the bound Type; Variables.cs; Conversions.cs: a conversion's written target,
-    // BindConversionTarget, PLAN G1240), and (iii) a member step's receiver (R7-N1 c-b: MemberLookup.cs, QualifierSelection's
+    // BindConversionTarget, PLAN G1240; ControlFlow.cs: a join's common-Type sources, SelectCommonType's intake, PLAN G1226), and
+    // (iii) a member step's receiver (R7-N1 c-b: MemberLookup.cs, QualifierSelection's
     // receiver Type; ResolvePath.cs, EvaluateProjection's normal form), and (iv) SPEC 8.3.3's expanding recursion (G563-C, F's
     // G563C-1 Q1 (a), G563C-3: Contracts.Expansion.cs, a Contract's parameters and each supplied reference in its view, through J1's
     // NormalizedForm); Keys.cs is ClassForm's
@@ -659,7 +658,7 @@ public class ArchitectureRulesTest
     // are reviewed rows too (G563-C's implementation review N2, F's G563C-6): Constraints.cs 5 (NormalizedForm's declaration and its
     // ClassForm, NormalizeProofConstraint's subject and required Type, NormalizedContract's reference), Contracts.Expansion.cs 2 ((iv): the parameters and each supplied reference).
     // A further reader fails here until its row is reviewed.
-    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=4;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.InlineLayouts.cs=1;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.Variables.cs=1")]
+    [InlineData("Readers of a class's form", "src/Kimi/Compiler", @"\b(?:ClassForm|NormalizedForm)\(", "Binding/Binding.CallSlots.cs=3;Binding/Binding.CallableContracts.cs=4;Binding/Binding.CallableSelection.cs=1;Binding/Binding.Constraints.cs=5;Binding/Binding.Contracts.Expansion.cs=2;Binding/Binding.Contracts.cs=1;Binding/Binding.ControlFlow.cs=1;Binding/Binding.Conversions.cs=1;Binding/Binding.Expressions.cs=2;Binding/Binding.InlineLayouts.cs=1;Binding/Binding.MemberLookup.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.ResolvePath.cs=1;Binding/Binding.Structs.cs=1;Binding/Binding.TypeIdentity.Keys.cs=5;Binding/Binding.TypeRelations.Walk.cs=2;Binding/Binding.Variables.cs=1")]
     // H11b-0 B0 (RP6): an Origin declaration's state is private; its formation alone names `Forming`, file by file, each occurrence
     // forming the declaration it names (the type's file: the member and its contract's three mentions). Every other read is one of
     // OriginDeclaration's read members, so the readers of a declaration, a failed one included, are those members' callers. R7-O2 A4-L:

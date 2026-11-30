@@ -9648,7 +9648,9 @@ resumed by R4-M86 (2026-10-20).
   proof-scope read like the U fact, and an Owned failure no work judged is a derived failure on its failed operand context (BU-75);
   amended by R4-M155: the channel also carries a Callable proof's U fact, under BU's conditions 1-3 and design-r2 Amendments 4-5;
   amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
-amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L))
+amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
+amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance past its ancestors) are one scope, whose limits settle at
+its close)
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
@@ -9699,7 +9701,7 @@ amended by R7-M178: it also carries a Callable effect bound's answer, whose Unkn
   `Chain<i32>`, `Nest`, `Nest15`, `Ping`/`Pong`, `Grow`, `Fold`); a requirement resting on a projection family gets one located
   `Unsupported_Kd` at the family's stored Type, its use derived, in place of `UnprovenConstraint_Kd`; no old-path guard (R4's Q6): such
   a value meets the old Emission's existing generation depth limit. X-2 register (PD28): the family site, the bound and the option-2
-  site. Open (PLAN G207): a reader that combines two scoped proofs itself settles each. Rejected: L as an Unknown that
+  site. Open (PLAN G207): ReferenceArgumentProof settles each scoped proof itself, ProveConformance's assumption beside a resolution would answer Error where Proven decides, and a refinement's verification reads each ancestor path's as a settled answer. Rejected: L as an Unknown that
   `RequireConstraint` takes (the other consumers), a fifth `ConstraintProof`, a second channel, publishing a site where its proof
   settles whatever the reader does (an explanation such as `CandidateConstraintFailure` reads a clause whose L decides nothing), a
   solve per strongly connected set (a conformance binding can name a declaration no written storage of the set names), option 1 (the
@@ -33392,6 +33394,32 @@ Closure row of `MirCases.Branch`).
   - Reason: SPEC 5.7 makes only a `during self` layer, or a Tuple or fixed array holding one inline, keep the Loans of the reference it
     is read through; any other read carries what the reference reaches (15.6 Holders), which `layer` keeps.
   - Q5: src +27 -22 (net +5); tests +9 -3 (net +6); total +36 -25 (net +11).
+- **R7-M184 An explicit adaptation selects its operation by the Types' structure and then fits its result against the written target
+  (PLAN G1553 commit 3)** (2026-11-30; Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §2.2, §3.1-§3.3; F's
+  G1553-3, G1553-11 item 1, G1553-12 item 1, G1553-14)
+  - SPEC 13.5.2 (the operation is chosen first; Origins are checked afterward), 13.5.3, 13.5.6, 3.8 (a fit whose structure holds is
+    never a Type mismatch), 15.3.5. The identity rows (ExplicitAdaptationPlan.Select's rows, BindConversion's identity rows, the
+    object borrow's upcast row, ObjectUpcastFits' matched base, RequireObjectErasure's shortcut) compare through `SameStructure`,
+    so BU-171's local region for an unannotated `var`'s pair slot is an Origin difference there, never structure.
+  - One table, `Binding.FitsResult` (Binding.ExplicitAdaptations.cs), fits the selected operation's result: Identity covariant at
+    the root, a safe borrow's referent exactly (an invariant root), an address, a creation, an upcast's matched base and a borrow
+    without a written referent under the target's layer; each layer below keeps the relation's variance (IsInvariantLayer). Readers:
+    CheckAdaptationCase, CompleteIdentity, BindConversion's borrow fit after its adaptation (in place of IsSubtype on the Cores),
+    ObjectUpcastFits. CheckTypeUse takes the root's variance as an input. CheckAdaptationCase, CompleteIdentity and ObjectUpcastFits
+    judge the fit first and their other check (the acquisition; the erasure) after it, both judged, their inputs independent (SPEC
+    23.1.2; G1553-15).
+  - Two readings side by side: BU-24's SameExceptOrigins (one layer, raw Origins exact; SPEC 5.4's pointer row through
+    PointerOperation) and SameStructure (whole Types, every Origin, raw ones included, set aside in selection and judged by the
+    result fit). BU-24 is not amended.
+  - **The typed borrow's identity test is R7-M176's** (G1553-14): SPEC 13.5.6's "a written `V` must be exactly the stored Type" is
+    normalized identity (3.8), which NamesOperand owns, with its omissions, its undecided arm and what the borrow stores. A fit of an
+    identity adaptation against its written target (FitsResult) is a different contract, so this entry does not touch the typed
+    borrow: rhTypedUniqBad and rhTypedRefBad keep its TypeMismatch_Kd. No DECISIONS entry is superseded.
+  - typedBorrowOk (V) and typedBorrowBad (I) are G1514 commit 3's rows (G1553-11 item 1): on this head they keep dev's
+    Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd.
+  - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
+    reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
+    borrow beside NamesOperand (R7-M176's rejection, G1553-14).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -37400,7 +37428,7 @@ Closure row of `MirCases.Branch`).
     toolchain's own calls: (a) the artifact paths with the record's invalidation, (b) the native build or the Library record; such a
     failure fails the build with its message (`Project.ToolchainFailed`, the one rendering; IMPL 20.3, SPEC 23.2.2). The compiler's
     steps run between (a) and (b), outside both catches: the project's own checks, each target's front end and Emission, and the
-    Library record's metadata read (`Project.Build` reads `buildMetadata.Single()` and passes it to `RecordLibrary`). Every other
+    Library record's metadata read (`Project.Build` reads `buildMetadata.Single()` (amended by R9-M16: one value, Project.cs:164) and passes it to `RecordLibrary`). Every other
     exception under the build ends a result as Faulted, through `Project.Faults` and `Project.Publish`: one `CheckFaulted_Kd`
     (Exception, its message the note) at the project file, beside that result's valid records. The project's own result
     (`BuildTargetsAndPublish`, shared by `check`, `emit` and `build`: its configuration, lock and target-selection records) gains
@@ -37450,8 +37478,9 @@ Closure row of `MirCases.Branch`).
     exception's chain, each link the type's full name and its message, outer first, joined by ` ---> `, its head kept under the Note
     limit, formed by `DiagnosticFaults.Create` alone (DIAGNOSTICS §6). The project's own result is `Project.OwnResult` (was
     `BuildTargetsAndPublish`), shared by `check`, `emit` and `build` and by the test unit's `PrepareTests`, whose configuration,
-    TestSources, test-setting, test-identity, test-target and lock records it finalizes the same way; `Project.SelectTargets` is both
-    results' one target selection. The Rejected helper stays rejected: `OwnResult` is one finalization point, the project's own
+    TestSources, test-setting, test-identity, test-target and lock records it finalizes the same way; `Project.SelectTargets` was both
+    results' one target selection; amended by R9-M16 (PLAN G1364): the rule is `ProjectFile.SelectTarget` and decides several too, and
+    `Project.SelectTarget` records its failure. The Rejected helper stays rejected: `OwnResult` is one finalization point, the project's own
     result, shared by its callers, not a helper across the four (`BuildTarget`, `PublishArtifacts` and `Build` keep their own).
 - **R9-M11 The generation result carries the link facts; the link manifest is one table with its readers (R9-B1)** (Middle,
   2026-11-18; the R7-R9 plan's §5.3 unit B1, parts 1 and 2; Major; under R9-M6 and R9-M10; design review REVISE then ACCEPT WITH
@@ -37678,6 +37707,57 @@ Closure row of `MirCases.Branch`).
     `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
     `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
     `CheckJsonOutputTest.AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException`.
+
+- **R9-M16 IMPL 20.3's target selection is decided once: `ProjectFile.SelectTarget` (PLAN G1364)** (Middle, 2026-12-01; Major;
+  amends R9-M10's G1011 amendment and T-M51; under R9-M12; design r0 ae542de8, review a89e63a6 approve with non-blocking, M's ruling
+  item 1; Q-942)
+  - **Rule:** `ProjectFile.SelectTarget(string? selected)` answers IMPL 20.3 alone, and every caller already holds the `ProjectFile`.
+    - The failures are: no target configured, a `--Target` the project does not configure, and several targets without
+      `--Target`. Each has one note: "At least one compilation target must be configured.", "The selected target is not configured
+      in this project." and "One of the configured targets must be selected.". Otherwise the answer is the one target.
+    - A selection is never several.
+  - **Readers, each adding no clause:**
+    - The project's own result records the failure as one `ProjectPreparationFailed_Kd` at the project (`Project.SelectTarget`, the
+      recording method). This covers `check`, `emit`, `build` (`BuildSelectedTarget`, was `BuildTargets`), test preparation and
+      `run`'s host rule (`RunsOnHost`).
+    - `restore`'s resolver makes it the root's `TargetSelection` failure, and the lock's reasonCode follows.
+    - `CheckJsonOutput` reads the answer for `unit.target` (SPEC 23.2.3), and the unit's check records the failure.
+    - The language server takes the sole target from the rule when the session names none.
+  - **The artifact target (amends T-M51):** `Project.ArtifactTarget()` is the selected target's row or null. The following go:
+    - `NoArtifactTarget` and its out parameter;
+    - the readers' "several" texts: the gate's "Artifact production requires one selected target; select one with --Target." and
+      `PrepareTests`' "Select --Target when a test project has more than one configured target.";
+    - `Solution.PrepareRun`'s command input error.
+
+    The gate keeps only the row's location-only `Unsupported_Kd`. The reason that no longer holds: the selection let several targets
+    through, so each reader had to refuse "several" itself, and `check` checked each of them.
+  - **Ruling 85 (2) superseded.** `run` refused several targets as its command input error before `RunsOnHost`, because the selection
+    let several through and the host rule read every selected target.
+    - Now `run`'s several case is the selection's record, as none and an unconfigured `--Target` already were.
+    - **Reading:** IMPL 20.3 names no record kind for `run`'s target selection. SPEC 23.2.3 ("If a unit's target cannot be
+      established") makes the target the unit's, not the command's input. So the failure is the unit's `ProjectPreparationFailed_Kd`,
+      with or without `--no-build`.
+  - **Removed:** `TargetSelectionRequired_Kd`, which has no producer left. DiagnosticCode is not a closed vocabulary, so no owner
+    approval is needed (M's ruling item 1).
+    - The server's Product unit without a target is checked as `kimi check` without `--Target` (SPEC 23.4; the gap goes to K).
+    - Its Test unit without one keeps `TestTargetUnavailable_Kd` until PLAN G1617.
+  - **Moves the commit's Q13 list leaves out (implementation review N1, N2; M 12-01 05:0x):**
+    - `restore` with an unconfigured `--Target`: resolution stops at the root's selection, so no other failure of the root's
+      graph is reported (load, reference, InvalidConfiguration, LanguageMismatch, and the dependency's TargetMismatch the commit
+      names). Design §2 states this ("nothing else resolves"), as the base already did for none and several. Restore's lines
+      are not check records.
+    - The language server's implicit-project Product unit with an empty target, on a host without a profile row (Linux until
+      B8), moves from `TargetSelectionRequired_Kd` to `ProjectPreparationFailed_Kd` with CreateFromSource's message
+      (WorkspaceCheck.cs:299-303). Design §2 names it, and no test pins it.
+  - **Rejected:**
+    - a text per command (four texts for one rule);
+    - a second code for "several" beside `ProjectPreparationFailed_Kd` for none and an unconfigured `--Target` (G1011);
+    - the language server's host preference inside the rule (SPEC 23.4's choice, not IMPL 20.3's);
+    - checking each configured target (IMPL 20.3);
+    - `CheckJsonOutput` re-counting to name `unit.target`;
+    - the rule on `Project` taking the configured array (review (8): a second same-named member beside the recording one);
+    - routing the server's Test unit with "" through test preparation here, because the key's "" selects the host for an implicit
+      project, not the session's target (PLAN G1617).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -39453,8 +39533,10 @@ current plan's prefix (R7-M* during R7).
     no record without one), `Solution.PrepareRun` (several: the command input error, ruling 85 (2)), `PrepareTests` (several: "Select
     --Target when a test project has more than one configured target."; no row: `Unsupported_Kd`, brief site 8) and
     `NativeToolchain.RunProject` (the row its build used, on any host; none: no build).
-  - **The host rule of run and test (D2):** `Project.RunsOnHost`, before any build, generation or record write: the selected targets
-    are `TargetProfile.Host`'s, else the location-only `Unsupported_Kd` at the project (ruling 97 Q3 (a)). `run` calls it from
+    Amended by R9-M16 (PLAN G1364): the artifact target is `ArtifactTarget()`, the selected target's row or none, with no reason.
+    `Several` is the selection's failure, and the readers' texts and `PrepareRun`'s command input error (ruling 85 (2)) go.
+  - **The host rule of run and test (D2):** `Project.RunsOnHost`, before any build, generation or record write: the selected target (R9-M16)
+    is `TargetProfile.Host`'s, else the location-only `Unsupported_Kd` at the project (ruling 97 Q3 (a)). `run` calls it from
     `PrepareRun` (with or without `--no-build`); `test` after `--list` returns, before the run directory. Test preparation keeps only
     the table rule, so every Test-mode check reads the same unit on every host. JobProcess keeps the launch's own Win32 precondition
     (D5).

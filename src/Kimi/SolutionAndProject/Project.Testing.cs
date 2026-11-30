@@ -22,9 +22,9 @@ public partial class Project
         return this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.PrepareTests(s.cancellationToken, s.context, diagnostics));
     }
 
-    // The product build's preparation sequence (BuildTargets) with the test settings: each failure is its own record (SPEC 23.1.2),
+    // The product build's preparation sequence (BuildSelectedTarget) with the test settings: each failure is its own record (SPEC 23.1.2),
     // blocking the check before the front end (SPEC 23.2.2); a command renders them. The test target is the project's own selection
-    // (SelectTargets) and then its artifact target, one target with a row in the target table (ArtifactTarget; IMPL 20.6.1; one without
+    // (SelectTarget) and then its artifact target, one target with a row in the target table (ArtifactTarget; IMPL 20.6.1; one without
     // is Unsupported, SPEC 22 ¶1); a failure there leaves no target to prepare and ends the sequence. Preparation runs the front end only:
     // whether this host runs the tests is the runner's rule (RunsOnHost, before any generation), so every Test-mode check reads the same
     // unit on every host.
@@ -42,22 +42,14 @@ public partial class Project
             valid = false;
         }
 
-        if (this.SelectTargets(diagnostics) is null)
+        if (this.SelectTarget(diagnostics) is null)
         {
             return null;
         }
 
-        if (this.ArtifactTarget(out var reason) is not { } row)
+        if (this.ArtifactTarget() is not { } row)
         {
-            if (reason == NoArtifactTarget.NoRow)
-            {
-                this.Unsupported(diagnostics);
-            }
-            else
-            {
-                this.Fail(diagnostics, "Select --Target when a test project has more than one configured target.");
-            }
-
+            this.Unsupported(diagnostics);
             return null;
         }
 

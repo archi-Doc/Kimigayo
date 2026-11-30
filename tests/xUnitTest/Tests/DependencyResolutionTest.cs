@@ -263,6 +263,25 @@ public sealed class DependencyResolutionTest : IDisposable
         }
     }
 
+    // IMPL 20.3 (PLAN G1364): restore's root target is the project's selection. No target configured, several without --Target, or a
+    // --Target the root does not configure is the product partition's one TargetSelection failure with the selection's note, and nothing
+    // else resolves; the sole target resolves. Fail-before: none and several were "Dependency resolution requires one configured target
+    // or an explicit --Target.", and an unconfigured --Target was the root's and its dependency's TargetMismatch.
+    [Theory]
+    [InlineData("", "", null)]
+    [InlineData("Targets={}", "", "At least one compilation target must be configured.")]
+    [InlineData("Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}", "", "One of the configured targets must be selected.")]
+    [InlineData("", "x86_64-unknown-linux-musl", "The selected target is not configured in this project.")]
+    public void TheRootsTargetIsItsSelection(string settings, string target, string? note)
+    {
+        this.Write("Leaf", "leaf");
+        var root = this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"), settings);
+        var product = DependencyResolver.Resolve(root, target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken).Product;
+        (string Code, string Message)[] failures = note is null ? [] : [("TargetSelection", note)];
+        Assert.Equal(note is null, product.IsResolved);
+        Assert.Equal(failures, (product.Failures ?? []).Select(static x => (x.Code, x.Message)));
+    }
+
     private static ResolutionFailure Failure(DependencyPartition partition)
         => Assert.Single(partition.Failures ?? []);
 
