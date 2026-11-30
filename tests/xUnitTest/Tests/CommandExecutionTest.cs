@@ -26,7 +26,7 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, toolchain,
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build --Native, toolchain,
     //   restore's input, an unknown command), run's selection, the toolchain's calls (a missing manifest, run --no-build without a build
     //   on a host that runs its Windows target, a missing executable), restore's lock write (an output failure naming the lock, then the
     //   system's message, which is the host's: PLAN G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's
@@ -39,6 +39,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("missing input", null, false, "Input not found")]
     [InlineData("no project", null, false, "No solution or project files found")]
     [InlineData("build usage", null, false, "Use kimi build --Manifest")]
+    [InlineData("native usage", null, false, "is a native build's own child")]
     [InlineData("toolchain usage", null, false, "Use kimi toolchain verify")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
@@ -233,6 +234,9 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "build usage":
                 await build.Execute(["--Manifest", "app.link.json", project], token);
+                break;
+            case "native usage":
+                await build.Execute(["--Native", "app.link.json"], token);
                 break;
             case "toolchain usage":
                 await new ToolchainCommand(kimigayo).Execute(["check"], token);
