@@ -1554,6 +1554,10 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   order rows P3 against C5 and I2 against P3 follow (DECISIONS R7-M132). No SPEC or IMPL text. Nothing frozen.
 - Revision 136 (2026-11-29, plan §14; R7-N6's remainder moves to the Back, the Front's census and the Back's agreement): the
   phase row A/B and the Next row list N6 (N6b, N6c) under the Back; N6a landed as Q-875. No SPEC or IMPL text. Nothing frozen.
+- Revision 137 (2026-12-01, plan §14; R7-P3's empty parts and the closed units, B's censuses `artifacts/units/r7p3/census-rest.md` §1
+  and §5 and `artifacts/units/b-census-1130/startable.md`): §5.0's P3 family row records b, f, h, i and k closed empty with no seat, c
+  folded into a3, e into e2, d as P3's base part and l dropped; §5.1's P2, P6, P10, E2, T1 and T2 rows record their landings
+  (DECISIONS R7-M52, R5-M36, R7-M145, R7-M156, R7-M61, R7-M62, R7-M54, R7-M56, R7-M70). No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

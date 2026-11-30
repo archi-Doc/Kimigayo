@@ -77,8 +77,8 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     internal bool AvailableEffectBounds(FunctionKoto requirement, BoundType? conforming, BindingScope scope, List<EffectEvidence>? evidence, BindingSymbol? reference = null)
         => binding.AvailableEffectBounds(requirement, conforming, scope, evidence, reference);
 
-    internal bool AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence)
-        => binding.AvailableCallableEffects(type, signature, receiver, scope, evidence) == true;
+    internal ConstraintProof AvailableCallableEffects(BoundType type, BoundType signature, SemanticsKind receiver, BindingScope scope, List<EffectEvidence>? evidence)
+        => binding.AvailableCallableEffects(type, signature, receiver, scope, evidence);
 
     internal BoundType SelfType(BindingSymbol symbol) => binding.SelfType(symbol);
 

@@ -110,9 +110,10 @@ public sealed partial class Binding
 
     // SPEC 8.11.4: the bounds a call through an abstract Callable input may use under the calling definition's premises, those of the
     // premises with the call's signature and an equal or stronger receiver: the signature its selection chose (CallPlan.DeclaredSignature,
-    // a published row's OneCallable), never chosen again here.
+    // a published row's OneCallable), never chosen again here. Proven is available; an Unknown after the pass is as without the
+    // analysis (PLAN G651 U2).
     internal bool CallableBounds(BindingSymbol? definition, BoundType input, BoundType signature, SemanticsKind receiver)
-        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition)) == true;
+        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition)) == ConstraintProof.Proven;
 
     // SPEC 8.10: a Callable input's one signature and its receiver access under a definition's premises (TryCallable), which a published
     // row's Callable input must declare (TyCtxt.Published); null where it has several signatures or none.
@@ -156,9 +157,9 @@ public sealed partial class Binding
 
     // SPEC 8.11.4, 8.3.3: a selected use's answer under the premises of its definition, the one gate and read of its obligation, read
     // in the pass at the use (CheckCallableEffectUses) and by the obligation after it (AddCallableObligation): true where no bound of its
-    // clause applies or an abstract subject's Callable premises give it over the selected signature (a holding premise), false where
-    // they do not or the subject is concrete (A4 judges a call through it), null where the answer is negative over cut rows: the pass
-    // refused it at the use, and the obligation rests on that record, which the run must hold (else a broken contract).
+    // clause applies or an abstract subject's Callable premises give it over the selected signature (AvailableCallableEffects Proven),
+    // false where they do not (Refuted) or the subject is concrete (A4 judges a call through it), null where the answer is Unknown over
+    // cut rows: the pass refused it at the use, and the obligation rests on that record, which the run must hold (else a broken contract).
     private bool? CallableUseAnswer(in CallableEffectUse use)
     {
         var applies = false;
@@ -175,11 +176,11 @@ public sealed partial class Binding
 
         var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function?.BoundSymbol);
         var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
-        if (answer is null && !this.RefusalRecorded(premises, BindingFailure.AnalysisLimit))
+        if (answer == ConstraintProof.Unknown && !this.RefusalRecorded(premises, BindingFailure.AnalysisLimit))
         {
             throw new InvalidOperationException($"The bound of `{type}` at a selected use was refused over cut rows with no refusal recorded in the run (InternalInvariant; SPEC 8.3.3).");
         }
 
-        return answer;
+        return answer == ConstraintProof.Unknown ? null : answer == ConstraintProof.Proven;
     }
 }

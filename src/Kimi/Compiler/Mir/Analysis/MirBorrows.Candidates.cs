@@ -178,7 +178,12 @@ internal sealed partial class MirBorrows
         // (TierAt; DECISIONS R4-M252), Deep where only the drop tier's do, else none.
         internal readonly MirOutcome Outcome(int taking)
         {
-            var undecided = this.rested.Takes(taking) ? MirOutcome.Limit : this.dropped.Takes(taking) ? MirOutcome.Deep : MirOutcome.None;
+            var undecided = taking switch
+            {
+                _ when this.rested.Takes(taking) => MirOutcome.Limit,
+                _ when this.dropped.Takes(taking) => MirOutcome.Deep,
+                _ => MirOutcome.None,
+            };
             return this.tags.Takes(taking) ? MirOutcome.Decided : undecided;
         }
 

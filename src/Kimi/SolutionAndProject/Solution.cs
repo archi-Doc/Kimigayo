@@ -92,7 +92,7 @@ public class Solution
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
+    /// <param name="cancellationToken">Cancels the checks.</param>
     /// <returns>Whether the loaded projects pass front-end checks.</returns>
     public async Task<bool> Check(CancellationToken cancellationToken)
         => this.AllProjectsLoaded() && await this.BuildCore(false, cancellationToken).ConfigureAwait(false);
@@ -119,8 +119,8 @@ public class Solution
     }
 
     /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one loaded
-    /// project and not several selected targets (its artifact target's reason), each else a command input error, and its target the
-    /// host's (the project's host rule).</summary>
+    /// project, else a command input error, and its selected target the host's (the project's host rule, which records the selection's
+    /// failure).</summary>
     /// <returns>Whether the project may be built and run; false after the project's record.</returns>
     public bool PrepareRun()
     {
@@ -132,11 +132,6 @@ public class Solution
         var project = this.Projects.Values.Single();
         project.KimiOptions = this.KimiOptions;
         project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
-        if (project.ArtifactTarget(out var reason) is null && reason == Project.NoArtifactTarget.Several)
-        {
-            throw new CommandInputException("Run requires one selected target; select one with --Target.");
-        }
-
         return project.RunsOnHost();
     }
 
@@ -147,7 +142,7 @@ public class Solution
         => this.Projects.Values.Single().Run(cancellationToken);
 
     /// <summary>Generates checked LLVM/manifest pairs for the loaded projects.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
+    /// <param name="cancellationToken">Cancels checking and generation.</param>
     /// <returns>Whether every project published its artifacts.</returns>
     public async Task<bool> Generate(CancellationToken cancellationToken = default)
     {
@@ -253,42 +248,18 @@ SolutionLoaed:
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.Projects.ContainsKey(x))
+            if (this.Projects.ContainsKey(x) || this.LoadProject(logger, x) is not { } loaded)
             {
                 continue;
             }
 
-            if (x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!File.Exists(x))
-                {
-                    throw new CommandInputException("Source file not found: " + x);
-                }
-
-                try
-                {
-                    this.Projects[x] = Project.CreateFromSource(this.kimigayo, x, this.KimiOptions);
-                }
-                catch (PlatformNotSupportedException ex)
-                {
-                    // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
-                    throw new CommandInputException(ex.Message);
-                }
-            }
-            else if (Project.TryCreate(this.kimigayo, logger, x, out var project))
-            {
-                this.Projects[x] = project;
-            }
-
-            if (this.Projects.TryGetValue(x, out var loaded))
-            {
-                var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
-                var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
-                var settings = loaded.ProjectFile;
-                this.kimigayo.WriteLine(
-                    DiagnosticSeverity.Information,
-                    $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
-            }
+            this.Projects[x] = loaded;
+            var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
+            var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
+            var settings = loaded.ProjectFile;
+            this.kimigayo.WriteLine(
+                DiagnosticSeverity.Information,
+                $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
         }
     }
 
@@ -301,6 +272,31 @@ SolutionLoaed:
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
+            throw new CommandInputException(ex.Message);
+        }
+    }
+
+    // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
+    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject and build --Native (BuildCommand).
+    internal Project? LoadProject(ILogger? logger, string input)
+    {
+        if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return Project.TryCreate(this.kimigayo, logger, input, out var project) ? project : null;
+        }
+
+        if (!File.Exists(input))
+        {
+            throw new CommandInputException("Source file not found: " + input);
+        }
+
+        try
+        {
+            return Project.CreateFromSource(this.kimigayo, input, this.KimiOptions);
+        }
+        catch (PlatformNotSupportedException ex)
+        {
+            // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
             throw new CommandInputException(ex.Message);
         }
     }

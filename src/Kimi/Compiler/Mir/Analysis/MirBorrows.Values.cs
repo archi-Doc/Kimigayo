@@ -35,7 +35,8 @@ internal sealed partial class MirBorrows
     // case selects (none: its operand's value).
     private (int Value, int Own) Value(ulong[] state, in MirRvalue rvalue, int location)
     {
-        var (value, carried) = (0, this.ValueOperands(rvalue));
+        var value = 0;
+        var carried = this.ValueOperands(rvalue);
         for (var o = rvalue.Start; o < rvalue.Start + carried; o++)
         {
             value = this.sets.Union(value, this.Operand(state, o));
@@ -66,7 +67,12 @@ internal sealed partial class MirBorrows
     // The leading operands whose values an rvalue's value is (val, A3 5), the one statement of that rule: its first where it keeps it
     // (Keeps), all of an aggregate's (a Closure's environment included), none of another's. Value unions them on a state and
     // MirBorrows.Holders' Flowing follows them.
-    private int ValueOperands(in MirRvalue rvalue) => this.Keeps(rvalue) ? 1 : rvalue.Kind == MirRvalueKind.Aggregate ? rvalue.Count : 0;
+    private int ValueOperands(in MirRvalue rvalue) => rvalue.Kind switch
+    {
+        _ when this.Keeps(rvalue) => 1,
+        MirRvalueKind.Aggregate => rvalue.Count,
+        _ => 0,
+    };
 
     // Whether an rvalue's value is its first operand's (val, A3 5): a Use, an Adapt, a value-keeping Cast (Erasure, Upcast, between raw
     // pointer Types, 5.4) or a raw pointer's displacement (5.3); the may-set (ValueOperands) and the must-set (MirBorrows.Storing) read it.
@@ -170,7 +176,11 @@ internal sealed partial class MirBorrows
     // reads write slots keeps their roots with it (keptRoots), which a reuse adds to the read's (Kept).
     private byte Sources(MirPlace place)
     {
-        var (root, at, bound, reads, first) = (place.Root, place.Projection, false, (byte)0, -1);
+        var root = place.Root;
+        var at = place.Projection;
+        var bound = false;
+        var reads = (byte)0;
+        var first = -1;
         this.writtenRoots.Clear();
         while (true)
         {
@@ -183,7 +193,11 @@ internal sealed partial class MirBorrows
                 at = referent && bound ? 0 : step.Prefix; // The held reference's Field and payload steps keep the bound to its root (Ends).
             }
 
-            first = hopped && first < 0 ? (2 * root) + (bound ? 1 : 0) : first;
+            if (hopped && first < 0)
+            {
+                first = (2 * root) + (bound ? 1 : 0);
+            }
+
             reads |= hopped ? (byte)0 : this.Ends(root, bound);
 
             if (this.following.Count == 0)
@@ -313,7 +327,8 @@ internal sealed partial class MirBorrows
     // (MirBorrows.Puns' PunRead: a raw pointer read punned over bytes no raw pointer wrote). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
-        var (layer, parents) = (this.Root(state, root), 0);
+        var layer = this.Root(state, root);
+        var parents = 0;
         for (var i = 0; i < end; i++)
         {
             var pointer = this.PointerOf(root, layer, parents, i);
@@ -406,8 +421,11 @@ internal sealed partial class MirBorrows
     private int Layered(int root, int projection, int layer, int parents)
     {
         var entry = this.OwnStepAt(root, projection);
-        return entry >= 0 ? this.sets.Union(layer, this.Indirect(this.sets.Add(parents, this.loanBase + entry)))
-            : entry == Unplaced && this.tabling ? this.sets.Union(layer, this.sets.Rest(this.Indirect(parents)))
-            : layer;
+        return entry switch
+        {
+            >= 0 => this.sets.Union(layer, this.Indirect(this.sets.Add(parents, this.loanBase + entry))),
+            Unplaced when this.tabling => this.sets.Union(layer, this.sets.Rest(this.Indirect(parents))),
+            _ => layer,
+        };
     }
 }

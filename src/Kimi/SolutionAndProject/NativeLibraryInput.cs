@@ -34,7 +34,8 @@ public partial record class NativePackageTarget
 }
 
 /// <summary>One target's native supplies: self-targeted records keyed by Name, then records targeting dependency modules (SPEC 20.4).</summary>
-/// <remarks>Reads the Name-keyed map shorthand or an array of records. Writes the shorthand when every record is self-targeted, otherwise one array.</remarks>
+/// <remarks>Reads the Name-keyed map shorthand or an array of records, structure only: <c>ProjectFile.Load</c> owns the records' rules
+/// it can check while reading, <c>NativeConfiguration</c> the rest. Writes the shorthand when every record is self-targeted, otherwise one array.</remarks>
 public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInput>
 {
     public NativeLibrarySupplies()
@@ -84,6 +85,8 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
             return null;
         }
 
+        // Structure only: ProjectFile's walk has rejected a nil, ill-typed or unnamed array record and a repeated self Name, so a
+        // broken invariant here is the compiler's (its exception is Faulted).
         var supplies = new NativeLibrarySupplies();
         if (reader.NextMessagePackType == MessagePackType.Array)
         {
@@ -91,15 +94,14 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
             var count = reader.ReadArrayHeader();
             for (var i = 0; i < count; i++)
             {
-                var record = TinyhandSerializer.Deserialize<NativeLibraryInput>(ref reader, options) ?? throw new TinyhandException("NativeLibraries records must be mappings.");
+                var record = TinyhandSerializer.Deserialize<NativeLibraryInput>(ref reader, options)!;
                 if (record.Package is not null)
                 {
                     (packaged ??= new()).Add(record);
                 }
-                else if (record.Name is null || !supplies.TryAdd(record.Name, record))
+                else
                 {
-                    // A second self-targeted record for one name would otherwise replace the first.
-                    throw new TinyhandException($"Missing or duplicate self-targeted NativeLibraries Name: {record.Name}");
+                    supplies.Add(record.Name!, record);
                 }
             }
 
@@ -107,17 +109,18 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
         }
         else
         {
+            // A shorthand record is kept as read: ValidateSupply reports a nil record, a Package and a Name that differs from its key.
             var count = reader.ReadMapHeader();
             for (var i = 0; i < count; i++)
             {
-                var name = reader.ReadString();
+                var name = reader.ReadString()!;
                 var record = TinyhandSerializer.Deserialize<NativeLibraryInput>(ref reader, options);
-                if (name is null || record is null || record.Package is not null || (record.Name is not null && record.Name != name) || !supplies.TryAdd(name, record))
+                if (record is not null)
                 {
-                    throw new TinyhandException($"The NativeLibraries shorthand entry '{name}' must be a unique self-targeted record whose Name, if present, equals its key.");
+                    record.Name ??= name;
                 }
 
-                record.Name = name;
+                supplies.Add(name, record!);
             }
         }
 
@@ -163,7 +166,7 @@ public sealed partial class NativeLibraryMap : Dictionary<string, NativeLibraryS
         var count = reader.ReadMapHeaderOrEmptyArray();
         for (var i = 0; i < count; i++)
         {
-            var target = reader.ReadString() ?? throw new TinyhandException("NativeLibraries targets must be strings.");
+            var target = reader.ReadString()!;
             map[target] = NativeLibrarySupplies.Deserialize(ref reader, options)!;
         }
 

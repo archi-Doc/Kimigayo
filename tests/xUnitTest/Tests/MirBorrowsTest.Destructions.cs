@@ -26,6 +26,12 @@ public sealed partial class MirBorrowsTest
     // with Writer's drop under an open EBase without one (a handle to EBase destroys erased, SPEC 16.3.3); WriterS states its raw layers'
     // Origin through a Loan of the slot it writes (BU's p6 Lens spelling, SPEC 5.7), so its drop stores only into that slot; WKey is a
     // Dictionary key with Writer's drop.
+    // AnArgumentsStorageEndsWithItsBody's shapes: slot returns storage the body does not own (SPEC 15.6), into which a stored Loan escapes
+    // the body; a struct's i32 Field v with its own slot, which a member body finds (SPEC 6.1.1); a Consuming Closure's captures.
+    private const string Slot = "func slot() -> uniq/(ref/i32 during s) during t => $abort(\"never\")\n";
+    private const string Fielded = "    public let v: i32\n    public init(v: i32) => self.v = v\n    " + Slot;
+    private const string Captured = "    var value: i32 = 1\n    let u = value@uniq\n    let n: i32 = 2\n";
+
     private const string DropShapes = """
         func inspect<T>(value: ref/T) => ()
         func usep<T>(p: raw/T) => ()
@@ -866,6 +872,33 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]))}]");
     }
 
+    // SPEC 15.6.5 (:911, :921), 15.6.6, 16.2.1, 16.3.1-16.3.2, 7.7.3 (PLAN G1549): the storage of every Arg but a PreparedInput ends with
+    // the body's parameters scope, so a body-local Loan of it that reaches storage the body does not own (slot's, 15.6) conflicts at that
+    // end, whether or not its Type may need drop: a parameter (f3, twoI: y's alone), a method's self (selfOwn), a destructor's receiver
+    // after its layer's parts (drop, 16.3.2) and a Consuming call's environment (envOwn); each failed before G1549, having no end where
+    // no Drop stood in for one. Valid twins: a Copy of a reference (e), a Loan dead before the end (moved, twoV, localFirst, selfDrop:
+    // passed to a helper, 16.3.1; envOwnV), and one through a borrow, whose end destroys the reference, not its referent (reborrow,
+    // selfRef; 3.4, 15.6.2). f4p's and retParam's conflict at the end is caused only by their Refuted relation at x@ref, so rule W derives
+    // it, with no record of its own (15.6.5:923, 23.1.2). An environment's record is at its Closure, which no name declares.
+    [Theory]
+    [InlineData("f3", Slot + "func f3(x: i32) -> i32\n    let c = slot()\n    c@follow = x@ref\n    return 0\n", "f3: i32")]
+    [InlineData("twoI", Slot + "func twoI(x: i32, y: i32) -> i32\n    let c = slot()\n    c@follow = y@ref\n    return x\n", "twoI: i32")]
+    [InlineData("selfOwn", "struct K\n" + Fielded + "    public func selfOwn(self: Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "selfOwn: Self")]
+    [InlineData("drop", "struct E\n" + Fielded + "    drop\n        let c = slot()\n        c@follow = self.v@ref\n", "drop: drop")]
+    [InlineData("envOwn", Slot + "func envOwn()\n" + Captured + "    let take = func [n, u@move] ()\n        let w = u@move\n        let c = slot()\n        c@follow = n@ref\n    take@move()\n", ": func [n, u@move]()")]
+    [InlineData("e", Slot + "func e(p: ref/i32) -> i32\n    let c = slot()\n    c@follow = p\n    return 0\n", "")]
+    [InlineData("moved", "struct D\n" + Fielded + "    drop => ()\nfunc consume(d: D) => ()\nfunc moved(x: D) -> i32\n    let r = x.v@ref\n    let n = r@follow\n    consume(x@move)\n    return n\n", "")]
+    [InlineData("twoV", "func twoV(x: i32, y: i32) -> i32\n    let r = y@ref\n    return x + r@follow\n", "")]
+    [InlineData("localFirst", "func localFirst(x: i32) -> i32\n    let r = x@ref\n    return r@follow\n", "")]
+    [InlineData("reborrow", Slot + "func reborrow(x: uniq/i32) -> i32\n    let c = slot()\n    c@follow = x@follow@ref\n    return 0\n", "")]
+    [InlineData("selfRef", "struct K\n" + Fielded + "    public func selfRef(self: ref/Self) -> i32\n        let c = slot()\n        c@follow = self.v@ref\n        return 0\n", "")]
+    [InlineData("selfDrop", "struct E\n" + Fielded + "    func see(n: i32) => ()\n    drop\n        let r = self.v@ref\n        see(r@follow)\n", "")]
+    [InlineData("envOwnV", "func envOwnV() -> i32\n" + Captured + "    let take = func [n, u@move] () -> i32\n        let w = u@move\n        let r = n@ref\n        return r@follow\n    return take@move()\n", "")]
+    [InlineData("f4p", Slot + "func f4p(q: ref/i32, x: i32) -> i32\n    let c: uniq/(ref/i32 during q) during q = slot()\n    c@follow = x@ref\n    return 0\n", "f4p: i32 <- x@ref")]
+    [InlineData("retParam", "func retParam(x: i32) -> ref/i32 during static\n    return x@ref\n", "retParam: i32 <- x@ref")]
+    public void AnArgumentsStorageEndsWithItsBody(string form, string source, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Caused(source))}]");
+
     // SPEC 4.9.6, 15.6.4, 16.3.3: a published destroying call composes the destruction its row lists at the call, after its own rows,
     // over the pre-call state: `clear` of an Array, `replace`'s old target, `insertOrReplace`'s unused key (keyParamBad: a parameter's
     // Dictionary, so 4.9.6's key dependencies also reach storage the body does not own); `truncate` and `removeAll` have their Bad rows in
@@ -991,7 +1024,7 @@ public sealed partial class MirBorrowsTest
     // V16: A5 on a program version it checked before allocates nothing at destructions: every site's composition, the published
     // destroying calls, a drop writing through a borrow Field and one through stated raw layers, and a Drop through an exclusive
     // reference, whose receiver is its Reborrow (D-918), also through two (D-935: the referent and the Remove nodes of rr2v, rr2td and
-    // adX2v interned once).
+    // adX2v interned once); and a nested Function part's erased destruction taking route 1 at its receiver key (PLAN G1575).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmDestructionAllocatesNothing()
@@ -1000,10 +1033,13 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        var c = MirBuildTest.Compile(DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n");
-        var program = c.BuildMir();
-        var stratum = new Stratum(c.Types);
-        Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.NotEmpty(Problems(c, program, LoanCodes));
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBad")) })
+        {
+            var c = MirBuildTest.Compile(source);
+            var program = c.BuildMir();
+            var stratum = new Stratum(c.Types);
+            Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
+            Assert.NotEmpty(Problems(c, program, LoanCodes));
+        }
     }
 }

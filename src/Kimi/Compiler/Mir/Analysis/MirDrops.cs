@@ -505,8 +505,12 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
             }
 
             MirDataflow.Grow(ref this.walkTypes, node.Depth + 1);
-            this.walkTypes[node.Depth] = node.Depth == 0 ? type : this.walkTypes[node.Depth - 1] is { } whole &&
-                MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null;
+            this.walkTypes[node.Depth] = node.Depth switch
+            {
+                0 => type,
+                _ => this.walkTypes[node.Depth - 1] is { } whole &&
+                    MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null,
+            };
             if (verdict == MirDropVerdict.Open && this.Unnamed(node.Path, node.Depth))
             {
                 if (runtime)

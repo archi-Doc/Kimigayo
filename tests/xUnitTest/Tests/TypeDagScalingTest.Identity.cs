@@ -150,10 +150,13 @@ public partial class TypeDagScalingTest
     // serial, and the table and the view's entry are rebuilt at each serial, re-keying every fact the request indexes; R7-C2c3's fills
     // remove that term, and R7-C2e2 e2-1's kept entry does not: the same 276, 912 and 9,216 with it
     // (cubic while ClassKey kept no key: 11,285 at 8, 11,849,545 at 128). The programs are valid (SPEC 8.2.3, 8.3.2): CopyTree supplies Copy.
+    // PLAN G1226: n selections over the sources T and i32 under `T is i32`, each source formed at SelectCommonType's intake, are linear
+    // (SPEC 14.9.2 step 2).
     [Theory]
     [InlineData("parameters", 4)]
     [InlineData("members", 4)]
     [InlineData("depth", 16)]
+    [InlineData("selections", 4)]
     public void ClassKeyWorkIsAKeyPerComparedType(string shape, int factor)
     {
         var (w8, w32, w128) = (Work(shape, 8), Work(shape, 32), Work(shape, 128));
@@ -475,6 +478,12 @@ public partial class TypeDagScalingTest
     private static string KeySource(string shape, int n)
     {
         const string Copies = "contract Tree\n    associate Child is Tree\ncontract CopyTree: Tree, Copy\n    Self.(Tree).Child is CopyTree\n";
+        if (shape == "selections")
+        {
+            var joins = string.Concat(Enumerable.Range(0, n).Select(static i => $"    let r{i} = if c => a else => b\n"));
+            return $"func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n{joins}    return r0\npublic func main() -> ()\n    return\n";
+        }
+
         if (shape is "parameters" or "members")
         {
             var parameters = string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"T{i}"));

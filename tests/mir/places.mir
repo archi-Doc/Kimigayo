@@ -16,6 +16,7 @@ fn init @6
       _2 = const () @8
       FakeRead(_0) @6
       StorageDead(_2) @8
+      StorageDead(_1) @7
       return @8
 fn init @18
   _0: Derived return (Receiver) @18
@@ -39,6 +40,8 @@ fn init @18
       _3 = const () @24 s1
       FakeRead(_0) @18 s1
       StorageDead(_3) @24
+      StorageDead(_2) @23
+      StorageDead(_1) @22
       return @24
 staticinit hits @31
   _0: i32 return @31
@@ -61,6 +64,8 @@ fn fields @42
     * _3 = Add(copy (*_1).base1.0, copy (*_1).0) @50
       _0 = Add(move _3, copy _2.0) @49
       StorageDead(_3) @50
+      StorageDead(_2) @45
+      StorageDead(_1) @43
       return @49
 fn elements @60
   _0: i32 return @66
@@ -95,6 +100,9 @@ fn elements @60
       StorageDead(_6) @72
       StorageDead(_5) @69
       StorageDead(_4) @68
+      StorageDead(_3) @65
+      StorageDead(_2) @64
+      StorageDead(_1) @61
       return @67
 fn follow @78
   _0: i32 return @83
@@ -118,24 +126,30 @@ fn follow @78
       StorageDead(_4) @89 s1
       StorageLive(_6) @95 s1
     * _6 = copy (*_2) @95 s1
-      goto bb5 check bb6 @94 s1
+      goto bb6 check bb7 @94 s1
   bb1:
       return @78
   bb2:
       _0 = move _7 @78
       goto bb1 @78
   bb3:
-      StorageDead(_3) @85 s1
+      StorageDead(_2) @81
+      StorageDead(_1) @79
       goto bb2 @78
   bb4:
-      StorageDead(_6) @95 s1
+      StorageDead(_3) @85 s1
       goto bb3 @78
   bb5:
-      _7 = move _6 @94 s1
-      goto bb4 @94 s1
+      StorageDead(_6) @95 s1
+      goto bb4 @78
   bb6:
+      _7 = move _6 @94 s1
+      goto bb5 @94 s1
+  bb7:
       StorageDead(_6) @95 s1
       StorageDead(_3) @85 s1
+      StorageDead(_2) @81
+      StorageDead(_1) @79
       unreachable @84
 fn count @98
   _0: i32 return @99
@@ -211,18 +225,24 @@ fn discard @114
     * _8 = copy (*_4) @129 s1
       StorageDead(_8) @129 s1
       _0 = const () @124 s1
+      StorageDead(_4) @122
+      StorageDead(_3) @120
+      StorageDead(_2) @119
+      StorageDead(_1) @115
       return @124
 fn take @132
   _0: i32 return @136
   _1: uniq/rc/Item arg v @133
   bb0:
     * _0 = copy (*(*_1)).0 @137
+      StorageDead(_1) @133
       return @137
 fn slotBorrow @140
   _0: ref/ref/i32 return @147
   _1: ref/(ref/i32, i32) arg p @141
   bb0:
     * _0 = &(*_1).0: ref/ref/i32 @153
+      StorageDead(_1) @141
       return @153
 fn nestedProjections @158
   _0: i32 return @159
@@ -334,6 +354,9 @@ fn wide @188
       StorageDead(_6) @198
       StorageDead(_5) @196
       StorageDead(_4) @196
+      StorageDead(_3) @193
+      StorageDead(_2) @192
+      StorageDead(_1) @189
       return @195
 fn init @204
   _0: Item return (Receiver) @204

@@ -321,10 +321,10 @@ public class CompilationSpecificationTest
         project.ProjectFile.OutputKind = OutputKind.Library;
         solution.SolutionFile.Configuration.LangVersion = "future";
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
-        Assert.Empty(project.BuildMetadata);
+        Assert.Null(project.BuildMetadata);
         project.ProjectFile.LangVersion = Compilation.CurrentLanguageVersion;
         Assert.True(await solution.Check(TestContext.Current.CancellationToken));
-        Assert.Equal(Compilation.CurrentLanguageVersion, Assert.Single(project.BuildMetadata).LanguageVersion);
+        Assert.Equal(Compilation.CurrentLanguageVersion, project.BuildMetadata?.LanguageVersion);
     }
 
     [Fact]
@@ -411,7 +411,7 @@ public class CompilationSpecificationTest
     {
         var utf8 = System.Text.Encoding.UTF8.GetBytes(source);
         Assert.ThrowsAny<TinyhandException>(() => TinyhandSerializer.DeserializeFromUtf8<ProjectFile>(utf8));
-        Assert.ThrowsAny<TinyhandException>(() => ProjectFile.Load(utf8));
+        Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(utf8));
     }
 
     [Theory]

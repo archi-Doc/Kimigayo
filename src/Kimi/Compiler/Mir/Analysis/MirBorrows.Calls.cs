@@ -249,11 +249,13 @@ internal sealed partial class MirBorrows
     // What one record stores: each input's value by its kinds, its pairs judged (Solved); none for no record.
     private int RecordValue(ulong[] state, in MirTerminator call, StorageRetention? record)
     {
-        var (value, proven) = (0, record is null ? 0 : this.Solved(state, call, record));
+        var value = 0;
+        var proven = record is null ? 0 : this.Solved(state, call, record);
         for (var i = 0; record is not null && i < record.Kinds.Length; i++)
         {
             var kind = Proven(record.Kinds[i], proven, i);
-            var (operand, position) = (this.Input(call, this.slotPositions[i]), this.slotPositions[i]);
+            var operand = this.Input(call, this.slotPositions[i]);
+            var position = this.slotPositions[i];
             value = kind == RetentionKind.None ? value : this.sets.Union(value, this.Retained(state, operand, position, kind));
         }
 
@@ -281,7 +283,8 @@ internal sealed partial class MirBorrows
             var pairs = record.Pairs;
             for (var start = 0; start < pairs.Length;)
             {
-                var (input, end) = (pairs[start].Input, start + 1);
+                var input = pairs[start].Input;
+                var end = start + 1;
                 while (end < pairs.Length && pairs[end].Joined)
                 {
                     end++;
@@ -296,7 +299,8 @@ internal sealed partial class MirBorrows
 
         for (var i = 0; this.replaying && i < record.Kinds.Length && (entry.Undecided & ~entry.Proven) >> Math.Min(i, 63) != 0; i++)
         {
-            var (operand, position) = (this.Input(call, this.slotPositions[i]), this.slotPositions[i]);
+            var operand = this.Input(call, this.slotPositions[i]);
+            var position = this.slotPositions[i];
             this.limit |= (entry.Undecided & ~entry.Proven & (1UL << Math.Min(i, 63))) != 0 && (record.Kinds[i] & RetentionKind.Value) == 0 &&
                 this.sets.Elements(this.Retained(state, operand, position, RetentionKind.Value)) is [.., var last] && last.Element >= this.loanBase;
         }
