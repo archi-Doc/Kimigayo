@@ -160,7 +160,7 @@ public static partial class Parser
                 }
             }
 
-            captures.Add(new CaptureKoto(name, mutable, operation, SourceSpan.FromBounds(start, end)));
+            captures.Add(new CaptureKoto(ref reader, name, mutable, operation, SourceSpan.FromBounds(start, end)));
             if (!reader.TryConsume(TokenKind.Comma))
             {
                 break;

@@ -85,7 +85,7 @@ public sealed partial class Binding
             return !this.HasBody(node) ? HirOp.Syntax : this.HasFacts(node, HirOp.Body) ? HirOp.Body : HirOp.Error;
         }
 
-        if (node is TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or
+        if (node is TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or CaptureKoto or
             DeclarationKoto and not (FieldKoto or FunctionKoto) or SyntaxFormKoto { Akind: not (KotoKind.InferredCase or KotoKind.RootName) })
         {
             return HirOp.Syntax;

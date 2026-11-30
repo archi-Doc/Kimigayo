@@ -431,21 +431,40 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC F.6.2, 8.4.3: a ContractSelector's Contract reference: one lookup in its own row (UseRow), the reference WrittenReference reads
-    // (a group holds a NamedReference, so `((A))` names no Contract) and the one former (arity, own and outer Type arguments). It reads no
-    // position, so a misplaced item judges it too (SPEC 23.1.2). The selector's nodes are not indexed, so a failure is the item's record.
-    private EffectBoundRejection? SelectorReference(Koto selector, BindingScope scope, out BindingSymbol named, out BindingSymbol reference)
+    // SPEC F.6.2, 8.4.3, 9.7, 23.1.2 (R7-M150): an effect item's ContractSelector: one lookup in its own row (UseRow), the reference
+    // WrittenReference reads (a group holds a NamedReference, so `((A))` names no Contract) and the one former (arity, own and outer Type
+    // arguments). Its written Type arguments bind whatever the head. A head that names no Contract, and a reference the former refuses
+    // itself (its record at the reference), are the item's own faults; a reference that failed only in its arguments leaves the item
+    // resting on the first failed one, with no fault and no reference. It reads no position, so a misplaced item judges it too. The
+    // arguments are indexed and publish their own records (Binding.Indexing's Selector context); the selector's other nodes complete
+    // with the item.
+    private EffectBoundRejection? SelectorReference(EffectBoundKoto effect, BindingScope scope, out BindingSymbol named, out BindingSymbol? reference)
     {
-        named = reference = null!;
+        named = null!;
+        reference = null;
+        var selector = effect.Selector!;
         if (this.TypeName(selector, scope) is not { IsContract: true, Declaration: ContractKoto } found || WrittenReference(selector) is not { } syntax)
         {
+            this.BindUnappliedArguments(ContractApplication(UnwrapTransparentType(selector)!), scope, this.TypeContext(selector, scope).Nested);
             return new(EffectRejection.NotContract);
         }
 
         named = found;
         if (this.QualifierReference(syntax, found, scope) is not { } formed)
         {
-            return new(EffectRejection.NotReference, Symbol: found);
+            if (this.RecordedFailure(syntax) == BindingFailure.None && ContractApplication(syntax) is { } written)
+            {
+                for (var i = 0; i < written.TypeArguments.Count; i++)
+                {
+                    if (this.HasFailureCauses(written.TypeArguments[i]))
+                    {
+                        this.CompleteDependent(effect, written.TypeArguments[i]);
+                        return null;
+                    }
+                }
+            }
+
+            return new(EffectRejection.NotReference, Symbol: found); // The arity, which reads no argument.
         }
 
         reference = formed;
@@ -461,10 +480,15 @@ public sealed partial class Binding
             return null;
         }
 
-        if (this.SelectorReference(selector, scope, out var named, out var reference) is { } fault)
+        if (this.SelectorReference(effect, scope, out var named, out var reference) is { } fault)
         {
             this.RejectEffectBound(effect, fault);
             return null;
+        }
+
+        if (reference is null)
+        {
+            return null; // Resting on a failed argument (SelectorReference).
         }
 
         var declaration = named.Declaration;
@@ -533,10 +557,11 @@ public sealed partial class Binding
     private void RejectEffectBound(Koto subject, EffectBoundRejection rejection)
         => this.effectBoundRejections[subject] = rejection;
 
-    // SPEC 8.11.3: whether an effect item supplies its bound. A misplaced item, one a declaration check rejected and a recovery,
-    // whose checks rest on its syntax Error, supply none; every reader of an item asks this first.
+    // SPEC 8.11.3: whether an effect item supplies its bound. A misplaced item, one a declaration check rejected, one resting on a
+    // failed selector argument (SelectorReference) and a recovery, whose checks rest on its syntax Error, supply none; every reader of an
+    // item asks this first.
     private bool AppliesBound(EffectBoundKoto bound)
-        => bound.Misplacement is null && !this.effectBoundRejections.ContainsKey(bound) && !IsRecovery(bound, out _);
+        => bound.Misplacement is null && !this.effectBoundRejections.ContainsKey(bound) && !IsRecovery(bound, out _) && !this.HasFailureCauses(bound);
 
     private BoundType? BindEffectBound(EffectBoundKoto effect)
     {
@@ -552,7 +577,7 @@ public sealed partial class Binding
             if (effect.Selector is { } written && !SelectorRestsOnParsing(written))
             {
                 var frame = this.SuspendConsultation();
-                own = this.SelectorReference(written, this.ConstraintScope(effect), out _, out _);
+                own = this.SelectorReference(effect, this.ConstraintScope(effect), out _, out _);
                 this.ResumeConsultation(frame);
             }
         }
@@ -579,7 +604,7 @@ public sealed partial class Binding
 
         if (!this.effectBoundRejections.TryGetValue(effect, out var rejection))
         {
-            return Complete(effect, BoundType.Unit);
+            return this.RecordedState(effect) == BindingState.Unresolved ? null : Complete(effect, BoundType.Unit);
         }
 
         this.RecordEffectRejection(effect, rejection, 0);
@@ -701,11 +726,17 @@ public sealed partial class Binding
         string Named() => (contract as DeclarationContainerKoto)?.Name ?? throw new InvalidOperationException("An effect rejection that names a Contract holds no Contract (InternalInvariant).");
     }
 
-    // Completes the selector and Name syntax of an effect item, which Binding never evaluates.
+    // Completes the selector and Name syntax of an effect item, which Binding never evaluates, but a selector's Type argument that a path
+    // judged (IsSelectorArgument: indexed, its records its own); one no path binds (a recovery item's) is completed too.
     private sealed class EffectSyntaxCompleter : KotoVisitor
     {
         public override void Visit(Koto node)
         {
+            if (IsSelectorArgument(node) && node.BindingState != BindingState.Unvisited)
+            {
+                return;
+            }
+
             if (node.BindingState != BindingState.Resolved)
             {
                 Complete(node, BoundType.Unit);
