@@ -13,11 +13,14 @@ namespace XunitTest;
 
 // kimi tatara's native rows (Tatara design A3 §3), on the compiler's Tatara (one instance per process, Tatara B6b1); each skips where
 // the process runs no native build (Repository.NativeBuilds). Single-shot runs each line in a unit of its own; the session runs every
-// line in one unit. The fatal row leaves Tatara refusing every later call for the rest of its process, so it runs in a child test
+// line in one unit. A fatal row leaves Tatara refusing every later call for the rest of its process, so each runs in a child test
 // process of its own (Fatal).
 [Collection<ConsoleIsolationCollection>]
 public sealed class TataraCommandNativeTest : IDisposable
 {
+    // A static library that Tatara's inspect reads as malformed: it fails its build in the dependency step's read and Tatara runs again.
+    private static readonly byte[] MalformedArchive = "!<arch>\nnot a library member\n"u8.ToArray();
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-tatara-session-" + Guid.NewGuid().ToString("N"));
 
     public TataraCommandNativeTest() => Directory.CreateDirectory(this.directory);
@@ -122,7 +125,7 @@ public sealed class TataraCommandNativeTest : IDisposable
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
         Write(this.directory);
-        WriteF(this.directory, "malformed.lib", "!<arch>\nnot a library member\n"u8.ToArray());
+        WriteF(this.directory, "F", "malformed.lib", MalformedArchive);
         var (code, text) = await Session(this.directory, [("build F/F.kimiproj", null), ("build A/A.kimiproj", null)]);
         Assert.True(code == 1, text);
         Assert.Contains("Tatara failed: inspect", text, StringComparison.Ordinal);
@@ -141,6 +144,16 @@ public sealed class TataraCommandNativeTest : IDisposable
         await FreshProcess.RunExplicit(typeof(Fatal), nameof(Fatal.AFatalErrorEndsTheSession), (Fatal.Folder, this.directory));
     }
 
+    // PLAN G1411: in a child test process of its own (Fatal), a solution whose first project's link hits LLD's fatal() builds its later
+    // projects, each in a fresh compiler process (NativeToolchain.Build): each failure is reported once as its build's own, and the valid
+    // project builds.
+    [Fact]
+    public async Task AFatalErrorLeavesTheSolutionsLaterProjectOfItsProcess()
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(Fatal), nameof(Fatal.ALaterProjectBuilds), (Fatal.Folder, this.directory));
+    }
+
     private static void Write(string root)
     {
         foreach (var (name, source) in new[] { ("A", "Hello.kimi"), ("B", "Hello.kimi") })
@@ -152,14 +165,15 @@ public sealed class TataraCommandNativeTest : IDisposable
         }
     }
 
-    // F: a program calling its import f of codec, a static library whose input is native/<library> with these bytes.
-    private static void WriteF(string root, string library, byte[] bytes)
+    // The project name (F; also M in Fatal.ALaterProjectBuilds): a program calling its import f of codec, a static library whose input
+    // is native/<library> with these bytes.
+    private static void WriteF(string root, string name, string library, byte[] bytes)
     {
-        var folder = Path.Combine(root, "F");
+        var folder = Path.Combine(root, name);
         Directory.CreateDirectory(Path.Combine(folder, "native"));
         File.WriteAllBytes(Path.Combine(folder, "native", library), bytes);
-        File.WriteAllText(Path.Combine(folder, "F.kimi"), "group Native\n    #LibraryImport(\"codec\", \"f\")\n    public unsafe func f() -> i32\npublic func main()\n    var x: i32 = 0\n    unsafe => x = Native.f()\n");
-        File.WriteAllText(Path.Combine(folder, "F.kimiproj"), $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Application\" Optimization=\"O0\"\nNativeLibraries=\n  \"{TargetProfile.Windows.Target}\"=\n    codec={{ Kind=\"static\" Input=\"native/{library}\" }}");
+        File.WriteAllText(Path.Combine(folder, name + ".kimi"), "group Native\n    #LibraryImport(\"codec\", \"f\")\n    public unsafe func f() -> i32\npublic func main()\n    var x: i32 = 0\n    unsafe => x = Native.f()\n");
+        File.WriteAllText(Path.Combine(folder, name + ".kimiproj"), $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Application\" Optimization=\"O0\"\nNativeLibraries=\n  \"{TargetProfile.Windows.Target}\"=\n    codec={{ Kind=\"static\" Input=\"native/{library}\" }}");
     }
 
     // Before the fourth line A fails (an unresolved name); before the fifth it is fixed.
@@ -217,12 +231,15 @@ public sealed class TataraCommandNativeTest : IDisposable
             return name + " " + record.ToJsonString().Replace(root.Replace("\\", "\\\\", StringComparison.Ordinal), "<W>", StringComparison.Ordinal);
         }));
 
-    // The fatal row, run by AFatalErrorEndsTheSessionOfItsProcess in a child test process of its own: a line whose link hits LLD's
-    // fatal() ends the session with 1 and its one sentence; the next line does not run. Its static library is an object the dependency
-    // step reads (a whole file defining f) and LLD fatals on: its .drectve's /alternatename:bad (LinkAmbiguity design §5.1 (a), P-F1;
-    // /merge:bad until /merge: became no admitted option, DECISIONS T-M67, while an admitted option's argument is still LLD's
-    // grammar), emitted here by Tatara from IR with the Windows row's values, no tool (a malformed archive now fails its line in the
-    // read: AMalformedLibraryFailsOnlyItsLine). Its folder is its parent's (named by Folder, removed by the parent).
+    // The fatal rows, each run by its parent row in a child test process of its own, since after LLD's fatal() Tatara refuses every
+    // later call of the process: AFatalErrorEndsTheSession (AFatalErrorEndsTheSessionOfItsProcess), in which a line whose link hits
+    // fatal() ends the session with 1 and its one sentence and the next line does not run, and ALaterProjectBuilds
+    // (AFatalErrorLeavesTheSolutionsLaterProjectOfItsProcess), in which a solution's later projects build in fresh compiler processes.
+    // F's static library (WriteFatal) is an object the dependency step reads (a whole file defining f) and LLD fatals on: its
+    // .drectve's /alternatename:bad (LinkAmbiguity design §5.1 (a), P-F1; /merge:bad until /merge: became no admitted option,
+    // DECISIONS T-M67, while an admitted option's argument is still LLD's grammar), emitted here by Tatara from IR with the Windows
+    // row's values, no tool (a malformed archive fails its build in the read: AMalformedLibraryFailsOnlyItsLine). Each row's folder is
+    // its parent's (named by Folder, removed by the parent).
     public sealed class Fatal
     {
         internal const string Folder = "KIMI_TATARA_SESSION_FATAL_FOLDER";
@@ -232,16 +249,50 @@ public sealed class TataraCommandNativeTest : IDisposable
         {
             var directory = Environment.GetEnvironmentVariable(Folder)!;
             Write(directory);
-            var ir = Path.Combine(directory, "fatal.ll");
-            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/alternatename:bad\"}}\n");
-            var row = TargetProfile.Windows;
-            var context = new TataraContext((_, _) => { }, TestContext.Current.CancellationToken, row.Target, row.Cpu, row.Features, row.RelocationModel, row.CodeModel);
-            WriteF(directory, "fatal.lib", Tatara.Instance.Emit(context, ir, Path.Combine(directory, "fatal.obj"), 0));
+            WriteFatal(directory);
             var (code, text) = await Session(directory, [("build F/F.kimiproj", null), ("build A/A.kimiproj", null)]);
             Assert.True(code == 1, text);
             Assert.Contains("Tatara cannot run again in this process (", text, StringComparison.Ordinal);
             Assert.Contains("/alternatename: invalid argument: bad", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Project: A", text, StringComparison.Ordinal);
+        }
+
+        [Fact(Explicit = true)]
+        public async Task ALaterProjectBuilds()
+        {
+            var directory = Environment.GetEnvironmentVariable(Folder)!;
+            Write(directory);
+            WriteFatal(directory);
+            WriteF(directory, "M", "malformed.lib", MalformedArchive);
+            File.WriteAllText(Path.Combine(directory, "S.kimisln"), "Projects = { \"F/F.kimiproj\", \"M/M.kimiproj\", \"A/A.kimiproj\" }\n");
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var code = await InFolder(directory, async () =>
+            {
+                await product.Execute("build S.kimisln", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                return Environment.ExitCode;
+            });
+            Environment.ExitCode = 0;
+            var text = console.Text;
+            var a = Path.Combine(directory, "A", "bin", TargetProfile.Windows.Target, "A.O0.exe");
+            Assert.True(code == 1, text);
+            Assert.Equal(1, TataraCommandTest.Count(text, "/alternatename: invalid argument: bad"));
+            Assert.Equal(1, TataraCommandTest.Count(text, "truncated or malformed archive"));
+            Assert.DoesNotContain("Tatara cannot run again", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("child process", text, StringComparison.Ordinal);
+            Assert.Contains("Built: " + a, text, StringComparison.Ordinal);
+            Assert.True(text.IndexOf("/alternatename: invalid argument: bad", StringComparison.Ordinal) < text.IndexOf("Built: " + a, StringComparison.Ordinal), text);
+            Assert.True(File.Exists(a), text);
+            Assert.NotNull(Tatara.FirstRefusal());
+        }
+
+        private static void WriteFatal(string directory)
+        {
+            var ir = Path.Combine(directory, "fatal.ll");
+            File.WriteAllText(ir, $"target triple = \"{TargetProfile.Windows.Target}\"\n\ndefine i32 @f() {{\n  ret i32 0\n}}\n\n!llvm.linker.options = !{{!0}}\n!0 = !{{!\"/alternatename:bad\"}}\n");
+            var row = TargetProfile.Windows;
+            var context = new TataraContext((_, _) => { }, TestContext.Current.CancellationToken, row.Target, row.Cpu, row.Features, row.RelocationModel, row.CodeModel);
+            WriteF(directory, "F", "fatal.lib", Tatara.Instance.Emit(context, ir, Path.Combine(directory, "fatal.obj"), 0));
         }
     }
 }

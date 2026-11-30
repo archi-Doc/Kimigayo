@@ -141,9 +141,9 @@ public sealed partial class Binding
             context.Expected = this.BesideLiterals(context.Expected, scope, target);
         }
 
-        if (conflict)
+        if (conflict != ComparisonFailureKind.None)
         {
-            context.Conflict();
+            context.Conflict(conflict);
         }
 
         // SPEC 10.5.1 ¶1, 4.3.1 Places (PLAN G924 B2, F's ruling 46): under a call's argument probe a join with an aggregate source takes

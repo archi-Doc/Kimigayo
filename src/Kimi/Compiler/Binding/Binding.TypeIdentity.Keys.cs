@@ -239,11 +239,7 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], part);
             }
 
-            var context = type.InstanceContext;
-            if (TyCtxt.HeldType(type) is { } held && this.ClassForm(held, classes) is var image && !ReferenceEquals(image, held))
-            {
-                context = this.types.HeldContext(type.Symbol!, image);
-            }
+            var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.ClassForm(held, classes)) : type.InstanceContext;
 
             if (!changed && ReferenceEquals(context, type.InstanceContext))
             {

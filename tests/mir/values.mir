@@ -35,28 +35,32 @@ fn arithmetic @13
     * _10 = Add(copy _3, copy _4) @49 s1
       _9 = Add(move _10, copy _5) @48 s1
       _8 = Add(move _9, copy _6) @47 s1
-      goto bb5 check bb6 @46 s1
+      goto bb6 check bb7 @46 s1
   bb1:
       return @13
   bb2:
       _0 = move _11 @13
       goto bb1 @13
   bb3:
-      StorageDead(_7) @41 s1
-      StorageDead(_6) @37 s1
-      StorageDead(_5) @32 s1
-      StorageDead(_4) @26 s1
-      StorageDead(_3) @21 s1
+      StorageDead(_2) @15
+      StorageDead(_1) @14
       goto bb2 @13
   bb4:
+      StorageDead(_7) @41 s1
+      StorageDead(_6) @37 s1
+      StorageDead(_5) @32 s1
+      StorageDead(_4) @26 s1
+      StorageDead(_3) @21 s1
+      goto bb3 @13
+  bb5:
       StorageDead(_10) @49 s1
       StorageDead(_9) @48 s1
       StorageDead(_8) @47 s1
-      goto bb3 @13
-  bb5:
-      _11 = move _8 @46 s1
-      goto bb4 @46 s1
+      goto bb4 @13
   bb6:
+      _11 = move _8 @46 s1
+      goto bb5 @46 s1
+  bb7:
       StorageDead(_10) @49 s1
       StorageDead(_9) @48 s1
       StorageDead(_8) @47 s1
@@ -65,6 +69,8 @@ fn arithmetic @13
       StorageDead(_5) @32 s1
       StorageDead(_4) @26 s1
       StorageDead(_3) @21 s1
+      StorageDead(_2) @15
+      StorageDead(_1) @14
       unreachable @20
 fn conversions @54
   _0: i64 return @58
@@ -95,27 +101,32 @@ fn conversions @54
     * _9 = const 3_i32 @88 s1
       StorageLive(_10) @92 s1
     * _10 = copy _1 as i64 (Integer) proven @92 s1
-      goto bb5 check bb6 @91 s1
+      goto bb6 check bb7 @91 s1
   bb1:
       return @54
   bb2:
       _0 = move _11 @54
       goto bb1 @54
   bb3:
-      StorageDead(_9) @86 s1
-      StorageDead(_8) @80 s1
-      StorageDead(_7) @75 s1
-      StorageDead(_6) @70 s1
-      StorageDead(_5) @65 s1
-      StorageDead(_4) @60 s1
+      StorageDead(_3) @57
+      StorageDead(_2) @56
+      StorageDead(_1) @55
       goto bb2 @54
   bb4:
-      StorageDead(_10) @92 s1
+      StorageDead(_9) @86 s1
+      StorageDead(_8) @80 s1
+      StorageDead(_7) @75 s1
+      StorageDead(_6) @70 s1
+      StorageDead(_5) @65 s1
+      StorageDead(_4) @60 s1
       goto bb3 @54
   bb5:
-      _11 = move _10 @91 s1
-      goto bb4 @91 s1
+      StorageDead(_10) @92 s1
+      goto bb4 @54
   bb6:
+      _11 = move _10 @91 s1
+      goto bb5 @91 s1
+  bb7:
       StorageDead(_10) @92 s1
       StorageDead(_9) @86 s1
       StorageDead(_8) @80 s1
@@ -123,6 +134,9 @@ fn conversions @54
       StorageDead(_6) @70 s1
       StorageDead(_5) @65 s1
       StorageDead(_4) @60 s1
+      StorageDead(_3) @57
+      StorageDead(_2) @56
+      StorageDead(_1) @55
       unreachable @59
 fn logic @95
   _0: bool return @98
@@ -152,6 +166,8 @@ fn logic @95
   bb6:
       StorageDead(_4) @101
       StorageDead(_3) @100
+      StorageDead(_2) @97
+      StorageDead(_1) @96
       return @99
 fn aggregates @105
   _0: Shape return @107
@@ -174,30 +190,34 @@ fn aggregates @105
     * _5 = Adt case 0(): Shape @133 s1
       StorageLive(_6) @137 s1
     * _6 = Adt case 1(copy _1, copy _2.0): Shape @137 s1
-      goto bb5 check bb6 @136 s1
+      goto bb6 check bb7 @136 s1
   bb1:
       return @105
   bb2:
       _0 = move _7 @105
       goto bb1 @105
   bb3:
-      StorageDead(_5) @131 s1
-      StorageDead(_4) @123 s1
-      StorageDead(_3) @114 s1
-      StorageDead(_2) @109 s1
+      StorageDead(_1) @106
       goto bb2 @105
   bb4:
-      StorageDead(_6) @137 s1
+      StorageDead(_5) @131 s1
+      StorageDead(_4) @123 s1
+      StorageDead(_3) @114 s1
+      StorageDead(_2) @109 s1
       goto bb3 @105
   bb5:
-      _7 = move _6 @136 s1
-      goto bb4 @136 s1
+      StorageDead(_6) @137 s1
+      goto bb4 @105
   bb6:
+      _7 = move _6 @136 s1
+      goto bb5 @136 s1
+  bb7:
       StorageDead(_6) @137 s1
       StorageDead(_5) @131 s1
       StorageDead(_4) @123 s1
       StorageDead(_3) @114 s1
       StorageDead(_2) @109 s1
+      StorageDead(_1) @106
       unreachable @108
 fn metadata @145
   _0: bool return @154
@@ -224,6 +244,8 @@ fn metadata @145
       StorageDead(_5) @161
       StorageDead(_4) @157
       StorageDead(_3) @156
+      StorageDead(_2) @150
+      StorageDead(_1) @146
       return @155
 fn replace @164
   _0: string return @167
@@ -264,8 +286,10 @@ fn replace @164
   bb5:
       drop _2 -> bb6 [elide] @166
   bb6:
+      StorageDead(_2) @166
       drop _1 -> bb7 [elide] @165
   bb7:
+      StorageDead(_1) @165
       goto bb4 @164
   bb8:
       StorageDead(_6) @179 s1
@@ -292,8 +316,10 @@ fn replace @164
       StorageDead(_3) @169 s1
       drop _2 -> bb16 [elide] @166
   bb16:
+      StorageDead(_2) @166
       drop _1 -> bb17 [elide] @165
   bb17:
+      StorageDead(_1) @165
       unreachable @168
 fn grouped @188
   _0: string return @192
@@ -302,6 +328,7 @@ fn grouped @188
     * _0 = move _1[2] @194
       drop _1 -> bb1 [open ([2] elide)] @189
   bb1:
+      StorageDead(_1) @189
       return @193
 fn unfinished @199
   _0: () return @199
@@ -352,18 +379,21 @@ fn unfinished @199
       _11 = Eq(copy _10, const 0_isize) proven @212 s1
       switch copy _11 [1: bb4, otherwise: bb2] @212 s1
   bb4:
-      goto bb11 check bb12 @214 s1
+      goto bb12 check bb13 @214 s1
   bb5:
       return @199
   bb6:
       _0 = move _15 @199
       goto bb5 @199
   bb7:
-      drop _2 -> bb8 [elide] @202 s1
-  bb8:
-      StorageDead(_2) @202 s1
+      StorageDead(_1) @200
       goto bb6 @199
+  bb8:
+      drop _2 -> bb9 [elide] @202 s1
   bb9:
+      StorageDead(_2) @202 s1
+      goto bb7 @199
+  bb10:
       StorageDead(_13) @212 s1
       StorageDead(_12) @212 s1
       StorageDead(_11) @212 s1
@@ -374,19 +404,19 @@ fn unfinished @199
       StorageDead(_6) @210 s1
       StorageDead(_5) @211 s1
       StorageDead(_4) @210 s1
-      drop _3 -> bb10 [keep] @209 s1
-  bb10:
-      StorageDead(_3) @209 s1
-      goto bb7 @199
+      drop _3 -> bb11 [keep] @209 s1
   bb11:
-      _15 = const () @214 s1
-      goto bb9 @214 s1
+      StorageDead(_3) @209 s1
+      goto bb8 @199
   bb12:
+      _15 = const () @214 s1
+      goto bb10 @214 s1
+  bb13:
       StorageLive(_16) @212 s1
       _16 = &uniq two-phase _3: uniq/Dictionary<i32, bool> @212 s1
       StorageLive(_17) @212 s1
-      _17 = placeEntry<i32, bool>(move _16, move _8, move _9) -> bb13 places @212 s1
-  bb13:
+      _17 = placeEntry<i32, bool>(move _16, move _8, move _9) -> bb14 places @212 s1
+  bb14:
       _2 = move _3 @209 s1
       StorageDead(_17) @212 s1
       StorageDead(_16) @212 s1
@@ -400,12 +430,13 @@ fn unfinished @199
       StorageDead(_6) @210 s1
       StorageDead(_5) @211 s1
       StorageDead(_4) @210 s1
-      drop _3 -> bb14 [elide] @209 s1
-  bb14:
-      StorageDead(_3) @209 s1
-      drop _2 -> bb15 [keep] @202 s1
+      drop _3 -> bb15 [elide] @209 s1
   bb15:
+      StorageDead(_3) @209 s1
+      drop _2 -> bb16 [keep] @202 s1
+  bb16:
       StorageDead(_2) @202 s1
+      StorageDead(_1) @200
       unreachable @201
 fn cut @215
   _0: Slice<i32> return @220
@@ -471,6 +502,7 @@ fn cut @215
       StorageDead(_4) @229
       StorageDead(_3) @225
       StorageDead(_2) @225
+      StorageDead(_1) @216
       unreachable @225
 fn settled @234
   _0: bool return @237
@@ -506,26 +538,32 @@ fn settled @234
       _5 = copy _6 @245 s1
       goto bb6 @245 s1
   bb6:
-      goto bb11 check bb12 @244 s1
+      goto bb12 check bb13 @244 s1
   bb7:
       return @234
   bb8:
       _0 = move _7 @234
       goto bb7 @234
   bb9:
-      StorageDead(_3) @239 s1
+      StorageDead(_2) @236
+      StorageDead(_1) @235
       goto bb8 @234
   bb10:
-      StorageDead(_6) @246 s1
-      StorageDead(_5) @245 s1
+      StorageDead(_3) @239 s1
       goto bb9 @234
   bb11:
-      _7 = move _5 @244 s1
-      goto bb10 @244 s1
+      StorageDead(_6) @246 s1
+      StorageDead(_5) @245 s1
+      goto bb10 @234
   bb12:
+      _7 = move _5 @244 s1
+      goto bb11 @244 s1
+  bb13:
       StorageDead(_6) @246 s1
       StorageDead(_5) @245 s1
       StorageDead(_3) @239 s1
+      StorageDead(_2) @236
+      StorageDead(_1) @235
       unreachable @238
 fn diverge @248
   _0: Never return @249

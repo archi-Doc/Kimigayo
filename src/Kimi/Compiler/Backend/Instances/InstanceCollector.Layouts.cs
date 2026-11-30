@@ -59,11 +59,13 @@ internal sealed partial class InstanceCollector
         => body.Projections[step.Projection] is var row &&
             (row.Kind == MirProjectionKind.PairLayer || Layout.Indirect(body.TypeOf(step with { Projection = row.Prefix })!));
 
-    // SPEC 8.15.3, 22.6 (DECISIONS R5-M150): an import a root module declares is checked as a nongeneric body is, called or not (22.6 makes
-    // it nongeneric): its parameters' and result's Types (TyCtxt.Signature; none where Binding failed it) are by-value uses at their written
-    // Types (TyCtxt.SignatureSite, which indexes the written parameters by the slot: an import is receiverless, without special parameters),
-    // beside the Unsupported_Kd Binding gives a struct, Tuple or fixed array there (a valid import's Types are always laid out). It is no
-    // root: a called import is the Import item its calls target (Imported; DECISIONS R8-M19), with no target, nothing generated.
+    // SPEC 8.15.3, 22.6 (DECISIONS R5-M150): an import a root module declares is checked as a nongeneric body is, called or not: its
+    // parameters' and result's Types (TyCtxt.Signature; none where Binding failed it) are by-value uses at their written Types
+    // (TyCtxt.SignatureSite, which indexes the written parameters by the slot: an import is receiverless, without special parameters),
+    // beside the Unsupported_Kd Binding gives a struct, Tuple or fixed array there (a valid import's Types are always laid out). 22.6
+    // makes a valid import nongeneric; a generic receiverless declaration, which Binding failed (R7-M150), has its abstract slots Rejected
+    // without a record (Layout). It is no root: a called import is the Import item its calls target (Imported; DECISIONS R8-M19), with no
+    // target, nothing generated.
     private void LayOutImports()
     {
         var imports = this.types.Imports; // Read by index: a warm run allocates no enumerator.

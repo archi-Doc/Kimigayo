@@ -427,7 +427,10 @@ public class StartupBindingTest
         Assert.Equal(OutputKind.Library, restored!.OutputKind);
         var settings = TinyhandSerializer.DeserializeFromUtf8<ProjectFile>("OutputKind = \"Library\""u8);
         Assert.Equal(OutputKind.Library, settings!.OutputKind);
-        Assert.Throws<TinyhandException>(() => TinyhandSerializer.DeserializeFromUtf8<ProjectFile>("OutputKind = \"Unknown\""u8));
+
+        // The load's walk owns OutputKind's rule (PLAN G1363): an unknown name is its note, and nil reads as absent.
+        Assert.Equal(["OutputKind must be Application or Library."], Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load("OutputKind = \"Unknown\""u8)).Failures);
+        Assert.Equal(OutputKind.Application, ProjectFile.Load("OutputKind = null"u8)!.OutputKind);
     }
 
     [Trait("Purpose", "Allocation")]

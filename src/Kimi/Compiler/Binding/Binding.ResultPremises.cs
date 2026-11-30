@@ -493,8 +493,8 @@ public sealed partial class Binding
     {
         foreach (var premise in new WellFormedPremises(this, part, part, null, WellFormedSubject.Input, null, use, instance))
         {
-            if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, use, premise.Condition) ||
-                (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, use)))
+            if (!InstanceOutlives(premise.Value, premise.Substituted, instance, this, this, use, premise.Condition) ||
+                (premise.Equality && !InstanceOutlives(premise.Substituted, premise.Value, instance, this, this, use)))
             {
                 return (premise.Value, premise.Substituted);
             }
@@ -513,7 +513,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, use))
+                if (!InstanceOutlives(longer.Operands[i], shorter, instance, this, this, use))
                 {
                     longer = longer.Operands[i];
                     break;

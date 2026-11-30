@@ -666,8 +666,8 @@ public sealed partial class Binding
         => this.InvalidDeclarationContext(requirement.Binder) || this.InvalidDeclarationContext(implementation.Binder);
 
     // An implementation's compatibility with a requirement, and with a Refuted verdict the first of the implementation's bounded Callable
-    // clauses its requirement's premises do not declare (SPEC 8.11.4), a value the verdict carries: a return without a verdict carries
-    // none.
+    // clauses its requirement's premises refute (SPEC 8.11.4; an Unknown effect answer is the limit's, 8.3.3), a value the verdict
+    // carries: a return without a verdict carries none.
     private (ConstraintProof Proof, IsKoto? Bound) CompatibleRequirement(BoundConformancePath conformance, FunctionKoto requirement, FunctionKoto implementation, BoundType self, BindingScope scope, MemberSelection selection)
     {
         if (this.SuppliesNoEvidence(new(requirement), new(implementation)) || ((implementation.Modifier & ModifierKind.Unsafe) != 0 && (requirement.Modifier & ModifierKind.Unsafe) == 0) || !this.ConformanceAccessible(conformance, implementation))
@@ -743,7 +743,7 @@ public sealed partial class Binding
                 {
                     var normalized = this.ContractConstraint(substituted, premises, self);
                     var receiver = normalized.Mask == SemanticsMask.Ref ? SemanticsKind.Ref : normalized.Mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
-                    var available = this.AvailableCallableEffects(normalized.Subject!, normalized.RequiredType!, receiver, premises);
+                    var effects = this.AvailableCallableEffects(normalized.Subject!, normalized.RequiredType!, receiver, premises);
                     for (var e = 0; e < clause.EffectBounds.Count; e++)
                     {
                         if (!this.AppliesBound(clause.EffectBounds[e]))
@@ -751,9 +751,9 @@ public sealed partial class Binding
                             continue; // An invalid item declares no obligation for the implementation.
                         }
 
-                        if (!available)
+                        proof = CombineProof(proof, effects, true);
+                        if (effects == ConstraintProof.Refuted)
                         {
-                            proof = CombineProof(proof, ConstraintProof.Refuted, true);
                             bound ??= clause;
                         }
                     }

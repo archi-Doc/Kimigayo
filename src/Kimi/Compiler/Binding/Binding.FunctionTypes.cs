@@ -82,14 +82,14 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.4: whether a written Type argument is the binding except in Origins it omits, which local inference would solve.
-    private static bool SameExceptOmittedOrigins(BoundType written, BoundType binding)
+    private static bool SameExceptOmittedOrigins(TyCtxt types, BoundType written, BoundType binding)
     {
         if (ReferenceEquals(written, binding))
         {
             return true;
         }
 
-        if (!written.SameExceptOrigins(binding) || !Omitted(written.Origin, binding.Origin))
+        if (!types.SameExceptOrigins(written, binding) || !Omitted(written.Origin, binding.Origin))
         {
             return false;
         }
@@ -104,7 +104,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < written.Components.Count; i++)
         {
-            if (!SameExceptOmittedOrigins(written.Components[i], binding.Components[i]))
+            if (!SameExceptOmittedOrigins(types, written.Components[i], binding.Components[i]))
             {
                 return false;
             }
