@@ -354,7 +354,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            return this.PublishSelected(in evaluation, winnerIndex, in shape, out defaults);
+            return this.PublishSelected(in evaluation, in candidates, winnerIndex, in shape, out defaults);
         }
         finally
         {
@@ -444,7 +444,7 @@ public sealed partial class Binding
     // the callee's publication and the call's plan. The call's Type, or null when it rests or fails on its record; `defaults` is rented
     // for the caller to return.
     [Transitional("R7", Reason = "The MissingType Fail after JudgeSelected records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's clause records; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? PublishSelected(in CallEvaluation evaluation, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
+    private BoundType? PublishSelected(in CallEvaluation evaluation, in FunctionGroup candidates, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
     {
         defaults = null;
         var call = evaluation.Call;
@@ -469,7 +469,7 @@ public sealed partial class Binding
 
         if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
         {
-            if (!this.ValidateFixedConstruction(evaluation, selectedType, winner))
+            if (!this.ValidateFixedConstruction(evaluation, candidates, shape, selectedType, winner))
             {
                 return Complete(call, null);
             }

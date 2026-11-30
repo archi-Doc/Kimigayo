@@ -9,27 +9,23 @@ namespace XunitTest;
 
 public class ConstructorInferenceReuseTest
 {
+    // SPEC 10.8.1 (DECISIONS R7-M<m>): the fixed-binding check is a query of the call's own pipeline that tries each candidate of the
+    // original group once at the inferred construction Type, and it keeps the selection the written Type makes.
     [Theory]
     [InlineData(4, false)]
     [InlineData(8, false)]
     [InlineData(16, false)]
     [InlineData(16, true)]
-    public void FixedValidationReusesOnlyUnchangedObligations(int count, bool reverse)
+    public void TheFixedBindingQueryTriesEachCandidateOnce(int count, bool reverse)
     {
-        var source = ConstructorInferenceWorkloads.Create("candidates", count, reverse: reverse);
-        var fast = CompilationTestHelper.Parse(source);
-        var reference = CompilationTestHelper.Parse(source);
-        fast.Binding.MeasureCallInference = reference.Binding.MeasureCallInference = true;
-        reference.Binding.UseConstructorReferenceCheck = true;
-        Assert.True(fast.Bind().IsComplete, MinimalEmissionTest.Describe(fast));
-        Assert.True(reference.Bind().IsComplete, MinimalEmissionTest.Describe(reference));
-        Assert.Equal(0, fast.Binding.InferenceMetrics.FixedChecks);
-        Assert.Equal(count, fast.Binding.InferenceMetrics.FixedReuses);
-        Assert.Equal(count, reference.Binding.InferenceMetrics.FixedChecks);
-        Assert.Equal(fast.Binding.InferenceMetrics.Mappings, reference.Binding.InferenceMetrics.Mappings);
-        Assert.Equal(fast.Binding.InferenceMetrics.Correlations, reference.Binding.InferenceMetrics.Correlations);
-        Assert.Equal(count * (count - 1) / 2, fast.Binding.InferenceMetrics.Correlations);
-        Assert.Equal(Selected(fast), Selected(reference));
+        var inferred = CompilationTestHelper.Parse(ConstructorInferenceWorkloads.Create("candidates", count, reverse: reverse));
+        var written = CompilationTestHelper.Parse(ConstructorInferenceWorkloads.Create("candidates", count, explicitType: true, reverse));
+        inferred.Binding.MeasureCallInference = true;
+        Assert.True(inferred.Bind().IsComplete, MinimalEmissionTest.Describe(inferred));
+        Assert.True(written.Bind().IsComplete, MinimalEmissionTest.Describe(written));
+        Assert.Equal(count, inferred.Binding.InferenceMetrics.FixedChecks);
+        Assert.Equal(count * (count - 1) / 2, inferred.Binding.InferenceMetrics.Correlations);
+        Assert.Equal(Selected(written), Selected(inferred));
 
         static string Selected(Compilation c)
         {
@@ -47,9 +43,6 @@ public class ConstructorInferenceReuseTest
     public void FailureWorkloadsKeepTheirIndependentExpectedOutcome(string axis, string expected)
     {
         var c = CompilationTestHelper.Parse(ConstructorInferenceWorkloads.Create(axis, 1));
-        Assert.False(c.Bind().IsComplete);
-        Assert.Contains(c.Binding.Issues, x => x.Failure.ToString() == expected);
-        c.Binding.UseConstructorReferenceCheck = true;
         Assert.False(c.Bind().IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Failure.ToString() == expected);
     }

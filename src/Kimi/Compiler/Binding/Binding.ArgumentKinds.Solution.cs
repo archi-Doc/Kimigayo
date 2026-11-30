@@ -26,6 +26,7 @@ public sealed partial class Binding
             Scope = evaluation.Scope,
             Self = evaluation.Self,
             DeclaringType = declaringType,
+            FixedConstruction = evaluation.Construction is not null,
             Frame = evaluation.Frames[candidate],
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
@@ -89,8 +90,8 @@ public sealed partial class Binding
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
         // its openings start empty there (OpenWaited), and a later run keeps them. Every solution that reaches SolveLate carries a
-        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins, or a fixed construction's re-check,
-        // which keeps the selected candidate's openings), so each evaluation's first solve clears them.
+        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
+        // them; the fixed-binding query's (R7-M<m>) is no first solve (FixedConstruction): it keeps each candidate's openings.
         internal bool FirstSolve;
 
         // PLAN G1078: this run's solve, begun at its first bound (BeginInference), and the candidate's state across its runs, the one
