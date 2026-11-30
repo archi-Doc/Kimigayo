@@ -411,7 +411,7 @@ public class CompilationSpecificationTest
     {
         var utf8 = System.Text.Encoding.UTF8.GetBytes(source);
         Assert.ThrowsAny<TinyhandException>(() => TinyhandSerializer.DeserializeFromUtf8<ProjectFile>(utf8));
-        Assert.ThrowsAny<TinyhandException>(() => ProjectFile.Load(utf8));
+        Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(utf8));
     }
 
     [Theory]
