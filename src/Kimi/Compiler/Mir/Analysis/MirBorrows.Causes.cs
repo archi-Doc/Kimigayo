@@ -171,8 +171,12 @@ internal sealed partial class MirBorrows
 
     // An element's W index, or -1: a Loan's or a guard marker's.
     private int W(int element)
-        => element >= this.loanBase ? (element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1)
-            : element >= Markers && element < Markers + this.body.Locals.Length ? this.wOfLocal[element - Markers] : -1;
+        => element switch
+        {
+            _ when element >= this.loanBase => element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1,
+            >= Markers when element < Markers + this.body.Locals.Length => this.wOfLocal[element - Markers],
+            _ => -1,
+        };
 
     // A W element's indirect marker.
     private int Mark(int w) => Markers + this.body.Locals.Length + w;

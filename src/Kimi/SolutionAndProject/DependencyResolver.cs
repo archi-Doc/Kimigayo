@@ -252,15 +252,14 @@ internal sealed class DependencyResolver
             return new([], [.. failures]);
         }
 
-        if (this.target.Length == 0)
+        // IMPL 20.3: the root's target is its selection (ProjectFile.SelectTarget), whose failure is the partition's.
+        var (target, failure) = root.Configuration.SelectTarget(this.target);
+        if (failure is not null)
         {
-            if (root.Configuration.Targets.Length != 1)
-            {
-                return new([], [new("TargetSelection", "Dependency resolution requires one configured target or an explicit --Target.")]);
-            }
-
-            this.target = root.Configuration.Targets[0];
+            return new([], [new("TargetSelection", failure)]);
         }
+
+        this.target = target!;
 
         var identities = new Dictionary<(string Id, string Version), int>();
         var paths = new HashSet<string>(this.inputs.Comparer) { root.Path };
@@ -369,7 +368,8 @@ internal sealed class DependencyResolver
     // Loads one project; each failure is recorded and the node is not created (its children depend on it). A failed load is
     // remembered, so a project that several references reach is reported once (SPEC 23.1.2). Only the load's own calls are classified,
     // each where it reads (SPEC 23.2.3, PLAN G1010): the path's naming and each read (CheckInputSource.IsReadFailure), and the
-    // configuration's parse and rules (ProjectFile.Load); any other exception is the compiler's and ends the project's own result.
+    // configuration's parse and rules (ProjectFile.Load's one type); any other exception is the compiler's and ends the project's own
+    // result. The root's bytes are its serialized settings (Project.BuildTarget), whose rules apply again (PLAN's re-read row).
     private DependencyInput? Load(string path, List<ResolutionFailure> failures)
     {
         this.cancellationToken.ThrowIfCancellationRequested();
@@ -407,10 +407,6 @@ internal sealed class DependencyResolver
         {
             Invalid(path, ex.Failures, failures);
             return this.inputs[path] = null;
-        }
-        catch (TinyhandException ex)
-        {
-            return Unloaded(ex);
         }
 
         if (file is null)

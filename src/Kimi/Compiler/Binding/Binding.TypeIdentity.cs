@@ -643,7 +643,7 @@ public sealed partial class Binding
     // answer resting on a premise error (IdentityPremiseErrorRead: the error, not the limit). Its readers are the judges (IdentityProven,
     // IdentityRefuted), whose verdicts read the table itself, and the mismatch writer (RecordTypeMismatch).
     private IdentityClasses? IdentityRead(BindingScope scope, BoundType? a, BoundType b, IdentityClasses? classes)
-        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(a, b)) ||
+        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
@@ -687,7 +687,7 @@ public sealed partial class Binding
         var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
-        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(left, right)) && classes.Refuted(left, right);
+        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(this.types, left, right)) && classes.Refuted(left, right);
     }
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a

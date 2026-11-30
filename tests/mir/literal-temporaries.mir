@@ -9,18 +9,21 @@ fn both @4
   _1: (ref/i32, ref/i32) arg p @5
   bb0:
     * _0 = const true @13
+      StorageDead(_1) @5
       return @13
 fn nested @14
   _0: bool return @22
   _1: (ref/(i32, i32), i32) arg p @15
   bb0:
     * _0 = const true @23
+      StorageDead(_1) @15
       return @23
 fn show @24
   _0: bool return @32
   _1: (ref/(string, i32), i32) arg p @25
   bb0:
     * _0 = const true @33
+      StorageDead(_1) @25
       return @33
 fn letScalar @34
   _0: i32 return @35
@@ -100,7 +103,7 @@ fn letJoin @58
   bb1:
       _3 = &_4: ref/i32 @68 s1
       StorageDead(_4) @68 s1
-    * goto bb7 check bb8 @74 s1
+    * goto bb8 check bb9 @74 s1
   bb2:
       StorageDead(_5) @69 s1
     * _4 = copy (*_2) @71 s2
@@ -115,13 +118,19 @@ fn letJoin @58
       _0 = move _6 @58
       goto bb4 @58
   bb6:
-      StorageDead(_3) @64 s1
+      StorageDead(_2) @60
+      StorageDead(_1) @59
       goto bb5 @58
   bb7:
-      _6 = const 0_i32 @74 s1
-      goto bb6 @74 s1
-  bb8:
       StorageDead(_3) @64 s1
+      goto bb6 @58
+  bb8:
+      _6 = const 0_i32 @74 s1
+      goto bb7 @74 s1
+  bb9:
+      StorageDead(_3) @64 s1
+      StorageDead(_2) @60
+      StorageDead(_1) @59
       unreachable @63
 fn assignSource @76
   _0: i32 return @79
@@ -145,20 +154,24 @@ fn assignSource @76
       StorageDead(_5) @88 s1
       StorageDead(_4) @87 s1
       StorageDead(_3) @86 s1
-    * goto bb4 check bb5 @89 s1
+    * goto bb5 check bb6 @89 s1
   bb1:
       return @76
   bb2:
       _0 = move _6 @76
       goto bb1 @76
   bb3:
-      StorageDead(_2) @81 s1
+      StorageDead(_1) @77
       goto bb2 @76
   bb4:
-      _6 = const 0_i32 @89 s1
-      goto bb3 @89 s1
-  bb5:
       StorageDead(_2) @81 s1
+      goto bb3 @76
+  bb5:
+      _6 = const 0_i32 @89 s1
+      goto bb4 @89 s1
+  bb6:
+      StorageDead(_2) @81 s1
+      StorageDead(_1) @77
       unreachable @80
 fn callElement @91
   _0: bool return @94
@@ -182,6 +195,7 @@ fn callElement @91
       StorageDead(_4) @99
       StorageDead(_3) @98
       StorageDead(_2) @97
+      StorageDead(_1) @92
       return @95
 fn callNested @100
   _0: bool return @101
@@ -229,30 +243,35 @@ fn callDrop @109
       StorageDead(_2) @114
       drop _1 -> bb4 [elide] @110
   bb4:
+      StorageDead(_1) @110
       return @112
 fn sum @121
   _0: bool return @129
   _1: (ref/[2 of i32], i32) arg p @122
   bb0:
     * _0 = const true @130
+      StorageDead(_1) @122
       return @130
 fn useOpt @131
   _0: i32 return @138
   _1: Option<ref/i32> arg o @132
   bb0:
     * _0 = const 0_i32 @139
+      StorageDead(_1) @132
       return @139
 fn useRaw @140
   _0: i32 return @145
   _1: ref/raw/i32 arg r @141
   bb0:
     * _0 = const 0_i32 @146
+      StorageDead(_1) @141
       return @146
 fn pick @147
   _0: ref/i32 return @155
   _1: (ref/i32, ref/i32) arg p @148
   bb0:
     * _0 = copy _1.1 @158
+      StorageDead(_1) @148
       return @158
 fn fill @161
   _0: ref/i32 return @170
@@ -260,6 +279,8 @@ fn fill @161
   _2: ref/i32 arg q @167
   bb0:
     * _0 = copy _2 @173
+      StorageDead(_2) @167
+      StorageDead(_1) @162
       return @173
 fn range @174
   _0: ref/i32 return @184
@@ -267,6 +288,8 @@ fn range @174
   _2: ref/i32 arg q @181
   bb0:
     * _0 = copy _2 @187
+      StorageDead(_2) @181
+      StorageDead(_1) @175
       return @187
 fn valueElement @188
   _0: bool return @191
@@ -296,27 +319,30 @@ fn valueElement @188
       _5 = Tuple(move _6, move _8): (ref/i32, ref/i32) @199 s1
       _3 = value const type ((ref/i32, ref/i32)) -> bool move _4(move _5) -> bb1 @197 s1
   bb1:
-      goto bb6 check bb7 @196 s1
+      goto bb7 check bb8 @196 s1
   bb2:
       return @188
   bb3:
       _0 = move _9 @188
       goto bb2 @188
   bb4:
-      StorageDead(_2) @193 s1
+      StorageDead(_1) @189
       goto bb3 @188
   bb5:
+      StorageDead(_2) @193 s1
+      goto bb4 @188
+  bb6:
       StorageDead(_8) @201 s1
       StorageDead(_7) @201 s1
       StorageDead(_6) @200 s1
       StorageDead(_5) @199 s1
       StorageDead(_4) @198 s1
       StorageDead(_3) @197 s1
-      goto bb4 @188
-  bb6:
-      _9 = move _3 @196 s1
-      goto bb5 @196 s1
+      goto bb5 @188
   bb7:
+      _9 = move _3 @196 s1
+      goto bb6 @196 s1
+  bb8:
       StorageDead(_8) @201 s1
       StorageDead(_7) @201 s1
       StorageDead(_6) @200 s1
@@ -324,6 +350,7 @@ fn valueElement @188
       StorageDead(_4) @198 s1
       StorageDead(_3) @197 s1
       StorageDead(_2) @193 s1
+      StorageDead(_1) @189
       unreachable @192
 fn valueFill @202
   _0: i32 return @205
@@ -350,22 +377,26 @@ fn valueFill @202
       StorageDead(_6) @214 s1
       StorageDead(_5) @214 s1
       StorageDead(_4) @213 s1
-    * goto bb5 check bb6 @218 s1
+    * goto bb6 check bb7 @218 s1
   bb2:
       return @202
   bb3:
       _0 = move _7 @202
       goto bb2 @202
   bb4:
-      StorageDead(_3) @210 s1
-      StorageDead(_2) @207 s1
+      StorageDead(_1) @203
       goto bb3 @202
   bb5:
-      _7 = const 0_i32 @218 s1
-      goto bb4 @218 s1
-  bb6:
       StorageDead(_3) @210 s1
       StorageDead(_2) @207 s1
+      goto bb4 @202
+  bb6:
+      _7 = const 0_i32 @218 s1
+      goto bb5 @218 s1
+  bb7:
+      StorageDead(_3) @210 s1
+      StorageDead(_2) @207 s1
+      StorageDead(_1) @203
       unreachable @206
 fn valueRange @220
   _0: i32 return @224
@@ -394,22 +425,28 @@ fn valueRange @220
       StorageDead(_7) @233 s1
       StorageDead(_6) @233 s1
       StorageDead(_5) @232 s1
-    * goto bb6 check bb7 @237 s1
+    * goto bb7 check bb8 @237 s1
   bb3:
       return @220
   bb4:
       _0 = move _8 @220
       goto bb3 @220
   bb5:
-      StorageDead(_4) @229 s1
-      StorageDead(_3) @226 s1
+      StorageDead(_2) @223
+      StorageDead(_1) @221
       goto bb4 @220
   bb6:
-      _8 = const 0_i32 @237 s1
-      goto bb5 @237 s1
-  bb7:
       StorageDead(_4) @229 s1
       StorageDead(_3) @226 s1
+      goto bb5 @220
+  bb7:
+      _8 = const 0_i32 @237 s1
+      goto bb6 @237 s1
+  bb8:
+      StorageDead(_4) @229 s1
+      StorageDead(_3) @226 s1
+      StorageDead(_2) @223
+      StorageDead(_1) @221
       unreachable @225
 fn letFill @239
   _0: i32 return @240
@@ -569,6 +606,7 @@ fn matchSubject @297
       StorageDead(_4) @305 s1
       StorageDead(_3) @303 s1
       StorageDead(_2) @302 s1
+      StorageDead(_1) @298
       unreachable @301
   bb3:
       unreachable @302 s1
@@ -577,32 +615,35 @@ fn matchSubject @297
       _8 = copy _3 @308 s2
       StorageLive(_9) @311 s2
     * _9 = copy (*_8) @311 s2
-      goto bb11 check bb12 @310 s2
+      goto bb12 check bb13 @310 s2
   bb5:
       return @297
   bb6:
       _0 = move _10 @297
       goto bb5 @297
   bb7:
-      StorageDead(_2) @302 s1
+      StorageDead(_1) @298
       goto bb6 @297
   bb8:
+      StorageDead(_2) @302 s1
+      goto bb7 @297
+  bb9:
       StorageDead(_7) @307 s1
       StorageDead(_6) @307 s1
       StorageDead(_5) @306 s1
       StorageDead(_4) @305 s1
       StorageDead(_3) @303 s1
-      goto bb7 @297
-  bb9:
-      StorageDead(_8) @308 s2
       goto bb8 @297
   bb10:
-      StorageDead(_9) @311 s2
+      StorageDead(_8) @308 s2
       goto bb9 @297
   bb11:
-      _10 = move _9 @310 s2
-      goto bb10 @310 s2
+      StorageDead(_9) @311 s2
+      goto bb10 @297
   bb12:
+      _10 = move _9 @310 s2
+      goto bb11 @310 s2
+  bb13:
       StorageDead(_9) @311 s2
       StorageDead(_8) @308 s2
       unreachable check bb2 @310 s1
@@ -628,7 +669,7 @@ fn rawNull @312
   bb1:
       _3 = &_4: ref/raw/i32 @327 s1
       StorageDead(_4) @327 s1
-    * goto bb7 check bb8 @333 s1
+    * goto bb8 check bb9 @333 s1
   bb2:
       StorageDead(_5) @328 s1
     * _4 = copy _2 @330 s2
@@ -643,15 +684,19 @@ fn rawNull @312
       _0 = move _6 @312
       goto bb4 @312
   bb6:
-      StorageDead(_3) @321 s1
-      StorageDead(_2) @316 s1
+      StorageDead(_1) @313
       goto bb5 @312
   bb7:
-      _6 = const 0_i32 @333 s1
-      goto bb6 @333 s1
-  bb8:
       StorageDead(_3) @321 s1
       StorageDead(_2) @316 s1
+      goto bb6 @312
+  bb8:
+      _6 = const 0_i32 @333 s1
+      goto bb7 @333 s1
+  bb9:
+      StorageDead(_3) @321 s1
+      StorageDead(_2) @316 s1
+      StorageDead(_1) @313
       unreachable @315
 fn rawPlace @335
   _0: i32 return @336
@@ -746,4 +791,6 @@ closure @359
   _2: (ref/i32, i32) arg p @360
   bb0:
     * _0 = copy (*_2.0) @365
+      StorageDead(_2) @360
+      StorageDead(_1) @359
       return @365

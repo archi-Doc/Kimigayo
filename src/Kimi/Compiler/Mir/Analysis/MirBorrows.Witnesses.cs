@@ -85,7 +85,8 @@ internal sealed partial class MirBorrows
     // (Evaluated).
     private (SourceRef Subject, int Count) Facts(int found, int via, MirLocation at, int reservation, ProblemFact? effect)
     {
-        var (operation, from) = (this.Subject(at), reservation >= 0 ? at : at with { Index = at.Index + 1 });
+        var operation = this.Subject(at);
+        var from = reservation >= 0 ? at : at with { Index = at.Index + 1 };
         SourceRef? witness = via == None ? null : operation;
         var kind = via > Escaped || via == Taken ? ProblemFactKind.Use : ProblemFactKind.Store;
         if (via > Escaped)
@@ -130,7 +131,12 @@ internal sealed partial class MirBorrows
     // What a check found's anchor (D14): a Loan's issuing location's subject, a guard marker's candidate's declaration, else (None: a
     // destruction's own hold, R3) the location's.
     private SourceRef Anchor(int found, MirLocation at)
-        => found >= this.loanBase ? this.Site(found - this.loanBase) : found >= Markers ? this.body.Subject(this.body.Locals[found - Markers].Source) : this.Subject(at);
+        => found switch
+        {
+            _ when found >= this.loanBase => this.Site(found - this.loanBase),
+            >= Markers => this.body.Subject(this.body.Locals[found - Markers].Source),
+            _ => this.Subject(at),
+        };
 
     // E's store of what a check found in E (DIAGNOSTICS' `Store`): the nearest location, backward from the state before the access along
     // the edges the forward solve carries a state on (MirDataflow.Carries), whose entries put the element into E (MirBorrows.Flow's

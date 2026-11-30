@@ -477,12 +477,7 @@ public static partial class Parser
         }
 
         ParseNamedFunctionBody(ref reader, function);
-        if (!reader.InExcludedSyntax)
-        {
-            // Removed by G1511 c2: SPEC 19.4 judges the admission in excluded syntax too.
-            JudgeVirtualAdmission(function);
-        }
-
+        JudgeVirtualAdmission(function);
         return function;
     }
 

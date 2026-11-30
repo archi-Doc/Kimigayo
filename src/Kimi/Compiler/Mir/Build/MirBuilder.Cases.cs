@@ -150,7 +150,9 @@ internal sealed partial class MirBuilder
     private int Open(Koto node, BoundType decider, ulong decision, int mark)
     {
         var region = this.Views;
-        var (exclusive, shared, join) = (this.body.AddBlock(), this.body.AddBlock(), this.body.AddBlock());
+        var exclusive = this.body.AddBlock();
+        var shared = this.body.AddBlock();
+        var join = this.body.AddBlock();
         var operand = MirOperand.Const(this.body.Const(new(MirConstKind.TypeToken, decider)));
         this.body.Terminate(this.current, MirTerminator.CaseSwitch(operand, this.body.AddCase(1, exclusive), shared, this.Info(node)));
         this.frames.Add(new(decision, region, region & decision, shared, join, mark, this.located.Count));

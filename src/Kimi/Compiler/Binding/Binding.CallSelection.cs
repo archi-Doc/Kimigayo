@@ -299,7 +299,7 @@ public sealed partial class Binding
     // every argument), as a failed input is (BU-79, G206), while it holds a pending projection (the probe is memoized). No parameter
     // Type is published before the probe's gate opens: BindDeclarations' header loop runs after PrepareCases (Binding.cs).
     private BoundType? ParameterOf(in FnSig signature, int index)
-        => signature.Input(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
+        => signature.Parameter(index) is { } input && !this.HoldsPendingProjection(input) ? input : null;
 
     // The scratch of one call's candidate evaluation, sized by its measured candidate set and returned by ReturnEvaluation: the one
     // place a selection's scratch is rented, for a call that publishes and for a query that does not. The candidate rows
@@ -499,7 +499,7 @@ public sealed partial class Binding
             // SPEC 8.3, 15.6.1: a Callable proof that is Unknown only in its Origin part is explained by its Constraint record.
             evaluation.PendingCount++;
             evaluation.PremisesOnly &= row.PremiseUnknown;
-            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, function, mapping) : null;
+            evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping) : null;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;
         }

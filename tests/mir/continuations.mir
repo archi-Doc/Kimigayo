@@ -14,6 +14,8 @@ fn bump @10
       StorageDead(_4) @16 s1
       StorageDead(_3) @15 s1
       _0 = const () @14 s1
+      StorageDead(_2) @13
+      StorageDead(_1) @11
       return @14
 fn top-level#0 @24
   _0: () return @24
@@ -32,6 +34,7 @@ fn consume @26
       _0 = const () @28
       drop _1 -> bb1 [keep] @27
   bb1:
+      StorageDead(_1) @27
       return @28
 fn stop @29
   _0: Never return @30
@@ -62,6 +65,8 @@ fn take @35
   _2: i32 arg b @37
   bb0:
     * _0 = Add(copy _1, copy _2) @39
+      StorageDead(_2) @37
+      StorageDead(_1) @36
       return @39
 fn consumedThenReturned @42
   _0: i32 return @45
@@ -118,6 +123,8 @@ fn consumedThenReturned @42
   bb9:
       drop _2 -> bb10 [flag f0] [clear f0] @44
   bb10:
+      StorageDead(_2) [clear f0] @44
+      StorageDead(_1) @43
       goto bb8 @42
   bb11:
       StorageDead(_3) @47 s1
@@ -147,6 +154,8 @@ fn consumedThenReturned @42
   bb20:
       drop _2 -> bb21 [elide] @44
   bb21:
+      StorageDead(_2) @44
+      StorageDead(_1) @43
       unreachable @46
 fn returnThenExit @68
   _0: i32 return @69
@@ -199,21 +208,25 @@ fn divergingArgument @79
   bb1:
       _2 = take(move _3, move _4) -> bb2 @84 s1
   bb2:
-      goto bb5 check bb6 @83 s1
+      goto bb6 check bb7 @83 s1
   bb3:
       return @79
   bb4:
-      StorageDead(_4) @87 s1
-      StorageDead(_3) @86 s1
-      StorageDead(_2) @84 s1
+      StorageDead(_1) @80
       goto bb3 @79
   bb5:
-      _0 = move _2 @83 s1
-      goto bb4 @83 s1
-  bb6:
       StorageDead(_4) @87 s1
       StorageDead(_3) @86 s1
       StorageDead(_2) @84 s1
+      goto bb4 @79
+  bb6:
+      _0 = move _2 @83 s1
+      goto bb5 @83 s1
+  bb7:
+      StorageDead(_4) @87 s1
+      StorageDead(_3) @86 s1
+      StorageDead(_2) @84 s1
+      StorageDead(_1) @80
       unreachable @82
 fn divergingCondition @89
   _0: i32 return @91
@@ -234,7 +247,7 @@ fn divergingCondition @89
   bb2:
       StorageDead(_3) @94 s1
       StorageLive(_4) @96 s1
-    * goto bb10 check bb11 @97 s2
+    * goto bb11 check bb12 @97 s2
   bb3:
       StorageDead(_3) @94 s1
       unreachable check bb4 @93 s1
@@ -242,7 +255,7 @@ fn divergingCondition @89
       StorageDead(_2) @93 s1
       StorageLive(_6) @100 s1
     * _6 = copy _1 @100 s1
-      goto bb13 check bb14 @99 s1
+      goto bb14 check bb15 @99 s1
   bb5:
       goto bb2 check bb3 @94 s1
   bb6:
@@ -251,25 +264,29 @@ fn divergingCondition @89
       _0 = move _5 @89
       goto bb6 @89
   bb8:
-      StorageDead(_2) @93 s1
+      StorageDead(_1) @90
       goto bb7 @89
   bb9:
-      StorageDead(_4) @96 s1
+      StorageDead(_2) @93 s1
       goto bb8 @89
   bb10:
-      _5 = const 1_i32 @97 s2
-      goto bb9 @97 s2
+      StorageDead(_4) @96 s1
+      goto bb9 @89
   bb11:
+      _5 = const 1_i32 @97 s2
+      goto bb10 @97 s2
+  bb12:
       StorageDead(_4) @96 s1
       unreachable check bb1 @96 s1
-  bb12:
-      StorageDead(_6) @100 s1
-      goto bb7 @89
   bb13:
-      _5 = move _6 @99 s1
-      goto bb12 @99 s1
-  bb14:
       StorageDead(_6) @100 s1
+      goto bb8 @89
+  bb14:
+      _5 = move _6 @99 s1
+      goto bb13 @99 s1
+  bb15:
+      StorageDead(_6) @100 s1
+      StorageDead(_1) @90
       unreachable @92
 fn abandoned @101
   _0: i32 return @105
@@ -292,10 +309,10 @@ fn abandoned @101
       _6 = Gt(copy _2, const 0_i32) proven @112 s1
       switch copy _6 [0: bb3, otherwise: bb2] @112 s1
   bb1:
-      _3 = bump(move _4, move _5) -> bb9 @107 s1
+      _3 = bump(move _4, move _5) -> bb10 @107 s1
   bb2:
       StorageDead(_6) @112 s1
-    * goto bb7 check bb8 @116 s2
+    * goto bb8 check bb9 @116 s2
   bb3:
       StorageDead(_6) @112 s1
     * _5 = copy _2 @119 s3
@@ -306,23 +323,29 @@ fn abandoned @101
       _0 = move _7 @101
       goto bb4 @101
   bb6:
-      StorageDead(_5) @111 s1
-      StorageDead(_4) @109 s1
-      StorageDead(_3) @107 s1
+      StorageDead(_2) @104
+      StorageDead(_1) @102
       goto bb5 @101
   bb7:
-      EndBorrow(_4) @116 s2
-      _7 = const 1_i32 @116 s2
-      goto bb6 @116 s2
-  bb8:
-      unreachable check bb1 @115 s1
-  bb9:
       StorageDead(_5) @111 s1
       StorageDead(_4) @109 s1
       StorageDead(_3) @107 s1
-    * goto bb10 check bb11 @120 s1
+      goto bb6 @101
+  bb8:
+      EndBorrow(_4) @116 s2
+      _7 = const 1_i32 @116 s2
+      goto bb7 @116 s2
+  bb9:
+      unreachable check bb1 @115 s1
   bb10:
-      _7 = const 0_i32 @120 s1
-      goto bb5 @120 s1
+      StorageDead(_5) @111 s1
+      StorageDead(_4) @109 s1
+      StorageDead(_3) @107 s1
+    * goto bb11 check bb12 @120 s1
   bb11:
+      _7 = const 0_i32 @120 s1
+      goto bb6 @120 s1
+  bb12:
+      StorageDead(_2) @104
+      StorageDead(_1) @102
       unreachable @106

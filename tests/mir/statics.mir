@@ -46,6 +46,8 @@ setter level.Set @23
       StorageDead(_6) @36 s1
       StorageDead(_5) @35 s1
       _0 = const () @26 s1
+      StorageDead(_2) @23
+      StorageDead(_1) @23
       return @26
   bb3:
       StorageDead(_4) @31 s1
@@ -55,12 +57,14 @@ getter doubled.Get @41
   _1: ref/Device arg self @41
   bb0:
     * _0 = Mul(copy (*_1).0, const 2_i32) @43
+      StorageDead(_1) @41
       return @43
 fn describe @48
   _0: i32 return @51
   _1: objref/Device arg self @49
   bb0:
     * _0 = copy (*_1).0 @52
+      StorageDead(_1) @49
       return @52
 fn init @55
   _0: Device return (Receiver) @55
@@ -81,6 +85,7 @@ fn init @55
       _2 = const () @57 s1
       FakeRead(_0) @55 s1
       StorageDead(_2) @57
+      StorageDead(_1) @56
       return @57
 fn init @65
   _0: Lamp return (Receiver) @65
@@ -111,6 +116,7 @@ fn describe @70
       _0 = Add(move _2, const 1_i32) @74
       StorageDead(_3) @77
       StorageDead(_2) @75
+      StorageDead(_1) @71
       return @74
 staticinit count @81
   _0: i32 return @81
@@ -137,6 +143,7 @@ setter count.Set @85
       StorageDead(_3) @89
       StorageDead(_2) @88
       _0 = const () @88
+      StorageDead(_1) @85
       return @88
 fn top-level#0 @93
   _0: () return @93
@@ -196,30 +203,34 @@ fn use @95
       _12 = intrinsic StaticEnsure(const 0_isize) -> bb5 @119 s1
   bb5:
       _7 = Add(move _8, copy static0) @111 s1
-      goto bb9 check bb10 @110 s1
+      goto bb10 check bb11 @110 s1
   bb6:
       return @95
   bb7:
       _0 = move _13 @95
       goto bb6 @95
   bb8:
-      StorageDead(_12) @119 s1
-      StorageDead(_11) @116 s1
-      StorageDead(_10) @114 s1
-      StorageDead(_9) @113 s1
-      StorageDead(_8) @112 s1
-      StorageDead(_7) @111 s1
+      StorageDead(_1) @96
       goto bb7 @95
   bb9:
-      _13 = move _7 @110 s1
-      goto bb8 @110 s1
-  bb10:
       StorageDead(_12) @119 s1
       StorageDead(_11) @116 s1
       StorageDead(_10) @114 s1
       StorageDead(_9) @113 s1
       StorageDead(_8) @112 s1
       StorageDead(_7) @111 s1
+      goto bb8 @95
+  bb10:
+      _13 = move _7 @110 s1
+      goto bb9 @110 s1
+  bb11:
+      StorageDead(_12) @119 s1
+      StorageDead(_11) @116 s1
+      StorageDead(_10) @114 s1
+      StorageDead(_9) @113 s1
+      StorageDead(_8) @112 s1
+      StorageDead(_7) @111 s1
+      StorageDead(_1) @96
       unreachable @99
 fn tally @122
   _0: () return @122

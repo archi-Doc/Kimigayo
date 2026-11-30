@@ -26,7 +26,7 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, toolchain,
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build --Native, toolchain,
     //   restore's input, an unknown command), run's selection, the toolchain's calls (a missing manifest, run --no-build without a build
     //   on a host that runs its Windows target, a missing executable), restore's lock write (an output failure naming the lock, then the
     //   system's message, which is the host's: PLAN G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's
@@ -39,6 +39,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("missing input", null, false, "Input not found")]
     [InlineData("no project", null, false, "No solution or project files found")]
     [InlineData("build usage", null, false, "Use kimi build --Manifest")]
+    [InlineData("native usage", null, false, "is a native build's own child")]
     [InlineData("toolchain usage", null, false, "Use kimi toolchain verify")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
@@ -115,16 +116,18 @@ public sealed class CommandExecutionTest : IDisposable
 
     // The Tatara plan's B7b8 (IMPL 20.3, SPEC 22 ¶1, ruling 85; design row 19's run half): run of a target whose executables this host
     // does not run is refused before any build or record write, with or without --no-build: the location-only Unsupported_Kd at the
-    // project, exit 1, no bin\ directory. Several selected targets are run's input error. Every host: no host runs linux-x64's
-    // executables until B8, nor none-x64's. Fail-before: the build's "Artifact production currently requires exactly one
-    // configured Windows x64 target." (a record under bin\x86_64-pc-windows-msvc\), or with --no-build "Run requires the Windows x64
-    // target.".
+    // project, exit 1, no bin\ directory. Several configured targets without --Target are the selection's ProjectPreparationFailed_Kd
+    // record, the same way (PLAN G1364). Every host: no host runs linux-x64's executables until B8, nor none-x64's. Fail-before: the
+    // build's "Artifact production currently requires exactly one configured Windows x64 target." (a record under
+    // bin\x86_64-pc-windows-msvc\), or with --no-build "Run requires the Windows x64 target."; G1364's: several were run's command input
+    // error "Run requires one selected target; select one with --Target.".
     [Theory]
     [InlineData("\"x86_64-unknown-linux-musl\"", false, null)]
     [InlineData("\"x86_64-unknown-none\"", false, null)]
     [InlineData("\"x86_64-unknown-none\"", true, null)]
     [InlineData("\"x86_64-unknown-linux-musl\"", true, null)]
-    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", true, "Run requires one selected target; select one with --Target.")]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", true, "One of the configured targets must be selected.")]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", false, "One of the configured targets must be selected.")]
     public async Task RunRefusesATargetThisHostDoesNotRunBeforeAnyBuild(string targets, bool noBuild, string? message)
     {
         var console = new DiagnosticContractTest.DiagnosticConsole();
@@ -137,7 +140,8 @@ public sealed class CommandExecutionTest : IDisposable
         var exit = Environment.ExitCode;
         Environment.ExitCode = 0;
         Assert.Equal(1, exit);
-        Assert.Contains(message ?? nameof(DiagnosticCode.Unsupported_Kd), console.Text, StringComparison.Ordinal);
+        Assert.Contains(message is null ? nameof(DiagnosticCode.Unsupported_Kd) : nameof(DiagnosticCode.ProjectPreparationFailed_Kd), console.Text, StringComparison.Ordinal);
+        Assert.Contains(message ?? string.Empty, console.Text, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(this.directory, "bin")));
     }
 
@@ -233,6 +237,9 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "build usage":
                 await build.Execute(["--Manifest", "app.link.json", project], token);
+                break;
+            case "native usage":
+                await build.Execute(["--Native", "app.link.json"], token);
                 break;
             case "toolchain usage":
                 await new ToolchainCommand(kimigayo).Execute(["check"], token);

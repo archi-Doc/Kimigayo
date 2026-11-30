@@ -52,7 +52,12 @@ internal sealed partial class MirBorrows
     // A contract slot's operand position: with the call receiver input (receiver, call.Count), slot 0 is the callee operand and slot i the
     // argument i - 1 (R4-M148); without it (receiver -1), as MirCallee.Position maps a function's slots.
     private static int Position(in MirCallee callee, int receiver, int slot)
-        => receiver < 0 ? MirCallee.Position(callee.Symbol, slot) : slot == 0 ? receiver : slot - 1;
+        => (receiver, slot) switch
+        {
+            (< 0, _) => MirCallee.Position(callee.Symbol, slot),
+            (_, 0) => receiver,
+            _ => slot - 1,
+        };
 
     // A Call's records into the scratch (A3 E14): its callee's contract (Retaining), slots to positions, the result's kinds with an
     // intrinsic's Value for the operand the builder adds beyond its declaration (MirDescriptors), which ties the result unless it is a
@@ -121,8 +126,17 @@ internal sealed partial class MirBorrows
         this.covering.Clear();
         this.ownLayers.Clear();
         var item = call.Callee.Kind == MirCalleeKind.Value ? types.CalledItem(cases.TypeOf(call.Operand)) : null;
-        var (symbol, subst) = call.Callee.Kind != MirCalleeKind.Value ? (call.Callee.Symbol, call.Callee.Subst)
-            : item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
+        BindingSymbol? symbol;
+        Subst? subst;
+        if (call.Callee.Kind != MirCalleeKind.Value)
+        {
+            (symbol, subst) = (call.Callee.Symbol, call.Callee.Subst);
+        }
+        else
+        {
+            (symbol, subst) = item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
+        }
+
         if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), [], this.ownLayers))
         {
             return;

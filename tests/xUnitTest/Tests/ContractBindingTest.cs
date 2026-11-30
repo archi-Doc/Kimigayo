@@ -1173,7 +1173,7 @@ public class ContractBindingTest
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), static x => x.ValueCallOf() is not null);
         var plan = call.ValueCallOf()!;
         var evidence = new List<EffectEvidence>();
-        Assert.True(c.Binding.AvailableCallableEffects(plan.CalleeType.Components[0], plan.DeclaredSignature, plan.ReceiverKind, c.Binding.ConstraintScope(call), evidence));
+        Assert.Equal(ConstraintProof.Proven, c.Binding.AvailableCallableEffects(plan.CalleeType.Components[0], plan.DeclaredSignature, plan.ReceiverKind, c.Binding.ConstraintScope(call), evidence));
         Assert.Same(clause, Assert.Single(evidence).Clause);
     }
 

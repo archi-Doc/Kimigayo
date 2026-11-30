@@ -38,13 +38,49 @@ public sealed partial class Binding
         UnformedSplit,
     }
 
+    // Comparisons read fixed facts and are asymmetric; they need not be transitive.
+    internal interface IStrictCandidateOrder
+    {
+        bool IsEligible(int candidate);
+
+        bool Better(int left, int right);
+    }
+
+    // SPEC 10.4, 8.3.3: the one strict-best choice: the eligible candidate better than every other eligible one, or -1; static, so it
+    // reads only `order`.
+    internal static int StrictBest<T>(int count, in T order)
+        where T : IStrictCandidateOrder, allows ref struct
+    {
+        var selected = -1;
+        for (var i = 0; i < count; i++)
+        {
+            if (order.IsEligible(i) && (selected < 0 || order.Better(i, selected)))
+            {
+                selected = i;
+            }
+        }
+
+        if (selected >= 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (i != selected && order.IsEligible(i) && !order.Better(selected, i))
+                {
+                    return -1;
+                }
+            }
+        }
+
+        return selected;
+    }
+
     // SPEC 10.4, 8.3.3: the candidates the ordinary comparison ranks; with premises, also each candidate whose applicability is unproven
     // only by an Unknown premise after every argument and result check, ranked as the applicable candidate it would be.
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
         => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
 
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
-        => StrictBestCandidate.Select(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
+        => StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
 
     // SPEC 8.3.3: an Unknown premise cannot affect the selection when an applicable candidate is strictly best even with every
     // premise-unproven candidate ranked as applicable; no judgment of those premises then changes the winner. The ordinary comparison
@@ -70,7 +106,7 @@ public sealed partial class Binding
             }
         }
 
-        return StrictBestCandidate.Select(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
+        return StrictBest(candidates.Length, new CandidateOrder(candidates, operations, stride, this, true));
     }
 
     // R7-I2 c: a selection's frames, one per candidate, each clean (InferCtxt.Rent), keyed by the solve's node and judged in the use's

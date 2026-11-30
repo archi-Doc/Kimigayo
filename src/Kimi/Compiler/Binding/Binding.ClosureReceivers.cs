@@ -7,8 +7,9 @@
 //   Place reached from a capture (the capture itself or a Place its path reaches through NextPathStep's steps: a part of it, a
 //   captured referent, a raw pointer's referent) whose use needs it exclusively (NeedsExclusively, by the same rule over its
 //   consumer's takes; past a raw step also a Take or an in-place destruction, and the path continues through a pointer derived from
-//   a reached one, Below: SPEC 7.7.3's environment rule; a use of a pointer-typed body local that every definition derives from an
-//   environment pointer starts the walk past its own Place, Derive, R7-Y2c), or a nested entry that Reborrows or exclusively borrows an outer
+//   a reached one, Below: SPEC 7.7.3's environment rule; a use of a body local whose Type is possibly a raw pointer in some admitted
+//   case (IsPointerInSomeCase, SPEC 8.15.2) that every definition derives from an environment pointer starts the walk past its own
+//   Place, Derive, R7-Y2c), or a nested entry that Reborrows or exclusively borrows an outer
 //   environment binding, makes it Exclusive; every other use borrows (Shared). An acquisition of the binding itself
 //   by value without an operator (TakenByCase: as the Adjust rule takes it from its consumer, a discarded Place included, or a
 //   nested bare entry) that Reborrows in some admitted cases makes it Exclusive in exactly those (SPEC 8.14): the capture is marked
@@ -58,8 +59,9 @@ public sealed partial class Binding
         // classification reuses its storage, which the nodes met size.
         private readonly Dictionary<SourceRef, Facts> met = new();
 
-        // SPEC 5.2.1 condition 3, 7.7.3 (R7-Y2c): each definition of a pointer-typed body local (its initializer or assigned value) by the
-        // root it is reached from (RootOf); the uses of such locals; and what each local's definitions hold (Derive).
+        // SPEC 5.2.1 condition 3, 7.7.3, 8.15.2 (R7-Y2c): each definition of a body local whose Type is possibly a raw pointer in some
+        // admitted case (PointerLocal; its initializer or assigned value) by the root it is reached from (RootOf); the uses of such locals;
+        // and what each local's definitions hold (Derive).
         private readonly List<(BindingSymbol Local, Koto Root)> definitions = new();
         private readonly List<Koto> localUses = new();
         private readonly Dictionary<BindingSymbol, Holds> holds = new();
@@ -182,22 +184,22 @@ public sealed partial class Binding
                     this.Unlisted.Add(node); // No consumer takes this use: a broken contract (TakenByCase).
                 }
             }
-            else if (node.BoundSymbol is { Kind: BindingSymbolKind.Local } local && local.Type is { IsPointer: true })
+            else if (node.BoundSymbol is { Kind: BindingSymbolKind.Local } local && this.PointerLocal(local, node))
             {
                 this.localUses.Add(node);
             }
 
-            // A pointer-typed local's definitions (Derive): its initializer and each assigned value. A compound displacement `q += n` keeps
-            // the local's own provenance (SPEC 5.3), no definition.
+            // The definitions (Derive) of a local whose Type is possibly a raw pointer in some admitted case: its initializer and each
+            // assigned value. A compound displacement `q += n` keeps the local's own provenance (SPEC 5.3), no definition.
             if (node is VariableKoto { InitializerKoto: { } value } variable && variable.NameKoto.BoundSymbol is { Kind: BindingSymbolKind.Local } declared &&
-                declared.Type is { IsPointer: true })
+                this.PointerLocal(declared, variable))
             {
                 this.definitions.Add((declared, this.RootOf(value)));
                 this.holds.TryAdd(declared, Holds.None);
             }
             else if (node is BinaryKoto { Akind: KotoKind.Equals } assignment &&
                 KotoHelper.UnwrapParentheses(assignment.Left).BoundSymbol is { Kind: BindingSymbolKind.Local } assigned &&
-                assigned.Type is { IsPointer: true })
+                this.PointerLocal(assigned, assignment))
             {
                 this.definitions.Add((assigned, this.RootOf(assignment.Right)));
                 this.holds.TryAdd(assigned, Holds.None);
@@ -231,11 +233,17 @@ public sealed partial class Binding
             return value;
         }
 
+        // Whether a body local's definitions and uses are walked (R7-Y2c): its Type is possibly a raw pointer in some admitted case
+        // (SPEC 8.15.2), since the receiver is one answer for every case, the strongest over them (7.7.3).
+        private bool PointerLocal(BindingSymbol local, Koto at)
+            => local.Type is { } type && binding.IsPointerInSomeCase(type, at);
+
         // One step of the walk from a node toward what it is reached from (UsesExclusively climbs it): a group's operand, the path's next
         // Place (NextPathStep, step), or a derived pointer's operand, SPEC 5.2.1 condition 3's closed list (5.3, 5.4): a displacement
         // `p + n` or `p - n`, a conversion between raw pointer Types, an Origin-stating or Origin-dropping conversion or fit, or an identity
-        // conversion, each keeping the operand's provenance; null where none. No other form derives: a `usize` round trip has none (5.5), and
-        // a pointer a call with a body returns is not derived from its arguments (the owner's O-76 (b) (i)).
+        // conversion, each keeping the operand's provenance, a case adaptation's in some admitted case (DerivesFromOperand, 8.15.2); null
+        // where none. No other form derives: a `usize` round trip has none (5.5), and a pointer a call with a body returns is not derived
+        // from its arguments (the owner's O-76 (b) (i)).
         private Koto? Below(Koto node, out PathStep step)
         {
             step = binding.NextPathStep(node, out var next);
@@ -246,8 +254,7 @@ public sealed partial class Binding
                 _ when !ReferenceEquals(next, node) => next,
                 BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus } displacement when displacement.BoundType is { IsPointer: true } &&
                     displacement.Left.BoundType is { IsPointer: true } => displacement.Left,
-                ConversionKoto { ConversionBinding: ConversionBinding.Pointer or ConversionBinding.Identity } conversion when
-                    conversion.BoundType is { IsPointer: true } && conversion.Left.BoundType is { IsPointer: true } => conversion.Left,
+                ConversionKoto conversion when binding.DerivesFromOperand(conversion) => conversion.Left,
                 _ => null,
             };
         }
@@ -336,9 +343,9 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, ...)"), 7.7.3 (R7-Y2c): what each pointer-typed body local's
-        // definitions hold, the union of their roots' (HoldsOf), the least fixpoint; each pass reads every definition, and the passes are
-        // bounded by the locals.
+        // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, ...)"), 7.7.3 (R7-Y2c): what the definitions of each body local
+        // whose Type is possibly a raw pointer in some admitted case hold, the union of their roots' (HoldsOf), the least fixpoint; each pass
+        // reads every definition, and the passes are bounded by the locals.
         private void Derive()
         {
             for (var changed = true; changed;)
@@ -509,8 +516,8 @@ public sealed partial class Binding
             return -1;
         }
 
-        // What a pointer-typed body local's definitions hold (R7-Y2c): a pointer derived from an environment pointer, one of its own, or both
-        // on some definitions, where no flow fact states which one reaches a use.
+        // What the definitions of a body local whose Type is possibly a raw pointer in some admitted case hold (R7-Y2c): a pointer derived
+        // from an environment pointer, one of its own, or both on some definitions, where no flow fact states which one reaches a use.
         [Flags]
         private enum Holds : byte
         {

@@ -127,9 +127,14 @@ internal sealed partial class MirBorrows
     // OwnLayers marks Let the parts its `let` environment bindings hold (PLAN G941); the root key of the input or result for any other
     // callee (a value, an intrinsic).
     private PlaceKey InputKey(in MirTerminator call, int position, BoundType input)
-        => call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { Declaration: Parsing.FunctionKoto } function } && position < call.Count
-            ? types.ParameterKey(function, position < 0 ? position : MirCallee.Slot(function, position), input)
-            : position >= 0 && position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+    {
+        if (call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { Declaration: Parsing.FunctionKoto } function } && position < call.Count)
+        {
+            return types.ParameterKey(function, position < 0 ? position : MirCallee.Slot(function, position), input);
+        }
+
+        return position >= 0 && position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+    }
 
     // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer (or an abstract part) is at the Place's own
     // address; whether every raw layer there states an Origin other than `static` (Own, Shared, Exclusive), and whether one does
@@ -159,7 +164,13 @@ internal sealed partial class MirBorrows
 
             // What W reads layer by layer (SPEC 5.7 Calls: a layer the walked Type expression writes bounds a store to its pointee): a raw
             // layer of class Its and a borrow; any other part keeps the declared step.
-            var at = layer is null ? PastLayer.Borrow : step != HoldStep.Address ? PastLayer.Stated : TyCtxt.RawStated(layer) ? PastLayer.Any : PastLayer.Its;
+            var at = layer switch
+            {
+                null => PastLayer.Borrow,
+                _ when step != HoldStep.Address => PastLayer.Stated,
+                _ when TyCtxt.RawStated(layer) => PastLayer.Any,
+                _ => PastLayer.Its,
+            };
             var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
             facts = facts with { Declared = facts.Declared || !its };
             if (layer is not null)

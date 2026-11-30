@@ -194,7 +194,6 @@ public enum DiagnosticCode
 
     ProjectPreparationFailed_Kd,
     ProjectLoadFailed_Kd,
-    TargetSelectionRequired_Kd,
     UnsupportedTarget_Kd,
     TestTargetUnavailable_Kd,
     DocumentDesynchronized_Kd,
