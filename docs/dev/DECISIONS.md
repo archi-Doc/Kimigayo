@@ -27780,7 +27780,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   solution.
   - **Representation.** A selection rents one frame per candidate (`RentFrames`/`ReturnFrames` over `frameScratch`, LIFO, returned
     in reverse); a candidate's trial and re-trials write only its own frame (the waiting re-trial, `CheckDefaulted`, and
-    `ValidateFixedConstruction`'s re-trial i on `frames[i]`, `frames[selected]` re-seeded); a rejected or ranked-out candidate's
+    `ValidateFixedConstruction`'s re-trial i on `frames[i]`, `frames[selected]` re-seeded) (superseded by R7-M181: the query writes its own frames); a rejected or ranked-out candidate's
     frame is returned; the winner's frame is the call's solution. Deleted: `AllTypes`, `AllLengths`, the per-candidate
     `ClearTypes`, the winner's Types and lengths restore, `CallEvaluation.MaxGenerics` and the store's `CopyLengths` (no caller
     left); `CopyTypes` stays (`PerCallCallables`' two-phase copy). `SlotFrame` gains a third column, the invariant marks (SPEC 10.8,
@@ -28225,7 +28225,7 @@ R8-M* and R9-M* by the stage of the recording unit.
     `EvaluateCallCandidate` writes a candidate's mapping (`MapCallArguments`); the evaluation, the defaults' re-check, the waiting
     re-trial and the selected call's judgments solve into the candidate's own Origin strides, and `CallType` marks its input
     Origins Static there; the fixed re-check (X) solves into its own scratch, asserted not to overlap the columns, and copies the
-    selected candidate's Origins into its column. **Deleted:** the saved mode (`SavedCandidates`, `AllMaps`, `AllOrigins`,
+    selected candidate's Origins into its column. (Superseded by R7-M181: the re-check is a query with its own evaluation.) **Deleted:** the saved mode (`SavedCandidates`, `AllMaps`, `AllOrigins`,
     `AllInputs`) and its rents, the saves in `EvaluateCallCandidate`, `BindCallCore`'s copy-back of the winner's columns and the
     fixed re-check's mapping copies and copy-back. **Rejected:** `Memory<BoundOrigin>` slices in `FailUnformedCall`'s state and an
     array-plus-index slice in its lambda (each a second statement of the accessor's slice); folding D2-3 into this commit (it would
@@ -33491,6 +33491,42 @@ Closure row of `MirCases.Branch`).
   - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
     reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
     borrow beside NamesOperand (R7-M176's rejection, G1553-14).
+- **R7-M181 SPEC 10.8.1's fixed-binding check is a query of the call's own pipeline, which a group that already is its answer
+  does not ask; the reference switch and `FixCallSlots`' bool go** (2026-11-29, 2026-12-01; Back; R7-P3 e, e2 and d3,
+  `artifacts\units\r7p3\design-e2.md` d3) SPEC 10.1, 10.4, 10.5.4, 10.8.1, 8.3.3. Supersedes in part R7-M40 (the re-trial's
+  frames) and R7-M52 (the re-check's own scratch).
+  - Rule: FB (`ValidateFixedConstruction`) asks when `InfersConstruction(call)` (commit e, behaviour-preserving: `callee` is
+    `call.Method` for every construction reaching FB). It evaluates the call's original group, inference-rejected candidates
+    included, in `RentCandidates`' order under `BeginSelectionQuery`, through EV and RK (`EvaluateCallCandidates`, `SelectBest`,
+    `PremisesCannotAffect`), with WC's construction Type as an input column, `CallEvaluation.Construction`: the query's entry
+    writes it, EV's row writer reads it in place of `ConstructorType`, and `SlotSolution.FixedConstruction` is written from it. The
+    check keeps its verdict (`JudgeFixedConstruction`, `KeepsWaitingContexts`; `AsSelected` for the selected constructor, PLAN
+    G680) and its three Reasons (`Reject`), after `EndSelectionQuery`; on the same winner the selected candidate's Origins, input
+    Origins and operations at the fixed Type replace the call's, and its frame is reseeded fixed.
+  - Contract (the owner's O-582 (B), 2026-12-01: the reuse is kept as a contract): FB does not ask when every row of the call's
+    group already is the query's answer at WC's construction (`AnswersFixedConstruction`): the selected row is
+    `StableConstruction` (EV's write: Applicable, solved, an Origin-free construction, every sourced operation Exact on the
+    parameter Type itself), not `PremiseUnknown`, with that construction as its `DeclaringType`; every other row has an invalid
+    mapping, is inaccessible, or is an `IndependentRejection` (TryCandidate's write: a failed typed input whose pattern reads no
+    slot, projection, length or Origin). Fixing the same slot Types then gives the same rows, so the query's verdict is the
+    call's selection; FB counts `FixedReuses` and reseeds the selected frame fixed (`FixedConstruction` written by FB). Any other
+    group is asked (`FixedChecks`). The decision is made once from published facts, inside FB, the query's one owner.
+  - BU-255 holds unchanged: the query borrows the call's Origin solve states (`fixedCall.Inferences = evaluation.Inferences`), so
+    candidate i's trial solves on the call's state i with FirstSolve false, and it puts its own unused rent back before
+    `ReturnEvaluation`; the call stays the states' one returner, and the query's index i names the call's candidate i (asserted).
+  - `FixCallSlots(scoped in SlotSolution solution)` reads the solution's function, declaring Type, explicit arguments and
+    `FixedConstruction`, and seeds `solution.Frame` only; a caller seeding another frame passes `solution with { Frame = ... }`
+    (ShapeEvidence), and FB's reseed passes the call's own solution `with { FixedConstruction = true }` on both paths.
+  - Records (DECISIONS Q13): the query's trials run at depth >= 1 and are pure (SPEC 10.1: nothing of an unselected candidate is
+    reported or formed); the selected candidate's fits, rows, refusal and borrows come from the call's own completion and
+    judgments at the same Type. A resolution limit reached inside the query is dropped without a record, where dev's re-check
+    reported it at depth 0.
+  - Deleted: `UseConstructorReferenceCheck`, `FixCallSlots`' `fixedConstruction` bool, and the benchmark's `reference` axis.
+  - **Rejected:** dev's row-by-row copy inside the re-check (EV would read the call's rows through a mode or side column, and the
+    query's fixed cost stays); accepting whenever the winner is Stable (a loser can be Pending, Waiting or ambiguous at the fixed
+    Type); asking every group (T-391b: up to +44% Bind per inferred construction; the owner chose O-582 (B)); WC writing the
+    winner row (R7-M52 D2-3); fresh Origin states (`OriginInference.Open` returns the kept E only from a kept entry, so the
+    Origins copied back would change); a `RentEvaluation` states parameter; a `FixCallSlots` mode.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
