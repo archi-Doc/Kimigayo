@@ -15,7 +15,7 @@ public sealed partial class Binding
 
     // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
     internal static bool IsCopyOperation(ConversionKoto conversion)
-        => ConversionTargetSyntax(conversion) is TypeSemanticsKoto { Type: null, Identifier: Constants.CopyOperation };
+        => TargetOperation(ConversionTargetSyntax(conversion)) == Constants.CopyOperation;
 
     internal bool ResultNeverEvidence(Koto source)
     {
@@ -271,12 +271,14 @@ public sealed partial class Binding
         => this.BindType(target, scope, context) is { } bound ? this.ClassForm(bound, scope, out _) : null;
 
     // SPEC 14.9.2, 15.4.2: the Type a conversion supplies before its operand is bound (ResultEvidence): its written target, or none
-    // where the target holds AdaptationTarget's stand-in or is a typed borrow's outside a local (13.5.6: its outer Origin is the
-    // Borrow's Loan), whose Origins only the conversion's binding forms. On dev both were MissingOriginBinding_Kd and gave none.
+    // where the target names an operation (13.5.1: the operand forms the Type), holds AdaptationTarget's stand-in or is a typed borrow's
+    // outside a local (13.5.6: its outer Origin is the Borrow's Loan), whose Origins only the conversion's binding forms. On dev both were
+    // MissingOriginBinding_Kd and gave none.
     private BoundType? IndependentTargetType(ConversionKoto conversion, BindingScope scope)
     {
+        var syntax = ConversionTargetSyntax(conversion);
         var context = this.TypeContext(conversion.Right, scope);
-        return context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(ConversionTargetSyntax(conversion)) ? null
+        return TargetOperation(syntax) is not null || (context.Position == TypePosition.AdaptationTarget && IsBorrowTarget(syntax)) ? null
             : this.BindConversionTarget(conversion.Right, scope, context) is { } target && !HoldsTargetStandIn(target, conversion) ? target : null;
     }
 
