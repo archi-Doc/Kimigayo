@@ -95,7 +95,8 @@ internal sealed partial class MirBorrows
     // Reborrow, of its Place's referent in its marker's mode (A3 E13 (4)), by location; each named by its whole Place, then ordered by group.
     private void Loans()
     {
-        var (locals, locations) = (this.body.Locals.Length, this.body.Statements.Length + this.body.Blocks.Length);
+        var locals = this.body.Locals.Length;
+        var locations = this.body.Statements.Length + this.body.Blocks.Length;
         var keys = locals + this.body.Statics.Length;
         MirDataflow.Grow(ref this.loanAt, locations);
         MirDataflow.Grow(ref this.borrowed, keys);
@@ -224,7 +225,8 @@ internal sealed partial class MirBorrows
             receiver = this.walk[i].Class == MirStepClass.ArrayElement ? Math.Min(receiver, i) : receiver;
         }
 
-        var (key, root) = (this.Key(place.Root), direct ? place.Root : -1);
+        var key = this.Key(place.Root);
+        var root = direct ? place.Root : -1;
         if (place.IsStatic && !this.borrowed[key] && this.body.Statics[~place.Root].Mutable)
         {
             this.effectRoots.Add(key);

@@ -29,7 +29,8 @@ internal sealed partial class MirBorrows
         var statement = index < this.body.Blocks[block].Count ? this.body.Statements[location] : default;
         var visitor = new Accessing(this, at, this.Reborrowing(statement));
         MirUses.ForEach(cases, at, ref visitor);
-        var (accessed, scope) = (this.accessCount, this.Source(location).Scope); // The location's own accesses; its effect access follows them.
+        var accessed = this.accessCount;
+        var scope = this.Source(location).Scope; // The location's own accesses; its effect access follows them.
         this.Effecting(block, index);
         this.Reserving(state, at);
         var ended = statement is { Kind: MirStatementKind.EndBorrow, Place.Root: var guard } && this.MarkerOf(guard) == Marker.Guard;

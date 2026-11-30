@@ -1061,6 +1061,40 @@ public sealed partial class TyCtxtTest
         Assert.Equal(expected, FitRows(declarations, body, Binding.LimitMarks.FittedIntoHolder));
     }
 
+    // SPEC 5.7 Fits and claims, 13.5.5, 14.3 (G843): a claim, formed in an unsafe context in any admitted case, marks the Origin it states
+    // Claimed, a claim with an unproven fit also FittedIntoHolder; a fit marks as it does outside one, since an Unsafe Block relaxes no
+    // ownership check: a narrowing fit FittedIntoHolder, a fit of the same Origin nothing.
+    [Theory]
+    [InlineData("func g(y: raw/u64, r: ref/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64, r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkPlain
+    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkCase
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkOut
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkIn
+    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkCaseOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    return y@(raw/u32 during r)", "")] // fitSameOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "")] // fitSameIn
+    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r Input 1:  Claimed, FittedIntoHolder")] // unprovenClaimIn
+    public void AClaimMarksItsStatedOriginInEveryCase(string declarations, string marked)
+    {
+        var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(marked.Length == 0 ? [] : marked.Split('|'), BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal) || x.Contains("FittedIntoHolder", StringComparison.Ordinal)));
+    }
+
+    // G843: claimMarkRead, claimMarkCase's claim of an exclusive input borrow's Origin, has its plain twin's cell (SPEC 5.7, 13.5.5).
+    [Fact]
+    public void ACaseClaimOfAnExclusiveOriginHasThePlainClaimsCell()
+    {
+        static string Cell(string declarations)
+        {
+            var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+            return string.Join("|", c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal)).Select(static x => x[x.IndexOf(" Input", StringComparison.Ordinal)..])));
+        }
+
+        var plain = Cell("func g(y: raw/u64, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)");
+        Assert.Contains("Claimed", plain, StringComparison.Ordinal);
+        Assert.Equal(plain, Cell("func f<s/T>(y: s/(u64), r: uniq/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)"));
+    }
+
     // SPEC 5.7 Authority, 5.2.1 condition 3 under O-498 Q1 (i) (Z6 Revision 8; the owner's O-507 (B)): a value that may write (its Origin's
     // members where it is bound do not all keep only shared Loans, or it is itself marked) fitted into a raw layer marks the atom the layer
     // states FittedExclusive, and through a local region's finite sources the region of the holder initialized into the local: d04's x

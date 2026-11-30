@@ -23,13 +23,13 @@ public class ArchitectureRulesTest
 
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=7;" +
-        "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.Lints.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
+        "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
         "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=4;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=4;" +
+        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=4;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
         "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
-        "Binding/BindingModel.cs=2;Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.cs=4";
+        "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
 
     // The R7-R9 plan's unit M2 (ComponentIsReadOnlyByItsReaders): Build's readers, Project and the commands, the hosts that call it, and
     // DependencyLock (ArtifactFiles.Replace only).
@@ -259,7 +259,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
-        "Binding.ContractTypes.cs:ContractTypeCore=3 unchanged",
+        "Binding.ContractTypes.cs:ContractTypeCore=2 unchanged",
         "Binding.ContractTypes.cs:Hop=1 key",
         "Binding.ContractTypes.cs:InstantiatedContract=1 unchanged",
         "Binding.ContractTypes.cs:WithConformingSelf=1 unchanged",
@@ -268,9 +268,8 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
-        "Binding.ControlFlow.cs:SelectCommonType=2 kind",
-        "Binding.Conversions.Raw.cs:CompletePointerConversion=2 kind",
-        "Binding.Conversions.cs:BindConversion=11 formed",
+        "Binding.ControlFlow.cs:SelectCommonType=1 kind",
+        "Binding.Conversions.cs:BindConversion=10 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
         "Binding.Conversions.cs:IsNeverValue=1 kind",
         "Binding.Conversions.cs:IsRuntimeRecordType=3 kind",
@@ -351,7 +350,7 @@ public class ArchitectureRulesTest
         "Binding.OriginRequirements.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=2 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
         "Binding.OwnedConversions.cs:JudgeErasedOwned=2 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
-        "Binding.PairCases.cs:CaseType=2 unchanged",
+        "Binding.PairCases.cs:CaseType=1 unchanged",
         "Binding.PairCases.cs:PairSlotCondition=1 key",
         "Binding.ParameterShapes.cs:SameBinding=1 sufficient",
         "Binding.Patterns.cs:BindPattern=1 kind",
@@ -421,7 +420,7 @@ public class ArchitectureRulesTest
         "Binding.SlotVariables.cs:SlotValuesOf=1 unchanged",
         "Binding.Specializations.cs:MayMatch=1 sufficient",
         "Binding.Startup.cs:ValidMain=1 kind",
-        "Binding.Storage.cs:CompletedParts=2 unchanged",
+        "Binding.Storage.cs:CompletedParts=1 unchanged",
         "Binding.Storage.cs:MarkedParts=1 unchanged",
         "Binding.Storage.cs:StoredOriginParts=1 unchanged",
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
@@ -436,7 +435,7 @@ public class ArchitectureRulesTest
         "Binding.TypeRelations.Walk.cs:Relate=1 formed",
         "Binding.TypeRelations.cs:CompatibleResult=1 kind",
         "Binding.TypeRelations.cs:CompatibleSignature=1 unchanged",
-        "Binding.TypeRelations.cs:SubstituteTypeCore=3 unchanged",
+        "Binding.TypeRelations.cs:SubstituteTypeCore=2 unchanged",
         "Binding.Types.cs:BindTypeStructure=1 kind",
         "Binding.ValueCalls.cs:BindValueCall=1 kind",
         "Binding.ValueCalls.cs:CallableClosure=1 unchanged",
@@ -452,14 +451,16 @@ public class ArchitectureRulesTest
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
         "BindingModel.cs:IsWrappingInteger=1 representation",
-        "ExplicitAdaptationPlan.cs:Select=8 formed",
-        "ExplicitAdaptationPlan.cs:Select=2 kind",
+        "ExplicitAdaptationPlan.cs:PointerOperation=1 formed",
+        "ExplicitAdaptationPlan.cs:PointerOperation=2 kind",
+        "ExplicitAdaptationPlan.cs:Select=7 formed",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Retention.Calls.cs:Retains=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
+        "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
@@ -516,8 +517,7 @@ public class ArchitectureRulesTest
     // R6-check H14 (D7; DECISIONS R5-M9): the reads of the Koto semantic slots outside Binding end, area by area; comments count.
     [InlineData("Mir reads of Koto semantic slots", "src/Kimi/Compiler/Mir", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Backend reads of Koto semantic slots", "src/Kimi/Compiler/Backend", "*.cs", SemanticSlotReads, 0)]
-    // The root helpers, each by its file (SourceFiles recurses), and the other areas outside Binding.
-    [InlineData("StrictBestCandidate reads of Koto semantic slots", "src/Kimi/Compiler", "StrictBestCandidate.cs", SemanticSlotReads, 0)]
+    // The other areas outside Binding.
     [InlineData("Documentation reads of Koto semantic slots", "src/Kimi/Documentation", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Core reads of Koto semantic slots", "src/Kimi/Compiler/Core", "*.cs", SemanticSlotReads, 0)]
     [InlineData("Testing reads of Koto semantic slots", "src/Kimi/Testing", "*.cs", SemanticSlotReads, 0)]

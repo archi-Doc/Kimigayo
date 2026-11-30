@@ -375,7 +375,8 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        var (receiver, lost) = (this.Receiver(call), false);
+        var receiver = this.Receiver(call);
+        var lost = false;
         this.SourceSlots(call, retention.Result.Kinds.Length, receiver);
         foreach (var written in retention.Writes)
         {
@@ -517,9 +518,17 @@ internal sealed partial class MirBorrows
     private int WriteStored(ulong[] state, bool part)
     {
         var from = this.Puts(this.planLocation, part);
-        return from == ResultValue ? 0
-            : from < 0 || !this.returned[from] ? this.builtSet
-            : this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
+        if (from == ResultValue)
+        {
+            return 0;
+        }
+
+        if (from < 0 || !this.returned[from])
+        {
+            return this.builtSet;
+        }
+
+        return this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
     }
 
     // Of a Place's steps, whether a Deref is its first and none other: 1 for that, 0 for no Deref, -1 for a deeper one.
@@ -571,7 +580,8 @@ internal sealed partial class MirBorrows
         }
 
         // A whole Place of no Type (the delivery into _0 or a derived temp's read, PLAN G1073, MirCases.KnownTypeOf) is no reference (rule W).
-        var (at, reference) = (from.Projection, cases.KnownTypeOf(from)?.SafeReferent is not null);
+        var at = from.Projection;
+        var reference = cases.KnownTypeOf(from)?.SafeReferent is not null;
         while (at != 0 && (this.Payload(at) || (reference && this.body.Projections[at].Kind == MirProjectionKind.Field)))
         {
             at = this.body.Projections[at].Prefix;

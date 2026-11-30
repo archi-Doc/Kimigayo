@@ -74,21 +74,21 @@ public sealed partial class Binding
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
         // position decides nothing here; SameHead reads no length arguments.
-        internal static bool Distinct(BoundType a, BoundType b)
+        internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
             {
                 return false;
             }
 
-            if (!SameHead(a, b))
+            if (!SameHead(types, a, b))
             {
                 return true;
             }
 
             for (var i = 0; i < a.Components.Count; i++)
             {
-                if (Distinct(a.Components[i], b.Components[i]))
+                if (Distinct(types, a.Components[i], b.Components[i]))
                 {
                     return true;
                 }
@@ -616,24 +616,24 @@ public sealed partial class Binding
             return false;
         }
 
-        private static bool SameHead(BoundType x, BoundType y)
+        private static bool SameHead(TyCtxt types, BoundType x, BoundType y)
             => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
-            ReferenceEquals(x.InstanceContext, y.InstanceContext) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
+            types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
             x.OriginArguments.Count == y.OriginArguments.Count &&
             (x.LengthExpression is not null || y.LengthExpression is not null || x.Length == y.Length);
 
         // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
         // abstract Type and a family end a route (ProperPart's walk).
-        private static bool Reaches(BoundType part, BoundType type)
+        private bool Reaches(BoundType part, BoundType type)
         {
-            if (SameStructure(part, type))
+            if (this.SameStructure(part, type))
             {
                 return true;
             }
 
             if (TryPairLayer(type, out _, out var target))
             {
-                return Reaches(part, target);
+                return this.Reaches(part, target);
             }
 
             if (type.IsAbstractType || type.Kind == BoundTypeKind.SemanticsAdaptation)
@@ -643,7 +643,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < type.Components.Count; i++)
             {
-                if (Reaches(part, type.Components[i]))
+                if (this.Reaches(part, type.Components[i]))
                 {
                     return true;
                 }
@@ -653,21 +653,21 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3, 3.8: two Types of one structure, their Origins aside (SameExceptOrigins at every layer).
-        private static bool SameStructure(BoundType a, BoundType b)
+        private bool SameStructure(BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b))
             {
                 return true;
             }
 
-            if (!a.SameExceptOrigins(b))
+            if (!binding.types.SameExceptOrigins(a, b))
             {
                 return false;
             }
 
             for (var i = 0; i < a.Components.Count; i++)
             {
-                if (!SameStructure(a.Components[i], b.Components[i]))
+                if (!this.SameStructure(a.Components[i], b.Components[i]))
                 {
                     return false;
                 }
@@ -770,9 +770,10 @@ public sealed partial class Binding
                 return true;
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            var origins = binding.PartsOf(type).Origins;
+            for (var i = 0; i < origins.Count; i++)
             {
-                if (Quantifies(type.OriginArguments[i]))
+                if (Quantifies(origins[i]))
                 {
                     return true;
                 }
@@ -825,9 +826,10 @@ public sealed partial class Binding
         private int Signature(BoundType type)
         {
             var hash = this.FamilyKey(type);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            var origins = binding.PartsOf(type).Origins;
+            for (var i = 0; i < origins.Count; i++)
             {
-                hash = HashCode.Combine(hash, type.OriginArguments[i]);
+                hash = HashCode.Combine(hash, origins[i]);
             }
 
             return hash;
@@ -1162,9 +1164,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < x.OriginArguments.Count; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count; i++)
             {
-                if (!ReferenceEquals(x.OriginArguments[i], y.OriginArguments[i]))
+                if (!ReferenceEquals(left[i], right[i]))
                 {
                     return false;
                 }
@@ -1178,7 +1181,7 @@ public sealed partial class Binding
         {
             if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(x.Origin, y.Origin) ||
                 !ReferenceEquals(x.LengthExpression, y.LengthExpression) || x.Length != y.Length || x.Semantics != y.Semantics ||
-                !ReferenceEquals(x.InstanceContext, y.InstanceContext) || x.OriginArguments.Count != y.OriginArguments.Count)
+                !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
             {
                 return false;
             }
@@ -1202,7 +1205,7 @@ public sealed partial class Binding
                 return this.PairMeet(x, y);
             }
 
-            if (!SameHead(x, y))
+            if (!SameHead(binding.types, x, y))
             {
                 return Conflict;
             }
@@ -1286,12 +1289,12 @@ public sealed partial class Binding
 
             if (TryPairLayer(whole, out _, out var target))
             {
-                return MayBeItsTarget(this.Admitted(whole)) ? this.ProperPart(part, target) : Reaches(part, target);
+                return MayBeItsTarget(this.Admitted(whole)) ? this.ProperPart(part, target) : this.Reaches(part, target);
             }
 
             for (var i = 0; i < whole.Components.Count; i++)
             {
-                if (Reaches(part, whole.Components[i]))
+                if (this.Reaches(part, whole.Components[i]))
                 {
                     return true;
                 }
@@ -1317,9 +1320,10 @@ public sealed partial class Binding
             }
 
             var meet = ReferenceEquals(x.LengthExpression, y.LengthExpression) ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
-            for (var i = 0; i < x.OriginArguments.Count && meet != Unproven; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count && meet != Unproven; i++)
             {
-                meet = Math.Max(meet, this.OriginMeet(x.OriginArguments[i], y.OriginArguments[i]));
+                meet = Math.Max(meet, this.OriginMeet(left[i], right[i]));
             }
 
             return meet;
@@ -1351,15 +1355,16 @@ public sealed partial class Binding
                 return !paired ? Conflict : x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
             }
 
-            if (!SameHead(x, y))
+            if (!SameHead(binding.types, x, y))
             {
                 return Conflict;
             }
 
             var meet = !ReferenceEquals(x.LengthExpression, y.LengthExpression) ? Unproven : this.SlotMeet(x, y);
-            for (var i = 0; i < x.OriginArguments.Count && meet != Conflict; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count && meet != Conflict; i++)
             {
-                meet = Math.Max(meet, this.Pair(x.OriginArguments[i], y.OriginArguments[i]));
+                meet = Math.Max(meet, this.Pair(left[i], right[i]));
             }
 
             for (var i = 0; i < x.Components.Count && meet != Conflict; i++)

@@ -155,7 +155,7 @@ public class TestProtocolTest
     [InlineData("Test = { Environment = { A = \"1\", A = \"2\" } }")]
     [InlineData("Test = null")]
     public void RejectsAmbiguousProjectSettings(string text)
-        => Assert.ThrowsAny<Exception>(() => Kimi.ProjectFile.Load(Encoding.UTF8.GetBytes(text)));
+        => Assert.Throws<Kimi.ProjectConfigurationException>(() => Kimi.ProjectFile.Load(Encoding.UTF8.GetBytes(text)));
 
     private static TestOutcome Create()
     {

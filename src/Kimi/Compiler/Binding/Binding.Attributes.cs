@@ -21,10 +21,10 @@ public sealed partial class Binding
     // The running pass's import declarations: its part (PassPart, EnterPass).
     private List<BindingSymbol> importDeclarations;
 
-    /// <summary>Gets the import declarations of the latest Bind (SPEC 22.6), the program part's then the library layer's (the composed view): the function of each <c>#LibraryImport</c> declaration whose
-    /// signature Binding checks as an import's (ImportAbi), in source order, whatever its verdict; <see cref="LibraryImports"/> are the valid
-    /// ones. One whose Attribute fails before (InvalidLibraryImport) is none here, though <c>DirectCallOnly</c>, which reads the Attribute,
-    /// still holds it to direct calls.</summary>
+    /// <summary>Gets the import declarations of the latest Bind (SPEC 22.6), the program part's then the library layer's (the composed view): the receiverless function of each <c>#LibraryImport</c>
+    /// declaration, whose signature Binding checks as an import's (ImportAbi) beside the declaration's other requirements, in source order,
+    /// whatever its verdict; <see cref="LibraryImports"/> are the valid ones. One on a function with a receiver is none here, though
+    /// <c>DirectCallOnly</c>, which reads the Attribute, still holds it to direct calls.</summary>
     internal IReadOnlyList<BindingSymbol> ImportDeclarations { get; }
 
     private static Koto? AttributeTarget(AttributeKoto attribute)
@@ -113,15 +113,36 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (function.Body is not null || function.ExpressionBody is not null || !IsImportShape(function) || RepeatedImport(function) ||
-                attribute.Operand is not InvocationKoto { ArgumentNodes.Count: 2 } call ||
-                !IsImportName(call, 0, out var name) || !IsImportName(call, 1, out var symbol) || IsReservedExternalName(symbol))
+            // SPEC 22.6, 23.1.2 (DECISIONS R7-M150): each row of the table below is its own condition, a fact-less record, its ordinal
+            // among the failed ones its condition, as ImportAbi numbers its Types (DIAGNOSTICS 4.3); the shape row stands for
+            // IsImportShape's requirements together, a grouping SPEC 23.1.2 allows. The rows reading the function (the body and the
+            // shape) and its signature are judged once per declaration, at the #LibraryImport FindAttribute gives (the last written);
+            // each Attribute keeps its own rows (one import, the two arguments, the name, the symbol) and its native requirement. The
+            // name and the symbol (a reserved external name is none, IMPL 21.2) are read through the two arguments' row, so they rest
+            // on it. Each check below reads its own parts only: the native requirement the name, a reserved supply's catalog the name
+            // and the symbol, and the signature the receiverless function (IsImportShape's symbol).
+            var declares = function.FindAttribute(AttributeKind.LibraryImport) == attribute;
+            var import = function.BoundSymbol is { ReceiverIndex: < 0 } receiverless ? receiverless : null;
+            var call = attribute.Operand is InvocationKoto { ArgumentNodes.Count: 2 } invocation ? invocation : null;
+            var name = ImportName(call, 0);
+            var symbol = ImportName(call, 1) is { } external && !IsReservedExternalName(external) ? external : null;
+            ReadOnlySpan<bool> holds =
+            [
+                !declares || (function.Body is null && function.ExpressionBody is null),
+                !declares || (import is not null && IsImportShape(function, import)),
+                !RepeatedImport(function),
+                call is not null,
+                call is null || name is not null,
+                call is null || symbol is not null,
+            ];
+            ushort failed = 0;
+            foreach (var held in holds)
             {
-                this.Record(attribute, BindingFailure.InvalidLibraryImport, []);
-                continue;
+                if (!held)
+                {
+                    this.Record(attribute, BindingFailure.InvalidLibraryImport, [], failed++);
+                }
             }
-
-            var identity = Provider(name, attribute.CodeContext.Kotonoha);
 
             // IMPL 20.4/21.4.7: a reserved supply is any target row's supply of the name, with its fixed kind; an import of a symbol no
             // row's supply of that name provides is an error on every target, and one only another row's supply provides is the selected
@@ -133,12 +154,12 @@ public sealed partial class Binding
             if (reserved is not null)
             {
                 kind = reserved.Kind;
-                if (!TargetProfile.Provides(name, symbol))
+                if (symbol is not null && !TargetProfile.Provides(reserved.Name, symbol))
                 {
                     this.Record(attribute, BindingFailure.UnavailableReservedImport, []);
                 }
             }
-            else
+            else if (name is not null)
             {
                 target ??= this.compilation.TargetTriple.ToString();
                 var configuration = this.compilation.Configuration(attribute.CodeContext.Kotonoha);
@@ -154,8 +175,21 @@ public sealed partial class Binding
                 }
             }
 
-            this.importDeclarations.Add(function.BoundSymbol!); // An import: its signature is checked, its by-value Types layout uses (R5-M150).
-            var signature = this.ImportAbi(attribute, function, ordinal++);
+            string? signature = null;
+            if (declares && import is not null)
+            {
+                this.importDeclarations.Add(import); // An import: its signature is checked, its by-value Types layout uses (R5-M150).
+                signature = this.ImportAbi(attribute, function, import, ordinal++);
+            }
+
+            // A declaration failing a requirement is no import of the final symbol table, its runtime symbol, its limits or
+            // LibraryImports, which read the declaration as a whole (SPEC 22.6, IMPL 21.2).
+            if (import is null || name is null || symbol is null || failed != 0)
+            {
+                continue;
+            }
+
+            var identity = Provider(name, attribute.CodeContext.Kotonoha);
             if (signature is not null)
             {
                 // IMPL 21.2, 21.4.7: a runtime's own import declarations share the same final symbol table; an import joins one only
@@ -206,7 +240,7 @@ public sealed partial class Binding
             Complete(attribute, BoundType.Unit);
             if (attribute.BindingState == BindingState.Resolved && signature is not null && kind is not null)
             {
-                this.libraryImports.Add(new(function.BoundSymbol!, name, symbol, kind, signature));
+                this.libraryImports.Add(new(import, name, symbol, kind, signature));
             }
         }
 
@@ -215,13 +249,12 @@ public sealed partial class Binding
         static (Kotonoha? Module, string Library) Provider(string library, Kotonoha kotonoha)
             => (TargetProfile.ReservedSupply(library) is null ? kotonoha : null, library);
 
-        // SPEC 22.6: a direct group or receiverless struct type function without
+        // SPEC 22.6: a direct group or receiverless struct type function (the receiverless symbol) without
         // generic/Origin parameters, specializations or argument defaults.
-        static bool IsImportShape(FunctionKoto function)
+        static bool IsImportShape(FunctionKoto function, BindingSymbol symbol)
         {
             // Safe or unsafe; borrow annotations introduce the import's own signature Origins (SPEC 22.6).
-            if (function.BoundSymbol is not { ReceiverIndex: < 0 } symbol ||
-                symbol.Scope.Owner is not (GroupKoto or StructKoto) || function.GenericArguments.Count != 0 || function.IsAnonymous)
+            if (symbol.Scope.Owner is not (GroupKoto or StructKoto) || function.GenericArguments.Count != 0 || function.IsAnonymous)
             {
                 return false;
             }
@@ -274,18 +307,19 @@ public sealed partial class Binding
             => symbol.StartsWith("__kimi_", StringComparison.Ordinal) || symbol.StartsWith("llvm.", StringComparison.Ordinal) ||
                 Array.IndexOf(TargetProfile.ReservedSymbols, symbol) >= 0;
 
-        static bool IsImportName(InvocationKoto call, int index, out string value)
-        {
-            value = call.ArgumentNodes[index] is StringLiteralKoto literal && call.GetArgumentLabel(index) is null ? literal.Literal : string.Empty;
-            return value.Length != 0 && !value.Contains('\0');
-        }
+        // SPEC 22.6: an argument of the two is a nonempty, unlabeled, NUL-free string literal; none when the operand has no two.
+        static string? ImportName(InvocationKoto? call, int index)
+            => call?.ArgumentNodes[index] is StringLiteralKoto { Literal: { Length: > 0 } value } && call.GetArgumentLabel(index) is null &&
+                !value.Contains('\0') ? value : null;
     }
 
     // SPEC 22.6: the signature is one physical code per result and parameter (PhysicalCode), Unit only as the result; it is null
-    // when a Type failed to bind or its decision rests on a failed struct, either having its own diagnostic, and when the import
-    // fails. Each Type without a C counterpart is an error of its own, its ordinal among them its condition (SPEC 23.1.2, DIAGNOSTICS 4.3),
-    // and a Type outside the table makes the import Unsupported beside them, located at the first such Type.
-    private string? ImportAbi(AttributeKoto attribute, FunctionKoto function, int ordinal)
+    // when a Type failed to bind or its decision rests on a failed struct or a generic parameter, each having its own diagnostic, and
+    // when a Type has no C counterpart or is outside the table. It reads the receiverless function's Types only, beside the
+    // declaration's other requirements (SPEC 23.1.2). Each Type without a C counterpart is an error of its own, its ordinal among them
+    // its condition (SPEC 23.1.2, DIAGNOSTICS 4.3), and a Type outside the table makes the import Unsupported beside them, located at
+    // the first such Type.
+    private string? ImportAbi(AttributeKoto attribute, FunctionKoto function, BindingSymbol import, int ordinal)
     {
         if (ordinal == this.importSignatures.Count)
         {
@@ -300,7 +334,7 @@ public sealed partial class Binding
         for (var i = 1; i <= count; i++)
         {
             var p = i % count; // Source order: the parameters, then the result, whose code comes first.
-            if ((p == 0 ? function.BoundSymbol!.Type : this.ParameterSymbol(function, p - 1).Type) is not { } type)
+            if ((p == 0 ? import.Type : this.ParameterSymbol(function, p - 1).Type) is not { } type)
             {
                 complete = false;
             }
@@ -334,29 +368,36 @@ public sealed partial class Binding
 
     // SPEC 22.6: one decision per parameter or result Type. A Type of the table is its physical code: a scalar (ScalarCode), and a raw
     // pointer or a ref/uniq borrow of a C-exchangeable referent is 'p'. A Type without a C counterpart is '\0', an error; a borrow whose
-    // decision rests on a failed struct is '!'. Any other Type is '?', Unsupported: bool, char, isize/usize, i128/u128, wrapping integers,
-    // Never, Unit as a parameter, Tuples, enums (the nonnull Option of a borrow is not laid out yet), Slices, structs and fixed arrays by
-    // value, object borrows and borrows of other referents.
+    // decision rests on a failed struct, and a generic parameter of the declaration's environment or a borrow of one, is '!': an import is
+    // never generic (22.6), so the parameter rests on the declaration's reported shape requirement. Any other Type is '?', Unsupported:
+    // bool, char, isize/usize, i128/u128, wrapping integers, Never, Unit as a parameter, Tuples, enums (the nonnull Option of a borrow is
+    // not laid out yet), Slices, structs and fixed arrays by value, object borrows and borrows of other referents.
     private char PhysicalCode(BoundType type)
         => type.IsPointer ? 'p' :
             HasNoCCounterpart(type) ? '\0' :
             type.SafeReferent is { } referent ?
                 this.CExchangeable(referent, 0) switch { true => 'p', false => '?', null => '!' } :
+            type.Kind == BoundTypeKind.Parameter ? '!' :
             ScalarCode(type);
 
     // SPEC 22.6: whether a referent is C-exchangeable: fixed-width integer Cores and f32/f64, raw pointers, ref/uniq borrows of eligible
     // referents, positive-length fixed arrays of eligible elements and owned C-layout structs (AdtDef.IsCLayout) with eligible prepared
-    // Fields. Null when the decision rests on a struct whose declaration or Field Type already failed, which has its own diagnostic.
-    // The nonnull Option representation of a borrow is not yet laid out, so Option<ref/T> is not admitted. A borrow and an array step
-    // descend into a component of the Type and end with it (IMPL A.4's height); a Field step crosses a declaration, and a C-layout struct
-    // can reach itself through a ref Field, so until the O-138 (a) checker unit the Field steps of one path stop at the limit
-    // CLayoutFieldBound (false: the located Unsupported_Kd of the import).
+    // Fields. Null when the decision rests on a struct whose declaration or Field Type already failed, which has its own diagnostic, or
+    // on a generic parameter (PhysicalCode's '!'). The nonnull Option representation of a borrow is not yet laid out, so Option<ref/T>
+    // is not admitted. A borrow and an array step descend into a component of the Type and end with it (IMPL A.4's height); a Field step
+    // crosses a declaration, and a C-layout struct can reach itself through a ref Field, so until the O-138 (a) checker unit the Field
+    // steps of one path stop at the limit CLayoutFieldBound (false: the located Unsupported_Kd of the import).
     private bool? CExchangeable(BoundType type, int fields)
     {
         this.termWalks++;
         if (type.Kind == BoundTypeKind.Primitive)
         {
             return ScalarCode(type) != '?';
+        }
+
+        if (type.Kind == BoundTypeKind.Parameter)
+        {
+            return null;
         }
 
         if (type is { Kind: BoundTypeKind.Semantics, Components: [var referent] })

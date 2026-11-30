@@ -48,8 +48,12 @@ internal static partial class MirTypes
     {
         entered.Clear();
         var any = new AnyPart(entered);
-        return Destruction(types, type, cases, ref any) ? MirOutcome.Decided
-            : MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None;
+        if (Destruction(types, type, cases, ref any))
+        {
+            return MirOutcome.Decided;
+        }
+
+        return MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None;
     }
 
     /// <summary>Gets whether a value of a Type may own what its destruction releases (SPEC 16.3), the one rule by which the builder drops
@@ -170,9 +174,13 @@ internal static partial class MirTypes
     {
         // A collection's elements or a Tuple's, fixed array's or Closure's inline components, else an enum's Case payloads; a fixed array of
         // constant length 0 has none (SPEC 4.1: it destroys nothing), one of a symbolic length its element (its length may be other than 0).
-        var parts = type is { Kind: BoundTypeKind.FixedArray, LengthExpression: null, Length: 0 } ? []
-            : Collection(type) || type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
-            ? (IReadOnlyList<BoundType?>)type.Components : AdtDef.CaseTypes(types, type) ?? [];
+        var parts = type switch
+        {
+            { Kind: BoundTypeKind.FixedArray, LengthExpression: null, Length: 0 } => [],
+            _ when Collection(type) || type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
+                => (IReadOnlyList<BoundType?>)type.Components,
+            _ => AdtDef.CaseTypes(types, type) ?? [],
+        };
         for (var i = 0; i < parts.Count; i++)
         {
             if (Destruction(types, parts[i], cases, ref visitor, depth + 1))

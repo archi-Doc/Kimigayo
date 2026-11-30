@@ -376,8 +376,7 @@ public sealed class BoundOrigin
     // An open stand-in, which later evidence or the body's solve fills (a call's region, an argument's per-call stand-in): Open and
     // not a local input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the display
     // of an omitted Origin (OmittedAt), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the fill of open positions
-    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. It is also read by an adaptation target's step, which
-    // frees only a stand-in (IsTargetOmission, HoldsTargetStandIn; DECISIONS R7-M147). `HasOpenOrigin` and Fill's `supplied.Open` ask
+    // by another argument's Origin (FillOpenOrigins), which fills only a stand-in. `HasOpenOrigin` and Fill's `supplied.Open` ask
     // about any open Origin (a pre-gate, an inferred value no identity refutes, two open positions keeping the earlier region).
     internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
@@ -516,11 +515,11 @@ internal readonly struct CallableInstance
     // SPEC 10.7, 15.3.6: a universal Origin of the implementation that none of its inputs mentions, such as the result-only `s` of
     // `constant() -> ref/i32 during s`, is a call-time Origin that each call instantiates; it is instantiated to an open region of the
     // call, a local region that holds no Loans and is solved by its uses.
-    internal bool IsResultOnlyOrigin(BoundOrigin origin)
+    internal bool IsResultOnlyOrigin(BoundOrigin origin, Binding owner)
         => this.actual is not null && this.actualBinder is FunctionKoto && origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, this.actualBinder) &&
-            !Mentions(this.actual.Components[0], origin);
+            !Mentions(owner, this.actual.Components[0], origin);
 
-    private static bool Mentions(BoundType type, BoundOrigin origin)
+    private static bool Mentions(Binding owner, BoundType type, BoundOrigin origin)
     {
         if (!type.CarriesOrigin)
         {
@@ -532,17 +531,18 @@ internal readonly struct CallableInstance
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = owner.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (Names(type.OriginArguments[i], origin))
+            if (Names(parts.Origins[i], origin))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (Mentions(type.Components[i], origin))
+            if (Mentions(owner, parts.Types[i], origin))
             {
                 return true;
             }

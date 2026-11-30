@@ -56,9 +56,9 @@ public partial class Project
         out IReadOnlyList<string> failures)
     {
         // SPEC 23.2.3 (PLAN G1010): only the load's own calls are classified, each where it reads: the path's naming, the file's read and
-        // the source listing (CheckInputSource.IsReadFailure), and the configuration text's parse and rules (ProjectFile.Load:
-        // TinyhandException, ProjectConfigurationException; the deserializer's span also runs compiler code, a recorded limit). Any other
-        // exception is the compiler's and ends the caller's result as Faulted (the check entry's CheckService.Load).
+        // the source listing (CheckInputSource.IsReadFailure), and the configuration text's parse and rules (ProjectFile.Load's one type,
+        // ProjectConfigurationException). Any other exception is the compiler's and ends the caller's result as Faulted (the check entry's
+        // CheckService.Load).
         project = default;
         string fullPath;
         byte[] bytes;
@@ -77,9 +77,9 @@ public partial class Project
         {
             file = ProjectFile.Load(bytes);
         }
-        catch (Exception ex) when (ex is TinyhandException or ProjectConfigurationException)
+        catch (ProjectConfigurationException ex)
         {
-            var notes = (ex as ProjectConfigurationException)?.Failures ?? [ex.Message];
+            var notes = ex.Failures;
             var reasons = new string[notes.Count];
             for (var i = 0; i < reasons.Length; i++)
             {
