@@ -203,7 +203,8 @@ public sealed partial class Binding
         => ReferenceEquals(type, BoundType.Never) && !this.IsBarePlace(operand);
 
     // SPEC 3.5: a same-Type acquisition Copies a proven-Copy value and transfers a temporary; a Non-Copy Place needs @move. SPEC 13.5.3:
-    // the `source` selected by structure fits the written `type` (FitsResult).
+    // the `source` selected by structure fits the written `type` (FitsResult). SPEC 23.1.2: the fit and the acquisition are both judged,
+    // their inputs independent, the fit first (as ObjectUpcastFits and CheckAdaptationCase).
     private BoundType? CompleteIdentity(ConversionKoto conversion, BoundType source, BoundType type)
     {
         var scope = this.ConstraintScope(conversion);
@@ -213,14 +214,20 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.UnprovenConstraint);
         }
 
+        var fits = this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure);
+        if (!fits)
+        {
+            this.FailMismatch(conversion, conversion, source, type, failure);
+        }
+
         if (this.IsBarePlace(conversion.Left) && this.ProveCopy(type, scope, conversion) is not ConstraintProof.Proven and var copyProof)
         {
             return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
         }
 
-        if (!this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure))
+        if (!fits)
         {
-            return this.FailMismatch(conversion, conversion, source, type, failure);
+            return null;
         }
 
         conversion.ConversionBinding = ConversionBinding.Identity;

@@ -309,6 +309,15 @@ public sealed partial class Binding
             this.CheckPointerClaim(conversion, source, target);
         }
 
+        // SPEC 23.1.2: any other operation's result fit and its acquisition are both judged, their inputs independent, the fit first (as
+        // ObjectUpcastFits and CompleteIdentity).
+        var fits = true;
+        if (operation != ConversionBinding.ObjectUpcast && !this.FitsResult(operation, source, target, conversion.Left, out var fitFailure))
+        {
+            this.FailMismatch(conversion, conversion, source, target, fitFailure);
+            fits = false;
+        }
+
         if (AdaptationBorrow(operation, target) is { } exclusive)
         {
             // SPEC 13.5.6, 15.1.5: a borrowing case, shared or exclusive, Reborrows an object view that lends its object in its mode
@@ -320,7 +329,7 @@ public sealed partial class Binding
                 var failure = this.BorrowFailure(conversion.Left, scope, exclusive);
                 if (failure == BindingFailure.Unsupported)
                 {
-                    return null;
+                    return fits ? null : false;
                 }
 
                 this.RecordWrite(conversion, failure, conversion.Left);
@@ -338,18 +347,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (operation == ConversionBinding.ObjectUpcast)
-        {
-            return this.ObjectUpcastResult(conversion, scope, source, target) is not null;
-        }
-
-        if (!this.FitsResult(operation, source, target, conversion.Left, out var fitFailure))
-        {
-            this.FailMismatch(conversion, conversion, source, target, fitFailure);
-            return false;
-        }
-
-        return true;
+        return operation == ConversionBinding.ObjectUpcast ? this.ObjectUpcastResult(conversion, scope, source, target) is not null : fits;
     }
 
     // SPEC 13.5.2, 13.5.3, 13.5.6, 13.6.1, 15.3.5 (PLAN G1553): an operation selected by structure, its Origins set aside (Select), fits
