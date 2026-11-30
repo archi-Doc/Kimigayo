@@ -6,7 +6,8 @@
 // Invariants: a read never gives a node an id and reads a node without one as the default row; a write gives it one (Of, PlanFor). A
 // class-dependent slot (PlanRow's Plan, Second, Mode and Flag) means what its Koto class's map says, so outside HirTables it is read and
 // written only through its accessor and writer here, each holding the slot and PlanFor's `written` rule once. A single-meaning field
-// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust and KeptInput) needs no map and is read as `PlanOf(node).Field`.
+// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust, KeptInput and RawClaim) needs no map and is read as
+// `PlanOf(node).Field`.
 // Must not: decide a fact (Binding decides it; a writer stores it), keep a second accessor or writer for one slot, or read a slot by a
 // class its map does not name.
 //

@@ -212,9 +212,10 @@ public sealed class CheckJsonOutputTest : IDisposable
     // configuration's parse and an ill-typed value, IMPL 20.2), and one whose load ends by any other exception is a Faulted document
     // (DIAGNOSTICS rule 9). A key that is not a name is the configuration's own failure (IMPL 20.1), each failure its record.
     [Theory]
-    [InlineData("OutputKind={", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': Failed to deserialize Kimi.ProjectFile value.")]
-    [InlineData("OutputKind=\"Foo\"", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': Failed to deserialize Kimi.ProjectFile value.")]
-    [InlineData("2=\"a\"", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': A setting name in the project file must be a name.", "': Failed to deserialize Kimi.ProjectFile value.")]
+    [InlineData("OutputKind={", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': OutputKind must be Application or Library.")]
+    [InlineData("OutputKind=\"Foo\"", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': OutputKind must be Application or Library.")]
+    [InlineData("Targets=5", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': Targets has an ill-typed value.")]
+    [InlineData("2=\"a\"", null, nameof(DiagnosticCode.ProjectLoadFailed_Kd), "': A setting name in the project file must be a name.")]
     [InlineData("", "held", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "' could not be loaded: held")]
     [InlineData("", "defect", nameof(DiagnosticCode.CheckFaulted_Kd), "System.InvalidOperationException: defect")]
     public void AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException(string settings, string? thrown, string code, params string[] notes)

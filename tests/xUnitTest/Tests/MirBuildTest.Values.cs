@@ -249,6 +249,30 @@ public sealed partial class MirBuildTest
         Assert.DoesNotContain(body.Blocks.ToArray(), x => x.Terminator.Kind == MirTerminatorKind.Call && x.Terminator.Callee.Symbol?.Name != "g");
     }
 
+    // SPEC 5.4 (PLAN G843): a pointer conversion to its operand's own Type after normalization is an ordinary Copy, an Identity built as a
+    // Use of the operand: a same Type, a kept raw Origin, a stand-in Copy (13.5.1) and Typed Null Formation (5.1). A conversion to another
+    // pointer Type, to usize or from usize is a Pointer, a Proven Cast. None of them is a claim (RawClaim None or Fit, SPEC 5.7).
+    [Theory]
+    [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
+    [InlineData("func f(p: raw/u64 during static) -> raw/u64 during static\n    return p@raw/u64\n", "Identity", "")] // keptOrigin
+    [InlineData("func f(p: raw/(ref/i32 during a)) -> raw/(ref/i32 during a)\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
+    [InlineData("func f() -> raw/i32 during static\n    return null@(raw/i32 during static)\n", "Identity", "")] // typedNull
+    [InlineData("func f(p: raw/u64) -> raw/u32\n    return p@raw/u32\n", "Pointer", "Pointer")] // reinterp
+    [InlineData("func f(a: usize) -> raw/u64\n    return a@raw/u64\n", "Pointer", "IntToPointer")] // usizeBoth
+    public void APointerCopyIsAUseAndAPointerConversionAProvenCast(string declarations, string operation, string casts)
+    {
+        var c = Compile(declarations);
+        Assert.Empty(c.Binding.Issues);
+        var conversion = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>());
+        Assert.Equal((operation, true), (conversion.ConversionOf().Kind.ToString(), HirTables.PlanOf(conversion).RawClaim <= RawClaim.Fit));
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
+        var built = body.Statements.ToArray().Where(static x => x is { Kind: MirStatementKind.Assign, Rvalue.Kind: MirRvalueKind.Cast }).Select(static x => x.Rvalue).ToArray();
+        Assert.All(built, static x => Assert.True(x.Proven));
+        Assert.Equal(casts, string.Join("|", built.Select(static x => ((MirCastKind)x.Op).ToString())));
+    }
+
     // SPEC 3.5.1, 8.14 (PLAN G262, DECISIONS BU-45): an exclusive path and the acquiring binder's own layer keep their bare acquisition: a
     // Reborrow, a PairAcquire. A bare acquisition planned without a Reborrow through a shared layer is SPEC 3.5's error, Binding's record
     // since R6-check H1 (TransferJudgmentTest's shared-layer rows). Each row: the built statement, and the form no body may contain.

@@ -265,6 +265,14 @@ public sealed class ConversionKoto : BinaryKoto
         get => HirTables.PlanOf(this).Folded;
         set => HirTables.PlanFor(this, value is not null).Folded = value;
     }
+
+    /// <summary>Gets or sets the claim verdict of a pointer conversion's stated raw Origin (SPEC 5.7; Binding.CheckPointerClaim).</summary>
+    [Transitional("R7", Reason = "Semantic forwarding into HIR plan rows; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
+    internal RawClaim RawClaim
+    {
+        get => HirTables.PlanOf(this).RawClaim;
+        set => HirTables.PlanFor(this, value != RawClaim.None).RawClaim = value;
+    }
 }
 
 /// <summary>Represents an <c>is</c> expression.</summary>

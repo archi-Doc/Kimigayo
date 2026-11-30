@@ -29,7 +29,8 @@ namespace Kimi.Compiler;
 // - Prohibitions: no call is selected and no overload ranked here; ValidateSignatures only fails declarations; no signature
 //   comparison reads a function's parameter Types, receiver index, result or generic count other than through FnSig; SignatureHash
 //   reads nothing SignatureEquals does not compare, and both classify a Type's kind only by SignaturePartsCompared and
-//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes.
+//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes. A value call's FnSig (its callee's
+//   Function Type) is read only as FunctionType: its other members, Parameter included, read a function's or an accessor's header.
 public sealed partial class Binding
 {
     // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter Type)
@@ -392,14 +393,21 @@ public sealed partial class Binding
 
     // A callable's declared signature (SPEC 9.1, 8.6.3): a view over a function's or an accessor's published header (no temporary
     // FunctionKoto or copied parameter lists). An accessor has no generic parameter and two inputs, its receiver and its value input.
+    // A value call's row holds its callee's Function Type (SPEC 7.7, 8.10), read only as FunctionType: the value form's steps read
+    // the Type whole (DECISIONS R7-M132), and no shared step reads a value row's view.
     private readonly struct FnSig
     {
         private readonly FunctionKoto? function;
         private readonly BoundAccessor? accessor;
+        private readonly BoundType? functionType;
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
+
+        internal FnSig(BoundType functionType) => this.functionType = functionType;
+
+        internal BoundType? FunctionType => this.functionType;
 
         internal Koto Binder => (Koto?)this.function ?? this.accessor!.Binder;
 
@@ -422,5 +430,10 @@ public sealed partial class Binding
         // associated Type keeps the header open its partial value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
         internal BoundType? Input(int index) => this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+
+        // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
+        // ParameterIndex; FunctionKoto(BoundAccessor)): a function's Input; an accessor's receiver, then its value input, a static
+        // accessor having no receiver. Input keeps the signature's two positions (SPEC 9.1, the Origin inputs).
+        internal BoundType? Parameter(int index) => this.function is null && this.accessor!.Receiver is null ? this.Input(index + 1) : this.Input(index);
     }
 }

@@ -900,9 +900,10 @@ public partial class PropertyBindingTest
 
     // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, R7-M171, Q13): a custom setter's receiver below a layer whose path or layers
     // deny its exclusive acquisition is denied by that code (s8: was InvalidAssignment_Kd; s1, gb, gu below `uniq/(rc/...)`: was
-    // TypeMismatch_Kd), and its call is judged on, so the value fit, the route and the access record stand beside the denial (t10, t11,
-    // t12, g1, g2, a9); a use only the getter's written receiver shape rejects keeps that record (oa); a stored destination its private
-    // standard `set` refuses keeps its Types, so its path's record stands beside the access record (t9: was SharedPathAccess_Kd alone).
+    // TypeMismatch_Kd; go below an obj getter result: was Unsupported_Kd (G1591)), and its call is judged on, so the value fit, the route
+    // and the access record stand beside the denial (t10, t11, t12, g1, g2, a9); a use only the getter's written receiver shape rejects
+    // keeps that record (oa); a stored destination its private standard `set` refuses keeps its Types, so its path's record stands beside
+    // the access record (t9: was SharedPathAccess_Kd alone).
     [Theory]
     [InlineData(Meter + "func f(slot: rc/Meter)\n    slot.level = 9\n", "1*SharedPathAccess_Kd")] // s8
     [InlineData("struct S\n    public var v: i32 = 0\n        get\n        private set\n    public init() => ()\nfunc f(s: ref/S)\n    s.v += 1\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t9
@@ -916,6 +917,7 @@ public partial class PropertyBindingTest
     [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
     [InlineData("contract Leveled\n    property level: i32 has get, set\nfunc f<U>(u: uniq/(rc/U))\n    U is Leveled\n    U is ObjectPayload\n    u.level = 1\n", "1*SharedPathAccess_Kd")] // gu
     [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
+    [InlineData(Meter + "struct G\n    public init() => ()\n    public computed o: obj/Meter\n        get() -> obj/Meter => Kimi.Intrinsics.makeObj(Meter.init())\nfunc f(g: G)\n    g.o.level = 9\n", "1*InvalidAssignment_Kd")] // go
     public void AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 

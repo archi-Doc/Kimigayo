@@ -20,7 +20,11 @@ namespace Kimi.Compiler.Mir;
 // TyCtxt.RetainsErasedDestruction). Each drop's retention (TyCtxt.Retains over the drop and
 // its declaring layer) stores through its output as a Call's does (MirBorrows.Calls' Keep, W from the receiver, so an abstract part's
 // store reaches what R4-M170's reach rule lets it write, SPEC 15.6.4); a Limit retention, and a Deep one's part past the bound beside
-// the rows it stores through, is the depth limit at the location (R4-M153).
+// the rows it stores through, is the depth limit at the location (R4-M153). A row with no output at its receiver (OutputAt) takes route 1
+// there as a Call's no-output input does (R4-M221's site 5, MirBorrows.Reach's CarriedInput, with the row as the plan) at the row's TyCtxt
+// receiver key folded at 0: ErasedReceiverKey for an erased row, whose one hidden part is the erased part, DestructionReceiverKey,
+// unmarked, for a declared drop, which hides nothing; the receiver's referent is the whole holder (SPEC 15.6 Holders), so a nested part
+// composes as a direct one, through every receiver path alike.
 // A published operation's cleanup is the destruction its row lists (SPEC 4.9.6; PublishedRow.Destroys, DECISIONS BU-70), composed at the
 // call after its own rows over the receiver a kept Drop of the destroyed part would have (Destroying; R4-M226's rule): below a borrow
 // parameter the destroying argument's value, at a by-value one its Place's receiver entry (DestroyedInput), which replaces C3's referent
@@ -37,7 +41,7 @@ internal sealed partial class MirBorrows
 
     // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
-    private readonly List<CallRetention> dropRows = []; // The composed retentions, dropsOf's ranges.
+    private readonly List<(CallRetention Row, PlaceKey Receiver)> dropRows = []; // The composed retentions and receiver keys, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's or DestroyedInput's receiver entry, Reborrowed past a Deref, -1 for none.
 
@@ -163,7 +167,8 @@ internal sealed partial class MirBorrows
 
     // A destruction of a case Type over a receiver value: each drop it runs, as a call whose input 0 is the receiver (the view's operand
     // `call.Operand`, position 0 = call.Count), through each output (Keep, with the drop row's retention as the plan: the drop composes
-    // as its own call does, whatever call or terminator destroys the value); a Limit retention is the depth limit at the location.
+    // as its own call does, whatever call or terminator destroys the value), and with no output there route 1 at the row's receiver key
+    // (CarriedInput; a no-output input's key is folded at 0, as PunCall's is); a Limit retention is the depth limit at the location.
     private void Compose(ulong[] state, in MirTerminator call, int receiver, BoundType type)
     {
         var (start, count) = this.DropRows(type);
@@ -173,16 +178,26 @@ internal sealed partial class MirBorrows
         (this.argValues[0], this.argReferents[0], this.slotPositions[0], this.referentCount) = (receiver, Unread, 0, 0);
         for (var i = start; i < start + count; i++)
         {
-            var retention = this.dropRows[i];
+            var (retention, key) = this.dropRows[i];
             this.deep |= this.replaying && (retention.IsLimit || retention.IsDeep);
-            if (this.writeCount > 0 && !retention.IsLimit && !retention.Writes.IsEmpty)
+            if (retention.IsLimit)
+            {
+                continue; // The depth limit at the location (R4-M153): it states no Writes.
+            }
+
+            if (this.writeCount > 0 && !retention.Writes.IsEmpty)
             {
                 this.SourceSlots(call, retention.Result.Kinds.Length, 0); // Its receiver at position 0, for Keep's Sourcing.
             }
 
-            foreach (var written in retention.IsLimit ? default : retention.Writes)
+            foreach (var written in retention.Writes)
             {
                 this.Keep(state, call, retention, written);
+            }
+
+            if (this.OutputAt(retention, 0) is null)
+            {
+                this.CarriedInput(state, receiver, this.Key(key, 0, cases.View), retention); // Site 5 at the receiver (R4-M221).
             }
         }
     }
@@ -234,14 +249,14 @@ internal sealed partial class MirBorrows
         else if (AdtDef.DestructorSymbol(type) is { } destructor)
         {
             this.Work++;
-            this.dropRows.Add(types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []));
+            this.dropRows.Add((types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []), types.DestructionReceiverKey(type)));
             return MirTypes.Parts(types, type, cases.View, ref composer, depth);
         }
 
         if (erased is not null)
         {
             this.Work++;
-            this.dropRows.Add(types.RetainsErasedDestruction(erased, definition, cases.View));
+            this.dropRows.Add((types.RetainsErasedDestruction(erased, definition, cases.View), types.ErasedReceiverKey(erased)));
         }
 
         return false;

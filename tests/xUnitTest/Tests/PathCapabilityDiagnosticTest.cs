@@ -80,6 +80,12 @@ public class PathCapabilityDiagnosticTest
     // A struct Bc with a uniq/Self method (D-827).
     private const string Bump = "struct Bc\n    public var v: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.v += 1\n";
 
+    // A struct Oh whose computed Properties return obj handles, one with a `set` (SPEC 11.5, 13.5.5).
+    private const string GetterHandles =
+        "struct Oh\n    public init() => ()\n    public computed o: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\n" +
+        "    public computed so: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\n        set(value: obj/Pt) -> () => ()\n" +
+        "    public computed b: obj/Bc\n        get() -> obj/Bc => Kimi.Intrinsics.makeObj(Bc.init())\n";
+
     // Through a pair layer's owner case (D-827): implicit selections of a temporary's part, whole borrows and receivers of the temporary.
     private const string FollowWhole = Bump + "func pass<s/T>(x: s/T) -> s/T\n    s is owner or uniq\n    return x@move\nfunc mut(r: uniq/Tw) => r.v = 2\n" +
         "func see(r: ref/Tw) -> i32 => r.v\nfunc f<s/T>(x: s/T, a: s/Tw, b: s/Tw, c: s/Tw, d: s/Tw, e: s/Tw, m: s/Bc, n: s/Bc)\n    s is owner or uniq\n" +
@@ -544,6 +550,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("replace", "func strs() -> [1 of string] => [\"old\"]\nfunc f()\n    strs()[0] = \"new\"\n    tw().pt = Pt.init()\n")]
     [InlineData("copy", "func f()\n    let c = Tc.init()\n    c@copy.v = 1\n    c@copy.v += 1\n")]
     [InlineData("getter_copy", "struct Gc\n    public var a: Tc = Tc.init()\n        get() -> Tc => storage\n    public init() => ()\nfunc gc() -> Gc => Gc.init()\nfunc f()\n    gc().a@copy.v = 1\n    gc().a = Tc.init()\n")]
+    [InlineData("getter_value", Bump + GetterHandles + "func f()\n    var c = Oh.init().o\n    c.x = 1\n    var h = Oh.init()\n    h.so = Kimi.Intrinsics.makeObj(Pt.init())\n    _ = h.o.x\n    var d = h.b\n    d.bump()\n")]
     [InlineData("move", "func f(t: Tw)\n    t@move.v = 1\n    let u = Tw.init()\n    u@move.q = 1\n")]
     [InlineData("payload", "func f()\n    Kimi.Intrinsics.makeObj(Tw.init()).v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow.v = 1\n    Kimi.Intrinsics.makeObj(Tw.init())@follow = Tw.init()\n")]
     [InlineData("borrow", "func f()\n    take(tw().v@uniq)\n    take(pair().0@uniq)\n    take(tw().pt.x@uniq)\n    let c = Tc.init()\n    take(c@copy.v@uniq)\n")]
@@ -559,20 +566,28 @@ public class PathCapabilityDiagnosticTest
         Assert.Contains("f", MinimalEmissionTest.GeneratedBodies(source, OutputKind.Library, accepted: true));
     }
 
-    // The invalid counterparts of APartOfATemporaryIsWritable keep their records: a getter temporary's part (SPEC 11.5), a let Field
-    // (11.1, 11.2), an exclusive borrow of a custom accessor's Field (11.2), a moved value read after its temporary's write (15.1.1), and
-    // an unspelled exclusive argument, the part being an owned Place outside a Receiver Expression (15.1.5's lending rule); through a
-    // pair layer, an owned-Type parameter's or a let local's part in the owner case, also as a uniq/Self Receiver Expression (15.1.5),
-    // and a ref case (13.5.5); a Temporary Value itself as an assignment's target, also parenthesized (13.7.1: no Place expression, the
-    // owner's O-438 (a)); a borrow of a temporary's part used after the temporary ends or returned (3.6: it cannot outlive it). A
-    // borrow of another Origin than the temporary's own written into its reference part is valid (3.4.1: a Place in its Temporary
-    // Place; 3.6: writable; 15.6: the written value's Loans are added to the holder) and accepted since R7-O1 H, which deletes Binding's
-    // body Origin judgment and with it PLAN G1068's located limit at such a write (A5 judges it; the Middle's Phase 7 ruling names the
-    // acceptance move); its invalid twins (the temporary kept alive, an exclusive write beside the temporary's shared part, a written
-    // Origin that cannot outlive the Field's) stay rejected. Only the records after the preludes are compared.
+    // The invalid counterparts of APartOfATemporaryIsWritable keep their records: a getter temporary's part (SPEC 11.5), a getter
+    // result's obj payload, also through a `set` or as a receiver, on a call result, an Array element, a generic `uniq/` parameter or
+    // `self` (11.5, 13.5.5), a let Field (11.1, 11.2), an exclusive borrow of a custom accessor's Field (11.2), a moved value read after
+    // its temporary's write (15.1.1), and an unspelled exclusive argument, the part being an owned Place outside a Receiver Expression
+    // (15.1.5's lending rule); through a pair layer, an owned-Type parameter's or a let local's part in the owner case, also as a
+    // uniq/Self Receiver Expression (15.1.5), and a ref case (13.5.5); a Temporary Value itself as an assignment's target, also
+    // parenthesized (13.7.1: no Place expression, the owner's O-438 (a)); a borrow of a temporary's part used after the temporary ends or
+    // returned (3.6: it cannot outlive it). A borrow of another Origin than the temporary's own written into its reference part is valid
+    // (3.4.1: a Place in its Temporary Place; 3.6: writable; 15.6: the written value's Loans are added to the holder) and accepted since
+    // R7-O1 H, which deletes Binding's body Origin judgment and with it PLAN G1068's located limit at such a write (A5 judges it; the
+    // Middle's Phase 7 ruling names the acceptance move); its invalid twins (the temporary kept alive, an exclusive write beside the
+    // temporary's shared part, a written Origin that cannot outlive the Field's) stay rejected. Only the records after the preludes are
+    // compared.
     [Theory]
     [InlineData("getter", "func f() => Holder.init().cpt.x = 1\n", "InvalidAssignment_Kd Holder.init().cpt.x")]
     [InlineData("getter_borrow", "func f() => take(Holder.init().cpt.x@uniq)\n", "InvalidAssignment_Kd Holder.init().cpt.x")]
+    [InlineData("getter_payload", Bump + GetterHandles + "func f()\n    var h = Oh.init()\n    h.o.x = 1\n    (h.o).x += 1\n    h.so.x = 1\n    h.b.bump()\n", "InvalidAssignment_Kd (h.o).x; InvalidAssignment_Kd h.b; InvalidAssignment_Kd h.o.x; InvalidAssignment_Kd h.so.x")]
+    [InlineData("getter_call", Bump + GetterHandles + "func f() => Oh.init().o.x = 1\n", "InvalidAssignment_Kd Oh.init().o.x")]
+    [InlineData("getter_element", Bump + GetterHandles + "func f()\n    var hs = [Oh.init()]\n    hs[0].o.x = 1\n", "InvalidAssignment_Kd hs[0].o.x")]
+    [InlineData("getter_set_update", Bump + GetterHandles + "func f()\n    var h = Oh.init()\n    h.so.x += 1\n", "InvalidAssignment_Kd h.so.x")]
+    [InlineData("getter_generic", "struct Og<T>\n    public var t: T\n    public init(t: T)\n        self.t = t@move\n    public computed o: obj/Pt\n        get() -> obj/Pt => Kimi.Intrinsics.makeObj(Pt.init())\nfunc f<T>(b: uniq/Og<T>)\n    b.o.x = 1\n", "InvalidAssignment_Kd b.o.x")]
+    [InlineData("getter_self", Bump + "struct Ow\n    public init() => ()\n    public computed so: obj/Bc\n        get() -> obj/Bc => Kimi.Intrinsics.makeObj(Bc.init())\n        set(value: obj/Bc) -> () => ()\n    public func w(self: uniq/Self) -> ()\n        self.so.v = 1\n        self.so.bump()\n", "InvalidAssignment_Kd self.so; InvalidAssignment_Kd self.so.v")]
     [InlineData("let", "func f() => tw().k = 1\n", "InaccessibleBinding_Kd tw().k")]
     [InlineData("let_borrow", "func f() => take(tw().k@uniq)\n", "InvalidAssignment_Kd tw().k")]
     [InlineData("custom_borrow", "func f()\n    take(tw().q@uniq)\n    take(tw().s@uniq)\n", "InvalidAssignment_Kd tw().q; InvalidAssignment_Kd tw().s")]

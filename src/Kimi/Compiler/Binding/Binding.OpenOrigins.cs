@@ -38,7 +38,7 @@ public sealed partial class Binding
     // SPEC 10.8: an Origin that the evidence's own binder quantifies, such as a per-call input, never becomes the solution of an Origin
     // inside a slot. The slot keeps the structure and Semantics, and each such Origin is replaced by an open region of the call (SPEC
     // 15.3.6): a local region that holds no Loans, is never displayed, and that other evidence for the slot fills.
-    internal static bool HasOpenOrigin(BoundType type)
+    internal bool HasOpenOrigin(BoundType type)
     {
         if (!type.CarriesOrigin)
         {
@@ -50,17 +50,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (IsOpen(type.OriginArguments[i]))
+            if (IsOpen(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (HasOpenOrigin(type.Components[i]))
+            if (this.HasOpenOrigin(parts.Types[i]))
             {
                 return true;
             }
@@ -104,56 +105,6 @@ public sealed partial class Binding
         }
 
         return false;
-    }
-
-    // Whether `type` holds an open region that the known call signature of `source` supplied.
-    private static bool HasOpenOriginFrom(BoundType type, Koto source)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return false;
-        }
-
-        if (From(type.Origin, source))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            if (From(type.OriginArguments[i], source))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (HasOpenOriginFrom(type.Components[i], source))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        static bool From(BoundOrigin? origin, Koto source)
-        {
-            if (origin is null)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (From(origin.Operands[i], source))
-                {
-                    return true;
-                }
-            }
-
-            return origin.Open && ReferenceEquals(origin.Binder, source);
-        }
     }
 
     // Whether an Origin is a call's own region (OpenUnsolvedOrigins), keyed from UnsolvedKey, far from every argument evidence key.
@@ -265,6 +216,57 @@ public sealed partial class Binding
                 return origin.Operands.Count != 0;
             default:
                 return false;
+        }
+    }
+
+    // Whether `type` holds an open region that the known call signature of `source` supplied.
+    private bool HasOpenOriginFrom(BoundType type, Koto source)
+    {
+        if (!type.CarriesOrigin)
+        {
+            return false;
+        }
+
+        if (From(type.Origin, source))
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
+        {
+            if (From(parts.Origins[i], source))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (this.HasOpenOriginFrom(parts.Types[i], source))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool From(BoundOrigin? origin, Koto source)
+        {
+            if (origin is null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (From(origin.Operands[i], source))
+                {
+                    return true;
+                }
+            }
+
+            return origin.Open && ReferenceEquals(origin.Binder, source);
         }
     }
 
@@ -480,7 +482,7 @@ public sealed partial class Binding
     {
         for (var g = 0; g < selected.GenericArguments.Count; g++)
         {
-            if (slots[g] is { } solution && HasOpenOriginFrom(solution, argument))
+            if (slots[g] is { } solution && this.HasOpenOriginFrom(solution, argument))
             {
                 return this.Record(
                     call,
