@@ -713,10 +713,10 @@ public partial class PropertyBindingTest
     // is valid. Every failed getter's body is published (PLAN G1071 gate 1), so each row but the valid twin has its `storage` read's
     // TransferRequired_Kd after the declaration's record, independent (`storage`'s Type resolved; F's C2 ruling 286 (i), Q13).
     [Theory]
-    // open: G1076 (a.mopt, q.moptnob, q.mtup)
-    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .Some(let q); InternalInvariant_Kd let q; InternalInvariant_Kd .None")]
-    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(_) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .Some(_); InternalInvariant_Kd .None")]
-    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() -> (P, i32) => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage; InternalInvariant_Kd let b")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    return match w.opt\n        .Some(_) => 1\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + "struct W\n    public var t: (P, i32) = (P.init(), 1)\n        get() -> (P, i32) => storage\n    public init() => ()\n" + Run + "    return match w.t\n        (_, let b) => 1\n", "UnsatisfiedConstraint_Kd var t: (P, i32) = (P.init(), 1); TransferRequired_Kd storage")]
+    [InlineData(NonCopyP + OptionGetter + Run + "    let r = match w.opt\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
     [InlineData(NonCopyP + OptionGetter + Run + "    return match (w.opt)\n        .Some(let q) => q.x\n        .None => 0\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage")]
     [InlineData(NonCopyP + OptionGetter + Run + "    let r = match (w.opt)\n        .Some(let q) => q\n        .None => P.init()\n    return r.x\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd q")]
     [InlineData(NonCopyP + TupleGetter + Run + "    return match (w.t.1)\n        .Some(let n) => n\n        .None => 0\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage")]
@@ -734,17 +734,16 @@ public partial class PropertyBindingTest
     [InlineData(NonCopyP + OwnedR + TupleGetter + RunWithLocal + "    return match (w.t.1)\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage; MovedPlace_Kd a")]
     [InlineData(NonCopyP + OwnedR + TupleGetter + RunWithLocal + "    let r = match (w.t.1)\n        .Some(let n) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var t: (P, Option<i32>) = (P.init(), .None); TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + OwnedR + PosGetter + RunWithLocal + "    return match w.pos.o\n        .Some(let n) => n\n        .None => take(a@move) + take(a@move)\n", "UnsatisfiedConstraint_Kd var pos: P = P.init(); TransferRequired_Kd storage; MovedPlace_Kd a")]
-    // open: G1076 (c1r, c1rloop; D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint
-    // names a non-public contract; 11.1: the getter returns non-Copy storage). D-1163 publishes a late-refuted plan, whose positions keep
-    // their kind and test, so G1076's cause (ii) shows at the function and the positions (on dev: at the match, and at the loop); keeping
-    // such a plan an Error would need a late-only test in HasFacts and lose c1t's fixes (D-1163 R1.6), so G1076's fix moves these rows.
-    // PLAN G1321 (Q13, F's G1321-7): the late recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's
-    // failed clause, is gone: G1321's late form, a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's
-    // G1278-1 Q-B (a)): a match never judges its Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes.
-    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .A(let n); InternalInvariant_Kd let n; InternalInvariant_Kd .B")]
-    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W) -> i32; InternalInvariant_Kd .A(let n); InternalInvariant_Kd let n; InternalInvariant_Kd .B")]
-    // open: G1076 (the use itself as the Subject, with an unrelated local's record in an arm)
-    [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; InternalInvariant_Kd run(w: uniq/W, a: R) -> i32; InternalInvariant_Kd .Some(_); InternalInvariant_Kd .None; TransferRequired_Kd a")]
+    // c1r, c1rloop (D-1163 R1.6): a plan the late recheck refutes over a late-rested Subject (SPEC 9.4.4: E's Constraint names a
+    // non-public contract; 11.1: the getter returns non-Copy storage) is published with its positions' kind and test, and its Subject
+    // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
+    // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
+    // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
+    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes.
+    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
+    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
+    // The use itself as the Subject, with an unrelated local's record in an arm.
+    [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() -> rc/P => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]
     [InlineData("struct P\n    Self is Copy\n    public var x: i32 = 0\n    public init() => ()\n" + OptionGetter + Run + "    return match w.opt\n        .Some(let q) => q.x\n        .None => 0\n", "")]
     public void AMatchTryOrForSubjectIsNotRestedByALateRest(string program, string records)

@@ -70,7 +70,7 @@ internal sealed partial class MirBuilder
     // patterns' accesses are the validator's findings (PLAN G1076's open issue), never a fault.
     private MirPlace HoldSubject(BoundMatch plan, Koto expression)
     {
-        var subject = this.Hold(plan.SubjectBorrow ?? KnownType(expression), expression, MirLocalRole.Subject);
+        var subject = this.Hold(plan.SubjectBorrow ?? plan.SubjectType, expression, MirLocalRole.Subject);
         this.Assign(subject, expression);
         return this.Made(subject);
     }
