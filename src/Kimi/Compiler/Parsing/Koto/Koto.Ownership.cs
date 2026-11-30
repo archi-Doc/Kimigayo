@@ -227,11 +227,6 @@ public abstract partial class Koto
         mutable[index] = replacement;
         current.Parent = null;
         replacement.Parent = this;
-        // A rewrite invalidates facts of the owner; a later Bind rebuilds dependent facts.
-        this.BindingState = BindingState.Unvisited;
-        this.BoundMeaning = null;
-        this.BoundSymbol = null;
-        this.BindingFailure = BindingFailure.None;
         this.CodeContext.Compilation.NoteSyntaxEdit(this);
     }
 

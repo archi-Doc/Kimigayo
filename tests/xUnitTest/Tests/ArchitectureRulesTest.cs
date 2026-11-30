@@ -62,11 +62,10 @@ public class ArchitectureRulesTest
         "ClosureDefinition|ClosureAsCreated|ArithmeticStorage|ComparisonStorage|ComparisonActive|CreationStorage|AdaptationStorage";
 
     // R6-check H14 (D7): a read or write of a Koto semantic slot, as a member access or as a property pattern's name, nested or not (a
-    // static `BoundType.X` argument is neither).
-    private const string SemanticSlotReads = @"(?<!Compiler)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:" + SemanticSlots + @")(?:\.\w+)*\s*:";
-    private const string ParsingSemanticSlotSites = "Koto/Declarations/FunctionKoto.cs=7;Koto/Expressions/BinaryKoto.cs=5;" +
-        "Koto/Expressions/ControlFlow/ForKoto.cs=1;Koto/Expressions/FormattingKoto.cs=2;" +
-        "Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.Ownership.cs=4;Koto/Koto.cs=3";
+    // static `BoundType.X` argument is neither, and neither is the HIR table's own accessor `HirTables.X(node)`, R7-Y4's target form).
+    private const string SemanticSlotReads = @"(?<!Compiler|HirTables)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:" + SemanticSlots + @")(?:\.\w+)*\s*:";
+    private const string ParsingSemanticSlotSites = "Koto/Declarations/FunctionKoto.cs=2;Koto/Expressions/BinaryKoto.cs=5;" +
+        "Koto/Expressions/FormattingKoto.cs=2;Koto/Expressions/SyntheticKoto.cs=4;Koto/Expressions/UnaryKoto.cs=2;Koto/Koto.cs=1";
 
     // DECISIONS R5-M162 and R5-M163 (plan §4.9 row G10, §5.4 item 4): the old generator's components R6-gen deleted, their stems
     // included, and the old analysis's instance entry points; the R8 runtime helpers are not among them. A letter in brackets keeps the
@@ -112,12 +111,13 @@ public class ArchitectureRulesTest
         @"\bBodylessWitnes[s]\b|\bLegacyRo[w]\b|\bBuiltinForma[t]\b|\bFormattin[g]Rows\b|\bForma[t](?:Buffer|Finish|Segment)\b";
 
     // R7-O1 c (RP6; DECISIONS R7-M51, R7-M66, R7-M95, R7-M120): the body judge's members R7-O1 deleted, its pending list, its Origin
-    // relation slot and R4-M133's supplier member, and the old names of FormCallRelation and ConstrainsRegions (c's renames); no source
-    // or test names one, comments included. A letter in brackets keeps the pattern from matching its source.
+    // relation slot and R4-M133's supplier member, and the old names of ConstrainsRegions and of a selected call's fit row (c's renames;
+    // CallFitRow since PLAN G1457 (i)) and of FormCallClauses and FormLocalClause (PLAN G1457 (iii)); no source or test names one,
+    // comments included. A letter in brackets keeps the pattern from matching its source.
     private const string DeletedByO1 =
         @"\b(?:RecordOriginFitFailur[e]|OriginFitSearc[h]|OriginFitMod[e]|OriginRelationFail[s]|RecordOriginChain[s]|IsTwinRecor[d]|" +
         @"pendingRelation[s]|(?:Add|Leave|Judge|Route)PendingRelatio[n]s?|HasCallRelatio[n]|JudgeCallPositio[n]|" +
-        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y])\b";
+        @"RecordFurtherOriginRecor[d]|originRelation[s]|BodyChai[n]|SuppliedB[y]|JudgeCallClause[s]|JudgeLocalClaus[e]|FormCallRelatio[n])\b";
 
     // PLAN G609 (InterfaceEnumerationsStayAtTheirSites): the compiler's cold interface enumerations, by top-level type and method.
     private const string InterfaceEnumerationSites = "DeclarationContainerKoto.TryParsePropertyOrFunction=1;DeclarationContainerKoto.WriteAsBlockItem=2;" +
@@ -396,6 +396,7 @@ public class ArchitectureRulesTest
         "Binding.ResultPropagation.cs:SourcesAwait=1 kind",
         "Binding.ResultSurvey.cs:SourceEvidence=1 kind",
         "Binding.Retention.Declared.cs:Viewed=1 unchanged",
+        "Binding.Retention.PlaceKeys.cs:OwnLayers=1 key", // PLAN G1575: a key's Type against its own erased-receiver mark (PlaceKey.ErasedPart), which key it is.
         "Binding.Retention.Rows.cs:Hands=1 key",
         "Binding.Retention.Rows.cs:Takes=1 kind",
         "Binding.Retention.Rows.cs:Writes=1 kind",
@@ -451,7 +452,7 @@ public class ArchitectureRulesTest
         "BindingModel.cs:Equals=1 representation",
         "BindingModel.cs:IsScalar=2 kind",
         "BindingModel.cs:IsWrappingInteger=1 representation",
-        "ExplicitAdaptationPlan.cs:Select=7 formed",
+        "ExplicitAdaptationPlan.cs:Select=8 formed",
         "ExplicitAdaptationPlan.cs:Select=2 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
@@ -460,7 +461,6 @@ public class ArchitectureRulesTest
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",
-        "TyCtxt.Substitutions.cs:Synthesized=1 representation",
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
@@ -472,7 +472,7 @@ public class ArchitectureRulesTest
     [InlineData("Emission failure strings", "src/Kimi/Build", "*.cs", @"\bFail\(\$?""", 0)]
     [InlineData("Unsupported diagnostic codes", "src/Kimi/Diagnostics", "DiagnosticCode.tinyhand", @"Category=""Unsupported""", 1)]
     [InlineData("Advice in the diagnostic catalog", "src/Kimi/Diagnostics", "DiagnosticCode.tinyhand", @"(?m)^\s*Advice=", 0)]
-    [InlineData("Test reads and writes of Koto semantic slots", "tests/xUnitTest", "*.cs", @"(?<!Compiler)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:Bound(?:Type|Origin|Symbol|Call|ValueCall|Constraint|RuntimeTest|Meaning|Closure)|CallStorage|ClosureStorage|ConversionBinding|EntryCall|Iteration|IsDirectStorage|FillCount|SemanticsIndexed)\s*:", 13)]
+    [InlineData("Test reads and writes of Koto semantic slots", "tests/xUnitTest", "*.cs", @"(?<!Compiler|HirTables)\.(?:" + SemanticSlots + @")\b|[{,]\s*(?:Bound(?:Type|Origin|Symbol|Call|ValueCall|Constraint|RuntimeTest|Meaning|Closure)|CallStorage|ClosureStorage|ConversionBinding|EntryCall|Iteration|IsDirectStorage|FillCount|SemanticsIndexed)\s*:", 13)]
     [InlineData("Operator Koto subclasses", "src/Kimi/Compiler/Parsing/Koto/Expressions", "*.cs", @"\bclass\s+\w+\s*:\s*(?:Binary|Unary)Koto\b", 9)]
     [InlineData("Semantic auto-properties on Koto classes", "src/Kimi/Compiler/Parsing/Koto", "*.cs", @"\b(?:Bound[A-Z]\w*|BindingSymbol|CallPlan)\??\s+\w+\s*\{\s*get;\s*(?:(?:internal|private|protected)\s+)?set;\s*\}", 7)]
 

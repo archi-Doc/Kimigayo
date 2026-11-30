@@ -6,8 +6,9 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Place Origins (SPEC 13.5.6, 15.6.3, 15.6.5, 15.8.2; DECISIONS BU-27): the Origin of a Borrow of the Place an expression designates
-// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of a borrow prepared from a source (PreparedOrigin) and of a Borrow of the
-// referent of a stored reference (ReferentOrigin, PathReborrowOrigin), through the one containment walk over a path's steps
+// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the
+// referent of a stored reference (ReferentOrigin, PathReborrowOrigin) and of the Place a follow selects (FollowOrigin), through the one
+// containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
 // atom (PlaceOriginSource, PlaceOriginBinder, PlaceOriginSlot, SymbolOriginSlot, CandidateOriginBinder), that atom (PlaceAtom) and the
 // reserved Projection slots (EnvironmentSlot, CallResultSlot, ClosureValueSlot, HelperSlot, ReceiverSlot, ClosureTemporarySlot).
@@ -125,6 +126,11 @@ public sealed partial class Binding
     private BoundOrigin? EnvironmentContainment(BindingSymbol? root)
         => root is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto closure }
             ? this.OriginAtom(closure, OriginKind.Projection, ClosureValueSlot) : null;
+
+    // SPEC 13.5.5, 15.6.2, 15.6.3: the Origin of a Borrow of the Place that `layers` follows of `operand`, which stores `layer`, select:
+    // a referent or payload keeps the dependencies of its reference or object borrow (ReferentOrigin); where nothing is dereferenced
+    // (an obj, rc or arc handle's payload, an own step; an owner-admitting pair layer) the operand's own Place answers. Never null.
+    private BoundOrigin FollowOrigin(Koto operand, BoundType? layer, int layers = 1) => this.ReferentOrigin(operand, layer, layers) ?? this.PlaceOrigin(operand);
 
     // SPEC 15.6.3, 13.5.5, 3.4.3: a Borrow of the referent that `layers` safe borrow layers of `reference`, stored at `holder`, reach (a
     // follow, a Subject's Reborrow, a read in place or through several layers): those layers first (MeetLayers), then, unless one of
@@ -306,7 +312,7 @@ public sealed partial class Binding
             // SPEC 13.5.5, 15.6.3: a selected referent or payload keeps the dependencies of its reference or handle,
             // so a Reborrow depends on the referent and the parent Loan, not on the slot holding the parent; through an
             // exclusive reference, it also stays within the borrows that reach that reference.
-            return this.ReferentOrigin(selected.Left, selected.Left.BoundType) ?? this.PlaceOrigin(selected.Left);
+            return this.FollowOrigin(selected.Left, selected.Left.BoundType);
         }
 
         if (this.IndexerCall(source, false) is { BoundType.Origin: { } publishedElement })
@@ -327,7 +333,7 @@ public sealed partial class Binding
         if (source is ConversionKoto { ConversionBinding: ConversionBinding.Follow or ConversionBinding.PayloadFollow } reached)
         {
             // SPEC 13.5.5, 15.6.3: a part of a selected payload that no borrow layer reaches keeps the dependencies of its handle.
-            return this.ReferentOrigin(reached.Left, reached.Left.BoundType) ?? this.PlaceOrigin(reached.Left);
+            return this.FollowOrigin(reached.Left, reached.Left.BoundType);
         }
 
         // Otherwise the walk dereferenced nothing: the Place is its root's, or (SPEC 5.2.2) one rooted at a raw Place through owned

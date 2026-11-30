@@ -260,7 +260,7 @@ public sealed partial class Binding
         // none (RestsBelowOpenPosition).
         var parent = this.BeginConsultation(node);
         var type = this.HeightChecked(node, this.BindAndAdaptNode(node, scope, expected));
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.OwnBorrows(node, this.borrows); // The node's own borrow facts (Binding.RawOrigins.Borrows).
         }

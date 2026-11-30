@@ -91,7 +91,7 @@ public sealed partial class Binding
 
     // MIR keys a Getter or Setter by the function its calls target; the formation context names the accessor itself.
     private static ExecutableBody AccessorBody(ExecutableBody body)
-        => body.Definition?.Declaration is FunctionKoto { Accessor.SignatureSymbol: { } accessor } ? new(accessor) : body;
+        => body.Definition?.Declaration is FunctionKoto view && HirTables.Accessor(view)?.SignatureSymbol is { } accessor ? new(accessor) : body;
 
     // The declaration a body's premises and pair binders start from: its definition's, a layer's struct, a module's generated function.
     private Koto? BodyRoot(ExecutableBody body)

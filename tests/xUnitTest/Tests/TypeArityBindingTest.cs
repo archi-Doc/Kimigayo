@@ -152,7 +152,7 @@ public class TypeArityBindingTest
     [InlineData(OuterAlias + "func g(e: Outer<i32>.E<i64>) => match e\n    E.N => ()\n    _ => ()", "")]
     [InlineData(TwoGeneric + "struct V\n    public var B: i32 = 0\nfunc f(A: V) -> i32 => A.B", "")]
     [InlineData(TwoGeneric + "struct V\n    public func B(self, x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)", "")]
-    [InlineData(TwoGeneric + "struct V\n    public func B(x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)", "NoApplicableOverload_Kd A.B(1)")] // G1545-6 item 1: the value path's record (ValuePathMember, SPEC 9.6 ¶2; PLAN G1557).
+    [InlineData(TwoGeneric + "struct V\n    public func B(x: i32) -> i32 => x\nfunc f(A: V) -> i32 => A.B(1)", "AmbiguousBinding_Kd A")] // PLAN G1557 (O-569 (a)): the value path fails at the Type function B (SPEC 9.6 ¶2), so the Type path's record stays, as with a value that has no B (the next rows); G1545-6 item 1's NoApplicableOverload_Kd was the value path's admitted B.
     [InlineData(TwoGeneric + "struct W\n    public var C: i32 = 0\nfunc f(A: W) -> ()\n    let x = A.B(1)", "AmbiguousBinding_Kd A")]
     [InlineData(TwoGeneric + "struct W\n    var A: i32 = 0\n    func m(self) -> ()\n        let x = A.B(1)", "AmbiguousBinding_Kd A")]
     [InlineData(TwoGeneric + "func f() -> ()\n    let x = A<i32>.B(1)", "")]

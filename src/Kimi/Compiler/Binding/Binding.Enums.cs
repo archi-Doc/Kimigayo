@@ -473,8 +473,6 @@ public sealed partial class Binding
         var operations = this.argumentOperationScratch.Rent(count);
         var settled = this.RentSlotSet(count);
         var adapted = this.typeScratch.Rent(count);
-        var fixedTypes = this.typeScratch.Rent(slots);
-        var fixedLengths = this.lengthScratch.Rent(slots);
         var rows = this.rowScratch.Rent(count);
         var childSlice = this.indexScratch.Rent(2);
         var kept = this.inferenceScratch.Rent(1);
@@ -492,12 +490,20 @@ public sealed partial class Binding
             // reads them. An inferred qualifier fixes its environment and leaves its own slots open, each as its own parameter (FixedSlots);
             // otherwise the qualifier and the expected Type each supply every slot (SPEC 8.1.3); none fixed is no Types. A slot or an Origin
             // they leave open is inferred, so the acquisition forms its Type (BoundEnumConstruction.FormsType; an open Origin slot below).
-            frame.Lengths[..slots].CopyTo(fixedLengths);
+            // An own slot left open is marked in the frame here, where it is decided (SlotFrame.Open, R7-M40); the fixed bindings and
+            // lengths are the frame's (SlotFrame.FixedTypes, FixedLengths).
             var anyFixed = false;
             var forms = false;
             for (var i = 0; i < slots; i++)
             {
-                fixedTypes[i] = frame.Types[i] ?? (inferred ? owner!.Components[i] : null);
+                var open = frame.Types[i] is null && inferred;
+                frame.SetFixedType(i, open ? owner!.Components[i] : frame.Types[i]);
+                frame.SetFixedLength(i, frame.Lengths[i]);
+                if (open)
+                {
+                    frame.SetOpen(i);
+                }
+
                 anyFixed |= frame.Types[i] is not null;
                 forms |= frame.Types[i] is not { } fixedSlot || IsOpenAtom(fixedSlot);
             }
@@ -508,7 +514,7 @@ public sealed partial class Binding
             }
 
             var solution = this.Solution(call, declaration, scope, frame, origins);
-            solution.Fixed = new(declaration, anyFixed ? fixedTypes.AsSpan(0, slots) : default, fixedLengths.AsSpan(0, slots));
+            solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]);
             solution.Rows = rows.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
@@ -653,8 +659,6 @@ public sealed partial class Binding
             this.indexScratch.Return(childSlice);
             this.childRows.RemoveRange(childBase, this.childRows.Count - childBase);
             this.positionOperations.RemoveRange(positionBase, this.positionOperations.Count - positionBase);
-            this.lengthScratch.Return(fixedLengths, clearArray: true);
-            this.typeScratch.Return(fixedTypes, clearArray: true);
             this.typeScratch.Return(adapted, clearArray: true);
             this.argumentOperationScratch.Return(operations, clearArray: true);
             this.ReturnSlotSet(settled);
@@ -676,7 +680,7 @@ public sealed partial class Binding
         for (var i = 0; i < payload.Length; i++)
         {
             // Before any evidence the frame holds exactly the fixed bindings, an open slot unbound: a payload is settled when they complete it.
-            if (this.SubstituteType(payload[i].BoundType!, solution.SlotOwner, solution.Types, solution.Lengths) is { } fixedType &&
+            if (solution.FrameType(payload[i].BoundType!) is { } fixedType &&
                 !this.LacksImage(fixedType, solution.SlotOwner, solution.Origins.Slice(0, solution.OriginCount)))
             {
                 settled.Add(i);
@@ -935,7 +939,7 @@ public sealed partial class Binding
 
             operations[i] = new(source, actual, type, kind, quality, ParameterIndex: i, AdaptedType: adaptedType);
             adapted[i] = adaptedType;
-            if (this.FormsBorrows)
+            if (this.RecordsFacts)
             {
                 // Its writer forms its Borrow, before the payloads after it bind: an awaiting one's header can state its atom
                 // (Binding.RawOrigins.Borrows).

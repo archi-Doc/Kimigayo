@@ -88,6 +88,12 @@ public sealed partial class Binding
             : inner == OriginVariance.Covariant ? outer
             : outer == OriginVariance.Covariant ? OriginVariance.Contravariant : OriginVariance.Covariant;
 
+    // SPEC 15.3.5, 15.3.6: the row of one variable's positions joined, in either order: equal positions keep their variance, different
+    // ones are invariant, and no position (Unused) adds none. Read by an atom's occurrences (OccurrenceVariance) and a slot recorded again
+    // (LocalRegionSlot).
+    private static OriginVariance JoinVariance(OriginVariance a, OriginVariance b)
+        => a == OriginVariance.Unused || a == b ? b : b == OriginVariance.Unused ? a : OriginVariance.Invariant;
+
     // SPEC 15.3.1, 23.1.2: a binding set that reuses a visible name failed as DuplicateBinding_Kd and declares nothing.
     private static bool RepeatedSet(TypeSemanticsKoto set) => set.BindingFailure == BindingFailure.Duplicate;
 
@@ -130,9 +136,9 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of `atom`'s occurrences in `type` (a meet operand included), each position's variance composed from the
     // Type's own as RelationWalk composes it (ComponentVariance, OriginArgumentVariance); equal occurrences keep their variance, different
-    // ones are invariant, and none is Unused. One query of `visitedParts` meets each distinct part once per polarity (a state bit per
-    // polarity): Join is idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this Binding's, whether
-    // or not the caller reads premises (`binding`). Read by a Closure Type's argument variance and a local region's row (LocalRegionSlot).
+    // ones are invariant, and none is Unused (JoinVariance). One query of `visitedParts` meets each distinct part once per polarity (a state
+    // bit per polarity): the join is idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this
+    // Binding's, whether or not the caller reads premises (`binding`). Read by a Closure Type's argument variance and a local region's row (LocalRegionSlot).
     private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin atom, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -152,10 +158,10 @@ public sealed partial class Binding
                 return seen;
             }
 
-            seen = Names(OwnedOrigin(type), atom) ? Join(seen, polarity) : seen;
+            seen = Names(OwnedOrigin(type), atom) ? JoinVariance(seen, polarity) : seen;
             for (var i = 0; i < type.OriginArguments.Count; i++)
             {
-                seen = Names(type.OriginArguments[i], atom) ? Join(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
+                seen = Names(type.OriginArguments[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
             }
 
             for (var i = 0; i < type.Components.Count; i++)
@@ -188,9 +194,6 @@ public sealed partial class Binding
 
             return ReferenceEquals(origin, atom);
         }
-
-        static OriginVariance Join(OriginVariance seen, OriginVariance variance)
-            => seen == OriginVariance.Unused || seen == variance ? variance : OriginVariance.Invariant;
     }
 
     // SPEC 15.3.4: whether a use is a binding set named in a Constraint (not an associated specification) that its declaration holds.

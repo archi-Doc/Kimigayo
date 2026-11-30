@@ -33,7 +33,7 @@ public sealed partial class Binding
     // Origin is fitted into a raw layer (a fitted pointer keeps its source's authority, which the layer's Origin does not show). Formed
     // by the placing fits (FitsValueAt, CheckTypeUse, JudgeCallFit's decomposition, a join's source fits in ResultPropagation), each at
     // FitOuterOrigins' pointer arm through its walk's raw-fit sink outside Callable comparisons, and by a call's substituted clause that
-    // relates an input raw layer's Origin to another (JudgeCallClauses: the callee's fit its signature summarizes), both through the one
+    // relates an input raw layer's Origin to another (FormCallClauses: the callee's fit its signature summarizes), both through the one
     // entry rule (AddRawFit: outside candidate trials and collected fits, both ends stated and different); an entry may repeat.
     // Read only by the publisher, for LimitMarks.FittedIntoHolder and FittedExclusive (BeginBorrowPublication); emptied at the pass's start
     // (ResetPass), reused (warm 0 B). No HIR column. Removal: Z6's route (a), the fit's source Origins published and read.
@@ -100,12 +100,12 @@ public sealed partial class Binding
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
     // The raw fit's one entry rule (G147 ruling 76 C4), for both sources (FitOuterOrigins' pointer arm, a call's substituted clause): a
-    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (FormsBorrows: outside a
+    // fit of a value whose raw layer states `value` into a raw layer stating `target` forms one where it places (RecordsFacts: outside a
     // candidate trial and a collected fit) and both ends are stated (`null` states none, SPEC 5.1; a layer stating none has no atom) and
     // differ (one atom is no fit of another Origin).
     private void AddRawFit(List<RawFit> fits, BoundOrigin? target, BoundOrigin? value, bool equality)
     {
-        if (this.FormsBorrows && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
+        if (this.RecordsFacts && (target, value) is ({ } holder, { } source) && !ReferenceEquals(holder, source))
         {
             fits.Add(new(holder, source, equality));
         }
@@ -113,8 +113,8 @@ public sealed partial class Binding
 
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at the use, or else the use-site fit at `value`, whose Origin
     // positions are rows A5 judges (R7-O1). A fit that holds by a resting position (fitRested) leaves its positions as rows too, as its
-    // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820). `failure` is the use-site fit's,
-    // which a caller that records it passes on.
+    // failing path does (SPEC 23.1.2, PLAN G739); a pure FitsTypeAt forms none (H11b D2, PLAN G820), its proven body chains bounding the
+    // region graph at the fit (FitOrigin). `failure` is the use-site fit's, which a caller that records it passes on.
     private bool FitsValueAt(BoundType actual, BoundType expected, Koto use, Koto value, out ComparisonFailure failure)
         => (this.FitsTypeAt(actual, expected, use, out failure, this.rawFits) && !this.fitRested) || this.CheckTypeUse(actual, expected, value, out failure);
 

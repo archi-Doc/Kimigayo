@@ -42,8 +42,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.EnsureEffectBounds(shape);
-            for (var w = 0; shape.HasEffectBounds && w < path.WitnessStorage.Count; w++)
+            var table = this.EffectTable(shape);
+            for (var w = 0; table.HasEffectBounds && w < path.WitnessStorage.Count; w++)
             {
                 var witness = path.WitnessStorage[w];
                 if (witness.Requirement.Declaration is not FunctionKoto || this.DeclaredEffectBound(shape, witness.Identity) is null)

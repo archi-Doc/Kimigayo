@@ -5,11 +5,11 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Call relations (SPEC 15.6.1, 15.6.5, 10.1): the Origin relations of a selected call, formed after selection at their own sources
-// (the receiver's and each argument's fit to its completed parameter Type, then each substituted clause and a Within row) as rows of the
-// body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), each row with the input that fixed
-// its equality (FixedBy); and the bounds its fits give omitted Origins (CollectFitBounds). Its input fits and its substituted clauses that
-// relate an input raw layer's Origin to another form the call's raw fits (rawFits; G147 ruling 75). Files: this one; .Records.cs (the
-// Origin records).
+// (the receiver's and each argument's fit to its completed parameter Type, CallFitRow, then each substituted clause and a Within row,
+// FormCallClauses) as rows of the body, which A5 judges (FormBodyRelation; R7-O1: Binding judges no call position and records none), a
+// fit's `==` with the input that fixed its equality (FixedBy); and the bounds its fits give omitted Origins (CollectFitBounds). Its input
+// fits and its substituted clauses that relate an input raw layer's Origin to another form the call's raw fits (rawFits; G147 ruling 75).
+// Files: this one; .Records.cs (the Origin records).
 public sealed partial class Binding
 {
     // Whether the Origins and Origin arguments of a Type's parts name `origin`, a meet's operand included (a meet's operands are atoms,
@@ -118,7 +118,7 @@ public sealed partial class Binding
             this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
-        this.JudgeCallClauses(call, selected, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
+        this.FormCallClauses(call, selected, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
         this.CollectFitBounds(operations, argumentCount);
     }
 
@@ -166,12 +166,15 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.3.3, 15.6.1, 15.6.4 step 3: the declared relations of a selected call, or of a value call's named callee (ValueCalls),
+    // as rows of the body (FormBodyRelation), which A5 judges: each substituted clause of the callee's at the first input whose parameter
+    // names its longer Origin, with the raw fit it summarizes, a constructor's owner Type's clauses (RequireResultClause) and a Within row.
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
     // a marked variable rests on (rule W, SPEC 23.1.2).
-    private void JudgeCallClauses(InvocationKoto call, FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
+    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
-        var binder = selected.OriginBinder;
+        var binder = OriginBinder(selected);
         if (this.originDeclarations.TryGetValue(binder, out var declaration))
         {
             foreach (var relation in declaration.Relations)
@@ -185,7 +188,7 @@ public sealed partial class Binding
                 var at = this.ClauseInput(selected, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
-                this.FormCallRelation(at, longer, shorter, relation.Equality, null, relation.Syntax);
+                this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
 
                 // G147 ruling 75 Q-B: a clause letting another Origin outlive (or equal) an input raw layer's Origin summarizes a fit the
                 // callee may make into that layer, so the call forms that raw fit (the second source of rawFits, by its one entry rule).
@@ -215,7 +218,7 @@ public sealed partial class Binding
         {
             // SPEC 5.6, 5.7 (D14): the result of an operation whose catalog row names Within lies within the Origin its argument states.
             var bound = this.SubstituteClauseOrigin(result, selected, origins, inputs, declaringType);
-            this.FormCallRelation(storage, within, bound, equality: false, variable: null, clause: null);
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, storage, BindingDeadline.BodyOrigins, null, within, bound));
         }
     }
 
@@ -227,7 +230,7 @@ public sealed partial class Binding
         ReadOnlySpan<BoundOrigin> origins,
         ReadOnlySpan<BoundOrigin> inputs,
         BoundType? declaringType)
-        => this.Substitute(origin, SubstitutionOf(selected.OriginBinder, declaringType, default, default, origins, inputs));
+        => this.Substitute(origin, SubstitutionOf(OriginBinder(selected), declaringType, default, default, origins, inputs));
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
     // located limits are judged first (JudgeSelectedInput): a Borrow of a static root fails it, its relations (SPEC 11.8, a fit to static)
@@ -294,7 +297,9 @@ public sealed partial class Binding
         if (this.FitOuterOrigins(actual, expected, context.At, context.At, default, this.rawFits, invariant) is (OuterOriginFit.Relation, var longer, var shorter))
         {
             // SPEC 8.1.2, 15.6.5: a pair layer's slot, `o` included, exists only in its binder's borrow cases.
-            this.FormCallRelation(context.At, longer, shorter, invariant, pattern is null ? null : this.OuterOrigin(pattern), null, context: context, slot: slot, condition: SlotCondition(actual, this, context.At, default));
+            var variable = pattern is null ? null : this.OuterOrigin(pattern);
+            var condition = SlotCondition(actual, this, context.At, default);
+            this.FormBodyRelation(this.CallFitRow(context, longer, shorter, invariant, variable, slot) with { Condition = condition });
         }
 
         var exclusive = IsInvariantLayer(actual, this, context.At, default);
@@ -311,11 +316,11 @@ public sealed partial class Binding
             var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
             if (both || variance == OriginVariance.Covariant)
             {
-                this.FormCallRelation(context.At, actualParts.Origins[i], expectedParts.Origins[i], both, patternParts?.Origins[i], null, context: context, slot: slot);
+                this.FormBodyRelation(this.CallFitRow(context, actualParts.Origins[i], expectedParts.Origins[i], both, patternParts?.Origins[i], slot));
             }
             else
             {
-                this.FormCallRelation(context.At, expectedParts.Origins[i], actualParts.Origins[i], false, patternParts?.Origins[i], null, context: context, slot: slot);
+                this.FormBodyRelation(this.CallFitRow(context, expectedParts.Origins[i], actualParts.Origins[i], equality: false, patternParts?.Origins[i], slot));
             }
         }
 
@@ -345,17 +350,24 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.1, 15.6.4 step 3, 15.6.5 (R7-O1 b1a): a selected call's relation `longer outlives shorter` (`==` when `equality`) at `at`,
-    // formed as a row of the body (FormBodyRelation), which A5 judges; Binding judges no call position. Its row carries the fit's
-    // destination (the completed parameter Type; a declared relation's row has none, its caller passing no fit), a declared relation's
-    // clause, and, for an `==` whose fresh Origin or Type slot another input fixed, that input (FixedBy; SPEC 15.6.1, Location; SPEC
-    // 10.8: the first invariant binding of a slot is its solution).
-    private void FormCallRelation(Koto at, BoundOrigin longer, BoundOrigin shorter, bool equality, BoundOrigin? variable, Koto? clause, in CallFit context = default, BoundType? slot = null, bool wellFormed = false, ulong condition = 0)
+    // SPEC 15.6.1, 15.6.5 (R7-O1 b1a): the row of a selected call's fit relation `longer outlives shorter` (`==` when `equality`) at the
+    // fitted input, its destination the completed parameter Type (CallFit), which FormBodyRelation forms and A5 judges; an `==` whose
+    // fresh Origin `variable` (the parameter pattern's Origin there; EqualitySource) or else Type slot `slot` (SlotEqualitySource)
+    // another input fixed carries that input (FixedBy; SPEC 15.6.1, Location; SPEC 10.8: the first invariant binding of a slot is its
+    // solution). The row is a fit's: neither Clause nor WellFormed (BindingObligation).
+    private BindingObligation CallFitRow(in CallFit context, BoundOrigin longer, BoundOrigin shorter, bool equality, BoundOrigin? variable, BoundType? slot)
     {
-        var fixedBy = clause is not null || !equality || context.Operations.Length == 0 ? null
-            : variable is not null ? this.EqualitySource(context, variable, shorter)
-            : slot is not null ? this.SlotEqualitySource(context, slot, shorter) : null;
-        this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, context.Parameter, longer, shorter, Equality: equality, Clause: clause, WellFormed: wellFormed, Condition: condition, FixedBy: fixedBy));
+        Koto? fixedBy = null;
+        if (equality && variable is not null)
+        {
+            fixedBy = this.EqualitySource(context, variable, shorter);
+        }
+        else if (equality && slot is not null)
+        {
+            fixedBy = this.SlotEqualitySource(context, slot, shorter);
+        }
+
+        return new(BindingObligationKind.OriginOutlives, context.At, BindingDeadline.BodyOrigins, context.Parameter, longer, shorter, Equality: equality, FixedBy: fixedBy);
     }
 
     // The input, other than the failing one, whose parameter names the callee's Origin `variable` and whose adapted Type carries the

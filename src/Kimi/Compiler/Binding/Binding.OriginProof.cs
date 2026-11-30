@@ -7,19 +7,21 @@ namespace Kimi.Compiler;
 // The Origin proof and the relation judge (SPEC 15.3.3, 15.3.6, 15.4.4, 15.6.1, 15.6.5; PLAN G74; DECISIONS R7-M66, R7-M120).
 // - Responsibility: the pure proof (ProvesOriginOutlives; Final's IsVerifiedOriginObligation) and an Origin's one resolution at its
 //   use (OriginAtUse); a fit's Origin part (FitOrigin, FitConjunct) and the bounds it gives an open initializer's omitted Origins
-//   (FitOriginOutlives, CollectInitializerBound); a Type's clauses, proven (CheckTypeOriginRelations) or obligations at an occurrence
-//   (AddTypeClauseObligations), a callee's in a comparison (CheckCallOriginRelations) and Type declarations' Origin contracts
-//   (BindTypeOriginContracts); a comparison's region rows (LeavesBodyRows, ComparedRegionLimit); and the relation judge
-//   (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4 alone: the declaration frame (JudgeDeclarationPosition,
-//   FailedDeclaredRelation), Owned's static check (RefutedStatic) and a Callable comparison (OriginFailure, ComparedRegionLimit,
-//   LeavesBodyRows).
+//   (FitOriginOutlives, CollectInitializerBound) and a proven body chain's bound in the region graph (FitOrigin); a Type's clauses,
+//   proven (CheckTypeOriginRelations) or obligations at an occurrence (AddTypeClauseObligations), a callee's in a comparison
+//   (CheckCallOriginRelations) and Type declarations' Origin contracts (BindTypeOriginContracts); a comparison's region rows
+//   (LeavesBodyRows, ComparedRegionLimit); and the relation judge (JudgeOriginRelation, JudgeOriginObligation) for OJ1, OJ3 and OJ4
+//   alone: the declaration frame (JudgeDeclarationPosition, FailedDeclaredRelation), Owned's static check (RefutedStatic) and a
+//   Callable comparison (OriginFailure, ComparedRegionLimit, LeavesBodyRows).
 // - Inputs: the premises at a use (EntailsOrigin, Binding.OriginPremises.cs), the Origin declarations and local initializers, the
 //   classes (Binding.OriginClasses.cs) and the region graph.
 // - Outputs: a proof's answer, a judgment (OriginJudgment), the obligations a fit or a Type's clauses form (AddObligation), an open
 //   initializer's declaration and bounds (InitializerDeclaration, BoundInitializerOrigin), the Type declarations' Origin declarations
-//   (BindTypeOriginContracts) and a comparison's rows in its query's row sink (comparisonRows).
-// - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw); between fixed Origins the judge reads premises
-//   alone, so a relation they do not prove is Unknown.
+//   (BindTypeOriginContracts), a proven body chain's bound in the region graph with no obligation (RecordLocalRegionBound) and a
+//   comparison's rows in its query's row sink (comparisonRows).
+// - Invariants: a proof request leaves originStateVersion unchanged (PLAN G74's throw), and a session environment reused at it finds
+//   regionVersion unchanged (BeginRequest's throw; DECISIONS R7-M120 F-1); between fixed Origins the judge reads premises alone, so a
+//   relation they do not prove is Unknown.
 // - Prohibitions: no body relation is judged here (FormBodyRelation forms its row and A5 judges it); no record (its callers record);
 //   no message text.
 public sealed partial class Binding
@@ -31,9 +33,11 @@ public sealed partial class Binding
     // The one version of the Origin state that premise environments are built from: Origin declarations' formation and replacements,
     // local initializer inference, inherited declarations and every new obligation (AddObligation; R5 and J1 read their region bounds).
     // A reused environment (a premise session's, a Callable comparison's, a body's oracle) is valid only at the version it was built at,
-    // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests; the
-    // region bounds written without an obligation (RecordRegionBound) move only regionVersion, so none may run inside an open session, an
-    // unchecked precondition (DECISIONS R7-M120, F-1).
+    // and a proof request leaves it unchanged (PLAN G74). It stays while a session's judge changes that state between its requests.
+    // Within an open premise session, regionVersion does not move between a session environment's build and its reuse at the same
+    // version; a reuse that finds it moved is InternalInvariant without recovery (BeginRequest's throw; DECISIONS R7-M120 F-1). Outside
+    // a comparison an environment reads no region bound (LocalRegionBound is read only by a comparison's R5 and J1,
+    // AddComparisonPlaces), so a bound's move there is caught conservatively; the contract forbids it there too.
     private int originStateVersion;
 
     // The candidate evaluations in progress (EvaluateCallCandidates): the Origin part of a fit there is the pure answer, since only the
@@ -44,6 +48,11 @@ public sealed partial class Binding
     // Set while a selected call's fits are collected (CollectFitBounds): the Origin part of a fit is then the pure answer, and the
     // bounds of Origins omitted in open initializers are recorded for that call (FitsOriginOutlives).
     private bool collectingFits;
+
+    // Whether a fit or a node's commit records its facts now (its Origin bounds and rows, a rested fit's record, its borrow facts):
+    // outside candidate trials and collected fits, whose facts are the selected candidate's, recorded when its node is bound; a
+    // collected fit records only the bounds of its open initializers' omitted Origins (FitsOriginOutlives).
+    private bool RecordsFacts => this.candidateTrials == 0 && !this.collectingFits;
 
     internal bool IsVerifiedOriginObligation(in BindingObligation obligation)
     {
@@ -413,10 +422,25 @@ public sealed partial class Binding
     // contract) and CallableSignatureFits set it too and form no row: no entry reads it there, and the next fit's entry clears it.
     private bool FitOrigin(BoundOrigin writtenLonger, BoundOrigin writtenShorter, Koto use, in CallableInstance comparison, ulong condition = 0)
     {
-        var longer = this.OriginAtUse(comparison.Instantiate(writtenLonger), use, comparison);
-        var shorter = this.OriginAtUse(comparison.Instantiate(writtenShorter), use, comparison);
+        var (rowLonger, rowShorter) = (comparison.Instantiate(writtenLonger), comparison.Instantiate(writtenShorter));
+        var longer = this.OriginAtUse(rowLonger, use, comparison);
+        var shorter = this.OriginAtUse(rowShorter, use, comparison);
         if (this.FitConjunct(longer, shorter, use, comparison, condition))
         {
+            // SPEC 15.3.6 (OpenUnsolvedOrigins' contract; FormBodyRelation's rule (3); PLAN G1544 2a): a recording fit's body chain bounds
+            // the region graph whether or not the premises prove it, since a variable's candidate is formed from its bounds as recorded.
+            // Proven, FitsValueAt forms no row (H11b D2), so the bound takes the row's writer with no obligation, as a local's clause does
+            // (FixDeclaredRegions). A comparison's conjuncts are its query's reader's (SPEC 15.6.1: a selection forms none; LeavesBodyRows,
+            // DECISIONS R4-M222). The region graph's entry is case-free (RecordLocalRegionBound reads no Condition), so only a proof
+            // required in every Semantics case (`condition == 0`, SPEC 15.6.5) is recorded; an omitted proof's bound outlives `static` or
+            // the recorded opening (15.3.6), so the meet of the region's sources is unchanged. Temporary (the Middle's t4d open issue): once
+            // t4d-j3's R1 gives the entry its Condition, the gate goes and the call passes the row's Condition, as it does now.
+            if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
+                ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
+            {
+                this.RecordLocalRegionBound(this.Stamped(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, rowLonger, rowShorter, Condition: condition)));
+            }
+
             return true;
         }
 
@@ -425,7 +449,7 @@ public sealed partial class Binding
             return this.LeavesBodyRows(writtenLonger, writtenShorter, use, comparison, condition, null);
         }
 
-        this.fitRested |= !this.collectingFits && this.candidateTrials == 0;
+        this.fitRested |= this.RecordsFacts;
         return true;
     }
 
@@ -447,8 +471,9 @@ public sealed partial class Binding
     // naming a deferred result slot's atom not yet completed, at either end (DeferredIn, R7-O2 O2-F), is one row before that guard: its
     // premises cannot decide it before Final (SPEC 15.4.4), so A5 judges it with the atom completed or reads a refuted atom's Dependent
     // end, never a record judged without the fact; a row with another declaration's end as written is that signature's declaration row
-    // (Stamped), and a deferred end completed to another declaration's atom is O1's latent row 1, a broken contract (Z9 c2). The ends
-    // arrive as written; the comparison instantiates them here.
+    // (Stamped). A deferred slot's provisional Origin is its meet with its pending atom, so a call images the meet's operands and the
+    // completion names no other declaration's atom (one that did is BU-102's broken contract). The ends arrive as written; the
+    // comparison instantiates them here.
     private bool LeavesBodyRows(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, Koto? clause)
     {
         if (comparison.Rows is not { } rows)
@@ -545,7 +570,7 @@ public sealed partial class Binding
     // fit failed (SPEC 23.1.2: each an independent requirement; a failed comparison kept none, RelationWalk); the segment is then dropped.
     private void FormComparisonRows(int start)
     {
-        for (var i = start; this.candidateTrials == 0 && !this.collectingFits && i < this.comparisonRows.Count; i++)
+        for (var i = start; this.RecordsFacts && i < this.comparisonRows.Count; i++)
         {
             this.AddObligation(this.comparisonRows[i]);
         }
@@ -559,8 +584,8 @@ public sealed partial class Binding
 
     // The ordinary answer of one conjunct, its ends resolved at the use: pure in a candidate trial or a collected fit, recording otherwise.
     private bool FitConjunct(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition)
-        => this.collectingFits || this.candidateTrials != 0 ? this.FitsOriginOutlives(longer, shorter, use, comparison, condition) :
-            this.FitOriginOutlives(longer, shorter, use, comparison, condition);
+        => this.RecordsFacts ? this.FitOriginOutlives(longer, shorter, use, comparison, condition) :
+            this.FitsOriginOutlives(longer, shorter, use, comparison, condition);
 
     // The collector's record (CollectFitBounds): `bound` bounds the Origin `variable` that `local` omits.
     private void CollectInitializerBound(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, ulong condition)

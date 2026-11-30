@@ -167,7 +167,7 @@ public sealed partial class Binding
             {
                 if (this.IsLeaf(solution.ChildSlice[0], j, end) && this.childRows[j] is { Pattern: { } pattern } row)
                 {
-                    this.CollectLeafPremises(ref solution, row with { Type = this.SubstituteType(pattern, solution.SlotOwner, solution.Types, solution.Lengths) });
+                    this.CollectLeafPremises(ref solution, row with { Type = solution.FrameType(pattern) });
                 }
             }
         }
@@ -176,7 +176,7 @@ public sealed partial class Binding
             this.CallReceiver(solution.Generic?.Identifier ?? KotoHelper.UnwrapParentheses(solution.Call.Method)) is { } receiver &&
             this.ParameterOf(solution.Signature, index) is { } parameter && solution.Pattern(parameter) is { } receiverPattern)
         {
-            var receiverType = this.SubstituteType(receiverPattern, solution.SlotOwner, solution.Types, solution.Lengths);
+            var receiverType = solution.FrameType(receiverPattern);
             this.CollectLeafPremises(ref solution, new(-1, -1, 0, receiver, receiverPattern, receiverType, Contribution.Evidence));
         }
     }

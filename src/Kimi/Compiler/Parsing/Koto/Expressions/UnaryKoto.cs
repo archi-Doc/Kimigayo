@@ -65,8 +65,8 @@ public class UnaryKoto : ExpressionKoto
     [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BoundArithmetic? ArithmeticStorage
     {
-        get => HirTables.PlanOf(this).Plan as BoundArithmetic;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.ArithmeticStorage(this);
+        set => HirTables.WriteArithmeticStorage(this, value);
     }
 
     [Transitional("R7", Reason = "Arithmetic plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]

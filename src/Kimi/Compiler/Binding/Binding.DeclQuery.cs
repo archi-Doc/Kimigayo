@@ -58,6 +58,11 @@ namespace Kimi.Compiler;
 //   pass or a retry with no recorded failure (G230H-10 C1; the literal rests on it). It is abandoned, with nothing recorded, and the
 //   demanding local rests unbound and binds at its statement (G230H-6). Re-entry: reads the entries formed so far.
 //   Frozen: never asked (no program pass binds a library literal).
+//   EffectBounds (Binding.EffectDeclarations' EnsureEffectBounds; R7-M164): output a Contract declaration's BoundContract.EffectBounds
+//   and HasEffectBounds on its own shape, demanded by PrepareEffectBounds, the library pass's CompleteEffectBounds and every read
+//   (EffectTable). Error none; Not ready none. Re-entry: reads the table formed so far. Frozen: Done (the library pass completes every
+//   library Contract declaration and the freeze refuses any other state: LibraryQueryFault). A bound Contract reference keeps no table
+//   and no state: its reads take its declaration's under its substitution (EffectTable, Bounds).
 // - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
 //   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
 //   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's not-ready path and its exclusion of a
@@ -83,6 +88,9 @@ internal enum DeclQueryKind : byte
 
     /// <summary>What a Closure literal's body reads of the literal: its written parameter Types and entries (Binding.FormEnvironment).</summary>
     Environment,
+
+    /// <summary>A Contract declaration's effect bound table (Binding.EffectDeclarations); a bound reference reads its declaration's.</summary>
+    EffectBounds,
 
     /// <summary>The number of kinds; BindingSymbol packs two bits per kind, so a ninth kind fails its compile-time check.</summary>
     Count,
@@ -226,16 +234,19 @@ public sealed partial class Binding
     }
 
     // The freeze's verify half for DeclQuery: the first library symbol whose states the freeze would not keep as the library pass's: one
-    // set in an earlier run (a thrown pass's residue, which Frozen would revive), a Running query, a header DeclQuery binds (a Function or
-    // Property declared at a node of the pass: the header loop's set, G949 ruling 167 Q5) whose Signature is not Done, or a struct whose
-    // InheritedConformances is not Done. Null when every state is complete.
+    // set in an earlier run (a thrown pass's residue, which Frozen would revive), a Running query, a Contract declaration (a symbol with
+    // its own shape, the `#Lang` markers no node holds included; never a bound reference) whose EffectBounds is not Done (R7-M164), a
+    // header DeclQuery binds (a Function or Property declared at a node of the pass: the header loop's set, G949 ruling 167 Q5) whose
+    // Signature is not Done, or a struct whose InheritedConformances is not Done. Null when every state is complete.
     private BindingSymbol? LibraryQueryFault(HashSet<BindingSymbol> symbols)
     {
         foreach (var symbol in symbols)
         {
+            var declaresShape = symbol.Contract is not null && !IsBoundContractReference(symbol);
             for (var kind = DeclQueryKind.Signature; kind < DeclQueryKind.Count; kind++)
             {
-                if (!symbol.QueriesFrom(this.storageVersion) || this.QueryState(symbol, kind) == DeclState.Running)
+                var state = this.QueryState(symbol, kind);
+                if (!symbol.QueriesFrom(this.storageVersion) || state == DeclState.Running || (declaresShape && kind == DeclQueryKind.EffectBounds && state != DeclState.Done))
                 {
                     return symbol;
                 }
