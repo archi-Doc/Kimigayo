@@ -33394,6 +33394,32 @@ Closure row of `MirCases.Branch`).
   - Reason: SPEC 5.7 makes only a `during self` layer, or a Tuple or fixed array holding one inline, keep the Loans of the reference it
     is read through; any other read carries what the reference reaches (15.6 Holders), which `layer` keeps.
   - Q5: src +27 -22 (net +5); tests +9 -3 (net +6); total +36 -25 (net +11).
+- **R7-M184 An explicit adaptation selects its operation by the Types' structure and then fits its result against the written target
+  (PLAN G1553 commit 3)** (2026-11-30; Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §2.2, §3.1-§3.3; F's
+  G1553-3, G1553-11 item 1, G1553-12 item 1, G1553-14)
+  - SPEC 13.5.2 (the operation is chosen first; Origins are checked afterward), 13.5.3, 13.5.6, 3.8 (a fit whose structure holds is
+    never a Type mismatch), 15.3.5. The identity rows (ExplicitAdaptationPlan.Select's rows, BindConversion's identity rows, the
+    object borrow's upcast row, ObjectUpcastFits' matched base, RequireObjectErasure's shortcut) compare through `SameStructure`,
+    so BU-171's local region for an unannotated `var`'s pair slot is an Origin difference there, never structure.
+  - One table, `Binding.FitsResult` (Binding.ExplicitAdaptations.cs), fits the selected operation's result: Identity covariant at
+    the root, a safe borrow's referent exactly (an invariant root), an address, a creation, an upcast's matched base and a borrow
+    without a written referent under the target's layer; each layer below keeps the relation's variance (IsInvariantLayer). Readers:
+    CheckAdaptationCase, CompleteIdentity, BindConversion's borrow fit after its adaptation (in place of IsSubtype on the Cores),
+    ObjectUpcastFits. CheckTypeUse takes the root's variance as an input. CheckAdaptationCase, CompleteIdentity and ObjectUpcastFits
+    judge the fit first and their other check (the acquisition; the erasure) after it, both judged, their inputs independent (SPEC
+    23.1.2; G1553-15).
+  - Two readings side by side: BU-24's SameExceptOrigins (one layer, raw Origins exact; SPEC 5.4's pointer row through
+    PointerOperation) and SameStructure (whole Types, every Origin, raw ones included, set aside in selection and judged by the
+    result fit). BU-24 is not amended.
+  - **The typed borrow's identity test is R7-M176's** (G1553-14): SPEC 13.5.6's "a written `V` must be exactly the stored Type" is
+    normalized identity (3.8), which NamesOperand owns, with its omissions, its undecided arm and what the borrow stores. A fit of an
+    identity adaptation against its written target (FitsResult) is a different contract, so this entry does not touch the typed
+    borrow: rhTypedUniqBad and rhTypedRefBad keep its TypeMismatch_Kd. No DECISIONS entry is superseded.
+  - typedBorrowOk (V) and typedBorrowBad (I) are G1514 commit 3's rows (G1553-11 item 1): on this head they keep dev's
+    Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd.
+  - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
+    reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
+    borrow beside NamesOperand (R7-M176's rejection, G1553-14).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
