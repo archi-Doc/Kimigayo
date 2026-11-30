@@ -33471,7 +33471,7 @@ Closure row of `MirCases.Branch`).
     adds a row; no step reads which form it serves.
   - **Steps.** `BindCallCore` is the driver: SV (the row writer, `RentCandidates`, then `MeasureCandidates` over the rows) → AP
     (`PrepareCallArguments`; once per pass from a2-2) → EV (`EvaluateCallCandidates`, `TryCandidate`; frames per candidate,
-    R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBestCandidate` in `Binding.CandidateEvaluation`) → dispatch of
+    R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBest` in `Binding.CandidateEvaluation`) → dispatch of
     `InvalidDeclaration` → CO (`CheckCallShapeContracts` over every candidate's columns, SPEC 7.4.4) → dispatch of RK's other
     kinds → WC (`CompleteSelected`: `SolveSelected` with `CheckDefaulted`, `CompleteAtSelectedParameters` and the waiting
     re-trial; I2's `Awaiting` fact from a2-3) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
@@ -33509,6 +33509,11 @@ Closure row of `MirCases.Branch`).
     linear guards. Rejected: a "prepared" side table (a second record of BU-2's); folding `SolveConstruction`'s `AwaitsCall` payload
     guard into this row now (over every awaiting kind it skips a Case's payload re-preparation and a Reference's re-check, and it
     counts a waiting failed Join as prepared where this row does not, so records could move; PLAN G1582).
+  - **Strict-best choice (m).** RK's strict-best choice has one owner, `Binding.CandidateEvaluation`: `Binding.StrictBest` (SPEC
+    10.4, 8.3.3; static, so it reads only its order) over `Binding.IStrictCandidateOrder`, called by `SelectBest` and `PremisedBest`
+    (commit 357f527f89; behavior-preserving). The root helper `src/Kimi/Compiler/StrictBestCandidate.cs` went, and with it R6-check
+    H14's row for that file in `ArchitectureRulesTest` (R5-M9): the file left the scope outside Binding, and `StrictBest`'s static
+    signature (no instance, no Koto parameter) keeps the purity the row guarded.
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
