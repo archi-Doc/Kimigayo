@@ -627,7 +627,7 @@ public sealed partial class MirBorrowsTest
     public void AClosuresDeferredHeaderDefaultProvenAtFinalJudgesItsReaders(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 8.15.2, 8.1.2, 15.3.6, 15.6.5, 23.1.2 (DECISIONS R7-M<t4d-j3> R2, R5): a bound of a `var` region present only in a pair
+    // SPEC 8.15.2, 8.1.2, 15.3.6, 15.6.5, 23.1.2 (DECISIONS R7-M185 R2, R5): a bound of a `var` region present only in a pair
     // binder's borrow case is read in that case alone, by A5's oracle under the class's borrows. t4d_w (I): where s is owner the fit of
     // `x@move` gives r no bound (q's slot exists only when s is ref), so r = `static` and c's body returning q needs `q outlives static`,
     // Unknown; accepted before (the oracle read `RegionValue(r)`, the meet of every case's bounds, as r's value in the owner case). Its V

@@ -14,8 +14,10 @@
 // at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some entry present in
 // the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2)); each
 // condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region's value edges
-// read the region graph in the closed condition's case (t4d-j3 R5): `r outlives value(0)` in every case (its reading's longer end),
-// `value(~B) outlives r` under B.
+// read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries): a row
+// reading its upper bounds (covariant) has `r outlives value(0)` in every case (its reading's longer end) and `value(~B) outlives r` under
+// B; a row reading its lower bound (contravariant) has `L outlives r` in every case (L its lower bound in every case) and `r outlives L_B`
+// under B.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
 using Kimi.Compiler.Parsing;

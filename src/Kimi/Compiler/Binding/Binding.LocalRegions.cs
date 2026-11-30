@@ -87,7 +87,7 @@ public sealed partial class Binding
     // leaves the outer one intact. Readers reach the tables by index only, as a nested run appends to them. outlivesKept: the first
     // Members members and Variables variables, a prefix of the lists (emptied with them, ResetLocalRegions), earlier runs' closed
     // variables, which later runs meet as closed; they hold at region-graph version Version (-1 once stale) while no body is being bound
-    // (DECISIONS R7-M<t4d-j3>).
+    // (DECISIONS R7-M185).
     private readonly Dictionary<BoundOrigin, int> regionVariables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> outlivesMembers = new();
     private readonly List<OutlivesVariable> outlivesVariables = new();

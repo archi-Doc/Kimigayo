@@ -154,7 +154,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M<t4d-j3> R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
+    // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M185 R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
     // s is ref (mk's result fit into c{i}'s header, the conditional bound stored first), then by n{i} in every case, and m{i} and n{i}
     // are each bounded by r{i-1}: LocalRegionSources reaches r{i-1} first under {s} and again under no Condition, which replaces it and
     // expands it again, at most twice per node. d returns r{n} against the written a. Each size is valid; the region reads and candidate

@@ -434,8 +434,8 @@ public sealed partial class Binding
             // DECISIONS R4-M222). The region graph's entry stores its Condition (t4d-j3 R1), but a let-fixed call region with a recorded
             // bound is forming (FormingCallRegion), so only a proof required in every Semantics case (`condition == 0`, SPEC 15.6.5) is
             // recorded; an omitted proof's bound outlives `static` or the recorded opening (15.3.6), so the meet of the region's sources is
-            // unchanged. Temporary (the Middle's t4d open issue): t4d-j3's commit 3, after FCR, removes the gate, and the call passes the
-            // row's Condition, as it does now.
+            // unchanged. Temporary (PLAN G1629, the Middle's t4d open issue): the gate goes by G1629's removal condition, after FCR, and
+            // the call passes the row's Condition, as it does now.
             if (this.RecordsFacts && condition == 0 && !InComparison(comparison) &&
                 ConstrainsRegions(this.RegionValueAtUse(rowLonger, use), this.RegionValueAtUse(rowShorter, use), this.formingBody))
             {

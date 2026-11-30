@@ -246,7 +246,7 @@ public sealed partial class MirOriginsTest
         Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == code && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
     }
 
-    // SPEC 15.3.6, 15.6.1, 15.6.5, 23.1.2 ((s2); DECISIONS R7-M<s2>): an entry of a carried region present only under its Condition is
+    // SPEC 15.3.6, 15.6.1, 15.6.5, 23.1.2 ((s2); DECISIONS R7-M186): an entry of a carried region present only under its Condition is
     // judged under the class's borrows joined with that Condition. s2-chain-v (V): d carries r2's region, whose upper entries are r's
     // region (every case) and s's slot o_s (where s is ref), and in turn r's, whose entries are `static` and o_u (where u is ref); w's and
     // v's slots give o_s and o_u outliving a in the cases that hold them, so nothing is Unknown (two before: both read under no borrow).
