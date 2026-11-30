@@ -27,7 +27,7 @@ public sealed partial class Binding
         var operation = ExplicitAdaptationPlan.Select(this, source, target);
         if (operation == ConversionBinding.Identity)
         {
-            return this.CompleteIdentity(conversion, target);
+            return this.CompleteIdentity(conversion, source, target);
         }
 
         if (operation == ConversionBinding.ObjectUpcast)

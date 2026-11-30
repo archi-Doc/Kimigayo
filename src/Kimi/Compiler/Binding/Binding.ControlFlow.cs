@@ -387,7 +387,7 @@ public sealed partial class Binding
             {
                 ComparisonFailure fit;
                 var value = values[i] ?? node;
-                if (!(this.RegionalAt(types[i], common, value) ? this.CheckTypeUse(types[i], common, value, out fit) : this.FitsValueAt(types[i], common, node, value, out fit)))
+                if (!(this.RegionalAt(types[i], common, value) ? this.CheckTypeUse(types[i], common, value, OriginVariance.Covariant, out fit) : this.FitsValueAt(types[i], common, node, value, out fit)))
                 {
                     context.Conflict(fit.Kind);
                     if (failed is null)
