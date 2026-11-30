@@ -62,6 +62,13 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     public void PlacedReadsAreLinearInACopyChain()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.LentChain)], 2);
 
+    // G1301 U1 (its design section 5, scaling row 7): A5's work and Loan-set bytes on n locals, each a Copy of a hub stored n times that
+    // a branch may replace, read after the join, at n = 64, 128, 256: each local's key shares the hub's span by reference, and its
+    // Place's row lists the hub's n candidates, a dense term, so it keeps the factor 5 of the dense rows.
+    [Fact]
+    public void ForksThroughAHubScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredHub)], 5);
+
     // G1301 C (its design section 7; the review's N3): A5's work and Loan-set bytes on n reads, each through a call's result made from a
     // borrow of b.pair right before it, at n = 64, 128, 256: every read Unplaced in a `tabling` view, carrying its parents rested (one
     // Rest, memoized per set, and one Union per read). Each read's parents are a one-Loan set, so the row bounds the per-read count; Rest

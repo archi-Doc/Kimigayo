@@ -1789,10 +1789,12 @@ public sealed partial class MirBorrowsTest
     // the owner's O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's
     // (N10; pr1: not given); a plain address is a direct entry and gives it (pra). A Place past a dereference whose Type is no pointer and
     // holds none inline has no row (G1301 U0's (N-P); 5.7: read element by element), so its read carries its layer alone: nt1hr's
-    // `*r : (i32, i32)`, r stored twice, is accepted; nt1hi's `*r`, holding a layer inline, keeps its Unplaced row and the Unsupported_Kd
-    // at the write; nt1 reads through no holder. Labels from SPEC (Z5-R1 design section 5; G1276 design section 6 and Revision 1c section
+    // `*r : (i32, i32)`, r stored twice, is accepted; nt1hi's `*r`, holding a layer inline, is placed by r's fork, h2's store reaching
+    // the read: CLC + W at the write; nt1 reads through no holder. Labels from SPEC (Z5-R1 design section 5; G1276 design section 6 and Revision 1c section
     // 3, before any run; pra's Warning corrected after it, as the design's section 7 measured it; prc2's and prc2v's stated layer: G841c's
-    // probe, labelled before it ran; G1301 C's rows: its design section 6, and U0's: its Revision 2g, before any run).
+    // probe, labelled before it ran; G1301 C's rows: its design section 6, and U0's: its Revision 2g, before any run). A local stored
+    // more than once forks (G1301 U1): its read carries the entries whose store reaches it, a complete replacement ending the old Loans
+    // (tw3m, d3, prs2, tw2); prs's Warning is missing by PLAN G1277's second shape, as pr1's (G1301's design section 4, before any run).
     [Theory]
     [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
@@ -1833,7 +1835,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("oh3v", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|usep(x)|let w = h@uniq", "", "")]
     [InlineData("oha", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    let w = h@uniq|    usep(x)", "", "h@uniq OwnStepDeparture_Kd")]
     [InlineData("ohav", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    usep(x)|    let w = h@uniq", "", "")]
-    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")]
+    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
+    [InlineData("prs2", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o2@move|    usep(x)", "", "")]
     [InlineData("prc2", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
     [InlineData("prc2v", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
     [InlineData("prp", "gq(fresh@raw/(raw/u8, i32))", "func gq(p: raw/(raw/u8, i32))\n    unsafe\n        let x = (*p).0\n        usep(x)\n", "")]
@@ -1841,9 +1844,17 @@ public sealed partial class MirBorrowsTest
     [InlineData("bn2", "var a = (fresh, 1)|let q = pickR(a@ref)|let x = q@follow.0|a = (fresh, 2)|usep(x)", PickR, "")]
     [InlineData("bn3", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)|usen(q@follow.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "a = (3, 4)")]
     [InlineData("nt1hr", "let z = b.pair@ref|let h1 = ((1, 2), b.pair@ref)|var h2 = ((3, 4), b.pair@ref)|var r = h1.0@ref|r = h2.0@ref|let t = r@follow|h2 = ((5, 6), b.pair@ref)|usen(t.0)", "func usen(n: i32) => ()\n", "")]
-    [InlineData("nt1hi", "let z = b.pair@ref|let h1 = Packet.init()|var h2 = Packet.init()|var r = h1.pair@ref|r = h2.pair@ref|let t = r@follow|h2 = Packet.init()|usep(t.0)", "", "h2 = Packet.init() Unsupported_Kd")]
+    [InlineData("nt1hi", "let z = b.pair@ref|let h1 = Packet.init()|var h2 = Packet.init()|var r = h1.pair@ref|r = h2.pair@ref|let t = r@follow|h2 = Packet.init()|usep(t.0)", "", "h2 = Packet.init()|h2 = Packet.init() OwnStepDeparture_Kd")]
     [InlineData("nt1", "let z = b.pair@ref|let a1 = (1, 2)|let a2 = (3, 4)|var r = a1@ref|r = a2@ref|let t = r@follow|usen(t.0)", "func usen(n: i32) => ()\n", "")]
     [InlineData("tw3", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|usep(x)", "", "")]
+    [InlineData("tw3m", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("tw3d", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("d3", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|usep(x)", "", "")]
+    [InlineData("d3b", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("d3d", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("tw", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|usep(x)", "", "")]
+    [InlineData("tw2", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("twd", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
     [InlineData("a04", "let s = b.arr.slice()|let x = s[0]|usep(x)", "", "")]
     [InlineData("d6arr", "let a = [b.pair@ref, d.pair@ref]|let x = a[1]@follow.0|usep(x)", "", "")]
     [InlineData("d7arr", "let a = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
@@ -1878,7 +1889,12 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("cy1", "")] // V (U1's named limit, a store cycle)
     [InlineData("lim1", "")] // V (U1's named limit, B1's)
-    [InlineData("epr", "Unsupported_Kd: b")] // I: CLC + W at `b@move`; b.pair's Loan is in q's merged value, rested in x
+    [InlineData("epr", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: b's closed, direct candidate reaches x
+    [InlineData("tw3j", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: r may still lend b's layer
+    [InlineData("prsj", "ComparisonLoanConflict_Kd: o2")] // I: CLC + W at `o2@move`, the W missing by PLAN G1277's second shape
+    [InlineData("e1c", "UnsatisfiedOriginRelation_Kd: b.pair@ref | ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: UOR, and CLC + W at `b@move`
+    [InlineData("e1d", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: at the join q may hold b.pair's Loan
+    [InlineData("e1p", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: if c, q holds b.pair's Loan
     [InlineData("pxp", "Unsupported_Kd: r@follow = Packet.init()")] // I: CLC + W at the write of *r, which x keeps through q (15.6.2, 5.2.1 (3))
     [InlineData("nbkt", "ComparisonLoanConflict_Kd: k = 2")] // I: CLC at `k = 2`, decided in x's layer beside s's rested Loan (the per-entry tier)
     [InlineData("lpx", "Unsupported_Kd: d = Packet.init()")] // I: CLC + W at the write of d; x keeps d.pair's Loan round the back edge
@@ -2835,6 +2851,60 @@ public sealed partial class MirBorrowsTest
             func epr(c: bool, r: ref/(raw/u8, i32))
                 let b = Packet.init()
                 var q = r@follow@ref
+                if c
+                    q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["tw3j"] = """
+            func tw3j(fresh: raw/u8, c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                if c
+                    r = d.pair@ref
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["prsj"] = """
+            func prsj(fresh: raw/u8, c: bool)
+                let o = Outer.init()
+                let o2 = Outer.init()
+                let r = o@ref
+                let s = o2@ref
+                var p = s@follow.inner.pair@raw
+                if c
+                    p = r@follow.inner.pair@raw
+                unsafe
+                    let x = (*p).0
+                    let m = o2@move
+                    usep(x)
+            """,
+        ["e1c"] = """
+            func e1c(r: ref/Packet)
+                let b = Packet.init()
+                var q = r@follow.pair@ref
+                q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1d"] = """
+            func e1d(r: ref/Packet, c: bool)
+                let b = Packet.init()
+                var q = b.pair@ref
+                if c
+                    q = r@follow.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1p"] = """
+            func e1p(c: bool, r: ref/(raw/u8, i32))
+                let b = Packet.init()
+                var q = r
                 if c
                     q = b.pair@ref
                 let x = q@follow.0

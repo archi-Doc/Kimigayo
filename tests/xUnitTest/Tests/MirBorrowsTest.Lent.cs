@@ -47,9 +47,9 @@ public sealed partial class MirBorrowsTest
     // A call whose result keeps its argument's Origin, so a read through the result has no closed lent position (G1301's class 1).
     private const string PickR = "func pickR(r: ref/(raw/u8, i32)) -> ref/(raw/u8, i32) during r => r\n";
 
-    // The read's Place, as the row writes it (the body's local names, `_n` for a temp), and the position A5 publishes for every Place of
-    // that text the body's statements use ("none": no closed one), each body line indented under `func f(fresh: raw/u8)`, `|` separating
-    // lines.
+    // The read's Place, as the row writes it (the body's local names, `_n` for a temp), and the positions A5 publishes for every Place of
+    // that text the body's statements use ("none": an open one or none; `|` between, a local stored more than once forking at its key),
+    // each body line indented under `func f(fresh: raw/u8)`, `|` separating lines.
     [Theory]
     [InlineData("t6a", "let b = Packet.init()|let e: (raw/u8, i32) = (null, 0)|let r = b@ref|let t = (e@ref, r@follow.pair@ref)|let x = t.1@follow.0", "", "(*t.1).0", "b.1.0")]
     [InlineData("t5a", "let b = Packet.init()|let d = Packet.init()|let rd = d@ref|let t = (b.pair@ref, rd@follow.pair@ref)|let x = t.1@follow.0", "", "(*t.1).0", "d.1.0")]
@@ -71,13 +71,28 @@ public sealed partial class MirBorrowsTest
     [InlineData("d16", "let b = Packet.init()|let d = Packet.init()|let n: i32 = 1|var t = (n@ref, b.pair@raw)|let p = t@raw|unsafe|    (*p).1 = d.pair@raw|    let x = (*t.1).0|    usep(x)", "", "(*t.1).0", "none")]
     [InlineData("a04", "let b = Packet.init()|let s = b.arr.slice()|let x = s[0]", "", "s[_]", "none")]
     [InlineData("pa", "let b = Packet.init()|let x = g(b@ref)", "func g(r: ref/Packet) -> raw/u8 => r@follow.pair.0\n", "(*r).1.0", "none")]
-    [InlineData("tw", "let b = Packet.init()|let d = Packet.init()|var r = b@ref|r = d@ref|let x = r@follow.pair.0", "", "(*r).1.0", "none")]
+    [InlineData("tw", "let b = Packet.init()|let d = Packet.init()|var r = b@ref|r = d@ref|let x = r@follow.pair.0", "", "(*r).1.0", "b.1.0|d.1.0")]
     [InlineData("pt", "let b = Packet.init()|let d = Packet.init()|var t = (b.pair@ref, d.pair@ref)|t.1 = b.pair@ref|let x = t.1@follow.0", "", "(*t.1).0", "none")]
     public void AReadThroughADereferenceIsPlacedByItsLender(string id, string lines, string declarations, string read, string position)
     {
         var function = id == "pa" ? "g" : "f";
         var source = LentShapes + declarations + "func f(fresh: raw/u8)\n" + string.Concat(lines.Split('|').Select(static x => "    " + x + "\n"));
-        Assert.Equal(position, Assert.Single(LentPositions(source, function, read).Positions));
+        Assert.Equal(position, string.Join("|", LentPositions(source, function, read).Positions));
+    }
+
+    // G1301 U1 (its design section 5): A5's keys, forks, rows and their index allocate nothing on a program it checked before: a local
+    // stored twice and read after the join, and a Tuple replaced whole and read through its element.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmRunOverForkedKeysAllocatesNothing()
+    {
+        var c = MirBuildTest.Compile(LentShapes + "func f(fresh: raw/u8, c: bool)\n    let b = Packet.init()\n    let d = Packet.init()\n" +
+            "    var r = b.pair@ref\n    if c\n        r = d.pair@ref\n    usep(r@follow.0)\n    var t = (b.pair@ref, d.pair@ref)\n" +
+            "    t = (d.pair@ref, b.pair@ref)\n    usep(t.1@follow.0)\n");
+        var program = c.BuildMir();
+        var stratum = new Stratum(c.Types);
+        Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
+        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Subject.Module == 0);
     }
 
     // A program whose body Copies a borrow of b.pair n times, each Copy from the one before and read through right after it is made
@@ -88,6 +103,21 @@ public sealed partial class MirBorrowsTest
         for (var i = 1; i <= n; i++)
         {
             text.Append($"    let r{i} = r{i - 1}\n    usep(r{i}@follow.0)\n");
+        }
+
+        return text.ToString();
+    }
+
+    // A program whose body stores a borrow of b.pair in h n times, then n times Copies h to a local that a branch may store a borrow of
+    // e.pair in, read through after the join: each local's key forks to h's key, a hub of n stores
+    // (CallableRegionScalingTest.ForksThroughAHubScaleWithTheDenseTerm).
+    internal static string StoredHub(int n)
+    {
+        var text = new StringBuilder(LentShapes).Append("func f(fresh: raw/u8, c: bool)\n    let b = Packet.init()\n    let e = Packet.init()\n")
+            .Append("    var h = b.pair@ref\n").Append(string.Concat(Enumerable.Repeat("    h = b.pair@ref\n", n - 1)));
+        for (var i = 1; i <= n; i++)
+        {
+            text.Append($"    var y{i} = h\n    if c\n        y{i} = e.pair@ref\n    usep(y{i}@follow.0)\n");
         }
 
         return text.ToString();
@@ -156,8 +186,13 @@ public sealed partial class MirBorrowsTest
             seen.AddRange(places.Select(x => PlaceText(body, x)));
             foreach (var place in places.Where(x => read is null || PlaceText(body, x) == read))
             {
-                var lent = borrows.Lent(place);
-                found.Add(borrows.LentClosed(lent) ? PositionText(body, borrows.LentPath(lent, path), path) : "none");
+                var positions = borrows.LentPositions(borrows.Lent(place));
+                foreach (var position in positions)
+                {
+                    found.Add(borrows.LentClosed(position) ? PositionText(body, borrows.LentPath(position, path), path) : "none");
+                }
+
+                found.UnionWith(positions.IsEmpty ? ["none"] : []);
             }
         }
 

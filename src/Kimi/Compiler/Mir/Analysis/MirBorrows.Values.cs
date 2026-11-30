@@ -413,20 +413,45 @@ internal sealed partial class MirBorrows
     // A Place's read on its layer and parents (SPEC 5.7 Reading a Field; B §5.4): a `during self` layer's, or a Tuple's or fixed array's
     // enclosing one inline (read element by element, a Copy and a Move alike), adds what `@raw` of the layer's storage carries, the
     // parents and its own-step entry; another Place's is its layer.
-    // R-C (SPEC 15.6 Holders, 15.6 Addresses): the read carries its Place's one own-step row (MirBorrows.Addresses: the entry of the body
-    // Place its owner step applies to at its lent position, closed or open, direct or past a dereference (G1276); else, in a cycle of
-    // stores, the base's past a dereference; or none) with its parents whole. An Unplaced one (no closed position, no step run naming an
-    // owner: G1301's classes) may be any layer the storage it reads through holds: in a view whose borrow lends a layer's or enclosing
-    // Place (`tabling`) it carries its layer and its parents whole, rested (DECISIONS R7-M129); elsewhere its layer alone (G1301 D removes
-    // the gate).
+    // R-C (SPEC 15.6 Holders, 15.6 Addresses): the read carries its Place's own-step row (MirBorrows.Addresses: the entry of the body
+    // Place its owner step applies to at each lent position, closed or open, direct or past a dereference (G1276); else, in a cycle of
+    // borrows, the base's past a dereference; or none) with its parents whole. One position's entry applies alone; of a row of several,
+    // the open ones apply, and the closed ones whose origin is in the parents (a store that reaches the read, 15.6 Holders: a complete
+    // replacement ends the old Loans), found by walking the smaller of the closed ones and the parents, one Work per test (G1301). An
+    // Unplaced one (an open position with no owner: G1301's classes), or none applying, may be any layer the storage it reads through
+    // holds: in a view whose borrow lends a layer's or enclosing Place (`tabling`) it adds its parents whole, rested (DECISIONS R7-M129),
+    // to the entries' (the union: a decided Loan beats its rested tier); elsewhere nothing beyond its layer (G1301 D removes the gate).
     private int Layered(int root, int projection, int layer, int parents)
     {
         var entry = this.OwnStepAt(root, projection);
-        return entry switch
+        var (row, value, applied, unplaced) = (Rowed - entry, layer, entry > Rowed && entry != Unplaced, entry == Unplaced);
+        var (start, opens, count) = entry > Rowed ? (0, 0, 0) : this.rows[row];
+        var walked = count - opens <= this.sets.Count(parents); // The closed entries are the smaller side.
+        for (var i = start; i < start + (walked ? count : opens); i++)
         {
-            >= 0 => this.sets.Union(layer, this.Indirect(this.sets.Add(parents, this.loanBase + entry))),
-            Unplaced when this.tabling => this.sets.Union(layer, this.sets.Rest(this.Indirect(parents))),
-            _ => layer,
-        };
+            var (origin, at, _) = this.rowEntries[i];
+            this.Work += i < start + opens ? 0 : 1;
+            if (i < start + opens || this.sets.Contains(parents, this.loanBase + origin))
+            {
+                (value, applied, unplaced) = (this.Carried(value, parents, at), true, unplaced || at == Unplaced);
+            }
+        }
+
+        for (var k = 0; !walked && k < this.sets.Count(parents); k++)
+        {
+            this.Work++;
+            var element = this.sets.Elements(parents)[k].Element - this.loanBase;
+            for (var at = this.rowAt.TryGetValue((row, element), out var first) ? first - 1 : -1; at >= 0; at = this.rowEntries[at].Next)
+            {
+                (value, applied) = (this.Carried(value, parents, this.rowEntries[at].Entry), true);
+            }
+        }
+
+        value = entry >= 0 ? this.Carried(value, parents, entry) : value;
+        return (unplaced || !applied) && this.tabling ? this.sets.Union(value, this.sets.Rest(this.Indirect(parents))) : value;
     }
+
+    // A value with what `@raw` of an own-step entry's storage carries: the parents and the entry, indirect.
+    private int Carried(int value, int parents, int entry)
+        => entry >= 0 ? this.sets.Union(value, this.Indirect(this.sets.Add(parents, this.loanBase + entry))) : value;
 }

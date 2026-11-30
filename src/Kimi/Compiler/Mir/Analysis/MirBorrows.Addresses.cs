@@ -13,10 +13,10 @@ namespace Kimi.Compiler.Mir;
 // A `during self` layer is decided from the MIR Place path, by the stored step Binding publishes (TyCtxt.StoredStep: Own), never by an
 // Origin. A Place a location uses that is a layer or a Tuple or fixed array enclosing one inline (SPEC 5.7: read element by element)
 // has one own-step row (ownAt): through no borrow or raw Deref by its own steps (R-A; Z5-R2); past one, after the walk, by its lent
-// position, closed or open (MirBorrows.Lent: the entry of its frontier's owner Place, the body Place its owner step applies to) where it
-// has one, else (a cycle of stores) by its own steps (Place, R-C; Z5-R1; G1276), the row a read, Copy or Move carries with its parents
+// positions, closed or open (MirBorrows.Lent: the entry of each frontier's owner Place, the body Place its owner step applies to; several
+// make a row by origin) where it has any, else (a cycle of borrows) by its own steps (Place, R-C; Z5-R1; G1276), the row a read, Copy or Move carries with its parents
 // whole (MirBorrows.Values' Layered). A non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no
-// mark: it sets the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row is Unplaced carries its parents whole, rested
+// mark: it sets the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row has no applying entry or an Unplaced one carries its parents whole, rested
 // (Values' Layered; DECISIONS R7-M129). An own-step entry makes its root borrowed, so the root's accesses are listed for its departures
 // (MirBorrows.OwnSteps), and the view a producer where an access may depart it (OwnSteps' MayDepart, D5, R4-M141); it exposes its
 // owner's storage in the root (OwnerExposed), a plain address the whole root (ExposedHolder). The pre-pass runs once per view, after the
@@ -27,12 +27,16 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private const int Unplaced = -2; // ownAt: a Place past a borrow or raw Deref that may be a layer, whose owner no step run names (R-C).
+    private const int Rowed = -3; // ownAt: at or below it, a row of several candidates (rows[Rowed - entry]).
 
     private readonly MirTable<(int Root, int Key)> addressOf = new(); // By Place: plain address (Key ~projection), own-step entry (projection).
     private readonly MirTable<(int Root, int Layer)> ownAt = new(); // By a Place a location uses: its owner's own-step entry, -1 for none, Unplaced.
     private readonly HashSet<(BoundType Type, BoundType? Written)> visited = new(); // A Type walk's visited parts, cleared per walk.
     private readonly Dictionary<BoundType, bool> mayLayer = new(ReferenceEqualityComparer.Instance); // MayLayer's memo per pre-pass, by Tuple or fixed array.
-    private readonly List<(int Root, int Projection, int Location, int Position)> placing = []; // ownAt's rows past a borrow or raw Deref, decided by Place.
+    private readonly List<(int Root, int Projection, int Location, int Span)> placing = []; // ownAt's rows past a borrow or raw Deref, decided by Place.
+    private readonly List<(int Start, int Opens, int Count)> rows = []; // ownAt's rows of several candidates over rowEntries: the open ones, then the closed ones.
+    private readonly List<(int Origin, int Entry, int Next)> rowEntries = []; // A row's entries; a closed one's next of its (row, origin), -1 for none.
+    private readonly MirTable<(int Row, int Origin)> rowAt = new(); // A row's first closed entry of an origin (the (row, origin) index).
     private int[] positions = []; // An owner's inline positions, from the part on.
     private bool tabling; // R-B: whether a non-raw borrow of the view lends a layer's Place or a Tuple or fixed-array Place enclosing one (Layered's gate on an Unplaced read).
     private int addressCount;
@@ -74,6 +78,9 @@ internal sealed partial class MirBorrows
         this.ownAt.Clear();
         this.mayLayer.Clear();
         this.placing.Clear();
+        this.rows.Clear();
+        this.rowEntries.Clear();
+        this.rowAt.Clear();
         this.tabling = false;
         this.Work += this.body.Projections.Length;
         if (!this.rawRefs && !this.Layering())
@@ -133,19 +140,18 @@ internal sealed partial class MirBorrows
     }
 
     // R-C (SPEC 5.7 Reading a Field through a dereference, 15.6 Addresses, 15.6 Holders): after the walk, where Exposed is final
-    // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner check: over the Place's
-    // lent position where it has one (its frontier: Owner's state at its run's end, the owner Place and its node, whose representative's
-    // positions Stores reads), else (a cycle of stores) over its own steps. Over a position, an owner step gives the own-step entry of
-    // the body Place it applies to (MirBorrows.Lent's Applied, G1276): direct where that Place passes no borrow or raw Deref (a closed
-    // position's root for the first step; a later step's Prefix row from that root where it continues the previous step's Place by that
-    // step, or any step's in the first segment), else past its last Deref (the step's Prefix row from the root of the walk past whose
-    // Deref it follows: a lender's own Place, an open position's Deref, or the Place's own: the base's row); none, -1 for a closed
-    // position and Unplaced for an open one. Over the own steps, an owner past the last Deref gives its entry past one (the base's row);
-    // none, Unplaced. So no row is less than the base's: Unplaced only where no closed position exists and no step run names an owner
-    // (G1301's classes). A read carries its row's entry with its parents whole (Values' Layered); an Unplaced one carries its layer, and
-    // where tabling is set its parents whole, rested. Every position is made before any entry, and no own-step entry, here or in the
-    // walk, refuses a lender: it exposes its owner's storage only (OwnerExposed), and no position is followed through an owner (Lender
-    // refuses a struct's and a Case's stores).
+    // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner check per lent position of
+    // its Place (its frontier: Owner's state at its run's end, the owner Place and its node, whose representative's positions Stores
+    // reads), else (a cycle of borrows) by one over its own steps. Over a position, an owner step gives the own-step entry of the body
+    // Place it applies to (MirBorrows.Lent's Applied, G1276): direct where that Place passes no borrow or raw Deref (a closed position's
+    // root for the first step; a later step's Prefix row from that root where it continues the previous step's Place by that step, or any
+    // step's in the first segment), else past its last Deref (the step's Prefix row from the root of the walk past whose Deref it follows:
+    // a lender's own Place, an open position's Deref, or the Place's own: the base's row); none, -1 for a closed position and Unplaced for
+    // an open one. Over the own steps, an owner past the last Deref gives its entry past one (the base's row); none, Unplaced. One
+    // position is the row's entry; several make a row (rows): its open positions' entries, then its closed ones' with their origins,
+    // each (origin, entry) once, indexed by (row, origin), which Values' Layered selects by the read's parents. Every position is made
+    // before any entry, and no own-step entry, here or in the walk, refuses a lender: it exposes its owner's storage only (OwnerExposed),
+    // and no position is followed through an owner (Lender refuses a struct's and a Case's stores).
     private void Place()
     {
         for (var i = 0; i < this.placing.Count; i++)
@@ -154,27 +160,89 @@ internal sealed partial class MirBorrows
             this.placing[i] = (root, projection, location, this.Lent(new MirPlace(root, projection)));
         }
 
-        foreach (var (root, projection, location, position) in this.placing)
+        foreach (var (root, projection, location, span) in this.placing)
         {
             var place = new MirPlace(root, projection);
             var type = cases.TypeOf(place);
+            var positions = this.LentPositions(span);
             var entry = Unplaced;
-            if (position >= 0)
+            if (positions.Length == 1)
             {
-                var (_, _, owner, node, _, _) = this.frontiers[position];
-                entry = node >= 0 && this.lentNodes[node] is (var part, { Holder: { } instance }, _, _) &&
-                    this.Stores(instance, part, this.Representative(node), type)
-                    ? this.OwnStep(owner, location) : this.LentClosed(position) ? -1 : Unplaced;
+                entry = this.OwnEntry(positions[0], type, location);
+            }
+            else if (positions.Length > 1)
+            {
+                entry = Rowed - this.rows.Count;
+                this.rows.Add((this.rowEntries.Count, 0, 0));
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    foreach (var position in positions)
+                    {
+                        if (this.LentClosed(position) == (pass > 0))
+                        {
+                            this.AddRowEntry(Rowed - entry, position, this.OwnEntry(position, type, location));
+                        }
+                    }
+                }
             }
             else if (this.Owned(place, type) is var at and >= 0)
             {
-                // A cycle of stores: the own steps.
+                // A cycle of borrows: the own steps.
                 entry = this.OwnStep(place with { Projection = this.walk[at].Prefix }, location);
             }
 
             this.ownCount -= entry == -1 ? 1 : 0;
             this.ownAt.Entry((root, projection), out _) = entry;
         }
+    }
+
+    // A lent position's own-step entry at a location: its frontier's owner Place's where its node's part Stores the Place's Type; else -1
+    // for a closed position, Unplaced for an open one.
+    private int OwnEntry(int position, BoundType type, int location)
+    {
+        var (_, _, owner, node, _, _) = this.frontiers[position];
+        return node >= 0 && this.lentNodes[node] is (var part, { Holder: { } instance }, _, _) && this.Stores(instance, part, this.Representative(node), type)
+            ? this.OwnStep(owner, location) : this.LentClosed(position) ? -1 : Unplaced;
+    }
+
+    // Adds a position's entry to a row, once: an open one's among the open entries, which come first; a closed one's with its origin,
+    // chained in the (row, origin) index. A closed one's origin is a Loan element (InternalInvariant otherwise).
+    private void AddRowEntry(int row, int position, int entry)
+    {
+        var (start, opens, count) = this.rows[row];
+        var origin = this.LentClosed(position) ? this.frontiers[position].Origin : -1;
+        if (this.LentClosed(position) && (origin < 0 || origin >= this.loanCount + this.addressCount))
+        {
+            throw new InvalidOperationException($"A5's lent position has no Loan for its origin, {origin} (InternalInvariant).");
+        }
+
+        if (!this.LentClosed(position))
+        {
+            for (var at = start; at < start + opens; at++)
+            {
+                if (this.rowEntries[at].Entry == entry)
+                {
+                    return;
+                }
+            }
+
+            this.rowEntries.Add((-1, entry, -1));
+            this.rows[row] = (start, opens + 1, count + 1);
+            return;
+        }
+
+        ref var first = ref this.rowAt.Entry((row, origin), out _); // The first entry's index plus one; 0: none.
+        for (var at = first - 1; at >= 0; at = this.rowEntries[at].Next)
+        {
+            if (this.rowEntries[at].Entry == entry)
+            {
+                return;
+            }
+        }
+
+        this.rowEntries.Add((origin, entry, first - 1));
+        first = this.rowEntries.Count;
+        this.rows[row] = (start, opens, count + 1);
     }
 
     // Whether a Place's own steps name an owner whose part at them is a layer stepping Own or encloses one (the base's mark condition:
