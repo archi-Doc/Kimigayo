@@ -31,27 +31,34 @@ internal sealed partial class MirBorrows
     private readonly MirTable<(int Root, int Key)> addressOf = new(); // By Place: plain address (Key ~projection), own-step entry (projection).
     private readonly MirTable<(int Root, int Layer)> ownAt = new(); // By a Place a location uses: its owner's own-step entry, -1 for none, Unplaced.
     private readonly HashSet<(BoundType Type, BoundType? Written)> visited = new(); // A Type walk's visited parts, cleared per walk.
+    private readonly Dictionary<BoundType, bool> mayLayer = new(ReferenceEqualityComparer.Instance); // MayLayer's memo per pre-pass, by Tuple or fixed array.
     private readonly List<(int Root, int Projection, int Location, int Position)> placing = []; // ownAt's rows past a borrow or raw Deref, decided by Place.
     private int[] positions = []; // An owner's inline positions, from the part on.
     private bool tabling; // R-B: whether a non-raw borrow of the view lends a layer's Place or a Tuple or fixed-array Place enclosing one (Layered's gate on an Unplaced read).
     private int addressCount;
     private int ownCount; // The Places with an own-step row.
 
-    // Whether a Tuple or fixed array holds a raw pointer inline, at any of its positions: each Type once per pre-pass (Layering), whose
-    // visited Types all hold none, since the pre-pass stops at the first that does.
-    private bool Inline(BoundType type)
+    // (N-P) (SPEC 5.7: a Tuple or fixed array is read element by element): whether a Place of a Type may be a `during self` layer or
+    // enclose one inline: a raw pointer, or a Tuple or fixed array holding one inline at any of its positions; each Type once per pre-pass.
+    private bool MayLayer(BoundType type)
     {
-        for (var i = 0; i < type.Components.Count && type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray; i++)
+        if (type.Kind is not (BoundTypeKind.Tuple or BoundTypeKind.FixedArray))
         {
-            this.Work++;
-            var component = type.Components[i];
-            if (component.IsPointer || (this.visited.Add((component, null)) && this.Inline(component)))
-            {
-                return true;
-            }
+            return type.IsPointer;
         }
 
-        return false;
+        if (!this.mayLayer.TryGetValue(type, out var may))
+        {
+            for (var i = 0; i < type.Components.Count && !may; i++)
+            {
+                this.Work++;
+                may = this.MayLayer(type.Components[i]);
+            }
+
+            this.mayLayer[type] = may;
+        }
+
+        return may;
     }
 
     // The addresses of the view (B §5.2): from every Place each location uses, after the Loans and before the holders, so that a holder an
@@ -62,6 +69,7 @@ internal sealed partial class MirBorrows
         (this.addressCount, this.ownCount, this.ownEntries) = (0, 0, 0);
         this.addressOf.Clear();
         this.ownAt.Clear();
+        this.mayLayer.Clear();
         this.placing.Clear();
         this.tabling = false;
         this.Work += this.body.Projections.Length;
@@ -88,13 +96,12 @@ internal sealed partial class MirBorrows
     }
 
     // Whether a Place of the view may be a `during self` layer or enclose one inline (Layer's and Encloses' Type tests, on the projection
-    // rows, each a Place's last step): a row whose Type is a raw pointer, or under the view a Tuple or fixed array holding one inline.
+    // rows, each a Place's last step): a row whose Type under the view MayLayer admits.
     private bool Layering()
     {
-        this.visited.Clear();
         foreach (var row in this.body.Projections)
         {
-            if (row.Type is { } type && (type is { IsPointer: true } || this.Inline(cases.Type(type))))
+            if (row.Type is { } type && this.MayLayer(cases.Type(type)))
             {
                 return true;
             }
@@ -168,9 +175,7 @@ internal sealed partial class MirBorrows
 
     // Whether a Place's own steps name an owner whose part at them is a layer stepping Own or encloses one (the base's mark condition:
     // R-B's tabling, Layered's gate).
-    private bool Owns(MirPlace place, BoundType? type)
-        => type is { } known && (known.IsPointer || known.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray) &&
-            this.Owned(place, known) >= 0;
+    private bool Owns(MirPlace place, BoundType? type) => type is { } known && this.MayLayer(known) && this.Owned(place, known) >= 0;
 
     // The owner step of a Place's own steps (Owned over them, left in the walk buffer); -1 for none.
     private int Owned(MirPlace place, BoundType type)
@@ -226,19 +231,19 @@ internal sealed partial class MirBorrows
     }
 
     // A Place's own-step row (B §5.2 item 2; R-A, R-C), one per Place a location uses, decided once per view: the own-step entry of the
-    // owner whose part the Place is a `during self` layer of (a raw pointer) or encloses one inline (a Tuple or fixed array); -1 for none.
-    // Through no borrow or raw Deref a Place's own steps are its exact position, decided here; past one the row is listed (Unplaced until
-    // then) and decided after the walk (Place).
+    // owner whose part the Place is a `during self` layer of (a raw pointer) or encloses one inline (a Tuple or fixed array); -1 for none,
+    // and no row where MayLayer refuses the Place's Type. Through no borrow or raw Deref a Place's own steps are its exact position,
+    // decided here; past one the row is listed (Unplaced until then) and decided after the walk (Place).
     private int Layer(MirPlace layer, int location)
     {
-        if (cases.KnownTypeOf(layer) is not { } type || !(type.IsPointer || type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray))
-        {
-            return -1;
-        }
-
         if (this.ownAt.TryGetValue((layer.Root, layer.Projection), out var entry))
         {
             return entry;
+        }
+
+        if (cases.KnownTypeOf(layer) is not { } type || !this.MayLayer(type))
+        {
+            return -1;
         }
 
         var count = this.placeSteps.Walk(layer, reborrow: false, ref this.walk);
