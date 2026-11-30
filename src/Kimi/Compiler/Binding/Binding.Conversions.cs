@@ -137,7 +137,7 @@ public sealed partial class Binding
         => ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.String) || ReferenceEquals(type, BoundType.Never);
 
     // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
-    // DECISIONS R8-M56's readers). Each layer is compared as BoundType.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
+    // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
     // the judge's SameStructure), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
     // they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal. Equal Origins are
@@ -148,7 +148,7 @@ public sealed partial class Binding
 
         bool? Same(BoundType t, BoundType o)
         {
-            if (!t.SameExceptOrigins(o))
+            if (!this.types.SameExceptOrigins(t, o))
             {
                 return false;
             }
@@ -174,10 +174,10 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.2: `target` with each target omission replaced by `operand`'s Origin in its place, on the layers where both agree as
-    // NamesOperand compares them (BoundType.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)).
+    // NamesOperand compares them (TyCtxt.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)).
     private BoundType TakeOmissions(BoundType target, BoundType operand, ConversionKoto conversion)
     {
-        if (!target.CarriesOrigin || !target.SameExceptOrigins(operand))
+        if (!target.CarriesOrigin || !this.types.SameExceptOrigins(target, operand))
         {
             return target;
         }

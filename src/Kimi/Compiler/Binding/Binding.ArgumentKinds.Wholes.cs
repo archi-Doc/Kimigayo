@@ -131,7 +131,7 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(this.positionParts[start]);
-        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed);
+        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed, out _);
         if ((typed && common is null) || (common is not null && exact is not null && !this.SameBinding(common, exact)))
         {
             conflict = true;

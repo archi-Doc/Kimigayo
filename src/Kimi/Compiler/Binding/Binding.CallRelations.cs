@@ -254,7 +254,7 @@ public sealed partial class Binding
         }
 
         if (operation is not { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter } ||
-            ((!adapted.StoresOrigin || !parameter.StoresOrigin) && !adapted.CarriesRawOrigin && !parameter.CarriesRawOrigin))
+            ((!adapted.RelatesOrigin || !parameter.RelatesOrigin) && !adapted.CarriesRawOrigin && !parameter.CarriesRawOrigin))
         {
             return;
         }
@@ -308,43 +308,45 @@ public sealed partial class Binding
             this.CollectCallRelations(actual.Components[i], expected.Components[i], pattern?.Components[i], invariant || exclusive, context, slot);
         }
 
-        for (var i = 0; i < actual.OriginArguments.Count; i++)
+        var (actualParts, expectedParts) = (this.PartsOf(actual), this.PartsOf(expected));
+        var patternParts = pattern is null ? (TypeParts?)null : this.PartsOf(pattern);
+        for (var i = 0; i < actualParts.Origins.Count; i++)
         {
             var variance = this.OriginArgumentVariance(actual, i, this);
             var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
             if (both || variance == OriginVariance.Covariant)
             {
-                this.FormBodyRelation(this.CallFitRow(context, actual.OriginArguments[i], expected.OriginArguments[i], both, pattern?.OriginArguments[i], slot));
+                this.FormBodyRelation(this.CallFitRow(context, actualParts.Origins[i], expectedParts.Origins[i], both, patternParts?.Origins[i], slot));
             }
             else
             {
-                this.FormBodyRelation(this.CallFitRow(context, expected.OriginArguments[i], actual.OriginArguments[i], equality: false, pattern?.OriginArguments[i], slot));
+                this.FormBodyRelation(this.CallFitRow(context, expectedParts.Origins[i], actualParts.Origins[i], equality: false, patternParts?.Origins[i], slot));
             }
         }
 
-        for (var i = 0; i < actual.Components.Count && actual.Kind != BoundTypeKind.Semantics; i++)
+        for (var i = 0; i < actualParts.Types.Count && actual.Kind != BoundTypeKind.Semantics; i++)
         {
-            var part = pattern?.Components[i];
+            var part = patternParts?.Types[i];
             if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count)
             {
                 var variance = schema.GenericSlots[i].OriginVariance;
                 if (invariant || variance is OriginVariance.Invariant or OriginVariance.Unused)
                 {
-                    this.CollectCallRelations(actual.Components[i], expected.Components[i], part, true, context, slot);
+                    this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, true, context, slot);
                 }
                 else if (variance == OriginVariance.Covariant)
                 {
-                    this.CollectCallRelations(actual.Components[i], expected.Components[i], part, false, context, slot);
+                    this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, false, context, slot);
                 }
                 else
                 {
-                    this.CollectCallRelations(expected.Components[i], actual.Components[i], null, false, context, slot);
+                    this.CollectCallRelations(expectedParts.Types[i], actualParts.Types[i], null, false, context, slot);
                 }
 
                 continue;
             }
 
-            this.CollectCallRelations(actual.Components[i], expected.Components[i], part, invariant, context, slot);
+            this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, invariant, context, slot);
         }
     }
 

@@ -766,17 +766,18 @@ public sealed partial class Binding
             return atom;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (this.DeferredIn(type.OriginArguments[i]) is { } argument)
+            if (this.DeferredIn(parts.Origins[i]) is { } argument)
             {
                 return argument;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.DeferredAtomIn(type.Components[i]) is { } component)
+            if (this.DeferredAtomIn(parts.Types[i]) is { } component)
             {
                 return component;
             }

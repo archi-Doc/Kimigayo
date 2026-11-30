@@ -13,7 +13,8 @@ namespace Kimi.Compiler;
 //   (PositionType); the common Type formed part by part (CommonTypeByParts); and a join's judgement by that formation (JudgeOwn), its
 //   root's judgement of its tree (JudgeNested); the one walk to the parts a source holds, a held join among them (AddHeldParts).
 // - Inputs: the parts' bound Types, the literals still waiting unbound, the results' recorded sources (ResultContext).
-// - Outputs: the formed Type, or none with the conflict that prevents it (PartsConflict); a judged join's outcome (Conflict, Dependent).
+// - Outputs: the formed Type, or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict); a judged join's
+//   outcome (Conflict with its kind, Dependent).
 // - Invariants: a part of Type Never is no part; a failed part is no part either (the join rests on it); the walk binds nothing and
 //   removes the parts it appended.
 // - Prohibitions: no record here but one: a held join judged Conflict writes its own `TypeMismatch` once (ReportHeldConflicts, as
@@ -28,15 +29,15 @@ public sealed partial class Binding
     // stacks above it.
     private readonly List<Koto> heldParts = new();
 
-    // What prevents a Type formed part by part: a conflict among typed parts (or shapes), among literal defaults, or a failed part
-    // (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict among the others is found).
+    // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
+    // among literal defaults, or a failed part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict
+    // among the others is found).
     [Flags]
     private enum PartsConflict : byte
     {
         None = 0,
-        Typed = 1,
-        Defaults = 2,
-        Failed = 4,
+        Defaults = 1,
+        Failed = 2,
     }
 
     // The child positions of aggregate parts of one shape: a Tuple's elements, an array's or fill's element, a Dictionary's key and value.
@@ -115,14 +116,15 @@ public sealed partial class Binding
         var start = this.positionParts.Count;
         this.AddResults(join);
         var conflict = PartsConflict.None;
+        var failure = ComparisonFailureKind.None;
         Koto? cause = null;
-        var common = this.CommonTypeByParts(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref cause);
+        var common = this.CommonTypeByParts(start, this.positionParts.Count, this.ConstraintScope(join), join, ref conflict, ref failure, ref cause);
         shape = this.PartsShape(start, this.positionParts.Count);
         this.ClosePosition(start);
         defaults = (conflict & PartsConflict.Defaults) != 0;
-        if ((conflict & PartsConflict.Typed) != 0 && !this.ConflictWaits(join))
+        if (failure != ComparisonFailureKind.None && !this.ConflictWaits(join))
         {
-            context.Conflict();
+            context.Conflict(failure);
         }
         else if (cause is not null)
         {
@@ -306,8 +308,9 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 2: the common Type of the typed parts of [start, end), literals of it (BesideLiterals) and safe reference layers
-    // over it included; `typed` tells whether there is one; null when there is none or they conflict.
-    private BoundType? PositionType(int start, int end, BindingScope scope, QuerySite site, out bool typed)
+    // over it included; `typed` tells whether there is one; null when there is none or they conflict, `failure` then SelectCommonType's
+    // (None otherwise).
+    private BoundType? PositionType(int start, int end, BindingScope scope, QuerySite site, out bool typed, out ComparisonFailureKind failure)
     {
         var types = this.partTypes;
         types.Clear();
@@ -323,7 +326,8 @@ public sealed partial class Binding
         }
 
         typed = types.Count > 0;
-        var common = typed ? this.SelectCommonType(types, scope, site, out _) : null;
+        failure = ComparisonFailureKind.None;
+        var common = typed ? this.SelectCommonType(types, scope, site, out failure) : null;
         types.Clear();
         return literal ? this.BesideLiterals(common, scope, site) : common;
     }
@@ -337,8 +341,10 @@ public sealed partial class Binding
     // parts' formed by their child positions (Tuples by element, list literals by element as Array<T>, fills by element at their
     // length, Dictionaries by key and value); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
     // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
-    // for its conflicts (SPEC 23.1.2). Null when a conflict or a failed part prevents it, or a part is still unbound without waiting.
-    private BoundType? CommonTypeByParts(int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref Koto? cause)
+    // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
+    // Null when a conflict or a failed part prevents it, or a part is still unbound without waiting.
+    private BoundType? CommonTypeByParts(
+        int start, int end, BindingScope scope, QuerySite site, ref PartsConflict conflict, ref ComparisonFailureKind failure, ref Koto? cause)
     {
         for (var i = start; i < end;)
         {
@@ -355,10 +361,10 @@ public sealed partial class Binding
             }
         }
 
-        var common = this.PositionType(start, end, scope, site, out var typed);
+        var common = this.PositionType(start, end, scope, site, out var typed, out var kind);
         if (typed)
         {
-            conflict |= common is null ? PartsConflict.Typed : PartsConflict.None;
+            failure = JoinFailure(failure, kind);
             return common;
         }
 
@@ -366,7 +372,7 @@ public sealed partial class Binding
         {
             if (!this.SameShape(start, end, shape))
             {
-                conflict |= PartsConflict.Typed;
+                failure = JoinFailure(failure, ComparisonFailureKind.Shape);
                 return null;
             }
 
@@ -379,7 +385,7 @@ public sealed partial class Binding
                 {
                     var child = this.positionParts.Count;
                     this.AddPartsAt(start, end, i);
-                    var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref cause);
+                    var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
                     this.ClosePosition(child);
                     formed &= part is not null;
                     children[i] = part!;
