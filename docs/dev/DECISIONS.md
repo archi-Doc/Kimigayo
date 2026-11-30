@@ -33459,8 +33459,8 @@ Closure row of `MirCases.Branch`).
   - **Record.** P2's `CallEvaluation` (R7-M52) is the pipeline's one record. A candidate row (`EvaluatedCandidate`) carries its
     signature view `Signature` (`FnSig`), written once by the row writer beside `Symbol` for every FunctionKoto row, an inaccessible
     one's included; a `SlotSolution` carries its row's `Signature`, so a holder of a solution reads the candidate's inputs from the
-    view, never from the declaration's syntax, except `CallRelations`' six reads, which keep the syntax read until a3 (their removal
-    condition: a3's Function Type source). Every maker that gives a solution a function `Binder` writes its `Signature`: a candidate's
+    view, never from the declaration's syntax (`CallRelations`' six reads too, through `ParameterOf`, since a3). Every maker that
+    gives a solution a function `Binder` writes its `Signature`: a candidate's
     from its row, a value call's solve its function binder's, a property call its accessor's header (`FnSig` of the accessor; its
     executing function declares no parameter symbols). The record carries the call's `Receiver`, written once by `RentEvaluation`; the
     two reads before the record exists (`RentCandidates`, and the receiver-shape check before `RentEvaluation`) call `CallReceiver`,
@@ -33488,7 +33488,14 @@ Closure row of `MirCases.Branch`).
     and the candidate set's measure, `EvidenceNames`' receiver read (ResultPremises.cs), and
     `ArgumentMapping.AllowsPositionalArgument`'s receiver read (now `FnSig.ReceiverIndex`); `BindCallCore`'s unused locals.
     ShapeEvidence's two (ShapeEvidence.cs:154, :376: an anonymous literal's written header) join R7-Y4's. The other forms' candidate
-    loops, trials and `SelectBest` calls leave with their parts.
+    loops, trials and `SelectBest` calls leave with their parts, except the value form's (a3), in the next two bullets.
+  - **Kept by contract (a3).** A value call's trial (`ProbeValueCall`) and completion (`BindValueCall`) stay its own: a value call
+    selects no callee, so an argument's failed acquisition stops none of its other judgments and its parts keep their own records
+    (ValueCalls.cs:20-:26, BU-96). A named trial folds a failed acquisition into its verdict (CallSelection.Candidates.cs:35-:40);
+    a value trial does not (ValueCalls.cs:21-:26).
+  - **Kept until PLAN G1599 (a3).** A value call's call-contract check (CallableSelection.cs's receiver and parameter-shape
+    loop), its dispatch (`FailCallableCandidates`) and its loop's call of the shared ranking (`SelectBest`, CallableSelection.cs:163)
+    keep their own path, though they mean the shared steps; they leave by G1599's removal condition.
   - Rejected: a new pipeline record with `CallEvaluation` its evaluation output (two records of one call, the call's inputs copied
     or forwarded); a form kind or mode in the record (a switch arm per form); a trial reading `FnSig.Input`'s partial value (an
     open candidate whose partial input mismatches would be Inapplicable instead of Pending, so a call beside it would select another
@@ -33514,6 +33521,16 @@ Closure row of `MirCases.Branch`).
     (commit 357f527f89; behavior-preserving). The root helper `src/Kimi/Compiler/StrictBestCandidate.cs` went, and with it R6-check
     H14's row for that file in `ArchitectureRulesTest` (R5-M9): the file left the scope outside Binding, and `StrictBest`'s static
     signature (no instance, no Koto parameter) keeps the purity the row guarded.
+  - **Value calls and the accessor's call index (a3, with R7-P3 c1).** A value call is a row source: one row writer
+    (`ValueCallRow`) writes one `EvaluatedCandidate` per distinct Callable signature, its `Signature` the callee's Function Type,
+    read only as `FnSig.FunctionType` (its steps read the Type whole), and its `ArgumentMap` mapped once and counted. A lone
+    signature's row goes to `BindValueCall` (SPEC 8.10); two or more are tried and ranked (`SelectBest`, SPEC 10.4), and the winner's
+    row is `BindValueCall`'s input. `ParameterOf` reads `FnSig.Parameter`: a call parameter's input in the executed function's
+    order (CallPlan's mapping), which for a static accessor, having no receiver (SPEC 11.3), is `Input(index + 1)`; `Input` keeps
+    the signature's two positions for SPEC 9.1 and the Origin inputs. `CallRelations`' reads and `CallableOriginFailure` read
+    `ParameterOf` over the solution's or row's view, bounded by the executed function's parameter count. Rejected: probing a lone
+    signature (its misfit would gain a "none of 1" party); renting the whole `CallEvaluation` for a form with no slots; `Input`
+    over a Function Type (no reader); `FnSig.InputCount` as the bound (2 for an accessor whose instance getter executes 1).
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
