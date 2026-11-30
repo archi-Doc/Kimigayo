@@ -223,11 +223,12 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("InvalidConfiguration", Failure(Resolve(root).Product).Code);
     }
 
-    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5) and a key
-    // that is not a name (IMPL 20.1; PLAN G1010), never a reader exception.
+    // A dependency's configuration failure fails its load, each note at its file (SPEC 23.1.2): a removed setting (Tatara B6b5), a key
+    // that is not a name (IMPL 20.1; PLAN G1010) and an ill-typed value (IMPL 20.2; PLAN G1363), never a reader exception.
     [Theory]
     [InlineData("LlvmBin=\"C:/llvm/bin\"", "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.")]
-    [InlineData("2=\"a\"", "A setting name in the project file must be a name.", "Failed to deserialize Kimi.ProjectFile value.")]
+    [InlineData("2=\"a\"", "A setting name in the project file must be a name.")]
+    [InlineData("Targets=5", "Targets has an ill-typed value.")]
     public void ADependencysConfigurationFailureFailsItsLoad(string settings, params string[] notes)
     {
         var leaf = this.Write("Leaf", "leaf", settings: settings);
@@ -235,6 +236,16 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal(
             notes.Select(x => ("InvalidConfiguration", $"Invalid project configuration '{leaf}': {x}")),
             (partition.Failures ?? []).Select(static x => (x.Code, x.Message)));
+    }
+
+    // A dependency's text that does not parse is its configuration's failure, the root's form (R9-M12's parse; PLAN G1363).
+    [Fact]
+    public void ADependencysTextThatDoesNotParseFailsItsConfiguration()
+    {
+        var leaf = this.Write("Leaf", "leaf", settings: "Alias=" + new string('{', 200) + new string('}', 200));
+        var failure = Failure(Resolve(this.Write("Root", "root", Edge("Leaf", "Leaf", "leaf"))).Product);
+        Assert.Equal("InvalidConfiguration", failure.Code);
+        Assert.StartsWith($"Invalid project configuration '{leaf}': ", failure.Message, StringComparison.Ordinal);
     }
 
     // SPEC 23.1.2 (PLAN G1010): each read of a dependency, its project file's and its source's, is that input's failure; a read that
