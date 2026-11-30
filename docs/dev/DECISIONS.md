@@ -25045,6 +25045,19 @@ structure is recorded here by the unit that first implements it.
     code generation readers would filter).
   - Cost: no item or replay; per `check` a memoized `Layout.Of` per import slot, none without imports, warm runs allocate nothing; below
     the collector's measured cost (R5-M148), not measured.
+  - Amended by R7-M150 (N6c, the R7 plan's G155; 2026-11-29): an import is the receiverless function of a `#LibraryImport` declaration, whose
+    signature Binding checks (`ImportAbi`) and whose Types the collector lays out beside each failed requirement row of the declaration
+    (`InvalidLibraryImport_Kd`, one record per row; the shape row stands for `IsImportShape`'s requirements together, a grouping SPEC
+    23.1.2 allows) and its native requirement (SPEC 22.6, 23.1.2); one on a function with a receiver is none. The rows reading the
+    function (the body and the shape) and its signature are judged once per declaration, whatever its number of `#LibraryImport`
+    Attributes, and it is one import declaration; the rows reading the Attribute (one import, the two arguments, the name, the symbol)
+    and the native requirement are each Attribute's own. R5-M150's 'is none and keeps its one record' rested on a failed Attribute
+    leaving no signature to check; N6c judges each requirement of the declaration on its own inputs, so the signature's Types are judged
+    too. A Type that is a generic parameter of the declaration's environment, or borrows one, is `'!'` in the C table (`PhysicalCode`,
+    `CExchangeable`): it rests on the reported generic requirement, as a failed struct does, with no record and no signature, since an
+    import's signature never validly names a generic parameter (SPEC 22.6), so an `Unsupported_Kd` there would state a valid form
+    (SPEC 23.1.1). The owner's 2026-10-29 answer (a by-value parameter and result are layout uses) is unchanged. The `unit.importname`
+    row adds `InvalidCLayout_Kd` and `Unsupported_Kd` beside its `InvalidLibraryImport_Kd`.
 - **R5-M151 A broken contract presupposes a complete Binding: the collector's one record path (unit G285)** (2026-10-29, PLAN G285, G157
   (15); amends BU-38's Guard) SPEC 23.1.2 lets a failure caused only by another reported failure go unreported; `InternalInvariant_Kd` is
   a broken contract on a program Binding accepted (AGENTS Diagnostics, DIAGNOSTICS rule 9, R5-M146).
