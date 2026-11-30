@@ -76,7 +76,7 @@ public partial record class ProjectFile
     // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M<x>): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text's
     // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
-    // kinds and the settings whose read runs compiler code (OutputKind, NativeLibraries); the value read reads each other entry alone;
+    // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other entry alone;
     // construction reads the entries of every setting without a note, with no catch, so a failed setting reads as its default and the
     // configuration's rules still report. Prohibited: compiler code in a member's read (a custom formatter, a rule in a setter) outside
     // the walk, since the value read's catch would hide its defect.
@@ -223,9 +223,9 @@ public partial record class ProjectFile
             }
 
             var entry = new Range(start, reader.Consumed);
-            if ((failures?.Count ?? 0) == before && key is not ("OutputKind" or "NativeLibraries") && !TryRead<ProjectFile>(Frame(bytes, [entry]), out _))
+            if ((failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [entry]), out _))
             {
-                (failures ??= []).Add($"{key} has an ill-typed value.");
+                (failures ??= []).Add(IllTyped(key));
             }
 
             if ((failures?.Count ?? 0) != before)
@@ -258,7 +258,7 @@ public partial record class ProjectFile
             return;
         }
 
-        var records = map == "NativeLibraries";
+        var records = WalkReadsValue(map);
         var targets = ReadSettingMap(ref reader, map, ref failures);
         for (var i = 0; i < targets; i++)
         {
@@ -288,7 +288,7 @@ public partial record class ProjectFile
                 {
                     if (!TryRead<NativeLibraryInput>(reader.ReadRaw(), out var record) || record is null)
                     {
-                        (failures ??= []).Add("NativeLibraries has an ill-typed value.");
+                        (failures ??= []).Add(IllTyped(map));
                     }
                     else if (record.Package is null && record.Name is null)
                     {
@@ -320,7 +320,7 @@ public partial record class ProjectFile
                 var value = reader.ReadRaw();
                 if (records && !TryRead<NativeLibraryInput>(value, out _))
                 {
-                    (failures ??= []).Add("NativeLibraries has an ill-typed value.");
+                    (failures ??= []).Add(IllTyped(map));
                 }
             }
         }
@@ -402,6 +402,10 @@ public partial record class ProjectFile
         return 0;
     }
 
+    // The settings whose read runs compiler code (OutputKind's setter, NativeLibraries' reader), named once: the walk reads their values
+    // and the value read never does (DECISIONS R9-M<x>). A member whose read gains compiler code joins them.
+    private static bool WalkReadsValue(string setting) => setting is "OutputKind" or "NativeLibraries";
+
     // The value read (IMPL 20.2): Tinyhand alone reads the value, so its failure is the value's own, an ill-typed value. The members it
     // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M<x>); a member whose read runs compiler code is the walk's.
     private static bool TryRead<T>(ReadOnlySpan<byte> value, out T? result)
@@ -418,6 +422,9 @@ public partial record class ProjectFile
             return false;
         }
     }
+
+    // The one spelling of a value read's failure (IMPL 20.2), a setting's own or a NativeLibraries record's.
+    private static string IllTyped(string setting) => $"{setting} has an ill-typed value.";
 
     // Writes entries, each a setting's name and value as read, as one settings map: the frame of the value read and of construction.
     private static byte[] Frame(byte[] bytes, ReadOnlySpan<Range> entries)
