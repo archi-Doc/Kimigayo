@@ -221,7 +221,7 @@ public sealed partial class Binding
     // reference each candidate sets (null on entry: the arguments are the caller's expressions, as in BindCall), the inference counters,
     // an enclosing trial's facts and the proofs' single-slot facts, which its trials replace (OpenTrial), the walk's open positions, and
     // the waiting parts the enclosing fit met (its own fits start theirs above them: waitingBase). The one owner of that set for every
-    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M<m>); a part
+    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part
     // checked against its expected Type, SelectCallAt and FitConstructionAt).
     private SelectionQuery BeginSelectionQuery()
     {
@@ -727,7 +727,7 @@ public sealed partial class Binding
     // rented once per call and never grown, replaced or returned before the selection ends; one accessor each). Only a candidate's first
     // evaluation (EvaluateCallCandidate) writes its mapping (MapCallArguments); the evaluation, the defaults' re-check, the waiting
     // re-trial and the selected call's judgments solve into the candidate's own Origin strides (Solution), and CallType marks its input
-    // Origins Static there; the fixed-binding check is a query with its own evaluation (ValidateFixedConstruction, R7-M<m>). Each
+    // Origins Static there; the fixed-binding check is a query with its own evaluation (ValidateFixedConstruction, R7-M181). Each
     // candidate's Origin solve state (Inferences, SlotSolution.Kept) is its own, null until a run uses it, kept across all of these and
     // returned clean with the evaluation (PLAN G1078).
     private struct CallEvaluation

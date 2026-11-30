@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class ConstructorInferenceReuseTest
 {
-    // SPEC 10.8.1 (DECISIONS R7-M<m>): the fixed-binding check is a query of the call's own pipeline that tries each candidate of the
+    // SPEC 10.8.1 (DECISIONS R7-M181): the fixed-binding check is a query of the call's own pipeline that tries each candidate of the
     // original group once at the inferred construction Type, and it keeps the selection the written Type makes.
     [Theory]
     [InlineData(4, false)]

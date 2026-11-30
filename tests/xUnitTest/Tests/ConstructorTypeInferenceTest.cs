@@ -284,7 +284,7 @@ public class ConstructorTypeInferenceTest
         }
     }
 
-    // SPEC 10.8.1 (DECISIONS R7-M<m>): the fixed-binding query's outcome on each construction: completion, the Failures, the
+    // SPEC 10.8.1 (DECISIONS R7-M181): the fixed-binding query's outcome on each construction: completion, the Failures, the
     // construction Types and the records (Code, Label, Note).
     [Theory]
     [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet n: i32 = 42\nlet box = Box.init(n)", true, "", "Box<i32>:25", "")]
