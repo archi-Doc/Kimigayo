@@ -13,10 +13,10 @@ namespace Kimi.Compiler.Mir;
 // A `during self` layer is decided from the MIR Place path, by the stored step Binding publishes (TyCtxt.StoredStep: Own), never by an
 // Origin. A Place a location uses that is a layer or a Tuple or fixed array enclosing one inline (SPEC 5.7: read element by element)
 // has one own-step row (ownAt): through no borrow or raw Deref by its own steps (R-A; Z5-R2); past one, after the walk, by its exact
-// lent position (MirBorrows.Lent: the entry of the body Place its owner step applies to, LentPlace) where it has one, else by its own
-// steps (Place, R-C; Z5-R1; G1276), the row a read, Copy or Move carries with its parents whole (MirBorrows.Values' Layered). A non-raw
-// Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no mark: it sets the
-// view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row is Unplaced carries its parents whole, rested
+// lent position (MirBorrows.Lent: the entry of its frontier's owner Place, the body Place its owner step applies to) where it has one,
+// else by its own steps (Place, R-C; Z5-R1; G1276), the row a read, Copy or Move carries with its parents whole (MirBorrows.Values'
+// Layered). A non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no
+// mark: it sets the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row is Unplaced carries its parents whole, rested
 // (Values' Layered; DECISIONS R7-M129). An own-step entry makes its root borrowed, so the root's accesses are listed for its departures
 // (MirBorrows.OwnSteps), and the view a producer where an access may depart it (OwnSteps' MayDepart, D5, R4-M141); it exposes its
 // owner's storage in the root (OwnerExposed), a plain address the whole root (ExposedHolder). The pre-pass runs once per view, after the
@@ -37,6 +37,9 @@ internal sealed partial class MirBorrows
     private bool tabling; // R-B: whether a non-raw borrow of the view lends a layer's Place or a Tuple or fixed-array Place enclosing one (Layered's gate on an Unplaced read).
     private int addressCount;
     private int ownCount; // The Places with an own-step row.
+
+    // An inline step's position (Owner's): a Tuple's component by its Field, a fixed array's element by 0.
+    private static int InlinePosition(MirStep step) => step.Kind == MirProjectionKind.Field ? step.Arg : 0;
 
     // (N-P) (SPEC 5.7: a Tuple or fixed array is read element by element): whether a Place of a Type may be a `during self` layer or
     // enclose one inline: a raw pointer, or a Tuple or fixed array holding one inline at any of its positions; each Type once per pre-pass.
@@ -130,9 +133,10 @@ internal sealed partial class MirBorrows
     }
 
     // R-C (SPEC 5.7 Reading a Field through a dereference, 15.6 Addresses, 15.6 Holders): after the walk, where Exposed is final
-    // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner walk over one step run: the
-    // Place's exact lent position where it has one, else its own steps. Over a position, an owner step gives the own-step entry of the
-    // body Place it applies to (MirBorrows.Lent's LentPlace, G1276): direct where that Place passes no borrow or raw Deref (the
+    // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner check: over the Place's
+    // exact lent position where it has one (its frontier: Owner's state at its run's end, the owner Place and its node, whose
+    // representative's positions Stores reads), else over its own steps. Over a position, an owner step gives the own-step entry of the
+    // body Place it applies to (MirBorrows.Lent's Applied, G1276): direct where that Place passes no borrow or raw Deref (the
     // position's root for the first step; a later step's Prefix row from that root where it continues the previous step's Place by that
     // step, or any step's in the first segment), else past its last Deref (the step's Prefix row from the root of the walk past whose
     // Deref it follows: a lender's own Place, or the Place's own: the base's row); none, -1. Over the own steps (no exact position), an
@@ -156,9 +160,9 @@ internal sealed partial class MirBorrows
             var entry = Unplaced;
             if (position >= 0)
             {
-                var steps = this.LentRun(position, out var key);
-                var at = this.Owned(this.RootOf(key), steps, type);
-                entry = at < 0 ? -1 : this.OwnStep(this.LentPlace(position, at), location);
+                var (_, owner, node, _, _) = this.frontiers[position];
+                entry = node >= 0 && this.lentNodes[node] is (var part, { Holder: { } instance }, _, _) &&
+                    this.Stores(instance, part, this.Representative(node), type) ? this.OwnStep(owner, location) : -1;
             }
             else if (this.Owned(place, type) is var at and >= 0)
             {
@@ -184,19 +188,19 @@ internal sealed partial class MirBorrows
         return this.Owned(place.Root, this.walk.AsSpan(0, count), type);
     }
 
-    // The owner step of a step run from a root (Owner) where the owner's part at the run's positions is, for a raw pointer, a layer stepping
-    // Own (TyCtxt.StoredStep), else a Tuple or fixed array enclosing one inline (Encloses); -1 for none.
+    // The owner step of a step run from a root (Owner) where the owner's part at the run's positions Stores the Place's Type; -1 for none.
     private int Owned(int root, ReadOnlySpan<MirStep> steps, BoundType type)
     {
         var at = this.Owner(root, steps, out var part, out var length);
-        if (at < 0 || cases.KnownTypeOf(new MirPlace(root, steps[at].Prefix)) is not { } instance)
-        {
-            return -1;
-        }
+        return at >= 0 && cases.KnownTypeOf(new MirPlace(root, steps[at].Prefix)) is { } instance && this.Stores(instance, part, length, type) ? at : -1;
+    }
 
+    // Whether an owner's part at the scratch's positions is, for a raw pointer, a layer stepping Own (TyCtxt.StoredStep), else a Tuple or
+    // fixed array enclosing one inline (Encloses).
+    private bool Stores(BoundType instance, int part, int length, BoundType type)
+    {
         this.visited.Clear();
-        var owns = type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length)) == HoldStep.Own : this.Encloses(instance, part, length, type);
-        return owns ? at : -1;
+        return type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length)) == HoldStep.Own : this.Encloses(instance, part, length, type);
     }
 
     // `P@raw`'s entry (B §5.2 item 1): through no borrow or raw Deref the plain address of `P`, or past an owning handle's payload its
@@ -314,7 +318,8 @@ internal sealed partial class MirBorrows
         return entry;
     }
 
-    // The owner step of a step run from a root (B §5.2 item 2; one walk for a Place's own steps and an exact position's steps): back over
+    // The owner step of a step run from a root (B §5.2 item 2; one walk for a Place's own steps and for a frontier's last step with the steps
+    // MirBorrows.Lent's Exact composes after it, where a count of positions at least theirs says they are inline steps alone): back over
     // Tuple elements and fixed-array elements (the inline positions) to a struct's Field (the part) or an enum Case payload's component
     // under a Downcast (the part the Case, the first position the component); its index (the step whose Prefix is the owner Place: the
     // Field's, or the Downcast's), -1 for any other path. The positions are left in the scratch, from the part on.
@@ -350,7 +355,7 @@ internal sealed partial class MirBorrows
                 return -1;
             }
 
-            this.positions[length++] = step.Kind == MirProjectionKind.Field ? step.Arg : 0;
+            this.positions[length++] = InlinePosition(step);
         }
 
         return -1;

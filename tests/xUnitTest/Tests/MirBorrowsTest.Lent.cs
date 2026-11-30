@@ -136,7 +136,7 @@ public sealed partial class MirBorrowsTest
         var body = Body(program, function);
         var stratum = new Stratum(c.Types);
         stratum.Run(program, body);
-        var (borrows, work, found, seen) = (stratum.Borrows, stratum.Borrows.Work, new SortedSet<string>(StringComparer.Ordinal), new List<string>());
+        var (borrows, work, found, seen, path) = (stratum.Borrows, stratum.Borrows.Work, new SortedSet<string>(StringComparer.Ordinal), new List<string>(), new List<MirStep>());
         foreach (var statement in body.Statements)
         {
             if (statement.Kind != MirStatementKind.Assign)
@@ -156,7 +156,7 @@ public sealed partial class MirBorrowsTest
             foreach (var place in places.Where(x => read is null || PlaceText(body, x) == read))
             {
                 var lent = borrows.Lent(place);
-                found.Add(lent < 0 ? "none" : PositionText(body, borrows.LentRun(lent, out var root), root));
+                found.Add(lent < 0 ? "none" : PositionText(body, borrows.LentPath(lent, path), path));
             }
         }
 
@@ -184,10 +184,11 @@ public sealed partial class MirBorrowsTest
         return text;
     }
 
-    // A position's text, as PlaceText writes a Place (a constant index as `[k]`).
-    private static string PositionText(MirBody body, ReadOnlySpan<MirStep> steps, int root)
+    // A position's text, as PlaceText writes a Place (a constant index as `[k]`): the Place its frontier's path starts from, then the path's
+    // steps (MirBorrows.LentPath: with an owner, the owner Place, its part and its node's representative steps).
+    private static string PositionText(MirBody body, MirPlace from, List<MirStep> steps)
     {
-        var text = RootText(body, root < body.Locals.Length ? root : ~(root - body.Locals.Length));
+        var text = PlaceText(body, from);
         foreach (var step in steps)
         {
             text = Step(text, step.Kind, step.Arg, step.Kind != MirProjectionKind.Index);

@@ -1776,7 +1776,7 @@ public sealed partial class MirBorrowsTest
     // ix2: the owner the lender's Place or past it). G1276 (E-a, Revision 1c): an owner step in a lender's steps applies to the Place the
     // steps before it name from the position's root where the body has that Place's row, direct (oh1, oh2: a reference to an owning
     // handle's payload; oh3, oha: that payload's Deref past a whole-handle lender, oha's an address, which carries no Loan), else to its
-    // Prefix row past the lender's Deref (Lent's LentPlace), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
+    // Prefix row past the lender's Deref (Lent's Applied), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
     // two lender segments; pre: an enclosing Tuple; prw: a write; pru: a uniq lender) and a shared one (n2, n2v leave the limit). Where
     // no exact position exists and the own steps name no owner, in a view whose borrow lends a layer's or enclosing Place (`tabling`), the
     // read carries its parents whole, rested (G1301 C, DECISIONS R7-M129): an access that conflicts only through them is the located
@@ -1916,6 +1916,18 @@ public sealed partial class MirBorrowsTest
     public void TheAddressWalksVisitATypeDagOncePerWalk(string leaf)
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDag(leaf, n)).Work)];
+        output.WriteLine($"N 8, 12, 16: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
+    // V16 (G1301, design scaling row 8; DECISIONS R4-M157): over BU's family, a chain of shared Reborrows from D_n's part, each level one
+    // of the two parts of the level before, keeps A5's work linear in n: a lent position is its frontier, whose node is the part's Type
+    // DAG node (one per level), not the path to it.
+    [Theory]
+    [InlineData("raw/i32 during static")]
+    public void ATypeDagReborrowChainIsLinearInItsDepth(string leaf)
+    {
+        long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDagReborrow(leaf, n)).Work)];
         output.WriteLine($"N 8, 12, 16: work {string.Join(", ", work)}");
         Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
     }
@@ -2708,6 +2720,20 @@ public sealed partial class MirBorrowsTest
         return text.Append(System.Globalization.CultureInfo.InvariantCulture, $"struct D{size}<T>\n    public var x: T\n")
             .Append(System.Globalization.CultureInfo.InvariantCulture, $"func rd(d: ref/D1<{leaf}>) -> {leaf}\n")
             .Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = d{path}.x\n    return v{first}\n").ToString();
+    }
+
+    // TypeDag's family and read, with `tdr`: p0 borrows D_n's part, and each p_k one of the two parts of p_(k-1)'s referent (design scaling
+    // row 8, the TypeDag Reborrow program).
+    private static string TypeDagReborrow(string leaf, int size)
+    {
+        var text = new StringBuilder(TypeDag(leaf, size)).Append(System.Globalization.CultureInfo.InvariantCulture, $"func tdr(c: bool, d: ref/D1<{leaf}>) -> {leaf}\n")
+            .Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p0 = d@follow{string.Concat(Enumerable.Repeat(".x", size))}@ref\n");
+        for (var k = 1; k <= size - 2; k++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p{k} = p{k - 1}@follow.0@ref\n    if c\n        p{k} = p{k - 1}@follow.1@ref\n");
+        }
+
+        return text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = p{size - 2}@follow\n    return v.0\n").ToString();
     }
 
     // The addresses of N parts of one fixed array h (constant indices: N Places), stored into one holder t, then a store through each of
