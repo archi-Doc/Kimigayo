@@ -34,7 +34,7 @@ namespace Kimi.Compiler;
 //   any other Type (MirValidator's Local row checks a MIR local's), so no premise, obligation or row names Holder or Unstated
 //   (design-final §13 A2). A formed raw Origin is the Origin it is formed with; every step is total and never Shared by default, and only
 //   retention and the TyCtxt views read one, after Binding's last pass.
-// - Files: this one (relations, claim fits, the Types without raw Origins); .Steps.cs (a raw layer's step and its readers); .Written.cs (the written
+// - Files: this one (relations, the Types without raw Origins); .Steps.cs (a raw layer's step and its readers); .Written.cs (the written
 //   forms and their judgment); .Holder.cs (`during self` layers read and written at a Place); .Keepers.cs (member borrows and slot keepers);
 //   .Borrows.cs (the borrows each body Borrow atom belongs to, formed with each Borrow, and the published claims' marks).
 // - Prohibitions: no region, Loan or retention facts beyond the member borrows, no Place walk of its own (PathOrigin is PlaceAuthority's),
@@ -43,11 +43,6 @@ public sealed partial class Binding
 {
     // The member borrows a step or a retention walk is reading (RawMembers), in stack order: each reader truncates to where it started.
     private readonly List<RawMember> rawMembers = new();
-
-    // SPEC 5.4, 5.7: whether a conversion stating `claimed` is a fit: the premises prove that its operand's Origin, none for an
-    // unstated pointer or an address, outlives the claimed one.
-    internal bool ClaimFits(ConversionKoto claim, BoundOrigin claimed)
-        => this.ProvesOriginOutlives(claim.Left.BoundType?.RawOrigin ?? BoundOrigin.Unstated, claimed, claim);
 
     // A Type with every raw layer's Origin dropped: AdtDef's view of an instance's stored Types (Instance; design-final §15; DECISIONS
     // BU-41). A part's result depends on the part alone, so each distinct part is erased once per call (DECISIONS BU-19, BU-58).
