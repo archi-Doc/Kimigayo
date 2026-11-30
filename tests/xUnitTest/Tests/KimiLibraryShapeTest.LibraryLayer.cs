@@ -354,9 +354,9 @@ public partial class KimiLibraryShapeTest
     private static void PrepareModules(Compilation c, string folder)
     {
         c.Project.ProjectFile.Dependencies.Add("Geometry", new() { PackageId = "geometry", PackageVersion = "1", Project = "geometry.kimiproj" });
-        var root = new DependencyNode("root", new("root.kimiproj", c.Project.ProjectFile, [], []), -1, string.Empty);
-        var geometry = new DependencyNode("geometry@1", new("geometry.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 0, "Geometry");
-        var math = new DependencyNode("math@1", new("math.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 1, "Math");
+        var root = new DependencyNode("root", new("root.kimiproj", c.Project.ProjectFile, []), -1, string.Empty);
+        var geometry = new DependencyNode("geometry@1", new("geometry.kimiproj", new() { OutputKind = OutputKind.Library }, []), 0, "Geometry");
+        var math = new DependencyNode("math@1", new("math.kimiproj", new() { OutputKind = OutputKind.Library }, []), 1, "Math");
         root.Edges.Add("Geometry", geometry.Key);
         geometry.Edges.Add("Math", math.Key);
         Assert.True(c.Prepare(TargetProfile.Windows.Target, new([root, geometry, math])));

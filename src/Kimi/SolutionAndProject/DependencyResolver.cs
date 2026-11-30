@@ -9,7 +9,7 @@ namespace Kimi;
 
 internal sealed record DependencySource(string LogicalPath, SourceContent Content);
 
-internal sealed record DependencyInput(string Path, ProjectFile Configuration, byte[] ConfigurationBytes, DependencySource[] Sources);
+internal sealed record DependencyInput(string Path, ProjectFile Configuration, DependencySource[] Sources);
 
 internal sealed class DependencyNode(string key, DependencyInput input, int parent, string referenceName)
 {
@@ -451,7 +451,7 @@ internal sealed class DependencyResolver
             }
         }
 
-        input = new(path, file, bytes, sources.ToArray());
+        input = new(path, file, sources.ToArray());
         this.inputs.Add(path, input);
         return input;
 

@@ -473,7 +473,7 @@ public partial class Project
         {
             // Even an empty dependency declaration must validate an existing lock.
             // Nonempty graphs still require the forthcoming semantic integration.
-            var root = new DependencyNode("root", new(projectPath, this.ProjectFile, [], []), -1, string.Empty);
+            var root = new DependencyNode("root", new(projectPath, this.ProjectFile, []), -1, string.Empty);
             var empty = new DependencyPartition([root]);
             valid = !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(projectPath), new(empty, empty), false, inputs));
         }
