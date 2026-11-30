@@ -149,7 +149,7 @@ public sealed partial class MirBorrowsTest
 
     // Problem r2 §3 (design review 1, B3 and N3): no record where no check rests on a part past the bound: a5-w's twin at depth 10; p5,
     // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return that is
-    // shallow (Store's drop, an Array) keeps only its own-step Warning, and an integer's gives nothing. A parameter's Drop is located at
+    // shallow (Store's drop, an Array, or an integer's storage end, PLAN G1549) keeps only its own-step Warning. A parameter's Drop is located at
     // its Type occurrence (DECISIONS BU-48's locations, settled (a), with dev 855c1ee31's G158 (3)).
     [Theory]
     [InlineData("a5-w-10", "")]
@@ -157,7 +157,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("p6", "")]
     [InlineData("shallowAtReturn", "Store OwnStepDeparture_Kd")]
     [InlineData("arrAtReturn", "ArrStore OwnStepDeparture_Kd")]
-    [InlineData("flatAtReturn", "")]
+    [InlineData("flatAtReturn", "FlatStore OwnStepDeparture_Kd")]
     public void NoCheckRestingOnTheBoundGivesNoRecord(string form, string expected)
         => Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
 

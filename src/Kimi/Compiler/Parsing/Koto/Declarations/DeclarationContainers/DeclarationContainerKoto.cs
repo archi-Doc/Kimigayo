@@ -901,12 +901,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto
             Parser.ValidateReceiverParameters(functionKoto);
         }
 
-        if (!reader.InExcludedSyntax)
-        {
-            // Removed by G1511 c2: SPEC 19.4 judges the admission in excluded syntax too.
-            Parser.JudgeVirtualAdmission(functionKoto);
-        }
-
+        Parser.JudgeVirtualAdmission(functionKoto);
         this.AddLast(functionKoto);
 
         return true;

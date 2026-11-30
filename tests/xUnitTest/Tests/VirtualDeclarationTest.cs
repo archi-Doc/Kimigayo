@@ -119,7 +119,7 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
     [InlineData("v2sup", "contract C\n    associate X\n    associate Y\n    Self.X is Option<Self.Y>\n    Self.Y is Option<Self.X>\nopen struct S<A, B, T>\n    public virtual func f(self: objuniq/Self) -> i32\n        T is C\n        A is Option<B>\n        A is Array<B>\n        return 0", "InvalidConstraint_Kd: A is Array<B> | InvalidConstraint_Kd: Self.Y is Option<Self.X> | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32")]
     [InlineData("v2t", "contract C\n    associate X\n    associate Y\n    Self.X is Option<Self.Y>\nopen struct S<A>\n    public virtual func f(self: objuniq/Self) -> i32\n        A is C\n        return 0", "Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32")]
     [InlineData("tw", "struct S\n    public virtual func f(self: objuniq/Self, k: Missing) -> i32 => 1", "InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self, k: Missing) -> i32 => 1 | Unsupported_Kd: public virtual func f(self: objuniq/Self, k: Missing) -> i32 => 1 | UnresolvedBinding_Kd: public virtual func f(self: objuniq/Self, k: Missing) -> i32 => 1")]
-    [InlineData("d4", "open struct S\n    #LibraryImport(\"codec\", \"touch\")\n    public virtual func f(self: objuniq/Self) -> i32", "InvalidLibraryImport_Kd: #LibraryImport(\"codec\", \"touch\") | InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) -> i32 | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32")]
+    [InlineData("d4", "open struct S\n    #LibraryImport(\"codec\", \"touch\")\n    public virtual func f(self: objuniq/Self) -> i32", "InvalidLibraryImport_Kd: #LibraryImport(\"codec\", \"touch\") | MissingNativeRequirement_Kd: #LibraryImport(\"codec\", \"touch\") | InvalidVirtualDeclaration_Kd: public virtual func f(self: objuniq/Self) -> i32 | Unsupported_Kd: public virtual func f(self: objuniq/Self) -> i32")]
     public void TheDispatchLimitIsItsOwnRecordBesideTheDeclarationsOtherFailures(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -137,7 +137,7 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
     // MissingOverrideTarget by receiver mode: Binding fails the original by its published admission (FunctionKoto.VirtualAdmission).
     [Theory]
     [InlineData("ivd-recv-ovr", "open struct S\n    public virtual func f(self: ref/Self) -> i32 => 1\nstruct D : S\n    override func f(self: objref/Self) -> i32 => 2", "InvalidVirtualDeclaration_Kd: public virtual func f(self: ref/Self) -> i32 => 1")]
-    [InlineData("ivd-nobody-ovr", "open struct S\n    #LibraryImport(\"codec\", \"touch\")\n    public virtual func f(self: objref/Self) -> i32\nstruct D : S\n    override func f(self: objref/Self) -> i32 => 2", "InvalidLibraryImport_Kd: #LibraryImport(\"codec\", \"touch\") | InvalidVirtualDeclaration_Kd: public virtual func f(self: objref/Self) -> i32")]
+    [InlineData("ivd-nobody-ovr", "open struct S\n    #LibraryImport(\"codec\", \"touch\")\n    public virtual func f(self: objref/Self) -> i32\nstruct D : S\n    override func f(self: objref/Self) -> i32 => 2", "InvalidLibraryImport_Kd: #LibraryImport(\"codec\", \"touch\") | MissingNativeRequirement_Kd: #LibraryImport(\"codec\", \"touch\") | InvalidVirtualDeclaration_Kd: public virtual func f(self: objref/Self) -> i32")]
     public void AnOverrideOfARejectedOriginalRestsOnItsAdmission(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -218,10 +218,15 @@ public class VirtualDeclarationTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 19.4 checks modifier placement in excluded syntax too, so an excluded root virtual function keeps 6.4.1's record at its
+    // modifier (G1511 c2).
     [Fact]
     public void ExcludedDeclarationsAndDuplicateModifiersKeepOrdinarySyntaxRules()
     {
-        AssertValid(Parse("#if false\nvirtual func excluded() => ()\nlet value = 1"));
+        const string Excluded = "#if false\nvirtual func excluded() => ()\nlet value = 1";
+        var placement = Assert.Single(TestDiagnostics.Of(Parse(Excluded)));
+        Assert.Equal("InvalidVirtualDeclaration_Kd", placement.Code);
+        Assert.Equal(Excluded.IndexOf("virtual", StringComparison.Ordinal), placement.Span.Start);
         const string Source = "open struct Base\n    public virtual virtual func read(self: objref/Self) => ()\nstruct Following";
         var tree = Parse(Source);
         var error = Assert.Single(TestDiagnostics.Of(tree));

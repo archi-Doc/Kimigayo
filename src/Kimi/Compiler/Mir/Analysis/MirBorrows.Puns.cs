@@ -124,11 +124,11 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var output = this.OutputAt(position);
+        var output = this.OutputAt(this.planned, position);
         var index = this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View); // The fold Keep's walk of the output reads.
         if (output is null)
         {
-            this.CarriedInput(state, value, index); // Route 1 where the plan has no output (MirBorrows.Reach).
+            this.CarriedInput(state, value, index, this.planned); // Route 1 where the plan has no output (MirBorrows.Reach).
         }
 
         if (!this.Below(index))
@@ -171,7 +171,11 @@ internal sealed partial class MirBorrows
     // is the located Unsupported_Kd, the class above), unless the read carries Φ_E already; Φ_W only from an entry not shared (R4-M170).
     private int PunRead(BoundType type, int pointer, int read)
     {
-        var (on, open, positive, kept, writable) = (!this.OffGrid(pointer), false, false, false, false);
+        var on = !this.OffGrid(pointer);
+        var open = false;
+        var positive = false;
+        var kept = false;
+        var writable = false;
         this.Work += this.sets.Count(pointer);
         foreach (var (element, _) in this.sets.Elements(pointer))
         {
@@ -200,10 +204,10 @@ internal sealed partial class MirBorrows
         return this.sets.Union(read, writable ? add : this.sets.Remove(add, this.writableSet));
     }
 
-    // The call's output through the input at `position` (the plan's Writes, as Keep reads them), null where none.
-    private OutputRetention? OutputAt(int position)
+    // The call's output through the input at `position` (the Writes of the plan it is given, as Keep reads them), null where none.
+    private OutputRetention? OutputAt(CallRetention? plan, int position)
     {
-        foreach (var written in this.planned is null ? default : this.planned.Writes)
+        foreach (var written in plan is null ? default : plan.Writes)
         {
             if (this.slotPositions[written.Output] == position)
             {

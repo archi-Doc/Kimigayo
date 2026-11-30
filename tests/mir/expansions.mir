@@ -3,6 +3,7 @@ getter count.Get @9
   _1: ref/Counter arg self @9
   bb0:
     * _0 = copy (*_1).0 @11
+      StorageDead(_1) @9
       return @11
 setter count.Set @14
   _0: () return @14
@@ -19,6 +20,8 @@ setter count.Set @14
       StorageDead(_4) @18
       StorageDead(_3) @17
       _0 = const () @17
+      StorageDead(_2) @14
+      StorageDead(_1) @14
       return @17
 fn format @29
   _0: Result<(), BufferFull> return @34
@@ -91,18 +94,22 @@ fn format @29
   bb7:
       goto bb1 @41 s1
   bb8:
-      goto bb14 check bb15 @40 s1
+      goto bb15 check bb16 @40 s1
   bb9:
       return @29
   bb10:
       _0 = move _20 @29
       goto bb9 @29
   bb11:
+      StorageDead(_2) @32
+      StorageDead(_1) @30
+      goto bb10 @29
+  bb12:
       StorageDead(_19) @218 s1
       StorageDead(_18) @41 s1
       StorageDead(_17) @50 s1
-      drop _16 -> bb12 [flag f0] [clear f0] @50 s1
-  bb12:
+      drop _16 -> bb13 [flag f0] [clear f0] @50 s1
+  bb13:
       StorageDead(_16) [clear f0] @50 s1
       StorageDead(_15) @218 s1
       StorageDead(_14) @41 s1
@@ -112,23 +119,23 @@ fn format @29
       StorageDead(_10) @41 s1
       StorageDead(_9) @41 s1
       StorageDead(_8) @46 s1
-      drop _7 -> bb13 [keep] @46 s1
-  bb13:
+      drop _7 -> bb14 [keep] @46 s1
+  bb14:
       StorageDead(_7) @46 s1
       StorageDead(_6) @218 s1
       StorageDead(_5) @41 s1
       StorageDead(_4) @44 s1
       StorageDead(_3) @41 s1
-      goto bb10 @29
-  bb14:
-      _20 = move _3 @40 s1
-      goto bb11 @40 s1
+      goto bb11 @29
   bb15:
+      _20 = move _3 @40 s1
+      goto bb12 @40 s1
+  bb16:
       StorageDead(_19) @218 s1
       StorageDead(_18) @41 s1
       StorageDead(_17) @50 s1
-      drop _16 -> bb16 [keep] @50 s1
-  bb16:
+      drop _16 -> bb17 [keep] @50 s1
+  bb17:
       StorageDead(_16) @50 s1
       StorageDead(_15) @218 s1
       StorageDead(_14) @41 s1
@@ -138,13 +145,15 @@ fn format @29
       StorageDead(_10) @41 s1
       StorageDead(_9) @41 s1
       StorageDead(_8) @46 s1
-      drop _7 -> bb17 [keep] @46 s1
-  bb17:
+      drop _7 -> bb18 [keep] @46 s1
+  bb18:
       StorageDead(_7) @46 s1
       StorageDead(_6) @218 s1
       StorageDead(_5) @41 s1
       StorageDead(_4) @44 s1
       StorageDead(_3) @41 s1
+      StorageDead(_2) @32
+      StorageDead(_1) @30
       unreachable @39
 setter item.Set @56
   _0: () return @56
@@ -161,12 +170,15 @@ setter item.Set @56
       StorageDead(_4) @60
       StorageDead(_3) @59
       _0 = const () @59
+      StorageDead(_2) @56
+      StorageDead(_1) @56
       return @59
 getter level.Get @66
   _0: i32 return @66
   _1: ref/Box arg self @66
   bb0:
     * _0 = copy (*_1).1 @68
+      StorageDead(_1) @66
       return @68
 fn init @69
   _0: Box return (Receiver) @69
@@ -231,6 +243,8 @@ fn bump @73
       StorageDead(_10) @83 s1
       StorageDead(_9) @83 s1
       _0 = const () @77 s1
+      StorageDead(_2) @76
+      StorageDead(_1) @74
       return @77
 fn pick @88
   _0: i32 return @93
@@ -281,6 +295,7 @@ fn pick @88
   bb5:
       drop _1 -> bb6 [keep] @89
   bb6:
+      StorageDead(_1) @89
       goto bb4 @88
   bb7:
       StorageDead(_2) @95 s1
@@ -312,6 +327,7 @@ fn pick @88
       StorageDead(_2) @95 s1
       drop _1 -> bb11 [keep] @89
   bb11:
+      StorageDead(_1) @89
       unreachable @94
 fn middle @108
   _0: Slice<i32> return @113
@@ -373,6 +389,7 @@ fn middle @108
       StorageDead(_4) @118
       StorageDead(_3) @118
       StorageDead(_2) @118
+      StorageDead(_1) @109
       return @118
 fn head @124
   _0: Slice<i32> return @129
@@ -427,6 +444,7 @@ fn head @124
       StorageDead(_4) @134
       StorageDead(_3) @134
       StorageDead(_2) @134
+      StorageDead(_1) @125
       return @134
 fn reslice @138
   _0: Slice<i32> return @143
@@ -476,12 +494,14 @@ fn reslice @138
       StorageDead(_4) @150
       StorageDead(_3) @150
       StorageDead(_2) @150
+      StorageDead(_1) @139
       return @150
 fn make @154
   _0: Array<i32> return @156
   _1: i32 arg first @155
   bb0:
     * _0 = Array(copy _1, const 2_i32): Array<i32> @160
+      StorageDead(_1) @155
       return @160
 fn table @163
   _0: Dictionary<i32, bool> return @164
@@ -560,6 +580,7 @@ fn room @174
       _0 = arrayCapacity<i32>(move _2) -> bb1 @180
   bb1:
       StorageDead(_2) @180
+      StorageDead(_1) @175
       return @180
 fn back @183
   _0: i32 return @189
@@ -631,6 +652,8 @@ fn back @183
       StorageDead(_5) @194
       StorageDead(_4) @191
       StorageDead(_3) @191
+      StorageDead(_2) @188
+      StorageDead(_1) @184
       return @190
 fn update @201
   _0: () return @201
@@ -674,4 +697,6 @@ fn update @201
       StorageDead(_8) @211 s1
       StorageDead(_7) @211 s1
       _0 = const () @205 s1
+      StorageDead(_2) @204
+      StorageDead(_1) @202
       return @205

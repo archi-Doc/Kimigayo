@@ -5,10 +5,12 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
 
-// Scopes and drop trees (SPEC 16, plan 5.6.4). A Var or Temp local lives from its StorageLive to its StorageDead, a value whose Type, as
+// Scopes and drop trees (SPEC 16, plan 5.6.4). A Var or Temp local lives from its StorageLive, and every Arg but a PreparedInput (a
+// parameter from the body's entry), to its StorageDead, a value whose Type, as
 // the body's identity premises make it, may need drop (MayNeedDrop) is dropped first, and a defer runs where its scope is left. Each open scope keeps its registrations in
 // order: a block its locals and defers, a statement or a condition its temporaries (a guard candidate also its EndBorrow), the body its
-// parameters, a destructor's self as its layer's parts (SPEC 16.3.2). A local's StorageDead registers where its storage begins; a
+// parameters, a destructor's self as its layer's parts (SPEC 16.3.2), then each one's storage end. A local's StorageDead registers where
+// its storage begins; a
 // binding's Drop with it, in declaration order (SPEC 16.2.1), a temp's where its value is created (Hold, Made), so temporaries are
 // destroyed in reverse creation order (SPEC 3.6, DECISIONS R4-M129). The normal end of a scope cleans them up in reverse order; a
 // transfer leaves through the drop tree of its target, whose node for a scope's first registrations and the rest of the tree is built
