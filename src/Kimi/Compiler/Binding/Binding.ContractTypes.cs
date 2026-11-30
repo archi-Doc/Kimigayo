@@ -8,6 +8,10 @@ namespace Kimi.Compiler;
 // reference's arguments substituted, and completed associated identities normalized in a scope, without member selection, each distinct
 // part once per call (contractParts); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a
 // declared conformance identity's reference read at a receiver by the same order (ConformanceInstance).
+// The bound reference (activeRequirementContract) has two setters: PropertyCalls' accessor window (an accessor has no own Type slot,
+// PLAN G457 (R1)(a)) and CheckSignatureTypeConstraints' bracket around a requirement candidate's signature (R7-C2 (b), PLAN G375); a
+// call's boundary (BindCall, SelectionQuery) clears and restores it; a call's requirement reference is otherwise its DeclaringType,
+// substituted through its call slots (SPEC 8.6.4, 9.7.1).
 // Reads the conformance tables and the scope's facts; publishes each answer's hops (ResolutionHops): the conformance paths a projection's
 // specification resolved it through, outermost first, each with the step it resolved, written by the run that made the image and carried
 // by the memo and the associated collection's batch, so a hit never resolves again (DECISIONS BU-76).

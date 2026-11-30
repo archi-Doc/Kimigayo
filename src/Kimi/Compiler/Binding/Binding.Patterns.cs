@@ -344,7 +344,7 @@ public sealed partial class Binding
             borrow = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Ref, [type], origin: this.PlaceOrigin(expression));
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.RecordBorrow(this.borrows, borrow); // Its writer forms it, before the arms bind (Binding.RawOrigins.Borrows).
         }
@@ -727,7 +727,7 @@ public sealed partial class Binding
             }
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.BindingBorrows(plan, this.borrows);
         }

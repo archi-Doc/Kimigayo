@@ -24,7 +24,7 @@ public sealed partial class Binding
     private BoundType? BindObjectAdaptation(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
         Complete(conversion.Right, target);
-        var operation = ExplicitAdaptationPlan.Select(source, target);
+        var operation = ExplicitAdaptationPlan.Select(this, source, target);
         if (operation == ConversionBinding.Identity)
         {
             return this.CompleteIdentity(conversion, target);

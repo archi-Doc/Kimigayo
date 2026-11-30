@@ -284,7 +284,7 @@ G181 (2), H5's Binding hunk, H14, the censuses D0, N0, C0, P0 and E0, D2a, D1 as
 
 | Phase | Window | Content |
 | --- | --- | --- |
-| A/B | R7's start → R7's main line | Front: R7-V1, E1, C1, G416 U0 and U1; D3, C8, N1–N4, N6, N7, I4, I1, P1, P2, E2, SP1 (text), V2, T2's and N5's batches. Middle: R7-Y3, Y1, G147 (8ii)'s split and the defect stream (§5.4); P42's design package with the back. Back: R8-L0, R1a, A1 (a–c), K1 (a–c), S1 |
+| A/B | R7's start → R7's main line | Front: R7-V1, E1, C1, G416 U0 and U1; D3, C8, N1–N4, N7, I4, I1, P1, P2, E2, SP1 (text), V2, T2's and N5's batches. Middle: R7-Y3, Y1, G147 (8ii)'s split and the defect stream (§5.4); P42's design package with the back. Back: R8-L0, R1a, A1 (a–c), K1 (a–c), S1, N6 (N6b, N6c; plan revision 136) |
 | C | R7's main line, R8's families | Front: R7-D2 (b–g), I2, I3's G378, C2–C7, P3–P10, E3–E4, T1, T3, V4, SP1's implementation (P4), O3's non-acceptance parts. Middle: R7-Y2, Y5; the post-flip defects; R9-F1–F5 (with the front's review). Back: R1b, R8-S2, W1, W2, U1, G2 |
 | D | R7 and R8 exits, R9 | Front: R7-P11, E5, O1–O2, T2's deletions, X1–X3; the milestone order resumes (RQ17). Middle: R7-Y4; R9-M1, M2, B1, B2, C1, X1. Back: R8-G1, I1, L1, X1; R9-B1's codegen half |
 
@@ -323,7 +323,7 @@ one window. "F", "M", "B" name the session that loads the unit.
 | Stretch | Front | Middle | Back |
 | --- | --- | --- | --- |
 | First | R7-C1a (tests); G416 U0 with U1; R7-V1a; R7-E1 after G416 U1; D3; C8 | G147 (8ii)'s split units; G338 (with G339, GO, O-39) | R8-L0k; L0b's evidence; R1a |
-| Next | C1b, I1, P1 (test authors; test-only commits); V1b–e; V2; N1 (a–f); N2; N4; N6; N7; I4; P2; E2; SP1's text; T2's reads and N5's batches | R7-Y3; Y1; G396's items (§5.4); P42's design package | R8-A1 (a–c); S1; K1 (a–c; K1b with the middle's G255 C2); P42's design package after R1a's review |
+| Next | C1b, I1, P1 (test authors; test-only commits); V1b–e; V2; N1 (a–f); N2; N4; N7; I4; P2; E2; SP1's text; T2's reads and N5's batches | R7-Y3; Y1; G396's items (§5.4); P42's design package | R8-A1 (a–c); S1; K1 (a–c; K1b with the middle's G255 C2); P42's design package after R1a's review; N6b and N6c (revision 136) |
 | C1–C4 | R7-D2 (b–g); N3 | R7-Y2; the defect stream | R1b; R8-S2; R8-W1a; R8-W1b; R8-U1 |
 | C5–C9 | R7-I2 (its core, then its parts); I3's G378 | Y5 (identity places, with C3); the defect stream (§5.4) | R8-W1c; R8-W2t; R8-W2 (its core, then its parts); R8-W3 |
 | C10–C16 | R7-C2; C3; C4; C5; C6a–c; C7; C9 | the defect stream; R7-P5a, P5b; R9-F1 (split), R9-F1 (loop) | R8-G2 |
@@ -1184,3 +1184,4 @@ frozen.
 | 133 | 2026-11-29 | R7-C9 census row 7's Minor unit (the Middle's Q-898, `claude/m-r7c9ct`@a209f8d440; `artifacts/units/m-c579/d-row-ct.md`) | §5.1's C9 row records that `batch.CheckedTypes` became a `visitedParts` query. No SPEC or IMPL text. |
 | 134 | 2026-11-29 | R7-C9 V2f's landing (the Middle's Q-903; `artifacts/units/m-c579/design-c9v2f.md` r2, recheck `recheck-c9v2f.md`; `review-rev132.md` N4) | §5.1's C9 row marks V2f's part landed (R7-M164). §1.1's R7 row and §5.1's V2 row: `EffectBoundTable` leaves R2b-D3's views waiting for readers; it is the `EffectBounds` DeclQuery kind's output (R7-M164). No SPEC or IMPL text. Nothing frozen. |
 | 135 | 2026-11-28 | R7-P3's core design (the Back's `artifacts/units/r7p3/design-core.md` r2.1; independent review ACCEPT WITH CONDITIONS; F's agreement; the Middle's consent to the C5 orders) | §5.0's P3 family row (:376) names the parts: a2-0 to a2-3, a3, b-k, e2 and m, with l dropped. §5.1's P3 row (:519) gets the step order (SPEC 7.4.4's call contract before completion) and I2 d1 as the prerequisite of a2-3 and the later parts only. The order rows P3 against C5 (:737) and I2 against P3 (:738) follow. DECISIONS R7-M132. No SPEC or IMPL text. Nothing frozen. |
+| 136 | 2026-11-29 | R7-N6's remainder moves to the Back (the Front's census `artifacts/units/f-census-1129/unclassified.md` (2); the Back's agreement 11-29 14:17; N6a landed as the Back's Q-875) | The phase row A/B (:287) and the Next row (:326) list N6 under the Back: N6b (capture entries as nodes; G317, G1465) and N6c (import requirements; G155), designed in `artifacts/units/r7-n6/design.md` draft 5. No SPEC or IMPL text. Nothing frozen. |

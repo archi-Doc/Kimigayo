@@ -349,7 +349,6 @@ public sealed partial class Binding
                 return this.CompleteDependent(call, refused);
             }
 
-            this.activeRequirementContract = evaluation.RequirementContractOf(winnerIndex); // Reset by the finally block.
             if (!this.CompleteSelected(ref evaluation, winnerIndex, out defaults))
             {
                 return null;
@@ -359,7 +358,6 @@ public sealed partial class Binding
         }
         finally
         {
-            this.activeRequirementContract = null;
             if (defaults is not null)
             {
                 this.defaultArgumentScratch.Return(defaults, clearArray: true);

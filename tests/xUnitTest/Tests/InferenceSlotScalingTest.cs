@@ -7,25 +7,31 @@ namespace XunitTest;
 
 public class InferenceSlotScalingTest
 {
+    // A function's, a constructor's and a method's slots (selfcall F1: the method's own slot, then its container's 64 or 129, crossing
+    // a SlotSet word, SPEC 9.7.1).
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void StructuralSlotsHaveNoWordSizeLimit(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void StructuralSlotsHaveNoWordSizeLimit(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
     [Theory]
-    [InlineData(false, 65)]
-    [InlineData(true, 65)]
-    [InlineData(false, 130)]
-    [InlineData(true, 130)]
-    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(bool constructor, int count)
+    [InlineData("function", 65)]
+    [InlineData("constructor", 65)]
+    [InlineData("method", 65)]
+    [InlineData("function", 130)]
+    [InlineData("constructor", 130)]
+    [InlineData("method", 130)]
+    public void AnUnboundHighSlotRemainsRankableAndNamesItsActualSlot(string form, int count)
     {
-        var c = MinimalEmissionTest.Analyze(Wide(count, constructor, true));
+        var c = MinimalEmissionTest.Analyze(Wide(count, form, true));
         Assert.False(c.Binding.Result.IsComplete);
         c.Binding.ReportDiagnostics();
         var record = Assert.Single(TestDiagnostics.Of(c));
@@ -353,7 +359,7 @@ public class InferenceSlotScalingTest
     [Trait("Purpose", "Allocation")]
     public void WarmLargeSlotSetsReuseTheirTailStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Wide(130, true));
+        var c = MinimalEmissionTest.Analyze(Wide(130, "constructor"));
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
         Assert.True(complete, MinimalEmissionTest.Describe(c));
@@ -472,11 +478,22 @@ public class InferenceSlotScalingTest
         return metrics.Mappings + metrics.Comparisons + metrics.CandidateChecks;
     }
 
-    private static string Wide(int count, bool constructor, bool unbound = false)
+    // `count` slots T0.. of a function, a constructor's structure or a method: the method's own slot is the last, T(count - 1), after
+    // its container's T0..T(count - 2) in its call slots, fixed by the receiver; `unbound` leaves the last slot without a parameter.
+    private static string Wide(int count, string form, bool unbound = false)
     {
         var slots = string.Join(", ", Enumerable.Range(0, count).Select(i => $"T{i}"));
         var parameters = string.Join(", ", Enumerable.Range(0, count - (unbound ? 1 : 0)).Select(i => $"p{i}: T{i}"));
         var values = string.Join(", ", Enumerable.Repeat("n", count - (unbound ? 1 : 0)));
+        if (form == "method")
+        {
+            var outer = string.Join(", ", Enumerable.Range(0, count - 1).Select(i => $"T{i}"));
+            var closed = string.Join(", ", Enumerable.Repeat("i32", count - 1));
+            return $"struct Wide<{outer}>\n    public var n: i32 = 0\n    public func wide<T{count - 1}>(self: ref/Self, {parameters}) => ()\n" +
+                $"func call(w: ref/Wide<{closed}>, n: i32)\n    w.wide({values})\n";
+        }
+
+        var constructor = form == "constructor";
         return (constructor ? $"struct Wide<{slots}>\n    public init({parameters}) => ()\n" : $"func wide<{slots}>({parameters}) => ()\n") +
             "let n: i32 = 42\n" + (constructor ? "let result = Wide.init" : "wide") + $"({values})";
     }

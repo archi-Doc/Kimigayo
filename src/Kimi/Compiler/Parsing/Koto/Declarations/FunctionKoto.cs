@@ -274,8 +274,8 @@ public sealed class FunctionKoto : DeclarationKoto
     [Transitional("R7", Reason = "Closure plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BoundClosure? ClosureStorage
     {
-        get => HirTables.PlanOf(this).Plan as BoundClosure;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.ClosureStorage(this);
+        set => HirTables.WriteClosureStorage(this, value);
     }
 
     /// <summary>Gets or sets the end of the header, the closing parenthesis of the parameter list (SPEC 23.1 relates a closure end there).</summary>
@@ -398,25 +398,25 @@ public sealed class FunctionKoto : DeclarationKoto
         this.Body = new CodeBlockKoto(owner.CodeContext) { Parent = this };
     }
 
-    // Non-owning execution view: accessor syntax, source boundaries and Origin binders
-    // remain unchanged. Ownership and native lowering share the ordinary function ABI.
-    internal FunctionKoto(BoundAccessor accessor)
-        : base(accessor.Declaration!.CodeContext, accessor.Declaration.Span)
+    // Non-owning execution view of an accessor's declaration, made by Binding.AccessorFunction, which writes its facts (its BoundAccessor
+    // is the plan-row slot HirTables.Accessor reads): accessor syntax, source boundaries and Origin binders remain unchanged. Ownership
+    // and native lowering share the ordinary function ABI.
+    internal FunctionKoto(PropertyAccessorKoto declaration, string name, AccessorInputs inputs)
+        : base(declaration.CodeContext, declaration.Span)
     {
-        this.Accessor = accessor;
-        this.Name = accessor.Property.Symbol.Name + "." + accessor.Kind;
-        this.Parent = accessor.Declaration.Parent;
+        this.Name = name;
+        this.Parent = declaration.Parent;
         this.parameters = new();
-        if (accessor.Receiver is not null)
+        if ((inputs & AccessorInputs.Receiver) != 0)
         {
-            var name = accessor.Declaration.ParameterNames.Receiver;
-            this.parameters.Add(new("self", "self", new IdentifierNameKoto(accessor.Declaration, "self"), null) { ExternalNameSpan = name, InternalNameSpan = name });
+            var span = declaration.ParameterNames.Receiver;
+            this.parameters.Add(new("self", "self", new IdentifierNameKoto(declaration, "self"), null) { ExternalNameSpan = span, InternalNameSpan = span });
         }
 
-        if (accessor.Input is not null)
+        if ((inputs & AccessorInputs.Input) != 0)
         {
-            var name = accessor.Declaration.ParameterNames.Value;
-            this.parameters.Add(new("value", "value", new IdentifierNameKoto(accessor.Declaration, "value"), null) { ExternalNameSpan = name, InternalNameSpan = name });
+            var span = declaration.ParameterNames.Value;
+            this.parameters.Add(new("value", "value", new IdentifierNameKoto(declaration, "value"), null) { ExternalNameSpan = span, InternalNameSpan = span });
         }
 
         foreach (var parameter in this.parameters)
@@ -424,25 +424,6 @@ public sealed class FunctionKoto : DeclarationKoto
             this.AttachParameter(parameter);
         }
     }
-
-    internal BoundAccessor? Accessor { get; }
-
-    // SPEC 15.6.4, DECISIONS R4-M154 r2.1: the declaration whose syntax binds this function's Origins and its inputs' Origins, an erased
-    // signature's Binder: an accessor view's BoundAccessor.Binder, else the function.
-    internal Koto OriginBinder => (Koto?)this.Accessor?.Binder ?? this;
-
-    // An execution view of a static initializer, retaining its original syntax and source location.
-    internal FunctionKoto(BoundProperty property)
-        : base(property.Declaration.CodeContext, property.Declaration.Span)
-    {
-        this.StaticInitializer = property;
-        this.Name = property.Symbol.Name + ".initialize";
-        this.Parent = property.Declaration.Parent;
-        this.BoundSymbol = new(this.Name, BindingSymbolKind.Function, this, property.Symbol.Scope);
-        this.RefreshStaticInitializer();
-    }
-
-    internal BoundProperty? StaticInitializer { get; }
 
     /// <summary>Consumes the function body.</summary>
     /// <param name="reader">The token reader.</param>
@@ -493,26 +474,12 @@ public sealed class FunctionKoto : DeclarationKoto
     internal void WriteHeaderTo(ref IndentedStringBuilder builder)
         => this.WriteDeclarationTo(ref builder, headerOnly: true);
 
-    internal void RefreshStaticInitializer()
+    // An accessor view's syntax from its accessor's declaration; Binding.AccessorFunction writes its facts.
+    internal void RefreshAccessor(PropertyAccessorKoto declaration)
     {
-        this.ExpressionBody = this.StaticInitializer!.Declaration.InitializerKoto;
-        this.ReturnType = this.StaticInitializer.Declaration.TypeKoto;
-        this.BoundSymbol!.Type = this.StaticInitializer.Type;
-        this.BindingState = BindingState.Resolved;
-    }
-
-    internal void RefreshAccessor()
-    {
-        var accessor = this.Accessor!;
-        this.Body = accessor.Declaration!.Body as CodeBlockKoto;
-        this.ExpressionBody = this.Body is null ? accessor.Declaration.Body : null;
-        this.ReturnType = accessor.Declaration.ReturnType;
-
-        for (var i = 0; i < this.Parameters.Count; i++)
-        {
-            this.Parameters[i].Type.BoundType = i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input;
-            this.Parameters[i].Type.BindingState = BindingState.Resolved;
-        }
+        this.Body = declaration.Body as CodeBlockKoto;
+        this.ExpressionBody = this.Body is null ? declaration.Body : null;
+        this.ReturnType = declaration.ReturnType;
     }
 
     /// <summary>Adds top-level syntax to this generated function.</summary>

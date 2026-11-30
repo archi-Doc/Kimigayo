@@ -20,8 +20,8 @@ public sealed class ArrayLiteralKoto : ExpressionKoto
     [Transitional("R7", Reason = "Fill-length plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal BoundLength? FillCount
     {
-        get => HirTables.PlanOf(this).Plan as BoundLength;
-        set => HirTables.PlanFor(this, value is not null).Plan = value;
+        get => HirTables.FillCount(this);
+        set => HirTables.WriteFillCount(this, value);
     }
 
     /// <summary>Initializes a new instance of the <see cref="ArrayLiteralKoto"/> class.</summary>

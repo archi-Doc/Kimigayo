@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // A Place's key by its path, and the layers at a Place (SPEC 5.7 Origins, Reading a Field, Writing a Field; C-189; contract in
 // TyCtxt.Raw.cs). Responsibility: the one step of a Place's path (Select, Base), from a root's key (PlaceKey.Root, a called function's
-// parameter key, TyCtxt.ParameterKey, or a Closure call's receiver key, TyCtxt.ReceiverKey), and the parts the value at a key holds at its own address with each raw layer's step at
+// parameter key, TyCtxt.ParameterKey, a Closure call's receiver key, TyCtxt.ReceiverKey, or an erased destruction's receiver key,
+// TyCtxt.ErasedReceiverKey), and the parts the value at a key holds at its own address with each raw layer's step at
 // the Place (OwnLayers, over OwnParts: the storage walk's by-value criterion, ByValue); on a parameter path, each key's declared
 // counterpart (Signature) and the kept Type whose binding the declaration does not show a part lies in (OwnLayer.Kept, SPEC 15.6.4; PLAN G823).
 // Inputs: Holdings' entries and the stored parts Binding's instances keep (Instance, WrittenAt); a path's dereference is PathOrigin's one
@@ -17,10 +18,12 @@ namespace Kimi.Compiler;
 // Written, Holder, Signature, the Loan mark and the Let mark: a part reached both through a Loan's Type argument and directly, or both
 // within a `let` and a `var` environment binding, is listed both ways), so a parameter key may list a part a root key of the same Type
 // lists once.
-// Invariants: a function of the key (and of the selected part); every producer of a key (Select, Base, Leading, a Past key) steps the
-// Signature by the one rule (View, then Binding.Retention.Declared.cs's pairing and Below); Hidden only where the declared counterpart, in the declaring
-// function's view, is an abstract Type of that function itself; total over what Binding accepts (an unbound part: Type null, one
-// Unsupported entry); allocates nothing warm. The `self` test reads the step Holdings publishes (Own; Own with Raw on a past entry),
+// Invariants: a function of the key (and of the selected part); every producer of a key (Select, Base, Leading, a Past key: PastKey, the
+// one former of Select's past step and OwnParts' layers and parts) steps the Signature by the one rule (View, then
+// Binding.Retention.Declared.cs's pairing and Below); Hidden only where the declared counterpart, in the declaring function's view, is
+// an abstract Type of that function itself, or at P's own entry past an erased destruction's receiver borrow (TyCtxt.ErasedReceiverKey,
+// PlaceKey.ErasedPart; SPEC 16.3.3); total over what Binding accepts (an unbound part: Type null, one Unsupported entry);
+// allocates nothing warm. The `self` test reads the step Holdings publishes (Own; Own with Raw on a past entry),
 // never the raw Origin role (DECISIONS BU-24).
 // Must not: decide a pun, a covering, a designation or what a hidden layer reaches (A5's), read a solved Origin, a call's arguments or
 // retention (the storage walk's limit included).
@@ -34,8 +37,10 @@ namespace Kimi.Compiler;
 /// rule and carrier convention (StorageAt.Signature, DECISIONS BU-113: DeclaredRun, SignaturePast, Below) and, as that walk's (PLAN
 /// G935 c3-2), read in the function's view (View, SPEC 8.2.3; Binding.Retention.Declared.cs): below a part an identity premise gives a
 /// form, it is the form's counterpart. Inside the binding of an abstract Type of that declaration it is the
-/// abstract Type itself, kept below (SPEC 15.6.4: the binding is hidden; PLAN G823); null on any other path.</summary>
-internal readonly record struct PlaceKey(BoundType? Type, BoundType? Written, BoundType? Holder, int Case, BoundType? Through, BoundType? Signature = null)
+/// abstract Type itself, kept below (SPEC 15.6.4: the binding is hidden; PLAN G823); null on any other path. <see cref="ErasedPart"/>:
+/// the destroyed part P on an erased destruction's receiver key (TyCtxt.ErasedReceiverKey), on the key past its borrow, and on the keys
+/// inline steps (`with`) give from that one; null elsewhere.</summary>
+internal readonly record struct PlaceKey(BoundType? Type, BoundType? Written, BoundType? Holder, int Case, BoundType? Through, BoundType? Signature = null, BoundType? ErasedPart = null)
 {
     /// <summary>Gets a root's key: a local's, a parameter's or a call input's Type, reached through no dereference.</summary>
     /// <param name="type">The root's Type.</param>
@@ -75,7 +80,8 @@ internal readonly record struct OwnLayer(BoundType? Layer, HoldStep Step, PlaceK
     /// <summary>Gets the abstract Type of the called function's own declaration whose binding the part lies in, where its declared Type
     /// does not show it (SPEC 15.6.4, 5.7 Calls; PLAN G823, G935 C-370): only on a parameter path (TyCtxt.ParameterKey); Origins erased,
     /// the interned Type <c>TyCtxt.EntryType</c> gives a kept storage's entry and <c>OutputRetention.Handed</c> lists, so a reader
-    /// compares it with those by identity. Null for a part no such binding hides. What such a raw layer or reference reaches is the
+    /// compares it with those by identity; Erase(P) on P's own entry past an erased destruction's receiver borrow (TyCtxt.ErasedReceiverKey;
+    /// SPEC 16.3.3). Null for a part no such binding hides. What such a raw layer or reference reaches is the
     /// reader's (15.6.4: a raw layer adds no reach of its own, unless a callable the contract hands the body writes that Type,
     /// OutputRetention.Handed; a safe reference keeps the routes).</summary>
     internal BoundType? Kept { get; init; }
@@ -122,6 +128,11 @@ public sealed partial class Binding
         }
 
         var complete = true;
+        if (at.ErasedPart is { } erased && ReferenceEquals(at.Type, erased))
+        {
+            into.Add(new(null, HoldStep.Abstract, at) { Kept = this.types.Erase(erased) }); // SPEC 16.3.3: the erased call's P, its own abstract part.
+        }
+
         var payload = at.Case >= 0 ? this.View(at.Signature) : null;
         for (var j = 0; at.Case >= 0 && complete && j < at.Type.Components.Count; j++)
         {
@@ -189,9 +200,9 @@ public sealed partial class Binding
         var past = new PlaceKey(null, null, null, -1, at.Through);
         for (var i = start; i < this.retentionHeld.Count; i++)
         {
-            if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: { } target } entry)
+            if (this.retentionHeld[i] is { Step: not HoldStep.Loan, Part: not null } entry)
             {
-                past = new(target, entry.Written, entry.Holder, -1, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry));
+                past = this.PastKey(type, entry, at, declared);
                 break;
             }
         }
@@ -245,7 +256,7 @@ public sealed partial class Binding
         if (raw && complete)
         {
             var layer = this.retentionHeld[start];
-            var past = new PlaceKey(layer.Part, layer.Written, layer.Holder, -1, this.PastThrough(type, layer, part), this.SignaturePast(signature, type, layer));
+            var past = this.PastKey(type, layer, part, signature);
             into.Add(new(type, this.LayerStep(layer.Step, part), past) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
         }
 
@@ -262,14 +273,19 @@ public sealed partial class Binding
             }
             else if (entry.Step != HoldStep.Loan || entry.Part is null)
             {
-                var (through, reached) = (this.PastThrough(type, entry, part), this.SignaturePast(signature, type, entry));
-                into.Add(new(null, entry.Step, new(entry.Part, entry.Written, entry.Holder, -1, through, reached)) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
+                into.Add(new(null, entry.Step, this.PastKey(type, entry, part, signature)) { Kept = kept, Loan = this.ownLoans > 0, Let = this.ownLet });
             }
         }
 
         this.retentionHeld.RemoveRange(start, this.retentionHeld.Count - start);
         return complete;
     }
+
+    // SPEC 5.7 (C-189): the key past `entry`, a Holdings entry of a value of `type` at `at` read with the declared counterpart
+    // `declared`: the one rule of Select's past step and OwnParts' (a raw layer's and any other part's). The erased receiver's mark
+    // (PlaceKey.ErasedPart) rides its borrow once: it passes only from a key with no dereference, the receiver root.
+    private PlaceKey PastKey(BoundType type, in Hold entry, in PlaceKey at, BoundType? declared)
+        => new(entry.Part, entry.Written, entry.Holder, -1, this.PastThrough(type, entry, at), this.SignaturePast(declared, type, entry), at.Through is null ? at.ErasedPart : null);
 
     // SPEC 5.7 Reading a Field (C-189): the path's last dereferenced layer past a value of `prefix`, whose Holdings entry is `entry`. A
     // `during self` layer (Holdings steps it Own with Raw: DeclaredStep's `self`, review B5) is read with the path's Origin (ReplaceHolder,
