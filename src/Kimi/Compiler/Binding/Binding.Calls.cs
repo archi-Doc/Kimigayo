@@ -467,15 +467,14 @@ public sealed partial class Binding
             selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
         }
 
-        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructorMember && this.inferredConstructionTargets.Contains(constructorMember.Left) &&
-            !this.ValidateFixedConstruction(evaluation, selectedType, winner))
+        if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
         {
-            return Complete(call, null);
-        }
+            if (!this.ValidateFixedConstruction(evaluation, selectedType, winner))
+            {
+                return Complete(call, null);
+            }
 
-        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructedMember && this.inferredConstructionTargets.Contains(constructedMember.Left))
-        {
-            Complete(constructedMember.Left, selectedType);
+            Complete(((MemberAccessKoto)call.Method).Left, selectedType);
         }
 
         // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
