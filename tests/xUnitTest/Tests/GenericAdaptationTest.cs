@@ -205,6 +205,46 @@ public class GenericAdaptationTest
         Assert.Equal((code, at), (error.Code, source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }
 
+    // PLAN G1553 (SPEC 13.5.2, 13.5.3, 13.5.6, 3.8, 15.3.5): an explicit adaptation selects its operation by the Types' structure, a
+    // pair slot's or a local region's Origin set aside, then fits its result against the written target with the relation's variance:
+    // covariant for an Identity Acquisition, exactly the stored Type for a Borrow (13.5.6). An Origin-only difference is A5's record,
+    // never a Type mismatch; a different structure stays one; a raw pointer conversion keeps SPEC 5.4's exact reading. A typed borrow's
+    // written V is the stored Type by normalized identity (13.5.6, 3.8; DECISIONS R7-M176): rhTypedUniqBad and rhTypedRefBad keep its
+    // TypeMismatch_Kd. The case
+    // adaptations of a Copy local (annotAdaptOk, explicitAdaptOk, paramAdaptOk, explicitAdaptBad) keep their owner-case records (PLAN G1514).
+    public static TheoryData<string, string, string> IdentityRows => new()
+    {
+        { "identAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
+        { "uniqAdaptOk", IdentityCaller(string.Empty, "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), string.Empty },
+        { "letAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "let c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
+        { "annotAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c: Cp<s/T> = Cp<s/T>.init(z)", "s/Cp<s/T>"), "TransferRequired_Kd c" },
+        { "explicitAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), "TransferRequired_Kd c" },
+        { "paramAdaptOk", IdentityCaller(", p: Cp<s/T>", "owner or uniq", "var c = p", "s/Cp<s/T>"), "TransferRequired_Kd c" },
+        { "explicitAdaptBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>\n    c.b = z"), "TransferRequired_Kd c" },
+        { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd Cp<s/T>.init(z)" },
+        { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd Cp<s/T>.init(z)" },
+        { "identShapeBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/i32>"), "TypeMismatch_Kd c@Cp<s/i32>" },
+        { "rhCaseUniqBad", IdentityHolder("<s/T>(z: T, ", "s is uniq\n    ", "s/Rh<ref/i32 during w>", "a@follow.r = w\n    return c.r"), "UnprovenOriginRelation_Kd c" },
+        { "rhCaseRefBad", IdentityHolder("<s/T>(z: T, ", "s is ref\n    ", "s/Rh<ref/i32 during w>", "_ = a\n    return c.r"), "UnprovenOriginRelation_Kd c" },
+        { "rhTypedUniqBad", IdentityHolder("(", string.Empty, "uniq/Rh<ref/i32 during w>", "a@follow.r = w\n    return c.r"), "TypeMismatch_Kd c@uniq/Rh<ref/i32 during w>" },
+        { "rhTypedRefBad", IdentityHolder("(", string.Empty, "ref/Rh<ref/i32 during w>", "_ = a\n    return c.r"), "TypeMismatch_Kd c@ref/Rh<ref/i32 during w>" },
+        { "rhTypedRefOk", IdentityHolder("(", string.Empty, "ref/Rh<ref/i32 during x>", "return a@follow.r"), string.Empty },
+        {
+            "rawCaseOk",
+            IdentityCp + "func cast<s/T>(z: T, w: ref/i32, p: raw/Cp<s/T>) -> raw/Cp<s/T during w>\n    s is owner or uniq\n    T is Copy\n" +
+                "    return p@raw/Cp<s/T during w>\n",
+            string.Empty
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(IdentityRows))]
+    public void IdentityRowsSelectByStructureAndFitTheirResult(string row, string source, string records)
+    {
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {(x.Span is { } at ? source.Substring(at.Start, at.Length) : x.Message)}").Order(StringComparer.Ordinal).ToArray();
+        Assert.True(records.Split('|', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).SequenceEqual(found), $"{row}: {string.Join(" | ", found)}");
+    }
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void RepeatedCaseBindingOwnershipAndGenerationAllocateNothing()
@@ -218,4 +258,32 @@ public class GenericAdaptationTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
         Assert.True(valid, MinimalEmissionTest.Describe(c));
     }
+
+    private const string IdentityCp = """
+        struct Cp<h/V>
+            h is owner or uniq
+            V is Copy
+            Self is Copy
+            public var b: V
+            public init(b: V) => self.b = b
+        public func main() => ()
+
+        """;
+
+    private const string IdentityRh = """
+        struct Rh<h/V>
+            h is ref
+            public var r: h/V
+            public init(r: h/V) => self.r = r
+        public func main() => ()
+
+        """;
+
+    private static string IdentityCaller(string parameter, string semantics, string local, string target)
+        => IdentityCp + $"func caller<s/T>(z: T{parameter}) -> T\n    s is {semantics}\n    T is Copy\n    {local}\n" +
+            $"    let a = c@{target}\n    _ = a\n    return c.b\n";
+
+    private static string IdentityHolder(string head, string premise, string target, string use)
+        => IdentityRh + $"func leak{head}x: ref/i32, w: ref/i32) -> ref/i32 during x\n    {premise}origin x outlives w\n" +
+            $"    var c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)\n    let a = c@{target}\n    {use}\n";
 }

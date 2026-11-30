@@ -234,7 +234,7 @@ public sealed partial class Binding
             }
         }
 
-        _ = this.CheckTypeUse(type, result, value, out _);
+        _ = this.CheckTypeUse(type, result, value, OriginVariance.Covariant, out _);
         return result;
 
         BoundType Open(BoundType current, OriginVariance variance)

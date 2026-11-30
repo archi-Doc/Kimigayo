@@ -338,6 +338,38 @@ public sealed partial class Binding
             return false;
         }
 
-        return operation != ConversionBinding.ObjectUpcast || this.ObjectUpcastResult(conversion, scope, source, target) is not null;
+        if (operation == ConversionBinding.ObjectUpcast)
+        {
+            return this.ObjectUpcastResult(conversion, scope, source, target) is not null;
+        }
+
+        if (!this.FitsResult(operation, source, target, conversion.Left, out var fitFailure))
+        {
+            this.FailMismatch(conversion, conversion, source, target, fitFailure);
+            return false;
+        }
+
+        return true;
+    }
+
+    // SPEC 13.5.2, 13.5.3, 13.5.6, 13.6.1, 15.3.5 (PLAN G1553): an operation selected by structure, its Origins set aside (Select), fits
+    // its result against the written target: the operand under the target's layer, at a covariant root, and a safe borrow's referent
+    // exactly (13.5.6: the written V is the stored Type), each layer below the root as the relation makes it (IsInvariantLayer). An
+    // Origin-only difference is a row A5 judges at `value` (R7-O1), never a Type mismatch (SPEC 3.8); `failure` is the fit's, which the
+    // caller records. A raw pointer conversion fits nothing here (SPEC 5.4 reads it exactly), nor an upcast's operand (ObjectUpcastFits
+    // fits its matched base).
+    private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
+    {
+        failure = default;
+        (BoundType Actual, BoundType Written, OriginVariance Root)? fit = operation switch
+        {
+            ConversionBinding.Identity => (operand, target, OriginVariance.Covariant),
+            ConversionBinding.Borrow when target.SafeReferent is { } referent => (operand, referent, OriginVariance.Invariant),
+            ConversionBinding.Borrow => (this.types.Rebuild(target, [operand.Components[0]], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
+            ConversionBinding.Address or ConversionBinding.ObjectCreation or ConversionBinding.ObjectUpcast
+                => (this.types.Rebuild(target, [operand], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
+            _ => null,
+        };
+        return fit is not { } part || this.CheckTypeUse(part.Actual, part.Written, value, part.Root, out failure);
     }
 }

@@ -112,7 +112,7 @@ public sealed partial class Binding
         var fitted = this.types.Pointer(target.Components[0], operand);
         if (!KotoHelper.IsUnsafeContext(conversion))
         {
-            _ = this.CheckTypeUse(fitted, target, conversion.Left, out _);
+            _ = this.CheckTypeUse(fitted, target, conversion.Left, OriginVariance.Covariant, out _);
             return;
         }
 
