@@ -39864,3 +39864,19 @@ current plan's prefix (R7-M* during R7).
     verdict). Cost, which the owner accepted (O-562 (a), 2026-11-28): a disagreeing COFF archive that lld-link links consistently
     fails, and the verdict is per archive, so an archive that disagrees only for names the program does not reference fails too;
     llvm-ar, llvm-lib and the four supplies agree.
+- **T-M69 A native build runs in a process whose Tatara is alive** (Back, 2026-11-29; PLAN G1411; Major; design and probe
+  artifacts\units\b-build\design-g1411.md, probe-g1411.md; the Middle's reviews review-m-g1411.md, review-m-g1411-r2.md and its
+  diff review review-m-impl-g1411.md; the IMPL review review-impl-g1411.md; owner O-561 (c), 2026-11-28 23:12, which covers the vocabulary entry `--Native`). After a Tatara call
+  returns 2 (a fatal LLVM or LLD error, a crash caught by recovery, or LLD's canRunAgain false; tatara.h), every later call of the
+  process returns 2, so a solution's later valid project failed. NativeToolchain.Build, the one entry of a project's native build,
+  owns the process: its own until Tatara.FirstRefusal is non-null, then a fresh compiler process per build,
+  `build --Native <Name.link.json> <input>` (BuildForCaller; IMPL 20.3, 20.3.2), started as a JobProcess (T-M12) under the caller's
+  lock and reporting by JSON lines on its standard output. JobProcess gains a required input, its arguments, every argument quoted
+  as CommandLineToArgvW reads it (the runtime rebuilds the parsed arguments, so a quoted command name still matches: R3's probe);
+  run and test pass none. Solution.LoadProject, one input's load, is shared by PrepareProject and build --Native. The refused build
+  fails as itself and is never retried.
+  - Rejected: a child for every build (about +1.7 s in the dev form and +90 ms in AOT per build, measured under 17-87% load);
+    recovery in-process (LLD's contract; Tatara is linked into kimi.exe); a child per project (loses the solution's LangVersion,
+    misses kimi test); build --Manifest as the child (its parent's lock, no supply check); ending the command at the refusal (a valid
+    project never builds); System.Diagnostics.Process (the child outlived its parent); a child proving its parent (the internal
+    form's contract is stated; test's builds hold no lock either); a bare word left unquoted (dead code: R3's quoted child built).
