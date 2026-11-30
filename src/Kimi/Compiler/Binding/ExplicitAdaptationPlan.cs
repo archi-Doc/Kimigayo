@@ -27,11 +27,14 @@ internal sealed class ExplicitAdaptationPlan
     internal static bool Derives(ConversionBinding operation, BoundType? source, BoundType? target)
         => operation is ConversionBinding.Pointer or ConversionBinding.Identity && source is { IsPointer: true } && target is { IsPointer: true };
 
+    // SPEC 13.5.2: the operation is selected by the written target and the operand's Type structure, every Origin set aside
+    // (SameStructure); the result's Origins are fitted after selection (Binding.FitsResult). A raw pointer conversion keeps SPEC 5.4's
+    // exact reading (PointerOperation).
     internal static ConversionBinding Select(Binding binding, BoundType source, BoundType target, bool shorthand = false)
     {
         if (target.IsPointer && shorthand && !ReferenceEquals(source, target))
         {
-            return ReferenceEquals(source, target.Components[0]) ? ConversionBinding.Address : ConversionBinding.None;
+            return binding.SameStructure(source, target.Components[0]) ? ConversionBinding.Address : ConversionBinding.None;
         }
 
         if (target.HandleMode is not null)
@@ -39,16 +42,16 @@ internal sealed class ExplicitAdaptationPlan
             if (source.HandleMode is not null)
             {
                 return source.Semantics != target.Semantics ? ConversionBinding.None
-                    : ReferenceEquals(source, target) ? ConversionBinding.Identity : ConversionBinding.ObjectUpcast;
+                    : binding.SameStructure(source, target) ? ConversionBinding.Identity : ConversionBinding.ObjectUpcast;
             }
 
-            return source.Semantics == SemanticsKind.Owner && ReferenceEquals(source, target.Components[0])
+            return source.Semantics == SemanticsKind.Owner && binding.SameStructure(source, target.Components[0])
                 ? ConversionBinding.ObjectCreation : ConversionBinding.None;
         }
 
         if (target.SafeReferent is { } referent)
         {
-            return ReferenceEquals(source, referent) ? ConversionBinding.Borrow : ConversionBinding.None;
+            return binding.SameStructure(source, referent) ? ConversionBinding.Borrow : ConversionBinding.None;
         }
 
         if (target.IsObjectBorrow)
@@ -56,7 +59,7 @@ internal sealed class ExplicitAdaptationPlan
             if ((source.HandleMode is not null || source.IsObjectBorrow) &&
                 (target.Semantics != SemanticsKind.ObjUniq || source.Semantics is SemanticsKind.Obj or SemanticsKind.ObjUniq))
             {
-                return ReferenceEquals(source.Components[0], target.Components[0]) ? ConversionBinding.Borrow : ConversionBinding.ObjectUpcast;
+                return binding.SameStructure(source.Components[0], target.Components[0]) ? ConversionBinding.Borrow : ConversionBinding.ObjectUpcast;
             }
 
             return ConversionBinding.None;
@@ -67,7 +70,7 @@ internal sealed class ExplicitAdaptationPlan
             return PointerOperation(source, target);
         }
 
-        if (ReferenceEquals(source, target))
+        if (binding.SameStructure(source, target))
         {
             return ConversionBinding.Identity;
         }

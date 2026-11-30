@@ -541,7 +541,7 @@ public class DependencyConfigurationTest
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => solution.Check(cancellation.Token));
-        Assert.Empty(c.Project.BuildMetadata);
+        Assert.Null(c.Project.BuildMetadata);
     }
 
     [Trait("Purpose", "Allocation")]

@@ -340,7 +340,7 @@ public sealed partial class Binding
             return actual;
         }
 
-        if (this.CheckTypeUse(actual, expected, node, out var failure))
+        if (this.CheckTypeUse(actual, expected, node, OriginVariance.Covariant, out var failure))
         {
             return node.BoundType = expected;
         }
