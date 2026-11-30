@@ -37384,13 +37384,13 @@ Closure row of `MirCases.Branch`).
     close; G1012 keeps the `finally`'s fault.
   - Amended by PLAN G1010 (R9 part B, Q-724, 2026-11-24): `Project.TryCreate` and `DependencyResolver.Load` classify only their own
     reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read) and the
-    configuration's two types around `ProjectFile.Load` (its deserializer's span a recorded limit, PLAN G1363); any other exception in
+    configuration's type around `ProjectFile.Load` (one type since R9-M15; its deserializer's span was a recorded limit, G1363); any other exception in
     a load propagates. The check entry owns the load's unit result (`CheckService.Load`: Blocked `ProjectLoadFailed_Kd` per failure,
     or one `CheckFaulted_Kd` at the project file), which `check --Format json` publishes and every language-server unit of the
     project shares; `WorkspaceCheck.Reusable` is the one reuse rule (a loaded project or a unit's result kept while its inputs are
     valid, unless Faulted). A load's every reason is written once through the service and logged. `ProjectFile`'s map checks own a
-    key's kind: one reader of a setting name, a key that is not a name the configuration's own note, so no reader exception leaves
-    `ProjectFile.Load` for a text `ConfigurationText` accepts (R9 part B's Revision 2). The Open line's `Project.TryCreate`'s
+    key's kind: one reader of a setting name, a key that is not a name the configuration's own note (R9 part B's Revision 2); a value
+    that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
@@ -37454,6 +37454,38 @@ Closure row of `MirCases.Branch`).
     rollback of six state pieces, a third run for a Drop chain; P1: the prefix is 7-9 % of the FIFO); a snapshot of the admission state
     at the miss (a second copy of each piece); a per-process store of analysed library bodies (B's ruling 1 on the parent design,
     O-381 (b)); the clean-end step (above).
+
+- **R9-M15 The project load's one failure type: the walk owns value kinds, a value read keeps Tinyhand alone (PLAN G1363, G1365)**
+  (Middle, 2026-11-30; Major; amends R9-M12 (its parse bullet: the callers receive the parse's failure as Load's
+  `ProjectConfigurationException`, not `TinyhandException`; and its G1010 amendment); under SPEC 23.1.2, 23.2.3, IMPL 20.1, 20.2;
+  design review ACCEPT WITH CONDITIONS, C1-C3)
+  - Rule: `ProjectFile.Load` throws only `ProjectConfigurationException` for the file's failures, one note per independent failure;
+    the text's parse (`ConfigurationText.ToBinary`, R9-M12) is its one note. Any other exception is the compiler's: it reaches
+    `CheckService.Load` (Faulted). `Project.TryCreate` and `DependencyResolver.Load` catch that type alone, so a dependency's parse
+    or value failure is the resolver's `InvalidConfiguration`, the root's form ("Invalid project configuration '<leaf>': …"), no
+    longer `InvalidProjectInput` (the read-failure path); `DependencyResolutionTest` pins that code.
+  - Three steps. The walk (`ValidateMapNames`) owns setting names, map kinds (one reader, `ReadSettingMap`: "{position} must be a
+    map.", the position naming the value: `NativeRequirements target 't'`, `Test.Environment`), OutputKind's rule (`KindOf`, the
+    setter's mapping too; the setter's fallback is an invariant) and NativeLibraries' array record rules (a nil or ill-typed record,
+    a self record without Name, a repeated self Name). The value read reads every other entry alone, framed as a one-entry map, by
+    `TinyhandSerializer.Deserialize<ProjectFile>` with one catch (`TryRead<T>`: "{setting} has an ill-typed value.", IMPL 20.2).
+    Construction reads, with no catch, exactly the named entries of the settings without a note; a failed setting reads as its
+    default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
+  - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
+    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
+  - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
+    initializers over `KotonohaIdentifier`, `DependencyReference`, `PackageSource`, `Testing.TestSettings`, `NativeRequirement`,
+    `CompileTimeSetting`, `NativeLibraryInput` and `NativePackageTarget`. A member with a custom formatter or a rule in its setter
+    joins the walk (`WalkReadsValue`, the set named once); its read is never left inside the value read's catch.
+  - Rejected: classifying by `InnerException` (a type list over a span with compiler code); a string-backed OutputKind (a second
+    representation); re-reading after a failure (try-then-fallback); one shared instance read setting by setting (relies on Tinyhand
+    reusing it); the shorthand's rule in the walk (a second owner beside `ValidateSupply`).
+  - Residual: the root's re-read of its serialized settings (`BuildTarget`, Project.cs:564; DependencyResolver.cs:394) is a load
+    too; a round trip whose text the walk rejects is the root's `InvalidConfiguration` (Blocked), not Faulted (PLAN G1605).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (36 rows),
+    `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
+    `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
+    `CheckJsonOutputTest.AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException`.
 
 ## Tatara (adopted 2026-11-19)
 
