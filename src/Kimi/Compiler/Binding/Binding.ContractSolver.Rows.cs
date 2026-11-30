@@ -84,12 +84,16 @@ public sealed partial class Binding
     // the keepers' rows (PremiseRefines and FirstRows, KeepRows) and a closure's filing (CloseRoot, FileClosure's serial).
     private bool WalkComplete => this.enumerateCompletion == Completion.Complete;
 
-    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`.
-    private static bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract)
+    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
+    // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
+    // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
+    // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
+    private static bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, IdentityClasses? classes)
     {
         for (var i = 0; rows is not null && i < rows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
+            if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
+                (classes is not null && IsBoundContractReference(row) && IsBoundContractReference(contract) && classes.Same(row.Type!, contract.Type!))))
             {
                 return true;
             }
@@ -144,14 +148,14 @@ public sealed partial class Binding
             entry.Rows.TryGetValue(subject, out var kept) && (ReferenceEquals(key, subject) || entry.Rows.TryGetValue(key, out keyed)))
         {
             this.ScopeReads.Limit ??= kept.Limit ?? keyed.Limit; // W6: the limit the kept rows' walk wrote (Not replayed)
-            return RowsRefine(kept.Rows, contract) || RowsRefine(keyed.Rows, contract);
+            return RowsRefine(kept.Rows, contract, classes) || RowsRefine(keyed.Rows, contract, classes);
         }
 
         var (index, prepared, enclosing) = this.EnterRows(subject, view, serial, classes, final);
         try
         {
             var (rows, keyRows, limit) = this.EnumerateClosed(subject, key, view, index);
-            var refines = RowsRefine(rows, contract) || RowsRefine(keyRows, contract);
+            var refines = RowsRefine(rows, contract, classes) || RowsRefine(keyRows, contract, classes);
             if (!refines && this.enumerateDepth == 1)
             {
                 this.ReadIdentityLimit(null, scope, classes);

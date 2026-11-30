@@ -813,7 +813,9 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.12b, J1): a proposition is identified by its normalized complete Types (SPEC 8.3.1), its Contract
         // reference's arguments included (R7-C2c2 c2-5a: a completed projection there is interpreted as in the subject, 8.2.3), each in
-        // its class's form in the proposition's view, so request and facts meet here.
+        // its class's form in the proposition's view, so request and formed facts meet here. Enumerate's row (2) Contract references
+        // are not formed (SupplyOf, normalize off): they meet the formed request through J2 (RowsRefine: IdentityClasses.Same,
+        // R7-C2c3 P4).
         var subject = this.NormalizedForm(constraint.Subject, scope, out completion);
         var required = constraint.RequiredType;
         if (required is not null)

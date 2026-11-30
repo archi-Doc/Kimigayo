@@ -256,6 +256,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:FirstRows=1 key",
         "Binding.ContractSolver.Rows.cs:IndexClassKeys=1 key",
         "Binding.ContractSolver.Rows.cs:PremiseRefines=1 key",
+        "Binding.ContractSolver.cs:Ask=2 key",
         "Binding.ContractSolver.cs:EnumerateMates=2 key",
         "Binding.ContractSolver.cs:SameClass=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
@@ -975,7 +976,10 @@ public class ArchitectureRulesTest
     // (RowJoins, JoinRoot) reads class keys and numbers them, comparing no Types. G1406-30: the walk's supply instances (SupplyOf,
     // DropSupply) form ContractSupply's items (MoveNext) and split them (AddConjuncts) into a list kept by reference keys. R7-C2c2: the walk's class
     // keys (SameClass, and ClassKey and CongruentKey in Binding.TypeIdentity.Keys.cs) are walk members too, so no judgment is reached from
-    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild).
+    // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). R7-C2c3 (d) α: the recording's ask (Ask), its
+    // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
+    // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
+    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf).
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
@@ -983,14 +987,15 @@ public class ArchitectureRulesTest
         [
             "Enumerate", "EnumerateLink", "EnumerateMates", "HeadDepth", "ClauseHeads", "AvailableContractPremise", "AvailableConstraintFact", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
             "RowContract", "RowAtom", "AddRow", "AddSupplyRows", "RecordLinkIdentities", "RecordIdentity", "RowJoins", "JoinRoot", "HoldsOpenLink", "RowWeight", "SupplyOf", "DropSupply",
+            "Ask", "RecordDeclaredIdentities", "DeclaredRows",
         ];
         string[] allowed =
         [
-            "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "AssociatedIdentityMatches", "AvailableConstraintFact",
-            "AvailableContractPremise", "CauseOf", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Contains", "ContractConstraint", "DependentConstraint",
+            "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
+            "AvailableContractPremise", "CauseOf", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Contains", "ContractConstraint", "DeclaredRows", "DependentConstraint",
             "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
-            "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
-            "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",
+            "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
+            "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",
             "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SubjectKey", "SupplyOf", "TryGetValue", "UnresolvedTypeDeclarationContext",
             "WalkAvailable",
         ];

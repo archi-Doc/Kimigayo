@@ -141,8 +141,11 @@ public sealed partial class Binding
     //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
     //   rv.hd-dec). Any other reader compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); a first binding reads Types as given; a pattern's decomposition reads them as given, which is sound only where its
-    //   evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it reads in its own view.
+    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
+    //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
+    //   reads in its own view.
     // - Exposure: a form is visible only inside its judging view: J1's normalized request and kept readings (per view serial), J3's
     //   compared pair (transient), J4's pair within the branch and what the branch stores (the solve's solution, read only in the use's
     //   own view: the selected call's instantiation), (ii)'s Types in the use's body (its HIR, and MIR through TyCtxt.Premised with the
