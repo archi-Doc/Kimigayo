@@ -308,28 +308,7 @@ public sealed partial class Binding
             }
 
             closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
-
-            // G1406-55 S3 (G1406-49 (4)): each abstract member of E's rows that join the key's class is filed under the key's closure,
-            // as CloseAsked files a part read through its T(G) key, so a later entry at a member reads this closure and closes its class
-            // no second time; a row E keeps for another class of Dec(key) files nothing (its sides have their own keys).
-            for (var i = start; i < this.identityClosed.Count; i++)
-            {
-                var fact = this.identityClosed[i].Fact;
-                if (!last!.Joins(fact.Subject!, key) && !last.Joins(fact.RequiredType!, key))
-                {
-                    continue;
-                }
-
-                if (fact.Subject is { IsAbstractType: true } subject)
-                {
-                    this.identityRoots.TryAdd((scope, subject), closure);
-                }
-
-                if (fact.RequiredType is { IsAbstractType: true } required)
-                {
-                    this.identityRoots.TryAdd((scope, required), closure);
-                }
-            }
+            FileMembers(closure, last);
         }
 
         if (ReferenceEquals(entry, key))
@@ -345,6 +324,33 @@ public sealed partial class Binding
         {
             this.identityClosures.Add(filing);
             return this.identityRoots[(scope, part)] = this.identityClosures.Count - 1;
+        }
+
+        // G1406-55 S3 (G1406-49 (4)): each abstract member of the filed key's rows E that join its class in the last round's table is
+        // filed under its closure, as CloseAsked files a part read through its T(G) key, so a later entry at a member reads this
+        // closure and closes its class no second time; a row E keeps for another class of Dec(key) files nothing (its sides have their
+        // own keys).
+        void FileMembers(int at, IdentityClasses? last)
+        {
+            var (own, start, count) = (this.identityClosures[at].Key, this.identityClosures[at].Start, this.identityClosures[at].Count);
+            for (var i = start; i < start + count; i++)
+            {
+                var fact = this.identityClosed[i].Fact;
+                if (!last!.Joins(fact.Subject!, own) && !last.Joins(fact.RequiredType!, own))
+                {
+                    continue;
+                }
+
+                if (fact.Subject is { IsAbstractType: true } subject)
+                {
+                    this.identityRoots.TryAdd((scope, subject), at);
+                }
+
+                if (fact.RequiredType is { IsAbstractType: true } required)
+                {
+                    this.identityRoots.TryAdd((scope, required), at);
+                }
+            }
         }
     }
 
