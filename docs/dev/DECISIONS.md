@@ -33048,6 +33048,52 @@ Closure row of `MirCases.Branch`).
     or a copy per write); a rebuild on either version (R7-M120's rejected key, which turns a broken contract into a silent rebuild);
     making every region write move `originStateVersion` (it widens G74's and the oracle's throws to every region write in a
     request).
+- **R7-M175 The storage of every Arg but a PreparedInput ends with the parameters scope, as a StorageDead after its destruction** (Middle,
+  2026-11-29; PLAN G1549; Major) SPEC 15.6, 15.6.4, 15.6.5, 15.6.6, 16.2.1, 16.2.2, 16.3.1-16.3.2, 7.2.3.
+  - **Cause:** only Var and Temp locals registered a StorageDead (`MirBuilder.Allocated`), so an Arg's only end in MIR was a Drop, built
+    only where something may need drop. A parameter of a no-drop Type had no end, and neither did a destructor's receiver whose Fields
+    need no drop, nor a Consuming call's Closure environment whose captures need none. A5 never checked a live Loan of them there.
+    Accepted examples: `func f(x: i32)` with `let c = slot(); c@follow = x@ref`, where c reaches storage the body does not own; a
+    `drop` body's `c@follow = self.v@ref`.
+  - **Rule:** `MirBuilder.ArgumentAt`, the one site that makes an Arg (a parameter's storage begun at the body's entry), reads the
+    local's `MirLocalRole`:
+    - every Arg but a default template's PreparedInput registers its StorageDead in the parameters scope before its destruction;
+    - that destruction is the layer's parts (`Cleanup.Fields`) for the destructor's receiver (Role Receiver, no owner, 16.3.1), and a
+      Drop where its Type may need drop for any other Arg.
+  - **Resulting order:** an exit cleans up each parameter's Drop then its StorageDead, last parameter first (16.2.1, 7.2.3). A `drop` body
+    runs its Scope Exit, then the layer's Fields and base, then the receiver's StorageDead (16.3.2), located at the `drop` declaration.
+  - **PreparedInput:** it is the caller's pending slot (7.2.3), whose storage the caller's temporaries scope ends, so it has none.
+  - **Vocabulary and validator:** the StorageDead row admits Arg locals (`MirVocabulary`, `MirValidator` StorageLocal); StorageLive stays
+    Var and Temp.
+  - **Outside the rule:** a layer body (R7-M115) has no Arg. A constructor's `_0` is a Return local, outside the rule; A5 already checks
+    its Field Loans (a constructor storing `self.v@ref` into storage the body does not own is rejected on dev).
+  - **Return shape:** the parameters scope is no longer empty, so a `return` that departed nothing (a constant or omitted operand with
+    nothing live) secures its result in an R5-M50 Result temp with its delivery block and a parameters-scope node, and every other
+    return in a body whose Args need no drop gains the node (16.2.2: the result is delivered after the Scope Exit). `Departs` is
+    unchanged: skipping Arg StorageDeads there would be a consumer deciding by form. In tests/mir: 2 Result bodies, 61 node bodies.
+  - **Caused only:** a conflict at a parameter's end that only a Refuted relation causes (returning or storing `x@ref` past its bound) is
+    derived by rule W (R4-M132) and keeps one record, the relation's (15.6.5:923).
+  - **A Closure call's result at a captured parameter's end:** by 15.6.4's per-argument retention, `c(p)`'s result carries what a read
+    through its receiver `c@ref` carries, the capture's Loan on p included, whichever of the referent Env's Origins it names (Binding's
+    `result {0 Content, 1 Value}`, R4-M126, R4-M148). So `func f(p: ref/i32) -> ref/i32 during p` returning `c(p)` over
+    `func [p@ref] (v: ref/i32 during p) -> ref/i32 during v` is rejected at p's end, as dev already rejects the local twin at the
+    local's end. Rejected: a per-Origin retention (only the Origin the result names), which 15.6.4 does not state and which would make
+    dev's local-twin rejections false errors.
+  - **Moves (Q13):** accepted -> rejected (Q17 class 1, one `ComparisonLoanConflict_Kd` each): MirBorrowsTest's f3, twoI, selfOwn,
+    drop and envOwn, and ClosureEnvironmentOriginTest's hdr_par_early and hdr_par_late. Added records on rejected programs, counted:
+    `ComparisonLoanConflict_Kd` +30 (ClosureResultOriginTest 27, ClosureEnvironmentOriginTest, ResultPremiseTest and
+    LocalOriginClauseTest one each), every base record kept. flatAtReturn gains a `FlatStore OwnStepDeparture_Kd` Warning.
+  - **Generated code:** StorageDead emits nothing. At a flagged Arg it is a clear flag point, so O0 gains one dead `store i8 0` per flag
+    per exit node (`FunctionCodegen.Flags.Points`); the return shape adds the Result temp's alloca, store and load and the new blocks
+    at O0. O2 is identical (T-389's A/B: 13 kernels, code differs in 0; `artifacts/units/g1549/ab/slot-run.log`), and compile time is within noise (T-389, 12 rounds B/A': Bind within; Analyze max 1.017, Generate max 1.026; O0 not
+    recorded, a window's slot).
+  - **Rejected:**
+    - `Inline` skipping a template Arg's StorageDead: the template's own R26 check would still lose its slot-rooted Loans at p_i's end,
+      accepting DefaultArgumentBorrow_Kd programs;
+    - registering at the non-template creators: one rule at two sites;
+    - a mode parameter on `ArgumentAt`;
+    - A5 taking a Return as every Arg's end: a consumer reconstructing a storage end;
+    - a StorageLive at the entry.
 - **R7-M177 A composed destruction row with no output at its receiver takes route 1 there** (Middle, 2026-11-30; PLAN G1575;
   design `artifacts/units/m-fnvalue-drop/` r2.9 and m-ruling items 24-30, implementation review `review-impl.md`) SPEC 16.3.3,
   15.6 Holders, 15.6.4. Amends R4-M221.
