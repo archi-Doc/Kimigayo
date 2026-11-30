@@ -117,9 +117,10 @@ public sealed partial class Binding
 
     // SPEC 8.11.4: the bounds a call through an abstract Callable input may use under the calling definition's premises, those of the
     // premises with the call's signature and an equal or stronger receiver: the signature its selection chose (CallPlan.DeclaredSignature,
-    // a published row's OneCallable), never chosen again here.
+    // a published row's OneCallable), never chosen again here. Proven is available; an Unknown after the pass is as without the
+    // analysis (PLAN G651 U2).
     internal bool CallableBounds(BindingSymbol? definition, BoundType input, BoundType signature, SemanticsKind receiver)
-        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition));
+        => this.AvailableCallableEffects(input, signature, receiver, this.EffectPremises(definition)) == ConstraintProof.Proven;
 
     // SPEC 8.10: a Callable input's one signature and its receiver access under a definition's premises (TryCallable), which a published
     // row's Callable input must declare (TyCtxt.Published); null where it has several signatures or none.
@@ -151,7 +152,7 @@ public sealed partial class Binding
             var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
             rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
         }
-        else if (!this.AvailableCallableEffects(type, use.Signature, use.Receiver, this.EffectPremises(definition)))
+        else if (this.AvailableCallableEffects(type, use.Signature, use.Receiver, this.EffectPremises(definition)) != ConstraintProof.Proven)
         {
             rows.Add(new(SourceRef.Of(use.At), code, requirement, null, null, default, Owner: false, EffectRule.Confined));
         }
