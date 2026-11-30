@@ -472,7 +472,7 @@ public sealed partial class Binding
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
             // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract).Proof, true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);

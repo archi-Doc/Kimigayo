@@ -881,7 +881,7 @@ public sealed partial class Binding
             // only failure, read from the failed input: FailedSignature, never selected; an Error is the candidate's Error. A clause
             // refuted beside a failed signature fails the candidate first, so the reference keeps that clause's record, beside an Error
             // verdict too (an independent record, where a proof combining both was Error and rested).
-            if (proof == ConstraintProof.Proven && (proof = this.CheckSignatureTypeConstraints(function, use, null)) == ConstraintProof.Refuted)
+            if (proof == ConstraintProof.Proven && (proof = this.CheckSignatureTypeConstraints(function, use, null).Proof) == ConstraintProof.Refuted)
             {
                 return CandidateApplicability.FailedSignature;
             }
