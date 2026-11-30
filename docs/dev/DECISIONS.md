@@ -9647,7 +9647,8 @@ resumed by R4-M86 (2026-10-20).
 - **BU-22** (amended by R4-M161 (r2-1b): an Owned verdict also carries the Origin it rests on and its parts that are not Proven, a
   proof-scope read like the U fact, and an Owned failure no work judged is a derived failure on its failed operand context (BU-75);
   amended by R4-M155: the channel also carries a Callable proof's U fact, under BU's conditions 1-3 and design-r2 Amendments 4-5;
-  amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot)
+  amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
+amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L))
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
@@ -33195,6 +33196,36 @@ Closure row of `MirCases.Branch`).
     `0 Chain store 0`). Rows with none are read at the row's receiver key. These rows are disjoint (`OutputAt` decides). Removal:
     the open question's unit (Keep reads the row's receiver key), or its closure as SPEC-equivalent. (2) The pun rule's call scan
     over composed drops (twoHopDirectBad: 15.6.4 item 1's reach-on comes only from PunCall's queue; PLAN G1575).
+- **R7-M178 The Callable effect bound is a proof part** (Middle, 2026-11-30; R7-C5 CE; Major; design
+  `artifacts/units/m-c5r3/design-ce.md` r2.5, reviews `review-r2.md` and `review-f-r25.md`, rulings `m-ruling.md` items 1, 10 and
+  12-15) SPEC 8.11.4, 8.3.3.
+  - **Contract.** `AvailableCallableEffects` (`Binding.CallableEffects.cs`) answers `ConstraintProof`. It is Proven where a
+    matching premise declares the bound. It is Refuted in two cases: where the scope states no Callable premise with a covering
+    receiver and the bound whose signature can match (signatures are compared only where both are free of abstract parts; no limit
+    read, as AvailableEffectBounds' `bounded`), or where none confines over a complete closure. It is Unknown only where such a
+    premise is stated and the cut rows miss it. That refusal is read into the proof in progress (ReadIdentityLimit -> RefuseProof),
+    joins the scope as L and settles only where the answer is L (BU-22). One predicate, CallablePremiseBound, reads a premise's
+    receiver and bound for both the test and the row loop. Dependence is Finality's, not the derivation's (8.3.3). The test's
+    Refuted reads neither ClassForm's premise error nor FirstRows' kept limit; an IncompatibleContractImplementation_Kd it gives is
+    independent, since no premise in the chain can confine.
+  - **Readers.** CompatibleRequirement records IncompatibleImplementation on Refuted only. Its callers are the conformance's arm
+    and an inherited conformance's path (`Binding.InheritedConformances.cs`:335-337), where an R path over cut rows now becomes L. The after-pass readers (Hover, CallableBounds, AddCallableObligation) read Proven as available (PLAN
+    G651 U2).
+  - **Removes** the bool answer and its test-only Koto overload, the limit's record on an exact miss (rev-cfx, rev-cfx-sig,
+    rev-cfx-rcv) and the Language record beside a limit on a valid program (tw-veq80, ce-b2-v, c5-eff-v).
+  - **Open.** PLAN G1600 keeps the signature reading's limit. PLAN G1601: an I program whose bounded premise's subject is refuted
+    against the goal's only past the cut (rev-cfx-u, tw-sabs) loses its IncompatibleContractImplementation_Kd beside the limit's
+    AnalysisLimit_Kd. That ICI was read from the goal's Limited reading, whose record is reported, so its removal is dependent by
+    rule W (WORKFLOW Q13), counted in the commit; dev's ICI beside a read limit is the bool answer's form, which records ICI on V
+    programs (tw-veq80, ce-b2-v, tw-subj), a conservative Language error.
+  - **Rejected:** (1) keeping the bool and asking the limit again in CompatibleRequirement (a second copy of the limit rule at a
+    consumer); (2) a scope opened by the judge (on dev its close at nesting 0 answers Error, which the conformance's arm turns into
+    the same ICI); (3) a bool kept beside the proof for the after-pass readers (two forms of one answer); (4) reading the limit on
+    every miss over a Limited reading: a miss that no row could change does not depend on the cut, so an independent Language record
+    would become a Resource one (rev-cfx; 23.1.2); (5) comparing ClassForms in the test: a signature with an abstract part is compared
+    over a cut reading, so a failed test would be a Refuted that depends on the cut (ce-b2-v; 8.3.3); (6) a subject condition in the
+    test: no published reading refutes the premise's subject against the goal's soundly (the joint reading is a no-op, one side's
+    reading is unsound on tw-subj, equality alone on tw-veq80); the fact is Binding.TypeIdentity's (G1601).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
