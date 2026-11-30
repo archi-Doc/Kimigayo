@@ -33493,9 +33493,13 @@ Closure row of `MirCases.Branch`).
     selects no callee, so an argument's failed acquisition stops none of its other judgments and its parts keep their own records
     (ValueCalls.cs:20-:26, BU-96). A named trial folds a failed acquisition into its verdict (CallSelection.Candidates.cs:35-:40);
     a value trial does not (ValueCalls.cs:21-:26).
-  - **Kept until PLAN G1599 (a3).** A value call's call-contract check (CallableSelection.cs's receiver and parameter-shape
-    loop), its dispatch (`FailCallableCandidates`) and its loop's call of the shared ranking (`SelectBest`, CallableSelection.cs:163)
-    keep their own path, though they mean the shared steps; they leave by G1599's removal condition.
+  - **Kept by contract (a3, G1599).** A value call's receiver and parameter-shape loop (CallableSelection.cs:112-:133) is SPEC
+    8.10's check of the Callable signatures gathered at the use, an error at the call whatever its arguments (7.4.4). It is not the
+    call contract that `CheckCallShapeContracts` checks (7.4.4 step 2, over generic slots). Like SPEC 9.6's receiver loop and
+    `CheckGatheredParameterShapes` (ContractCalls.cs:98-:124), it shares the shape rule (`ParameterShapesConflict`) and keeps its own
+    record. Its dispatch writes premise parties (`FailCallableCandidates`); a named dispatch's party facts read declarations. It
+    records as a failed selection (`FailWaitingSelection`). It ranks with the one ranking owner (`SelectBest`, CallableSelection.cs:163);
+    `ClassifySelection`'s other arms read `CallEvaluation`, which (3) rejects for this form.
   - Rejected: a new pipeline record with `CallEvaluation` its evaluation output (two records of one call, the call's inputs copied
     or forwarded); a form kind or mode in the record (a switch arm per form); a trial reading `FnSig.Input`'s partial value (an
     open candidate whose partial input mismatches would be Inapplicable instead of Pending, so a call beside it would select another
