@@ -37585,8 +37585,8 @@ Closure row of `MirCases.Branch`).
     failure: a too deeply nested file is an Input error, never a fault. The span is that one library call, so it hides no compiler
     defect.
   - A read of a user's input is classified by one predicate, `CheckInputSource.IsReadFailure` (I/O, access, a path the host cannot
-    name), applied only around the read: by the command layer's selection, `DependencyResolver` (with `TinyhandException`),
-    `CheckJsonOutput` and the language server's `DiskReader` (its five lists). `Project`'s source reads keep their I/O and access
+    name), applied only around the read: by the command layer's selection, `DependencyResolver` (with `TinyhandException`)
+    and the language server's `DiskReader` (its five lists). `Project`'s source reads keep their I/O and access
     kinds (a listed path cannot fail to be named; a null one is a caller's broken contract, the front end's fault), and
     `DependencyLock.Validate` its own (its catch spans the lock's comparison, compiler code).
   - `kimi test`: the pinned executable, its case manifest and the artifact map are the runner's startup (IMPL 20.6.4: 3), not the
@@ -37790,6 +37790,29 @@ Closure row of `MirCases.Branch`).
     - the rule on `Project` taking the configured array (review (8): a second same-named member beside the recording one);
     - routing the server's Test unit with "" through test preparation here, because the key's "" selects the host for an implicit
       project, not the session's target (PLAN G1617).
+- **R9-M17 `check --Format json` reads `Solution`'s selection (PLAN G1259)** (Middle, 2026-12-01; Major; under IMPL 20.3, 20.3.1,
+  20.2.2 and SPEC 23.2.3; design review REVISE then ACCEPT WITH CONDITIONS)
+  - Rule: every command selects through `Solution`'s selection (IMPL 20.3.1). `CheckJsonOutput.Create` reads it
+    (`new Solution(kimigayo).LoadForBuild(null, options, args)`, then `SolutionFile.Projects`; CheckJsonOutput.cs:71-85) and keeps
+    no selection logic. It reads three published facts:
+    - the selection's Input error (`CommandInputException`, R9-M12) is the document's Blocked result (SPEC 23.2.3), not a command
+      input error;
+    - the selection's count: `kimi.check/2` holds one unit, so a count other than one gets the same record (zero is SPEC 23.2.3's
+      Input error; several are valid and stay S1015's);
+    - the solution's `LangVersion` (IMPL 20.2.2) reaches the selected project as text `check` sets it (CheckJsonOutput.cs:110-111).
+  - Under `/2` a selection failure, or a count other than one, is the unit's one `ProjectLoadFailed_Kd` with `project` `""` and no
+    location (CheckJsonOutput.cs:87-90). Removal condition: S1015's `kimi.check/3`, which moves it to the command.
+  - Limit: one input. `args.Length > 1` (CheckJsonOutput.cs:66-70) keeps the base's Blocked record and note before selection; it
+    reads only the word count. Removal condition: PLAN G1258's implementing unit, whichever option the owner picks.
+  - Rejected: (a) fixing the copy in the envelope by adding the `.kimisln` and candidate branches (a third copy); (b) restructuring
+    first, moving the solution's settings into `PrepareProject` (not behaviour-preserving: CompilationSpecificationTest,
+    DependencyConfigurationTest and NativeToolchainTest seed `Solution.Projects` directly and rely on `Build`/`BuildCore`'s
+    assignment); (c) no limit, where several inputs take `Solution`'s present answer and newly accept an open owner question's
+    forms with an input silently dropped.
+  - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` (F2, F3, F3', F5, F10, and guards F11, the empty selection,
+    and L1);
+    `SourceListingFailuresProduceBlockedDocuments` (was `DirectoryReadFailuresProduceBlockedDocuments`; its trigger moved to the
+    project's source listing). SolutionInputTest asserts F1, F4, F6, F8 and F9 at the owner's layer.
 
 ## Tatara (adopted 2026-11-19)
 
