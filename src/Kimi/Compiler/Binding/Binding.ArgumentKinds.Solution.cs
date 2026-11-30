@@ -70,8 +70,8 @@ public sealed partial class Binding
         internal Binding Binding;
         internal InvocationKoto Call;
         internal Koto Binder;
-        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf); default for a Case, a
-        // property or a value call.
+        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), or a property's accessor
+        // (PropertyCalls) or a value solve's function binder (ResultPremises); default for a Case and a value call's own solution.
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal ReadOnlySpan<BoundType?> ExplicitTypes;

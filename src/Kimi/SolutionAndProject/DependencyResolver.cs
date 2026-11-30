@@ -252,15 +252,14 @@ internal sealed class DependencyResolver
             return new([], [.. failures]);
         }
 
-        if (this.target.Length == 0)
+        // IMPL 20.3: the root's target is its selection (ProjectFile.SelectTarget), whose failure is the partition's.
+        var (target, failure) = root.Configuration.SelectTarget(this.target);
+        if (failure is not null)
         {
-            if (root.Configuration.Targets.Length != 1)
-            {
-                return new([], [new("TargetSelection", "Dependency resolution requires one configured target or an explicit --Target.")]);
-            }
-
-            this.target = root.Configuration.Targets[0];
+            return new([], [new("TargetSelection", failure)]);
         }
+
+        this.target = target!;
 
         var identities = new Dictionary<(string Id, string Version), int>();
         var paths = new HashSet<string>(this.inputs.Comparer) { root.Path };

@@ -11,7 +11,7 @@ public sealed partial class Binding
 
     internal static bool SupportsIdentityAcquisition(BoundType type)
         => type.HandleMode is not null ||
-            type.Semantics is SemanticsKind.Owner or SemanticsKind.Raw;
+            type.Semantics is SemanticsKind.Owner;
 
     // SPEC 13.5.3: E@copy is bound as the Identity acquisition of a proven-Copy value.
     internal static bool IsCopyOperation(ConversionKoto conversion)
@@ -202,8 +202,10 @@ public sealed partial class Binding
     private bool IsNeverValue(Koto operand, BoundType type)
         => ReferenceEquals(type, BoundType.Never) && !this.IsBarePlace(operand);
 
-    // SPEC 3.5: a same-Type acquisition Copies a proven-Copy value and transfers a temporary; a Non-Copy Place needs @move.
-    private BoundType? CompleteIdentity(ConversionKoto conversion, BoundType type)
+    // SPEC 3.5: a same-Type acquisition Copies a proven-Copy value and transfers a temporary; a Non-Copy Place needs @move. SPEC 13.5.3:
+    // the `source` selected by structure fits the written `type` (FitsResult). SPEC 23.1.2: the fit and the acquisition are both judged,
+    // their inputs independent, the fit first (as ObjectUpcastFits and CheckAdaptationCase).
+    private BoundType? CompleteIdentity(ConversionKoto conversion, BoundType source, BoundType type)
     {
         var scope = this.ConstraintScope(conversion);
         // Copy alone admits borrow Types, whose normalized targets select Borrow rather than identity.
@@ -212,9 +214,20 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.UnprovenConstraint);
         }
 
+        var fits = this.FitsResult(ConversionBinding.Identity, source, type, conversion.Left, out var failure);
+        if (!fits)
+        {
+            this.FailMismatch(conversion, conversion, source, type, failure);
+        }
+
         if (this.IsBarePlace(conversion.Left) && this.ProveCopy(type, scope, conversion) is not ConstraintProof.Proven and var copyProof)
         {
             return this.ProofRestsOnLimit(conversion, copyProof) ? null : this.FailAcquisition(conversion, BindingFailure.TransferRequired, conversion.Left);
+        }
+
+        if (!fits)
+        {
+            return null;
         }
 
         conversion.ConversionBinding = ConversionBinding.Identity;
@@ -301,6 +314,7 @@ public sealed partial class Binding
 
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
+        conversion.RawClaim = RawClaim.None; // Each binding's admitted cases raise it (CheckPointerClaim).
         var syntax = ConversionTargetSyntax(conversion);
         if (syntax is TypeSemanticsKoto follow && follow.Names(Constants.FollowOperation))
         {
@@ -405,7 +419,7 @@ public sealed partial class Binding
             }
 
             if (pattern.IsObjectBorrow && (actual.HandleMode is not null || actual.IsObjectBorrow) &&
-                !ReferenceEquals(actual.Components[0], pattern.Components[0]))
+                !this.SameStructure(actual.Components[0], pattern.Components[0]))
             {
                 return this.BindObjectUpcast(conversion, scope, actual, pattern);
             }
@@ -436,8 +450,8 @@ public sealed partial class Binding
                 ? this.AdaptObjectBorrow(conversion.Left, pattern, actual, scope, true, out adapted, out _, out _)
                 : this.AdaptInput(conversion.Left, FixedPattern.Open(pattern), actual, scope, null, null, out adapted, out _, out _, explicitBorrow: true);
             if (!fits ||
-                !this.IsSubtype(adapted.Components[0], pattern.Components[0]) ||
-                (pattern.Origin is not null && !this.CheckTypeUse(adapted, pattern, conversion, out failure)))
+                !this.FitsResult(ConversionBinding.Borrow, actual, pattern, conversion.Left, out failure) ||
+                (pattern.Origin is not null && !this.CheckTypeUse(adapted, pattern, conversion, OriginVariance.Covariant, out failure)))
             {
                 return failure.IsCondition ? this.RecordMismatch(conversion, conversion, adapted, pattern, failure)
                     : this.RecordWrite(conversion, this.BorrowFailure(conversion.Left, scope, pattern.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq), conversion.Left);
@@ -647,9 +661,9 @@ public sealed partial class Binding
             return this.BindObjectAdaptation(conversion, scope, source, target);
         }
 
-        if (source.IsPointer || target.IsPointer)
+        if (ExplicitAdaptationPlan.IsRawPointerForm(source, target))
         {
-            return this.CompletePointerConversion(conversion, source, target);
+            return this.CompletePointerConversion(conversion, scope, source, target);
         }
 
         if (!plain)
@@ -659,10 +673,10 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (ReferenceEquals(source, target) && source.Semantics == SemanticsKind.Owner &&
+        if (this.SameStructure(source, target) && source.Semantics == SemanticsKind.Owner &&
             syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
         {
-            return this.CompleteIdentity(conversion, target);
+            return this.CompleteIdentity(conversion, source, target);
         }
 
         // SPEC 8.7.4: a checked conversion between Types that satisfy PrimitiveInteger, including unbound ones, and the
@@ -715,18 +729,18 @@ public sealed partial class Binding
             return Complete(conversion, target);
         }
 
-        if (ReferenceEquals(source, target))
+        if (this.SameStructure(source, target))
         {
             // A Type-only target Copies and never transfers a Non-Copy Place.
             if (SupportsIdentityAcquisition(source))
             {
-                return this.CompleteIdentity(conversion, target);
+                return this.CompleteIdentity(conversion, source, target);
             }
         }
 
         // SPEC 13.5.3: only a numeric conversion changes an owned Core, so an owned Core that is primitive on one side only, or a
         // different position or range Type, has no defined operation: a Type error, not an unimplemented form.
-        if (!ReferenceEquals(source, target) && source.Semantics == SemanticsKind.Owner && target.Semantics == SemanticsKind.Owner &&
+        if (!this.SameStructure(source, target) && source.Semantics == SemanticsKind.Owner && target.Semantics == SemanticsKind.Owner &&
             ((source.Kind == BoundTypeKind.Primitive) != (target.Kind == BoundTypeKind.Primitive) || (IsPositionOrRangeType(source) && IsPositionOrRangeType(target))))
         {
             return this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);

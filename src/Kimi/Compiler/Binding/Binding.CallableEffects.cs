@@ -56,9 +56,12 @@ public sealed partial class Binding
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // e2-7 R3.3, SPEC 8.3.3: a miss over cut rows is the limit's, read by the open site frame's node (QuerySite's carrier) into the
-        // proof in progress (RefuseProof); over complete rows it is Refuted.
-        return confined ? ConstraintProof.Proven : this.ReadIdentityLimit(this.consultationNode, scope, classes) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
+        // e2-7 R3.3, SPEC 8.3.3: a miss over cut rows is the limit's, read into the proof in progress in ReadIdentityLimit's proof-channel
+        // form, the judge itself with no node (R7-C5 r3): in a conformance's own parts the declaration's one refusal joins the verification
+        // scope as L, so a second conformance path of the Type rests on no other path's record (Finality). The inherited reader
+        // (VerifyInheritedConformance's CompatibleRequirement) runs before that scope: outside every proof the refusal settles at once
+        // (RefuseProof) and the miss rests on no part (PLAN G207). Over complete rows it is Refuted.
+        return confined ? ConstraintProof.Proven : this.ReadIdentityLimit(null, scope, classes) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
     }
 
     private static bool ReceiverCovers(SemanticsMask premise, SemanticsKind receiver)

@@ -51,11 +51,11 @@ internal static class CheckJsonOutput
     }
 
     /// <summary>Checks one unit and forms its document.</summary>
-    /// <param name="options">The command options; <c>Target</c> selects the unit's target when the project configures several.</param>
+    /// <param name="options">The command options; <c>Target</c> is the --Target value the project's target selection reads.</param>
     /// <param name="args">The input.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <param name="inputSource">The inputs, or the disk by default.</param>
-    /// <returns>The document; a project that cannot be found, loaded or given one target is Blocked (SPEC 23.2.2).</returns>
+    /// <returns>The document; a project that cannot be found or loaded, or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>
     internal static CheckDocument Create(KimiOptions options, string[] args, CancellationToken cancellationToken, CheckInputSource? inputSource = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -79,25 +79,15 @@ internal static class CheckJsonOutput
             {
                 return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, SourceIdentity.FromPath(input), ex.Message), input, target, CheckMode.Product, options.Debug, inputs.Hashes);
             }
-
-            target = project.ProjectFile.Targets[0];
         }
         else if (CheckService.Load(kimigayo, SourceIdentity.FromPath(input), inputs, out project) is { } failed)
         {
             return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
-        else if (target.Length == 0)
-        {
-            // SPEC 23.2.1: one unit has one target; a project with several needs --Target.
-            var targets = project!.ProjectFile.Targets;
-            if (targets.Length != 1)
-            {
-                return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, SourceIdentity.FromPath(input)), input, target, CheckMode.Product, options.Debug, inputs.Hashes);
-            }
 
-            target = targets[0];
-        }
-
+        // SPEC 23.2.1, 23.2.3: the unit's target is the project's selection (an implicit project's one target); the unit's check records
+        // its failure, and unit.target is then the --Target value or the empty string.
+        target = project!.ProjectFile.SelectTarget(target).Target ?? target;
         var output = CheckService.Run(project!, target, CheckMode.Product, options.Debug, inputs, cancellationToken);
         return CheckDocument.Create(output, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
     }
