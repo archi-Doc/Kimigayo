@@ -96,8 +96,9 @@ public sealed partial class Binding
     // a Property with a custom `get`, unless it is the synthesized direct storage or the final target of a write or an update whose `set`
     // is standard. That target locates the Field's Place, and the target's own getter is not called for it; an update's read by the
     // getter is a value, which no Place walk takes. A getter result, and every path rooted in it, stays a root (11.5). Read by
-    // NextPathStep, PlaceOriginSource, ElementAccess's path roots and ClosureEffects' owned-part climb; NextPathStep's InlinePart case,
-    // IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on their own (D-827).
+    // NextPathStep, Writes (a getter result offers no Write), PlaceOriginSource, ElementAccess's path roots and ClosureEffects'
+    // owned-part climb; NextPathStep's InlinePart case, IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on
+    // their own (D-827).
     private static bool IsGetterResult(Koto node)
         => KotoHelper.UnwrapParentheses(node) is var place && place is not MemberAccessKoto { IsDirectStorage: true } &&
             place.BoundSymbol?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
