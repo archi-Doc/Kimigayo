@@ -752,7 +752,10 @@ public partial class TypeIdentityTest
     // the run): E as Dec links the premise at 40 to x's class. e7-req's limit moves to the header: the declaration's own premise
     // judgment (JudgeFacts, before the bodies) reads its Limited premise closure and records the limit once at the declaration that
     // reaches it (8.3.3), and the use rests on that record (23.1.2). e12-inf-i, e12-inf's adversarial twin (I: the premise gives
-    // R = bool where f's result is i32): the limit or the mismatch, never acceptance.
+    // R = bool where f's result is i32): the limit or the mismatch, never acceptance. R7-C2c3 (F's C2C3-31 item 3): c5c-nc, c5c-sel and
+    // c5c-ef stay at the limit at their use, where acceptance is possible: since K1, FirstRows does not reach a linked fact that
+    // Supply reaches (the PLAN open issue; never a Language record, never an acceptance). Their move to acceptance (Q13 class 3) is
+    // the Front's c5c-read's, the unit that removes the issue.
     public static TheoryData<string, string, string> RefusedReadingReaderRows => new()
     {
         { "c5c-nc", Called(string.Empty, "x: ref/T.(Pq).Up) -> i32", $"    T{Next(40)}.(Pq).Up is Callable<() -> i32>\n    return x()\n"), "AnalysisLimit_Kd: return x()" }, // PLAN G1495 closes (G1406-65; Q13 class 3, counted: dev records NotCallable_Kd alone on this valid program, fe99a67df5 the limit beside it; 23.1.2, one failed requirement)

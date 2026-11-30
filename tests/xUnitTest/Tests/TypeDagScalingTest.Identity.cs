@@ -402,6 +402,54 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // R7-C2c3 (the landing plan's section 7; RP8 times these rows in a T slot). SPEC 8.3.3's own Window, valid (win-v: T is Window
+    // supplies `T.Next.Head is Option<T.Head>`, a ground, so the `let` holds and the program is accepted), and its invalid twin (win-i:
+    // `T.Next.Next.Head` against `Option<T.Head>` needs `T.Head is Option<T.Head>`, a side identical with a proper part of the other,
+    // Refuted by 8.2.3 Decomposition: its one record at the `let`). Each closes within the bound, so no closure is Limited (no
+    // AnalysisLimit_Kd); the rounds are exact (IdentityRounds): 4 and 8 since the k32fix closes each Dec component once (FileClosure;
+    // (B+U) without it measured 12 and 15). K5' measured 3 and 5 without the binding fills' scope writes; K5' left the landing (F's
+    // C2C3-42; c3-3 deletes fills 1, 2 and 8 with its read).
+    [Theory]
+    [InlineData("win-v", "nextHead", ".(Window).Next", 4, "")]
+    [InlineData("win-i", "next2Head", ".(Window).Next.(Window).Next", 8, "NoApplicableOverload_Kd")]
+    public void TheWindowClosesWithinTheRoundBound(string row, string member, string next, int rounds, string codes)
+    {
+        var c = MinimalEmissionTest.Analyze("contract Window\n    Self.(Window).Next.(Window).Head is Option<Self.(Window).Head>\n    associate Next is Window\n" +
+            $"    associate Head\n    func {member}(self: ref/Self) -> ref/Self{next}.(Window).Head\nfunc probe<T>(t: ref/T) -> i32\n    T is Window\n" +
+            $"    let a: ref/Option<T.(Window).Head> = t.{member}()\n    return 0\npublic func main() -> ()\n    return\n");
+        Assert.Equal(codes, string.Join(" ", CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code)));
+        Assert.True(rounds == c.Binding.IdentityRounds, $"{row}: {c.Binding.IdentityRounds} rounds");
+    }
+
+    // R7-C2c3 (section 7's N-key x N-holder row; RP8 times it): K's clauses `Self.(K).Xi is Option^i<Self>` for i = 1..N, each `T.(K).Xi`
+    // asked by a `let` at `Option^i<T>` (valid: K's clause at T, a ground; SPEC 8.2.3, 8.3.2). {K} joins the N classes into one Dec, so
+    // row (5) walks N members at each of N roots: predicted N^2 mate work, so at most 4 times per doubling, the rounds no worse; N = 8,
+    // 16 and 32, each doubling asserted before the next program is formed.
+    [Fact]
+    public void DecWalksAreQuadraticInTheKeysOfOneHolder()
+    {
+        var (w8, w16) = (Work(8), Work(16));
+        Assert.True(w16.Rounds <= 4 * w8.Rounds && w16.Mates <= 4 * w8.Mates, $"rounds {w8.Rounds}, {w16.Rounds}; mate work {w8.Mates}, {w16.Mates} at 8, 16");
+        var w32 = Work(32);
+        Assert.True(w32.Rounds <= 4 * w16.Rounds && w32.Mates <= 4 * w16.Mates, $"rounds {w8.Rounds}, {w16.Rounds}, {w32.Rounds}; mate work {w8.Mates}, {w16.Mates}, {w32.Mates} at 8, 16, 32");
+
+        static (long Rounds, long Mates) Work(int n)
+        {
+            var c = MinimalEmissionTest.Analyze(Source(n));
+            Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
+            return (c.Binding.IdentityRounds, c.Binding.IdentityMateWork);
+        }
+
+        static string Option(int i, string inner) => string.Concat(Enumerable.Repeat("Option<", i)) + inner + new string('>', i);
+
+        static string Source(int n)
+            => "contract K\n" + string.Concat(Enumerable.Range(1, n).Select(static i => $"    associate X{i}\n")) +
+                string.Concat(Enumerable.Range(1, n).Select(static i => $"    Self.(K).X{i} is {Option(i, "Self")}\n")) +
+                "func f<T>(t: ref/T" + string.Concat(Enumerable.Range(1, n).Select(static i => $", x{i}: ref/T.(K).X{i}")) + ")\n    T is K\n" +
+                string.Concat(Enumerable.Range(1, n).Select(static i => $"    let a{i}: ref/{Option(i, "T")} = x{i}\n")) +
+                "    return\npublic func main() -> ()\n    return\n";
+    }
+
     private static string MateSource(string shape, int n)
     {
         if (shape == "members")
