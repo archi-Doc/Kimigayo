@@ -37428,7 +37428,7 @@ Closure row of `MirCases.Branch`).
     toolchain's own calls: (a) the artifact paths with the record's invalidation, (b) the native build or the Library record; such a
     failure fails the build with its message (`Project.ToolchainFailed`, the one rendering; IMPL 20.3, SPEC 23.2.2). The compiler's
     steps run between (a) and (b), outside both catches: the project's own checks, each target's front end and Emission, and the
-    Library record's metadata read (`Project.Build` reads `buildMetadata.Single()` and passes it to `RecordLibrary`). Every other
+    Library record's metadata read (`Project.Build` reads `buildMetadata.Single()` (amended by R9-M16: one value, Project.cs:164) and passes it to `RecordLibrary`). Every other
     exception under the build ends a result as Faulted, through `Project.Faults` and `Project.Publish`: one `CheckFaulted_Kd`
     (Exception, its message the note) at the project file, beside that result's valid records. The project's own result
     (`BuildTargetsAndPublish`, shared by `check`, `emit` and `build`: its configuration, lock and target-selection records) gains
@@ -37478,8 +37478,9 @@ Closure row of `MirCases.Branch`).
     exception's chain, each link the type's full name and its message, outer first, joined by ` ---> `, its head kept under the Note
     limit, formed by `DiagnosticFaults.Create` alone (DIAGNOSTICS §6). The project's own result is `Project.OwnResult` (was
     `BuildTargetsAndPublish`), shared by `check`, `emit` and `build` and by the test unit's `PrepareTests`, whose configuration,
-    TestSources, test-setting, test-identity, test-target and lock records it finalizes the same way; `Project.SelectTargets` is both
-    results' one target selection. The Rejected helper stays rejected: `OwnResult` is one finalization point, the project's own
+    TestSources, test-setting, test-identity, test-target and lock records it finalizes the same way; `Project.SelectTargets` was both
+    results' one target selection; amended by R9-M16 (PLAN G1364): the rule is `ProjectFile.SelectTarget` and decides several too, and
+    `Project.SelectTarget` records its failure. The Rejected helper stays rejected: `OwnResult` is one finalization point, the project's own
     result, shared by its callers, not a helper across the four (`BuildTarget`, `PublishArtifacts` and `Build` keep their own).
 - **R9-M11 The generation result carries the link facts; the link manifest is one table with its readers (R9-B1)** (Middle,
   2026-11-18; the R7-R9 plan's §5.3 unit B1, parts 1 and 2; Major; under R9-M6 and R9-M10; design review REVISE then ACCEPT WITH
@@ -37706,6 +37707,57 @@ Closure row of `MirCases.Branch`).
     `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
     `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
     `CheckJsonOutputTest.AProjectThatDoesNotLoadIsBlockedByItsLoadAndFaultedByAnyOtherException`.
+
+- **R9-M16 IMPL 20.3's target selection is decided once: `ProjectFile.SelectTarget` (PLAN G1364)** (Middle, 2026-12-01; Major;
+  amends R9-M10's G1011 amendment and T-M51; under R9-M12; design r0 ae542de8, review a89e63a6 approve with non-blocking, M's ruling
+  item 1; Q-942)
+  - **Rule:** `ProjectFile.SelectTarget(string? selected)` answers IMPL 20.3 alone, and every caller already holds the `ProjectFile`.
+    - The failures are: no target configured, a `--Target` the project does not configure, and several targets without
+      `--Target`. Each has one note: "At least one compilation target must be configured.", "The selected target is not configured
+      in this project." and "One of the configured targets must be selected.". Otherwise the answer is the one target.
+    - A selection is never several.
+  - **Readers, each adding no clause:**
+    - The project's own result records the failure as one `ProjectPreparationFailed_Kd` at the project (`Project.SelectTarget`, the
+      recording method). This covers `check`, `emit`, `build` (`BuildSelectedTarget`, was `BuildTargets`), test preparation and
+      `run`'s host rule (`RunsOnHost`).
+    - `restore`'s resolver makes it the root's `TargetSelection` failure, and the lock's reasonCode follows.
+    - `CheckJsonOutput` reads the answer for `unit.target` (SPEC 23.2.3), and the unit's check records the failure.
+    - The language server takes the sole target from the rule when the session names none.
+  - **The artifact target (amends T-M51):** `Project.ArtifactTarget()` is the selected target's row or null. The following go:
+    - `NoArtifactTarget` and its out parameter;
+    - the readers' "several" texts: the gate's "Artifact production requires one selected target; select one with --Target." and
+      `PrepareTests`' "Select --Target when a test project has more than one configured target.";
+    - `Solution.PrepareRun`'s command input error.
+
+    The gate keeps only the row's location-only `Unsupported_Kd`. The reason that no longer holds: the selection let several targets
+    through, so each reader had to refuse "several" itself, and `check` checked each of them.
+  - **Ruling 85 (2) superseded.** `run` refused several targets as its command input error before `RunsOnHost`, because the selection
+    let several through and the host rule read every selected target.
+    - Now `run`'s several case is the selection's record, as none and an unconfigured `--Target` already were.
+    - **Reading:** IMPL 20.3 names no record kind for `run`'s target selection. SPEC 23.2.3 ("If a unit's target cannot be
+      established") makes the target the unit's, not the command's input. So the failure is the unit's `ProjectPreparationFailed_Kd`,
+      with or without `--no-build`.
+  - **Removed:** `TargetSelectionRequired_Kd`, which has no producer left. DiagnosticCode is not a closed vocabulary, so no owner
+    approval is needed (M's ruling item 1).
+    - The server's Product unit without a target is checked as `kimi check` without `--Target` (SPEC 23.4; the gap goes to K).
+    - Its Test unit without one keeps `TestTargetUnavailable_Kd` until PLAN G1617.
+  - **Moves the commit's Q13 list leaves out (implementation review N1, N2; M 12-01 05:0x):**
+    - `restore` with an unconfigured `--Target`: resolution stops at the root's selection, so no other failure of the root's
+      graph is reported (load, reference, InvalidConfiguration, LanguageMismatch, and the dependency's TargetMismatch the commit
+      names). Design §2 states this ("nothing else resolves"), as the base already did for none and several. Restore's lines
+      are not check records.
+    - The language server's implicit-project Product unit with an empty target, on a host without a profile row (Linux until
+      B8), moves from `TargetSelectionRequired_Kd` to `ProjectPreparationFailed_Kd` with CreateFromSource's message
+      (WorkspaceCheck.cs:299-303). Design §2 names it, and no test pins it.
+  - **Rejected:**
+    - a text per command (four texts for one rule);
+    - a second code for "several" beside `ProjectPreparationFailed_Kd` for none and an unconfigured `--Target` (G1011);
+    - the language server's host preference inside the rule (SPEC 23.4's choice, not IMPL 20.3's);
+    - checking each configured target (IMPL 20.3);
+    - `CheckJsonOutput` re-counting to name `unit.target`;
+    - the rule on `Project` taking the configured array (review (8): a second same-named member beside the recording one);
+    - routing the server's Test unit with "" through test preparation here, because the key's "" selects the host for an implicit
+      project, not the session's target (PLAN G1617).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -39481,8 +39533,10 @@ current plan's prefix (R7-M* during R7).
     no record without one), `Solution.PrepareRun` (several: the command input error, ruling 85 (2)), `PrepareTests` (several: "Select
     --Target when a test project has more than one configured target."; no row: `Unsupported_Kd`, brief site 8) and
     `NativeToolchain.RunProject` (the row its build used, on any host; none: no build).
-  - **The host rule of run and test (D2):** `Project.RunsOnHost`, before any build, generation or record write: the selected targets
-    are `TargetProfile.Host`'s, else the location-only `Unsupported_Kd` at the project (ruling 97 Q3 (a)). `run` calls it from
+    Amended by R9-M16 (PLAN G1364): the artifact target is `ArtifactTarget()`, the selected target's row or none, with no reason.
+    `Several` is the selection's failure, and the readers' texts and `PrepareRun`'s command input error (ruling 85 (2)) go.
+  - **The host rule of run and test (D2):** `Project.RunsOnHost`, before any build, generation or record write: the selected target (R9-M16)
+    is `TargetProfile.Host`'s, else the location-only `Unsupported_Kd` at the project (ruling 97 Q3 (a)). `run` calls it from
     `PrepareRun` (with or without `--no-build`); `test` after `--list` returns, before the run directory. Test preparation keeps only
     the table rule, so every Test-mode check reads the same unit on every host. JobProcess keeps the launch's own Win32 precondition
     (D5).
