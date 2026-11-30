@@ -257,8 +257,12 @@ internal sealed partial class MirBorrows
             {
                 var step = this.body.Projections[this.lenderSteps[^1]];
                 this.lenderSteps.RemoveAt(this.lenderSteps.Count - 1);
-                var at = step.Kind == MirProjectionKind.Index ? step.Position
-                    : step.Kind is MirProjectionKind.Field or MirProjectionKind.ConstIndex ? step.Arg : -1;
+                var at = step.Kind switch
+                {
+                    MirProjectionKind.Index => step.Position,
+                    MirProjectionKind.Field or MirProjectionKind.ConstIndex => step.Arg,
+                    _ => -1,
+                };
                 index = at < rvalue.Count ? at : -1;
             }
 

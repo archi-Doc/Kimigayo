@@ -313,12 +313,19 @@ internal sealed partial class MirBorrows
             }
 
             var part = cases.Type(row);
-            result = !raw.Element ? Worse(result, this.Within(place, part, on && raw.Lead)) : Sized(type) switch
+            if (!raw.Element)
             {
-                Extent.Positive => Worse(result, this.Within(place, part, on && this.Step(place, type, -1))),
-                Extent.Open => this.Within(place, part, on: false) == PunWrite.Typed ? result : Worse(result, PunWrite.Undecided),
-                _ => result,
-            };
+                result = Worse(result, this.Within(place, part, on && raw.Lead));
+            }
+            else
+            {
+                result = Sized(type) switch
+                {
+                    Extent.Positive => Worse(result, this.Within(place, part, on && this.Step(place, type, -1))),
+                    Extent.Open => this.Within(place, part, on: false) == PunWrite.Typed ? result : Worse(result, PunWrite.Undecided),
+                    _ => result,
+                };
+            }
         }
 
         this.punRaw.RemoveRange(start, this.punRaw.Count - start);

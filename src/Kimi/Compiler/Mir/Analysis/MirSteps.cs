@@ -93,8 +93,16 @@ internal sealed class MirSteps(MirCases cases)
             for (var depth = row.Kind == MirProjectionKind.Base ? row.Arg : 1; @class is { } known && depth > 0; depth--)
             {
                 MirDataflow.Grow(ref into, count + 2);
-                var kind = row.Kind == MirProjectionKind.PairLayer ? MirProjectionKind.Deref : row.Position >= 0 ? MirProjectionKind.ConstIndex : row.Kind;
-                into[count++] = new(kind, known, row.Kind == MirProjectionKind.Base ? 1 : row.Position >= 0 ? row.Position : row.Arg, row.Prefix);
+                var (kind, arg) = row switch
+                {
+                    { Kind: MirProjectionKind.PairLayer, Position: >= 0 } => (MirProjectionKind.Deref, row.Position),
+                    { Kind: MirProjectionKind.PairLayer } => (MirProjectionKind.Deref, row.Arg),
+                    { Kind: MirProjectionKind.Base, Position: >= 0 } => (MirProjectionKind.ConstIndex, 1),
+                    { Kind: MirProjectionKind.Base } => (MirProjectionKind.Base, 1),
+                    { Position: >= 0 } => (MirProjectionKind.ConstIndex, row.Position),
+                    _ => (row.Kind, row.Arg),
+                };
+                into[count++] = new(kind, known, arg, row.Prefix);
             }
         }
 

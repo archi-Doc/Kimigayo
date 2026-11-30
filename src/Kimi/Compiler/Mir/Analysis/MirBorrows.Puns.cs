@@ -156,9 +156,16 @@ internal sealed partial class MirBorrows
     private int PunRead(int root, int i, int pointer, int read)
     {
         var prefix = root < 0 ? null : cases.TypeOf(new MirPlace(root, this.walk[i].Prefix));
-        var judged = this.walk[i].Class == MirStepClass.Raw || prefix?.SafeReferent is not { } referent
-            ? prefix is { IsPointer: true, Components: [var to] } ? this.PunRead(cases.Type(to), pointer, read) : read
-            : types.Punnable(cases.Type(referent)) ? this.PunRead(cases.Type(referent), pointer, read) : read;
+        int judged;
+        if (this.walk[i].Class == MirStepClass.Raw || prefix?.SafeReferent is not { } referent)
+        {
+            judged = prefix is { IsPointer: true, Components: [var to] } ? this.PunRead(cases.Type(to), pointer, read) : read;
+        }
+        else
+        {
+            judged = types.Punnable(cases.Type(referent)) ? this.PunRead(cases.Type(referent), pointer, read) : read;
+        }
+
         return judged == read || this.walk[i].Kind != MirProjectionKind.Deref || !this.LentExactly(new MirPlace(root, this.walk[i].Prefix))
             ? judged : read;
     }
@@ -187,7 +194,12 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var answer = positive && !open && !kept ? Extent.Positive : open || positive ? Extent.Open : Extent.None;
+        var answer = (positive, open, kept) switch
+        {
+            (true, false, false) => Extent.Positive,
+            (_, true, _) or (true, _, _) => Extent.Open,
+            _ => Extent.None,
+        };
         if (answer == Extent.None || (answer == Extent.Open && this.sets.Contains(read, Escaped)))
         {
             return read;
