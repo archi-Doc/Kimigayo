@@ -127,6 +127,8 @@ fn largest @4
   bb18:
       drop _2 -> bb19 [keep] @16
   bb19:
+      StorageDead(_2) @16
+      StorageDead(_1) @12
       goto bb17 @4
   bb20:
       drop _3 -> bb21 [keep] @19 s1
@@ -151,6 +153,8 @@ fn largest @4
       StorageDead(_3) @19 s1
       drop _2 -> bb28 [keep] @16
   bb28:
+      StorageDead(_2) @16
+      StorageDead(_1) @12
       unreachable @18
 fn use @38
   _0: i64 return @43
@@ -158,6 +162,7 @@ fn use @38
   bb0:
     * _0 = largest<i64>(copy _1, const 0_i64) -> bb1 @44
   bb1:
+      StorageDead(_1) @39
       return @44
 fn wrapSome @48
   _0: Option<T> return @51
@@ -172,6 +177,7 @@ fn wrapSome @48
       StorageDead(_2) @58
       drop _1 -> bb2 [elide] @50
   bb2:
+      StorageDead(_1) @50
       return @55
 fn unwrapTry @61
   _0: Option<T> return @65
@@ -223,6 +229,7 @@ fn unwrapTry @61
   bb9:
       drop _1 -> bb10 [elide] @63
   bb10:
+      StorageDead(_1) @63
       goto bb8 @61
   bb11:
       StorageDead(_2) @70
@@ -256,4 +263,5 @@ fn unwrapTry @61
       StorageDead(_2) @70
       drop _1 -> bb21 [elide] @63
   bb21:
+      StorageDead(_1) @63
       return @67

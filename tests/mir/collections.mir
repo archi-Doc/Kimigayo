@@ -41,20 +41,26 @@ fn grow @4
       StorageDead(_5) @17 s1
       StorageLive(_9) @23 s1
     * _9 = len((*_1)) @23 s1
-      goto bb5 check bb6 @22 s1
+      goto bb6 check bb7 @22 s1
   bb2:
       return @4
   bb3:
       _0 = move _10 @4
       goto bb2 @4
   bb4:
-      StorageDead(_9) @23 s1
+      StorageDead(_2) @9
+      StorageDead(_1) @5
       goto bb3 @4
   bb5:
-      _10 = move _9 @22 s1
-      goto bb4 @22 s1
-  bb6:
       StorageDead(_9) @23 s1
+      goto bb4 @4
+  bb6:
+      _10 = move _9 @22 s1
+      goto bb5 @22 s1
+  bb7:
+      StorageDead(_9) @23 s1
+      StorageDead(_2) @9
+      StorageDead(_1) @5
       unreachable @11
 fn lookup @26
   _0: i32 return @33
@@ -77,6 +83,8 @@ fn lookup @26
       StorageDead(_3) @34
       drop _2 -> bb2 [keep] @32
   bb2:
+      StorageDead(_2) @32
+      StorageDead(_1) @27
       return @34
 fn iterate @37
   _0: i32 return @42
@@ -191,7 +199,7 @@ fn iterate @37
       StorageDead(_15) @54 s1
       StorageLive(_27) @64 s1
     * _27 = copy _2 @64 s1
-      goto bb24 check bb25 @63 s1
+      goto bb25 check bb26 @63 s1
   bb14:
       StorageLive(_26) @101 s1
       _26 = discriminant(_18) @101 s1
@@ -238,15 +246,19 @@ fn iterate @37
       _0 = move _28 @37
       goto bb20 @37
   bb22:
-      StorageDead(_2) @44 s1
+      StorageDead(_1) @38
       goto bb21 @37
   bb23:
-      StorageDead(_27) @64 s1
+      StorageDead(_2) @44 s1
       goto bb22 @37
   bb24:
-      _28 = move _27 @63 s1
-      goto bb23 @63 s1
+      StorageDead(_27) @64 s1
+      goto bb23 @37
   bb25:
+      _28 = move _27 @63 s1
+      goto bb24 @63 s1
+  bb26:
       StorageDead(_27) @64 s1
       StorageDead(_2) @44 s1
+      StorageDead(_1) @38
       unreachable @43
