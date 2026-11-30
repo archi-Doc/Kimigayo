@@ -33226,6 +33226,39 @@ Closure row of `MirCases.Branch`).
     over a cut reading, so a failed test would be a Refuted that depends on the cut (ce-b2-v; 8.3.3); (6) a subject condition in the
     test: no published reading refutes the premise's subject against the goal's soundly (the joint reading is a no-op, one side's
     reading is unsound on tw-subj, equality alone on tw-veq80); the fact is Binding.TypeIdentity's (G1601).
+- **R7-M182 A Type's parts are one numbering with one rebuild, and a failed join publishes its kind** (Back, 2026-11-30;
+  R7-P7b-2 commits 1 and 1′, behaviour unchanged; designs artifacts\units\r7p7\design-b2a.md §3-§6 and design-b23-stop8.md d2;
+  B's rulings b-ruling-b23.md (m), (q) and (r)). Commit 2 (the owner's O-560 (a)) builds on these.
+  - **PartRow (representation).** A Type's parts in PartsOf's one numbering are two rows, `PartRow<BoundOrigin>` (Origins) and
+    `PartRow<BoundType>` (Types). Each row is a readonly struct over the Type's own list and then its held instance's list
+    (TyCtxt.HeldInstance), with a `Count` and an indexer and no enumerator, so reading parts allocates nothing.
+  - **Per-index variance.** A Type part's variance by its PartsOf index is `PartVariance(type, index, binding)`: ComponentVariance for
+    an own component and HeldSlotVariance for a held Type slot (design-b3a §3e's numbering), beside OriginArgumentVariance for
+    Origin parts. Relate, Occurrences, PlaceCommonType and ComponentPolarity read a held Type part's variance only through it.
+  - **RebuildParts (component).** Every rewrite and place walk over a Type's parts writes its result through
+    `RebuildParts(type, own, components, origins)`. `own` is the Type the caller built from the own parts: by Rebuild, or by its own
+    Intern where it also changes fields that are not parts (SubstituteTypeCore's lengths, StoredOriginParts' binder lengths,
+    PlaceCommonType's unstated raw Origin). Where the Type has a held instance, RebuildParts rebuilds that instance from the held
+    entries and gives it as `own`'s context (`WithContext(own, MapHeld(type, ..))`). So a held row is rewritten wherever the own rows
+    are, and no walk forms a held context itself.
+  - **One published join failure (representation; d2 §1, §2.1; B's (q) 1, 2, 6).** A join or position that forms no common Type
+    publishes its failure as a `ComparisonFailureKind`, and no site re-runs a comparison to learn it:
+    - SelectCommonType's `out failure` (Binding.ControlFlow.cs:53) replaces `out bool conflict`. The kind is Shape exactly when a
+      source's structural part differs from the first source's (SPEC 15.6.1, `SameStructure`, judged from the first failing pair on),
+      so it does not depend on source order. Otherwise it is the first failing pair's kind, and a CommonOriginType Shape on a pair
+      that SameStructure holds is Position (SPEC 14.9.2 step 2; BU-240's Open kind, open length expressions).
+    - PositionType's `out failure` (Binding.ResultPropagation.Parts.cs:310) is SelectCommonType's. CommonTypeByParts' `ref` failure
+      (:341) replaces `PartsConflict.Typed` (:34); a SameShape miss is Shape.
+    - `ResultContext.ConflictKind` is written by `Conflict(kind)` (Binding.ControlFlow.cs:543) and reset to None in Clear (:510),
+      Wait (:536) and DecideWaiting's re-entry (Binding.ResultPropagation.cs:413), the three places Outcome leaves Conflict.
+    - `JoinFailure` combines several comparisons by one commutative rank: Shape, then the kinds the interim does not cover, then
+      Limit, then Position (a total order; equal ranks by enum value).
+    - Commit 1′ moves no record: each site still records `TypeMismatch_Kd` for any kind but None. Commit 2's FailJoin (BU-156 as
+      amended) is the kind's one record reader.
+  - **`BoundType.RelatesOrigin` (A1; d2 §2.1).** `StoresOrigin || CarriesOrigin` (BindingModel.cs:764, beside StoresOrigin) is the
+    one gate of LocalBorrowType (Binding.LocalRegions.Types.cs:212), OpenPart (:274), MarkMerged (:313) and JudgeCallFit's relation
+    gate (Binding.CallRelations.cs:257). An own row's CarriesOrigin implies its StoresOrigin, so it reads as StoresOrigin until commit
+    2's held fold carries a held instance's Origins (STOP 7 §1).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
