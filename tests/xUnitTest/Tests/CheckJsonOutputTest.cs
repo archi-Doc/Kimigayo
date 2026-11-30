@@ -158,6 +158,31 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.NotNull(record.Repairs);
     }
 
+    // SPEC 23.2.3, IMPL 20.3 (PLAN G1364): the unit's target is the project's selection. Its failure (none configured, several without
+    // --Target, a --Target the project does not configure) is the unit's one ProjectPreparationFailed_Kd record, Blocked, and unit.target
+    // is the --Target value or the empty string. Fail-before: none and several without --Target were TargetSelectionRequired_Kd without a
+    // note.
+    [Theory]
+    [InlineData("", "", "", "At least one compilation target must be configured.")]
+    [InlineData("\"x86_64-pc-windows-msvc\"", "", "x86_64-pc-windows-msvc", null)]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "", "", "One of the configured targets must be selected.")]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc", null)]
+    [InlineData("\"x86_64-pc-windows-msvc\"", "x86_64-unknown-linux-musl", "x86_64-unknown-linux-musl", "The selected target is not configured in this project.")]
+    public void TheUnitsTargetIsTheProjectsSelection(string targets, string selected, string target, string? note)
+    {
+        var folder = Path.Combine(this.directory, "App");
+        Directory.CreateDirectory(folder);
+        var project = Path.Combine(folder, "App.kimiproj");
+        File.WriteAllText(project, $"OutputKind=\"Application\" Targets={{{targets}}}");
+        File.WriteAllText(Path.Combine(folder, "main.kimi"), "::Kimi.Console.writeLine(\"Hello\")");
+        var document = CheckJsonOutput.Create(new KimiOptions { Target = selected }, [project], TestContext.Current.CancellationToken);
+        Assert.Equal(new CheckUnitDescription(project, target, CheckMode.Product, false), document.Unit);
+        Assert.Equal(note is null ? CheckOutcome.Completed : CheckOutcome.Blocked, document.Outcome);
+        Assert.Equal(note is null, document.Accepted);
+        (string Code, string? Note)[] records = note is null ? [] : [(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note)];
+        Assert.Equal(records, document.Diagnostics.Select(static x => (x.Code, x.Note)));
+    }
+
     [Fact]
     public void TheJsonFormFollowsTheSchemaAndRoundTrips()
     {

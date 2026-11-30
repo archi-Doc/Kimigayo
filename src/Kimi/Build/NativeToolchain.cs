@@ -171,7 +171,7 @@ internal static partial class NativeToolchain
     // (JobProcess).
     internal static async Task<int> RunProject(Project project, CancellationToken cancellationToken)
     {
-        var paths = project.ArtifactTarget(out _) is { } row ? ArtifactPaths.Create(project, row) : null;
+        var paths = project.ArtifactTarget() is { } row ? ArtifactPaths.Create(project, row) : null;
         if (paths is null || project.ProjectFile.OutputKind != OutputKind.Application || !File.Exists(paths.Record) || !File.Exists(paths.Executable))
         {
             throw new InvalidDataException("No built Application is available. Run 'kimi build' first.");

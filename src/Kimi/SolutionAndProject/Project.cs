@@ -161,12 +161,12 @@ public partial class Project
     #region FieldAndProperty
 
     private readonly Kimigayo kimigayo;
-    private readonly List<CompilationBuildMetadata> buildMetadata = new();
+    private CompilationBuildMetadata? buildMetadata;
     private List<SourceDocument> additionalSource = [];
     private HashSet<string> kimiFiles = new();
 
-    /// <summary>Gets the prepared input metadata from the most recent build attempt.</summary>
-    public IReadOnlyList<CompilationBuildMetadata> BuildMetadata => this.buildMetadata;
+    /// <summary>Gets the prepared input metadata of the most recent build attempt's selected target, or null when none was prepared.</summary>
+    public CompilationBuildMetadata? BuildMetadata => this.buildMetadata;
 
     /// <summary>Gets or sets the compiler options inherited from the solution.</summary>
     public KimiOptions KimiOptions { get; set; } = new();
@@ -233,12 +233,12 @@ public partial class Project
     }
 
     /// <summary>Checks source semantics without emitting artifacts or invoking native tools.</summary>
-    /// <returns>Whether every configured target passes front-end checks.</returns>
+    /// <returns>Whether the selected target passes front-end checks.</returns>
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks source semantics without emitting artifacts or invoking native tools.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
-    /// <returns>Whether every configured target passes front-end checks.</returns>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>Whether the selected target passes front-end checks.</returns>
     public Task<bool> Check(CancellationToken cancellationToken)
         => this.BuildCore(false, cancellationToken);
 
@@ -257,7 +257,7 @@ public partial class Project
     {
         try
         {
-            if (this.ArtifactTarget(out _) is not { } row)
+            if (this.ArtifactTarget() is not { } row)
             {
                 await this.BuildCore(true, cancellationToken).ConfigureAwait(false);
                 return false;
@@ -284,8 +284,8 @@ public partial class Project
                     return false;
                 }
 
-                // A Library's record restates the front end's metadata of its one checked target (BuildTargets).
-                var metadata = application ? null : this.buildMetadata.Single();
+                // A Library's record restates the front end's metadata of its one checked target (BuildSelectedTarget).
+                var metadata = application ? null : this.buildMetadata;
                 try
                 {
                     if (application)
@@ -332,74 +332,41 @@ public partial class Project
     }
 
     /// <summary>Runs front-end checks and publishes checked LLVM/manifest inputs. Does not invoke LLVM, link, or run.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
-    /// <returns>Whether every configured target published both artifacts.</returns>
+    /// <param name="cancellationToken">Cancels checking and generation.</param>
+    /// <returns>Whether the selected target published both artifacts.</returns>
     public Task<bool> Generate(CancellationToken cancellationToken = default)
         => this.BuildCore(true, cancellationToken);
 
     /// <summary>Checks one unit through the shared check entry (SPEC 23.2.2), with inputs and failures carried by a context.</summary>
     /// <param name="context">The check context; its caller finalizes the diagnostics.</param>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
-    /// <returns>Whether every selected target passes front-end checks.</returns>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>Whether the selected target passes front-end checks.</returns>
     internal bool Check(CheckContext context, CancellationToken cancellationToken)
-        => this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.BuildTargets(false, s.cancellationToken, null, s.context, diagnostics));
+        => this.OwnResult((cancellationToken, context), context, static (project, s, diagnostics) => project.BuildSelectedTarget(false, s.cancellationToken, null, s.context, diagnostics));
 
-    /// <summary>Gets the targets the project's unit selects (IMPL 20.3), the configured ones or the one --Target names; none, with the
-    /// failure, when none is configured or the selected one is not. The one selection rule: SelectTargets records it, and the artifact
-    /// target (<see cref="ArtifactTarget"/>) and the host rule read it.</summary>
-    /// <returns>The selected targets, and the failure when there are none.</returns>
-    internal (string[] Targets, string? Failure) SelectedTargets()
-    {
-        var targets = this.ProjectFile.Targets;
-        var selected = this.KimiOptions.Target;
-        return targets.Length == 0 ? ([], "At least one compilation target must be configured.") :
-            string.IsNullOrEmpty(selected) ? (targets, null) :
-            targets.Contains(selected, StringComparer.Ordinal) ? ([selected], null) :
-            ([], "The selected target is not configured in this project.");
-    }
-
-    /// <summary>Why a project has no artifact target (<see cref="ArtifactTarget"/>): its selection failed (<see cref="SelectedTargets"/>'s
-    /// failure), it selects several targets, or its one selected target has no row in the target table, whose artifacts are Unsupported
-    /// (SPEC 22 ¶1).</summary>
-    internal enum NoArtifactTarget : byte
-    {
-        /// <summary>The selection failed.</summary>
-        Selection,
-
-        /// <summary>Several targets are selected.</summary>
-        Several,
-
-        /// <summary>The one selected target has no row.</summary>
-        NoRow,
-    }
-
-    /// <summary>Gets the artifact target (IMPL 20.3, SPEC 22 ¶1), published once: the row of the one selected target, or none with why.
-    /// Its readers keep their own texts: the gate's records (BuildTargets) and Build, which selects it before the output's paths; run's
-    /// selection (Solution.PrepareRun) and run (NativeToolchain.RunProject, the row its build used); the test target (PrepareTests).</summary>
-    /// <param name="reason">Why there is none, when there is none.</param>
+    /// <summary>Gets the artifact target (IMPL 20.3, SPEC 22 ¶1), published once: the row of the selected target
+    /// (<see cref="ProjectFile.SelectTarget"/>), or null when the selection fails or its target has no row, whose artifacts are
+    /// Unsupported. Its readers record the selection's failure through the project's own result first, so null after a selection is the
+    /// missing row: the gate (BuildSelectedTarget) and Build, which selects it before the output's paths; run (NativeToolchain.RunProject,
+    /// the row its build used); the test target (PrepareTests).</summary>
     /// <returns>The artifact target's row, or null.</returns>
-    internal TargetProfile? ArtifactTarget(out NoArtifactTarget reason)
-    {
-        var (targets, failure) = this.SelectedTargets();
-        reason = failure is not null ? NoArtifactTarget.Selection : targets.Length > 1 ? NoArtifactTarget.Several : NoArtifactTarget.NoRow;
-        return reason == NoArtifactTarget.NoRow ? TargetProfile.Find(targets[0]) : null;
-    }
+    internal TargetProfile? ArtifactTarget()
+        => this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target is { } target ? TargetProfile.Find(target) : null;
 
     /// <summary>The host rule of run and test (IMPL 20.3, 20.6.1; SPEC 22 ¶1: running or testing a program for a target whose executables
-    /// this host does not run is Unsupported), before any build, generation or record write: the selected targets are the host's row's
+    /// this host does not run is Unsupported), before any build, generation or record write: the selected target is the host's row's
     /// (TargetProfile.Host). Otherwise the project's own result (Input partition) records the selection's failure or the location-only
-    /// Unsupported_Kd at the project. Run's several selected targets are its command's input error first (Solution.PrepareRun); a test
-    /// project's selection is one target (PrepareTests).</summary>
+    /// Unsupported_Kd at the project.</summary>
     /// <returns>Whether the project's program may run on this host.</returns>
     internal bool RunsOnHost()
         => this.OwnResult(0, null, static (project, _, diagnostics) =>
         {
-            if (project.SelectTargets(diagnostics) is not { } targets)
+            if (project.SelectTarget(diagnostics) is not { } target)
             {
                 return false;
             }
 
-            if (Array.TrueForAll(targets, static x => x == TargetProfile.Host?.Target))
+            if (target == TargetProfile.Host?.Target)
             {
                 return true;
             }
@@ -460,7 +427,7 @@ public partial class Project
     // is synchronous; do not build another async state machine around every compilation.
     // paths requests build artifacts, including a Library's record even when emit is false.
     private async Task<bool> BuildCore(bool emit, CancellationToken cancellationToken = default, ArtifactPaths? paths = null)
-        => this.OwnResult((emit, cancellationToken, paths), null, static (project, s, diagnostics) => project.BuildTargets(s.emit, s.cancellationToken, s.paths, null, diagnostics));
+        => this.OwnResult((emit, cancellationToken, paths), null, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
 
     // The project's own result, the product's (its configuration, lock and target-selection records) or the test unit's (PrepareTests:
     // its configuration, TestSources, test-setting, test-identity, test-target and lock records), which body reports to its owner: a check
@@ -486,9 +453,9 @@ public partial class Project
         }
     }
 
-    private bool BuildTargets(bool emit, CancellationToken cancellationToken, ArtifactPaths? paths, CheckContext? context, DiagnosticOwner diagnostics)
+    private bool BuildSelectedTarget(bool emit, CancellationToken cancellationToken, ArtifactPaths? paths, CheckContext? context, DiagnosticOwner diagnostics)
     {
-        this.buildMetadata.Clear();
+        this.buildMetadata = null;
         cancellationToken.ThrowIfCancellationRequested();
         var inputs = context?.Inputs ?? CheckInputSource.Disk;
 
@@ -511,35 +478,21 @@ public partial class Project
             valid = !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(projectPath), new(empty, empty), false, inputs));
         }
 
-        if (this.SelectTargets(diagnostics) is not { } targets)
+        if (this.SelectTarget(diagnostics) is not { } target)
         {
             return false;
         }
 
-        // Artifact production's gate: the artifact target (several selected: their record; one without a row: Unsupported). The
-        // selection's own failure ended the sequence above.
-        if ((emit || paths is not null) && this.ArtifactTarget(out var reason) is null)
+        // Artifact production's gate: the selected target's row; one without a row is Unsupported (SPEC 22 ¶1). The selection's own failure
+        // ended the sequence above.
+        if ((emit || paths is not null) && this.ArtifactTarget() is null)
         {
-            if (reason == NoArtifactTarget.NoRow)
-            {
-                this.Unsupported(diagnostics);
-            }
-            else
-            {
-                this.Fail(diagnostics, "Artifact production requires one selected target; select one with --Target.");
-            }
-
+            this.Unsupported(diagnostics);
             valid = false;
         }
 
-        var success = true;
-        foreach (var x in targets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            success &= this.BuildTarget(x, valid, emit, paths, testSources, cancellationToken, null, context);
-        }
-
-        return success;
+        cancellationToken.ThrowIfCancellationRequested();
+        return this.BuildTarget(target, valid, emit, paths, testSources, cancellationToken, null, context);
     }
 
     // The target's part of the one preparation sequence, for a check, a build and a test build (prepared): the graph's resolution and lock
@@ -548,8 +501,7 @@ public partial class Project
     // (SPEC 23.2.2).
     private bool BuildTarget(string target, bool valid, bool emit, ArtifactPaths? paths, HashSet<string>? testSources, CancellationToken cancellationToken, Action<Compilation>? prepared = null, CheckContext? context = null)
     {
-        // A command's target owns its diagnostics, so no earlier target's diagnostics can leak into it;
-        // a check request shares its caller's owner.
+        // A command's target owns its diagnostics; a check request shares its caller's owner.
         var diagnostics = context?.Diagnostics ?? new DiagnosticOwner();
         if (this.FilePath is { } file)
         {
@@ -616,7 +568,7 @@ public partial class Project
             return false;
         }
 
-        this.buildMetadata.Add(compilation.BuildMetadata!);
+        this.buildMetadata = compilation.BuildMetadata!;
 
         // SPEC 23.2.2: a preparation that established no source module (Compilation.AnalyzesNoModule) leaves no source to establish or
         // parse and no phase to run; in Test mode the root's TestSources are skipped too (IMPL 21.3.2: its sources are not checked).
@@ -778,17 +730,16 @@ public partial class Project
         return reads;
     }
 
-    // The selection's record: null after it when the selection fails, which leaves no target to prepare.
-    private string[]? SelectTargets(DiagnosticOwner diagnostics)
+    // The selection's record (ProjectFile.SelectTarget): null after it when the selection fails, which leaves no target to prepare.
+    private string? SelectTarget(DiagnosticOwner diagnostics)
     {
-        var (targets, failure) = this.SelectedTargets();
+        var (target, failure) = this.ProjectFile.SelectTarget(this.KimiOptions.Target);
         if (failure is not null)
         {
             this.Fail(diagnostics, failure);
-            return null;
         }
 
-        return targets;
+        return target;
     }
 
     private void Fail(DiagnosticOwner diagnostics, string message)

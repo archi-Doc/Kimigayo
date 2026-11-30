@@ -698,7 +698,7 @@ internal sealed class WorkspaceCheck
                 var members = item.Members.ToArray();
                 var targets = item.Project.ProjectFile.Targets;
                 var productTargets = settings.AllTargets ? targets : settings.Target is { } target ? [target] :
-                    targets.Length == 1 ? [targets[0]] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
+                    item.Project.ProjectFile.SelectTarget(null).Target is { } sole ? [sole] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
                 if (productTargets.Length == 0)
                 {
                     var key = new UnitKey(path, UnitKind.Product, string.Empty);
@@ -916,11 +916,12 @@ internal sealed class WorkspaceCheck
             return failed; // A failed root's unit and each earlier unit of a project that no longer loads (SPEC 23.2.3).
         }
 
-        if (plan.Key.Target.Length == 0)
+        // SPEC 23.4: a Product unit without a target is checked as `kimi check` without --Target, which records the selection's failure.
+        // A Test unit without one is TestTargetUnavailable_Kd until its key carries the unit's target and test preparation decides (removal
+        // condition: PLAN's open issue on the server's Test unit without a target, found by G1364).
+        if (plan.Mode == CheckMode.Test && plan.Key.Target.Length == 0)
         {
-            return plan.Mode == CheckMode.Test
-                ? CheckOutput.Blocked(DiagnosticCode.TestTargetUnavailable_Kd, plan.Display)
-                : CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, plan.Display);
+            return CheckOutput.Blocked(DiagnosticCode.TestTargetUnavailable_Kd, plan.Display);
         }
 
         return this.start.Runner(inputs.Snapshot, inputs, plan, source, this.start.CancellationToken);
