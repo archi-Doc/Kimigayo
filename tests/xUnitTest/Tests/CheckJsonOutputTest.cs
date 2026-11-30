@@ -46,13 +46,14 @@ public sealed class CheckJsonOutputTest : IDisposable
     // its extra files ("file=text", '|'-separated) and gives the inputs relative to the test directory. A failed selection, or one
     // holding other than one project, is Blocked with one ProjectLoadFailed_Kd on the unit, whose project is "" (kimi.check/2; S1015's
     // /3 moves it to the root). Fail-before: F2 checked C.kimiproj; F3, F3' and F5 were neither a project nor a source file; F10's
-    // project was the directory.
+    // project was the directory. F11 and L1 are guards: dev Blocked them too.
     [Theory]
     [InlineData("F2: IMPL 20.3.1: a directory holding more than one .kimisln is an error naming them", "C", "A.kimisln=Projects={}|B.kimisln=Projects={}", "C", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "More than one solution file in directory: ", "A.kimisln", "B.kimisln")]
     [InlineData("F3: IMPL 20.3.1: a .kimisln selects its projects", "A", "S.kimisln=Projects={\"A.kimiproj\"}", "A/S.kimisln", "A/A.kimiproj", null)]
     [InlineData("F3': IMPL 20.2.2: a project without LangVersion takes its solution's; an unsupported one fails the unit's preparation", "A", "S.kimisln=Projects={\"A.kimiproj\"} Configuration={LangVersion=\"9.9.9\"}", "A/S.kimisln", "A/A.kimiproj", nameof(DiagnosticCode.UnsupportedLanguageVersion_Kd))]
     [InlineData("F5: IMPL 20.3.1: an input A with another extension selects A.kimiproj (PLAN G1274)", "foo.bar", "", "foo.bar/foo.bar", "foo.bar/foo.bar.kimiproj", null)]
     [InlineData("F10: SPEC 23.2.3: a directory's two projects are two units, which kimi.check/2 cannot hold", "D", "E.kimiproj=", "D", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 2.")]
+    [InlineData("F11: SPEC 23.2.3: an empty selection is an Input error", "A", "S.kimisln=Projects={}", "A/S.kimisln", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 0.")]
     [InlineData("L1: one input until PLAN G1258's unit decides how a solution combines with other inputs", "P", "S.kimisln=Projects={\"P.kimiproj\"}", "P/S.kimisln|P/P.kimiproj", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; give one project file, directory or source file.")]
     public void TheInputIsEveryCommandsSelection(string row, string name, string files, string inputs, string project, string? code, params string[] notes)
     {
