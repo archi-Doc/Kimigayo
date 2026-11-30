@@ -106,7 +106,7 @@ public sealed partial class Binding
                 return ReferenceEquals(argument, generic.TypeArguments[0].BoundType) ? bound : this.types.Intern(BoundTypeKind.Constructed, generic.BoundSymbol, SemanticsKind.Owner, [argument]);
             case GenericsKoto generic:
                 return this.Composed(bound, generic.TypeArguments, scope, this.WrittenEnvironment(generic, bound, scope));
-            case ParenthesizedTypeKoto or TypeSemanticsKoto when TransparentInner(syntax) is { } inner:
+            case ParenthesizedTypeKoto or TypeSemanticsKoto when TypeKoto.TransparentInner(syntax) is { } inner:
                 return this.Through(bound, inner, scope);
             case TypeSemanticsKoto { Type: { } layer } when bound.Components.Count == 1:
                 return this.Composed(bound, [layer], scope, null);

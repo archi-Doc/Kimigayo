@@ -179,7 +179,7 @@ public sealed partial class Binding
     // region, or a meet holding one. "Every relation of the call over [its region] is a body row: Binding neither judges nor drops
     // it", so the formation walk leaves it (CheckTypeOriginRelations) to the row the call's step 3 forms for the Type the call
     // instantiates: an input's (RequireInputPremises, JudgePositionRows) or its result's, a constructor's construction Type included
-    // (RequireResultClause, the other caller: RequireResultPremises, JudgeCallClauses). A Type derived from these holds the call's region
+    // (RequireResultClause, the other caller: RequireResultPremises, FormCallClauses). A Type derived from these holds the call's region
     // only through them and rests on their rows. Every other declared relation keeps the formation proof.
     private static bool CallRowRelation(BoundOrigin longer, BoundOrigin shorter) => HoldsCallRegion(longer) || HoldsCallRegion(shorter);
 
@@ -283,13 +283,17 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
-    // the callee without a candidate (no evidence, no equality, no result and no representative), whatever names it, a supplied
-    // parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses; the
-    // premises the call's judgment visits over it are that region's bounds (a result-only `s` of `constant() -> ref/i32 during s`, one
-    // only a default names, the Origins only a join's or an aggregate's `.None` leaves name). It needs no annotation and is never
-    // replaced by static. It is the call's open region (CallRegion); the input Origins are opened too (an elided parameter Origin a
-    // Never argument leaves without one, SPEC 10.8; PLAN G410). `origins` and `inputs` are the callee binder's slots, a Function
-    // Type's none and its per-call inputs.
+    // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
+    // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
+    // until a `let` declaration fixes it (SPEC 15.4.4); the premises the call's judgment visits over it, the waiting part's fit
+    // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
+    // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
+    // from those bounds: one that a `let` declaration fixes (LocalRegion.FixedByDeclaration) and that has none recorded once no body is
+    // being bound (HasRecordedBound) has none, and a Closure body that carries it reads it as a fixed Origin with no premise (15.6.5;
+    // OriginClasses' FormingCallRegion).
+    // It needs no annotation and is never replaced by static. It is the call's open region (CallRegion); the input Origins are opened
+    // too (an elided parameter Origin a Never argument leaves without one, SPEC 10.8; PLAN G410). `origins` and `inputs` are the callee
+    // binder's slots, a Function Type's none and its per-call inputs.
     private void OpenUnsolvedOrigins(Koto call, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
     {
         for (var i = 0; i < origins.Length; i++)
@@ -325,7 +329,7 @@ public sealed partial class Binding
     // recomputes (Binding.TypeMemo's invariant), and every walk of that table is an existence walk or one whose revisit repeats what it
     // adds, so the nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
-        => IsCallRegion(region) && region.Binder is { BoundType: { } result } && this.Region(region) is not { Parents.Count: not 0 } &&
+        => IsCallRegion(region) && region.Binder is { BoundType: { } result } && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, this) == OriginVariance.Covariant;
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call

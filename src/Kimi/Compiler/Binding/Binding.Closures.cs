@@ -330,7 +330,7 @@ public sealed partial class Binding
             return null; // The entry's, or the evaluating body's, record at the literal, or a pending entry source it rests on (SPEC 23.1.2).
         }
 
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.CaptureBorrows(plan, this.borrows); // The entries' Borrows, before the body that states their atoms (Binding.RawOrigins.Borrows).
         }
@@ -542,8 +542,13 @@ public sealed partial class Binding
                 return DeclState.Error;
             }
 
-            // SPEC 23.1.2: no environment holds a source whose Type failed (QueryValueType demanded it above, so Capture would bind
-            // nothing more); the entry rests on it, and a list that repeats a name has its records.
+            if (this.Capture(function, source, scope, capture) is not { } environment)
+            {
+                return DeclState.Error; // Capture recorded its refusal.
+            }
+
+            // SPEC 23.1.2: no environment holds a source whose Type failed (QueryValueType demanded it above), so Capture returned the
+            // source itself; the entry rests on it, and a list that repeats a name has its records.
             if (source.Type is null)
             {
                 if (repeats)
@@ -551,16 +556,11 @@ public sealed partial class Binding
                     return DeclState.Error;
                 }
 
-                // The literal rests on the source's TypeSource: Error on a recorded failure, which derives the entry; not ready on a
-                // pending source (F's G230H-10 C1).
-                var cause = TypeSource(source) ?? source.Declaration;
+                // The literal rests on the source's TypeSource (never null for what Capture returns: a Local or a Parameter): Error on
+                // a recorded failure, which derives the entry; not ready on a pending source (F's G230H-10 C1).
+                var cause = TypeSource(source)!;
                 this.CompleteDependent(function, cause);
                 return this.RecordedState(cause) == BindingState.Invalid ? DeclState.Error : DeclState.NotStarted;
-            }
-
-            if (this.Capture(function, source, scope, capture) is not { } environment)
-            {
-                return DeclState.Error; // Capture recorded its refusal.
             }
 
             environment.MutableCapture = capture.IsMutable;

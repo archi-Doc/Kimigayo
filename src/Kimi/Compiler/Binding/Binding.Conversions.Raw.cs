@@ -63,6 +63,21 @@ public sealed partial class Binding
             (ReferenceEquals(source, BoundType.USize) && target.IsPointer))
         {
             conversion.ConversionBinding = ConversionBinding.Pointer;
+
+            // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the target omissions for inference (13.5.1); PLAN G203 (4).
+            if (source.IsPointer && target.IsPointer && HoldsTargetOmission(target.Components[0], conversion))
+            {
+                switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
+                {
+                    case null:
+                        return this.RecordLocated(conversion, conversion.Right.Span);
+                    case true:
+                        // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
+                        target = this.types.Rebuild(target, [source.Components[0]], null, []);
+                        break;
+                }
+            }
+
             if (target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer)
             {
                 return Complete(conversion, this.types.Pointer(target.Components[0], kept));

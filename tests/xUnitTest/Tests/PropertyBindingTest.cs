@@ -115,6 +115,10 @@ public partial class PropertyBindingTest
     private const string CountGetter = "        get() -> i32\n            return storage\n";
     private const string CountSetter = "        set(value: i32) -> ()\n            storage = value\n";
 
+    // A struct with a custom `set`, public or private (AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause).
+    private const string Meter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\n";
+    private const string PrivateSetMeter = "struct Meter\n    public var level: i32 = 0\n        get() -> i32 => storage\n        private set(value: i32) -> () => storage = value\n    public init() => ()\n";
+
     // Fields whose stored Type an instance leaves unresolved, beside a custom or the standard `set` (AnUpdateWithoutAStoredTypeAddsNoRecord).
     private const string RejectedField = "struct HS<S>\n    S is Addable<S>\n    public var x: S.Output\n";
     private const string RejectedRest = "    public init(x: S.Output) => self.x = x@move\nfunc f(h: uniq/HS<bool>) -> ()\n";
@@ -893,6 +897,27 @@ public partial class PropertyBindingTest
     [InlineData("alias G\ngroup G\n    public var x: i32 = 0\n        private set\nfunc f()\n    x = 1\n", "InaccessibleBinding_Kd 6:5 x, inaccessible declaration 'x'")] // u5a
     public void AnAccessorAtAUseRelatesItsProperty(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n").Where(static x => x.StartsWith("InaccessibleBinding_Kd", StringComparison.Ordinal))));
+
+    // SPEC 7.3.3, 11.3.1, 13.7.1, 23.1.2 (rule D, R7-M151, R7-M171, Q13): a custom setter's receiver below a layer whose path or layers
+    // deny its exclusive acquisition is denied by that code (s8: was InvalidAssignment_Kd; s1, gb, gu below `uniq/(rc/...)`: was
+    // TypeMismatch_Kd), and its call is judged on, so the value fit, the route and the access record stand beside the denial (t10, t11,
+    // t12, g1, g2, a9); a use only the getter's written receiver shape rejects keeps that record (oa); a stored destination its private
+    // standard `set` refuses keeps its Types, so its path's record stands beside the access record (t9: was SharedPathAccess_Kd alone).
+    [Theory]
+    [InlineData(Meter + "func f(slot: rc/Meter)\n    slot.level = 9\n", "1*SharedPathAccess_Kd")] // s8
+    [InlineData("struct S\n    public var v: i32 = 0\n        get\n        private set\n    public init() => ()\nfunc f(s: ref/S)\n    s.v += 1\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t9
+    [InlineData(Meter + "func f(slot: uniq/(rc/Meter))\n    slot.level = 9\n", "1*SharedPathAccess_Kd")] // s1
+    [InlineData(Meter + "func f(slot: uniq/(rc/Meter))\n    slot.level = true\n", "1*SharedPathAccess_Kd 1*TypeMismatch_Kd")] // t12
+    [InlineData(PrivateSetMeter + "func f(m: ref/Meter)\n    m.level = 9\n", "1*InaccessibleBinding_Kd 1*SharedPathAccess_Kd")] // t10
+    [InlineData(Meter + "func f(m: ref/Meter)\n    m.level += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // t11
+    [InlineData("struct W\n    public var q: i32 = 0\n        get() -> i32 => storage\n        set\n    public init() => ()\nfunc f(w: ref/W)\n    w.q += true\n", "1*NonNumericOperand_Kd 1*SharedPathAccess_Kd")] // g1
+    [InlineData(PrivateSetMeter + "func f(m: uniq/Meter)\n    m.level = true\n", "1*InaccessibleBinding_Kd 1*TypeMismatch_Kd")] // g2
+    [InlineData(Meter + "func f()\n    let m = Meter.init()\n    m.level = true\n", "1*InvalidAssignment_Kd 1*TypeMismatch_Kd")] // a9
+    [InlineData("struct Box<T>\n    public var v: i32 = 0\n        get() -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(b: uniq/(rc/Box<i32>))\n    b.v = 1\n", "1*SharedPathAccess_Kd")] // gb
+    [InlineData("contract Leveled\n    property level: i32 has get, set\nfunc f<U>(u: uniq/(rc/U))\n    U is Leveled\n    U is ObjectPayload\n    u.level = 1\n", "1*SharedPathAccess_Kd")] // gu
+    [InlineData("struct Gauge\n    public var level: i32 = 0\n        get(self: uniq/Self) -> i32 => storage\n        set(value: i32) -> () => storage = value\n    public init() => ()\nfunc f(slot: uniq/(rc/Gauge))\n    slot.level += 1\n", "1*AccessorReceiverShape_Kd 1*SharedPathAccess_Kd")] // oa
+    public void AWriteRefusedByItsReceiverOrItsSetterRecordsEachCause(string source, string records)
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Fact]
     public void RefinementsRetainPropertyOperationsByRequirementIdentity()

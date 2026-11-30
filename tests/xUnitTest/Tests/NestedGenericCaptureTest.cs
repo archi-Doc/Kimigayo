@@ -34,6 +34,24 @@ public class NestedGenericCaptureTest
         ScalarEmissionTest.EmitFixture("NestedGenericCaptureErasure", Source, "drop\n");
     }
 
+    // SPEC 6.1.3, 4.4.1 (DECISIONS R7-M153): a function declared in a generic body runs in its enclosing instance, each instance's
+    // columns after its own (TyCtxt.Chain): under a length-generic function and a generic function nested in it (each outer instance's
+    // N, 3 + 3 and 2 + 2), two levels into a generic function, and in a generic struct's getter.
+    [Fact]
+    public void FunctionsNestedInGenericBodiesRunInTheirEnclosingInstance()
+    {
+        const string Source = "func outer<length N>(values: [N of i32]) -> isize\n    func mid<T>(t: T) -> isize\n        func inner() -> isize => N\n" +
+            "        return inner()\n    return mid(true) + mid(1)\n" +
+            "func pick<T>(x: T) -> T\n    T is Copy\n    func middle(a: T) -> T\n        func inner(z: T) -> T => z\n        return inner(a)\n" +
+            "    return middle(x)\n" +
+            "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n    public computed got: T\n" +
+            "        get() -> T\n            func inner(z: T) -> T => z\n            return inner(self.value)\n" +
+            "require outer([1, 2, 3]) == 6 and outer([1, 2]) == 4 else => $abort(\"length\")\n" +
+            "require pick(2) == 2 and pick(true) else => $abort(\"two levels\")\n" +
+            "require Box<i32>.init(7).got == 7 and Box<i64>.init(9).got == 9 else => $abort(\"getter\")\nConsole.writeLine(\"ok\")";
+        ScalarEmissionTest.EmitFixture("NestedGenericChain", Source, "ok\n");
+    }
+
     [Fact]
     public void NestedMovesCannotReuseANonCopyEnvironment()
     {

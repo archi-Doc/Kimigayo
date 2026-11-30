@@ -226,6 +226,22 @@ public class CaptureDiagnosticTest
         Assert.Equal(twin, Records(source.Replace("MISSING", valid, StringComparison.Ordinal) + Main));
     }
 
+    // SPEC 7.7.2, 23.1.2 (PLAN G267, R7-P10-B): a written entry is refused by what it names, never by its source's Type: an entry an
+    // enclosing explicit list does not forward (Nested Closures) and an entry naming a named function (not a capture) are each their own
+    // InvalidCaptureBinding_Kd at the literal (Capture's record point) beside the source's failed Type (they were hidden by it). Each
+    // twin differs in its condition: the enclosing list also names `z`, or the entry names a local; its entry rests on the source's
+    // failure. MISSING takes the failed form, then the valid one.
+    [Theory]
+    [InlineData("func g() -> i32\n    let z = MISSING\n    let y = 1\n    let w = func [y] () -> i32\n        let u = func [z] () -> i32 => 1\n        return u()\n    return w()", "missing", "1", " | InvalidCaptureBinding_Kd func [z] () -> i32 => 1", "InvalidCaptureBinding_Kd func [z] () -> i32 => 1")]
+    [InlineData("func g() -> i32\n    let z = MISSING\n    let y = 1\n    let w = func [y, z] () -> i32\n        let u = func [z] () -> i32 => 1\n        return u()\n    return w()", "missing", "1", "", "")]
+    [InlineData("func f() -> MISSING\n    return 1\n\nfunc g() -> i32\n    let w = func [f] () -> i32 => 1\n    return w()", "Missing", "i32", " | InvalidCaptureBinding_Kd func [f] () -> i32 => 1", "InvalidCaptureBinding_Kd func [f] () -> i32 => 1")]
+    [InlineData("func g() -> i32\n    let f = MISSING\n    let w = func [f] () -> i32 => 1\n    return w()", "missing", "1", "", "")]
+    public void AWrittenEntryIsRefusedWhateverItsSourcesType(string source, string failed, string valid, string other, string twin)
+    {
+        Assert.Equal($"UnresolvedBinding_Kd {failed}{other}", Records(source.Replace("MISSING", failed, StringComparison.Ordinal) + Main));
+        Assert.Equal(twin, Records(source.Replace("MISSING", valid, StringComparison.Ordinal) + Main));
+    }
+
     // SPEC 23.1.2, 7.7.2 (DECISIONS BU-184, which supersedes BU-61's capture reader): a projection whose use's conformance check rejects it
     // names no Type, and Binding keeps it as the binding's Type (R5-M155). A capture holds any Type, so a capture of such a projection, or
     // of a valid one, adds no record of its own: `[t@move]` and every carrier (an annotated local, `let u = t`, a primitive, Tuple or Type

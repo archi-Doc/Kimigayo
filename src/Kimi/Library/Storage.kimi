@@ -175,6 +175,10 @@ internal group Storage
         unsafe => Raw.release((*handle).buffer)
 
     /// Destroys a live suffix in reverse insertion order without releasing its storage.
+    ///
+    /// - safety: `storage` is the slot storage of a `Dictionary<K, V>`, readable and writable, and `stride` is
+    ///   `DictionaryStorage.slotStride<K, V>()`; the `count` live entries from `tail` back are complete; and nothing
+    ///   reads or destroys those entries again (SPEC 4.9.7, 5.2.3).
     #CallerLocation
     internal unsafe func destroyDictionaryEntries<K, V>(storage: raw/u8, stride: isize, tail: isize, count: isize)
         var link = tail

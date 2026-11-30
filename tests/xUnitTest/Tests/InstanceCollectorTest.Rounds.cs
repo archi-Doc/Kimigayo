@@ -220,7 +220,7 @@ public sealed partial class InstanceCollectorTest
     // and in the a4 form A4's OwnershipDepthLimit_Kd at the obligation `apply(Lib.Api.g)` (its argument's deep Type, R4-M153); the collector
     // records none (the deep erased Type is an instance, R7-M54). Lib's g is first demanded and built inside an open round: the collector's
     // first run (an erasure's adapter) or A4's first round (an obligation's argument). The record lies in g's own body: a default
-    // template's is made before any round (MirBuilder.Build), and MirBuildTest.Unbuilt's selection, a generic body's, cannot stand in g
+    // template's is made before any round (MirBuilder.Build), and the selection R7-C3e builds, a generic body's, could not stand in g
     // (a non-generic function item), while in a generic body g calls it is built outside A4's missed round. Before PLAN G396 (3)'s B3
     // the record was B3's Unsupported_Kd at g's `f(b)`, a default over Bx^65, which is now built. Fail-before (every problem held while a
     // round is open): the construction record is lost.
@@ -337,9 +337,14 @@ public sealed partial class InstanceCollectorTest
     // main's module as the roots by a copy of Compilation.Collect's loop, which must stay equal to it (the C-col theory drives the loop
     // itself), copied to observe the first run: the records of both classes and the analyses' problems (Rows), the checked set (Items),
     // the collector's Work after each run, the first run's set version and rows, and the work of a fresh collector's run over the stepped
-    // program (one run's).
+    // program (one run's). It runs on the compile stack, as Compilation.Collect's site does (CompilerThread.Run; DECISIONS R4-M178).
     private static (string[] Rows, string[] Items, int[] Works, ulong First, string[] FirstRows, int Fresh) TwoModule(string root, string lib, int range)
     {
+        if (!CompilerThread.IsCurrent)
+        {
+            return CompilerThread.Run((root, lib, range), static s => TwoModule(s.root, s.lib, s.range));
+        }
+
         var c = ModuleBindingTest.Create(root, lib);
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);

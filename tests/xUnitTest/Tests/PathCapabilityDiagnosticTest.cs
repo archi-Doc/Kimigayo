@@ -580,7 +580,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("unspelled", "func f() => take(tw().v)\n", "ExclusiveBorrowRequired_Kd tw().v")]
     [InlineData("follow_param", "func f<s/T>(x: s/T, n: s/Tw, m: s/Tw)\n    s is owner or uniq\n    n@follow.v = 1\n    take(m@follow.v@uniq)\n", "InvalidAssignment_Kd m@follow.v; InvalidAssignment_Kd n@follow.v")]
     [InlineData("follow_shared", "func f<s/T>(x: s/T, n: s/Tw)\n    s is owner or ref\n    n@move@follow.v = 1\n", "SharedPathAccess_Kd n@move@follow.v")]
-    [InlineData("follow_let", Bump + "func f<s/T>(x: s/T, n: s/Tw, b: s/Bc)\n    s is owner or uniq\n    let m = n@move\n    take(m@follow.v@uniq)\n    b.bump()\n", "InvalidAssignment_Kd m@follow.v; NoApplicableOverload_Kd b.bump()")]
+    [InlineData("follow_let", Bump + "func f<s/T>(x: s/T, n: s/Tw, b: s/Bc)\n    s is owner or uniq\n    let m = n@move\n    take(m@follow.v@uniq)\n    b.bump()\n", "InvalidAssignment_Kd b; InvalidAssignment_Kd m@follow.v")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd b.bump()
     [InlineData("whole", "func f()\n    tw() = Tw.init()\n    (tw()) = Tw.init()\n    1 = 2\n    var u = Tw.init()\n    u@move = Tw.init()\n", "InvalidAssignment_Kd (tw()); InvalidAssignment_Kd 1; InvalidAssignment_Kd tw(); InvalidAssignment_Kd u@move")]
     [InlineData("outlive", "func f()\n    let r = tw().v@uniq\n    take(r)\n    let t = pair().0@uniq\n    t@follow = 3\n", "ComparisonLoanConflict_Kd pair(); ComparisonLoanConflict_Kd tw()")]
     [InlineData("return", "func g(w: uniq/Tw) -> uniq/i32 during w\n    return tw().v@uniq\n", "UnsatisfiedOriginRelation_Kd tw().v@uniq")] // The twin at `return` went (R7-O1 H).
@@ -652,6 +652,37 @@ public class PathCapabilityDiagnosticTest
         var c = MinimalEmissionTest.Analyze(source);
         var generated = c.Generate(TextWriter.Null);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified && generated, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176): a conversion whose operand's pair layer selects a case
+    // keeps its target's omitted Origin, in a local's initializer too, which only NamesOperand completes, so the case-selecting route is
+    // the located Unsupported_Kd at the target, valid (pc1o: under `owner` v stores `ref/i32 during b`; pc1tl, the case-selecting
+    // Identity to a read Type, 13.5.2; pr2p, whose V's pair layer holds the omission) or not (pc1, pc1l: under `ref` v stores
+    // `ref/(ref/i32 during b)`, and a written V must be exactly the stored Type, 13.5.6); a case target whose Core holds the omission is
+    // the same (d3o3), while its own outer Origin is the operation's (13.5.1, 8.14: d3o4 is accepted); rc3-tbg, pr2p's borrow of the
+    // parameter itself, whose V's omission NamesOperand takes, is accepted; a V the slot's pair layer governs takes its omissions where
+    // NamesOperand decides, so a decided difference is the case route's TypeMismatch_Kd (d4ps), while a V without that layer is judged
+    // per case (d4oo) and keeps an omission below it Unsupported_Kd (d4own). pr2op, pr2p's borrow outside a local, keeps its records (a
+    // PLAN open issue: its pair layer's Origin comes from the operand, 8.1.2, 15.4.2).
+    [Theory]
+    [InlineData("    s is owner\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1o
+    [InlineData("    s is owner or ref\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1
+    [InlineData("    s is owner or ref\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "Unsupported_Kd: ref/(ref/i32)")] // pc1l
+    [InlineData("    s is owner or ref\n", "    let w = o@Option<ref/i32>\n    takeO(b, w)", "Unsupported_Kd: Option<ref/i32>")] // pc1tl
+    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32>\n    _ = w", "Unsupported_Kd: s/Option<ref/i32>")] // d3o3
+    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32 during b>\n    _ = w")] // d3o4
+    [InlineData("    s is owner or ref\n", "    var v2 = o\n    let w = v2@ref/(s/(Option<ref/i32 during b>))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2p
+    [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32 during b>)\n    _ = w")] // rc3-tbg
+    [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i64>)\n    _ = w", "TypeMismatch_Kd: o@ref/(s/Option<ref/i64>)")] // d4ps
+    [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32>)\n    _ = w")] // d4pso
+    [InlineData("    s is owner\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "Unsupported_Kd: ref/(ref/i32)")] // d4own
+    [InlineData("    s is owner\n", "    let w = o@ref/Option<ref/i32 during b>\n    _ = w")] // d4oo
+    [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref/i32 during b>)))", "TypeMismatch_Kd: v2@ref/(s/(Option<ref/i32 during b>))", "MissingOriginBinding_Kd: s/(Option<ref/i32 during b>)")] // pr2op
+    public void ACaseSelectingOperandOfAnOmittedTargetIsUnsupported(string premise, string statement, params string[] records)
+    {
+        var declarations = "func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc takeO(b: ref/i32, o: Option<ref/i32 during b>) => ()\nfunc keep<T>(x: T) => ()\n" +
+            "func g<s/T>(b: ref/i32, v: s/(ref/i32 during b), o: s/Option<ref/i32 during b>, p: Option<ref/i32 during b>, m: s/T)\n" + premise + statement;
+        Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
     }
 
     // The checked records a row's own text locates, after the Statics prelude, whose StaticStorage records

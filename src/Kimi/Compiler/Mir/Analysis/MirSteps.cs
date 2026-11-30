@@ -78,7 +78,8 @@ internal sealed class MirSteps(MirCases cases)
         var count = 0;
         for (var i = length - 1; i >= 0; i--)
         {
-            var (id, row) = (this.chain[i], projections[this.chain[i]]);
+            var id = this.chain[i];
+            var row = projections[this.chain[i]];
             var prefix = place with { Projection = row.Prefix };
             var @class = row.Kind switch
             {

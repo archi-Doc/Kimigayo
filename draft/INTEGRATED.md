@@ -1534,6 +1534,26 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   C3-1 and C3d (DECISIONS R7-M63, R7-M108)"; the census row "source-state `Invalid` writers" reads "stay (the validation's
   published verdict, read by the consult; R7-M63)"; the proof census row reads `PathEvidence` (R7-M63) in place of
   `ResolveConformance`'s Invalid walk. No SPEC or IMPL text. Nothing frozen.
+- Revision 131 (2026-11-29, plan §14; the Middle's R7-C7, `artifacts/units/m-c579/design-c7.md`): §5.1's C7 row records its
+  landing (DECISIONS R7-M133). No SPEC or IMPL text. Nothing frozen.
+- Revision 132 (2026-11-29, plan §14; the Middle's D-1408, R7-C9's re-census `artifacts/units/m-c579/census-c9.md` on dev
+  c53e811d84, K's rulings 11-29 05:31 and 07:14): §5.0's and §5.1's C9 rows replace part a ("`BoundContracts` folded", moot:
+  G705's canonical reference path) with V2f's `EffectBounds` DeclQuery kind on Contract declarations, a bound reference keeping
+  no table, after C7; part b's design places the collision unifier; §5.1's counts follow dev (14 of 15 entries; 5 of 8 cycle
+  guards gone and 2 no guards, so `normalizingAssociated` is the one left; the fixed points no one memo, each loop going in or
+  after its named part; `IdentityPremise`'s closure gone), and its Prereq cell adds C6 b/c and D2 d3 and f; §6's `ImplTable`
+  row names the three folded files. No SPEC or IMPL text. Nothing frozen.
+- Revision 133 (2026-11-29, plan §14; the Middle's R7-C9 census row 7, Q-898, `artifacts/units/m-c579/d-row-ct.md`): §5.1's C9
+  row records that `batch.CheckedTypes` became a `visitedParts` query (a209f8d440). No SPEC or IMPL text. Nothing frozen.
+- Revision 134 (2026-11-29, plan §14; the Middle's Q-903, R7-C9 V2f's landing, `artifacts/units/m-c579/design-c9v2f.md` r2): §5.1's
+  C9 row marks V2f's part landed (DECISIONS R7-M164); §1.1's R7 row and §5.1's V2 row read `EffectBoundTable` as the `EffectBounds`
+  DeclQuery kind's output, no longer an R2b-D3 view waiting for readers. No SPEC or IMPL text. Nothing frozen.
+- Revision 135 (2026-11-28, plan §14; R7-P3's core design, `artifacts/units/r7p3/design-core.md` r2.1, independent review ACCEPT
+  WITH CONDITIONS, F's agreement): §5.0's P3 row names the parts (a2-0 to a2-3, a3, b-k, e2, m; l dropped); §5.1's P3 row gets the
+  step order (SPEC 7.4.4's call contract before completion) and I2 d1 as the prerequisite of a2-3 and the later parts only; the
+  order rows P3 against C5 and I2 against P3 follow (DECISIONS R7-M132). No SPEC or IMPL text. Nothing frozen.
+- Revision 136 (2026-11-29, plan §14; R7-N6's remainder moves to the Back, the Front's census and the Back's agreement): the
+  phase row A/B and the Next row list N6 (N6b, N6c) under the Back; N6a landed as Q-875. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

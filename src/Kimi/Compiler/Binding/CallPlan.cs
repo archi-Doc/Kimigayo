@@ -223,7 +223,7 @@ public sealed class CallPlan
     {
         InvocationKoto invocation => ordinal == 0 && binding.CallOf(invocation) is { } call ? binding.Library.PresentedTarget(call.Target).Declaration : null,
         MemberAccessKoto or IdentifierNameKoto when node.BoundSymbol?.Property is not null =>
-            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto { Accessor.Declaration: { } accessor } ? accessor : null,
+            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : null,
         _ => null,
     };
 

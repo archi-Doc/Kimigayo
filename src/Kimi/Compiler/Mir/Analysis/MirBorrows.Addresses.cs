@@ -198,7 +198,8 @@ internal sealed partial class MirBorrows
     // none, the value being the borrow's parents.
     private int Formation(MirPlace place, int location)
     {
-        var (count, own) = (this.AddressWalk(place, location), -1);
+        var count = this.AddressWalk(place, location);
+        var own = -1;
         for (var i = 0; i < count; i++)
         {
             own = this.walk[i].Class == MirStepClass.Own ? i : own;

@@ -165,7 +165,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-            // judged); the reader (IsSelectionCandidate, NamesReference, SameConformanceType) identifies the rest.
+            // judged); the reader (SameFoundReference, SameConformanceType) identifies the rest.
             var start = this.premiseRows.Count;
             classes = this.PremiseRows(type, scope, this.premiseRows);
             for (var i = start; i < this.premiseRows.Count; i++)
@@ -208,10 +208,10 @@ public sealed partial class Binding
                         source ??= searching;
                     }
                     else if (!ReferenceEquals(found, associated) || !IsBoundContractReference(foundReference!) ||
-                        !this.IsSelectionCandidate(candidate, type, foundReference!, foundReference!.Type, scope, site))
+                        !this.SameFoundReference(candidate, foundReference!, type, scope, site))
                     {
                         // SPEC 8.5.1: paths with equal bindings count once, so a reference naming the earlier match's conformance (one
-                        // bound reference at `type` in `scope`, SelectionMembers) names the same associated Type; any other is an alternative.
+                        // bound reference at `type` in `scope`, SameFoundReference) names the same associated Type; any other is an alternative.
                         alternative ??= identity;
                         (this.ambiguousAssociatedMatches ??= new()).Add(new(found, foundReference!));
                         this.ambiguousAssociatedMatches.Add(identity);
@@ -220,6 +220,15 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 8.5.1: two keyed shapes SearchAssociated found name one conformance when they are of one declaration and one key, at `type`'s
+    // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). Keys, not instances: a key's Contract Self stays,
+    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M253's
+    // limit). Removed when SearchAssociated's keys are instantiated on both sides.
+    private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
+        => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||
+            (candidate.Type is { } formal && ReferenceEquals(formal.Symbol, found.Type!.Symbol) && this.StoredType(formal, type) is { } at &&
+                this.SameConformanceType(at, found.Type, scope, site)));
 
     // SPEC 9.7.3, 8.5.2, 8.8.2: a nested Type named through a Core qualifier also resolves as an associated Type when the qualifier's
     // applied Type has one of that name with conformance evidence: a premise, or a conformance with a declared path without premises,
@@ -415,15 +424,6 @@ public sealed partial class Binding
     private void BindAssociatedSpecification(IsKoto clause, BindingScope scope, BindingSymbol? owner = null)
     {
         owner ??= scope.Owner.BoundSymbol!;
-        if (IsRecovery(clause, out _) || IsRecovery(clause.Left, out _))
-        {
-            // The head failed (SPEC F.6.2): the specification is judged no further, and its requirement keeps its own records (23.1.2).
-            this.Record(clause, BindingFailure.InvalidConstraint, []);
-            this.BindRequirement(clause.Right, BoundType.Unit, false, this.NodeScope(clause, scope));
-            clause.BoundConstraint = owner.Declaration is ContractKoto ? this.InternConstraint(new(ConstraintKind.Error)) : null;
-            return;
-        }
-
         var requirement = this.BindSpecification(clause, scope, owner);
         if (requirement is not null)
         {
@@ -446,23 +446,26 @@ public sealed partial class Binding
 
     private BoundConstraint? BindSpecification(IsKoto clause, BindingScope scope, BindingSymbol owner)
     {
-        if (clause.FormationType is not null)
+        var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
+        if (recovered)
+        {
+            this.Record(clause, BindingFailure.InvalidConstraint, []); // The head failed (SPEC F.6.2): the specification is judged no further.
+        }
+        else if (clause.FormationType is not null)
         {
             this.Record(clause, BindingFailure.InvalidConstraint, []); // SPEC 8.5: a specification fixes its Type; only a requirement may end with a formation Type.
             return null;
         }
 
-        var projection = this.BindAssociatedName(clause, scope, owner, out var pending);
-        if (pending)
+        var pending = false;
+        var projection = recovered ? null : this.BindAssociatedName(clause, scope, owner, out pending);
+        if (pending || projection is not { Symbol: { } associated })
         {
-            // The requirement binds against no subject and keeps its own records, as under a pending subject (BindConstraint).
+            // SPEC 23.1.2 (R7-N6, G726): a failed head, or a selector pending or naming nothing, leaves the specified Type a part: it binds
+            // against no subject and keeps its own records, as under a pending subject (BindConstraint); only a pending selector is the
+            // clause's open verdict.
             var open = this.BindRequirement(clause.Right, BoundType.Unit, false, this.NodeScope(clause, scope));
-            return open.Kind == ConstraintKind.Error ? open : this.InternConstraint(new(ConstraintKind.Unresolved));
-        }
-
-        if (projection is not { Symbol: { } associated })
-        {
-            return null;
+            return !pending ? null : open.Kind == ConstraintKind.Error ? open : this.InternConstraint(new(ConstraintKind.Unresolved));
         }
 
         var parameters = this.AssociatedParameters(associated.Declaration);
@@ -517,8 +520,18 @@ public sealed partial class Binding
         var associated = TypeSpelling(name!) is { } spelling ? this.FindAssociated(self, scope, spelling, qualifier, clause, out search) : null;
         var candidates = 0;
         BoundConformance? selected = null;
-        if (associated is null || (owner.Declaration is not ContractKoto &&
-            (selected = this.SelectConformance(self, search.Reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!, scope, clause, out candidates)) is null))
+
+        // SPEC 8.6.1: a key a conformance's shape supplied (search.Source; at `self`'s own arguments, so StoredType is the identity there)
+        // names its conformance by its instance (ConformanceInstance), as the selection reads every member; a qualifier's or a premise's
+        // reference is in `self`'s terms as written.
+        if (associated is not null && owner.Declaration is not ContractKoto)
+        {
+            var selector = search.Reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!;
+            var reference = !IsBoundContractReference(selector) ? null : search.Source is not null ? this.ConformanceInstance(selector.Type!, self) : selector.Type;
+            selected = this.SelectConformance(self, selector, reference, scope, clause, out candidates);
+        }
+
+        if (associated is null || (owner.Declaration is not ContractKoto && selected is null))
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
             // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
@@ -849,6 +862,82 @@ public sealed partial class Binding
     private BoundType? SpecifiedBinding(BoundConformancePath path, BoundRequirement associated)
         => this.AssociatedBindingOf(path.RootPath, associated) is { Candidates.Count: > 0 } binding ? binding.Candidates[0] : null;
 
+    // SPEC 23.1.2 (R7-N6, F's N6-7): an inference hole of `path` with no Type that a candidate of its binding of `associated` names,
+    // formed as FormBinding forms it, else null: the binding forms no Type over that failed part (`associate Outer is Option<Inner>` with
+    // Inner not inferred), so the verdict comparing its candidates reads it directly. Read only where the check found no Type. A
+    // candidate whose first identity with no Type (TypeHole's walk order) is one whose specification fixes none defers nothing, even
+    // beside an inference hole: that identity's verdict is its specification's (the identity loop's SpecificationPart branch), and
+    // specifications naming each other would otherwise each wait on the other (ConformanceConvergenceTest's cyc1 and c1-g).
+    private BoundRequirement? CandidateHole(BoundConformancePath path, BoundRequirement associated)
+    {
+        if (this.AssociatedBindingOf(path.RootPath, associated) is not { Candidates.Count: > 0 } binding)
+        {
+            return null;
+        }
+
+        var root = path.RootPath;
+        var self = this.ConformanceSelf(root);
+        var held = this.BeginFormation();
+        try
+        {
+            for (var i = 0; i < binding.Candidates.Count; i++)
+            {
+                if (this.TypeHole(path, this.ContractType(binding.Candidates[i], root.Scope, self)) is { } hole && this.InferenceHole(path, hole))
+                {
+                    return hole;
+                }
+            }
+        }
+        finally
+        {
+            this.EndFormation(held);
+        }
+
+        return null;
+    }
+
+    // SPEC 23.1.2 (R7-N6, F's N6-7, t-k10): the identity of `path` that `formed` names and no Type fills, else null: absent from its
+    // AssociatedStorage, an inference hole or one whose explicit specification fixes none (SpecificationPart). A verdict reading
+    // `formed` reads that failed part directly and rests on the identity's own verdict (CheckConformance's identity loop, same use):
+    // CompatibleRequirement's test of a requirement's written result, and CandidateHole's of a candidate (its inference holes only).
+    private BoundRequirement? TypeHole(BoundConformancePath path, BoundType formed)
+    {
+        if (!this.PendingAssociatedType(formed))
+        {
+            return null;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return Hole(formed, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+
+        // An existence walk, each distinct part once per query (DECISIONS BU-19): a part met again found no hole at its first meet.
+        BoundRequirement? Hole(BoundType type, uint query)
+        {
+            if (this.OwnIdentityOf(path, type) is { } hole && path.InheritedFrom is null && !path.AssociatedStorage.ContainsKey(hole) &&
+                (this.InferenceHole(path, hole) || this.SpecificationPart(path, hole) is not null))
+            {
+                return hole;
+            }
+
+            for (var i = 0; i < type.Components.Count; i++)
+            {
+                if (this.FirstVisit(type.Components[i], query) && Hole(type.Components[i], query) is { } inner)
+                {
+                    return inner;
+                }
+            }
+
+            return null;
+        }
+    }
+
     // SPEC 8.5.1 Qualification: the identity of `associated` in `path`'s shape that `qualifier` (none: any) names at `receiver` in
     // `scope`, else null, also when two do. Identities the root path keys to one binding (JoinMembers) are one associated Type and count
     // once, as the first; two of distinct bindings are an ambiguity.
@@ -881,21 +970,23 @@ public sealed partial class Binding
         return found;
     }
 
-    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): the members of `associated`'s conformance at a root path's Self in its scope (SelectionMembers,
-    // one conformance: one bound reference, at most one declared directly) have one associated Type, `binding`, the set's binding: each
-    // member's identity of it is keyed on the path, its own binding joining the set's for the pass (AssociatedBinding.Set). Two members
-    // declared directly are two conformances (8.9.1): none joins. The keys are the one statement of membership for every reader: a
-    // lookup counts a set once (AssociatedInPath), and a specification belongs to each root path whose keys name its identity (the
-    // Type-level collection, IsPathAssociated, SpecificationPart; 8.5.5 Completion: a root path's premises prove the clause's).
+    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): the members of `associated`'s conformance at a root path's Self in its scope (SelectionMembers of
+    // the key's instance there, ConformanceInstance; one conformance: one bound reference, at most one declared directly) have one
+    // associated Type, `binding`, the set's binding: each member's identity of it is keyed on the path, its own binding joining the set's
+    // for the pass (AssociatedBinding.Set). Two members declared directly are two conformances (8.9.1): none joins. The keys are the one
+    // statement of membership for every reader: a lookup counts a set once (AssociatedInPath, ResolveAssociated), and a specification
+    // belongs to each root path whose keys name its identity (the Type-level collection, IsPathAssociated, SpecificationPart; 8.5.5
+    // Completion: a root path's premises prove the clause's).
     private void JoinMembers(BoundConformancePath path, BoundRequirement associated, AssociatedBinding binding)
     {
         var self = this.SelfType(path.Type);
-        if (!IsBoundContractReference(associated.Contract) || this.SelectConformance(self, associated.Contract, path.Scope, path.Use, out var candidates) is null || candidates < 2)
+        if (!IsBoundContractReference(associated.Contract) || this.ConformanceInstance(associated.Contract.Type!, self) is not { } instance ||
+            this.SelectConformance(self, associated.Contract, instance, path.Scope, path.Use, out var candidates) is null || candidates < 2)
         {
             return;
         }
 
-        foreach (var member in new SelectionMembers(this, self, associated.Contract, associated.Contract.Type, path.Scope, path.Use))
+        foreach (var member in new SelectionMembers(this, self, associated.Contract, instance, path.Scope, path.Use))
         {
             BoundRequirement identity = new(associated.Symbol, member.Contract);
             if (this.KeyedBinding(path, identity) is not { } own)

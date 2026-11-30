@@ -8,11 +8,17 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 15.3.5: a pair layer whose binder admits uniq, obj, objuniq or raw is invariant in its target, as the concrete exclusive
-// layer is, so a relation between its targets must hold as an equality in the generic body; a binder admitting only shared or
-// owning Semantics keeps the covariant target.
+// SPEC 15.3.5 (O-576 (a)): a pair layer whose binder admits uniq, obj, objuniq or raw is invariant in its target, as the concrete
+// exclusive layer is, so a relation between its targets must hold as an equality, in a generic body and, for an `s/U` other than the
+// original `s/T`, in declaration variance; the original counts as covariant in declaration variance, since it carries the argument's
+// own layers, and a binder admitting only shared or owning Semantics keeps the covariant target.
 public sealed class PairVarianceTest
 {
+    // The `ref` holder whose `uniq` layer a pair Field's `s/Rh<...>` stores, and P's {a, b} Field over it (owner-q-pair.md's programs).
+    private const string RhStruct = "struct Rh<h/V>\n    h is ref\n    public var r: h/V\n    public init(r: h/V) => self.r = r\n";
+
+    private const string HeldFields = "    origin a outlives b\n    public let held: s/Rh<ref/i32 during a> during b\n    public init(held: s/Rh<ref/i32 during a> during b) => self.held = held@move\n";
+
     private const string Generic = "func smuggle<s/T>(t: s/T, longer: s/(ref/i32 during a)) -> s/(ref/i32 during b) during b\n    {0}\n    origin a outlives b\n    return longer@move\n" +
         "public func main() -> ()\n    let outer: i32 = 1\n    var holder = outer@ref\n    var n: i32 = 0\n    let shorter = smuggle(n@uniq, holder@uniq)\n    Console.writeLine(\"\\(shorter@follow@follow)\")\n";
 
@@ -103,10 +109,35 @@ public sealed class PairVarianceTest
     // A slot Phantom in every case that a stored Function Type's signature reaches takes its variance from storage, contravariant in
     // its input, so its lengthening holds (SPEC 15.3.5; PLAN G1456).
     [InlineData("struct V<s/T> {a}\n    s is owner\n    public let call: (s/T during a) -> i32\nfunc lengthen(x: V<i32> during b, y: ref/i32 during a) -> V<i32> during a\n    origin a outlives b\n    return x@move", false)]
+    // An applied `s/U` whose binder admits uniq is invariant in its target in every case, so even the owner case `P<i32>` cannot
+    // shorten `a` (pairApplyCovOk, I by O-576 (a)); a binder admitting only `owner or ref` keeps `a` covariant (pairRefRead).
+    [InlineData(
+        RhStruct + "struct P<s/T> {a}\n    s is owner or uniq\n    public let held: s/Rh<ref/i32 during a> during a\n    public init(held: s/Rh<ref/i32 during a> during a) => self.held = held@move\n" +
+        "func view(x: ref/i32, w: ref/i32) -> ()\n    origin x outlives w\n    let px: P<i32> during x = P<i32>.init(Rh<ref/i32 during x>.init(x))\n    let p: P<i32> during w = px@move\n    _ = p@move",
+        true)]
+    [InlineData(
+        RhStruct + "struct P<s/T> {a, b}\n    s is owner or ref\n" + HeldFields + "func read(p: P<ref/i32 during t>{q}, w: ref/i32, t: ref/i32) -> ref/i32 during w\n    origin q.a == w\n" +
+        "    return p.held@follow.r\nfunc leak(px: P<ref/i32 during t>{k}, t: ref/i32) -> i32\n    let gone = 2\n    return read(px@move, gone@ref, t)@follow",
+        false)]
     public void AVariancePositionCountsInEveryCase(string declarations, bool unproven)
         => Assert.Equal(
             unproven ? [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)] : [],
             DiagnosticCorpus.Check(declarations + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code));
+
+    // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
+    // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
+    [Fact]
+    public void AnAppliedPairLayerAdmittingUniqKeepsItsTargetInvariant()
+    {
+        const string source = RhStruct + "struct P<s/T> {a, b}\n    s is owner or uniq\n" + HeldFields +
+            "func write(p: P<uniq/i32 during t>{q}, w: ref/i32, t: ref/i32) -> ()\n    origin q.a == w\n    p.held@follow.r = w\n" +
+            "func leak(px: P<uniq/i32 during t>{k}, t: ref/i32) -> ()\n    let gone = 2\n    write(px@move, gone@ref, t)\n" +
+            "func caller(keep: ref/i32) -> i32\n    var c = Rh<ref/i32 during keep>.init(keep)\n    leak(P<uniq/i32 during keep>.init(c@uniq), keep)\n    return c.r@follow\n" +
+            "public func main() => ()\n";
+        Assert.Equal(
+            ["ComparisonLoanConflict_Kd let gone = 2", "UnsatisfiedOriginRelation_Kd gone@ref"],
+            DiagnosticCorpus.Check(source).Diagnostics.Select(static x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal));
+    }
 
     private static List<(string Relation, string Longer, string Shorter)> Relations(CheckOutput output)
     {

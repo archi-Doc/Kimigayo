@@ -260,7 +260,7 @@ public sealed partial class Binding
         // none (RestsBelowOpenPosition).
         var parent = this.BeginConsultation(node);
         var type = this.HeightChecked(node, this.BindAndAdaptNode(node, scope, expected));
-        if (this.FormsBorrows)
+        if (this.RecordsFacts)
         {
             this.OwnBorrows(node, this.borrows); // The node's own borrow facts (Binding.RawOrigins.Borrows).
         }
@@ -308,7 +308,7 @@ public sealed partial class Binding
         else if (temporary is not null)
         {
             actual = this.BindNodeCore(node, scope, temporary);
-            if (actual is null && node.BindingFailure == BindingFailure.None && this.prerequisites.ContainsKey(node))
+            if (actual is null && node.BindingFailure == BindingFailure.None && this.HasRest(node, RestRole.Read))
             {
                 actual = node.BoundType = temporary;
             }

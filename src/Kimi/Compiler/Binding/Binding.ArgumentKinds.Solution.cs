@@ -19,6 +19,7 @@ public sealed partial class Binding
             Binding = this,
             Call = evaluation.Call,
             Binder = function,
+            Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
@@ -58,8 +59,9 @@ public sealed partial class Binding
     // The SPEC 10.8 solve state of one candidate or one Case construction (DECISIONS BU-2): its Type, length and Origin slots and its
     // input Origins, with what substitution reads (scope, Self, declaring Type), its explicit Type arguments (their syntax and their
     // Types and lengths, bound once per call), whether a construction's inferred Type is checked fixed (ValidateFixedConstruction), the
-    // slot bindings fixed before any evidence (Fixed, which FixCallSlots publishes as it seeds the frame), the Origin inference its
-    // evidence begins, and a candidate's root rows, what each argument's position contributes to its call (F1, Rows; DECISIONS R4-M164).
+    // slot bindings fixed before any evidence (Fixed, the view of the frame's fixed columns that FixCallSlots or a Case's seeding
+    // publishes as it seeds the frame), the Origin inference its evidence begins, and a candidate's root rows, what each argument's
+    // position contributes to its call (F1, Rows; DECISIONS R4-M164).
     // The binder (a function or an enum) binds the Origins; the slots belong to the SlotOwner: the binder, or the structure for a
     // constructor. Invariant: a Case construction supplies data, and no operation of the shared walks (Pattern, Type, the evidence walk,
     // the defaults, the waiting-binds-F rule) reads Function; only a candidate's operations (its Constraints, its call's arguments) do.
@@ -68,6 +70,9 @@ public sealed partial class Binding
         internal Binding Binding;
         internal InvocationKoto Call;
         internal Koto Binder;
+        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf); default for a Case, a
+        // property or a value call.
+        internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
@@ -173,6 +178,12 @@ public sealed partial class Binding
         internal readonly CallSubstitution Substitution(ReadOnlySpan<BoundType?> slots)
             => SubstitutionOf(this.Binder, this.DeclaringType, slots, this.Lengths, this.Origins, this.Inputs);
 
+        // SPEC 10.8, 9.7.1 (selfcall F1): a pattern under the frame's Type and length slots alone, a method's container slots read from the
+        // declaring occurrence its frame is seeded from (CallSubstitution.Slot), then normalized in the caller's terms (CallType's order,
+        // selfcall SF-18); null where a slot it names is unbound.
+        internal readonly BoundType? FrameType(BoundType pattern)
+            => this.Binding.Substitute(pattern, SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths)) is { } t ? this.Binding.ContractType(t, this.Scope, this.Self) : null;
+
         // The pattern with the solution substituted, or null while it holds an unbound slot.
         internal readonly BoundType? Type(BoundType pattern)
             => this.Binding.CallType(pattern, this.Binder, this.Types, this.Scope, this.Self, this.Origins, this.Inputs, this.DeclaringType, this.Lengths);
@@ -200,11 +211,11 @@ public sealed partial class Binding
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
             try
             {
-                this.Binding.UnsolvedSlots(this.Call, this.Function, this.Types, this.Lengths, this.Mapping, ref unsolved);
+                this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 var open = new OpenWaitingSlots(ref unsolved, this);
                 for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
                 {
-                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Function.Parameters[this.Mapping[i]].Type.BoundType!, this.SlotOwner, open);
+                    this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
                 }
 
                 return !unsolved.IsEmpty &&
@@ -434,7 +445,7 @@ public sealed partial class Binding
             for (var i = 0; i < operations.Length; i++)
             {
                 if (operations[i] is { Source: { } source, ParameterIndex: >= 0 } operation &&
-                    this.Type(this.Function.Parameters[operation.ParameterIndex].Type.BoundType!) is { } completed)
+                    this.Type(this.Binding.ParameterOf(this.Signature, operation.ParameterIndex)!) is { } completed)
                 {
                     operations[i] = operation with { ParameterType = completed };
                     if (operation.ValueAtParameter)
@@ -456,11 +467,12 @@ public sealed partial class Binding
             binding.BeginProof(this.Call); // A candidate's applicability is one conjunction (DECISIONS BU-22), judged at its call.
             var closedOwner = this.DeclaringType is { } declaringType
                 ? (constructor ? binding.ConstructionType(function, declaringType, this.Types) : declaringType) : null;
-            var reference = this.RequirementContract; // The Contract reference the candidate is tried under (SPEC 8.6.4).
             var bindings = new CandidateBindings(
-                function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, reference, unbound, constructor);
+                function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true); // The trial's alone until R7-C2 (b) (PLAN G375).
+
+            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
+            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract), true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);
@@ -527,10 +539,12 @@ public sealed partial class Binding
             return binding.ErasureSignatureFits(actual, type, node);
         }
 
-        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots): an explicit Type argument, or a constructor's slot
-        // that its declaring Type gives (an open construction slot is its own parameter there).
+        // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
+        // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
+        // (SlotFrame.Fixed), whatever Type its binding is; never in a solution without fixed bindings (a selected call's, whose Fixed is
+        // empty), though its frame keeps its candidate's.
         private readonly bool FixedSlot(int slot)
-            => slot < this.Fixed.Types.Length && this.Fixed.Types[slot] is { } bound && OwnSlot(bound, this.SlotOwner) != slot;
+            => slot < this.Fixed.Types.Length && this.Frame.Fixed(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
@@ -542,11 +556,10 @@ public sealed partial class Binding
             for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
             {
                 var source = this.Call.ArgumentNodes[i];
-                if (this.Function.Parameters[this.Mapping[i]].Type.BoundType is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
+                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
                     source.BoundType is null ||
                     !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    binding.CallMemberPattern(requiredSignature, this.Binder, this.DeclaringType) is not { } memberSignature ||
-                    this.Type(binding.ContractType(memberSignature, this.Scope, this.Self)) is not { } required ||
+                    this.Type(binding.ContractType(binding.CallMemberPattern(requiredSignature, this.DeclaringType), this.Scope, this.Self, normalize: false)) is not { } required ||
                     binding.PerCallStandIn(required, source, required, fixedOnly) is null)
                 {
                     continue;

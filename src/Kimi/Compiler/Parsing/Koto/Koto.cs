@@ -468,7 +468,7 @@ public abstract partial class Koto
     public BindingState BindingState
     {
         get => HirTables.State(this);
-        internal set => HirTables.Of(this).States[this.SyntaxId] = value;
+        internal set => HirTables.WriteState(this, value);
     }
 
     /// <summary>Gets the resolved complete type, or null while unavailable.</summary>
@@ -476,7 +476,7 @@ public abstract partial class Koto
     public BoundType? BoundType
     {
         get => HirTables.TypeOf(this);
-        internal set => this.BoundMeaning = value;
+        internal set => HirTables.WriteMeaning(this, value);
     }
 
     /// <summary>Gets the resolved Origin when this syntax occurs in the Origin namespace.</summary>
@@ -484,7 +484,7 @@ public abstract partial class Koto
     public BoundOrigin? BoundOrigin
     {
         get => HirTables.Meaning(this) as BoundOrigin;
-        internal set => this.BoundMeaning = value;
+        internal set => HirTables.WriteMeaning(this, value);
     }
 
     /// <summary>Gets the selected symbol, or null before selection.</summary>
@@ -499,7 +499,7 @@ public abstract partial class Koto
     internal BoundType? ErasedFunctionType
     {
         get => HirTables.ErasedType(this);
-        set => HirTables.Of(this).ErasedTypes[this.SyntaxId] = value;
+        set => HirTables.WriteErasedType(this, value);
     }
 
     [Transitional("R7", Reason = "Semantic forwarding into HIR columns; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
@@ -524,7 +524,7 @@ public abstract partial class Koto
     internal object? BoundMeaning
     {
         get => HirTables.Meaning(this);
-        set => HirTables.Of(this).Meanings[this.SyntaxId] = value;
+        set => HirTables.WriteMeaning(this, value);
     }
 
     /// <summary>Visits attributes and concrete child storage without creating iterators.</summary>
@@ -680,6 +680,13 @@ public abstract partial class Koto
         var found = this.CodeContext.SourceDocument is { } document ? document.AsSpan().Slice(this.Span.Start, this.Span.Length) : default;
         var lineEnd = found.IndexOfAny('\r', '\n');
         return diagnostics.ReportSyntax(this.Span, DiagnosticCode.ExpectedSyntax_Kd, form, (lineEnd < 0 ? found : found[..lineEnd]).ToString(), this.CodeContext.SourceDocument);
+    }
+
+    /// <summary>Walks the record keys the concrete node holds, beside its child slots (<see cref="ForEachChildSlot"/>): each row is
+    /// <c>this.Key = keys.Key(this.Key)</c>, or a held off-tree node's own rows. The recovery a context records is the walk's row.</summary>
+    /// <param name="keys">The walk.</param>
+    internal virtual void ForEachRecordKey(ref RecordKeys keys)
+    {
     }
 
     /// <summary>Writes the attribute chain, if any, followed by the requested trailing text.</summary>

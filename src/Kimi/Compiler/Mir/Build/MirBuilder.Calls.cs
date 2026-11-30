@@ -137,7 +137,8 @@ internal sealed partial class MirBuilder
                         argument.AdaptedType ?? argument.ParameterType,
                         input: true,
                         slot);
-                    var (order, position) = (pass == 0 ? -1 : i, MirCallee.Position(function, argument.ParameterIndex));
+                    var order = pass == 0 ? -1 : i;
+                    var position = MirCallee.Position(function, argument.ParameterIndex);
                     operand = slot is null && (order < last || this.leastAfter[after + i] < position) ? this.Secure(operand, argument.Source!) : operand;
                     this.arguments[start + position] = slot is { } place ? this.Pending(place, operand, argument.Source!) : operand;
                 }
@@ -237,7 +238,8 @@ internal sealed partial class MirBuilder
     // or no R is a broken contract.
     private void Form(MirPlace destination, BindingSymbol function, Subst? subst, int start, Koto node)
     {
-        var (storage, offset) = (this.arguments[start], this.arguments[start + 1]);
+        var storage = this.arguments[start];
+        var offset = this.arguments[start + 1];
         this.arguments.RemoveRange(start, this.arguments.Count - start);
         if (function.LibraryDeclaration != KimiDeclarationId.ViewStart || subst is not { Types: [_, { } key] })
         {

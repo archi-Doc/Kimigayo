@@ -215,7 +215,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1: a form outside the subset, located at the part that shows it, such as one capture entry or a callee; its own record
     // beside any other failure of its node (SPEC 23.1.2).
-    private void RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
+    private BoundType? RecordLocated(Koto node, SourceSpan part, bool unresolved = false)
         => this.Record(node, BindingFailure.Unsupported, [LocatedFact(node, part)], unresolved: unresolved);
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a located limit beside its node, which keeps its state, Type and rows: a problem that sets no slot,
@@ -238,9 +238,13 @@ public sealed partial class Binding
     }
 
     // A failed node's problem, the slot's (index -1 for a slot without one) or a further one: derived when its own requirement rests on the
-    // node's recorded inputs (IsDerived, rule W), else direct (SPEC 23.1.2).
+    // node's recorded inputs (IsDerived, rule W), or, where it does not, when it names a cause whose own record is missing information
+    // (MissingInformationCause, R7-M62); else direct (SPEC 23.1.2).
     private void CollectProblem(Koto node, BindingFailure failure, DiagnosticCode code, int problem)
-        => (this.IsDerived(node, failure, code) ? this.derivedIssues : this.issues).Add(new(node, code) { Failure = failure, Problem = problem });
+    {
+        BindingIssue issue = new(node, code) { Failure = failure, Problem = problem };
+        (this.IsDerived(node, issue) || this.MissingInformationCause(issue) is not null ? this.derivedIssues : this.issues).Add(issue);
+    }
 
     // The summary's walk (DIAGNOSTICS 4.3, several problems of one node): each problem of a failed node but its slot's own issue is an issue of
     // its own, direct or derived by its own requirement (CollectProblem), except an Origin record outside Binding.Issues (OutsideIssues).
@@ -322,17 +326,14 @@ public sealed partial class Binding
             case BindingFailure.ArrayAnnotationInference:
                 this.ReportArrayInference(node, store, index, problem);
                 break;
-            case BindingFailure.VirtualDeclaration when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
-                ReportVirtualDeclarationFailure((FunctionKoto)node, store, problem, (VirtualDeclarationCause)cause.Value);
-                break;
             case BindingFailure.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
                 ReportMatchCoverage(node, store, problem, coverage.Value);
                 break;
             case BindingFailure.BaseCall when this.FactOf(index, ProblemFactKind.Reason) is { } cause:
                 ReportBaseCallFailure(node, store, problem, (BaseCallCause)cause.Value);
                 break;
-            case BindingFailure.InvalidConstraint when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause }]: // An Error outcome's record (RecordConstraint)
-                this.ReportConstraint(node, store, problem.Requirement, problem.Code, problem.Condition, this.report.Facts(index) is [var named] ? this.compilation.SyntaxOf(named.Site) : null);
+            case BindingFailure.InvalidConstraint when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause }]: // An Error outcome's direct record (RecordConstraint)
+                this.ReportConstraint(node, store, problem.Requirement, problem.Code, problem.Condition);
                 break;
             case BindingFailure.InvalidTypeFormation when this.FactOf(index, ProblemFactKind.Count) is not null:
                 this.ReportArity(node, store, index, problem);
@@ -376,6 +377,22 @@ public sealed partial class Binding
             case BindingFailure.ConstructorSelectionChanged or BindingFailure.UnprovenAcquisitionCorrelation when this.FactOf(index, ProblemFactKind.Related) is { Value: 0 }:
                 // Role 0: the tentative selection or group contract, 1: the constructor the check found or the corresponding declaration.
                 this.ReportConstructionCheck(node, store, index, problem);
+                break;
+            case BindingFailure.MissingImplementation or BindingFailure.IncompatibleImplementation or BindingFailure.Ambiguous or BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
+                // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
+                node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
+                break;
+            case BindingFailure.InvalidAssociatedType
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification, { Kind: ProblemFactKind.Cause }]:
+                // Role 1, "requirement", and role 0, "specification": a specified Type its binding does not form (RestOnSpecification's own
+                // record, VerifyConformance, R7-N6); the Cause is never shown.
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null), ("specification", this.compilation.SyntaxOf(specification.Site), null)],
+                    condition: problem.Condition);
                 break;
             case BindingFailure.InvalidAssociatedType or BindingFailure.IncompatibleImplementation when this.FactOf(index, ProblemFactKind.Instance) is not null:
                 this.ReportDisagreement(node, store, index, problem);
@@ -479,7 +496,7 @@ public sealed partial class Binding
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);
                 break;
-            case var _ when this.report.Facts(index).IsEmpty:
+            case var _ when this.report.Facts(index) is [] or [{ Kind: ProblemFactKind.Cause, Value: -1 }]: // A never-shown cause is no shown fact (a rest's record).
                 node.ReportIn(store, problem.Requirement, problem.Code, condition: problem.Condition);
                 break;
             default:

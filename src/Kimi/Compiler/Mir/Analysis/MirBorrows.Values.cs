@@ -19,7 +19,7 @@ internal sealed partial class MirBorrows
 {
     private const byte ReadsPlace = 1; // Sources: a Place the read reads is one no bound (the Case or the referent bound) empties.
     private const byte ReadsHolder = 2; // Sources: such a Place is a holder's or a static's.
-    private const byte ReadsWritten = 4; // Sources: such a Place is one a bound empties but for a call's write source.
+    private const byte ReadsWritten = 4; // Sources: such a Place is one a bound empties but for what its root's write slot carries (WriteSlots).
 
     private readonly List<(int Root, int At, bool Bound)> following = []; // Sources' worklist: the walks still to make.
     private readonly List<int> writtenRoots = []; // Sources: the roots whose write slots the read reads (ReadsWritten).
@@ -35,7 +35,8 @@ internal sealed partial class MirBorrows
     // case selects (none: its operand's value).
     private (int Value, int Own) Value(ulong[] state, in MirRvalue rvalue, int location)
     {
-        var (value, carried) = (0, this.ValueOperands(rvalue));
+        var value = 0;
+        var carried = this.ValueOperands(rvalue);
         for (var o = rvalue.Start; o < rvalue.Start + carried; o++)
         {
             value = this.sets.Union(value, this.Operand(state, o));
@@ -109,9 +110,9 @@ internal sealed partial class MirBorrows
     // Place the read reads (Sources) is a holder's or a static's, what the write slots of the roots whose payloads it reads carry: the
     // Case bound or the referent bound empties the others but for what a call's write source stored there (MirBorrows.Holders' WriteSlots), and a local that
     // is no holder carries nothing at every point (MirBorrows.Holders' Flowing). The bounds hold only while those write slots lack Φ_B:
-    // once a store of the body through a Deref put a value of its own in such a root, it no longer holds only calls' results, and the
-    // read is val(X) (SPEC 15.6: a write through a reference ends none of its Loans; MirBorrows.Holders' StoredThrough, R4-M250), so Φ_B
-    // never enters a value.
+    // once a store, direct or through a Deref, put a value that is no call's result in such a root, it no longer holds only calls'
+    // results until a whole direct store replaces it, and the read is val(X) (SPEC 15.6 Holders: writing a part or through a reference
+    // ends none of its Loans; MirBorrows.Holders' WriteStored, R4-M250), so Φ_B never enters a value.
     private int Read(ulong[] state, MirPlace place)
     {
         if ((this.Sources(place) & ReadsHolder) == 0)
@@ -153,7 +154,7 @@ internal sealed partial class MirBorrows
     // Loan-free Case payload is bounded by its Case's Type (O-383 (b)): it carries no Loan whatever reached it: a part an input holds by
     // value, a value read through a borrowed input, or reference bits written through a raw pointer (the rows rvResPartBad, xchgFieldD,
     // xchgOldD); so a value Moved or Copied out of the payload carries none, whatever the result holds through another Case; where a
-    // call's write source may store in the local, it reads the local's write slot instead (Ends). The referent bound (the owner's
+    // value that is no call's result may reach the local, it reads the local's write slot instead (Ends). The referent bound (the owner's
     // O-437 (b)), beside it: a read through the reference such a local holds whole or as a part (a Deref of the root's own reference, or
     // of a reference Field, Tuple element or Case payload of it, HeldReference: `w.r@follow`, `s.wrap().r@follow`) carries only the
     // Loans its referent Type can hold, so where that Type holds no Loan (Holds) it is bounded as a Loan-free payload is, a part of
@@ -170,7 +171,11 @@ internal sealed partial class MirBorrows
     // reads write slots keeps their roots with it (keptRoots), which a reuse adds to the read's (Kept).
     private byte Sources(MirPlace place)
     {
-        var (root, at, bound, reads, first) = (place.Root, place.Projection, false, (byte)0, -1);
+        var root = place.Root;
+        var at = place.Projection;
+        var bound = false;
+        var reads = (byte)0;
+        var first = -1;
         this.writtenRoots.Clear();
         while (true)
         {
@@ -222,9 +227,9 @@ internal sealed partial class MirBorrows
         return reads;
     }
 
-    // What a walk that ends at a root reads: nothing where a bound (the Case or the referent bound) empties the Place, but the root's write slot where a call's
-    // write source or a store through a Deref may store in it (MirBorrows.Holders' written; before the slots are numbered, that it is
-    // read); else the Place, a holder's or a static's.
+    // What a walk that ends at a root reads: nothing where a bound (the Case or the referent bound) empties the Place, but the root's write slot where a value
+    // that is no call's result may reach it (MirBorrows.Holders' written; before the slots are numbered, that it is read); else the
+    // Place, a holder's or a static's.
     private byte Ends(int root, bool bound)
     {
         if (!(bound && root >= 0 && this.Returned(root)))
@@ -313,7 +318,8 @@ internal sealed partial class MirBorrows
     // (MirBorrows.Puns' PunRead: a raw pointer read punned over bytes no raw pointer wrote). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
-        var (layer, parents) = (this.Root(state, root), 0);
+        var layer = this.Root(state, root);
+        var parents = 0;
         for (var i = 0; i < end; i++)
         {
             var pointer = this.PointerOf(root, layer, parents, i);

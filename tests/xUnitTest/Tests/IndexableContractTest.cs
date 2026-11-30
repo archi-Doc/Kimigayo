@@ -146,6 +146,19 @@ public class IndexableContractTest
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order()));
     }
 
+    // SPEC 8.4.3, 4.7.1 (G1554): S is Spans entails Spans's Indexable ancestor at S, so a range literal selects it as a Range key: the
+    // ancestor names no Self (rk-plain), or names a projection through the refined Contract's Self that S binds to a Range (rk-self,
+    // read at S by ConformanceInstance; the ancestor's Self-carrying key was the refined Contract's own).
+    [Theory]
+    [InlineData("rk-plain", "contract Spans: Indexable<Range<isize, isize>>\n", "")]
+    [InlineData("rk-self", "contract HasItem\n    associate Item\ncontract Spans: HasItem, Indexable<Self.(HasItem).Item>\n", "    associate HasItem.Item is Range<isize, isize>\n")]
+    public void ARefinementImpliedRangeKeyIsReadAtTheConformingType(string form, string spans, string item)
+    {
+        var c = MinimalEmissionTest.Check(spans + "struct S\n    Self is Spans\n" + item + "    associate Element is i32\n    var small: i32 = 3\n    public init() => ()\n" +
+            "    public func index(self, key: ref/Range<isize, isize>) -> ref/i32 during self => self.small@ref\nfunc f(m: ref/S) -> i32\n    return m[0..2]\n()");
+        Assert.Equal($"{form}: ", $"{form}: {string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code).Order())}");
+    }
+
     // SPEC 13.7.1, 4.7.1, 23.1.2 (PLAN G782): every assignment, plain or compound and whatever its route, has its destination checked
     // whatever its value: a call's result, a literal and a `let` path are no writable Place, each reported beside the value's own record.
     // A failed value, on the operator path or the arithmetic route, had skipped the check (the MIR validator's InternalInvariant_Kd or no

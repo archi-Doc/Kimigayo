@@ -29,7 +29,8 @@ internal sealed partial class MirBorrows
         var statement = index < this.body.Blocks[block].Count ? this.body.Statements[location] : default;
         var visitor = new Accessing(this, at, this.Reborrowing(statement));
         MirUses.ForEach(cases, at, ref visitor);
-        var (accessed, scope) = (this.accessCount, this.Source(location).Scope); // The location's own accesses; its effect access follows them.
+        var accessed = this.accessCount;
+        var scope = this.Source(location).Scope; // The location's own accesses; its effect access follows them.
         this.Effecting(block, index);
         this.Reserving(state, at);
         var ended = statement is { Kind: MirStatementKind.EndBorrow, Place.Root: var guard } && this.MarkerOf(guard) == Marker.Guard;
@@ -72,8 +73,9 @@ internal sealed partial class MirBorrows
         if (this.overstored > 0)
         {
             // The storing rule (MirBorrows.Storing): at the store, with no fact (an Anchor reads as a Loan's; DECISIONS Q13); the depth
-            // limit where the body's own contract is Deep, its refusal read from a lower bound.
-            if (this.contract is { IsDeep: true })
+            // limit where the store's one outcome rests on the bound: the body's own contract Deep, its refusal read from a lower bound,
+            // or a landing a redirect resting on the bound may have moved (Storing's resting; DECISIONS R7-M149, R7-M163).
+            if (this.overstoredPast.IsDeep)
             {
                 this.Limit(this.Subject(at), MirOutcome.Deep);
             }

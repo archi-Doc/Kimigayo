@@ -40,7 +40,9 @@ public sealed partial class Binding
             return true;
         }
 
-        var counterpart = this.ContractType(path.Contract.Type!.Components[0], path.Scope);
+        // SPEC 8.4.3, 8.6.1: the counterpart of the identity's instance at the declaring Type (ConformanceInstance; `self` has a Symbol,
+        // UserArithmeticProvider), so a refinement-implied `Addable<Self>` reads the conforming Type.
+        var counterpart = this.ContractType(this.ConformanceInstance(path.Contract.Type!, self)!.Components[0], path.Scope);
         if (KimiLibraryCatalog.IsLeftContract(id))
         {
             return this.BuiltinNumeric(counterpart, path.Scope, path.Use) || Fail(counterpart, ArithmeticConformanceCause.LhsNotNumeric);

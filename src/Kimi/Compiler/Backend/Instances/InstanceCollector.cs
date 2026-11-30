@@ -68,9 +68,9 @@
 // row's Type argument, a part of the Item Type its site made).
 // Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type, erased only into the
 // key (KD3). A request of a definition generic in its context whose substitution does not carry the instance it instantiates in
-// (CarriesInstance, the instance of the declaration it holds, TyCtxt.EnclosingDeclaration: a nested function's call, DECISIONS R5-M43; a
-// Closure no instance closed, in its own identity: a held instance with an Origin position or a generic container's group static,
-// R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without a MIR body (Called) are the
+// (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: the Item of a function declared in a specialization's
+// body, R5-M43; a Closure no instance closed, in its own identity: a held instance with an Origin position or a generic container's group
+// static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without a MIR body (Called) are the
 // capability table's gaps (an access of a static of a generic container's group is none: its declaration is, X33 (a), R5-M82); growth
 // (DECISIONS R5-M170):
 // a 17th generation of an identity (a body's definition, a DropGlue's declaration) on an admission chain, its height grown
@@ -127,7 +127,7 @@ internal sealed partial class InstanceCollector
     private readonly Layout layout;
     private readonly HashSet<MonoKey> refused = new(); // The keys refused for growth, each reported once (DECISIONS R5-M170).
     private readonly Dictionary<(MonoKind Kind, MirDefKey Definition), int> counts = new(); // Items per identity (X19, DECISIONS R5-M170).
-    private readonly HashSet<BoundType> seen = new(); // MirTypes.MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> seen = new(); // MirTypes.MayNeedDrop's scratch.
     private readonly List<DropPart> parts = new(); // DropGlue.Parts' scratch.
     private readonly List<DropStep> steps = new(); // DropGlue.Destroyed's and DropGlue.Level's steps.
     private readonly List<MirDropStep> walk = new(); // Their scratch of Mir's steps.

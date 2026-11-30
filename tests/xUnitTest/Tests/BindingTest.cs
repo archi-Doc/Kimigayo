@@ -820,13 +820,12 @@ public class BindingTest
         Assert.Equal((node, BindingState.Resolved, BindingFailure.None), (entry.Node, entry.Before, entry.Failure));
         Assert.NotEqual(BindingState.Resolved, entry.State);
         Assert.Equal((BindingState.Resolved, BindingFailure.None), (node.StateOf(c), node.FailureOf(c)));
-        var rows = typeof(Binding).GetField("prerequisites", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        object?[] read = [node, null];
-        Assert.True((bool)rows.GetType().GetMethod("TryGetValue", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, read)!);
-        var range = ((int Start, int Count))read[1]!;
-        var store = (List<Koto>)typeof(Binding).GetField("prerequisiteStore", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        var rows = typeof(Binding).GetField("rests", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
+        var range = ((int Start, int Count))rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rows, [node])!;
+        var store = (System.Collections.IList)typeof(Binding).GetField("restStore", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Equal(1, range.Count);
-        Assert.Same(cause, store[range.Start]);
+        var rest = store[range.Start]!;
+        Assert.Same(cause, rest.GetType().GetProperty("Input", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rest));
         Assert.Equal(0, c.Library.Kotonoha.Syntax.Hir.Families.Prerequisites.Used);
         Assert.Empty(c.Library.Layer.Part.ForeignFailures);
         Assert.Same(cause, Assert.Single(c.Binding.FailureCauses(node)!).Subject);

@@ -70,7 +70,7 @@ internal sealed class MirMoveData(TyCtxt types)
     private readonly MirTable<int> nevers = new(); // An Assign's Never parts' run, by statement index; a temp's newest tracked run, by ~local.
     private readonly MirTable<int> carried = new(); // An Assign's carries' run (pairs of a temp's path and the component's), by statement.
     private readonly MirTable<int> tested = new(); // A case test's run of Case paths, by block.
-    private readonly HashSet<BoundType> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
+    private readonly Dictionary<BoundType, byte> walked = new(ReferenceEqualityComparer.Instance); // MayNeedDrop's scratch.
     private int[] runs = []; // Runs of paths: a count, the next run of the same temp (-1: none), then the paths.
     private int[] trail = []; // Mirror's steps from a path up to its temp.
     private int runCount;
@@ -313,9 +313,9 @@ internal sealed class MirMoveData(TyCtxt types)
         return found;
     }
 
-    // Whether a view decides what a Drop of the Place destroys: its Type as the body's identity premises make it (A2's root,
-    // MirCases.PremisedTypeOf; PLAN G355's interim until R7-Y5) contains a pair layer, the only Types a case substitutes (SPEC 8.15).
-    private bool ViewDecided(MirPlace place) => MirTypes.Premised(types, this.body, this.body.TypeOf(place)) is { ContainsPairLayer: true };
+    // Whether a view decides what a Drop of the Place destroys: its Type (A2's root, formed by the body's scope, SPEC 8.2.3) contains a
+    // pair layer, the only Types a case substitutes (SPEC 8.15).
+    private bool ViewDecided(MirPlace place) => this.body.TypeOf(place) is { ContainsPairLayer: true };
 
     // The base subobject at a depth, one Base step per depth.
     private int Bases(int path, int depth)
@@ -544,10 +544,12 @@ internal sealed class MirMoveData(TyCtxt types)
     {
         for (var c = this.carryCount - 2; c >= 0; c -= 2)
         {
-            var (run, defined) = (this.carryRuns[c], this.carryRuns[c + 1]);
+            var run = this.carryRuns[c];
+            var defined = this.carryRuns[c + 1];
             for (var at = run + 2; at < run + 2 + this.runs[run]; at += 2)
             {
-                var (source, destination) = (this.runs[at] < 0 ? ~this.runs[at] : this.runs[at], this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1]);
+                var source = this.runs[at] < 0 ? ~this.runs[at] : this.runs[at];
+                var destination = this.runs[at + 1] < 0 ? ~this.runs[at + 1] : this.runs[at + 1];
                 if (destination == defined)
                 {
                     continue;
@@ -570,7 +572,8 @@ internal sealed class MirMoveData(TyCtxt types)
     // with a Move Path (a borrowed Subject's Deref Place has none); its run lists the Place's Downcast paths whose payload may need a drop.
     private void Tested(int block)
     {
-        var (data, read) = (this.body.Blocks[block], this.body.Blocks[block].Terminator.Operand);
+        var data = this.body.Blocks[block];
+        var read = this.body.Blocks[block].Terminator.Operand;
         if (data.Count == 0 || read.Kind != MirOperandKind.Copy || read.Place.IsStatic || read.Place.Projection != 0)
         {
             return;

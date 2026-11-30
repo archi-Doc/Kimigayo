@@ -110,7 +110,7 @@ internal sealed partial class MirBuilder
             // at its source, not the first transfer's. The temp has the Destination's Type: none for a failed result's _0 (PLAN G1073).
             var at = new SourceInfo(SourceRef.Of(target.Node), target.At.Scope, StatementStart: false);
             var role = target.Destination is { Root: 0, Projection: 0 } ? MirLocalRole.Result : MirLocalRole.None;
-            var result = new MirPlace(this.body.AddLocal(new(this.body.TypeOf(target.Destination), MirLocalKind.Temp, at, Role: role)));
+            var result = new MirPlace(this.body.AddLocal(compilation.Types, new(this.body.TypeOf(target.Destination), MirLocalKind.Temp, at, Role: role)));
             var deliver = this.body.AddBlock();
             this.body.Push(deliver, MirStatement.Assign(target.Destination, MirRvalue.Use(this.body.AddOperand(MirOperand.Move(result))), at));
             this.body.Terminate(deliver, MirTerminator.Goto(target.Break, at));
@@ -187,7 +187,7 @@ internal sealed partial class MirBuilder
             // the secured operand is delivered there too, not destroyed: where its Type may need drop (Created's rule), moved into a sink
             // that no cleanup destroys, with no storage of its own (as a result temp, DECISIONS R5-M50) and the operand's source, never
             // into the target's Destination, which the continuation would then hold initialized.
-            var sink = new MirPlace(this.body.AddLocal(new(secured.Type, MirLocalKind.Temp, secured.Source)));
+            var sink = new MirPlace(this.body.AddLocal(compilation.Types, new(secured.Type, MirLocalKind.Temp, secured.Source)));
             this.body.Push(this.current, MirStatement.Assign(sink, MirRvalue.Use(this.body.AddOperand(value)), inner));
         }
     }

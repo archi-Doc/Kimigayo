@@ -123,7 +123,7 @@ public sealed partial class Binding
 
     // The definition a call's callee stands for: a getter's accessor syntax for its execution view (its inputs and its own clauses are
     // there), else the function itself.
-    private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)function.Accessor?.Declaration ?? function;
+    private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
 
     private static bool CarriesResultPremises(FunctionKoto function) => AssumedResult(CalleeDefinition(function)) is { StoresOrigin: true };
 
@@ -240,7 +240,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.3, 15.6.4 step 3: a clause of a selected call's result Type (a constructor's construction Type included,
-    // JudgeCallClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
+    // FormCallClauses) is a `declared` relation at the call when it is over the call's region (CallRowRelation: J2, PLAN G936,
     // DECISIONS BU-104); every other one stays the formation proof's (CheckTypeOriginRelations). With an input Type's clauses
     // (RequireInputPremises) this is the one judge of such a relation: a Type derived from an input, a slot's solution or the result holds
     // the call's region only through them.
@@ -248,7 +248,7 @@ public sealed partial class Binding
     {
         if (CallRowRelation(longer, shorter))
         {
-            this.FormCallRelation(use, longer, shorter, equality, null, clause);
+            this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: equality, Clause: clause));
         }
     }
 
@@ -276,8 +276,8 @@ public sealed partial class Binding
             }
         }
 
-        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } function &&
-            function.Parameters[receiver].Type.BoundType is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
+        return solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var receiver } &&
+            this.ParameterOf(solution.Signature, receiver) is { } receiverPattern && this.MentionsOriginSlot(receiverPattern, solution.Binder, slot);
     }
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
@@ -363,7 +363,7 @@ public sealed partial class Binding
     // 7.2.3). The enumeration walks the parameter's pattern `pattern` beside `parameter`: at a position that supplies no evidence it stops at a
     // slot of the pattern, whose solution its contributor proves, and at an Evidence position it goes on over the solution, judged where
     // the fit replaced an Origin (SPEC 10.3, 15.6.1; DECISIONS BU-99); a layer around the slot is this call's. Each premise is a row of
-    // the body (FormCallRelation, FormBodyRelation), which A5 judges beside the input's fit rows: a call position's Origin relations never
+    // the body (FormBodyRelation), which A5 judges beside the input's fit rows: a call position's Origin relations never
     // fail the input, and its instantiated well-formedness is a requirement of its own (SPEC 15.6.4 step 3). As for the fit, an argument
     // that carries no Origin, such as one that transfers control, supplies none; and an input Binding already failed (its fit's
     // structure, SPEC 5.7's raw-layer rules, a located limit, or its conversion's contract: a Function value's, ConvertFunctionValue,
@@ -384,11 +384,11 @@ public sealed partial class Binding
 
                 if (premise.Clause is { } clause)
                 {
-                    this.FormCallRelation(at, premise.Longer, premise.Outer, premise.Equality, null, clause);
+                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Longer, premise.Outer, Equality: premise.Equality, Clause: clause));
                 }
                 else
                 {
-                    this.FormCallRelation(at, premise.Value, premise.Substituted, equality: false, variable: null, clause: null, wellFormed: true, condition: premise.Condition);
+                    this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, premise.Value, premise.Substituted, WellFormed: true, Condition: premise.Condition));
                 }
             }
         }
@@ -575,9 +575,11 @@ public sealed partial class Binding
         BindingScope scope)
     {
         // PLAN G1078: the solve's state is its own (Kept, at the call: `use`), rented here and returned once its openings are recorded;
-        // the value call's later checks read none of it (its solution carries none, D-971).
+        // the value call's later checks read none of it (its solution carries none, D-971). A function binder's signature is the solve's
+        // Signature, as a candidate's is (DECISIONS R7-M132).
         var kept = this.inferenceScratch.Rent(1);
-        var waited = solution with { Binder = binder, Kept = kept.AsSpan(0, 1), FirstSolve = true };
+        var function = binder as FunctionKoto;
+        var waited = solution with { Binder = binder, Signature = function is null ? default : new(function), Kept = kept.AsSpan(0, 1), FirstSolve = true };
         try
         {
             var inference = waited.BeginInference();
@@ -617,7 +619,6 @@ public sealed partial class Binding
             // over the region and its Type's clauses are the call's rows (CallRowRelation), never a second judgment of its formation. Only a
             // function binds Origin parameters (a Function Type's Origins are per-call inputs, SPEC 15.3.4), and a value call's Type slots
             // are fixed at its callee's reference, so only Origin parameters open.
-            var function = binder as FunctionKoto;
             if (function is not null)
             {
                 waited.OpenWaited();

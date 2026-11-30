@@ -23,14 +23,13 @@ namespace Kimi.Compiler.Backend;
 /// <summary>A row of the capability table: a form or instance the backend does not generate (IMPL 21.3.3).</summary>
 internal enum CapabilityGap : byte
 {
-    // A function nested in a body (a block of a generic function, a function nested in one, a method or a specialization of a generic
-    // container, or one level into a function with a length slot, whose declaring Type holds no length, PLAN G149-w) called by a
-    // substitution that does not carry the enclosing instance, so no key holds the enclosing arguments (SPEC 8.13.3; DECISIONS R5-M40,
-    // R5-M43), a function declared in a Field initializer or a getter included; and a Closure that no instance
-    // closed, so its body is requested in its own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a Field or static
-    // initializer whose held instance has an Origin position (TyCtxt.NestedInstance), until PLAN G300's per-use opening, and one in a
-    // generic container's group static, whose group has no instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage.
-    [Transitional("R7", Reason = "G149: a call's enclosing-instance chain (PD27, R5-M146); G300: Origin-carrying owners opened per use; P42: group statics.")]
+    // A definition generic in its context whose substitution does not carry the enclosing instance, so no key holds the enclosing
+    // arguments (SPEC 8.13.3; DECISIONS R5-M40, R5-M43, R7-M153): the Item of a function declared in a specialization's body, which the
+    // specialization's run under its original's substitution leaves open (PLAN G149); and a Closure that no instance closed, so its body is
+    // requested in its own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a Field or static initializer whose held
+    // instance has an Origin position (TyCtxt.NestedInstance), until PLAN G300's per-use opening, and one in a generic container's group
+    // static, whose group has no instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage.
+    [Transitional("R7", Reason = "G149: an Item formed in a specialization's body (R5-M146, R7-M153); G300: Origin-carrying owners opened per use; P42: group statics.")]
     EnclosingInstance,
 
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive

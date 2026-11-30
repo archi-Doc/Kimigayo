@@ -62,11 +62,12 @@ public sealed partial class Binding
         InvocationKoto call, ShapePair pair, int slot, ReadOnlySpan<int> leftMap, ReadOnlySpan<int> rightMap, BoundType? expected)
     {
         var (left, right) = (pair.Left, pair.Right);
+        var (leftSignature, rightSignature) = (new FnSig(left), new FnSig(right));
         var hits = 0;
         for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            var a = leftMap[i] < 0 ? null : left.Parameters[leftMap[i]].Type.BoundType;
-            var b = rightMap[i] < 0 ? null : right.Parameters[rightMap[i]].Type.BoundType;
+            var a = leftMap[i] < 0 ? null : this.ParameterOf(leftSignature, leftMap[i]);
+            var b = rightMap[i] < 0 ? null : this.ParameterOf(rightSignature, rightMap[i]);
             var start = this.OpenPosition(call.ArgumentNodes[i]);
             var same = Position(start, a, b);
             this.ClosePosition(start);
@@ -314,7 +315,8 @@ public sealed partial class Binding
         var types = this.typeScratch.Rent(candidates.Length * slotStride);
         // Per candidate and slot: bits 1, 2 and 4 the collected modes, 8 differing witnesses, 16 the expected result's fill reached it.
         var modes = this.indexScratch.Rent(candidates.Length * slotStride);
-        var bindings = this.infer.Rent(slotStride, call, scope);
+        var bindings = this.infer.Rent(Math.Max(slotStride, explicitCount), call, scope); // The seeding copies the explicit arguments (FixCallSlots).
+        // Per candidate and slot: the frame's Fixed at its seeding, kept for the pairs compared below, when the frame holds the last one's.
         var fixedSlots = this.flagScratch.Rent(candidates.Length * slotStride);
         var savedAcquisition = this.acquisitionFailure;
         try
@@ -335,7 +337,7 @@ public sealed partial class Binding
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
                 {
-                    fixedSlots[(c * slotStride) + g] = bindings.Types[g] is not null;
+                    fixedSlots[(c * slotStride) + g] = bindings.Fixed(g);
                     if (bindings.Types[g] is { } fixedType)
                     {
                         modes[(c * slotStride) + g] = (int)this.ShapeOf(fixedType, function, true).Modes;
@@ -346,9 +348,9 @@ public sealed partial class Binding
                 for (var a = 0; a < call.ArgumentNodes.Count; a++)
                 {
                     var mapped = mapping[a];
-                    if (mapped >= 0 && function.Parameters[mapped].Type.BoundType is { } pattern && this.CallMemberPattern(pattern, function, declaring) is { } memberPattern)
+                    if (mapped >= 0 && this.ParameterOf(candidates[c].Signature, mapped) is { } pattern)
                     {
-                        CollectArgument(memberPattern, call.ArgumentNodes[a], candidateSlots);
+                        CollectArgument(this.CallMemberPattern(pattern, declaring), call.ArgumentNodes[a], candidateSlots);
                     }
                 }
 
@@ -364,6 +366,7 @@ public sealed partial class Binding
                 // adapted, and a Function Type takes its call signature, at the pattern under the candidate's fixed bindings (FixedPattern).
                 // Its trial's AdaptationPattern also forms the structured applications whose binder a source fixed; here no source has
                 // fixed one and CollectTypes enters no application (CollectionEnters), so a formed application is no evidence either way.
+                // A literal without a Type gives its parts' evidence, each at its own position (LiteralPart; SPEC 7.4.4, 10.5.1; G980-5).
                 void CollectArgument(BoundType pattern, Koto source, in FixedSlots candidateSlots)
                 {
                     source = KotoHelper.UnwrapParentheses(source);
@@ -409,18 +412,12 @@ public sealed partial class Binding
                     }
 
                     pattern = this.ExpectedTypeOf(pattern);
-                    if (source is TupleLiteralKoto tuple && TupleShapeAt(tuple, pattern))
+                    for (int i = 0, parts = LiteralPartCount(source); i < parts; i++)
                     {
-                        for (var e = 0; e < tuple.Elements.Count; e++)
+                        var part = LiteralPart(source, i, out var child);
+                        if (ExpectedChild(source, child, pattern) is { } position)
                         {
-                            CollectArgument(ExpectedChild(tuple, e, pattern)!, tuple.Elements[e], candidateSlots);
-                        }
-                    }
-                    else if (source is ArrayLiteralKoto array && pattern.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Array)
-                    {
-                        for (var e = 0; e < array.Elements.Count; e++)
-                        {
-                            CollectArgument(ExpectedChild(array, e, pattern)!, array.Elements[e], candidateSlots);
+                            CollectArgument(position, part, candidateSlots);
                         }
                     }
                 }
@@ -430,7 +427,7 @@ public sealed partial class Binding
                     if (pattern.Kind == BoundTypeKind.Parameter && pattern.Symbol is { } parameter && ContainerSlot(owner, parameter) is var slot && slot >= 0 && slot < count)
                     {
                         var at = (c * slotStride) + slot;
-                        if (fixedSlots[at] || (fillOnly && modes[at] != 0))
+                        if (bindings.Fixed(slot) || (fillOnly && modes[at] != 0))
                         {
                             return;
                         }

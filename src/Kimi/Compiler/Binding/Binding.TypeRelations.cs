@@ -60,11 +60,15 @@ public sealed partial class Binding
     // required result it is compared against.
     private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? BoundType.Never : required;
 
-    // SPEC 15.3.5: the layers invariant in their target: an exclusive borrow, a writable object handle, a raw pointer, and a pair
-    // layer whose binder admits one of them (InvariantAdmitted), since a relation between pair layers must hold for every admitted
-    // Semantics. A comparison without a Binding sees only the concrete layers.
+    // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
+    // read.
+    private const SemanticsMask InvariantTargets = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
+
+    // SPEC 15.3.5: the layers invariant in their target: a layer of an InvariantTargets Semantics, and a pair layer whose binder admits
+    // one of them (InvariantAdmitted), since a relation between pair layers must hold for every admitted Semantics. A comparison without
+    // a Binding sees only the concrete layers.
     private static bool IsInvariantLayer(BoundType type, Binding? binding, Koto? use, in CallableInstance comparison)
-        => type.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq or SemanticsKind.Raw || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
+        => (type.Semantics.ToMask() & InvariantTargets) != 0 || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
 
     // The Callable comparison of `actual`, whose per-call inputs its own syntax binds, with `expected`, nested in the comparisons
     // `enclosing` names and judged in its scope, its region conjuncts taken by `rows` (CallableInstance.Rows).
@@ -238,22 +242,21 @@ public sealed partial class Binding
         return result;
     }
 
-    // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only.
+    // Without images no atom has a SlotImage, so the common substitution of Type slots alone reads the pair arm only, through the one
+    // pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
         => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
-            this.PairOuterImage(origin, substitution.SlotOwner, substitution.Types) ??
-            (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.SlotOwner, substitution.Declaring));
+            this.PairOuterImage(origin, substitution) ??
+            (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));
 
     // SPEC 15.6.4 (PLAN G457, G707): an atom's image under the occurrence of the Type declaring the binder, the second binder of the one
-    // pass: its Origin arguments' (OccurrenceOrigins) and, where the binder does not own its Type slots (a constructor's structure does),
-    // a pair's `o` through its Type argument.
-    private BoundOrigin? DeclaringImage(BoundOrigin origin, Koto binder, BoundType declaring)
+    // pass: its Origin arguments' (OccurrenceOrigins). A pair's `o` reads the column the one pass picks, the occurrence's included
+    // (PairOuterImage through CallSubstitution.Slot).
+    private BoundOrigin? DeclaringImage(BoundOrigin origin, BoundType declaring)
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
-        var outer = declaring.Symbol!.Declaration;
         var origins = OccurrenceOrigins(declaring, single);
-        return (origins.IsEmpty ? null : this.SlotImage(origin, outer, origins, default, default)) ??
-            (ReferenceEquals(outer, binder) ? null : this.PairOuterImage(origin, outer, (BoundType[])declaring.Components));
+        return origins.IsEmpty ? null : this.SlotImage(origin, declaring.Symbol!.Declaration, origins, default, default);
     }
 
     // A part of a substitution query. Without length arguments a part with neither an abstract part nor an Origin is its own image: every
@@ -282,7 +285,7 @@ public sealed partial class Binding
 
     private BoundType? SubstituteTypeCore(BoundType type, in CallSubstitution substitution, uint query)
     {
-        var slot = substitution.Slot(type.Symbol, out var slotArguments);
+        var slot = substitution.Slot(type.Symbol, out var slotArguments, out _);
         if (type.Kind == BoundTypeKind.SemanticsAdaptation && slot >= 0 && slot < slotArguments.Length && slotArguments[slot] is { } selection)
         {
             if (selection.Kind == BoundTypeKind.SemanticsAdaptation)

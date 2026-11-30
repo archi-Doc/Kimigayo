@@ -98,8 +98,10 @@ internal sealed partial class MirBorrows
     {
         foreach (var (local, reservation, code) in this.reserving)
         {
-            var (slot, loan) = (this.slots[local], this.loans[reservation]);
-            var (taking, kind) = (Activation(slot), loan.Destroying ? AccessKind.ActivateInPlace : AccessKind.Activate);
+            var slot = this.slots[local];
+            var loan = this.loans[reservation];
+            var taking = Activation(slot);
+            var kind = loan.Destroying ? AccessKind.ActivateInPlace : AccessKind.Activate;
             if (this.Activated(state[slot], slot, reservation, kind, taking, this.Source(at).Scope) is var c and not None)
             {
                 this.Report(this.Code(this.candidates[c], kind, code), c, taking, at, reservation, null);
@@ -273,7 +275,8 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var (loan, scope) = (this.loans[reservation], this.Source(at).Scope);
+        var loan = this.loans[reservation];
+        var scope = this.Source(at).Scope;
         var steps = this.loanSteps.AsSpan(loan.Start, loan.Count);
         if (kind == AccessKind.Observe && this.Conflict(loan.Root, steps, AccessKind.ObservePast, taking, scope, reservation) is var c and not None)
         {

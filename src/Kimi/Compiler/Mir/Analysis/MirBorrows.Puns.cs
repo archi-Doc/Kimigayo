@@ -171,7 +171,11 @@ internal sealed partial class MirBorrows
     // is the located Unsupported_Kd, the class above), unless the read carries Φ_E already; Φ_W only from an entry not shared (R4-M170).
     private int PunRead(BoundType type, int pointer, int read)
     {
-        var (on, open, positive, kept, writable) = (!this.OffGrid(pointer), false, false, false, false);
+        var on = !this.OffGrid(pointer);
+        var open = false;
+        var positive = false;
+        var kept = false;
+        var writable = false;
         this.Work += this.sets.Count(pointer);
         foreach (var (element, _) in this.sets.Elements(pointer))
         {
