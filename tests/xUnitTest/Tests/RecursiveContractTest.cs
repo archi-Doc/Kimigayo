@@ -664,14 +664,16 @@ public sealed partial class RecursiveContractTest
     // through a form and a mismatch, each AnalysisLimit_Kd alone at its use in both orders, the mismatch resting on the limit
     // dependent (23.1.2); ordl-a and ordl-b already hold on the head (guards). R7-C2c3 Dec (K1; Q13, counted): ordl's limit moves to
     // `func f`, once in both orders: the declaration's own premise judgment (JudgeFacts, D's supplied `Inner` fact) reads its Limited
-    // premise closure, the declaration that reaches it (8.3.3), and need(x) rests on that record (23.1.2). An error class the
-    // limited root's own rounds form
-    // before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
+    // premise closure, the declaration that reaches it (8.3.3), and need(x) rests on that record (23.1.2). R7-C2c3 β (K4; Q13 class
+    // 3, counted): ordf-a and ordf-b are accepted (valid, labelled before the run: Pq's stride 1 makes x's Type D's `string` at 34
+    // links, 8.2.3), and ordf-i, their adversarial twin (invalid: the let wants i32), keeps its mismatch, never acceptance. An error
+    // class the limited root's own rounds form before the limit stands (8.3.3): pqerr once at its clause, and pqerr-use's reader adds nothing (8.2.3, 23.1.2). A cycle's mate
     // and a deeper value in either order (mkv).
     [InlineData("guard", "ordl-a", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    need(x)\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
     [InlineData("guard", "ordl-b", "contract Inner\nfunc need<X>(x: ref/X)\n    X is Inner\n    return\n" + LimitedOrders + "Inner" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    need(x)\n    return\n", "AnalysisLimit_Kd: func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)")]
-    [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "AnalysisLimit_Kd: let s: ref/string = x")]
-    [InlineData("e2-7", "ordf-b", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    let s: ref/string = x\n    return\n", "AnalysisLimit_Kd: let s: ref/string = x")]
+    [InlineData("e2-7", "ordf-a", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/string = x\n    let n = g(t.p().far())\n    return\n", "")]
+    [InlineData("e2-7", "ordf-b", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let n = g(t.p().far())\n    let s: ref/string = x\n    return\n", "")]
+    [InlineData("guard", "ordf-i", LimitedOrders + "string" + LimitedReaders + "func f<T>(t: ref/T, x: ref/T.(D).P.(Pq).Up)\n    T is D\n    let s: ref/i32 = x\n    let n = g(t.p().far())\n    return\n", "TypeMismatch_Kd: let s: ref/i32 = x")]
     [InlineData("e2-7", "pqerr", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
     [InlineData("e2-7", "pqerr-use", PathEquation + "func f<T>(x: ref/T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).Up is string\n    T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32\n    let s: ref/i32 = x\n    return 0\n", "InvalidConstraint_Kd: T.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Next.(Pq).Up is i32")]
     [InlineData("e2-7", "mkv-a", CycleValues + "func f<T>(t: ref/T) -> i32\n    T is Mk\n    let s: ref/string = t.d3v()\n    let k: ref/T.(Mk).Next.(Mk).Next = t.up2()\n    return 0\n", "")]

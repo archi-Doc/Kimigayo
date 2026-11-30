@@ -262,13 +262,15 @@ public partial class TypeDagScalingTest
     // Binding.PremiseClosureLimit. Pq's path equation `Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up` (allowed) supplies one deeper
     // identity a round through row (5)'s mate, so with Inner supplied at `T` + 2k times `.(Pq).Next` + `.(Pq).Up` the request for
     // `T.(Pq).Up is Inner` is proven (valid: SPEC 8.3.2, 8.2.3) and its mate walks grow with the cube of k (asserted within x16 per x2).
-    // e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision of 11-27, (a); G1406-38): a closure is a function of (root, G), so
-    // three closures (f's `T.(Pq).Up`, Pq's `Self.(Pq).Up` and `Self.(Pq).Next.(Pq).Up`) spend the budget at every k, whoever asks,
-    // and each prefix of the premise past `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
+    // e2-7 (G1406-9 to G1406-11, SPEC 8.2.3; the owner's decision of 11-27, (a); G1406-38): a closure is a function of (root, G), and
+    // one closure serves each Dec component of T(G) (R7-C2c3 k32fix: row (5) at its root walks the component's projection members),
+    // so two closures (f's for `T`, `T.(Pq).Next`, `T.(Pq).Next.(Pq).Next` and `T.(Pq).Up`; Pq's for `Self`, `Self.(Pq).Up`,
+    // `Self.(Pq).Next.(Pq).Up` and their chains) spend the budget at every k, whoever asks, and each prefix of the premise past
+    // `T.(Pq).Next.(Pq).Next` takes one round: 2 rounds more per k. A found row stands (8.3.3), so
     // the request is proven through k = limit + 2 (spm-a's program; G1406-19, G1406-20). With Inner at the odd depth
     // 2 (limit + 2) - 1 (invalid: the equation's stride is 2, 8.2.3) or nowhere (invalid) it is refused at the limit: the limit's one
     // Resource record at the use, naming the limit, and no Proof or Language record. Its rounds are the closures that spend the budget
-    // (four at the odd depth: also `T.(Pq).Next.(Pq).Up`, Inner's class) times the limit, four one-round closures and the prefixes'.
+    // (three at the odd depth: also `T.(Pq).Next.(Pq).Up`, Inner's class) times the limit and the prefixes'.
     [Fact]
     public void ExtensionRoundsEndAtTheRoundLimit()
     {
@@ -277,8 +279,8 @@ public partial class TypeDagScalingTest
         Assert.True(p8.Rounds - p4.Rounds == 8 && p16.Rounds - p8.Rounds == 16, $"rounds {p4.Rounds}, {p8.Rounds}, {p16.Rounds}; {edge.Rounds}, {past.Rounds} past the limit");
         Assert.True(p8.Work <= 16 * p4.Work && p16.Work <= 16 * p8.Work, $"mate work {p4.Work}, {p8.Work}, {p16.Work} at 4, 8, 16; {edge.Work} at the edge");
         const int Odd = (2 * (Limit + 2)) - 1;
-        Refused(Source(Odd), (4 * Limit) + 4 + (Odd - 2));
-        Refused(Source(0), (3 * Limit) + 4);
+        Refused(Source(Odd), (3 * Limit) + (Odd - 2));
+        Refused(Source(0), 2 * Limit);
 
         static (long Rounds, long Work) Proven(int k)
         {
@@ -333,10 +335,10 @@ public partial class TypeDagScalingTest
     // PLAN G881b: the rounds of ContractSolver's fixpoint (EnumerateRounds) and its mate walks over a ladder of n cycles through one
     // parameter, each needing the last one's row (`T is L0`, `T.(L{i-1}).X.(M{i}).Next is T`: T is Li only once it is L{i-1}), so a
     // request for T walks about n rounds. Valid (SPEC 8.2.3 Cycles and grounds, 8.3.2): T is Ln. The rounds are linear in n (measured
-    // 12, 20, 36 at 2, 4, 8); the mate walks are rounds x mates x a round's walks, asserted at x8 per x2 (measured 102, 234, 1,218).
+    // 12, 20, 36 at 2, 4, 8); the mate walks are rounds x mates x a round's walks, asserted at x8 per x2 (measured 83, 323, 1,667).
     // The library and a chain of identities walk no second round; projection mates of one class defer each other (each is open
-    // while it walks the others), a constant two rounds whatever their number (measured 2 at 4 and at 16 mates: the first
-    // request's rows are kept).
+    // while it walks the others), a constant number of rounds whatever their number (measured 4 at 4 and at 16 mates: the first
+    // request's rows are kept, and one closure serves the mates' Dec component, R7-C2c3 k32fix).
     [Fact]
     public void CycleRoundsAreBoundedByTheRowsThroughTheCycle()
     {

@@ -278,10 +278,14 @@ public sealed partial class Binding
     // R3.1: a prefix closure's E is empty), and its spending (an unfiled key is the entry itself: CloseRoot closes a key other than its
     // root first), Limited past the budget, and each abstract member of E's rows that join the key's class, not yet filed, is filed
     // under it (G1406-55 S3: a member reads its key's closure; a row E keeps for another class of Dec(key) files nothing); a Limited
-    // closure is filed for the publication as a Complete one is (G1406-19). An entry other than the key is filed with the key's rows and
+    // closure is filed for the publication as a Complete one is (G1406-19). Row (5) at the key walks the projection members of Dec(key)
+    // in `goals` (CloseRoot's T(G); IdentityClasses.DecidingProjections), so a key on their chains closes as they do: each other link of
+    // their chains that is abstract, not yet filed, a key of T(G) in the key's part (IdentityClasses.SamePart: the same rows bound)
+    // and its own key in the last round's table is filed with the key's closure under its own key, with its own S3 (R7-C2c3 k32fix:
+    // one walk and one budget per component, part and view scope). An entry other than the key is filed with the key's rows and
     // the pair row `entry is key`, read with the request's Completion: the link its re-rootings rest on, which the restart's cleared rows
     // held (SPEC 8.3.3: the identities obtained before it are kept).
-    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion)
+    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
@@ -309,6 +313,38 @@ public sealed partial class Binding
 
             closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
             FileMembers(closure, last);
+            var (members, on) = (this.enumerateMates.Count, false);
+            goals?.DecidingProjections(key, this.enumerateMates); // goals is a round's table, so the last round's is set (ExtendRound)
+            for (var m = members; m < this.enumerateMates.Count && !on; m++)
+            {
+                for (var link = this.enumerateMates[m]; !on; link = link.Components[0])
+                {
+                    on = ReferenceEquals(link, key);
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            for (var m = members; on && m < this.enumerateMates.Count; m++)
+            {
+                for (var link = this.enumerateMates[m]; ; link = link.Components[0])
+                {
+                    if (link.IsAbstractType && !this.identityRoots.ContainsKey((scope, link)) && goals!.SamePart(link, key) &&
+                        ReferenceEquals(this.ClassKey(link, goals), link) && ReferenceEquals(this.ClassKey(link, last!), link))
+                    {
+                        FileMembers(File(link, this.identityClosures[closure] with { Key = link }), last);
+                    }
+
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            this.enumerateMates.RemoveRange(members, this.enumerateMates.Count - members);
         }
 
         if (ReferenceEquals(entry, key))

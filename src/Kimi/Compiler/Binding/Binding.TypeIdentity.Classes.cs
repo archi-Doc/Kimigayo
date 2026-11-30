@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -53,7 +54,7 @@ public sealed partial class Binding
         private readonly List<int> holders = new(); // Dec's up step (Holders): per class root, its first holder link, else -1; built at the first Deciding after Open
         private readonly List<(int Node, int Next)> holderLinks = new(); // each node, constructor or projection, with a component in the class, chained per root
         private readonly HashSet<int> decided = new(); // Deciding's marks: the last Deciding's Dec(C), by class root (Decided); Open clears them
-        private readonly List<int> deciding = new(); // the same roots in the order Deciding reached them (its walk)
+        private readonly List<int> deciding = new(); // the same roots in the order Deciding reached them (its walk; DecidingProjections)
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -386,7 +387,8 @@ public sealed partial class Binding
         // rows). Deciding asserts a closed table, resets its marks on each
         // call and traverses classes whatever their states (as Joins); a Type of no class has none. Decided(t) answers for t's class.
         // Decomposition stays MeetMembers' (Constructs). Breadth-first over the holder index, linear in Dec(C) and its members'
-        // components. Read by a closure's filing (E in the last round's table, Binding.FileClosure).
+        // components. Read by a closure's filing (E in the last round's table, Binding.FileClosure) and by row (5) at a closure's root
+        // (DecidingProjections, ContractSolver's CloseRoot: R7-C2c3 β).
         internal void Deciding(BoundType type)
         {
             if (!this.closed)
@@ -418,6 +420,21 @@ public sealed partial class Binding
 
         // Whether `side`'s class is in the last Deciding's Dec(C).
         internal bool Decided(BoundType side) => this.ClassOf(side) is var root && root >= 0 && this.decided.Contains(root);
+
+        // Row (5) at a closure's root (ContractSolver's CloseRoot; R7-C2c3 β): the projection members of each class of Dec(`type`'s
+        // class) that Members lists (ProjectionMembers' condition: Dec walks every class, this lists the final One ones), appended to
+        // `into` in Order.
+        internal void DecidingProjections(BoundType type, List<BoundType> into)
+        {
+            this.Deciding(type);
+            var start = into.Count;
+            for (var w = 0; w < this.deciding.Count; w++)
+            {
+                this.ProjectionMembers(this.types[this.deciding[w]], into);
+            }
+
+            CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start).Sort(static (x, y) => Order(x, y));
+        }
 
         // Verdict's Proven: one final class in state One, or one head and agreeing attributes over Proven parts.
         internal bool Same(BoundType a, BoundType b)
