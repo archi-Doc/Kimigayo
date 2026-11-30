@@ -544,8 +544,8 @@ public sealed partial class Binding
 
     // SPEC 8.10, 10.1, 10.4, 23.3: a failed Callable value call's record, after the subject's facts its caller wrote: per premise candidate
     // its use (Related, role 5, "premise candidate", located once here: PremiseUse), the Callable signature the premise states (Instance,
-    // reading 1), its receiver (Reason) and its checked part where its trial left one (Checked, SPEC 10.5.1: CheckedFact). Its omitted
-    // header Types wait, as at a failed selection (FailWaitingSelection).
+    // reading 1), its receiver (Reason) and its checked part where its trial left one (Checked, SPEC 10.5.1: CheckedFact). Then it is a
+    // failed selection (FailWaitingSelection): its omitted header Types wait.
     private BoundType? FailCallableCandidates(InvocationKoto call, BindingScope scope, ReadOnlySpan<CallableCandidate> candidates, ReadOnlySpan<EvaluatedCandidate> rows, BindingFailure failure)
     {
         for (var i = 0; i < candidates.Length; i++)
@@ -560,8 +560,7 @@ public sealed partial class Binding
             }
         }
 
-        this.MarkWaitingHeaders(call);
-        return this.RecordSelection(call, failure);
+        return this.FailWaitingSelection(call, failure);
     }
 
     // SPEC 8.10, 7.4, 10.1, 10.4: a failed Callable value call from its facts (FailCallableCandidates), each premise candidate related
