@@ -40,32 +40,10 @@ public sealed partial class Binding
         var classes = this.FirstRows(this.CallableContractType(type, scope), scope, this.premiseRows);
         for (var r = start; r < this.premiseRows.Count; r++)
         {
-            if (this.premiseRows[r] is not { Available: true, Clause: { Kind: ConstraintKind.Callable } fact, Raw: { } raw, Stated: { } stated } ||
-                !this.SameCallableSignature(this.CallableContractType(fact.RequiredType!, scope), required) || !ReceiverCovers(fact.Mask, receiver))
+            // A Callable row's Clause is its Raw (ContractSolver's FirstRows over the index's (fact, fact) pairs); `|=` reads every row.
+            if (this.premiseRows[r] is { Available: true, Clause.Kind: ConstraintKind.Callable, Raw: { } raw, Stated: { } stated })
             {
-                continue;
-            }
-
-            var clauses = this.selectableEffectClauses;
-            for (var i = 0; i < clauses.Count; i++)
-            {
-                if (clauses[i] is not { Parent: { } owner, BoundConstraint: { } written } clause ||
-                    !stated.Constraints!.States(raw, stated.Owner, owner, written))
-                {
-                    continue;
-                }
-
-                for (var e = 0; e < clause.EffectBounds.Count; e++)
-                {
-                    var effect = clause.EffectBounds[e];
-                    if (!this.AppliesBound(effect))
-                    {
-                        continue;
-                    }
-
-                    confined = true;
-                    evidence?.Add(new(effect, owner, written, clause));
-                }
+                confined |= this.SameCallableSignature(this.CallableContractType(raw.RequiredType!, scope), required) && this.CallablePremiseBound(raw, stated, receiver, evidence);
             }
         }
 
@@ -81,6 +59,48 @@ public sealed partial class Binding
 
     private static bool ReceiverCovers(SemanticsMask premise, SemanticsKind receiver)
         => premise == SemanticsMask.Owner || receiver == SemanticsKind.Ref || (premise == SemanticsMask.Uniq && receiver == SemanticsKind.Uniq);
+
+    // SPEC 8.11.4: whether the stated Callable premise `raw` declares a bound that applies to a use with `receiver`: an equal or stronger
+    // receiver (ReceiverCovers), then a selectable clause stating it in `stated` with an applying bound (StatedBound). `evidence` collects
+    // every such bound; with null it stops at the first.
+    private bool CallablePremiseBound(BoundConstraint raw, BindingScope stated, SemanticsKind receiver, List<EffectEvidence>? evidence)
+        => ReceiverCovers(raw.Mask, receiver) && this.StatedBound(raw, stated, evidence);
+
+    // SPEC 8.11.4: whether a clause of the clauses the pass may select states `raw` in `stated` (ConstraintEnvironment.States: the
+    // in-place Statement and each recorded one, SPEC 6.4.2 step 3) with an applying bound, each named in `evidence` by the clause's
+    // declaration and written premise.
+    private bool StatedBound(BoundConstraint raw, BindingScope stated, List<EffectEvidence>? evidence)
+    {
+        var bound = false;
+        var clauses = this.selectableEffectClauses;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (clauses[i] is not { Parent: { } owner, BoundConstraint: { } written } clause ||
+                !stated.Constraints!.States(raw, stated.Owner, owner, written))
+            {
+                continue;
+            }
+
+            for (var e = 0; e < clause.EffectBounds.Count; e++)
+            {
+                var effect = clause.EffectBounds[e];
+                if (!this.AppliesBound(effect))
+                {
+                    continue;
+                }
+
+                if (evidence is null)
+                {
+                    return true;
+                }
+
+                bound = true;
+                evidence.Add(new(effect, owner, written, clause));
+            }
+        }
+
+        return bound;
+    }
 
     // SPEC 8.11.4: an implementation's bounded Callable clause its requirement's premises do not declare, from its facts: the clause
     // (Related, role 0) and the requirement (role 1), whose name is read from its declaration.
