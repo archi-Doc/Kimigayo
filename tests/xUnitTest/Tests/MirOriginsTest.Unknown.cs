@@ -39,6 +39,57 @@ public sealed partial class MirOriginsTest
         "    r = p\n    let n = c(z@move)\n    var r2 = r\n    let e = func [r2] (y: s/T during r2) -> i32 => 0\n    r2 = r\n    let m = e(x@move)\n" +
         "    let d = func [r2] () -> ref/i32 during a => r2\n    return 0\n";
 
+    // The bodies of (s2)'s other rows (m-s2-cond probes): r's region bounded by p and, where s is ref, x's slot o (y's fit), carried by
+    // c, which returns it (s3-a1), by d (s2-capture) or by a call region of mk (s2-never); with a second binder u, z's slot too (s2-two).
+    private const string S3A1 = "    s is owner or ref\n    var r = p\n    let c = func [r] (y: s/T during r) -> ref/i32 during a => r\n" +
+        "    r = p\n    let b = c(x@move)\n    return 0\n";
+
+    private const string S2Capture = "    s is owner or ref\n    var r = p\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    r = p\n" +
+        "    let b = c(x@move)\n    let d = func [r] () -> ref/i32 during a => r\n    return 0\n";
+
+    private const string S2Two = "    s is owner or ref\n    u is owner or ref\n    var r = p\n" +
+        "    let c = func [r] (y: s/T during r, y2: u/U during r) -> ref/i32 during a => r\n    r = p\n    let b = c(x@move, z@move)\n    return 0\n";
+
+    private const string PairMk = "func mk<s2/U>(x: Option<s2/U during q>, y: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n" +
+        "    return $abort(\"no\")\n";
+
+    private const string S2Never = "    s is owner or ref\n    var r = p\n    let c = func [r] (y: s/T during r) -> ref/i32 during a => mk<s/T>(.Some(y@move), r)\n" +
+        "    r = p\n    let b = c(x@move)\n    return 0\n";
+
+    private const string S3A2 = "    s is owner or ref\n    let t = mk<s/T>(.Some(x@move), p)\n    let g = func () -> ref/i32 during r => t\n    return 0\n";
+
+    // s2-g1577's head and tail: c's line is the row's.
+    private const string G1577Head = "func g<s/T>(w: ref/Option<s/T during q> during a, p: ref/i32 during static, q: ref/i32, x: s/T during q) -> i32\n" +
+        "    s is owner or ref\n    T is Owned\n    var r = p\n";
+
+    private const string G1577Tail = "    r = p\n    let b = c(x@move)\n    let d = func [r] () -> ref/i32 during a => r\n    return 0\n";
+
+    // A Type whose slot r is contravariant (the inputs of stored functions, SPEC 15.3.5), with a pair binder of its own; the rows r5-* fit
+    // h1's view into h after g is stored, and d captures h.
+    private const string PairCallback = "struct C<s2/U> {r}\n    s2 is owner or ref\n    public var call: (s2/U during r) -> i32\n" +
+        "    public let keep: (ref/i32 during r) -> i32\n    public init(call: (s2/U during r) -> i32, keep: (ref/i32 during r) -> i32)\n" +
+        "        self.call = call@move\n        self.keep = keep@move\n";
+
+    private const string R5Head = PairCallback + "func f<s/T>(t: ref/i32, b: ref/i32, h1: C<s/T>, g: (s/T during b) -> i32) -> i32\n    s is owner or ref\n";
+
+    private const string R5Fit = "    var h: C<s/T>{x} = h1@move\n    h.call = g@move\n";
+
+    private const string R5Shorter = "    let d = func [h@move] (y: ref/i32 during t) -> ref/i32 during x.r => y\n    return 0\n";
+
+    private const string R5Longer = "    let d = func [h@move] (y: ref/i32 during x.r) -> ref/i32 during t => y\n    return 0\n";
+
+    // d-contra-param's and dv-low2-i's tails: d carries h and reads Callback's contravariant slot x.s at its longer end.
+    private const string ContraParam = "    let d = func [h@move] (y: ref/i32 during x.s) -> ref/i32 during b => y\n    return n\n";
+
+    private const string ContraLow = "    var h: C{x} = h0@move\n    let d = func [h@move] (y: ref/i32 during x.s) -> ref/i32 during b => y\n    return 0\n";
+
+    // tw-pair's head and body: d carries r's region (s3-a1's) and reads x.r at z's annotation.
+    private const string TwPairHead = PairCallback + "func f<s/T>(w: ref/Option<s/T> during a, p: ref/i32 during static, x0: s/T, h1: C<s/T>, b: ref/i32, " +
+        "g: (s/T during b) -> i32) -> i32\n    s is owner or ref\n";
+
+    private const string TwPair = "    var r = p\n    let c = func [r] (y: s/T during r) -> i32 => 0\n    r = p\n    let n = c(x0@move)\n" + R5Fit +
+        "    let d = func [r, h@move] (y: ref/i32 during x.r) -> ref/i32 during a\n        let z: ref/i32 during a = y\n        return r\n    return n\n";
+
     // A function whose Constraint names the set k that no relation relates: its slot is OriginKind.ConstraintSet, fixed in every body
     // (SPEC 15.3.4; DECISIONS BU-100); x and y reach the result through the local region of r, rows the stratum judges.
     private const string ConstraintSet = "contract Source\n    associate Item\nstruct Cursor {at}\n    Self is Source\n    associate Item is ref/i32 during at\n" +
@@ -202,11 +253,47 @@ public sealed partial class MirOriginsTest
     // s2-chain-i (I; w: ref/i32): where s is ref o_s has no premise, the label's one Unknown; o_u's goes, since r's region outlives a in
     // both cases of u. It guards the reading's range: r's entry precedes o_s's in source order, so a nested reading of r's region that
     // overwrote r2's entries would read o_u in place of o_s and accept it.
+    // The other rows (m-s2-cond r2.6, r3.6, r4.6). V, each Unknown before (read under no borrow): s3-a1 (c returns r's region against
+    // a; where s is ref, o outlives a by w's well-formedness), s2-two (o_s and o_u, each under its own binder), s2-capture (d captures r
+    // without naming it), s2-g1577-v (c returns r against q, d against a; x's slot a_q outlives both where s is ref) and s2-never (c's own
+    // call fits y under s's case, so its views split; the owner class reads o's entry as the ref class does). Their I twins name no
+    // premise for the slot (w or v: ref/i32): one Unknown each, s2-two-i's o_u beside o_s's (A5's split on B), s2-g1577's c's, at q,
+    // where s is owner (R5; d's goes). Guards that (s2) leaves: d-contra-param and dv-low2-i (x.s is contravariant and d reads its
+    // candidate, h1.s or a, which reaches nothing), r5-192-i, r5-193-i and r5-exist-i (x.r is contravariant, SPEC 15.3.5, with the lower
+    // bounds h1.r in every case and b where s is ref). tw-pair-v and tw-pair-i keep one record each, at z's fit of x.r (tw-pair-v's is
+    // PLAN G1584's): r's region at `return r` holds (two before).
     [Theory]
     [InlineData("func k<s/T, u/U>(w: ref/Option<s/T> during a, v: ref/Option<u/U> during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Chain)]
     [InlineData("func k<s/T, u/U>(w: ref/i32 during a, v: ref/Option<u/U> during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Chain, "r2: s > a")]
+    [InlineData("func k<s/T>(w: ref/Option<s/T> during a, p: ref/i32 during static, x: s/T) -> i32\n" + S3A1)]
+    [InlineData("func k<s/T>(w: ref/i32 during a, p: ref/i32 during static, x: s/T) -> i32\n" + S3A1, "r: s > a")]
+    [InlineData("func k<s/T, u/U>(w: ref/Option<s/T> during a, v: ref/Option<u/U> during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Two)]
+    [InlineData("func k<s/T, u/U>(w: ref/Option<s/T> during a, v: ref/i32 during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Two, "r: u > a", "r: s > a")]
+    [InlineData("func k<s/T>(w: ref/Option<s/T> during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Capture)]
+    [InlineData("func k<s/T>(w: ref/i32 during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Capture, "r: s > a")]
+    [InlineData(G1577Head + "    let c = func [r] (y: s/T during r) -> ref/i32 during q => r\n" + G1577Tail)]
+    [InlineData(G1577Head + "    let c = func [r, q] (y: s/T during r) -> ref/i32 during r => q\n" + G1577Tail, "q: in2 > Inference")]
+    [InlineData(PairMk + "func k<s/T>(w: ref/Option<s/T> during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Never)]
+    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during a, p: ref/i32 during static, x: s/T) -> i32\n" + S2Never, "mk<s/T>(.Some(y@move), r): s > a")]
+    [InlineData(Callback + "func f(b: ref/i32, h1: C, p: ref/i32 during static) -> i32\n    var h: C{x} = h1@move\n    let n = h.call(p)\n" + ContraParam, "y: Inference > in0")]
+    [InlineData(Callback + "func f(a: ref/i32, b: ref/i32, g: (ref/i32 during a) -> i32) -> i32\n    let h0 = C.init(g@move)\n" + ContraLow, "y: Inference > in1")]
+    [InlineData(R5Head + "    origin b outlives h1.r\n    origin t outlives h1.r\n" + R5Fit + R5Shorter, "y: in0 > Inference")]
+    [InlineData(R5Head + "    origin b outlives h1.r\n    origin b outlives t\n" + R5Fit + R5Longer, "y: Inference > in0")]
+    [InlineData(R5Head + "    origin h1.r outlives t\n" + R5Fit + R5Longer, "y: Inference > in0")]
+    [InlineData(TwPairHead + "    origin b outlives h1.r\n    origin h1.r outlives a\n" + TwPair, "y: Inference > a")]
+    [InlineData(TwPairHead + "    origin h1.r outlives a\n" + TwPair, "y: Inference > a")]
     public void AConditionalEntryIsJudgedUnderItsCondition(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
+
+    // (s2) at a call's region (m-s2-cond's s3-a2, V, and s3-a2-i, I): t's region q is mk's call region, bounded by p's `static` and,
+    // where s is ref, x's slot o; g reads it through t as its candidate against r, which w's well-formedness gives o where s is ref. Before,
+    // o's fit is unproven under no borrow, so q is still forming and g's failing chain is the nested-body limit; s3-a2-i keeps it (no
+    // premise names o).
+    [Theory]
+    [InlineData(PairMk + "func k<s/T>(w: ref/Option<s/T> during r, x: s/T, p: ref/i32 during static) -> i32\n" + S3A2)]
+    [InlineData(PairMk + "func k<s/T>(w: ref/i32 during r, x: s/T, p: ref/i32 during static) -> i32\n" + S3A2, "Unsupported_Kd t")]
+    public void AConditionalEntryOfACallRegionIsJudgedUnderItsCondition(string source, params string[] problems)
+        => Assert.Equal(problems, Origins(MirBuildTest.Compile(source + Main)));
 
     // SPEC 15.6.5 (with pairs, S1015 item 25): a pair borrow layer's well-formedness is required only in the case with an outer Origin, so
     // its Unknown carries that view alone; views with equal rows form one class (2 here).
