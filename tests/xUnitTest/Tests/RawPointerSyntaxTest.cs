@@ -414,7 +414,7 @@ public class RawPointerSyntaxTest
         Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd)], c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
 
-    // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147, R7-M<next>): a pointer conversion's target omits its borrow layers'
+    // SPEC 13.5.1, 15.4.2, 5.4 (PLAN G203, DECISIONS R7-M147, R7-M176): a pointer conversion's target omits its borrow layers'
     // Origins, in a local's initializer too, which come from the operand: a Copy keeps them (a4, also d3-q2 A; rev6l), a reinterpretation
     // infers them (n3, x4, x9, k1, x4l, k1l; a raw layer in the Core (13.5.1) stating another Origin than the operand's, compared exactly
     // (BU-24), even one undecided at the use: nr-reinterp), and a `usize`, an integer literal or `null` leaves them inferred (15.3.6), in a

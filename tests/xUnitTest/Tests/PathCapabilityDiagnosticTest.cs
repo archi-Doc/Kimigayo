@@ -654,7 +654,7 @@ public class PathCapabilityDiagnosticTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified && generated, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M<next>): a conversion whose operand's pair layer selects a case
+    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176): a conversion whose operand's pair layer selects a case
     // keeps its target's omitted Origin, in a local's initializer too, which only NamesOperand completes, so the case-selecting route is
     // the located Unsupported_Kd at the target, valid (pc1o: under `owner` v stores `ref/i32 during b`; pc1tl, the case-selecting
     // Identity to a read Type, 13.5.2; pr2p, whose V's pair layer holds the omission) or not (pc1, pc1l: under `ref` v stores

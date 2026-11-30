@@ -68,7 +68,7 @@ public class TypedBorrowConversionTest
     public void ATypedBorrowReadsARegionAsItsValue(string source, string records)
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
-    // SPEC 13.5.6, 13.5.1, 15.4.2 (PLAN G203, DECISIONS R7-M147, R7-M<next>): a typed borrow's target omits its referent's Origins, in a
+    // SPEC 13.5.6, 13.5.1, 15.4.2 (PLAN G203, DECISIONS R7-M147, R7-M176): a typed borrow's target omits its referent's Origins, in a
     // local's initializer too, which come from the stored Type read at the borrow (a parameter, a `let` read as its value, a `var` whose
     // Origins the target omits): n7, n7r, rev2s, l2, nv1, n7l, rev2i, r3-l2l, nv1l, abu; a kept Origin meets another argument's at the
     // call's fresh region, since `ref` is covariant in its target (15.6.4, 15.3.5, 15.3.6: x7, nv1i); the outer Origin is the Borrow's
