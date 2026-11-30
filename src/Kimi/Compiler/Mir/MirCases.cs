@@ -80,12 +80,13 @@ internal sealed class MirCases(TyCtxt types)
 
     /// <summary>Gets the operation an Adapt selects between its two Types, each closed by its reader (SPEC 8.14, 13.5.3): the one Binding
     /// selects (<see cref="TyCtxt.Adaptation"/>), as a shorthand where the Adapt's bit says so.</summary>
+    /// <param name="types">The Type context whose Binding selects.</param>
     /// <param name="source">The closed source Type (<see cref="AdaptSource"/>).</param>
     /// <param name="target">The closed target Type.</param>
     /// <param name="adapt">The Adapt.</param>
     /// <returns>The operation; None where none is selected.</returns>
-    internal static ConversionBinding Operation(BoundType source, BoundType target, in MirRvalue adapt)
-        => TyCtxt.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
+    internal static ConversionBinding Operation(TyCtxt types, BoundType source, BoundType target, in MirRvalue adapt)
+        => types.Adaptation(source, target, (adapt.Op & MirRvalue.AdaptShorthand) != 0);
 
     /// <summary>Selects a view of a body: for each binder, the admitted Semantics its digit of <paramref name="index"/> picks.</summary>
     /// <param name="body">A validated body (<see cref="Count"/>).</param>
@@ -282,7 +283,7 @@ internal sealed class MirCases(TyCtxt types)
         var operands = this.Body.Operands;
         var source = this.Type(AdaptSource(this.Body, adapt));
         var target = this.Type(adapt.Type!);
-        operation = Operation(source, target, adapt);
+        operation = Operation(types, source, target, adapt);
         return operation switch
         {
             ConversionBinding.None => adapt,

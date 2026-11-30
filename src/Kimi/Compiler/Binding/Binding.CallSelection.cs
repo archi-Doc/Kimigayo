@@ -369,15 +369,14 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1-10.4: one call's selection over its rented evaluation: every candidate evaluated, then the selection they determine.
-    // The entry a publishing call and a query share: it starts from no deferred acquisition, no failed cause and no requirement
-    // reference (each trial runs under its candidate's, TryCandidate), and neither fails, completes nor records a node, but for a broken
+    // The entry a publishing call and a query share: it starts from no deferred acquisition and no failed cause (a requirement
+    // candidate's reference is its DeclaringType, SPEC 8.6.4, 9.7.1), and neither fails, completes nor records a node, but for a broken
     // contract's Fail(Source, Internal) in BetterCandidate (reached from ClassifySelection through SelectBest and PremisesCannotAffect);
     // the caller acts on the outcome.
     private (CallSelection Kind, int Winner) SelectAt(ref CallEvaluation evaluation, in FunctionGroup candidates)
     {
         this.acquisitionFailure = null;
         this.failedCause = null;
-        this.activeRequirementContract = null;
         this.EvaluateCallCandidates(ref evaluation, candidates);
         return this.ClassifySelection(ref evaluation);
     }
@@ -448,7 +447,7 @@ public sealed partial class Binding
         operations.Clear();
         evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
-        var declaringType = evaluation.Self is null ? this.CallDeclaringType(callee, candidate) : null;
+        var declaringType = this.CallDeclaringType(callee, candidate, evaluation.RequirementContractOf(index), scope);
         (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (this.MeasureCallInference)
         {

@@ -25,8 +25,8 @@ namespace Kimi.Compiler.Mir;
 // runs (`replaying`, Carry's); the Call's plan.
 // Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches ({Φ_E} besides into
 // an untied storage), the values of the inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
-// MirBorrows.Holders' WriteSlots), and the result into the destination, which replaces the destination's write slot (Rewrite); Φ_E for an
-// untied result; into E what the call may store through its own pointer at a raw layer of its result (KeepResult, DECISIONS R4-M245);
+// MirBorrows.Holders' WriteSlots), and the result into the destination, whose write slot takes what it puts there (MirBorrows.Flow's Store,
+// MirBorrows.Holders' WriteStored); Φ_E for an untied result; into E what the call may store through its own pointer at a raw layer of its result (KeepResult, DECISIONS R4-M245);
 // in the checks replay, whether a store is undecided,
 // two facts: the limit, where its W reached a
 // holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's input past the mask's 64 (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
@@ -142,11 +142,9 @@ internal sealed partial class MirBorrows
             return;
         }
 
+        // The Call's last reader of `sourceSlots`: Store's write slot update (MirBorrows.Holders' WriteStored) reruns KeepsSourced, which
+        // refills them, so every step that reads them (Keep's and KeepResult's Deliver, Destroying's) comes before it.
         this.Store(state, call.Place, result, 0, issue: false);
-        if (this.writeCount > 0 && call.Place is { Projection: 0, Root: >= 0 and var into })
-        {
-            this.Rewrite(state, into, -1); // A new call's result replaces its holder's write slot (MirBorrows.Holders' WriteSlots).
-        }
     }
 
     // The store through one output: W from its argument's value (at a referent store, its first step alone; R4-M143), each holder taking its
@@ -221,8 +219,8 @@ internal sealed partial class MirBorrows
     }
 
     // What an output's store may put in a Loan-free Case payload: the values of the inputs at the call's source slots (MirBorrows.Holders'
-    // SourceSlots, found once per call by Call or a drop's Compose; no Mixing runs between, as a view with write slots ran it before
-    // numbering) that its record holds (Sourced).
+    // SourceSlots, found once per call by Call or a drop's Compose; no Mixing runs between, since Mixing runs in Holders, before the write
+    // slots are numbered, and never during the solve) that its record holds (Sourced).
     private int Sourcing(OutputRetention written)
     {
         var value = 0;

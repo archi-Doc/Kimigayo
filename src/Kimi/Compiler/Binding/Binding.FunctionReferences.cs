@@ -98,7 +98,7 @@ public sealed partial class Binding
 
         // SPEC 10.5.3: the one candidate's trial binds its slots here, so that its record reads the signature the trial substituted.
         var slots = only?.Declaration is FunctionKoto one ? one.GenericArguments.Count : 0;
-        SlotFrame? trial = slots == 0 ? null : this.infer.Rent(slots, use, scope);
+        SlotFrame? trial = slots == 0 ? null : this.infer.Rent(CallSlotCount(only!.Declaration!), use, scope);
         BindingSymbol selected;
         (int Slot, ulong Parameters)? perCall = null;
         var slotFailure = ReferenceSlotFailure.None;
@@ -300,7 +300,7 @@ public sealed partial class Binding
         if (target.GenericArguments.Count != 0)
         {
             // The selected generic Item keeps its bound arguments; at a common Function Type it is then erased (SPEC 7.7.4).
-            var frame = this.infer.Rent(target.GenericArguments.Count, use, scope);
+            var frame = this.infer.Rent(CallSlotCount(target), use, scope);
             try
             {
                 if (!this.FunctionReferenceFits(use, selected, target, required, scope, boundFrame: frame))
@@ -508,6 +508,16 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 9.7.1 (selfcall F1): a reference's container slots, after its own, fixed to its container occurrence's arguments as a call's
+    // are (SeedDeclaringSlots); none for a function whose container has no slots.
+    private void SeedReferenceContainer(FunctionKoto function, BoundType? container, SlotFrame frame)
+    {
+        if (CallSlotCount(function) != function.GenericArguments.Count)
+        {
+            _ = this.SeedDeclaringSlots(function, container, function.GenericArguments.Count, false, frame);
+        }
+    }
+
     // SPEC 10.5, 10.8: binds a reference's slots from the parameters of S and, with `result`, from its result; `commonOrigins` meets
     // the Origins that two positions give one slot, as a call's inference would. Explicit arguments bind first, as a call's
     // (FixCallSlots): a written Type argument is its slot's binding before S is matched, so S's parts are matched against it and are no
@@ -515,8 +525,8 @@ public sealed partial class Binding
     // so its slot is bound from S and compared after (ExplicitReferenceAgrees), as a written length is.
     private bool InferReferenceSlots(BindingSymbol symbol, FunctionKoto function, BoundType required, SlotFrame frame, BoundType? container, bool commonOrigins, bool result, GenericsKoto? explicitReference)
     {
-        frame.ClearTypes(function.GenericArguments.Count);
-        frame.ClearLengths(function.GenericArguments.Count);
+        frame.ClearTypes(CallSlotCount(function));
+        frame.ClearLengths(CallSlotCount(function));
         for (var i = 0; explicitReference is not null && i < function.GenericArguments.Count; i++)
         {
             if (function.GenericArguments[i] is not LengthParameterKoto && explicitReference.TypeArguments[i].BoundType is { } written && !OmitsOrigins(written))
@@ -524,6 +534,8 @@ public sealed partial class Binding
                 frame.SetType(i, written);
             }
         }
+
+        this.SeedReferenceContainer(function, container, frame);
 
         // SPEC 10.8 (two phases): a structured application of a pair binder is formed after the binder's exact sources, wherever S
         // writes them, so the signature is matched again while a pass that met an open application fixed something.
@@ -543,7 +555,7 @@ public sealed partial class Binding
                 // which reads no unformed formation still fails by itself.
                 var last = i == function.Parameters.Count;
                 this.EnterSplitPart();
-                if ((last ? symbol.Type : function.Parameters[i].Type.BoundType) is not { } written || this.MemberType(written, container) is not { } part)
+                if ((last ? symbol.Type : function.Parameters[i].Type.BoundType) is not { } written)
                 {
                     if (this.SplitPartUnknown())
                     {
@@ -555,6 +567,7 @@ public sealed partial class Binding
 
                 // SPEC 23.1.2 (rule W): a part whose own written Type failed is a wildcard: its misfit fails nothing; the reference reads the
                 // candidate's verdict after its comparison (FunctionReferenceApplicability).
+                var part = this.CallMemberPattern(written, container);
                 open |= this.HasOpenApplication(part, binder.SlotOwner, frame);
                 if (!this.InferReferencePart(part, last ? required.Components[1] : parameters.Components[i], binder, frame, commonOrigins) &&
                     !RefutedPart(wildcards ??= this.RefutedSignatureParts(function), i))
@@ -682,8 +695,8 @@ public sealed partial class Binding
             return null;
         }
 
-        var frame = this.infer.Rent(count, use, scope);
-        var fromResult = this.infer.Rent(count, use, scope);
+        var frame = this.infer.Rent(CallSlotCount(function), use, scope);
+        var fromResult = this.infer.Rent(CallSlotCount(function), use, scope);
         try
         {
             if (!this.InferReferenceSlots(symbol, function, required, frame, container, true, false, explicitReference))
@@ -691,10 +704,11 @@ public sealed partial class Binding
                 return null;
             }
 
-            fromResult.ClearTypes(count);
-            fromResult.ClearLengths(count);
-            if (symbol.Type is not { } writtenResult || this.MemberType(writtenResult, container) is not { } result ||
-                !this.Infer(result, required.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
+            fromResult.ClearTypes(CallSlotCount(function));
+            fromResult.ClearLengths(CallSlotCount(function));
+            this.SeedReferenceContainer(function, container, fromResult);
+            if (symbol.Type is not { } writtenResult ||
+                !this.Infer(this.CallMemberPattern(writtenResult, container), required.Components[1], new(function), fromResult, inferOrigins: true, lengths: true, commonOrigins: true, structural: true))
             {
                 return null;
             }
@@ -820,7 +834,7 @@ public sealed partial class Binding
 
         var generic = function.GenericArguments.Count;
         var container = this.ReferenceContainer(use, symbol);
-        SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(generic, use, scope);
+        SlotFrame? frame = generic == 0 ? null : boundFrame ?? this.infer.Rent(CallSlotCount(function), use, scope);
         var origins = this.originScratch.Rent(function.Origins.Count);
         var inputCount = InputOriginCount(function);
         var inputs = this.originScratch.Rent(inputCount);
@@ -867,7 +881,7 @@ public sealed partial class Binding
             // only failure, read from the failed input: FailedSignature, never selected; an Error is the candidate's Error. A clause
             // refuted beside a failed signature fails the candidate first, so the reference keeps that clause's record, beside an Error
             // verdict too (an independent record, where a proof combining both was Error and rested).
-            if (proof == ConstraintProof.Proven && (proof = this.CheckSignatureTypeConstraints(function, use)) == ConstraintProof.Refuted)
+            if (proof == ConstraintProof.Proven && (proof = this.CheckSignatureTypeConstraints(function, use, null)) == ConstraintProof.Refuted)
             {
                 return CandidateApplicability.FailedSignature;
             }

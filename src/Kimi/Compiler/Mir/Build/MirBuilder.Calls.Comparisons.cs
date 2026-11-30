@@ -124,7 +124,7 @@ internal sealed partial class MirBuilder
         this.arguments.Add(this.Inspected(this.FollowTo(view.Place, self), node));
         var requirement = contract.Contract!.OwnRequirement()!; // Equatable's equals, Comparable's compare.
         var mode = relation is MirBinaryOp.Gt or MirBinaryOp.Ge ? ComparisonMode.Reversed : ComparisonMode.Operator;
-        var subst = compilation.Types.Synthesized(requirement, self, contract.Type!);
+        var subst = compilation.Types.Synthesized(requirement, self, null); // SPEC 13.4: run by declaration, no Contract reference (SF-15).
         this.Invoke(result, new(MirCalleeKind.Requirement, requirement, subst, (int)mode), start, node);
     }
 
