@@ -150,7 +150,8 @@ internal sealed class MirCases(TyCtxt types)
     /// <returns>The views, bit i for view i.</returns>
     internal ulong Views(MirBody callee, Subst? subst)
     {
-        var (count, views) = (Count(callee), Every(callee));
+        var count = Count(callee);
+        var views = Every(callee);
         var weight = 1L; // A digit's weight in a view's number: the last binder advances fastest.
         for (var b = callee.Binders.Count - 1; b >= 0 && subst is not null; b--)
         {

@@ -392,7 +392,8 @@ internal sealed class MirLoanSets
         var (i, j, length) = (0, 0, 0);
         while (i < from.Length && j < other.Length)
         {
-            var (x, y) = (from[i], other[j]);
+            var x = from[i];
+            var y = other[j];
             run[length++] = Math.Min(x, y);
             i += (x >> 1) <= (y >> 1) ? 1 : 0;
             j += (y >> 1) <= (x >> 1) ? 1 : 0;

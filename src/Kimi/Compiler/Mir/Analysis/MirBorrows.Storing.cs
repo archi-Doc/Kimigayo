@@ -248,7 +248,8 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var (cap, rest) = (all ? 1 : int.MaxValue, rests ? 1 : int.MaxValue);
+        var cap = all ? 1 : int.MaxValue;
+        var rest = rests ? 1 : int.MaxValue;
         for (var i = 1; i < this.body.Locals.Length && this.body.Locals[i].Kind == MirLocalKind.Arg; i++)
         {
             (this.redirected[i], this.resting[i]) = (Math.Min(this.redirected[i], cap), Math.Min(this.resting[i], rest));
@@ -362,7 +363,8 @@ internal sealed partial class MirBorrows
     // A Place's layer Derefs.
     private int Depth(MirPlace place)
     {
-        var (count, layers) = (this.placeSteps.Walk(place, reborrow: false, ref this.mustSteps), 0);
+        var count = this.placeSteps.Walk(place, reborrow: false, ref this.mustSteps);
+        var layers = 0;
         for (var i = 0; i < count; i++)
         {
             layers += Layer(this.mustSteps[i]) ? 1 : 0;

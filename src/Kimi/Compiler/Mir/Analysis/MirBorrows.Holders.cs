@@ -375,7 +375,8 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        var (receiver, lost) = (this.Receiver(call), false);
+        var receiver = this.Receiver(call);
+        var lost = false;
         this.SourceSlots(call, retention.Result.Kinds.Length, receiver);
         foreach (var written in retention.Writes)
         {
@@ -571,7 +572,8 @@ internal sealed partial class MirBorrows
         }
 
         // A whole Place of no Type (the delivery into _0 or a derived temp's read, PLAN G1073, MirCases.KnownTypeOf) is no reference (rule W).
-        var (at, reference) = (from.Projection, cases.KnownTypeOf(from)?.SafeReferent is not null);
+        var at = from.Projection;
+        var reference = cases.KnownTypeOf(from)?.SafeReferent is not null;
         while (at != 0 && (this.Payload(at) || (reference && this.body.Projections[at].Kind == MirProjectionKind.Field)))
         {
             at = this.body.Projections[at].Prefix;

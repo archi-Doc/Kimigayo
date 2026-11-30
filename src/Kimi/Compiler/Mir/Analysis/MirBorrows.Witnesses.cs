@@ -85,7 +85,8 @@ internal sealed partial class MirBorrows
     // (Evaluated).
     private (SourceRef Subject, int Count) Facts(int found, int via, MirLocation at, int reservation, ProblemFact? effect)
     {
-        var (operation, from) = (this.Subject(at), reservation >= 0 ? at : at with { Index = at.Index + 1 });
+        var operation = this.Subject(at);
+        var from = reservation >= 0 ? at : at with { Index = at.Index + 1 };
         SourceRef? witness = via == None ? null : operation;
         var kind = via > Escaped || via == Taken ? ProblemFactKind.Use : ProblemFactKind.Store;
         if (via > Escaped)
