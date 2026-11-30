@@ -25,7 +25,10 @@ namespace Kimi.Compiler;
 // reading, 13.5.6, 5.4) through it. RegionValue is the
 // one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its row's candidate
 // over its recorded bounds (SPEC 15.3.6's table); a body that carries the region (CarriedRegion) reads it so (the view's row 6, the
-// body's oracle, StaticOrigin through ValueIn). ValueIn reads RegionValue's result, completed in RegionValue's returns
+// body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's second reader: it gives the body's oracle the same
+// candidate as entries. Each bound and target holds the Condition of the Semantics cases it exists in (R1), and Sources each source's minimal
+// Conditions; RegionValue(origin, cases) reads the entries present in one case.
+// ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
 // (LocalRegion.Merged, LocalBorrowType), read by the name limit alone (PLAN G922 U1). A call's region that a published value names,
@@ -79,10 +82,11 @@ public sealed partial class Binding
     // variable, an index into outlivesVariables; while the pass's visit of it is open, its outlivesStack position complemented (< 0); a
     // waiting region not yet visited, Unvisited. outlivesMembers: each variable's members, one run per variable in closing order. A run
     // (FixDeclaredRegions' close, RegionValue's `var` candidate, CandidateEntries) records both list counts on entry (BeginOutlivesRun)
-    // and, in a `finally`, removes the keys of the members it added and truncates both lists to those counts (EndOutlivesRun), so a run
-    // nested in another leaves the outer one intact. Readers reach the tables by index only, as a nested run appends to them. outlivesKept: the first
-    // Members members and Variables variables, earlier runs' closed variables, which later runs meet as closed; they hold at region-graph
-    // version Version (-1 once stale) while no body is being bound (DECISIONS R7-M<t4d-j3>).
+    // and, in a `finally`, keeps its closed variables or truncates both lists to those counts (EndOutlivesRun), so a run nested in another
+    // leaves the outer one intact. Readers reach the tables by index only, as a nested run appends to them. outlivesKept: the first
+    // Members members and Variables variables, a prefix of the lists (emptied with them, ResetLocalRegions), earlier runs' closed
+    // variables, which later runs meet as closed; they hold at region-graph version Version (-1 once stale) while no body is being bound
+    // (DECISIONS R7-M<t4d-j3>).
     private readonly Dictionary<BoundOrigin, int> regionVariables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundOrigin> outlivesMembers = new();
     private readonly List<OutlivesVariable> outlivesVariables = new();
@@ -852,7 +856,8 @@ public sealed partial class Binding
     }
 
     // The start of an outlives-cycle run: the list counts its EndOutlivesRun returns to. A run that begins on the kept variables where
-    // they do not hold (stale, or a body being bound) drops them: their keys removed and both lists cleared, capacity kept.
+    // they do not hold (stale, or a body being bound) drops them: their keys removed and both lists cleared, capacity kept. Kept
+    // variables beyond the lists are a broken contract (InternalInvariant).
     private (int Members, int Variables) BeginOutlivesRun()
     {
         if (!this.formingBody.IsBody)
@@ -861,6 +866,11 @@ public sealed partial class Binding
         }
 
         var kept = this.outlivesKept;
+        if (kept.Variables > this.outlivesVariables.Count)
+        {
+            throw new InvalidOperationException("An outlives-cycle run began on kept variables the tables no longer hold (InternalInvariant).");
+        }
+
         if (this.outlivesVariables.Count == kept.Variables && (this.formingBody.IsBody || kept.Version != this.regionVersion))
         {
             for (var m = 0; m < kept.Members; m++)
@@ -1228,8 +1238,8 @@ public sealed partial class Binding
         }
     }
 
-    // The running pass's rows and the outlives tables, emptied in place, so a pass that threw leaves no entry for the next OutlivesCycles;
-    // the version starts again per run (BeginRun).
+    // The running pass's rows and the outlives tables with their kept prefix, emptied in place, so a pass that threw leaves no entry for
+    // the next OutlivesCycles; the version starts again per run (BeginRun).
     private void ResetLocalRegions()
     {
         foreach (var region in this.localRegions.Values)
@@ -1252,6 +1262,7 @@ public sealed partial class Binding
         this.outlivesMembers.Clear();
         this.outlivesVariables.Clear();
         this.outlivesStack.Clear();
+        this.outlivesKept = (0, 0, -1);
     }
 
     // The one find of a target Origin's row (PassPart.Find): the library layer's part first, then the running pass's; null when no

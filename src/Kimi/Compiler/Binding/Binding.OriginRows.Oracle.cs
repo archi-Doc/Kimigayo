@@ -5,9 +5,9 @@
 // in one Semantics case and then Outlives per source.
 // Input: a body (ExecutableBody). Output: UniversalRelations, disposed after use; oracles open at once are disposed in reverse order.
 // Invariants: a request changes no inference or obligation state (originStateVersion); the structural instances (I1-I4) answer first; a
-// local region the body carries, in turn included (CarriedWalk, the Closure's one walk per region-graph version; the owner's O-466 (b)), equals its value
-// (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add these premises, two
-// OriginPremiseRule.Value edges each, to the rented environment alone (Equate), so it is read so at either end and at an inner node;
+// local region the body carries, in turn included (CarriedWalk, the Closure's one walk per region-graph version; the owner's O-466 (b)), is
+// read through its value (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add its value edges
+// (below) to the rented environment alone (Equate), so it is read so at either end and at an inner node;
 // a value naming a call's open region is not read (Value, NamesOpenRegion: J2's located limit stays, RegionValue's contract); any other
 // region of an enclosing body is a node no premise names. A carried region the closure did not reach reads as its candidate's entries
 // (CandidateEntries, behind Value), a region of the body itself and a call's open region as their sources (BU-127's each-bound reading;
@@ -316,9 +316,9 @@ public sealed partial class Binding
             return value;
         }
 
-        // Each node from `from` on that is a region the body carries (CarriedRegion's walk) equals its value, an edge each way (SPEC 15.3.6's
-        // candidate), and so does each carried region that value names (O-466 (b)), whether the graph named it before or not. Each region
-        // once per Open.
+        // Each node from `from` on that is a region the body carries (CarriedRegion's walk) gets its value edges (SPEC 15.3.6's candidate;
+        // the header's R5 reading: the one in every case here, one per closed condition through ValueEdge), and so does each carried region
+        // that value names (O-466 (b)), whether the graph named it before or not. Each region once per Open.
         private void Equate(int from)
         {
             var environment = this.environment!;
