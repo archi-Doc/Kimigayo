@@ -26,7 +26,7 @@ public sealed partial class Binding
             var operation = context.Operations[i];
             if (operation is { Source: { } source, AdaptedType: { } adapted } && !ReferenceEquals(source, context.At) &&
                 operation.ParameterIndex >= 0 && operation.ParameterIndex < context.Selected.Parameters.Count &&
-                context.Selected.Parameters[operation.ParameterIndex].Type.BoundType is { } pattern && MentionsSlot(pattern, slot.Symbol!) && this.MentionsOrigin(adapted, value))
+                this.ParameterOf(context.Signature, operation.ParameterIndex) is { } pattern && MentionsSlot(pattern, slot.Symbol!) && this.MentionsOrigin(adapted, value))
             {
                 return source;
             }
@@ -75,12 +75,12 @@ public sealed partial class Binding
         var receiver = operations[argumentCount];
         if (receiver.Source is not null)
         {
-            this.JudgeCallFit(selected, operations, argumentCount, argumentCount);
+            this.JudgeCallFit(selected, solution.Signature, operations, argumentCount, argumentCount);
         }
 
         for (var i = 0; i < argumentCount; i++)
         {
-            this.JudgeCallFit(selected, operations, argumentCount, i);
+            this.JudgeCallFit(selected, solution.Signature, operations, argumentCount, i);
         }
 
         for (var i = 0; i < operations.Length; i++)
@@ -96,7 +96,7 @@ public sealed partial class Binding
             if (childStart == childEnd && operations[i] is { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter })
             {
                 // The parameter's pattern as the candidate reads it, the receiver's too (DECISIONS BU-99).
-                var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(selected.Parameters[receiver.ParameterIndex].Type.BoundType!);
+                var pattern = i < argumentCount ? solution.Rows[i].Pattern : solution.Pattern(this.ParameterOf(solution.Signature, receiver.ParameterIndex)!);
                 this.RequireInputPremises(at, pattern!, parameter, adapted, i < argumentCount ? solution.Rows[i].Contribution : Contribution.Evidence, solved);
             }
             else if (i < argumentCount && operations[i] is { Source: { } whole, ParameterType: { } type })
@@ -118,7 +118,7 @@ public sealed partial class Binding
             this.RequireInputPremises(call, solution.Pattern(argument.Parameter.Type!)!, argument.ParameterType, null, Contribution.Signature, solved);
         }
 
-        this.FormCallClauses(call, selected, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
+        this.FormCallClauses(call, selected, solution.Signature, operations, solution.Origins, solution.Inputs, solution.DeclaringType, solved);
         this.CollectFitBounds(operations, argumentCount);
     }
 
@@ -171,7 +171,7 @@ public sealed partial class Binding
     // names its longer Origin, with the raw fit it summarizes, a constructor's owner Type's clauses (RequireResultClause) and a Within row.
     // `operations` holds the arguments' and, last, the receiver's; `solved` is the call's solve, whose published Marked fact a clause over
     // a marked variable rests on (rule W, SPEC 23.1.2).
-    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
+    private void FormCallClauses(InvocationKoto call, FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, BoundType? declaringType, OriginInference? solved)
     {
         var argumentCount = operations.Length - 1;
         var binder = OriginBinder(selected);
@@ -185,14 +185,14 @@ public sealed partial class Binding
                 }
 
                 // SPEC 15.6.1: a substituted clause is located at the first input whose parameter names its longer Origin.
-                var at = this.ClauseInput(selected, operations, argumentCount, relation.Longer) ?? call;
+                var at = this.ClauseInput(selected, signature, operations, argumentCount, relation.Longer) ?? call;
                 var longer = this.SubstituteClauseOrigin(relation.Longer, selected, origins, inputs, declaringType);
                 var shorter = this.SubstituteClauseOrigin(relation.Shorter, selected, origins, inputs, declaringType);
                 this.FormBodyRelation(new(BindingObligationKind.OriginOutlives, at, BindingDeadline.BodyOrigins, null, longer, shorter, Equality: relation.Equality, Clause: relation.Syntax));
 
                 // G147 ruling 75 Q-B: a clause letting another Origin outlive (or equal) an input raw layer's Origin summarizes a fit the
                 // callee may make into that layer, so the call forms that raw fit (the second source of rawFits, by its one entry rule).
-                if (this.InputRawLayerStates(selected, relation.Shorter) || (relation.Equality && this.InputRawLayerStates(selected, relation.Longer)))
+                if (this.InputRawLayerStates(selected, signature, relation.Shorter) || (relation.Equality && this.InputRawLayerStates(selected, signature, relation.Longer)))
                 {
                     this.AddRawFit(this.rawFits, shorter, longer, relation.Equality);
                 }
@@ -237,7 +237,7 @@ public sealed partial class Binding
     // waiting for P42, and the bare Reborrow rule's Shortened Reborrow is recorded beside it, its fit judged.
     // An implicit exclusive Borrow (a receiver's, SPEC 7.3) of a `during self` layer's Place or an enclosing one is the allowlist's
     // Origin relation problem (JudgeHolderPlace; SPEC 5.7, DECISIONS R4-M110), which leaves the input Resolved and its fit judged.
-    private void JudgeCallFit(FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, int index)
+    private void JudgeCallFit(FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, int index)
     {
         var operation = operations[index];
         if (operation is { Source: { } source, ParameterType: { } mode })
@@ -259,8 +259,8 @@ public sealed partial class Binding
             return;
         }
 
-        var pattern = operation.ParameterIndex >= 0 && operation.ParameterIndex < selected.Parameters.Count ? selected.Parameters[operation.ParameterIndex].Type.BoundType : null;
-        var context = new CallFit(selected, operations, argumentCount, at, parameter);
+        var pattern = operation.ParameterIndex >= 0 && operation.ParameterIndex < selected.Parameters.Count ? this.ParameterOf(signature, operation.ParameterIndex) : null;
+        var context = new CallFit(selected, signature, operations, argumentCount, at, parameter);
         this.CollectCallRelations(adapted, parameter, pattern, false, context, null);
     }
 
@@ -385,7 +385,7 @@ public sealed partial class Binding
             var operation = context.Operations[i];
             if (operation is { Source: { } source, AdaptedType: { } adapted } && !ReferenceEquals(source, context.At) &&
                 operation.ParameterIndex >= 0 && operation.ParameterIndex < context.Selected.Parameters.Count &&
-                context.Selected.Parameters[operation.ParameterIndex].Type.BoundType is { } pattern && this.MentionsOrigin(pattern, variable) && this.MentionsOrigin(adapted, value))
+                this.ParameterOf(context.Signature, operation.ParameterIndex) is { } pattern && this.MentionsOrigin(pattern, variable) && this.MentionsOrigin(adapted, value))
             {
                 return source;
             }
@@ -396,11 +396,11 @@ public sealed partial class Binding
 
     // Whether a raw layer of one of the callee's parameter Types states `origin` (a meet's operand included): a test of their Origin
     // summaries' RawNodes.
-    private bool InputRawLayerStates(FunctionKoto selected, BoundOrigin origin)
+    private bool InputRawLayerStates(FunctionKoto selected, in FnSig signature, BoundOrigin origin)
     {
         for (var i = 0; i < selected.Parameters.Count; i++)
         {
-            if (selected.Parameters[i].Type.BoundType is { } type && Array.IndexOf(this.SummaryOf(type).RawNodes, origin) >= 0)
+            if (this.ParameterOf(signature, i) is { } type && Array.IndexOf(this.SummaryOf(type).RawNodes, origin) >= 0)
             {
                 return true;
             }
@@ -410,13 +410,13 @@ public sealed partial class Binding
     }
 
     // The first input, receiver first, whose parameter Type names `origin`.
-    private Koto? ClauseInput(FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, BoundOrigin origin)
+    private Koto? ClauseInput(FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, BoundOrigin origin)
     {
         for (var n = 0; n <= argumentCount; n++)
         {
             var operation = operations[n == 0 ? argumentCount : n - 1];
             if (operation is { Source: { } source, ParameterIndex: >= 0 } && operation.ParameterIndex < selected.Parameters.Count &&
-                selected.Parameters[operation.ParameterIndex].Type.BoundType is { } pattern && this.MentionsOrigin(pattern, origin))
+                this.ParameterOf(signature, operation.ParameterIndex) is { } pattern && this.MentionsOrigin(pattern, origin))
             {
                 return source;
             }
@@ -425,10 +425,12 @@ public sealed partial class Binding
         return null;
     }
 
-    // One fit of a selected call: the callee, its operations, the value and the completed parameter Type.
-    private readonly ref struct CallFit(FunctionKoto selected, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, Koto at, BoundType parameter)
+    // One fit of a selected call: the callee and its view, its operations, the value and the completed parameter Type.
+    private readonly ref struct CallFit(FunctionKoto selected, FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, Koto at, BoundType parameter)
     {
         internal FunctionKoto Selected { get; } = selected;
+
+        internal FnSig Signature { get; } = signature;
 
         internal ReadOnlySpan<BoundArgumentOperation> Operations { get; } = operations;
 
