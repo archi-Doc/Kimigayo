@@ -54,10 +54,9 @@ internal sealed class ExplicitAdaptationPlan
             return ConversionBinding.None;
         }
 
-        // SPEC 5.4: a pointer pair is a Copy where the pointee is the same after normalization, read exactly, and otherwise a conversion.
-        if (source.IsPointer && target.IsPointer)
+        if (IsRawPointerForm(source, target))
         {
-            return ReferenceEquals(source, target) ? ConversionBinding.Identity : ConversionBinding.Pointer;
+            return PointerOperation(source, target);
         }
 
         if (ReferenceEquals(source, target))
@@ -65,7 +64,16 @@ internal sealed class ExplicitAdaptationPlan
             return ConversionBinding.Identity;
         }
 
-        return (source.IsPointer && ReferenceEquals(target, BoundType.USize)) ||
-            (ReferenceEquals(source, BoundType.USize) && target.IsPointer) ? ConversionBinding.Pointer : ConversionBinding.None;
+        return ConversionBinding.None;
     }
+
+    // SPEC 13.5.1's raw pointer forms, PointerOperation's domain: a conversion whose operand or target is a raw pointer.
+    internal static bool IsRawPointerForm(BoundType source, BoundType target) => source.IsPointer || target.IsPointer;
+
+    // SPEC 5.4's conversion rows (P@raw is the Address row's): a pointer whose Type is the target's after normalization, read exactly,
+    // is an ordinary Copy; otherwise a pointer converts to another pointer Type or usize, and usize to a pointer; None for any other pair.
+    internal static ConversionBinding PointerOperation(BoundType source, BoundType target)
+        => ReferenceEquals(source, target) ? ConversionBinding.Identity
+            : (source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||
+                (ReferenceEquals(source, BoundType.USize) && target.IsPointer) ? ConversionBinding.Pointer : ConversionBinding.None;
 }

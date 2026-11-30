@@ -623,7 +623,7 @@ public sealed partial class Binding
             return this.BindObjectAdaptation(conversion, scope, source, target);
         }
 
-        if (source.IsPointer || target.IsPointer)
+        if (ExplicitAdaptationPlan.IsRawPointerForm(source, target))
         {
             return this.CompletePointerConversion(conversion, scope, source, target);
         }

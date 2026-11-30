@@ -59,46 +59,42 @@ public sealed partial class Binding
         return Complete(conversion, this.types.Pointer(stored, path.Origin));
     }
 
-    // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer. SPEC 5.7: a pointer keeps its raw
-    // Origin unless the target states one (CheckPointerClaim, from CheckAdaptationCase's Pointer row).
+    // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer, by the adaptation table's Pointer row
+    // (ExplicitAdaptationPlan.PointerOperation, CheckAdaptationCase). SPEC 5.7: a pointer keeps its raw Origin unless the target states
+    // one (CheckPointerClaim, which reads the target after the stand-ins, so only an Origin it states).
     private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
-        if ((source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||
-            (ReferenceEquals(source, BoundType.USize) && target.IsPointer))
+        // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the stand-ins for inference (13.5.1); PLAN G203 (4).
+        if (source.IsPointer && target.IsPointer && HoldsTargetStandIn(target.Components[0], conversion))
         {
-            conversion.ConversionBinding = ConversionBinding.Pointer;
-
-            // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the stand-ins for inference (13.5.1); PLAN G203 (4).
-            if (source.IsPointer && target.IsPointer && HoldsTargetStandIn(target.Components[0], conversion))
-            {
-                switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
-                {
-                    case null:
-                        return this.RecordLocated(conversion, conversion.Right.Span);
-                    case true:
-                        // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
-                        target = this.types.Rebuild(target, [source.Components[0]], null, []);
-                        break;
-                }
-            }
-
-            switch (this.CheckAdaptationCase(conversion, scope, source, target, ConversionBinding.Pointer, []))
+            switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
             {
                 case null:
-                    throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
-                case false:
-                    return Complete(conversion, null);
+                    return this.RecordLocated(conversion, conversion.Right.Span);
+                case true:
+                    // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
+                    target = this.types.Rebuild(target, [source.Components[0]], null, []);
+                    break;
             }
-
-            if (target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer)
-            {
-                return Complete(conversion, this.types.Pointer(target.Components[0], kept));
-            }
-
-            return Complete(conversion, target);
         }
 
-        return this.RecordTypeMismatch(conversion, conversion, source, target);
+        var completed = target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer ? this.types.Pointer(target.Components[0], kept) : target;
+        var operation = ExplicitAdaptationPlan.PointerOperation(source, completed);
+        if (operation == ConversionBinding.None)
+        {
+            return this.RecordTypeMismatch(conversion, conversion, source, target);
+        }
+
+        switch (this.CheckAdaptationCase(conversion, scope, source, target, operation, []))
+        {
+            case null:
+                throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
+            case false:
+                return Complete(conversion, null);
+        }
+
+        conversion.ConversionBinding = operation;
+        return Complete(conversion, completed);
     }
 
     // SPEC 5.7 Fits and claims: one admitted case of a pointer conversion whose target states a raw Origin. Outside an unsafe context
