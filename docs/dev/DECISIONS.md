@@ -20896,8 +20896,8 @@ resumed by R4-M86 (2026-10-20).
   - **The row.** `Parser.JudgeVirtualAdmission` (`Parser.ItemPrefixes`, beside `JudgeProtectedPlacement`; N7: not `Parser.Functions`,
     whose output is a function without its body) judges dev's seven causes (`VirtualDeclarationCause`, BU-111) in dev's order from the
     written header, body, Constraint region and `FunctionKoto.DeclaringContainer` (its kind and `open`). It is called at the two
-    named-function sites (a Container's func item, `ParseFunctionItem`) once the body is parsed; in c1 only in selected syntax
-    (`!reader.InExcludedSyntax`, "Removed by G1511 c2"). It writes InvalidVirtualDeclaration_Kd under the `Syntax` requirement with
+    named-function sites (a Container's func item, `ParseFunctionItem`) once the body is parsed, in selected and excluded
+    syntax alike (SPEC 19.4). It writes InvalidVirtualDeclaration_Kd under the `Syntax` requirement with
     dev's span (`DispatchModifierSpan`), evidence `[cause, rule]` and related location. The cause-to-rule text is its own member,
     `VirtualDeclarationRule`, beside the row (moved verbatim from the Binding adapter; the catalog keeps `Label="{1}"`).
   - **The receiver (F-Q1 (a)).** 6.4.1 adds only the written outer Semantics: the last parameter named `self`, its Type's outer layer
@@ -20954,8 +20954,8 @@ resumed by R4-M86 (2026-10-20).
     donor owner keeps it (AST2). Named difference from dev: c's InvalidVirtualDeclaration_Kd is the imported parser record at the
     custom source's location, no longer Binding's record in c's document, and the custom owner's record is new
     (`SameModuleAttachmentImportsAVirtualDeclarationsRecord`).
-  - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence (for selected syntax; c2 removes
-    the excluded-syntax guard) and BU-111's owner of `VirtualDeclarationCause` (now `Parser`).
+  - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence and BU-111's owner of
+    `VirtualDeclarationCause` (now `Parser`).
 - **BU-293 A value path fails at a function group with no receiver shape: one verdict, `ValuePathFailure`, its cause
   `QualificationCause.ValuePath`, and `FunctionGroup.ReceiverShape` as the one statement of SPEC 7.3.2's receiver shape (PLAN
   G1557)** (2026-11-29; Front, Binding; Minor, an acceptance mover; design `artifacts\units\g1557\design.md` d1 and d2, its review
