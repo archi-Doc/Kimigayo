@@ -327,7 +327,7 @@ public sealed partial class Binding
             // scope every part's scope nests in, closed after the failed-premise consult; a part's limit (L) settles at that close, where
             // the answer is no longer combined, so an exact refutation in one part decides over another's L. The source state, an
             // intrinsic judgment and each ancestor's verification are read before it as settled answers, the ancestors' because they
-            // are paths at the same clause (PLAN G207's open reading).
+            // are paths at the same clause (PLAN G207's two gaps).
             this.BeginProof(conformance.Use);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
