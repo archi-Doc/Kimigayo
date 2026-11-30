@@ -279,10 +279,11 @@ public sealed partial class Binding
                 break;
         }
 
-        for (var i = 0; i < actual.OriginArguments.Count; i++)
+        var (actualParts, expectedParts) = (this.PartsOf(actual), this.PartsOf(expected));
+        for (var i = 0; i < actualParts.Origins.Count; i++)
         {
-            var a = actual.OriginArguments[i];
-            var b = expected.OriginArguments[i];
+            var a = actualParts.Origins[i];
+            var b = expectedParts.Origins[i];
             if (!ReferenceEquals(a, b))
             {
                 this.AddOriginFit(a, b, expected, use, ComposeVariance(polarity, this.OriginArgumentVariance(expected, i, this)));
@@ -294,12 +295,12 @@ public sealed partial class Binding
         // of the fit. SPEC 15.6.1: a structural failure is a Type mismatch, after which no Origin relation forms: it is the fit's failure
         // and ends the decomposition, as it ends the walk, which enters no part after it.
         var (failure, last, holds) = (cursor.Failure, cursor.Last, true);
-        for (var i = 0; i < actual.Components.Count; i++)
+        for (var i = 0; i < actualParts.Types.Count; i++)
         {
             var position = actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count
                 ? schema.GenericSlots[i].OriginVariance : OriginVariance.Covariant;
             cursor.Failure = failure;
-            if (this.CheckTypeUseCore(actual.Components[i], expected.Components[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, position), ref cursor))
+            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, position), ref cursor))
             {
                 continue;
             }

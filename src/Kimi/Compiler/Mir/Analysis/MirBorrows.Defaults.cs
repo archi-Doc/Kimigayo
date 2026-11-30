@@ -194,7 +194,8 @@ internal sealed partial class MirBorrows
 
         for (var loan = 0; loan < this.loanCount; loan++)
         {
-            var (found, held) = (this.defaulted[loan], this.defaultHeld[loan]);
+            var found = this.defaulted[loan];
+            var held = this.defaultHeld[loan];
             (this.defaulted[loan], this.defaultHeld[loan]) = (MirOutcome.None, 0);
             if (found.IsDecided && (held & (HeldByResult | HeldByStore)) != HeldByStore)
             {

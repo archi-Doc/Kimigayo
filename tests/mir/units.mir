@@ -50,6 +50,8 @@ fn effects @4
   bb5:
       drop _2 -> bb6 [flag f0] [clear f0] @6
   bb6:
+      StorageDead(_2) [clear f0] @6
+      StorageDead(_1) @5
       goto bb4 @4
   bb7:
       _4 = const () @11 s1
@@ -127,4 +129,6 @@ fn effects @4
       StorageDead(_15) @12 s1
       goto bb21 @13 s1
   bb24:
+      StorageDead(_2) @6
+      StorageDead(_1) @5
       unreachable @8

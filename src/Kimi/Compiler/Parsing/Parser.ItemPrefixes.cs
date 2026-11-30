@@ -187,8 +187,8 @@ public static partial class Parser
     /// (SPEC 7.3.1), and an override's base clause is slot matching's (merging, SPEC 6.1.2). The function's syntax is complete, so the
     /// record makes it no recovery: each Binding check on it reports by its own inputs (SPEC 23.1.2), and the record's key, written with
     /// it (<see cref="FunctionKoto.VirtualAdmission"/>), is what its slot eligibility rests on (Binding's RestsOnSyntaxRecord); a recovered
-    /// function (Syntax.SecondModifier, Syntax.OverrideHeader, Syntax.ReceiverParameter) is not judged. Called once the body and the
-    /// Constraint region are parsed.</summary>
+    /// function (Syntax.SecondModifier, Syntax.OverrideHeader, Syntax.ReceiverParameter) is not judged. Called in selected and excluded
+    /// syntax alike (SPEC 19.4) once the body and the Constraint region are parsed.</summary>
     /// <param name="function">A named function: a Container's func item, or a function of the execution scope or of a body.</param>
     internal static void JudgeVirtualAdmission(FunctionKoto function)
     {

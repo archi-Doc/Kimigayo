@@ -30,7 +30,7 @@ internal enum MirViolation : byte
     // a slot of no Type accessed other than whole as no reader judges its Type (PLAN G1073), or a Field step of no Type other than
     // written (PLAN G1184).
     Scope, // A scope that its outer scope does not precede, or a source outside the scopes.
-    StorageLocal, // StorageLive or StorageDead of a Place other than a Var or Temp local.
+    StorageLocal, // StorageLive of a Place other than a Var or Temp local, or StorageDead of one other than a Var, Temp or Arg local.
     EndBorrowLocal, // EndBorrow of a Place other than a reference local.
     Place, // A root or a projection chain out of range.
     Projection, // A projection its base Type does not admit, or a chain out of order.

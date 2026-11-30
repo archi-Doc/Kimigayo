@@ -59,7 +59,7 @@
 // JsonException) raised by the host's report or a defect here prints as the toolchain's failure; any other type is a fault.
 // Tatara's failures (design A2 §5) are the toolchain's: a Tatara that does not load or does not match an InvalidDataException naming the
 // remedy; a failed call (return 1, or 2 after which every later call in the process fails naming the first cause) an IOException
-// "Tatara failed: <operation>" with LLVM's or LLD's text, as a tool's failure is.
+// "Tatara failed: <operation>" with LLVM's or LLD's text, as a tool's failure is; after a 2 each later build runs in a fresh compiler process (Build, PLAN G1411).
 // The embedded catalog's reads (ToolchainIdentity) fail as its type initializer (TypeInitializationException), a compiler fault; a
 // malformed stored facts file (Tatara.Inspection.Read's InvalidOperationException) is one as well.
 // toolchain verify states the catalog's invariant (Tatara B6b3): a supply whose embedded bytes differ from its row's SHA-256, or whose
@@ -210,7 +210,7 @@ internal static partial class NativeToolchain
             throw new FileNotFoundException("Executable not found: " + executable);
         }
 
-        using var program = new JobProcess(executable, workingDirectory, null, sharesInput: true);
+        using var program = new JobProcess(executable, [], workingDirectory, null, sharesInput: true);
         var output = Task.WhenAll(
             program.Stdout.CopyToAsync(Console.OpenStandardOutput(), CancellationToken.None),
             program.Stderr.CopyToAsync(Console.OpenStandardError(), CancellationToken.None));

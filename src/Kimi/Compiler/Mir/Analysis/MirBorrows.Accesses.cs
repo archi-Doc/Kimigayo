@@ -78,7 +78,9 @@ internal sealed partial class MirBorrows
             }
 
             var site = this.OpenAt(this.Location(block, this.body.Blocks[block].Count));
-            var (start, type, kind) = (this.droppedTypes.Count, cases.TypeOf(place), AccessKind.Destroy);
+            var start = this.droppedTypes.Count;
+            var type = cases.TypeOf(place);
+            var kind = AccessKind.Destroy;
             var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
             if (group < 0)
             {
@@ -220,8 +222,9 @@ internal sealed partial class MirBorrows
 
         public void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
-            var (taking, reborrows) = (this.inOperand ? this.operands - 1 : TakesStores, this.inOperand && this.operand.Kind == MirOperandKind.PairAcquire &&
-                reborrow != MirRefKind.Raw && this.operand.Place == place);
+            var taking = this.inOperand ? this.operands - 1 : TakesStores;
+            var reborrows = this.inOperand && this.operand.Kind == MirOperandKind.PairAcquire &&
+                reborrow != MirRefKind.Raw && this.operand.Place == place;
             this.inOperand &= this.operand.Place != place; // An operand's index locals precede its Place.
             if (!MirDescriptors.IsUndecided(access) &&
                 owner.KindOf(at, place, reborrows ? access | MirAccess.Borrows : access, reborrows ? reborrow : kind) is { } known)
@@ -231,7 +234,15 @@ internal sealed partial class MirBorrows
                     owner.DefaultWrite(place, at);
                 }
 
-                taking = known == AccessKind.Observe ? TakesValue : reborrows || (access & MirAccess.Borrows) != 0 ? TakesParents : taking;
+                if (known == AccessKind.Observe)
+                {
+                    taking = TakesValue;
+                }
+                else if (reborrows || (access & MirAccess.Borrows) != 0)
+                {
+                    taking = TakesParents;
+                }
+
                 owner.Accessed(new(place, known, reborrows, taking));
             }
         }

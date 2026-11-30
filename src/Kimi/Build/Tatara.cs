@@ -91,7 +91,7 @@ internal sealed unsafe partial class Tatara
     // The first cause of a call's return of 2 (tatara.h: the instance refuses every later call), or null while none returned 2.
     internal string? Refusal { get; private set; }
 
-    // The instance's refusal (a session ends on it, Tatara design A3 §2.4), or null, also while none is loaded.
+    // The instance's refusal (a session ends on it, Tatara design A3 §2.4; a later native build runs in a fresh process, NativeToolchain.Build), or null, also while none is loaded.
     internal static string? FirstRefusal()
     {
         lock (Gate)

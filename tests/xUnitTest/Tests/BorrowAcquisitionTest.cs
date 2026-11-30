@@ -285,8 +285,7 @@ public class BorrowAcquisitionTest
     // lendable Place without its spelling keeps ExclusiveBorrowRequired_Kd. A construction receiver's Field (6.3.4, valid) is BU-15's
     // limit located at the Place, while a bare argument's missing `@uniq` stays its error (ruling 12 B1), and an object pair layer at a
     // fixed object borrow is PLAN G762's limit, located at the Place. The named remainder keeps NoApplicableOverload_Kd: an owned getter
-    // result, and an obj handle read through one (11.5; PLAN G1591). Each row: the published records in order; an accepted program
-    // has none.
+    // result (11.5). Each row: the published records in order; an accepted program has none.
     [Theory]
     [InlineData(Lent + "func k() -> ()\n    var p = H.init()\n    p.bump()\n", "")]
     [InlineData(Lent + "func k() -> ()\n    let p = H.init()\n    p.bump()\n", "InvalidAssignment_Kd p")]
@@ -307,7 +306,7 @@ public class BorrowAcquisitionTest
     [InlineData(Lent + "func k(x: ref/(objuniq/H during a) during b) -> ()\n    origin a outlives b\n    x.bump()\n", "SharedPathAccess_Kd x")]
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p.bump()\n", "NoApplicableOverload_Kd g.p.bump()")]
     [InlineData(Lent + Getter + "func k(g: G) -> ()\n    g.p@uniq.bump()\n", "InvalidAssignment_Kd g.p")]
-    [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.bump()\n    g.o.bump()\n    make().bump()\n", "SharedPathAccess_Kd g.r; NoApplicableOverload_Kd g.o.bump(); SharedPathAccess_Kd make()")]
+    [InlineData(Lent + Handles + "func k(g: Q) -> ()\n    g.r.bump()\n    g.o.bump()\n    make().bump()\n", "SharedPathAccess_Kd g.r; InvalidAssignment_Kd g.o; SharedPathAccess_Kd make()")] // G1591, Q13 (recode): was NoApplicableOverload_Kd g.o.bump()
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    take(h.n)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k(h: ref/H) -> ()\n    take(h.n@uniq)\n", "SharedPathAccess_Kd h.n")]
     [InlineData(Lent + "func k() -> ()\n    let q: i32 = 1\n    take(q)\n", "InvalidAssignment_Kd q")]
