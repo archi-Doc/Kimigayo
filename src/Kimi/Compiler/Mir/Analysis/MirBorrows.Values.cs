@@ -35,7 +35,8 @@ internal sealed partial class MirBorrows
     // case selects (none: its operand's value).
     private (int Value, int Own) Value(ulong[] state, in MirRvalue rvalue, int location)
     {
-        var (value, carried) = (0, this.ValueOperands(rvalue));
+        var value = 0;
+        var carried = this.ValueOperands(rvalue);
         for (var o = rvalue.Start; o < rvalue.Start + carried; o++)
         {
             value = this.sets.Union(value, this.Operand(state, o));
@@ -170,7 +171,11 @@ internal sealed partial class MirBorrows
     // reads write slots keeps their roots with it (keptRoots), which a reuse adds to the read's (Kept).
     private byte Sources(MirPlace place)
     {
-        var (root, at, bound, reads, first) = (place.Root, place.Projection, false, (byte)0, -1);
+        var root = place.Root;
+        var at = place.Projection;
+        var bound = false;
+        var reads = (byte)0;
+        var first = -1;
         this.writtenRoots.Clear();
         while (true)
         {
@@ -313,7 +318,8 @@ internal sealed partial class MirBorrows
     // (MirBorrows.Puns' PunRead: a raw pointer read punned over bytes no raw pointer wrote). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
-        var (layer, parents) = (this.Root(state, root), 0);
+        var layer = this.Root(state, root);
+        var parents = 0;
         for (var i = 0; i < end; i++)
         {
             var pointer = this.PointerOf(root, layer, parents, i);

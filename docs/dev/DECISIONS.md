@@ -3190,6 +3190,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     (`LocalRegionInferenceTest.TheS3DemosComparisonIsItsBodysRow`): its Function value's comparison needs `k.source outlives s`, a
     region at the longer end, which is the body's row.
   - Amended by R7-M147 (BU's N2 sites): a default-argument template's and a Field initializer's conversion target takes AdaptationTarget: a pointer conversion's or a typed borrow's omitted Origin comes from the operand, any other target's below its outer layer is the located `Unsupported_Kd`; a call qualifier keeps `MissingOriginBinding_Kd`.
+    - Amended by R7-M176 (PLAN G203 (2)): a conversion target's Local-row variable bound inside the target (a target omission, `IsTargetOmission`) comes from the operand (NamesOperand), except the target's own outer Origin, the operation's (a typed borrow's new Loan, a case target's per case); an unread Local-row variable (a reinterpretation's) is a region of the local with no candidate, which the local's declaration resolves (Binding.LocalOrigins.cs:47-55).
 - **R4-M113 MirOrigins, A5's Origin stratum (Refuted part)** (2026-10-23; unit 2a-1a, under R4-M94's package §6.1-§6.3, D13-D16, D18,
   D19)
   - Contract: per body and class of views (equal active rows, a row's case mask within the view's borrow binders `MirCases.Borrows`,
@@ -17677,7 +17678,7 @@ resumed by R4-M86 (2026-10-20).
   - Amended by R7-M73 (G1128, Q-618): a slot's contravariant and invariant Origins are valued by the call's solve as slot variables,
     not kept as the evidence binds them; J2's opening splits (`OpenWaited` before the solve, `OpenWaitedSlots` after it, a slot
     opening only when every binding is covariant).
-  - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetStandIn`); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
+  - Amended by R7-M147 (G1127 R1's readers): IsOpenStandIn is also read for an adaptation target's omitted Origin (`IsTargetOmission`, `HoldsTargetOmission`; R7-M176 adds a Local row's variable); OpensAsSlotRegion keeps it, and FillOpenOrigins may fill a reinterpretation's from a generic call's other evidence (SPEC 13.5.1).
   - Amended by R7-M155 (PLAN G1544, 2026-11-29; D1's run sentence, not superseded): every run of the candidate writes the same spelling
     and records its bounds on the one row of (call, Origin) while the call's body is bound; `CallRegion(use, RegionKey(..))` stays
     the region's identity, and G1544's mark reads the row once no body is being bound, so it never asks which writer opened the
@@ -19759,6 +19760,7 @@ resumed by R4-M86 (2026-10-20).
     `FixedRegion` (Binding.OriginDeclarations.cs) reads `ReadsLetValue` (Binding.OriginProof.cs) and writes `LocalRegion.Equality`
     (Binding.LocalRegions.cs); the predicate belongs beside `ValueRow` with the row's owner, or the owner publishes an equality itself.
     `ReadsLetValue`'s name (C-548's) says its `let` case; it also answers for a slot fixed equal to a `let` region.
+    - Amended by R7-M176 (Reads): the typed borrow's identity test is NamesOperand's answer, which reads both Types at the use through RegionValuesAt (R8-M56); tb_let stays accepted, and rv_tb_bad and rvi_tb_eq_bad keep `TypeMismatch_Kd` at the borrow.
 - **BU-263 A named function's declaring body is the body the index walk declares it in, a module's top-level statements and an
   accessor body included (PLAN G230's root form, acc_lift and N3; G230-R)** (Front, 2026-11-25; Binding, with the C1-F4 view's
   input; Major, an acceptance and A5-verdict mover; F's rulings G230-1..G230-4; the Middle's RP17 consent C-583) SPEC 15.3.4,
@@ -20896,8 +20898,8 @@ resumed by R4-M86 (2026-10-20).
   - **The row.** `Parser.JudgeVirtualAdmission` (`Parser.ItemPrefixes`, beside `JudgeProtectedPlacement`; N7: not `Parser.Functions`,
     whose output is a function without its body) judges dev's seven causes (`VirtualDeclarationCause`, BU-111) in dev's order from the
     written header, body, Constraint region and `FunctionKoto.DeclaringContainer` (its kind and `open`). It is called at the two
-    named-function sites (a Container's func item, `ParseFunctionItem`) once the body is parsed; in c1 only in selected syntax
-    (`!reader.InExcludedSyntax`, "Removed by G1511 c2"). It writes InvalidVirtualDeclaration_Kd under the `Syntax` requirement with
+    named-function sites (a Container's func item, `ParseFunctionItem`) once the body is parsed, in selected and excluded
+    syntax alike (SPEC 19.4). It writes InvalidVirtualDeclaration_Kd under the `Syntax` requirement with
     dev's span (`DispatchModifierSpan`), evidence `[cause, rule]` and related location. The cause-to-rule text is its own member,
     `VirtualDeclarationRule`, beside the row (moved verbatim from the Binding adapter; the catalog keeps `Label="{1}"`).
   - **The receiver (F-Q1 (a)).** 6.4.1 adds only the written outer Semantics: the last parameter named `self`, its Type's outer layer
@@ -20954,8 +20956,8 @@ resumed by R4-M86 (2026-10-20).
     donor owner keeps it (AST2). Named difference from dev: c's InvalidVirtualDeclaration_Kd is the imported parser record at the
     custom source's location, no longer Binding's record in c's document, and the custom owner's record is new
     (`SameModuleAttachmentImportsAVirtualDeclarationsRecord`).
-  - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence (for selected syntax; c2 removes
-    the excluded-syntax guard) and BU-111's owner of `VirtualDeclarationCause` (now `Parser`).
+  - NoBase stays slot matching's (merging, 6.1.2). **Supersedes** BU-281's "Remaining (G1511)" sentence and BU-111's owner of
+    `VirtualDeclarationCause` (now `Parser`).
 - **BU-293 A value path fails at a function group with no receiver shape: one verdict, `ValuePathFailure`, its cause
   `QualificationCause.ValuePath`, and `FunctionGroup.ReceiverShape` as the one statement of SPEC 7.3.2's receiver shape (PLAN
   G1557)** (2026-11-29; Front, Binding; Minor, an acceptance mover; design `artifacts\units\g1557\design.md` d1 and d2, its review
@@ -25043,6 +25045,19 @@ structure is recorded here by the unit that first implements it.
     code generation readers would filter).
   - Cost: no item or replay; per `check` a memoized `Layout.Of` per import slot, none without imports, warm runs allocate nothing; below
     the collector's measured cost (R5-M148), not measured.
+  - Amended by R7-M150 (N6c, the R7 plan's G155; 2026-11-29): an import is the receiverless function of a `#LibraryImport` declaration, whose
+    signature Binding checks (`ImportAbi`) and whose Types the collector lays out beside each failed requirement row of the declaration
+    (`InvalidLibraryImport_Kd`, one record per row; the shape row stands for `IsImportShape`'s requirements together, a grouping SPEC
+    23.1.2 allows) and its native requirement (SPEC 22.6, 23.1.2); one on a function with a receiver is none. The rows reading the
+    function (the body and the shape) and its signature are judged once per declaration, whatever its number of `#LibraryImport`
+    Attributes, and it is one import declaration; the rows reading the Attribute (one import, the two arguments, the name, the symbol)
+    and the native requirement are each Attribute's own. R5-M150's 'is none and keeps its one record' rested on a failed Attribute
+    leaving no signature to check; N6c judges each requirement of the declaration on its own inputs, so the signature's Types are judged
+    too. A Type that is a generic parameter of the declaration's environment, or borrows one, is `'!'` in the C table (`PhysicalCode`,
+    `CExchangeable`): it rests on the reported generic requirement, as a failed struct does, with no record and no signature, since an
+    import's signature never validly names a generic parameter (SPEC 22.6), so an `Unsupported_Kd` there would state a valid form
+    (SPEC 23.1.1). The owner's 2026-10-29 answer (a by-value parameter and result are layout uses) is unchanged. The `unit.importname`
+    row adds `InvalidCLayout_Kd` and `Unsupported_Kd` beside its `InvalidLibraryImport_Kd`.
 - **R5-M151 A broken contract presupposes a complete Binding: the collector's one record path (unit G285)** (2026-10-29, PLAN G285, G157
   (15); amends BU-38's Guard) SPEC 23.1.2 lets a failure caused only by another reported failure go unreported; `InternalInvariant_Kd` is
   a broken contract on a program Binding accepted (AGENTS Diagnostics, DIAGNOSTICS rule 9, R5-M146).
@@ -33048,6 +33063,117 @@ Closure row of `MirCases.Branch`).
     or a copy per write); a rebuild on either version (R7-M120's rejected key, which turns a broken contract into a silent rebuild);
     making every region write move `originStateVersion` (it widens G74's and the oracle's throws to every region write in a
     request).
+- **R7-M175 The storage of every Arg but a PreparedInput ends with the parameters scope, as a StorageDead after its destruction** (Middle,
+  2026-11-29; PLAN G1549; Major) SPEC 15.6, 15.6.4, 15.6.5, 15.6.6, 16.2.1, 16.2.2, 16.3.1-16.3.2, 7.2.3.
+  - **Cause:** only Var and Temp locals registered a StorageDead (`MirBuilder.Allocated`), so an Arg's only end in MIR was a Drop, built
+    only where something may need drop. A parameter of a no-drop Type had no end, and neither did a destructor's receiver whose Fields
+    need no drop, nor a Consuming call's Closure environment whose captures need none. A5 never checked a live Loan of them there.
+    Accepted examples: `func f(x: i32)` with `let c = slot(); c@follow = x@ref`, where c reaches storage the body does not own; a
+    `drop` body's `c@follow = self.v@ref`.
+  - **Rule:** `MirBuilder.ArgumentAt`, the one site that makes an Arg (a parameter's storage begun at the body's entry), reads the
+    local's `MirLocalRole`:
+    - every Arg but a default template's PreparedInput registers its StorageDead in the parameters scope before its destruction;
+    - that destruction is the layer's parts (`Cleanup.Fields`) for the destructor's receiver (Role Receiver, no owner, 16.3.1), and a
+      Drop where its Type may need drop for any other Arg.
+  - **Resulting order:** an exit cleans up each parameter's Drop then its StorageDead, last parameter first (16.2.1, 7.2.3). A `drop` body
+    runs its Scope Exit, then the layer's Fields and base, then the receiver's StorageDead (16.3.2), located at the `drop` declaration.
+  - **PreparedInput:** it is the caller's pending slot (7.2.3), whose storage the caller's temporaries scope ends, so it has none.
+  - **Vocabulary and validator:** the StorageDead row admits Arg locals (`MirVocabulary`, `MirValidator` StorageLocal); StorageLive stays
+    Var and Temp.
+  - **Outside the rule:** a layer body (R7-M115) has no Arg. A constructor's `_0` is a Return local, outside the rule; A5 already checks
+    its Field Loans (a constructor storing `self.v@ref` into storage the body does not own is rejected on dev).
+  - **Return shape:** the parameters scope is no longer empty, so a `return` that departed nothing (a constant or omitted operand with
+    nothing live) secures its result in an R5-M50 Result temp with its delivery block and a parameters-scope node, and every other
+    return in a body whose Args need no drop gains the node (16.2.2: the result is delivered after the Scope Exit). `Departs` is
+    unchanged: skipping Arg StorageDeads there would be a consumer deciding by form. In tests/mir: 2 Result bodies, 61 node bodies.
+  - **Caused only:** a conflict at a parameter's end that only a Refuted relation causes (returning or storing `x@ref` past its bound) is
+    derived by rule W (R4-M132) and keeps one record, the relation's (15.6.5:923).
+  - **A Closure call's result at a captured parameter's end:** by 15.6.4's per-argument retention, `c(p)`'s result carries what a read
+    through its receiver `c@ref` carries, the capture's Loan on p included, whichever of the referent Env's Origins it names (Binding's
+    `result {0 Content, 1 Value}`, R4-M126, R4-M148). So `func f(p: ref/i32) -> ref/i32 during p` returning `c(p)` over
+    `func [p@ref] (v: ref/i32 during p) -> ref/i32 during v` is rejected at p's end, as dev already rejects the local twin at the
+    local's end. Rejected: a per-Origin retention (only the Origin the result names), which 15.6.4 does not state and which would make
+    dev's local-twin rejections false errors.
+  - **Moves (Q13):** accepted -> rejected (Q17 class 1, one `ComparisonLoanConflict_Kd` each): MirBorrowsTest's f3, twoI, selfOwn,
+    drop and envOwn, and ClosureEnvironmentOriginTest's hdr_par_early and hdr_par_late. Added records on rejected programs, counted:
+    `ComparisonLoanConflict_Kd` +30 (ClosureResultOriginTest 27, ClosureEnvironmentOriginTest, ResultPremiseTest and
+    LocalOriginClauseTest one each), every base record kept. flatAtReturn gains a `FlatStore OwnStepDeparture_Kd` Warning.
+  - **Generated code:** StorageDead emits nothing. At a flagged Arg it is a clear flag point, so O0 gains one dead `store i8 0` per flag
+    per exit node (`FunctionCodegen.Flags.Points`); the return shape adds the Result temp's alloca, store and load and the new blocks
+    at O0. O2 is identical (T-389's A/B: 13 kernels, code differs in 0; `artifacts/units/g1549/ab/slot-run.log`), and compile time is within noise (T-389, 12 rounds B/A': Bind within; Analyze max 1.017, Generate max 1.026; O0 not
+    recorded, a window's slot).
+  - **Rejected:**
+    - `Inline` skipping a template Arg's StorageDead: the template's own R26 check would still lose its slot-rooted Loans at p_i's end,
+      accepting DefaultArgumentBorrow_Kd programs;
+    - registering at the non-template creators: one rule at two sites;
+    - a mode parameter on `ArgumentAt`;
+    - A5 taking a Return as every Arg's end: a consumer reconstructing a storage end;
+    - a StorageLive at the entry.
+- **R7-M176 A conversion target's omission in a local comes from the operand; the typed borrow's identity test is NamesOperand**
+  (2026-11-29; Back, Binding; R7-P9 U3b, PLAN G203 (2); Major, an acceptance mover; the Middle's A5 consent at implementation, 2026-11-30, `artifacts\units\r7p9\m-rp17-u3b\rp17.md` §7) SPEC 5.4,
+  13.5.1, 13.5.6, 15.3.6, 15.4.2.
+  - **Target omission.** `IsTargetOmission` is an Inference Origin bound inside the target `conversion.Right`: AdaptationTarget's
+    open stand-in (R7-M147) or, in a local's initializer, a Local row's variable (R4-M112). The target's own outer Origin (Slot < 0
+    at the target syntax) is not one: it is the operation's (13.5.1). For a typed borrow it is the Borrow's new Loan (13.5.6), which
+    the arm never binds (SuppressOuter) and only the survey forms. For a case target `s/V` it is each case's (8.14), which
+    BindCaseAdaptation selects with and the local's declaration resolves (R4-M112), as before.
+    NamesOperand takes a target omission from the operand. Where it takes none (a reinterpretation), the local's declaration
+    resolves the variable, as before.
+    - `HoldsTargetOmission` (renamed from `HoldsTargetStandIn`) is the domain of three readers below the target's outer layer:
+      the pointer step, the case-selecting routes' guard and the result survey (`IndependentTargetType`).
+    - In a local, the survey therefore gives no evidence where a Local variable lies below a target's outer layer: in a typed
+      borrow's V, in a pointer's pointee or in another target's inner layer. A target without one keeps its evidence.
+  - **Identity test.** A typed borrow `@ref/V` or `@uniq/V` asks NamesOperand for every V. A decided V takes its omissions from
+    the operand: on true the stored Type (13.5.6); on false V with each omission NamesOperand compared, on the layers where V and
+    the operand agree, taken from the operand in its place (15.4.2, `TakeOmissions`). Undecided takes none. A pair operand's case
+    route judges that V per case (SPEC 8.15.2), so its guard gives the located `Unsupported_Kd` only for an omission no decision
+    takes: undecided, or below a layer where V and the slot's pair Type differ (PLAN G203 (1)). Otherwise false is NamesOperand's
+    `TypeMismatch_Kd` and undecided the located `Unsupported_Kd` at the target (PLAN G203 (4)).
+    - This replaces the `ReferenceEquals(RegionValuesAt(..))` test (BU-262's Reads): one Type comparison fewer, so
+      `TypeComparisonsOutsideTheJudgeStayAtTheirSites` tightens `Binding.Conversions.cs:BindConversion` formed 11 -> 10.
+    - Equal Origins are identity: the interner keeps a binder only with its `Input` Origin.
+  - **Invariant.** Every decided pair keeps dev's answer. The only changes:
+    - (a) an omission is taken from the operand;
+    - (b) an undecided pair becomes the located `Unsupported_Kd`;
+    - (c) `HoldsTargetOmission`'s readers (the case guards and the survey) see a Local variable below the target's outer layer;
+    - (d) where V equals the stored Type only through `RegionValuesAt` (R8-M56), the stored Type replaces V (13.5.6; tb_tmp).
+  - **Moves (Q13).**
+    - Acceptance (class 3), 10: n7l, rev2i (= O-559 (a)'s d3-q2 D), r3-l2l, x1c_inf, nv1l, abu, rev6l, tb_tmp (by (d)), rc3-tbg
+      and rc3-tb (by (a): a typed borrow of a pair-typed slot whose V has the slot's pair layer, that layer's Origin omitted; this
+      class sentence also counts its unnamed programs, such as d4pso).
+    - Class-1 corrections, 5: x3, d3-q2 C, l1l, x6l, ne1l. d3-q2 C's relation record is at the argument `q`: g's Function Type's
+      `during c` names g's own fixed `c` (SPEC 15.3.4), so no argument binds that Origin.
+    - Named `Unsupported_Kd` moves, 12:
+      - from dev-accepted programs (2): r3-vl1x (I) and sib (V, a support reduction);
+      - from `TypeMismatch_Kd` on valid programs (8): r3-vl2l, r3-vo, r3-vo2, t2v, pc1tl, pr2p, d3o3, d4own;
+      - from `TypeMismatch_Kd` on invalid programs (2): t2 and pc1l. *The TM on these forms is the undecided-as-differs
+        heuristic, the same record the valid r3-vo2 and t2v get, so AGENTS Diagnostics makes the whole form `Unsupported_Kd`.*
+        The Middle's A5 consent counts them, as R7-M147 counted r3-vl1 and rev7. pc1l's `TypeMismatch_Kd` is owed (PLAN G203 (1)).
+    - A related-location move on a V program, 1: t1n, from `TypeMismatch_Kd` at the borrow to `TypeMismatch_Kd` at the `if`
+      join (PLAN G1596).
+    - Kept: d4pw (the Middle's ai-pair-wrong-payload) and d4ps keep dev's `TypeMismatch_Kd` at the conversion. A V that
+      NamesOperand decides differs below the slot's pair layer is judged by the case route.
+    - Counted by code (Q13 rule W), outside a local: d4psk (I) and d4psok (V) move from the located `Unsupported_Kd` at the
+      target (4:12) to `TypeMismatch_Kd` at the conversion (4:10), beside their unchanged `MissingOriginBinding_Kd` at V's pair
+      layer (4:17), on whose missing Origin it rests (PLAN G1597). The added `TypeMismatch_Kd` is dependent: its check reads
+      that missing Origin, the failed input the reported `MissingOriginBinding_Kd` names.
+  - **sib.** The `Unsupported_Kd` is necessary: deciding the pair would be a try-then-fallback that keeps r3-vl1x's wrong
+    acceptance. No owner question is needed (O-443 (a), O-444 (a)). Deciding the pair is G203 (4).
+  - **Rejected:**
+    - The AdaptationTarget row in a local (a reinterpretation's stand-in stays unresolved).
+    - Keeping the identity test beside NamesOperand (two copies).
+    - A stand-ins-only guard (a second walker).
+    - The survey binding with SuppressOuter (Origin-free evidence would stay Expected without literals, ResultSurvey.cs:125).
+    - The undecided return before the case route (the Front's R2).
+    - For t1n, the literal's `Unsupported_Kd` as t1p's: t1p's is the call route's interim (BU-156's family), which a root `let`
+      join cannot reach (PLAN G1596).
+    - BindCaseAdaptation taking the operand's omission: the outer Origin is the operation's, and a per-case NamesOperand would be
+      a second identity mechanism (G203 (1)).
+    - An omission-kind flag read by the guards only.
+    - The decided `TypeMismatch_Kd` before the case route, or its guard skipping on false: where V lacks the slot's pair layer,
+      NamesOperand's false is no case's answer (d4oo, valid, is accepted per case; pc1o's stand-in would reach
+      BindCaseAdaptation).
+  - Amends R7-M147, R4-M112, BU-262, R8-M56 and BU-223 (lines below).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -33597,10 +33723,10 @@ Closure row of `MirCases.Branch`).
     conversion). G464's program `own(if flag => a@move@objref/Base else => b@move@objref/Base)` moves to
     `ABorrowOfASelectionSourcesTemporaryCannotLeaveTheSource`, expecting A5's 2*ComparisonLoanConflict_Kd (SPEC 3.6), a Q13 move
     against C2 with d2's 2*MissingOriginBinding_Kd and equal to dev before G464. Its V twin (`a@objref/Base`, 14.9.2 step 3) is clean.
-  - **Domain.** These steps and the case-selecting guards run only where the target holds a stand-in (`HoldsTargetStandIn`).
+  - **Domain.** These steps and the case-selecting guards run only where the target holds a target omission (`HoldsTargetOmission`; R7-M176 adds a Local row's variable).
     `IsTargetOmission` frees only stand-ins. On dev every such target is `MissingOriginBinding_Kd`, so no dev-accepted program moves.
     A `usize`, integer-literal or `null` operand (Typed Null Formation) never reaches NamesOperand's undecided arm: its target keeps the
-    stand-in, inferred in the body (SPEC 15.3.6). The identity test and Local rows are unchanged (R7-P9 U3b).
+    stand-in, inferred in the body (SPEC 15.3.6). The identity test and Local rows: R7-M176 (R7-P9 U3b).
   - **Rejected:**
     - Erase-equal pointees as a Copy, which ignores written Origins (rev3).
     - Written Origins compared as written, not as read at the use (l2 a TypeMismatch, l1 accepted).
@@ -36582,7 +36708,7 @@ Closure row of `MirCases.Branch`).
     region of its own body that publishes a value; a `var` region of its own body that it holds (a `let` initializer, or an equality,
     naming a `var` local) is read by its candidate, whose `var` regions that do not reach back descend the body's order of definitions,
     so each step moves down that body's definitions or at least one body outward" (C-554).
-  - Amended by R7-M147 (PLAN G203): NamesOperand joins the readers through RegionValuesAt: a pointer conversion's Copy test and a typed borrow's step at a target holding AdaptationTarget's stand-in read both Types at the use; a pair in which either Origin still holds a local region or a pending atom there (`HasLocalRegion`, as RegionalAt reads) is undecided, and the conversion is the located `Unsupported_Kd` (PLAN G203 (4)). The identity test (Conversions.cs) keeps its reading.
+  - Amended by R7-M147 (PLAN G203): NamesOperand joins the readers through RegionValuesAt: a pointer conversion's Copy test and a typed borrow's step at a target holding a target omission (AdaptationTarget's stand-in or, R7-M176, a Local row's variable) read both Types at the use; a pair in which either Origin still holds a local region or a pending atom there (`HasLocalRegion`, as RegionalAt reads) is undecided, and the conversion is the located `Unsupported_Kd` (PLAN G203 (4)). The identity test (Conversions.cs) is NamesOperand's answer (R7-M176).
 - **R8-M57 A fixed array without an element destroys nothing: the destruction walk's Type fact (SPEC 4.1)** (Back, 2026-11-22;
   R8-X1 U3, Q-654; the owner's O-486 part 4 (a), verbatim 「3a 4a（推奨）」; Major: a Type fact of Mir changes its contract, with
   acceptance moves in A4 and A5; the Middle's consent C-454 with C1-C3, and RP17).

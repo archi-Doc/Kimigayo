@@ -128,7 +128,9 @@ internal sealed partial class MirBorrows
             return (Extent.None, Extent.Positive);
         }
 
-        var (most, full, open) = (default((Extent Pointer, Extent Fixed)), (Extent.Positive, Extent.Positive), (Extent.Open, Extent.Open));
+        var most = default((Extent Pointer, Extent Fixed));
+        var full = (Extent.Positive, Extent.Positive);
+        var open = (Extent.Open, Extent.Open);
         if (type.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Tuple)
         {
             // By index: a foreach over the interface would allocate an enumerator per call.

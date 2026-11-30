@@ -79,7 +79,8 @@ internal sealed partial class MirBorrows
 
         public void Block(int block)
         {
-            var (from, to) = (owner.passStarts[block], owner.passStarts[block + 1]);
+            var from = owner.passStarts[block];
+            var to = owner.passStarts[block + 1];
             foreach (var bit in owner.passBits.AsSpan(from, to - from))
             {
                 state[bit >> 6] &= ~(1UL << bit);
