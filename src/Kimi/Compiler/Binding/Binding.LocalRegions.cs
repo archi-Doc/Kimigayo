@@ -100,6 +100,17 @@ public sealed partial class Binding
     // no answer yet (RegionBounded false), which stays the region: the reader's answer depends on that body's binding (StaticOrigin).
     private bool readsUnboundedRegion;
 
+    // A row's entry (RegionBound, RegionEntry) as R1's one merge (MergeEntry) reads and replaces it.
+    private interface IRegionEntry<TEntry>
+        where TEntry : struct, IRegionEntry<TEntry>
+    {
+        BoundOrigin Origin { get; }
+
+        ulong Condition { get; }
+
+        TEntry WithCondition(ulong condition);
+    }
+
     // The region graph's version: every recorded bound moves it, so a body's last one is the whole-body graph.
     internal int RegionVersion => this.regionVersion;
 
@@ -185,7 +196,7 @@ public sealed partial class Binding
                 {
                     for (var i = parents.Parents.Count - 1; i >= 0; i--)
                     {
-                        this.regionWork.Add(this.ResolveReceiver(this.CompletedOrigin(parents.Parents[i])));
+                        this.regionWork.Add(this.ResolveReceiver(this.CompletedOrigin(parents.Parents[i].Origin)));
                     }
                 }
 
@@ -213,7 +224,7 @@ public sealed partial class Binding
     // them to the finite sources); null past the last.
     internal BoundOrigin? LocalRegionBound(BoundOrigin origin, int index)
         => this.Region(origin) is { } region && index < region.Parents.Count
-            ? this.ResolveReceiver(this.CompletedOrigin(region.Parents[index])) : null;
+            ? this.ResolveReceiver(this.CompletedOrigin(region.Parents[index].Origin)) : null;
 
     internal bool HasRegionBounds(BoundOrigin origin)
         => IsLocalRegion(origin) || this.HasRecordedBound(origin);
@@ -250,14 +261,14 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < bounds.Parents.Count; i++)
                 {
-                    var parent = this.ResolveReceiver(this.CompletedOrigin(bounds.Parents[i]));
+                    var parent = this.ResolveReceiver(this.CompletedOrigin(bounds.Parents[i].Origin));
                     if (ReferenceEquals(parent, source))
                     {
-                        return Use(bounds.Values[i], bounds.Parents[i]); // A direct parent first, before a longer path.
+                        return Use(bounds.Parents[i].Evidence, bounds.Parents[i].Origin); // A direct parent first, before a longer path.
                     }
 
                     this.regionWork.Add(parent);
-                    this.regionEvidence.Add((bounds.Values[i], bounds.Parents[i]));
+                    this.regionEvidence.Add((bounds.Parents[i].Evidence, bounds.Parents[i].Origin));
                 }
             }
 
@@ -433,6 +444,51 @@ public sealed partial class Binding
         }
     }
 
+    // R1 (t4d-j3; SPEC 8.1.2, 15.3.1): records `entry` among a row's entries, which keep per Origin the minimal Conditions, pairwise
+    // incomparable. A stored entry of its Origin within it makes it redundant, and nothing is written. Otherwise the first stored one it
+    // lies within takes its Condition in place (its index and evidence kept, so the walks' order and LocalRegionSourceUse's evidence are
+    // dev's), the others it lies within are removed (equal entries keep one), and with none it is added. A replacement or a removal is a
+    // write like an add: EnsureWritable precedes it, and the caller moves the graph's version when it wrote.
+    private static bool MergeEntry<TEntry>(LocalRegion region, List<TEntry> entries, TEntry entry)
+        where TEntry : struct, IRegionEntry<TEntry>
+    {
+        var at = -1;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (!ReferenceEquals(entries[i].Origin, entry.Origin))
+            {
+                continue;
+            }
+
+            if (RegionEntry.PresentIn(entries[i].Condition, entry.Condition))
+            {
+                return false; // Present wherever the new one is; stored entries are incomparable, so none before it was replaced.
+            }
+
+            if (RegionEntry.PresentIn(entry.Condition, entries[i].Condition))
+            {
+                EnsureWritable(region);
+                if (at < 0)
+                {
+                    at = i;
+                    entries[i] = entries[i].WithCondition(entry.Condition);
+                }
+                else
+                {
+                    entries.RemoveAt(i--);
+                }
+            }
+        }
+
+        if (at < 0)
+        {
+            EnsureWritable(region);
+            entries.Add(entry);
+        }
+
+        return true;
+    }
+
     // ValueIn's one reading of `origin` in the body of `function`.
     private BoundOrigin ReadValueIn(BoundOrigin origin, Koto? function)
     {
@@ -558,7 +614,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < region.Targets.Count; i++)
             {
-                lowers[i] = this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(region.Targets[i])), body);
+                lowers[i] = this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(region.Targets[i].Origin)), body);
                 if (this.NamesWaiting(lowers[i], variable))
                 {
                     return null;
@@ -581,7 +637,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.CandidateStep();
         for (var i = 0; this.Region(region) is { } bounds && i < bounds.Parents.Count; i++)
         {
-            var bound = this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(bounds.Parents[i])), body);
+            var bound = this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(bounds.Parents[i].Origin)), body);
             for (var k = 0; k < (bound.Kind == OriginKind.Intersection ? bound.Operands.Count : 1); k++)
             {
                 this.valueAtoms.Add(bound.Kind == OriginKind.Intersection ? bound.Operands[k] : bound);
@@ -770,7 +826,7 @@ public sealed partial class Binding
         }
 
         this.regionValues++;
-        this.RecordRegionBound(read, region, evidence);
+        this.RecordRegionBound(read, region, evidence, 0);
         return record;
     }
 
@@ -888,13 +944,13 @@ public sealed partial class Binding
             var record = this.Region(this.outlivesMembers[m])!;
             for (var i = 0; record.Row != OriginVariance.Contravariant && i < record.Parents.Count; i++)
             {
-                low = this.VisitWaiting(record.Parents[i], local, body, low, ref counter);
+                low = this.VisitWaiting(record.Parents[i].Origin, local, body, low, ref counter);
             }
 
             var lowers = ReadsLowerBounds(record.Row, run.Bounded);
             for (var i = 0; lowers && i < record.Targets.Count; i++)
             {
-                low = this.VisitWaiting(record.Targets[i], local, body, low, ref counter);
+                low = this.VisitWaiting(record.Targets[i].Origin, local, body, low, ref counter);
             }
         }
 
@@ -1007,7 +1063,6 @@ public sealed partial class Binding
         foreach (var region in this.localRegions.Values)
         {
             region.Parents.Clear();
-            region.Values.Clear();
             region.Targets.Clear();
             region.Sources.Clear();
             region.Row = OriginVariance.Unused;
@@ -1085,6 +1140,7 @@ public sealed partial class Binding
 
         var evidence = obligation.Use;
         var body = obligation.Body;
+        var condition = this.BodyCaseMask(obligation.Condition, evidence, body);
         longer = this.SuppliedAtUse(longer, obligation);
         shorter = this.SuppliedAtUse(shorter, obligation);
         Add(longer, shorter);
@@ -1102,18 +1158,18 @@ public sealed partial class Binding
 
             if (BoundableIn(target, body))
             {
-                this.RecordRegionBound(source, target, evidence);
+                this.RecordRegionBound(source, target, evidence, condition);
             }
             else
             {
-                this.RecordRegionTarget(source, target);
+                this.RecordRegionTarget(source, target, condition);
             }
         }
     }
 
     // Also publishes solved initializer aliases: call plans keep their original atoms, while every stored value must
     // reach the same checked source through them. An alias contributes no independent finite Loan anchor.
-    private void RecordRegionBound(BoundOrigin source, BoundOrigin target, Koto evidence)
+    private void RecordRegionBound(BoundOrigin source, BoundOrigin target, Koto evidence, ulong condition)
     {
         if (ReferenceEquals(source, target))
         {
@@ -1121,31 +1177,27 @@ public sealed partial class Binding
         }
 
         var region = this.WrittenRegion(target);
-        if (!region.Parents.Contains(source))
+        if (MergeEntry(region, region.Parents, new(source, evidence, condition)))
         {
-            EnsureWritable(region);
-            region.Parents.Add(source);
-            region.Values.Add(evidence);
             this.regionVersion++;
         }
 
-        this.RecordRegionTarget(source, target);
+        this.RecordRegionTarget(source, target, condition);
 
         // J2: a bound of a waited variable's own solution `(E and region)` bounds its region too (RecordOpening).
         if (region.Solved is { } solved && BoundsSolved(source, target, solved))
         {
-            this.RecordRegionBound(source, solved, evidence);
+            this.RecordRegionBound(source, solved, evidence, condition);
         }
     }
 
     // SPEC 15.3.6: a region slot at the longer end of a recorded bound has its shorter end as a lower bound (LocalRegion.Targets), a fixed
-    // Origin included, which no region row bounds; it moves the graph's version, as its value reads it.
-    private void RecordRegionTarget(BoundOrigin source, BoundOrigin target)
+    // Origin included, which no region row bounds, under the bound's Condition (R1's merge); it moves the graph's version, as its value
+    // reads it.
+    private void RecordRegionTarget(BoundOrigin source, BoundOrigin target, ulong condition)
     {
-        if (SlotRegion(source) && this.WrittenRegion(source) is var region && !region.Targets.Contains(target))
+        if (SlotRegion(source) && this.WrittenRegion(source) is var region && MergeEntry(region, region.Targets, new(target, condition)))
         {
-            EnsureWritable(region);
-            region.Targets.Add(target);
             this.regionVersion++;
         }
     }
@@ -1159,7 +1211,7 @@ public sealed partial class Binding
     // reading of a region needs (UniversalRelations.Outlives, SourcesIn), and no row is added. A trial records nothing.
     private void RecordOpening(BoundOrigin region, BoundOrigin bound, Koto call)
     {
-        this.RecordRegionBound(bound, region, call);
+        this.RecordRegionBound(bound, region, call, 0);
         var solution = this.Meet(bound, region);
         if (ReferenceEquals(solution, region))
         {
@@ -1175,9 +1227,9 @@ public sealed partial class Binding
 
         for (var i = 0; i < entry.Parents.Count; i++)
         {
-            if (BoundsSolved(entry.Parents[i], solution, region))
+            if (BoundsSolved(entry.Parents[i].Origin, solution, region))
             {
-                this.RecordRegionBound(entry.Parents[i], region, entry.Values[i]);
+                this.RecordRegionBound(entry.Parents[i].Origin, region, entry.Parents[i].Evidence, entry.Parents[i].Condition);
             }
         }
     }
@@ -1208,25 +1260,41 @@ public sealed partial class Binding
         return result;
     }
 
+    // A bound recorded on a row (LocalRegion.Parents): its Origin, the use whose record brought it (LocalRegionSourceUse's evidence) and
+    // its Condition, the Semantics cases it exists in (SPEC 8.1.2, 15.3.1; bits of the row's body binders, BodyCaseMask; 0: every case).
+    internal readonly record struct RegionBound(BoundOrigin Origin, Koto Evidence, ulong Condition) : IRegionEntry<RegionBound>
+    {
+        RegionBound IRegionEntry<RegionBound>.WithCondition(ulong condition) => this with { Condition = condition };
+    }
+
+    // An Origin a slot region is recorded to outlive (LocalRegion.Targets) with its Condition, as RegionBound's.
+    internal readonly record struct RegionEntry(BoundOrigin Origin, ulong Condition) : IRegionEntry<RegionEntry>
+    {
+        RegionEntry IRegionEntry<RegionEntry>.WithCondition(ulong condition) => this with { Condition = condition };
+
+        // The one presence test (t4d-j3 R1): an entry of Condition `condition` exists in a case whose borrows are `borrows` iff
+        // `condition` lies within them (SPEC 8.1.2, 15.3.1).
+        internal static bool PresentIn(ulong condition, ulong borrows) => (condition & ~borrows) == 0;
+    }
+
     // One outlives cycle's variable (OutlivesCycles): its members (outlivesMembers[Start..Start+Count]), whether a member has an upper
     // bound outside it (Bounded), and FixWaiting's visit (-1 waiting and unvisited, int.MaxValue fixed; a variable is created fixed and a
     // close's variables wait, FixDeclaredRegions).
     private readonly record struct OutlivesVariable(int Start, int Count, bool Bounded, int Visit);
 
-    // A target Origin's row: the bounds recorded on it (Parents, each with its Values entry), for a local region the Origins it is
-    // recorded to outlive (Targets) and its slot's variance (Row, LocalRegionSlot), the memo of its sources (Sources, current while
-    // Version is the graph's version) and, for a `let` region, its value and the body that reads it so (PublishRegionValue).
+    // A target Origin's row: the bounds recorded on it (Parents, each with its evidence and its Semantics case, R1), for a local region
+    // the Origins it is recorded to outlive (Targets, each with its case) and its slot's variance (Row, LocalRegionSlot), the memo of its
+    // sources (Sources, current while Version is the graph's version) and, for a `let` region, its value and the body that reads it so
+    // (PublishRegionValue).
     internal sealed class LocalRegion
     {
-        internal List<BoundOrigin> Parents { get; } = new();
+        internal List<RegionBound> Parents { get; } = new();
 
-        internal List<BoundOrigin> Targets { get; } = new();
+        internal List<RegionEntry> Targets { get; } = new();
 
         internal OriginVariance Row { get; set; }
 
         internal List<BoundOrigin> Sources { get; } = new();
-
-        internal List<Koto> Values { get; } = new();
 
         internal BoundOrigin? Value { get; set; }
 
