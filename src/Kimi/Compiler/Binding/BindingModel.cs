@@ -763,6 +763,12 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
 
+    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
+    /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC
+    /// 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
+    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
+    internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
+
     /// <summary>Gets a value indicating whether this subtree carries an Origin, a raw layer's included, or a Type Parameter.</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;

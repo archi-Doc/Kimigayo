@@ -212,7 +212,7 @@ public sealed partial class Binding
     // (DECISIONS R8-M56), are marked so (MarkMerged; PLAN G922 U1).
     private BoundType LocalBorrowType(BoundType type, Koto owner, Koto value, int slot)
     {
-        if (!InfersStoredType(owner) || !type.StoresOrigin)
+        if (!InfersStoredType(owner) || !type.RelatesOrigin)
         {
             return type;
         }
@@ -274,7 +274,7 @@ public sealed partial class Binding
             }
 
             // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            if (!current.StoresOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
+            if (!current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
             {
                 return current;
             }
@@ -313,7 +313,7 @@ public sealed partial class Binding
     // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
-        if (!part.StoresOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
         {
             return;
         }

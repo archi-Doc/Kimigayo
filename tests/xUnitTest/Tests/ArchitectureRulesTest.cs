@@ -268,7 +268,7 @@ public class ArchitectureRulesTest
         "Binding.ControlFlow.cs:EndArrival=1 kind",
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
-        "Binding.ControlFlow.cs:SelectCommonType=2 kind",
+        "Binding.ControlFlow.cs:SelectCommonType=1 kind",
         "Binding.Conversions.Raw.cs:CompletePointerConversion=2 kind",
         "Binding.Conversions.cs:BindConversion=11 formed",
         "Binding.Conversions.cs:BindConversion=2 kind",
