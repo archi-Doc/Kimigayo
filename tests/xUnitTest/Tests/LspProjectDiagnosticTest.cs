@@ -312,15 +312,28 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Contains(diagnostics.EnumerateArray(), x => x.GetProperty("code").GetString() == code);
     }
 
-    [Fact]
-    public async Task SeveralTargetsWithoutTheHostAskForASelection()
+    // SPEC 23.4, IMPL 20.3 (PLAN G1364): without a session target, a project's Product unit takes the project's sole target, the host's
+    // among several, and otherwise is checked as `kimi check` without --Target: the selection's ProjectPreparationFailed_Kd record (no
+    // target configured, or several without the host's). Fail-before: TargetSelectionRequired_Kd for both, without a note.
+    [Theory]
+    [InlineData("\"x86_64-unknown-linux-gnu\"", null)]
+    [InlineData("", "At least one compilation target must be configured.")]
+    [InlineData("\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"", "One of the configured targets must be selected.")]
+    public async Task AProductUnitTakesTheProjectsSelection(string targets, string? note)
     {
-        var project = this.WriteProject("App", ("main.kimi", Valid), "Targets={\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"}");
+        var project = this.WriteProject("App", ("main.kimi", Valid), $"Targets={{{targets}}}");
         await using var client = new LspTestClient();
         await client.InitializeAsync();
         await client.OpenAsync(this.PathOf("App", "main.kimi"), Valid);
+        if (note is null)
+        {
+            await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product x86_64-unknown-linux-gnu): Completed"));
+            return;
+        }
+
         var diagnostics = await client.PublishAsync(project);
-        Assert.Equal("TargetSelectionRequired_Kd", diagnostics[0].GetProperty("code").GetString());
+        var record = Assert.Single(diagnostics.EnumerateArray(), static x => x.GetProperty("code").GetString() == "ProjectPreparationFailed_Kd");
+        Assert.EndsWith("\nnote: " + note, record.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

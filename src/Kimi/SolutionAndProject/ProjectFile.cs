@@ -9,11 +9,6 @@ namespace Kimi;
 [TinyhandObject(ImplicitMemberNameAsKey = true)]
 public partial record class ProjectFile
 {
-    // The settings ValidateMapNames inspects, as bit positions of the ambiguous maps it returns.
-    private const int DependenciesMap = 2;
-    private const int RequirementsMap = 4;
-    private const int SuppliesMap = 5;
-
     // The removed settings, each with the note its load fails with, whatever its value (IMPL 20.2): ValidateMapNames reads it for every
     // name it does not inspect, and the file is then discarded. A later removal adds a row.
     private static readonly (string Name, string Note)[] Removed =
@@ -78,115 +73,127 @@ public partial record class ProjectFile
     /// <remarks>Preserves case-sensitive names; the file loader rejects duplicate names before dictionary deserialization.</remarks>
     public Dictionary<string, CompileTimeSetting> CompileTimeSettings { get; set; } = new(StringComparer.Ordinal);
 
-    // Convert once using Tinyhand's text grammar. Inspect the original map entries before
-    // its dictionary formatter can overwrite duplicates, then deserialize the same bytes.
-    // SPEC 23.1.2: each repeated or invalid setting and each configuration failure is its own note. A rule that reads a repeated or
-    // ambiguous map depends on that failure and reads the map as empty (the file is then discarded); every other rule still reports.
+    // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
+    // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text's
+    // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
+    // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other entry alone;
+    // construction reads the entries of every setting without a note, with no catch, so a failed setting reads as its default and the
+    // configuration's rules still report. Prohibited: compiler code in a member's read (a custom formatter, a rule in a setter) outside
+    // the walk, since the value read's catch would hide its defect.
     internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
     {
+        byte[] bytes;
         var writer = TinyhandWriter.CreateFromThreadStaticBuffer();
         try
         {
             ConfigurationText.ToBinary(utf8, ref writer);
-            var reader = new TinyhandReader(writer);
-            List<string>? failures = null;
-            var ambiguous = ValidateMapNames(reader, ref failures);
-            ProjectFile? file;
-            try
-            {
-                file = TinyhandSerializer.Deserialize<ProjectFile>(ref reader, TinyhandSerializerOptions.ConvertToString);
-            }
-            catch (TinyhandException ex) when (failures is not null)
-            {
-                failures.Add(ex.Message); // The settings above may leave the file unreadable; their notes are kept.
-                throw new ProjectConfigurationException(failures);
-            }
-
-            if (file is not null)
-            {
-                file.Dependencies = (ambiguous & (1 << DependenciesMap)) != 0 ? new(StringComparer.Ordinal) : file.Dependencies;
-                file.NativeRequirements = (ambiguous & (1 << RequirementsMap)) != 0 ? new(StringComparer.Ordinal) : file.NativeRequirements;
-                file.NativeLibraries = (ambiguous & (1 << SuppliesMap)) != 0 ? new() : file.NativeLibraries;
-                var invalid = DependencyConfiguration.Validate(file);
-                for (var i = 0; i < invalid.Count; i++)
-                {
-                    (failures ??= []).Add(invalid[i]);
-                }
-            }
-
-            return failures is null ? file : throw new ProjectConfigurationException(failures);
+            bytes = writer.FlushAndGetArray();
+        }
+        catch (TinyhandException ex)
+        {
+            throw new ProjectConfigurationException([ex.Message]);
         }
         finally
         {
             writer.Dispose();
         }
-    }
 
-    // Returns the ambiguous maps (a repeated setting or a failure inside one) as bits of their positions.
-    private static int ValidateMapNames(TinyhandReader reader, ref List<string>? failures)
-    {
+        var reader = new TinyhandReader(bytes);
         if (reader.TryReadNil())
         {
-            return 0;
+            return null;
         }
 
-        var ambiguous = 0;
+        List<string>? failures = null;
+        var frame = new TinyhandReader(Frame(bytes, ValidateMapNames(bytes, ref reader, ref failures)));
+        var file = TinyhandSerializer.Deserialize<ProjectFile>(ref frame, TinyhandSerializerOptions.ConvertToString)!;
+        foreach (var note in DependencyConfiguration.Validate(file))
+        {
+            (failures ??= []).Add(note);
+        }
 
+        return failures is null ? file : throw new ProjectConfigurationException(failures);
+    }
+
+    // IMPL 20.3's target selection, its one rule (PLAN G1364): the configured target --Target names, else the sole configured one. No
+    // target configured, a --Target the project does not configure, or several without --Target is the failure, one note each; a
+    // selection is never several. Its readers add no clause: the project's own result records the failure (Project.SelectTarget, for
+    // check, emit, build, test preparation and run's host rule), restore's resolution makes it the root's TargetSelection failure, the
+    // check document's unit.target reads it, and the language server takes the sole target from it.
+    internal (string? Target, string? Failure) SelectTarget(string? selected)
+        => this.Targets.Length == 0 ? (null, "At least one compilation target must be configured.") :
+            string.IsNullOrEmpty(selected) && this.Targets.Length == 1 ? (this.Targets[0], null) :
+            string.IsNullOrEmpty(selected) ? (null, "One of the configured targets must be selected.") :
+            this.Targets.Contains(selected, StringComparer.Ordinal) ? (selected, null) :
+            (null, "The selected target is not configured in this project.");
+
+    // The walk: each top-level entry's name, then its value by setting. A setting fails when its entries add a note (a repeated
+    // setting, a failure inside its map, its own rule or an ill-typed value); every other entry the walk does not read itself is read
+    // alone (the value read). Returns the entries construction reads: the named entries of every setting that did not fail.
+    private static Range[] ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
+    {
         HashSet<string>? names = null;
         HashSet<string>? dependencies = null;
         HashSet<string>? tests = null;
         HashSet<(string Target, string Name)>? requirements = null;
         HashSet<(string Target, string Name)>? supplies = null;
+        HashSet<string>? failed = null;
+        var entries = new List<(string Key, Range Entry)>();
         var testSettingsSeen = false;
         var requirementsSeen = false;
         var suppliesSeen = false;
         var mapsSeen = 0;
-        var count = reader.ReadMapHeaderOrEmptyArray();
+        var count = ReadSettingMap(ref reader, "The project file", ref failures);
         for (var i = 0; i < count; i++)
         {
+            var start = reader.Consumed;
+            var before = failures?.Count ?? 0;
             var key = ReadSettingName(ref reader, "the project file", ref failures);
             if (key is null)
             {
                 continue;
             }
 
+            var map = key == "CompileTimeSettings" ? 1 : key == "Dependencies" ? 2 : key == "TestDependencies" ? 3 : 0;
             if (key == "Test")
             {
                 if (testSettingsSeen)
                 {
                     (failures ??= []).Add("Repeated Test settings record.");
                     reader.Skip();
-                    continue;
                 }
-
-                testSettingsSeen = true;
-                ValidateTestMap(ref reader, ref failures);
-                continue;
+                else
+                {
+                    testSettingsSeen = true;
+                    ValidateTestMap(ref reader, ref failures);
+                }
             }
-
-            if (key is "NativeRequirements" or "NativeLibraries")
+            else if (key is "NativeRequirements" or "NativeLibraries")
             {
                 // A repeated key would replace the whole earlier map, even when its targets differ.
                 var isRequirements = key == "NativeRequirements";
                 ref var keySeen = ref isRequirements ? ref requirementsSeen : ref suppliesSeen;
-                var before = failures?.Count ?? 0;
                 if (keySeen)
                 {
-                    (failures ??= []).Add($"Duplicate {(isRequirements ? "NativeRequirements" : "NativeLibraries")} setting.");
+                    (failures ??= []).Add($"Duplicate {key} setting.");
                     reader.Skip();
                 }
                 else
                 {
                     keySeen = true;
-                    ValidateNativeMap(ref reader, ref isRequirements ? ref requirements : ref supplies, !isRequirements, ref failures);
+                    ValidateNativeMap(ref reader, ref isRequirements ? ref requirements : ref supplies, key, ref failures);
                 }
-
-                ambiguous |= (failures?.Count ?? 0) != before ? 1 << (isRequirements ? RequirementsMap : SuppliesMap) : 0;
-                continue;
             }
-
-            var map = key == "CompileTimeSettings" ? 1 : key == "Dependencies" ? 2 : key == "TestDependencies" ? 3 : 0;
-            if (map == 0)
+            else if (key == "OutputKind")
+            {
+                // Nil reads as absent (Application).
+                var kind = new TinyhandReader(reader.ReadRaw());
+                if (!kind.TryReadNil() && (kind.NextMessagePackType != MessagePackType.String || KindOf(kind.ReadString()) is null))
+                {
+                    (failures ??= []).Add("OutputKind must be Application or Library.");
+                }
+            }
+            else if (map == 0)
             {
                 foreach (var (name, note) in Removed)
                 {
@@ -197,61 +204,74 @@ public partial record class ProjectFile
                 }
 
                 reader.Skip();
-                continue;
             }
-
-            // As for the native maps, a repeated key would replace the whole earlier map.
-            if ((mapsSeen & (1 << map)) != 0)
+            else if ((mapsSeen & (1 << map)) != 0)
             {
-                (failures ??= []).Add($"Duplicate {(map == 1 ? "CompileTimeSettings" : map == 2 ? "Dependencies" : "TestDependencies")} setting.");
-                ambiguous |= 1 << map;
+                // As for the native maps, a repeated key would replace the whole earlier map.
+                (failures ??= []).Add($"Duplicate {key} setting.");
                 reader.Skip();
-                continue;
+            }
+            else
+            {
+                mapsSeen |= 1 << map;
+                var settingCount = reader.TryReadNil() ? 0 : ReadSettingMap(ref reader, key, ref failures);
+                ref var seen = ref (map == 1 ? ref names : ref (map == 2 ? ref dependencies : ref tests));
+                for (var j = 0; j < settingCount; j++)
+                {
+                    var name = ReadSettingName(ref reader, key, ref failures);
+                    if (name is null)
+                    {
+                        continue;
+                    }
+
+                    seen ??= new(StringComparer.Ordinal);
+                    if (!seen.Add(name))
+                    {
+                        (failures ??= []).Add($"Duplicate {(map == 1 ? "compile-time setting" : "dependency reference")} name: {name}");
+                    }
+
+                    reader.Skip();
+                }
             }
 
-            mapsSeen |= 1 << map;
-
-            if (reader.TryReadNil())
+            var entry = new Range(start, reader.Consumed);
+            if ((failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [entry]), out _))
             {
-                continue;
+                (failures ??= []).Add(IllTyped(key));
             }
 
-            var settingCount = reader.ReadMapHeaderOrEmptyArray();
-            ref var seen = ref (map == 1 ? ref names : ref (map == 2 ? ref dependencies : ref tests));
-            for (var j = 0; j < settingCount; j++)
+            if ((failures?.Count ?? 0) != before)
             {
-                var name = ReadSettingName(ref reader, map == 1 ? "CompileTimeSettings" : map == 2 ? "Dependencies" : "TestDependencies", ref failures);
-                if (name is null)
-                {
-                    ambiguous |= 1 << map;
-                    continue;
-                }
+                (failed ??= new(StringComparer.Ordinal)).Add(key);
+            }
 
-                seen ??= new(StringComparer.Ordinal);
-                if (!seen.Add(name))
-                {
-                    (failures ??= []).Add($"Duplicate {(map == 1 ? "compile-time setting" : "dependency reference")} name: {name}");
-                    ambiguous |= 1 << map;
-                }
+            entries.Add((key, entry));
+        }
 
-                reader.Skip();
+        var kept = new List<Range>(entries.Count);
+        foreach (var (key, entry) in entries)
+        {
+            if (failed?.Contains(key) != true)
+            {
+                kept.Add(entry);
             }
         }
 
-        return ambiguous;
+        return [.. kept];
     }
 
-    // Per-target native maps: a repeated target/name would be silently overwritten by the dictionary formatter.
-    // A NativeLibraries record array is checked by NativeLibrarySupplies itself.
-    private static void ValidateNativeMap(ref TinyhandReader reader, ref HashSet<(string Target, string Name)>? seen, bool records, ref List<string>? failures)
+    // Per-target native maps: a repeated target/name would be silently overwritten by the dictionary formatter. NativeLibraries' records
+    // are read here with a self-targeted array record's rules; a shorthand record's rules are ValidateSupply's (its reader keeps it as
+    // read), so a shorthand record is only read.
+    private static void ValidateNativeMap(ref TinyhandReader reader, ref HashSet<(string Target, string Name)>? seen, string map, ref List<string>? failures)
     {
         if (reader.TryReadNil())
         {
             return;
         }
 
-        var map = records ? "NativeLibraries" : "NativeRequirements";
-        var targets = reader.ReadMapHeaderOrEmptyArray();
+        var records = WalkReadsValue(map);
+        var targets = ReadSettingMap(ref reader, map, ref failures);
         for (var i = 0; i < targets; i++)
         {
             var target = ReadSettingName(ref reader, map, ref failures);
@@ -273,25 +293,29 @@ public partial record class ProjectFile
                 continue;
             }
 
-            if (reader.NextMessagePackType == MessagePackType.Array)
+            if (records && reader.NextMessagePackType == MessagePackType.Array)
             {
-                if (records)
+                var count = reader.ReadArrayHeader();
+                for (var j = 0; j < count; j++)
                 {
-                    reader.Skip();
-                    continue;
+                    if (!TryRead<NativeLibraryInput>(reader.ReadRaw(), out var record) || record is null)
+                    {
+                        (failures ??= []).Add(IllTyped(map));
+                    }
+                    else if (record.Package is null && record.Name is null)
+                    {
+                        (failures ??= []).Add("A self-targeted NativeLibraries record requires a Name.");
+                    }
+                    else if (record.Package is null && !seen.Add((target, record.Name!)))
+                    {
+                        (failures ??= []).Add($"Duplicate native entry: {target}/{record.Name}");
+                    }
                 }
 
-                // An empty `{}` reads as an empty array; a nonempty one cannot be a requirement map.
-                var probe = reader;
-                if (probe.ReadArrayHeader() != 0)
-                {
-                    (failures ??= []).Add($"NativeRequirements target '{target}' must map native names to requirements.");
-                    reader.Skip();
-                    continue;
-                }
+                continue;
             }
 
-            var entries = reader.ReadMapHeaderOrEmptyArray();
+            var entries = ReadSettingMap(ref reader, $"{map} target '{target}'", ref failures);
             for (var j = 0; j < entries; j++)
             {
                 var name = ReadSettingName(ref reader, map, ref failures);
@@ -305,21 +329,19 @@ public partial record class ProjectFile
                     (failures ??= []).Add($"Duplicate native entry: {target}/{name}");
                 }
 
-                reader.Skip();
+                var value = reader.ReadRaw();
+                if (records && !TryRead<NativeLibraryInput>(value, out _))
+                {
+                    (failures ??= []).Add(IllTyped(map));
+                }
             }
         }
     }
 
     private static void ValidateTestMap(ref TinyhandReader reader, ref List<string>? failures)
     {
-        if (reader.TryReadNil())
-        {
-            (failures ??= []).Add("Test must be a settings record.");
-            return;
-        }
-
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var count = reader.ReadMapHeaderOrEmptyArray();
+        var count = ReadSettingMap(ref reader, "Test", ref failures);
         for (var i = 0; i < count; i++)
         {
             var name = ReadSettingName(ref reader, "Test", ref failures);
@@ -341,14 +363,8 @@ public partial record class ProjectFile
                 continue;
             }
 
-            if (reader.TryReadNil())
-            {
-                (failures ??= []).Add("Test.Environment must be a map.");
-                continue;
-            }
-
             var environment = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var entries = reader.ReadMapHeaderOrEmptyArray();
+            var entries = ReadSettingMap(ref reader, "Test.Environment", ref failures);
             for (var j = 0; j < entries; j++)
             {
                 var variable = ReadSettingName(ref reader, "Test.Environment", ref failures);
@@ -369,7 +385,7 @@ public partial record class ProjectFile
 
     // The one reader of a setting name, every key the map checks read (IMPL 20.1: a settings map's keys are names). Tinyhand's text
     // accepts a key that is not a name (`2="a"`), and its string reads cannot read one, so such a key is the configuration's failure:
-    // its own note (SPEC 23.1.2), the key and its value skipped, null returned; the caller treats its map as a repeated setting's.
+    // its own note (SPEC 23.1.2), the key and its value skipped, null returned; its setting then fails (the walk).
     private static string? ReadSettingName(ref TinyhandReader reader, string map, ref List<string>? failures)
     {
         var name = reader.ReadStringIfPresent();
@@ -383,7 +399,74 @@ public partial record class ProjectFile
         return name;
     }
 
-    // Preserve the specified text format and reject unknown names instead of enum defaulting.
+    // The one reader of a settings map's header (IMPL 20.1): a map, or the empty array Tinyhand's text reads `{}` as. Any other value is
+    // the configuration's failure (IMPL 20.2): its own note naming the position (SPEC 23.1.2), the value skipped, no entry read.
+    private static int ReadSettingMap(ref TinyhandReader reader, string map, ref List<string>? failures)
+    {
+        var probe = reader;
+        if (probe.NextMessagePackType == MessagePackType.Map || (probe.NextMessagePackType == MessagePackType.Array && probe.ReadArrayHeader() == 0))
+        {
+            return reader.ReadMapHeaderOrEmptyArray();
+        }
+
+        (failures ??= []).Add($"{map} must be a map.");
+        reader.Skip();
+        return 0;
+    }
+
+    // The settings whose read runs compiler code (OutputKind's setter, NativeLibraries' reader), named once: the walk reads their values
+    // and the value read never does (DECISIONS R9-M15). A member whose read gains compiler code joins them.
+    private static bool WalkReadsValue(string setting) => setting is "OutputKind" or "NativeLibraries";
+
+    // The value read (IMPL 20.2): Tinyhand alone reads the value, so its failure is the value's own, an ill-typed value. The members it
+    // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M15); a member whose read runs compiler code is the walk's.
+    private static bool TryRead<T>(ReadOnlySpan<byte> value, out T? result)
+    {
+        var reader = new TinyhandReader(value);
+        try
+        {
+            result = TinyhandSerializer.Deserialize<T>(ref reader, TinyhandSerializerOptions.ConvertToString);
+            return true;
+        }
+        catch (TinyhandException)
+        {
+            result = default;
+            return false;
+        }
+    }
+
+    // The one spelling of a value read's failure (IMPL 20.2), a setting's own or a NativeLibraries record's.
+    private static string IllTyped(string setting) => $"{setting} has an ill-typed value.";
+
+    // Writes entries, each a setting's name and value as read, as one settings map: the frame of the value read and of construction.
+    private static byte[] Frame(byte[] bytes, ReadOnlySpan<Range> entries)
+    {
+        var writer = TinyhandWriter.CreateFromBytePool();
+        try
+        {
+            writer.WriteMapHeader(entries.Length);
+            foreach (var entry in entries)
+            {
+                writer.WriteRaw(bytes.AsSpan(entry));
+            }
+
+            return writer.FlushAndGetArray();
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+    }
+
+    // The one mapping of OutputKind's text: the walk's rule and the setter's read; null for any other value.
+    private static OutputKind? KindOf(string? name) => name switch
+    {
+        "Application" => OutputKind.Application,
+        "Library" => OutputKind.Library,
+        _ => null,
+    };
+
+    // Preserve the specified text format; the walk has rejected any other name.
     [Key("OutputKind")]
     private string OutputKindName
     {
@@ -393,11 +476,6 @@ public partial record class ProjectFile
             OutputKind.Library => "Library",
             _ => throw new InvalidOperationException("Invalid output kind."),
         };
-        set => this.OutputKind = value switch
-        {
-            "Application" => OutputKind.Application,
-            "Library" => OutputKind.Library,
-            _ => throw new ArgumentException("OutputKind must be Application or Library."),
-        };
+        set => this.OutputKind = KindOf(value) ?? throw new InvalidOperationException("Invalid output kind.");
     }
 }

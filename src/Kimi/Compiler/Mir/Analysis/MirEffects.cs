@@ -239,7 +239,12 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     // may read an immutable static, as a `confined` implementation may (8.11.2). Where a call without the bound stays an atom, composed
     // at the callers, only the bound's case is read.
     private static byte Discharged(bool bound, BindingSymbol? callee)
-        => !bound ? Unknown : callee is not null && TyCtxt.ClosedRequirement(callee) ? (byte)0 : Static;
+        => bound switch
+        {
+            false => Unknown,
+            _ when callee is not null && TyCtxt.ClosedRequirement(callee) => (byte)0,
+            _ => Static,
+        };
 
     // SPEC 8.11.2, 8.11.3, 8.11.4: what a terminator adds. A published operation adds its row through the call's substitution, never
     // its body (SPEC 4.9.6); a call of another function with a body enters its declaration's summary at the call's substitution (SPEC

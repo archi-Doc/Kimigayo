@@ -319,14 +319,14 @@ public sealed partial class Binding
 
             var parts = components.AsSpan(0, part.Components.Count);
             var completed = changed ? this.types.Rebuild(part, parts, part.Origin, (BoundOrigin[])part.OriginArguments) : part;
-            if (TyCtxt.HeldType(part) is { } held)
+            if (this.types.HeldInstance(part) is { } held)
             {
                 if (this.CompletedPart(held, declaration, query) is not { } image)
                 {
                     return null;
                 }
 
-                completed = ReferenceEquals(image, held) ? completed : this.WithContext(completed, this.types.HeldContext(part.Symbol!, image));
+                completed = this.WithContext(completed, this.types.MapHeld(part, image));
             }
 
             return completed.Kind == BoundTypeKind.AssociatedProjection ? this.CompletedProjection(completed, declaration) : completed;

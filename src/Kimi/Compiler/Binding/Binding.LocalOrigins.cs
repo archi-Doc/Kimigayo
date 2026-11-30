@@ -143,14 +143,15 @@ public sealed partial class Binding
                 Bind(p);
             }
 
-            for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, value.OriginArguments.Count); i++)
+            var (patternParts, valueParts) = (this.PartsOf(pattern), this.PartsOf(value));
+            for (var i = 0; i < Math.Min(patternParts.Origins.Count, valueParts.Origins.Count); i++)
             {
-                Bind(pattern.OriginArguments[i]);
+                Bind(patternParts.Origins[i]);
             }
 
-            for (var i = 0; i < Math.Min(pattern.Components.Count, value.Components.Count); i++)
+            for (var i = 0; i < Math.Min(patternParts.Types.Count, valueParts.Types.Count); i++)
             {
-                Match(pattern.Components[i], value.Components[i]);
+                Match(patternParts.Types[i], valueParts.Types[i]);
             }
         }
 

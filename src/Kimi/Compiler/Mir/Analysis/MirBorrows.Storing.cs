@@ -322,7 +322,13 @@ internal sealed partial class MirBorrows
         {
             case MirRvalueKind.Ref or MirRvalueKind.Storage:
                 var (input, part, depth) = this.Landing(rvalue.Place);
-                return input == 0 ? 0 : this.sets.Add(0, depth == 1 ? this.Own(input, part) : Past(input));
+                if (input == 0)
+                {
+                    return 0;
+                }
+
+                var entry = depth == 1 ? this.Own(input, part) : Past(input);
+                return this.sets.Add(0, entry);
             case MirRvalueKind.Aggregate:
                 var value = 0;
                 for (var o = rvalue.Start; o < rvalue.Start + rvalue.Count; o++)
@@ -394,8 +400,13 @@ internal sealed partial class MirBorrows
 
         if (this.StoringInput(place.Root))
         {
-            return layers > 0 && this.redirected[place.Root] >= layers
-                ? (place.Root, layers > 1 ? -1 : OwnStepPart(this.mustSteps[first].Prefix, owned), layers) : default;
+            if (layers <= 0 || this.redirected[place.Root] < layers)
+            {
+                return default;
+            }
+
+            var ownPart = layers > 1 ? -1 : OwnStepPart(this.mustSteps[first].Prefix, owned);
+            return (place.Root, ownPart, layers);
         }
 
         if (first != 0 || layers != 1 || this.slots[place.Root] < 0 || this.sets.Elements(this.must[this.slots[place.Root]]) is not [(var element, _)])

@@ -129,7 +129,7 @@ public sealed partial class Binding
             // The misfit fails the node that delivers the value: a Property's initializer, as a body's delivering node does (a return
             // jump, an expression body, an accessor body: BindAccessorBody), so the Property keeps its Type (SPEC 11.6, 23.1.2); a local's
             // declaration, the statement of the body that binds it.
-            if (declared is not null && inferred is not null && !this.CheckTypeUse(inferred, declared, variable, out var failure))
+            if (declared is not null && inferred is not null && !this.CheckTypeUse(inferred, declared, variable, OriginVariance.Covariant, out var failure))
             {
                 var value = variable.InitializerKoto ?? variable;
                 this.FailMismatch(symbol.Property is null ? variable : value, value, inferred, declared, failure);

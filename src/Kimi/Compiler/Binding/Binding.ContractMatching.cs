@@ -323,6 +323,12 @@ public sealed partial class Binding
                 }
             }
 
+            // SPEC 8.3.2, 8.3.3 Limits (PLAN G207, DECISIONS BU-22; R7-C5 r3): the path's own parts are one judgment at its use, one proof
+            // scope every part's scope nests in, closed after the failed-premise consult; a part's limit (L) settles at that close, where
+            // the answer is no longer combined, so an exact refutation in one part decides over another's L. The source state, an
+            // intrinsic judgment and each ancestor's verification are read before it as settled answers, the ancestors' because they
+            // are paths at the same clause (PLAN G207's two gaps).
+            this.BeginProof(conformance.Use);
             for (var i = 0; i < shape.ClauseStorage.Count; i++)
             {
                 if (shape.ClauseStorage[i].BoundConstraint is not { } constraint)
@@ -475,15 +481,15 @@ public sealed partial class Binding
             proof = UnsupportedProof(conformance, proof);
             // R7-C3 C3-1b (F's C2 rulings 289-290, R1; SPEC 8.2.3, 23.1.2): in the conformance's own check every check ran and its own
             // Refuted, Error or Unknown verdict keeps its record; a verdict otherwise Proven rests on the conforming scope's Failed
-            // premise: the premise leaves it open, and the consult's read is its limit, so the proof scope ends resting on that premise's
-            // record (EndProof): unverified, and the conformance clause keeps dev's record, a kept dependent (F's C2 ruling 294, DECISIONS
-            // Q13). Every other reader rested at the first branch.
-            if (proof == ConstraintProof.Proven)
+            // premise: the premise leaves it open, and the consult's read is the verification scope's limit, so the verification scope's
+            // close rests the Unknown on that premise's record: unverified, and the conformance clause keeps dev's record, a kept
+            // dependent (F's C2 ruling 294, DECISIONS Q13). Every other reader rested at the first branch.
+            if (proof == ConstraintProof.Proven && this.ConsultsFailedPremise(conformance.Scope.Parent) is not null)
             {
-                this.BeginProof(conformance.Use);
-                proof = this.EndProof(this.ConsultsFailedPremise(conformance.Scope.Parent) is null ? ConstraintProof.Proven : ConstraintProof.Unknown);
+                proof = ConstraintProof.Unknown;
             }
 
+            proof = this.EndProof(proof);
             conformance.IsVerified = proof == ConstraintProof.Proven;
             completed = true;
             return proof;

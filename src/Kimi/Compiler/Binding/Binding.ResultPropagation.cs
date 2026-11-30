@@ -411,6 +411,7 @@ public sealed partial class Binding
         }
 
         context.Outcome = JoinOutcome.Undecided;
+        context.ConflictKind = ComparisonFailureKind.None;
         for (var i = 0; i < context.Sources.Count; i++)
         {
             if (context.Sources[i] is null && context.SourceNodes[i] is { BoundType: not null } source)
@@ -461,7 +462,7 @@ public sealed partial class Binding
 
         if (defaults)
         {
-            context.Conflict();
+            context.Conflict(ComparisonFailureKind.Shape);
         }
 
         types.Clear(); // A nested result decided above reused the lists.
@@ -590,7 +591,7 @@ public sealed partial class Binding
                 // step 4's check of every source (DecideResult), so here by its structure alone; at step 2's common Type at the join, as
                 // the join's own fit forms them (CheckTypeUse at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Expected is not null
-                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, out fit)));
+                    ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
                 if (failedConversion is not null)
                 {
                     context.RestOn(failedConversion);
