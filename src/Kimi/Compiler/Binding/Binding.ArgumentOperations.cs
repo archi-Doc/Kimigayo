@@ -145,9 +145,10 @@ public sealed partial class Binding
     // a trial's receiver and arguments, ValueCalls, Enums and a fixed destination's selected adaptation (ExpectedAdaptation), which read
     // it, and ResultPremises, whose writes the enclosing trial takes as its candidate's acquisition. Structs, ShapeEvidence, BindCall and
     // ExpectedAdaptation save and restore it, a selection query restores it at its end (EndSelectionQuery), and each trial (TryCandidate)
-    // and SelectAt start from none. A caller that does not defer (an explicit borrow, a property update, an accessor receiver, a probe of a
-    // fixed destination) refuses the input and records its own failure, so it never leaves the channel set for an enclosing trial (a
-    // closure body bound per candidate).
+    // and SelectAt start from none. A caller that does not defer (a probe of a fixed destination) refuses the input and records its own
+    // failure, so it never leaves the channel set for an enclosing trial (a closure body bound per candidate). An accessor's receiver
+    // defers under a save and restore: BindPropertyCall records the denial; BindName's accessor adaptation and a property update's
+    // storage receiver (BindPropertyUpdate) defer only to drop it, which the accessor call or CheckDestination records.
     private AcquisitionFailure? acquisitionFailure;
 
     private bool RequireAcquisition(Koto source, BindingFailure failure, bool @object, bool deferAcquisition)
@@ -317,6 +318,17 @@ public sealed partial class Binding
             return fixedExpectation || this.AcquiresBare(source, source.BoundType ?? erased, deferAcquisition);
         }
 
+        if (receiver && judged && !explicitBorrow && pattern is { Semantics: SemanticsKind.Uniq, Components: [var lentReferent] } && BelowLayer(actual) is not null &&
+            this.ExclusiveAcquisitionDenial(source) is { } denied)
+        {
+            // SPEC 7.3.2, 7.3.3, 15.6.2, 15.1.5: a Receiver Expression (an accessor call's or a method trial's) below a layer whose path or
+            // layers deny its exclusive acquisition is denied as its written twin `p@follow@uniq` is (SharedPathAccess, or InvalidAssignment
+            // for a binding), its Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's
+            // own Place included) so its call is judged; the deferring caller records it.
+            adapted = this.types.Reference(SemanticsKind.Uniq, lentReferent, this.FollowOrigin(source, actual));
+            return this.RequireAcquisition(source, denied, false, deferAcquisition);
+        }
+
         if (pattern.IsObjectBorrow && TryPairLayer(actual, out var whole, out _) && this.ObjectCases(actual, scope, out _) is var layerCases && layerCases != SemanticsMask.None)
         {
             // SPEC 10.2, 8.14, 8.15.2: an object pair layer is adapted to a fixed object borrow by this rule in each of its cases, on the
@@ -476,16 +488,15 @@ public sealed partial class Binding
             if (!explicitBorrow && !projected && (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(actualReferent) is not null)) &&
                 this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
                 (target == SemanticsKind.Uniq
-                    ? layers > 1 && (this.ExclusiveAcquisitionDenial(source) is not { } layered || this.RequireAcquisition(source, layered, false, deferAcquisition))
+                    ? layers > 1
                     : layers > 1 || actual.Semantics == SemanticsKind.Uniq))
             {
                 // SPEC 10.2, 7.3.3, 15.6.3: safe value-reference layers ending in the parameter's referent yield one reference to it,
                 // contained in the layers and, unless one is shared, in those that reach the source: shared at a fixed ref/U (10.2's row);
                 // exclusive for a Receiver Expression below several layers whose path and layers grant it (7.3.3's p@follow@uniq on the
-                // path of 3.4.3; ExclusivelyAcquirable, the mode ReceiverThroughLayers' recorded read takes), and otherwise denied as that
-                // written twin is, with its Type formed as lent for the fit (ExclusiveAcquisitionDenial). One stored uniq layer at
-                // uniq/U is the Reborrow below (PLAN G147 (2) (c)). The walk's Origin is the shared mode's fallback alone: the exclusive
-                // mode dereferences a concrete uniq top layer, so ReferentOrigin answers there.
+                // path of 3.4.3; ExclusivelyAcquirable, the mode ReceiverThroughLayers' recorded read takes), a denied one is the receiver
+                // arm's above. One stored uniq layer at uniq/U is the Reborrow below (PLAN G147 (2) (c)). The walk's Origin is the shared
+                // mode's fallback alone: the exclusive mode dereferences a concrete uniq top layer, so ReferentOrigin answers there.
                 adapted = this.types.Reference(target, pattern.Components[0], this.ReferentOrigin(source, actual, layers) ?? shared.Origin);
                 quality = ArgumentAdaptation.CrossSemanticsBorrow;
                 kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
@@ -494,17 +505,6 @@ public sealed partial class Binding
 
             if (target == SemanticsKind.Uniq && (actual.Semantics != SemanticsKind.Uniq || this.ReachedThroughShared(source)))
             {
-                if (receiver && !explicitBorrow)
-                {
-                    // SPEC 7.3.3, 15.6.2, 15.1.5: a receiver whose referent a shared layer reaches (its own `ref` layer, or its path) or whose
-                    // path passes a selection its receiver's binding denies (ReachedThroughShared reads both) is denied as its written twin
-                    // `p@follow@uniq` is; its Type is formed as lent, for the fit. ExclusiveAcquisitionDenial names SharedPathAccess for the
-                    // shared layer and InvalidAssignment for the binding; no denial is a broken contract.
-                    adapted = this.types.Reference(target, actualReferent, actual.Origin);
-                    var denied = this.ExclusiveAcquisitionDenial(source) ?? throw new InvalidOperationException("A receiver a shared layer reaches has no exclusive-acquisition denial (InternalInvariant; R7-E4 E4a-3).");
-                    return this.RequireAcquisition(source, denied, false, deferAcquisition);
-                }
-
                 // SPEC 3.5.1: a stored uniq reached through a shared path has no Reborrow, so its bare acquisition needs the Move a bare
                 // Place never makes (TransferRequired, DECISIONS BU-45), deferred as every bare acquisition's; a written one is its own.
                 return actual.Semantics == SemanticsKind.Uniq && !explicitBorrow &&
@@ -627,7 +627,7 @@ public sealed partial class Binding
         }
 
         // SPEC 15.6.3: a Reborrow of an object view is contained in the view and the layers reaching it; a handle lends its object from its Place.
-        var origin = actual.IsObjectBorrow ? this.ReferentOrigin(source, actual)! : this.PlaceOrigin(source);
+        var origin = this.FollowOrigin(source, actual);
         adapted = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [actual.Components[0]], origin: origin);
         return true;
     }
