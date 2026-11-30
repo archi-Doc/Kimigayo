@@ -518,9 +518,17 @@ internal sealed partial class MirBorrows
     private int WriteStored(ulong[] state, bool part)
     {
         var from = this.Puts(this.planLocation, part);
-        return from == ResultValue ? 0
-            : from < 0 || !this.returned[from] ? this.builtSet
-            : this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
+        if (from == ResultValue)
+        {
+            return 0;
+        }
+
+        if (from < 0 || !this.returned[from])
+        {
+            return this.builtSet;
+        }
+
+        return this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
     }
 
     // Of a Place's steps, whether a Deref is its first and none other: 1 for that, 0 for no Deref, -1 for a deeper one.

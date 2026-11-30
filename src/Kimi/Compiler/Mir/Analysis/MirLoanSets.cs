@@ -30,8 +30,8 @@ namespace Kimi.Compiler.Mir;
 /// <param name="rested">Whether it rests.</param>
 internal readonly struct TieredElement(int element, bool rested)
 {
-    private readonly int word = (uint)element < 1U << 30 ? (element << 1) | (rested ? 1 : 0)
-        : throw new InvalidOperationException($"A Loan-set element {element} is not below 2^30 (InternalInvariant).");
+    private readonly int word = ((uint)element < 1U << 30 ? element << 1
+        : throw new InvalidOperationException($"A Loan-set element {element} is not below 2^30 (InternalInvariant).")) | (rested ? 1 : 0);
 
     /// <summary>Gets the element.</summary>
     internal int Element => this.word >> 1;

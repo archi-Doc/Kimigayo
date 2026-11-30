@@ -262,7 +262,12 @@ internal sealed class MirBody
                 }
                 else
                 {
-                    part = layer == HirPlaceKind.Deref ? below : type is { IsPointer: true, Components: [var pointee] } ? pointee : null;
+                    part = layer switch
+                    {
+                        HirPlaceKind.Deref => below,
+                        _ when type is { IsPointer: true, Components: [var pointee] } => pointee,
+                        _ => null,
+                    };
                 }
 
                 break;

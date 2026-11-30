@@ -234,7 +234,15 @@ internal sealed partial class MirBorrows
                     owner.DefaultWrite(place, at);
                 }
 
-                taking = known == AccessKind.Observe ? TakesValue : reborrows || (access & MirAccess.Borrows) != 0 ? TakesParents : taking;
+                if (known == AccessKind.Observe)
+                {
+                    taking = TakesValue;
+                }
+                else if (reborrows || (access & MirAccess.Borrows) != 0)
+                {
+                    taking = TakesParents;
+                }
+
                 owner.Accessed(new(place, known, reborrows, taking));
             }
         }

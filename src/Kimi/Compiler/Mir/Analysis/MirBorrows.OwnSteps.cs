@@ -127,7 +127,12 @@ internal sealed partial class MirBorrows
             this.Work++;
             var tag = this.ownTags[entry - this.loanCount];
             var counted = tag.Via != None && (tag.Via != Taken || kind is AccessKind.Activate or AccessKind.ActivateInPlace);
-            var outcome = counted ? MirOutcome.Decided : tag.Dropped != None && met.IsNone ? MirOutcome.Deep : MirOutcome.None;
+            var outcome = counted switch
+            {
+                true => MirOutcome.Decided,
+                _ when tag.Dropped != None && met.IsNone => MirOutcome.Deep,
+                _ => MirOutcome.None,
+            };
             if (!outcome.IsNone && this.Departs(steps, kind, entry) && !this.Covered(this.body.Common(scope, this.IssueScope(entry)), -1, -1))
             {
                 met = met.Join(outcome);
