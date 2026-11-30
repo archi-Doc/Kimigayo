@@ -1787,9 +1787,12 @@ public sealed partial class MirBorrowsTest
     // bn2, valid reads through a call's result, accepted; bn3 conflicts by 15.6.4). Where that layer states no Origin, as G1276 filed prc2
     // and prc2v, the call may store through its own pointer there a value keeping o@ref's Loan, used after every point (15.6.4, 5.7 Calls;
     // the owner's O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's
-    // (N10; pr1: not given); a plain address is a direct entry and gives it (pra). Labels from SPEC (Z5-R1 design section 5; G1276 design
-    // section 6 and Revision 1c section 3, before any run; pra's Warning corrected after it, as the design's section 7 measured it; prc2's
-    // and prc2v's stated layer: G841c's probe, labelled before it ran; G1301 C's rows: its design section 6, before any run).
+    // (N10; pr1: not given); a plain address is a direct entry and gives it (pra). A Place past a dereference whose Type is no pointer and
+    // holds none inline has no row (G1301 U0's (N-P); 5.7: read element by element), so its read carries its layer alone: nt1hr's
+    // `*r : (i32, i32)`, r stored twice, is accepted; nt1hi's `*r`, holding a layer inline, keeps its Unplaced row and the Unsupported_Kd
+    // at the write; nt1 reads through no holder. Labels from SPEC (Z5-R1 design section 5; G1276 design section 6 and Revision 1c section
+    // 3, before any run; pra's Warning corrected after it, as the design's section 7 measured it; prc2's and prc2v's stated layer: G841c's
+    // probe, labelled before it ran; G1301 C's rows: its design section 6, and U0's: its Revision 2g, before any run).
     [Theory]
     [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
@@ -1837,6 +1840,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("bn1", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "")]
     [InlineData("bn2", "var a = (fresh, 1)|let q = pickR(a@ref)|let x = q@follow.0|a = (fresh, 2)|usep(x)", PickR, "")]
     [InlineData("bn3", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)|usen(q@follow.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "a = (3, 4)")]
+    [InlineData("nt1hr", "let z = b.pair@ref|let h1 = ((1, 2), b.pair@ref)|var h2 = ((3, 4), b.pair@ref)|var r = h1.0@ref|r = h2.0@ref|let t = r@follow|h2 = ((5, 6), b.pair@ref)|usen(t.0)", "func usen(n: i32) => ()\n", "")]
+    [InlineData("nt1hi", "let z = b.pair@ref|let h1 = Packet.init()|var h2 = Packet.init()|var r = h1.pair@ref|r = h2.pair@ref|let t = r@follow|h2 = Packet.init()|usep(t.0)", "", "h2 = Packet.init() Unsupported_Kd")]
+    [InlineData("nt1", "let z = b.pair@ref|let a1 = (1, 2)|let a2 = (3, 4)|var r = a1@ref|r = a2@ref|let t = r@follow|usen(t.0)", "func usen(n: i32) => ()\n", "")]
     [InlineData("tw3", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|usep(x)", "", "")]
     [InlineData("a04", "let s = b.arr.slice()|let x = s[0]|usep(x)", "", "")]
     [InlineData("d6arr", "let a = [b.pair@ref, d.pair@ref]|let x = a[1]@follow.0|usep(x)", "", "")]
