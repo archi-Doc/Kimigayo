@@ -54,12 +54,12 @@ public class StrictBestCandidateTest
 
                 counts[0] = 0;
                 var order = new GraphOrder(edges, eligible, counts);
-                Assert.Equal(expected, StrictBestCandidate.Select(4, order));
+                Assert.Equal(expected, Binding.StrictBest(4, order));
                 Assert.InRange(counts[0], 0, Math.Max(0, 2 * (eligibleCount - 1)));
             }
         }
 
-        Assert.Equal(-1, StrictBestCandidate.Select(0, new GraphOrder(edges, 0, counts)));
+        Assert.Equal(-1, Binding.StrictBest(0, new GraphOrder(edges, 0, counts)));
     }
 
     [Fact]
@@ -70,11 +70,11 @@ public class StrictBestCandidateTest
         edges[3, 0] = edges[3, 1] = edges[3, 2] = true;
         var order = new GraphOrder(edges, 15, new int[1]);
         var selected = -1;
-        Assert.Equal(0, AllocationMeasurement.Measure(() => selected = StrictBestCandidate.Select(4, order)));
+        Assert.Equal(0, AllocationMeasurement.Measure(() => selected = Binding.StrictBest(4, order)));
         Assert.Equal(3, selected);
     }
 
-    private readonly record struct GraphOrder(bool[,] Edges, int Eligible, int[] Counts) : IStrictCandidateOrder
+    private readonly record struct GraphOrder(bool[,] Edges, int Eligible, int[] Counts) : Binding.IStrictCandidateOrder
     {
         public bool IsEligible(int candidate) => (this.Eligible & (1 << candidate)) != 0;
 
