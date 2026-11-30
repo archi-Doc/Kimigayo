@@ -76,6 +76,14 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 13.5.1: the operation a target written as a bare word names (ConversionTargetSyntax): `move`, `copy`, `follow`, `raw` or a
+    // Semantics shorthand; null for a Type target. BindConversion's operation arms dispatch on it. The parser's IsBareOperationTarget
+    // (the grammar) and TypeSemanticsKoto.HoverOperation (hover) test the same words for their own contracts; one classification for
+    // the three is a later unification candidate.
+    private static string? TargetOperation(Koto syntax)
+        => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
+            Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
+
     // SPEC 13.5.1, 15.4.2: the conversions whose target's omitted Origins come from the operand: a pointer conversion's `raw/U` (5.4) and a
     // typed borrow's `ref/U` or `uniq/U` (13.5.6). Every other target's omission outside a local is the located Unsupported_Kd (PLAN G203).
     private static bool TakesOperandOrigins(ConversionKoto conversion)
@@ -275,7 +283,8 @@ public sealed partial class Binding
     private BoundType? BindConversion(ConversionKoto conversion, BindingScope scope, BoundType? expected = null)
     {
         var syntax = ConversionTargetSyntax(conversion);
-        if (syntax is TypeSemanticsKoto follow && follow.Names(Constants.FollowOperation))
+        var targetOperation = TargetOperation(syntax);
+        if (targetOperation == Constants.FollowOperation)
         {
             // SPEC 13.5.5: E@follow selects the referent Place of a ref/uniq value, or the complete payload of a
             // proven Sealed object handle. It reads only the reference and acquires nothing.
@@ -328,7 +337,7 @@ public sealed partial class Binding
             return this.Fail(conversion, BindingFailure.TypeMismatch);
         }
 
-        if (syntax is TypeSemanticsKoto raw && raw.Names(Constants.RawKeyword))
+        if (targetOperation == Constants.RawKeyword)
         {
             return this.BindAddress(conversion, scope);
         }
@@ -424,7 +433,7 @@ public sealed partial class Binding
             return Complete(conversion, result);
         }
 
-        if (syntax is TypeSemanticsKoto { Type: null, Identifier: Constants.MoveOperation, OriginName: null, OriginExpression: null, OriginArguments: null })
+        if (targetOperation == Constants.MoveOperation)
         {
             // SPEC 13.5.3: @move transfers a Movable Place, even a Copy one; a Temporary Value passes its ownership.
             var transferred = this.BindNode(conversion.Left, scope);
@@ -437,7 +446,7 @@ public sealed partial class Binding
             return this.CompleteTransfer(conversion, transferred, scope);
         }
 
-        if (syntax is TypeSemanticsKoto { Type: null, Identifier: Constants.CopyOperation, OriginName: null, OriginExpression: null, OriginArguments: null })
+        if (targetOperation == Constants.CopyOperation)
         {
             // SPEC 13.5.3: @copy Copies a proven-Copy value and never transfers or borrows; a Temporary Value is used as is.
             var copied = this.BindNode(conversion.Left, scope);
@@ -456,8 +465,7 @@ public sealed partial class Binding
             return Complete(conversion, copied);
         }
 
-        if (syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } shorthand &&
-            SemanticsMaskHelper.TryParse(shorthand.Identifier, out SemanticsKind semantics))
+        if (targetOperation is not null && SemanticsMaskHelper.TryParse(targetOperation, out SemanticsKind semantics))
         {
             // SPEC 10.8: an expected borrow of the same Semantics fits an untyped literal operand to its referent
             // Type. A typed operand keeps its own Type: the borrow or reborrow forms from its Place, never from a read.
