@@ -7552,7 +7552,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - The walk composes as the plan whose output it stores through (R7.7, RN1): `Keep` takes the retention its writes belong to and
     sets the walk's `walkComposes` from `plan.Composes` where the walk begins (`Call` passes its plan; `Compose` passes the drop
     row's retention, so a drop at a Drop terminator or by a 4.6-4.9 operation composes as its own call does); `CarriedInput` reads
-    the Call's own plan; `Unowned`, `ReadAt`, `OwnPointer` and `HiddenCarried` read `walkComposes`, and no read of the plan remains
+    the plan it is given (the Call's own; a composed drop's row, R7-M177); `Unowned`, `ReadAt`, `OwnPointer` and `HiddenCarried` read `walkComposes`, and no read of the plan remains
     outside the Call that set it. Binding states `Composes` false only for the operations whose writes SPEC states
     (`StatesWrites`); an unplanned call has no store A5 follows.
   - (e) (RN7, `MirBorrows.Holders`' Mixing): a Call's whole destination is not bounded where `KeepsSourced(call)` holds: the result
@@ -33174,6 +33174,27 @@ Closure row of `MirCases.Branch`).
       NamesOperand's false is no case's answer (d4oo, valid, is accepted per case; pc1o's stand-in would reach
       BindCaseAdaptation).
   - Amends R7-M147, R4-M112, BU-262, R8-M56 and BU-223 (lines below).
+- **R7-M177 A composed destruction row with no output at its receiver takes route 1 there** (Middle, 2026-11-30; PLAN G1575;
+  design `artifacts/units/m-fnvalue-drop/` r2.9 and m-ruling items 24-30, implementation review `review-impl.md`) SPEC 16.3.3,
+  15.6 Holders, 15.6.4. Amends R4-M221.
+  - **Rule.** A destruction row Compose composes, with no output at its receiver (`OutputAt(row, 0)` null), takes R4-M221's site 5
+    (`CarriedInput`) over the destroyed Place's receiver, as a Call's no-output input does. The row is the plan, and its receiver
+    key is TyCtxt's, folded at 0. An erased row uses `ErasedReceiverKey(P)` (BU-297), at which P is the one hidden part. A declared
+    drop uses `DestructionReceiverKey(layer)`, which is unmarked, hides nothing and adds no slot. The receiver's referent is the
+    whole holder (15.6 Holders, BU-67), so a nested erased part composes as a direct one. Every receiver path reaches the step
+    alike: the root's address; Issued's parents past a Deref (DropReceiver); a published operation's borrow-layer argument
+    (Destroying), whose record its own Call's pun scan gives first. `OutputAt` and `CarriedInput` read the plan they are given.
+    This amends R4-M221's "reads the Call's own plan". A Limit drop row is the depth limit (R4-M153) and takes neither Keep nor
+    site 5. Compose tests `IsLimit` once; the Limit composes, and reading its Writes is a broken read.
+  - **Rejected:** a per-part holder state (BU-67's (A); the States invariant); (a) alone, site 5 only where the destroyed Type is
+    the erased part; a located `Unsupported_Kd` at nested rows; HiddenCarried called from Compose (a second copy of site 5's
+    selection); PunCall over composed drops (it reads a Call's contract, and its first step judges the root at P's Type); A5
+    deciding the hidden part; a Function clause in `IsCallable`; a null key for declared rows (a second gate beside OutputAt).
+  - **Open:** (1) Keep's composed key. Rows with an output at input 0 are read at `Root(rootType)`: declared drops that store, and
+    erased rows with an output (an abstract T, `0 Content store 0`; an open View Target's payload with raw Fields,
+    `0 Chain store 0`). Rows with none are read at the row's receiver key. These rows are disjoint (`OutputAt` decides). Removal:
+    the open question's unit (Keep reads the row's receiver key), or its closure as SPEC-equivalent. (2) The pun rule's call scan
+    over composed drops (twoHopDirectBad: 15.6.4 item 1's reach-on comes only from PunCall's queue; PLAN G1575).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
