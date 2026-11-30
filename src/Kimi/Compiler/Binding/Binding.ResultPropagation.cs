@@ -407,7 +407,7 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return context.Outcome == JoinOutcome.Conflict ? this.Fail(node, BindingFailure.TypeMismatch) : this.CompleteDependent(node, context.Cause!);
+            return context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
         }
 
         context.Outcome = JoinOutcome.Undecided;
@@ -632,7 +632,7 @@ public sealed partial class Binding
             {
                 // The interim of DECISIONS BU-156 (see the header): the late Type fits the structural part (SPEC 14.9.2 step 2, 15.6.1),
                 // a Function component's Origin part included, and misfits by Origins alone.
-                this.Fail(source, BindingFailure.Unsupported);
+                this.FailJoin(source, ComparisonFailureKind.Position);
                 context.RestOn(source);
                 fits = true;
             }

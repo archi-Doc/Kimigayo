@@ -17,9 +17,11 @@ public class ArchitectureRulesTest
 {
     // DECISIONS BU-24's closed families (SourcePatternStaysAtItsSites).
     private const string SelfRebuild = @"\.Intern\(\s*(\w+)\.Kind,\s*\1\.Symbol,\s*\1\.Semantics\b";
+    // R7-P7b-2 commit 2: LocalRegions.Types.cs's OpenPart and OriginDeclarations.cs's RewriteOrigins rebuild every part, the held row's
+    // included, through RebuildParts (the count fell by two).
     private const string SelfRebuildSites = "Binding/Binding.ArrayInference.cs=1;Binding/Binding.ClosureInstances.cs=1;" +
-        "Binding/Binding.LocalRegions.Types.cs=1;Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.Storage.cs=1;" +
-        "Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=1;Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
+        "Binding/Binding.Storage.cs=1;Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=1;" +
+        "Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
 
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=7;" +
@@ -266,6 +268,7 @@ public class ArchitectureRulesTest
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.cs:IsSelectionCandidate=1 sufficient",
         "Binding.ControlFlow.cs:EndArrival=1 kind",
+        "Binding.ControlFlow.cs:FirstSource=1 kind", // R7-P7b-2 commit 2 (design-b23-stop8 §2.3, C1): a join source against Never.
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
@@ -345,6 +348,7 @@ public class ArchitectureRulesTest
         "Binding.Operators.cs:BindBinary=1 kind",
         "Binding.Operators.cs:CompleteBinary=2 kind",
         "Binding.Operators.cs:NonNumericOperand=2 kind",
+        "Binding.OriginDeclarations.cs:OccurrenceVariance=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T.
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
@@ -457,10 +461,12 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
+        "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Calls.cs:Retains=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",
+        "TyCtxt.Substitutions.cs:SameContext=1 representation", // R7-P7b-2 commit 2 (design-b2a A, B): two held instances, both erased.
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",

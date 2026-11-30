@@ -19,8 +19,8 @@
 // - Invariants: a definition naming no enclosing Closure's atom has no argument, so a flat Closure's Type is unchanged; a Type's
 //   arguments are positionally its definition's images; no atom of a Closure that does not enclose a use reaches the use's Types through
 //   a Type that passed its maker's call (SPEC 15.3.4); a nested definition's Type without a context is read in its enclosing
-//   declaration's frame, or through an instance equal to that frame modulo Origins (BU-60), which every reader treats as withheld
-//   when the declaration's identity has an Origin position (TyCtxt.NestedInstance, InheritedArguments; PLAN G300).
+//   declaration's frame (TyCtxt.HeldInstance), and one a Type's instance holds through that instance with its Origins (TyCtxt.HeldContext;
+//   the owner's O-560 (a), R7-P7b-2).
 // - Prohibitions: no second substitution (SubstituteStoredOrigins' PerCallImages); no judgment of a relation; no second producer of a
 //   nested definition's context.
 
@@ -71,16 +71,13 @@ public sealed partial class Binding
     }
 
     // The call signature a Closure Type's definition declares, under the Type's closure context as every reader of an instance reads one
-    // (TyCtxt.ReadableInstance, DECISIONS R4-M139; CallPlan.DeclaredSignature; retention reads a call in the definition's world); null
-    // where it is not readable. Under a withheld held instance (PLAN G300) it stays the definition's, but the nested
-    // definitions it names are closed under that instance (CloseHeldNested), so that they are withheld with it and none is read in
-    // the definition's identity outside its frame.
+    // (TyCtxt.ReadableInstance, DECISIONS R4-M139; CallPlan.DeclaredSignature; retention reads a call in the definition's world), a held
+    // context with its instance's Origins (O-560 (a)); null where it is not readable.
     internal BoundType? ClosureDefinitionSignature(BoundType type)
         => BoundClosure.Of(type) is not { } closure ? null
             : closure.Signature is not { } signature ? throw new InvalidOperationException(
                 "A Closure value's definition has no Signature (InternalInvariant): one without (a failed slot) is only its own body's receiver (BoundClosure.Of).")
-            : TyCtxt.NestedInstance(type) is { } context ? this.types.ReadableInstance(signature, context)
-            : TyCtxt.HeldType(type) is { } held ? this.CloseHeldNested(signature, held) : signature;
+            : type.InstanceContext is { } context ? this.types.ReadableInstance(signature, context) : signature;
 
     // SPEC 15.3.5: the variance of a Closure Type's Origin argument `index`: the composition of its atom's occurrences in its definition's
     // signature (OccurrenceVariance); an argument the signature does not name is invariant.
@@ -91,7 +88,7 @@ public sealed partial class Binding
             return OriginVariance.Invariant;
         }
 
-        var variance = this.OccurrenceVariance(signature, definition.OriginArguments[index], binding);
+        var variance = this.OccurrenceVariance(signature, definition.OriginArguments[index], null, binding);
         return variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
     }
 
@@ -117,17 +114,16 @@ public sealed partial class Binding
     }
 
     // R4-M159's atom walk (DECISIONS BU-73): the atoms of a binder class that a Type names, added to `scratch` in first-occurrence order,
-    // raw layers and nested arguments included, and each Closure part's call signature as its value reads it (ClosureSignature), at any
-    // depth; with no scratch, `count` grows by an upper bound, the candidate occurrences. Returns the first Closure part, outermost, through
-    // which the walk met an atom. One query meets each distinct part once: a part met again adds no atom its first visit did not, so the
-    // order of first occurrence is kept (DECISIONS BU-63). For an enclosing anonymous function the walk does not descend into a
-    // signature, which would add nothing: a nested Closure's enclosing atoms are already its Origin arguments, its own atoms do not
-    // enclose the subject, and its closure context, under which ClosureSignature reads the signature and which the walk never visits,
-    // carries none: a held context erases Origins (DECISIONS BU-60), and a function's instance becomes a context only where it closes
-    // a Type naming that function's nested definition, which only the function's own frame names (no written Type names a Closure,
-    // SPEC 3.2.1; a named function's result is written, 7.1), so no Type at a formation outside it has one. That walk follows only
-    // the parts BoundType.Height counts (R7-D3, PLAN G348). Only an enclosing container's atoms, which no Origin argument carries, are
-    // sought through a signature.
+    // raw layers and nested arguments included, at any depth; with no scratch, `count` grows by an upper bound, the candidate occurrences.
+    // Returns the first Closure part, outermost, through which the walk met an atom. One query meets each distinct part once: a part met
+    // again adds no atom its first visit did not, so the order of first occurrence is kept (DECISIONS BU-63). FixedAtoms crosses two
+    // edges, chosen by its BinderClass: EnclosingContainer crosses a Closure part's call signature as its value reads it
+    // (ClosureSignature; BU-73), and EnclosingAnonymous crosses a held part's instance (TyCtxt.HeldInstance; R4-M159 under the owner's
+    // O-560 (a), R7-P7b-2), an Origin position the maker's call images; neither class crosses the other's edge. For an enclosing anonymous
+    // function a signature adds nothing: a nested Closure's enclosing atoms are already its Origin arguments, its own atoms do not enclose
+    // the subject, and a function's instance becomes a context only where it closes a Type naming that function's nested definition,
+    // which only the function's own frame names (no written Type names a Closure, SPEC 3.2.1; a named function's result is written, 7.1).
+    // The walk follows only the parts BoundType.Height counts (R7-D3, PLAN G348).
     private BoundType? FixedAtoms(BoundType type, Koto subject, BinderClass binders, BoundOrigin[]? scratch, ref int count)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
@@ -172,6 +168,11 @@ public sealed partial class Binding
             this.FirstVisit(signature, query))
         {
             _ = this.FixedAtoms(signature, subject, binders, scratch, ref count, query);
+        }
+
+        if (binders == BinderClass.EnclosingAnonymous && this.types.HeldInstance(type) is { } held && this.FirstVisit(held, query))
+        {
+            _ = this.FixedAtoms(held, subject, binders, scratch, ref count, query);
         }
 
         return type.Kind == BoundTypeKind.Closure && count > before ? type : reached;
@@ -290,11 +291,11 @@ public sealed partial class Binding
 
             var context = type.InstanceContext;
             var closure = BoundClosure.Of(type);
-            if ((closure is not null || type.Kind == BoundTypeKind.FunctionItem) && type.Symbol is { } symbol && this.types.Instantiates(symbol))
+            if ((closure is not null || type.Kind == BoundTypeKind.FunctionItem) && type.Symbol is { } symbol)
             {
                 switch (this.types.EnclosingDeclaration(symbol))
                 {
-                    case { Declaration: FunctionKoto } function when instance is not null && this.types.HolderInstance(instance, function) is { } held:
+                    case { Declaration: FunctionKoto } function when instance is not null && this.types.Instantiates(symbol) && this.types.HolderInstance(instance, function) is { } held:
                         if (closure is not null && this.types.Apply((closure.Signature ?? throw new InvalidOperationException("A Closure value's definition has no Signature (InternalInvariant; BoundClosure.Of).")).Components[1], held).Type is null)
                         {
                             return null;

@@ -124,6 +124,12 @@ public sealed partial class Binding
         // returned by TryCandidateCore.
         internal SlotSet Unknown;
 
+        // SPEC 15.6.1, 10.1 (P7-F14 2, P7-F15 Q3; temporary, removed with G443's unit, with G886 for the shared unknown write): the
+        // trial bound a slot's place or an adapted position by its first source's structure while the sources' Origins differ, so only
+        // those Origins are unknown. Written by the trial alone (BindWholes from PlaceType's kind, InferAdaptedParts); read by
+        // TryCandidate's verdict (PendingJudgmentKind.OriginsAlone) and InferPayloads.
+        internal bool OriginsAlone;
+
         // The solution's Type and length slots, read-only: the frame's writes are InferCtxt's (DECISIONS R7-I2).
         internal readonly ReadOnlySpan<BoundType?> Types => this.Frame.Types;
 

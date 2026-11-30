@@ -603,6 +603,18 @@ public sealed class BoundType : IEquatable<BoundType?>
             height = Math.Max(height, components[i].height + 1);
         }
 
+        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
+        // of the Type, open when that instance is; it carries that instance's Origins (the held row, TyCtxt.HeldContext; O-560 (a)), which
+        // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `slot` and `stores` read none).
+        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
+        {
+            found |= held.carriesOrigin;
+            raw |= held.carriesRawOrigin;
+            parameter |= held.containsParameter;
+            pair = MergeBinders(pair, held.pairLayerBinders);
+            abstractPart |= held.hasAbstractPart;
+        }
+
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
         this.storesOrigin = stores;
@@ -618,15 +630,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         {
             parameter = true;
             abstractPart = true;
-        }
-
-        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
-        // of the Type, open when that instance is; it carries no Origin (TyCtxt.HeldContext erases it).
-        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
-        {
-            parameter |= held.containsParameter;
-            pair = MergeBinders(pair, held.pairLayerBinders);
-            abstractPart |= held.hasAbstractPart;
         }
 
         this.containsParameter = parameter;

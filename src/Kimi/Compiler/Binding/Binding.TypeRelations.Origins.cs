@@ -157,7 +157,7 @@ public sealed partial class Binding
                 origins[i] = Stated(expectedParts.Origins[i]) ?? commonParts.Origins[i];
             }
 
-            return this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count));
+            return this.RebuildParts(common, this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count)), components.AsSpan(0, commonParts.Types.Count), origins.AsSpan(0, commonParts.Origins.Count));
         }
         finally
         {
@@ -200,7 +200,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, ComponentVariance(left, i, this)), site, out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this)), site, out failure) is not { } part)
                 {
                     return null;
                 }
@@ -218,7 +218,7 @@ public sealed partial class Binding
                 origins[i] = met;
             }
 
-            return this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder);
+            return this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
         }
         finally
         {

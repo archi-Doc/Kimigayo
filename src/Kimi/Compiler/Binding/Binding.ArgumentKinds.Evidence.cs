@@ -362,6 +362,7 @@ public sealed partial class Binding
         // argument whose sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type,
         // so none is deferred) adapts at the pattern as an argument part does (AdaptPart), and the adapted parts' common Type
         // (SelectCommonType, 14.9.2 step 2) is evidence once (InferFrom): a borrow's Origin is the region covering every part's Loan.
+        // Where the adapted parts differ only in Origins (Position or Limit), the first is the evidence and the trial is OriginsAlone.
         private bool InferAdaptedParts(BoundType pattern, int start, int end)
         {
             var binding = this.Binding;
@@ -382,7 +383,13 @@ public sealed partial class Binding
                 }
             }
 
-            var common = binding.SelectCommonType(adapted, binding.ConstraintScope(binding.positionParts[start]), binding.positionParts[start], out _);
+            var common = binding.SelectCommonType(adapted, binding.ConstraintScope(binding.positionParts[start]), binding.positionParts[start], out var failure);
+            if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
+            {
+                common = FirstSource(adapted); // SPEC 15.6.1 (C1): the first adapted part is the evidence by structure; Origins unknown.
+                this.OriginsAlone = true;
+            }
+
             adapted.Clear();
             return common is not null && this.InferFrom(pattern, common, new(null, Contribution.Evidence, Relations: false));
         }

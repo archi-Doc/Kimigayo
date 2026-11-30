@@ -30,18 +30,20 @@ public sealed partial class Binding
         FailedSignature, // A reference's candidate that fails only at its own signature, Refuted where written (rule W): never selected.
     }
 
-    // DECISIONS BU-86: the closed vocabulary of PendingJudgment (UnformedSplit: the temporary BU-240 fact, PLAN G886).
+    // DECISIONS BU-86: the closed vocabulary of PendingJudgment (UnformedSplit: the temporary BU-240 fact, PLAN G886; OriginsAlone: the
+    // temporary P7-F14 fact, G443).
     private enum PendingJudgmentKind : byte
     {
         FailedTypeArgument,
         EnvironmentResult,
         UnformedSplit,
+        OriginsAlone,
     }
 
-    // SPEC 10.4, 8.3.3: the candidates the ordinary comparison ranks; with premises, also each candidate whose applicability is unproven
-    // only by an Unknown premise after every argument and result check, ranked as the applicable candidate it would be.
+    // SPEC 10.4, 8.3.3, 10.1: the candidates the ordinary comparison ranks; with premises, also each candidate unknown only beyond its
+    // structure after every argument and result check (UnknownBeyondStructure), ranked as the applicable candidate it would be.
     private static bool Ranked(in EvaluatedCandidate candidate, bool premises)
-        => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, PremiseUnknown: true });
+        => candidate.State is CandidateApplicability.Applicable or CandidateApplicability.Waiting || (premises && candidate is { State: CandidateApplicability.Pending, UnknownBeyondStructure: true });
 
     private int SelectBest(ReadOnlySpan<EvaluatedCandidate> candidates, BoundArgumentOperation[] operations, int stride)
         => StrictBestCandidate.Select(candidates.Length, new CandidateOrder(candidates, operations, stride, this, false));
@@ -416,9 +418,14 @@ public sealed partial class Binding
     // A call's row is written in place, each field once: RentCandidates writes Symbol, Signature and Accessible, the evaluation
     // (EvaluateCallCandidate) ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A
     // continuation's trial (CheckDefaulted, the waiting re-trial, the fixed re-check) writes a local row; CheckDefaulted takes back only
-    // State and Unsolved.
-    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false)
+    // State and Unsolved. OriginsAlone: the trial is Pending on Origins alone (PendingJudgmentKind.OriginsAlone; P7-F14 2, until G443).
+    private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false, bool OriginsAlone = false)
     {
+        // SPEC 10.1, 15.6.1 (P7-F15 Q2): the candidate is unknown only beyond its structure: by an Unknown premise or by its Origins
+        // alone, its structure formed; such a Pending candidate is ranked as the applicable candidate it would be (Ranked,
+        // ClassifySelection's PremisesOnly).
+        internal readonly bool UnknownBeyondStructure => this.PremiseUnknown || this.OriginsAlone;
+
         // The candidate's declared signature, the view its inputs are read through (ParameterOf; DECISIONS R7-M132): written for every
         // function row, an inaccessible one's included.
         internal FnSig Signature { get; set; }
@@ -453,6 +460,9 @@ public sealed partial class Binding
     // UnformedSplit (DECISIONS BU-240, temporary until PLAN G886's representation): the candidate trial of Part rests on a formation under a
     // binding whose split no Type represents (Binding.Unformed's count), every check reading no unformed Type having passed; only
     // TryCandidate's verdict publishes it, and its call is then one located Unsupported_Kd.
+    // OriginsAlone (P7-F14 2, P7-F15; temporary, removed with G443's unit): the trial of Part bound a place or an adapted position by
+    // structure while its sources differ only in Origins (SlotSolution.OriginsAlone), every other check having passed; only
+    // TryCandidate's verdict publishes it, before UnformedSplit's, and a selection resting on it is one located Unsupported_Kd at the call.
     private readonly record struct PendingJudgment(PendingJudgmentKind Kind, Koto? Part, BindingSymbol? Slot = null)
     {
         // The epoch of the innermost open frame it is read in (design-r2 Amendment 5).

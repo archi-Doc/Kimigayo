@@ -14,11 +14,49 @@ public sealed partial class Binding
     private readonly DiscoveredOriginRows discoveredOrigins;
     private OriginRewriteVisitor? originRewriteVisitor;
 
-    // SPEC 15.3.5, 6.1.3 (R7-P7b-2): a Type's parts as every relation, identity, inference, rewrite and display walk reads them, in one
-    // numbering: its Origin arguments, then its held row's Origin slots (Origins), and its components, then its held row's Type slots
-    // (Types), the held row being the instance a Type-held definition is read in (TyCtxt.HeldInstance), numbered as InheritedArguments
-    // numbers it. No held row yet: the Type's own parts.
-    internal TypeParts PartsOf(BoundType type) => new(type.OriginArguments, type.Components);
+    // SPEC 15.3.5, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): a Type's parts as every relation, identity, inference, rewrite and display
+    // walk reads them, in one numbering: its Origin arguments, then its held row's Origin slots (Origins), and its components, then its
+    // held row's Type slots (Types), the held row being the instance a Type-held definition is read in (TyCtxt.HeldInstance), numbered as
+    // InheritedArguments numbers it; a Type with no held instance has only its own. A held entry's variance is HeldSlotVariance's.
+    internal TypeParts PartsOf(BoundType type)
+        => this.types.HeldInstance(type) is { } held ? new(new(type.OriginArguments, held.OriginArguments), new(type.Components, held.Components))
+            : new(new(type.OriginArguments, Array.Empty<BoundOrigin>()), new(type.Components, Array.Empty<BoundType>()));
+
+    // SPEC 15.3.5, 15:387, 15:393, 06:80 (R7-P7b-2; DECISIONS R4-M159's Variance bullet): the variance of held slot `slot` of a Type-held
+    // definition's Type, ClosureArgumentVariance's rule over an occurrence target: the occurrences in its definition's signature
+    // (OccurrenceVariance) of its declaring Type's slot in its own frame (SelfType), an Origin slot's atom or a Type slot's parameter;
+    // one the signature never names is invariant. One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots,
+    // then the held Type slots, so PartsOf's held .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is
+    // (parts.Origins.Count - type.OriginArguments.Count) + i - type.Components.Count. A held Item's is invariant (no Closure signature).
+    internal OriginVariance HeldSlotVariance(BoundType type, int slot)
+    {
+        if (BoundClosure.Of(type) is not { Signature: { } signature } || type.Symbol is not { } symbol ||
+            this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration)
+        {
+            return OriginVariance.Invariant;
+        }
+
+        var self = this.SelfType(declaration);
+        var variance = slot < self.OriginArguments.Count ? this.OccurrenceVariance(signature, self.OriginArguments[slot], null, this)
+            : this.OccurrenceVariance(signature, null, self.Components[slot - self.OriginArguments.Count], this);
+        return variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
+    }
+
+    // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering, the one every walk over a
+    // Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity): an own component's ComponentVariance,
+    // a held Type slot's HeldSlotVariance, in design-b3a §3e's numbering (the held Origin slots first).
+    internal OriginVariance PartVariance(BoundType type, int index, Binding? binding)
+        => index < type.Components.Count ? ComponentVariance(type, index, binding)
+            : this.HeldSlotVariance(type, this.types.HeldInstance(type)!.OriginArguments.Count + index - type.Components.Count);
+
+    // R7-P7b-2 (B's rulings (m), (n)): the one write of every rewrite and place walk over a Type's parts, in PartsOf's numbering. `own` is
+    // the Type the caller built from `type`'s own parts (by Rebuild, or by its own Intern where it also changes fields that are no parts);
+    // where `type` has a held instance, that instance is rebuilt from the held entries (past the own counts) and gives `own`'s context
+    // (MapHeld). Without one, `own` is the result.
+    internal BoundType RebuildParts(BoundType type, BoundType own, ReadOnlySpan<BoundType> components, ReadOnlySpan<BoundOrigin> origins)
+        => this.types.HeldInstance(type) is { } held
+            ? this.WithContext(own, this.types.MapHeld(type, this.types.Rebuild(held, components[type.Components.Count..], held.Origin, origins[type.OriginArguments.Count..])))
+            : own;
 
     private static Koto? OriginOwner(Koto node)
     {
@@ -127,33 +165,38 @@ public sealed partial class Binding
         _ => OriginVariance.Covariant,
     };
 
-    // SPEC 15.3.5: the variance of a Type's Origin argument `index`, the one reading every relation, fit and walk takes: a Closure Type's
-    // by its occurrences in its definition's signature (ClosureArgumentVariance, DECISIONS R4-M159); a declared Type's by its schema's
-    // inferred variance; an argument without one is invariant.
+    // SPEC 15.3.5: the variance of a Type's Origin part `index` (PartsOf's numbering), the one reading every relation, fit and walk takes:
+    // a held Origin slot's by HeldSlotVariance (R7-P7b-2); a Closure Type's argument by its occurrences in its definition's signature
+    // (ClosureArgumentVariance, DECISIONS R4-M159); a declared Type's by its schema's inferred variance; an argument without one is invariant.
     private OriginVariance OriginArgumentVariance(BoundType type, int index, Binding? binding)
-        => type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentVariance(type, index, binding)
+        => index >= type.OriginArguments.Count ? this.HeldSlotVariance(type, index - type.OriginArguments.Count)
+            : type.Kind == BoundTypeKind.Closure ? this.ClosureArgumentVariance(type, index, binding)
             : type.Symbol?.Schema?.Origins[index].Variance ?? OriginVariance.Invariant;
 
-    // SPEC 15.3.5: the variance of `atom`'s occurrences in `type` (a meet operand included), each position's variance composed from the
+    // SPEC 15.3.5: the variance of a target's occurrences in `type` (a meet operand included), each position's variance composed from the
     // Type's own as RelationWalk composes it (ComponentVariance, OriginArgumentVariance); equal occurrences keep their variance, different
-    // ones are invariant, and none is Unused (JoinVariance). One query of `visitedParts` meets each distinct part once per polarity (a state
-    // bit per polarity): the join is idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this
-    // Binding's, whether or not the caller reads premises (`binding`). Read by a Closure Type's argument variance and a local region's row (LocalRegionSlot).
-    private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin atom, Binding? binding)
+    // ones are invariant, and none is Unused (JoinVariance). The targets: `atom`, an Origin (named in any operand), and `parameter`, a Type
+    // part (by reference: Types are interned), joined at that part's position; a null target matches nothing (R7-P7b-2: a held Origin slot's
+    // atom or a held Type slot's parameter, HeldSlotVariance). The walk continues on any part that carries an Origin or a Type parameter
+    // (CarriesOriginOrSlot). One query of `visitedParts` meets each distinct part once per polarity (a state bit per polarity): the join is
+    // idempotent, so a part met again at a polarity adds nothing (DECISIONS BU-63). The table is this Binding's, whether or not the caller
+    // reads premises (`binding`). Read by a Closure Type's argument variance, a held slot's (HeldSlotVariance) and a local region's row
+    // (LocalRegionSlot).
+    private OriginVariance OccurrenceVariance(BoundType type, BoundOrigin? atom, BoundType? parameter, Binding? binding)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return Occurrences(type, atom, OriginVariance.Covariant, binding, OriginVariance.Unused, this, query);
+            return Occurrences(type, atom, parameter, OriginVariance.Covariant, binding, OriginVariance.Unused, this, query);
         }
         finally
         {
             this.visitedParts.End(query);
         }
 
-        static OriginVariance Occurrences(BoundType type, BoundOrigin atom, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
+        static OriginVariance Occurrences(BoundType type, BoundOrigin? atom, BoundType? parameter, OriginVariance polarity, Binding? binding, OriginVariance seen, Binding owner, uint query)
         {
-            if (!type.CarriesAnyOrigin)
+            if (!type.CarriesOriginOrSlot)
             {
                 return seen;
             }
@@ -167,17 +210,18 @@ public sealed partial class Binding
             for (var i = 0; i < type.Components.Count; i++)
             {
                 var part = type.Components[i];
-                var position = ComposeVariance(polarity, ComponentVariance(type, i, binding));
-                if (part.CarriesAnyOrigin && owner.FirstVisit(part, query, (byte)(1 << (int)position)))
+                var position = ComposeVariance(polarity, owner.PartVariance(type, i, binding));
+                seen = ReferenceEquals(part, parameter) ? JoinVariance(seen, position) : seen;
+                if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)position)))
                 {
-                    seen = Occurrences(part, atom, position, binding, seen, owner, query);
+                    seen = Occurrences(part, atom, parameter, position, binding, seen, owner, query);
                 }
             }
 
             return seen;
         }
 
-        static bool Names(BoundOrigin? origin, BoundOrigin atom)
+        static bool Names(BoundOrigin? origin, BoundOrigin? atom)
         {
             if (origin is null)
             {
@@ -668,7 +712,7 @@ public sealed partial class Binding
     // equality the equality composes).
     private BoundOrigin FixedRegion(Koto local, BoundOrigin pending, BoundOrigin value, int slot)
     {
-        var row = (local as VariableKoto)?.TypeKoto?.BoundType is { } type ? this.OccurrenceVariance(type, pending, this) : OriginVariance.Unused;
+        var row = (local as VariableKoto)?.TypeKoto?.BoundType is { } type ? this.OccurrenceVariance(type, pending, null, this) : OriginVariance.Unused;
         var region = this.LocalRegionSlot(local, slot, row == OriginVariance.Unused ? OriginVariance.Invariant : row);
         var published = this.PublishRegionValue(region, value, local);
         published.Equality = !this.ReadsLetValue(value, local);
@@ -752,18 +796,19 @@ public sealed partial class Binding
             return type;
         }
 
-        var components = this.RentTypes(type.Components.Count);
-        var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
         try
         {
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.RewriteOrigins(type.Components[i], declaration);
+                components[i] = this.RewriteOrigins(parts.Types[i], declaration);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = this.ResolveOrigin(type.OriginArguments[i], declaration);
+                arguments[i] = this.ResolveOrigin(parts.Origins[i], declaration);
             }
 
             var origin = type.Origin is { } outer ? this.ResolveOrigin(outer, declaration) : null;
@@ -772,7 +817,7 @@ public sealed partial class Binding
                 origin = this.ResolveOrigin(raw, declaration);
             }
 
-            return this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, arguments.AsSpan(0, type.OriginArguments.Count), type.LengthExpression, type.InstanceContext, type.LengthArguments, type.Binder);
+            return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
@@ -782,7 +827,24 @@ public sealed partial class Binding
     }
 
     // A Type's parts in PartsOf's numbering: its Origin parts and its Type parts.
-    internal readonly record struct TypeParts(IReadOnlyList<BoundOrigin> Origins, IReadOnlyList<BoundType> Types);
+    internal readonly record struct TypeParts(PartRow<BoundOrigin> Origins, PartRow<BoundType> Types);
+
+    // One row of a Type's parts (PartsOf): its own entries, then its held row's, read by index; no enumerator, so nothing is boxed.
+    internal readonly struct PartRow<T>
+    {
+        private readonly IReadOnlyList<T> own;
+        private readonly IReadOnlyList<T> held;
+
+        internal PartRow(IReadOnlyList<T> own, IReadOnlyList<T> held)
+        {
+            this.own = own;
+            this.held = held;
+        }
+
+        internal int Count => this.own.Count + this.held.Count;
+
+        internal T this[int index] => index < this.own.Count ? this.own[index] : this.held[index - this.own.Count];
+    }
 
     private sealed class OriginRewriteVisitor(Binding binding) : KotoVisitor
     {

@@ -279,22 +279,29 @@ public sealed partial class Binding
                 return current;
             }
 
-            var components = this.RentTypes(current.Components.Count);
-            var arguments = this.originScratch.Rent(current.OriginArguments.Count);
+            // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): the local's Type is inferred over every part, its held row's included
+            // (PartsOf), each at its variance (OriginArgumentVariance, PartVariance), and rebuilt through RebuildParts.
+            var parts = this.PartsOf(current);
+            var components = this.RentTypes(parts.Types.Count);
+            var arguments = this.originScratch.Rent(parts.Origins.Count);
             try
             {
                 var origin = current.Origin is { } own ? Region(own, variance) : null;
-                for (var i = 0; i < current.OriginArguments.Count; i++)
+                for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = Region(current.OriginArguments[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
+                    arguments[i] = Region(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
                 }
 
-                for (var i = 0; i < current.Components.Count; i++)
+                for (var i = 0; i < parts.Types.Count; i++)
                 {
-                    components[i] = Open(current.Components[i], ComposeVariance(variance, ComponentVariance(current, i, this)));
+                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this)));
                 }
 
-                return this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count));
+                return this.RebuildParts(
+                    current,
+                    this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
+                    components.AsSpan(0, parts.Types.Count),
+                    arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
             {
@@ -352,22 +359,23 @@ public sealed partial class Binding
         read = type;
         if (type.CarriesAnyOrigin && type.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem))
         {
-            var components = this.RentTypes(type.Components.Count);
-            var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+            var parts = this.PartsOf(type);
+            var components = this.RentTypes(parts.Types.Count);
+            var arguments = this.originScratch.Rent(parts.Origins.Count);
             try
             {
-                for (var i = 0; i < type.Components.Count; i++)
+                for (var i = 0; i < parts.Types.Count; i++)
                 {
-                    components[i] = this.RegionValuesPart(type.Components[i], use, query);
+                    components[i] = this.RegionValuesPart(parts.Types[i], use, query);
                 }
 
-                for (var i = 0; i < type.OriginArguments.Count; i++)
+                for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(type.OriginArguments[i], use);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use);
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use) : null;
-                read = this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count));
+                read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
             {
@@ -417,18 +425,19 @@ public sealed partial class Binding
             return type;
         }
 
-        var components = this.RentTypes(type.Components.Count);
-        var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
         try
         {
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ResolveLocalResultOrigins(type.Components[i], body, query);
+                components[i] = this.ResolveLocalResultOrigins(parts.Types[i], body, query);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = Resolve(type.OriginArguments[i]);
+                arguments[i] = Resolve(parts.Origins[i]);
             }
 
             var origin = type.Origin is { } outer ? Resolve(outer) : null;
@@ -437,7 +446,7 @@ public sealed partial class Binding
                 origin = Resolve(raw);
             }
 
-            return this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, arguments.AsSpan(0, type.OriginArguments.Count), type.LengthExpression, type.InstanceContext, type.LengthArguments, type.Binder);
+            return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
         {

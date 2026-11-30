@@ -108,9 +108,10 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the polarity (1, -1 or 0) of component `index` of `type` at `polarity`, the one composition of the walks over an
     // Origin solve's positions (CollectOriginInference, Infer, SlotComponentPolarity): a Constructed Type's slot by its schema's
-    // variance, a component of an invariant layer 0, a Function Type's parameters reversed.
+    // variance, a held part (PartsOf's numbering; a Type with a held instance) by HeldSlotVariance, a component of an invariant layer
+    // 0, a Function Type's parameters reversed.
     private int ComponentPolarity(BoundType type, int index, int polarity, in CallableInstance comparison)
-        => type.Kind == BoundTypeKind.Constructed && type.Symbol?.Schema is { } schema && index < schema.GenericSlots.Count ? ComposePolarity(polarity, schema.GenericSlots[index].OriginVariance)
+        => (index >= type.Components.Count && this.types.HeldInstance(type) is not null) || (type.Kind == BoundTypeKind.Constructed && type.Symbol?.Schema is { } schema && index < schema.GenericSlots.Count) ? ComposePolarity(polarity, this.PartVariance(type, index, this))
             : IsInvariantLayer(type, this, null, comparison) ? 0 : type.Kind == BoundTypeKind.Function && index == 0 ? -polarity : polarity;
 
     private void CollectOriginInference(BoundType pattern, BoundType actual, OriginInference inference, QuerySite site, int polarity = 1, bool result = false, Koto? known = null)
@@ -173,9 +174,9 @@ public sealed partial class Binding
             inference.Enter(actual.Binder);
         }
 
-        for (var i = 0; i < Math.Min(pattern.Components.Count, actual.Components.Count); i++)
+        for (var i = 0; i < Math.Min(patternParts.Types.Count, actualParts.Types.Count); i++)
         {
-            this.CollectOriginInference(pattern.Components[i], actual.Components[i], inference, site, this.ComponentPolarity(pattern, i, polarity, inference.Comparison), result, known);
+            this.CollectOriginInference(patternParts.Types[i], actualParts.Types[i], inference, site, this.ComponentPolarity(pattern, i, polarity, inference.Comparison), result, known);
         }
 
         inference.Quantifiers.RemoveRange(enclosing, inference.Quantifiers.Count - enclosing);

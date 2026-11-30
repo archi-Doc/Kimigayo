@@ -327,9 +327,9 @@ public sealed partial class Binding
         for (var i = 0; i < actualParts.Types.Count && actual.Kind != BoundTypeKind.Semantics; i++)
         {
             var part = patternParts?.Types[i];
-            if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count)
+            if (i >= actual.Components.Count || (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count))
             {
-                var variance = schema.GenericSlots[i].OriginVariance;
+                var variance = this.PartVariance(actual, i, this);
                 if (invariant || variance is OriginVariance.Invariant or OriginVariance.Unused)
                 {
                     this.CollectCallRelations(actualParts.Types[i], expectedParts.Types[i], part, true, context, slot);

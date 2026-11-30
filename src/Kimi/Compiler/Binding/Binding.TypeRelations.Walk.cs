@@ -502,9 +502,12 @@ public sealed partial class Binding
             {
                 var a = actualParts.Types[i];
                 var b = expectedParts.Types[i];
-                if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema)
+
+                // A held Type part's variance is PartVariance's (R7-P7b-2, B's ruling (m)), composed as a schema slot's.
+                var slotVariance = i >= actual.Components.Count || (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is not null)
+                    ? this.owner.PartVariance(actual, i, this.binding) : (OriginVariance?)null;
+                if (slotVariance is { } variance)
                 {
-                    var variance = schema.GenericSlots[i].OriginVariance;
                     var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
                     if (both || variance == OriginVariance.Covariant ? !this.Fits(a, b, both, instance: instance) : !this.Fits(b, a, instance: instance))
                     {
