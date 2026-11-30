@@ -305,7 +305,7 @@ public class InferenceSlotScalingTest
     // and ec grow linearly, while value calls are not counted at all (vc's count is 0 at every depth, and a check at depths 10 to 80
     // shows no growth in time either), so vc states that P3's pipeline counts them. No existing row pins vc's form.
     [Theory]
-    [InlineData("P3", "vc", Explicit = true)]
+    [InlineData("guard", "vc")]
     [InlineData("guard", "fi")]
     [InlineData("guard", "ic")]
     [InlineData("guard", "ec")]

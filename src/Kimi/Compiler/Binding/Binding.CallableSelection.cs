@@ -507,10 +507,22 @@ public sealed partial class Binding
     // SPEC 8.10, 10.1.1 (DECISIONS R7-M132): a value call's row for one Callable signature, its one writer: the view, the callee's
     // Function Type (FnSig.FunctionType), and the argument match, mapped once; a trial writes State and CheckedFailure.
     private EvaluatedCandidate ValueCallRow(InvocationKoto call, BoundType signature)
-        => new(null, CandidateApplicability.Inapplicable, null, 0, ArgumentMap: MapValueCallArguments(call, signature)) { Signature = new(signature) };
+    {
+        if (this.MeasureCallInference)
+        {
+            this.inferenceMappings++; // The row's mapping, as EvaluateCallCandidate counts a named candidate's.
+        }
+
+        return new(null, CandidateApplicability.Inapplicable, null, 0, ArgumentMap: MapValueCallArguments(call, signature)) { Signature = new(signature) };
+    }
 
     private CandidateApplicability ProbeValueCall(InvocationKoto call, BindingScope scope, BoundType signature, BoundType? expected, Span<BoundArgumentOperation> operations)
     {
+        if (this.MeasureCallInference)
+        {
+            this.inferenceCandidateChecks++; // The row's trial, as TryCandidate counts a named candidate's (CallSelection.Candidates.cs:20).
+        }
+
         operations.Clear();
         var parameters = signature.Components[0].Components;
         for (var i = 0; i < parameters.Count; i++)
