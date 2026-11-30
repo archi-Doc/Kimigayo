@@ -33,6 +33,12 @@ public sealed partial class MirOriginsTest
 
     private const string Callback = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
 
+    // The body of the rows s2-chain-v and s2-chain-i: r's region bounded by p and, where u is ref, z's slot; r2's by r's and, where s is
+    // ref, x's slot; d carries r2's region.
+    private const string S2Chain = "    s is owner or ref\n    u is owner or ref\n    var r = p\n    let c = func [r] (y2: u/U during r) -> i32 => 0\n" +
+        "    r = p\n    let n = c(z@move)\n    var r2 = r\n    let e = func [r2] (y: s/T during r2) -> i32 => 0\n    r2 = r\n    let m = e(x@move)\n" +
+        "    let d = func [r2] () -> ref/i32 during a => r2\n    return 0\n";
+
     // A function whose Constraint names the set k that no relation relates: its slot is OriginKind.ConstraintSet, fixed in every body
     // (SPEC 15.3.4; DECISIONS BU-100); x and y reach the result through the local region of r, rows the stratum judges.
     private const string ConstraintSet = "contract Source\n    associate Item\nstruct Cursor {at}\n    Self is Source\n    associate Item is ref/i32 during at\n" +
@@ -188,6 +194,19 @@ public sealed partial class MirOriginsTest
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Failure == BindingFailure.OriginRelation);
         Assert.Contains(Found(c.BuildMir()), x => x.Problem.Code == code && c.SyntaxOf(x.Problem.Subject).ToString()!.Split('\n')[0].Trim() == site);
     }
+
+    // SPEC 15.3.6, 15.6.1, 15.6.5, 23.1.2 ((s2); DECISIONS R7-M<s2>): an entry of a carried region present only under its Condition is
+    // judged under the class's borrows joined with that Condition. s2-chain-v (V): d carries r2's region, whose upper entries are r's
+    // region (every case) and s's slot o_s (where s is ref), and in turn r's, whose entries are `static` and o_u (where u is ref); w's and
+    // v's slots give o_s and o_u outliving a in the cases that hold them, so nothing is Unknown (two before: both read under no borrow).
+    // s2-chain-i (I; w: ref/i32): where s is ref o_s has no premise, the label's one Unknown; o_u's goes, since r's region outlives a in
+    // both cases of u. It guards the reading's range: r's entry precedes o_s's in source order, so a nested reading of r's region that
+    // overwrote r2's entries would read o_u in place of o_s and accept it.
+    [Theory]
+    [InlineData("func k<s/T, u/U>(w: ref/Option<s/T> during a, v: ref/Option<u/U> during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Chain)]
+    [InlineData("func k<s/T, u/U>(w: ref/i32 during a, v: ref/Option<u/U> during a, p: ref/i32 during static, x: s/T, z: u/U) -> i32\n" + S2Chain, "r2: s > a")]
+    public void AConditionalEntryIsJudgedUnderItsCondition(string source, params string[] expected)
+        => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
     // SPEC 15.6.5 (with pairs, S1015 item 25): a pair borrow layer's well-formedness is required only in the case with an outer Origin, so
     // its Unknown carries that view alone; views with equal rows form one class (2 here).

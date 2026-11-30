@@ -727,7 +727,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal((Binding.FrozenRegion, version), (region.Version, Mutations(region.Sources)));
         }
 
-        static int Mutations(List<BoundOrigin> list) => (int)typeof(List<BoundOrigin>).GetField("_version", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(list)!;
+        static int Mutations(List<Binding.RegionEntry> list) => (int)typeof(List<Binding.RegionEntry>).GetField("_version", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(list)!;
     }
 
     // F-2 (s11-design 3.2 N3 (1); review N4): a tripwire, true today. A library path that a program struct inherits inference from would

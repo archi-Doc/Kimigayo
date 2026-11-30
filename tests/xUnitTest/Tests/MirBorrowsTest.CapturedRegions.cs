@@ -627,6 +627,29 @@ public sealed partial class MirBorrowsTest
     public void AClosuresDeferredHeaderDefaultProvenAtFinalJudgesItsReaders(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
+    // SPEC 8.15.2, 8.1.2, 15.3.6, 15.6.5, 23.1.2 (DECISIONS R7-M<t4d-j3> R2, R5): a bound of a `var` region present only in a pair
+    // binder's borrow case is read in that case alone, by A5's oracle under the class's borrows. t4d_w (I): where s is owner the fit of
+    // `x@move` gives r no bound (q's slot exists only when s is ref), so r = `static` and c's body returning q needs `q outlives static`,
+    // Unknown; accepted before (the oracle read `RegionValue(r)`, the meet of every case's bounds, as r's value in the owner case). Its V
+    // twins: c returning the captured r into `during q` (t4d_wr: r is `static` or q) and r bounded by q in every case (t4d_wv: R1's merge
+    // keeps q's Condition-0 entry). Guards, rule 3 of c's header (15.4.3) unchanged here: t4d (V) and t4d_b (V, the fit's `b outlives r`
+    // in the ref case alone) keep MissingOriginBinding_Kd at c's `Box` until R3, and t4d_i (I: r = n's Loan in the owner case) keeps it.
+    // s2_na_i (V; (s2) m-ruling item 44 (a)): P's `{r}` is a declared Origin slot in every case (15.3.2); in the owner case it is
+    // Phantom, which keeps its dependency (8.1.2, 15.3.5), so h's declaration fit gives `h1.r outlives x.r` in every case (15.6.1): x.r's
+    // candidate is h1.r (15.3.6), d reads x.r as h1.r (15.6.5) and `origin h1.r outlives t` proves d's requirement. Its I twin na-noprem,
+    // without that premise, is Unknown at d. The pair pins the declaration fit's Condition 0.
+    [Theory]
+    [InlineData("t4d_w", Main + "func g<s/T>(p: ref/i32 during static, q: ref/i32, x: s/T during q) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c = func [r, q] (y: s/T during r) -> ref/i32 during r => q\n    r = p\n    let b = c(x@move)\n    return 0\n", "UnprovenOriginRelation_Kd: let c = func [r, q] (y: s/T during r) -> ref/i32 during r => q")]
+    [InlineData("t4d_wr", Main + "func g<s/T>(p: ref/i32 during static, q: ref/i32, x: s/T during q) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c = func [r, q] (y: s/T during r) -> ref/i32 during q => r\n    r = p\n    let b = c(x@move)\n    return 0\n", "")]
+    [InlineData("t4d_wv", Main + "func g<s/T>(p: ref/i32 during static, q: ref/i32, x: s/T during q) -> i32\n    s is owner or ref\n    T is Owned\n    var r = p\n    let c = func [r, q] (y: s/T during r) -> ref/i32 during r => q\n    r = q\n    let b = c(x@move)\n    return 0\n", "")]
+    [InlineData("t4d", HeaderBox + PairG + "    let c = func [r] " + PairOf + "\n    r = p\n    let b = c(x@move, .None)\n    return 0\n", "MissingOriginBinding_Kd: let c = func [r] " + PairOf)]
+    [InlineData("t4d_b", HeaderBox + Main + "func g<s/T>(p: ref/i32 during static, x: s/T during b) -> i32\n    s is owner or ref\n    T is Owned\n    let n: i32 = 1\n    var r = p\n    let c = func [r] " + PairOf + "\n    r = p\n    let e = c(x@move, .None)\n    return 0\n", "MissingOriginBinding_Kd: let c = func [r] " + PairOf)]
+    [InlineData("t4d_i", HeaderBox + PairG + "    let c = func [r] " + PairOf + "\n    r = n@ref\n    let b = c(x@move, .None)\n    return 0\n", "MissingOriginBinding_Kd: let c = func [r] " + PairOf)]
+    [InlineData("s2_na_i", Main + "struct P<s2/U> {r}\n    s2 is owner or ref\n    public let v: s2/U during r\n    public init(v: s2/U during r) => self.v = v@move\nfunc f<s/T>(t: ref/i32, h1: P<s/T>) -> i32\n    s is owner or ref\n    origin h1.r outlives t\n    var h: P<s/T>{x} = h1@move\n    let d = func [h@move] (y: ref/i32 during x.r) -> ref/i32 during t => y\n    return 0\n", "")]
+    [InlineData("na-noprem", Main + "struct P<s2/U> {r}\n    s2 is owner or ref\n    public let v: s2/U during r\n    public init(v: s2/U during r) => self.v = v@move\nfunc f<s/T>(t: ref/i32, h1: P<s/T>) -> i32\n    s is owner or ref\n    var h: P<s/T>{x} = h1@move\n    let d = func [h@move] (y: ref/i32 during x.r) -> ref/i32 during t => y\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [h@move] (y: ref/i32 during x.r) -> ref/i32 during t => y")]
+    public void ARegionsConditionalBoundIsReadInItsCase(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // R7-O2 O2-F (design §10.6): the result default reads the slot's row once per resolution and writes it only where a proof defers, so
     // a warm rebind of a header proven at its resolution (ann1l) allocates nothing.
     [Fact]

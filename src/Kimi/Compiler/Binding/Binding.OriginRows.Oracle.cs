@@ -9,9 +9,13 @@
 // (RegionValue, SPEC 15.3.6's candidate; 15.6.5's Closure sentence; R7-O2 A1): Open and Close add these premises, two
 // OriginPremiseRule.Value edges each, to the rented environment alone (Equate), so it is read so at either end and at an inner node;
 // a value naming a call's open region is not read (Value, NamesOpenRegion: J2's located limit stays, RegionValue's contract); any other
-// region of an enclosing body is a node no premise names; a region of the body itself and a call's open region read as their sources, each
-// outliving the target, no source no answer (BU-127's each-bound reading, SourcesOutlive; at Final SolvedStatic asks it for a call's open
-// region only, R7-O2 A1+A2, removed with PLAN G936's late solve).
+// region of an enclosing body is a node no premise names. A carried region the closure did not reach reads as its candidate's entries
+// (CandidateEntries, behind Value), a region of the body itself and a call's open region as their sources (BU-127's each-bound reading;
+// at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some entry present in
+// the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2)); each
+// condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region's value edges
+// read the region graph in the closed condition's case (t4d-j3 R5): `r outlives value(0)` in every case (its reading's longer end),
+// `value(~B) outlives r` under B.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
 using Kimi.Compiler.Parsing;
@@ -44,9 +48,26 @@ public sealed partial class Binding
     // instances (I1-I4) answer first, as in EntailsOrigin; a request changes no inference or obligation state (originStateVersion).
     internal sealed class UniversalRelations(Binding binding) : IDisposable
     {
-        private readonly Dictionary<BoundOrigin, bool> solved = new(ReferenceEqualityComparer.Instance); // Per Close: a region's answer.
-        private readonly HashSet<BoundOrigin> equated = new(ReferenceEqualityComparer.Instance); // Per Open: the regions read as values.
+        private readonly Dictionary<(BoundOrigin Region, ulong Condition), bool> solved = new(); // Per Close: a region's answer per condition.
+
+        // Per Open: the regions read as values, with their reading (CandidateEntries); null where the gate failed (Value), so no edge.
+        private readonly Dictionary<BoundOrigin, OriginVariance?> equated = new(ReferenceEqualityComparer.Instance);
         private readonly List<BoundOrigin> equating = new(); // Equate's work.
+
+        // Per reading: the entries being proven, one range per reader (EntriesOutlive), read by index and removed, as readers nest.
+        private readonly List<RegionEntry> entries = new();
+
+        // Per Open: the conditions closed (each equated region's ValueEdge once per condition). Per Close: the conditions whose reached
+        // sets are kept, each with its Size (the closure's NodeCount when it ran) and its bitset's Offset in keptReached.
+        private readonly List<ulong> closedConditions = new();
+        private readonly List<(ulong Condition, int Size, int Offset)> kept = new();
+        private ulong[] keptReached = [];
+        private int keptWords;
+        private ulong condition; // The Close's borrows B.
+        private ulong live; // The condition the closure's stamp holds, of size liveSize.
+        private int liveSize;
+        private ulong mask; // The body's pair binders (R5: ~B masked to them).
+        private int targetNode;
         private List<BoundOrigin> carried = NoCarriedRegions; // Per Open: the regions the body carries (CarriedWalk, the one walk).
         private OriginPremiseEnvironment? environment;
         private BoundOrigin target = BoundOrigin.Static;
@@ -70,10 +91,12 @@ public sealed partial class Binding
             var closure = this.Rented().Closure;
             this.target = target;
             this.solved.Clear();
+            (this.condition, this.keptWords) = (caseBits, 0);
+            this.kept.Clear();
             var from = closure.NodeCount;
-            var node = closure.Node(target, out _);
+            this.targetNode = closure.Node(target, out _);
             this.Equate(from);
-            closure.Close(node, -1, caseBits);
+            this.CloseUnder(caseBits);
         }
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
@@ -81,6 +104,18 @@ public sealed partial class Binding
             this.environment = binding.RentPremises(root) ?? throw new InvalidOperationException("The premise environment of a body's oracle is not ready.");
             this.body = body;
             this.equated.Clear();
+            this.closedConditions.Clear();
+            var binders = binding.RentBinders();
+            try
+            {
+                binding.PairBinders(root, binders);
+                this.mask = binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
+            }
+            finally
+            {
+                binding.ReturnBinders(binders);
+            }
+
             this.carried = binding.CarriedWalk(body.Definition?.Declaration);
             binding.CollectOriginResolvers(this.environment);
             binding.ExtractOriginPremises(this.environment, root);
@@ -89,7 +124,10 @@ public sealed partial class Binding
             return this;
         }
 
-        internal bool Outlives(BoundOrigin source)
+        internal bool Outlives(BoundOrigin source) => this.Outlives(source, this.condition);
+
+        // Outlives under the condition `k`, the Close's borrows joined with the Conditions of the entries read on the way ((s2)).
+        private bool Outlives(BoundOrigin source, ulong k)
         {
             var closure = this.Rented().Closure;
             if (OriginOutlives(source, this.target))
@@ -97,21 +135,31 @@ public sealed partial class Binding
                 return true;
             }
 
-            var named = closure.TryNode(source, out var node);
-            if (named && closure.Reached(node))
+            var named = closure.TryNode(source, out var node) && node < this.Closed(k);
+            if (named && this.Reached(node, k))
             {
                 return true;
             }
 
-            // A carried region the graph does not name, or a region a carried value names, is its value, which the graph may name; a region
-            // of the body itself or a call's open region is its sources; a region of an enclosing body the body does not carry has no
-            // answer. Each region's answer once per Close.
+            // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
+            // is its sources; a region of an enclosing body the body does not carry has no answer. Each region's answer once per Close
+            // and condition.
             var isCarried = IsLocalRegion(source) && this.carried.Contains(source);
-            if (IsLocalRegion(source) && (isCarried ? !named : (!SlotRegion(source) || !EnclosingAtom(source, this.body))))
+            if (IsLocalRegion(source) && (isCarried || !SlotRegion(source) || !EnclosingAtom(source, this.body)))
             {
-                if (!this.solved.TryGetValue(source, out var known))
+                if (!this.solved.TryGetValue((source, k), out var known))
                 {
-                    this.solved[source] = known = isCarried ? this.Value(source) is { } value && this.Outlives(value) : this.SourcesOutlive(source);
+                    var start = this.entries.Count;
+                    if (!isCarried)
+                    {
+                        this.entries.AddRange(binding.LocalRegionSources(source));
+                    }
+                    else if (this.Value(source) is not null)
+                    {
+                        binding.CandidateEntries(source, ~k & this.mask, this.entries, out _, out _);
+                    }
+
+                    this.solved[(source, k)] = known = this.EntriesOutlive(start, k);
                 }
 
                 return known;
@@ -124,7 +172,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < source.Operands.Count; i++)
             {
-                if (!this.Outlives(source.Operands[i]))
+                if (!this.Outlives(source.Operands[i], k))
                 {
                     return false;
                 }
@@ -133,18 +181,125 @@ public sealed partial class Binding
             return true;
         }
 
-        // A region of the body itself or a call's open region: each of its sources outlives the target, none no answer.
-        private bool SourcesOutlive(BoundOrigin region)
+        // A reading's entries, entries[start..]: some is present under `k`, and each outlives the target under `k` joined with its own
+        // Condition ((s2); SPEC 15.6.5); none present no answer. The range is removed on every exit.
+        private bool EntriesOutlive(int start, ulong k)
         {
             binding.OriginProofMetrics?.RegionRead();
-            var sources = binding.LocalRegionSources(region);
-            var all = !sources.IsEmpty;
-            for (var i = 0; all && i < sources.Length; i++)
+            var (end, all) = (this.entries.Count, false);
+            for (var i = start; !all && i < end; i++)
             {
-                all = this.Outlives(sources[i]);
+                all = RegionEntry.PresentIn(this.entries[i].Condition, k);
             }
 
+            for (var i = start; all && i < end; i++)
+            {
+                all = this.Outlives(this.entries[i].Origin, k | this.entries[i].Condition);
+            }
+
+            this.entries.RemoveRange(start, end - start);
             return all;
+        }
+
+        // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
+        // reached set is kept before the closure's stamp moves (the oracle's closures never stop early, so its reached nodes are the
+        // last closure's insertions).
+        private int Closed(ulong k)
+        {
+            if (k == this.live)
+            {
+                return this.liveSize;
+            }
+
+            var keptLive = false;
+            for (var i = 0; i < this.kept.Count; i++)
+            {
+                if (this.kept[i].Condition == k)
+                {
+                    return this.kept[i].Size;
+                }
+
+                keptLive |= this.kept[i].Condition == this.live;
+            }
+
+            if (!keptLive)
+            {
+                var (closure, words) = (this.environment!.Closure, (this.liveSize + 63) >> 6);
+                if (this.keptReached.Length < this.keptWords + words)
+                {
+                    Array.Resize(ref this.keptReached, Math.Max(this.keptWords + words, this.keptReached.Length * 2));
+                }
+
+                Array.Clear(this.keptReached, this.keptWords, words);
+                for (var i = 0; i < closure.LastWork.Insertions; i++)
+                {
+                    var reached = closure.ReachedNode(i);
+                    this.keptReached[this.keptWords + (reached >> 6)] |= 1UL << (reached & 63);
+                }
+
+                this.kept.Add((this.live, this.liveSize, this.keptWords));
+                this.keptWords += words;
+            }
+
+            this.CloseUnder(k);
+            return this.liveSize;
+        }
+
+        // Whether `k`'s closure reached `node`, a node below its size (Closed).
+        private bool Reached(int node, ulong k)
+        {
+            if (k == this.live)
+            {
+                return this.environment!.Closure.Reached(node);
+            }
+
+            for (var i = 0; i < this.kept.Count; i++)
+            {
+                if (this.kept[i].Condition == k)
+                {
+                    return (this.keptReached[this.kept[i].Offset + (node >> 6)] & (1UL << (node & 63))) != 0;
+                }
+            }
+
+            throw new InvalidOperationException("An oracle reading's condition was not closed (InternalInvariant).");
+        }
+
+        // Closes the target under `k`, first adding each equated region's value edge under `k` where `k` is new in this Open (R5).
+        private void CloseUnder(ulong k)
+        {
+            var closure = this.environment!.Closure;
+            if (!this.closedConditions.Contains(k))
+            {
+                this.closedConditions.Add(k);
+                foreach (var region in this.equated.Keys)
+                {
+                    this.ValueEdge(region, k);
+                }
+            }
+
+            (this.live, this.liveSize) = (k, closure.NodeCount);
+            closure.Close(this.targetNode, -1, k);
+        }
+
+        // R5: an equated region's edge under the borrows `k`, from the region graph read in that case (RegionValue(region, ~k)): a row
+        // reading its lower bound outlives that bound, any other row's value there outlives it. None for a region whose gate failed.
+        private void ValueEdge(BoundOrigin region, ulong k)
+        {
+            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not { } value)
+            {
+                return;
+            }
+
+            var environment = this.environment!;
+            var (node, bound) = (environment.Closure.Node(region, out _), environment.Closure.Node(value, out _));
+            if (reading == OriginVariance.Contravariant)
+            {
+                AddPremiseEdge(environment, node, bound, OriginPremiseRule.Value, k);
+            }
+            else
+            {
+                AddPremiseEdge(environment, bound, node, OriginPremiseRule.Value, k);
+            }
         }
 
         // A region slot's value (RegionValue), read where the body carries it or a carried value names it; null without one, and for a
@@ -182,19 +337,40 @@ public sealed partial class Binding
             {
                 var region = work[^1];
                 work.RemoveAt(work.Count - 1);
-                if (!this.equated.Add(region) || this.Value(region) is not { } value)
+                if (!this.equated.TryAdd(region, null) || this.Value(region) is not { } value)
                 {
                     continue;
                 }
 
+                var start = this.entries.Count;
+                binding.CandidateEntries(region, this.mask, this.entries, out var reading, out var opposite);
+                this.entries.RemoveRange(start, this.entries.Count - start);
+                this.equated[region] = reading;
                 var node = closure.Node(region, out _);
-                var equal = closure.Node(value, out _);
-                AddPremiseEdge(environment, equal, node, OriginPremiseRule.Value);
-                AddPremiseEdge(environment, node, equal, OriginPremiseRule.Value);
+                if (opposite is not null)
+                {
+                    // In every case: a row reading its upper bounds outlives their meet, value(0), its longer end; a lower bound in every
+                    // case outlives a row reading it.
+                    var other = closure.Node(opposite, out _);
+                    if (reading == OriginVariance.Contravariant)
+                    {
+                        AddPremiseEdge(environment, other, node, OriginPremiseRule.Value);
+                    }
+                    else
+                    {
+                        AddPremiseEdge(environment, node, other, OriginPremiseRule.Value);
+                    }
+                }
+
+                for (var i = 0; i < this.closedConditions.Count; i++)
+                {
+                    this.ValueEdge(region, this.closedConditions[i]);
+                }
+
                 for (var i = 0; i < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); i++)
                 {
                     var atom = value.Kind == OriginKind.Intersection ? value.Operands[i] : value;
-                    if (this.carried.Contains(atom) && !this.equated.Contains(atom))
+                    if (this.carried.Contains(atom) && !this.equated.ContainsKey(atom))
                     {
                         work.Add(atom);
                     }

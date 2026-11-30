@@ -520,7 +520,7 @@ public sealed partial class Binding
         var sources = this.LocalRegionSources(origin);
         for (var i = 0; i < sources.Length; i++)
         {
-            if (this.MayWrite(sources[i]))
+            if (this.MayWrite(sources[i].Origin))
             {
                 return true;
             }
@@ -534,7 +534,7 @@ public sealed partial class Binding
     {
         foreach (var source in this.LocalRegionSources(region))
         {
-            if ((this.AtomMarks(source) & LimitMarks.FittedExclusive) != 0)
+            if ((this.AtomMarks(source.Origin) & LimitMarks.FittedExclusive) != 0)
             {
                 return true;
             }
