@@ -274,9 +274,10 @@ public sealed partial class Binding
     // key spent as well and holds the key's limit where its own frame wrote none. An entry other than its key past
     // PremiseClosureLimit is filed alone, Limited, with no rows, and its key is not filed: the key's own closure has its own budget, so
     // what is filed is a function of (entry, G) whichever reader closes first (SPEC 8.3.3). Otherwise the key, unless filed, is filed
-    // with E, its last round's rows that join its class in that round's table (R3.1: a prefix closure's E is empty), and its spending
-    // (an unfiled key is the entry itself: CloseRoot closes a key other than its root first), Limited past the budget, and each
-    // abstract member of E's rows not yet filed is filed under it (G1406-55 S3: a member reads its key's closure); a Limited
+    // with E, its last round's rows with a side in a class of Dec(key) in that round's table (IdentityClasses.Deciding, R7-C2c3 Dec;
+    // R3.1: a prefix closure's E is empty), and its spending (an unfiled key is the entry itself: CloseRoot closes a key other than its
+    // root first), Limited past the budget, and each abstract member of E's rows that join the key's class, not yet filed, is filed
+    // under it (G1406-55 S3: a member reads its key's closure; a row E keeps for another class of Dec(key) files nothing); a Limited
     // closure is filed for the publication as a Complete one is (G1406-19). An entry other than the key is filed with the key's rows and
     // the pair row `entry is key`, read with the request's Completion: the link its re-rootings rest on, which the restart's cleared rows
     // held (SPEC 8.3.3: the identities obtained before it are kept).
@@ -293,9 +294,14 @@ public sealed partial class Binding
         if (!known)
         {
             var start = this.identityClosed.Count;
+            var last = this.enumerateClasses;
+            last?.Deciding(key);
             foreach (var row in this.enumerateIdentities)
             {
-                if (this.enumerateClasses is { } last && (last.Joins(row.Fact.Subject!, key) || last.Joins(row.Fact.RequiredType!, key)))
+                // R7-C2c3 Dec (C2C3-11 item 2, C2C3-17, amending C2C3-6 item 2): E is the rows with a side whose class is in Dec(key) in
+                // the last round's table, the classes that decide the key's class, so whichever Type is the key, the rows that join it by
+                // replacement or Decomposition are kept.
+                if (last is not null && (last.Decided(row.Fact.Subject!) || last.Decided(row.Fact.RequiredType!)))
                 {
                     this.identityClosed.Add(row with { Availability = this.enumerateCompletion });
                 }
@@ -303,11 +309,17 @@ public sealed partial class Binding
 
             closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
 
-            // G1406-55 S3 (G1406-49 (4)): each abstract member E's rows hold is filed under the key's closure, as CloseAsked files a part
-            // read through its T(G) key, so a later entry at a member reads this closure and closes its class no second time.
+            // G1406-55 S3 (G1406-49 (4)): each abstract member of E's rows that join the key's class is filed under the key's closure,
+            // as CloseAsked files a part read through its T(G) key, so a later entry at a member reads this closure and closes its class
+            // no second time; a row E keeps for another class of Dec(key) files nothing (its sides have their own keys).
             for (var i = start; i < this.identityClosed.Count; i++)
             {
                 var fact = this.identityClosed[i].Fact;
+                if (!last!.Joins(fact.Subject!, key) && !last.Joins(fact.RequiredType!, key))
+                {
+                    continue;
+                }
+
                 if (fact.Subject is { IsAbstractType: true } subject)
                 {
                     this.identityRoots.TryAdd((scope, subject), closure);

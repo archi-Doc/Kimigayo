@@ -84,7 +84,7 @@
 //   table restarting it, at most PremiseClosureLimit rounds and restarts together, one budget that never resets (an entry spends a
 //   filed key's; G1406-19): its rows, its pair row to its key and whether it is Limited are a function of (grounds, root), and a
 //   Limited closure is filed for the publication as a Complete one is. Each reading reads one table, R(A) (Binding.TypeIdentity's
-//   ReadingOf: the grounds, the use supply and its asked closures' pair rows and rows joining their keys' classes, G1406-16 B1), Limited
+//   ReadingOf: the grounds, the use supply and its asked closures' pair rows and E's rows, G1406-16 B1 as amended by R7-C2c3 Dec), Limited
 //   when an asked closure is: a judgment it leaves unproven is refused (RefuseProof: AnalysisLimit, Resource, at the use whose check
 //   asked, else at the scope's owner), one other evidence proves stands, and a query after the pass keeps Unknown; a kept entry is a
 //   closed root's, and it answers. What it proves reads the use supply bound before it, so it can depend on spelling and the order of

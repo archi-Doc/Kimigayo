@@ -50,6 +50,10 @@ public sealed partial class Binding
         private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's and TypesWith's walk (R7-C3 C3d)
         private readonly List<BoundType> groupWalk = new();
         private readonly List<int> reach = new(); // TypesWith's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
+        private readonly List<int> holders = new(); // Dec's up step (Holders): per class root, its first holder link, else -1; built at the first Deciding after Open
+        private readonly List<(int Node, int Next)> holderLinks = new(); // each node, constructor or projection, with a component in the class, chained per root
+        private readonly HashSet<int> decided = new(); // Deciding's marks: the last Deciding's Dec(C), by class root (Decided); Open clears them
+        private readonly List<int> deciding = new(); // the same roots in the order Deciding reached them (its walk)
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -153,6 +157,10 @@ public sealed partial class Binding
             this.forms.Clear();
             this.forming.Clear();
             this.reach.Clear();
+            this.holders.Clear();
+            this.holderLinks.Clear();
+            this.decided.Clear();
+            this.deciding.Clear();
         }
 
         internal void Premise(BoundType a, BoundType b, Completion availability)
@@ -367,6 +375,49 @@ public sealed partial class Binding
         // e2-7 (R3.1): whether two Types are in one class of the table, whatever its state (Same is Proven's): the rows of a closure that
         // join its key's class (E, Binding.FileClosure). No judgment.
         internal bool Joins(BoundType a, BoundType b) => this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b);
+
+        // R7-C2c3 Dec (C2C3-11 item 2, C2C3-16, C2C3-17; SPEC 8.2.3 replacement and Decomposition): Deciding(type) marks Dec(C), C being
+        // `type`'s class in this closed table: the least set of classes holding C and closed under two steps. Down: from a class to the
+        // classes of its members' components (Arity and Component, as Add files them: a constructor's arguments; a projection's subject
+        // and Contract reference). Up, its converse: from a class to each class holding a node, constructor or projection, with a
+        // component in the set (Holders). A projection's class is decided by its subject's and arguments' classes (8.2.3 replacement), so
+        // a class that up reaches is one whose membership C's class decides. Dec(C) is C's connected component in the table's undirected
+        // class graph, decided by classes alone (ContractSolver's Identity: a round's links are decided by chains and classes, never by
+        // rows). Deciding asserts a closed table, resets its marks on each
+        // call and traverses classes whatever their states (as Joins); a Type of no class has none. Decided(t) answers for t's class.
+        // Decomposition stays MeetMembers' (Constructs). Breadth-first over the holder index, linear in Dec(C) and its members'
+        // components. Read by a closure's filing (E in the last round's table, Binding.FileClosure).
+        internal void Deciding(BoundType type)
+        {
+            if (!this.closed)
+            {
+                throw new InvalidOperationException("Dec was read over an identity table that is not closed (InternalInvariant; R7-C2c3 Dec).");
+            }
+
+            this.decided.Clear();
+            this.deciding.Clear();
+            this.Holders();
+            this.Decide(this.ClassOf(type));
+            for (var w = 0; w < this.deciding.Count; w++)
+            {
+                var at = this.deciding[w];
+                for (var m = this.head[at]; m >= 0; m = this.next[m])
+                {
+                    for (var i = 0; i < Arity(this.types[m]); i++)
+                    {
+                        this.Decide(this.ComponentClass(Component(this.types[m], i))); // down
+                    }
+                }
+
+                for (var h = this.holders[at]; h >= 0; h = this.holderLinks[h].Next)
+                {
+                    this.Decide(this.Find(this.holderLinks[h].Node)); // up
+                }
+            }
+        }
+
+        // Whether `side`'s class is in the last Deciding's Dec(C).
+        internal bool Decided(BoundType side) => this.ClassOf(side) is var root && root >= 0 && this.decided.Contains(root);
 
         // Verdict's Proven: one final class in state One, or one head and agreeing attributes over Proven parts.
         internal bool Same(BoundType a, BoundType b)
@@ -1564,6 +1615,41 @@ public sealed partial class Binding
 
             this.Work++;
             return n;
+        }
+
+        private void Decide(int root)
+        {
+            if (root >= 0 && this.decided.Add(root))
+            {
+                this.deciding.Add(root);
+            }
+        }
+
+        // Holders(c): each node, constructor or projection, with a component in the class c: up's step (Deciding). Built once per closed
+        // table (Open clears it).
+        private void Holders()
+        {
+            if (this.holders.Count == this.types.Count)
+            {
+                return;
+            }
+
+            this.holders.Clear();
+            this.holderLinks.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.holders.Add(-1);
+            }
+
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                for (var i = 0; i < Arity(this.types[n]); i++)
+                {
+                    var root = this.ComponentClass(Component(this.types[n], i)); // a component is a node (Add)
+                    this.holderLinks.Add((n, this.holders[root]));
+                    this.holders[root] = this.holderLinks.Count - 1;
+                }
+            }
         }
 
         // The connected parts of the nodes (G1406-27), read by TypesWith (a closure's measure) and SamePart (G1406-74's link sets, the

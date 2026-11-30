@@ -735,8 +735,9 @@ public partial class TypeIdentityTest
     // G1406-18 C1 (SPEC 8.3.3 Limits, 23.1.2; twins-c5c's c5c-nc and the selection and effect twins): a reader whose answer the cut
     // rows of a Limited reading could make negative is refused, and its check's later records rest on that limit. Each program is
     // valid: by the grounds (8.2.3) x at `T.(Pq).Up` is x at `T.Next^k.Up` for every k, so the premise at 40 links, past the round
-    // bound, applies; the allowed outcomes are acceptance or the limit once at the use (8.3.3), never a Language record from the cut
-    // rows (one failed requirement, the callee's premise, which the limit answers: 23.1.2). c5c-nc: x's one Callable premise past the
+    // bound, applies; the allowed outcomes are acceptance or the limit once at the use or at the declaration that reaches it (8.3.3),
+    // never a Language record from the cut rows (one failed requirement, the callee's premise, which the limit answers: 23.1.2).
+    // c5c-nc: x's one Callable premise past the
     // bound, the not-callable record's writer refusing over the callable rows' reading (Calls.cs; G1406-64, G1406-65: PLAN G1495
     // closes, no NotCallable_Kd beside the limit); c5c-sel: two premises within the bound and the applicable one past it
     // (FailCallableCandidates); c5c-ef: a confined Callable premise past the bound used through a confined requirement
@@ -746,7 +747,11 @@ public partial class TypeIdentityTest
     // requirement miss's writer); e1-unq, `Up.Z` naming Hz's Z unqualified (8.5.2; the associated miss's writer); e1-assoc, the
     // qualified `.(Hz).Z`, a conformance judgment. Each -in twin has its premise within the bound and is accepted. Against dev (Q13
     // class 3, counted, to 8.3.3): c5c-nc NotCallable_Kd, e12-inf and e12-exp UnprovenConstraint_Kd, e12-noexp UnboundTypeArgument_Kd,
-    // e1-unq UnresolvedBinding_Kd.
+    // e1-unq UnresolvedBinding_Kd. R7-C2c3 Dec (K1; Q13, counted): e12-inf and e12-exp are accepted (class 3, both labelled V before
+    // the run): E as Dec links the premise at 40 to x's class. e7-req's limit moves to the header: the declaration's own premise
+    // judgment (JudgeFacts, before the bodies) reads its Limited premise closure and records the limit once at the declaration that
+    // reaches it (8.3.3), and the use rests on that record (23.1.2). e12-inf-i, e12-inf's adversarial twin (I: the premise gives
+    // R = bool where f's result is i32): the limit or the mismatch, never acceptance.
     public static TheoryData<string, string, string> RefusedReadingReaderRows => new()
     {
         { "c5c-nc", Called(string.Empty, "x: ref/T.(Pq).Up) -> i32", $"    T{Next(40)}.(Pq).Up is Callable<() -> i32>\n    return x()\n"), "AnalysisLimit_Kd: return x()" }, // PLAN G1495 closes (G1406-65; Q13 class 3, counted: dev records NotCallable_Kd alone on this valid program, fe99a67df5 the limit beside it; 23.1.2, one failed requirement)
@@ -764,11 +769,12 @@ public partial class TypeIdentityTest
                 $"    T{Next(40)}.(Pq).Up is Callable<(raw/u8) -> ()>\n        effect confined\n    applyC(w, p)\n"),
             "AnalysisLimit_Kd: applyC(w, p)"
         },
-        { "e12-inf", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call(x)\n"), "AnalysisLimit_Kd: return call(x)" },
-        { "e12-exp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call<T.(Pq).Up, i32>(x)\n"), "AnalysisLimit_Kd: return call<T.(Pq).Up, i32>(x)" },
+        { "e12-inf", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty }, // R7-C2c3 Dec (K1; Q13 class 3, counted): V, accepted
+        { "e12-exp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    return call<T.(Pq).Up, i32>(x)\n"), string.Empty }, // R7-C2c3 Dec (K1; Q13 class 3, counted): V, accepted
+        { "e12-inf-i", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> bool>") + "    return call(x)\n"), "AnalysisLimit_Kd: return call(x)" }, // e12-inf's adversarial twin (I, SPEC 8.3.3: R = bool, f's result i32): the limit or the mismatch, never ""
         { "e12-noexp", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Callable<() -> i32>") + "    let r = call(x)\n    return 0\n"), "AnalysisLimit_Kd: let r = call(x)" },
         { "e12-inf-in", Called("func call<F, R>(f: ref/F) -> R\n    F is Callable<() -> R>\n    return f()\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Callable<() -> i32>") + "    return call(x)\n"), string.Empty },
-        { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), "AnalysisLimit_Kd: return x.get()" },
+        { "e7-req", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(40, "Hm") + "    return x.get()\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up) -> i32" }, // R7-C2c3 Dec (K1; Q13, counted): the declaration's premise judgment reaches the limit; the use rests on it
         { "e7-req-in", Called("contract Hm\n    func get(self: ref/Self) -> i32\n", "x: ref/T.(Pq).Up) -> i32", Up(1, "Hm") + "    return x.get()\n"), string.Empty },
         { "e1-unq", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(40, "Hz") + "    return 0\n"), "AnalysisLimit_Kd: func f<T>(x: ref/T.(Pq).Up.Z) -> i32" },
         { "e1-unq-in", Called("contract Hz\n    associate Z\n", "x: ref/T.(Pq).Up.Z) -> i32", Up(1, "Hz") + "    return 0\n"), string.Empty },
