@@ -252,8 +252,8 @@ public sealed partial class Binding
     }
 
     // Judges one case: true when it holds, null when it holds but for a Borrow SPEC lends and Binding cannot form yet (BorrowFailure:
-    // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure is
-    // recorded or it depends on one.
+    // Unsupported, not recorded, so that another case's Language error is reported instead, SPEC 23.1.1), false once its failure (an
+    // Origin relation the result does not rest on excepted) is recorded or it depends on one.
     private bool? CheckAdaptationCase(
         ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target, ConversionBinding operation, ReadOnlySpan<PairCase> cases)
     {
@@ -289,6 +289,11 @@ public sealed partial class Binding
         if (operation == ConversionBinding.ObjectUpcast && !this.ObjectUpcastFits(conversion, source, target))
         {
             return false;
+        }
+
+        if (operation == ConversionBinding.Pointer)
+        {
+            this.CheckPointerClaim(conversion, source, target);
         }
 
         if (AdaptationBorrow(operation, target) is { } exclusive)

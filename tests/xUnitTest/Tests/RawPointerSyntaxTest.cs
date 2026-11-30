@@ -396,8 +396,26 @@ public class RawPointerSyntaxTest
     [Theory]
     [InlineData("func f(r: ref/i32, p: raw/i32 during r) -> raw/i32 during r\n    unsafe => return p@(raw/i32 during r)", "UnnecessaryUnsafeBlock_Kd: unsafe")]
     [InlineData("func f(r: ref/i32, p: raw/i32) -> raw/i32 during r\n    unsafe => return p@(raw/i32 during r)", null)]
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "UnnecessaryUnsafeBlock_Kd: unsafe")] // fitMarkIn
+    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", null)] // unprovenClaimIn
     public void AClaimNeedsAnUnsafeContextOnlyWhenItIsNoFit(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], Records(declarations));
+
+    // SPEC 13.5.5, 5.4, 5.7 Fits and claims (G843): a pair binder's case whose operand is a pointer, in the raw case or the owner case, is a
+    // fit or a claim as on the plain path: outside an unsafe context a claim is an Origin relation error in each admitted case (23.1.2), and
+    // two cases' equal records are one (twoCaseClaimOut);
+    // inside one it is formed and uses the block's permission (14.3).
+    [Theory]
+    [InlineData("func f<s/T>(y: s/(u64)) -> u32\n    s is raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // pairClaimOut
+    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // ownerClaimOut
+    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner or raw\n    let q = y@(raw/u32 during static)\n    unsafe => return *q", "UnsatisfiedOriginRelation_Kd: y")] // twoCaseClaimOut
+    [InlineData("func f<s/T>(y: s/(u64)) -> u32\n    s is raw\n    var r: u32 = 0\n    unsafe\n        let q = y@(raw/u32 during static)\n        r = *q\n    return r", "")] // pairClaimIn
+    [InlineData("func f<s/T>(y: s/(raw/u64)) -> u32\n    s is owner\n    var r: u32 = 0\n    unsafe\n        let q = y@(raw/u32 during static)\n        r = *q\n    return r", "")] // ownerClaimIn
+    [InlineData("func f<s/T>(y: s/(u64)) -> raw/u32 during static\n    s is raw\n    unsafe => return y@(raw/u32 during static)", "")] // pairClaimLint
+    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "")] // claimMarkCase
+    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "")] // fitMarkCaseOut
+    public void EachCaseOfAPointerConversionIsAFitOrAClaim(string declarations, string records)
+        => Assert.Equal(records.Length == 0 ? [] : records.Split('|'), Records(declarations));
 
     // PLAN G765: a Phantom slot's failing cases are rows reused between passes, so a warm rebind of the rejected declaration allocates
     // nothing, for an unconditional slot and for one Phantom in the case its instance selects (SPEC 5.7, 15.3.5, 23.1.2).
