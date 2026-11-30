@@ -33527,6 +33527,89 @@ Closure row of `MirCases.Branch`).
     Type); asking every group (T-391b: up to +44% Bind per inferred construction; the owner chose O-582 (B)); WC writing the
     winner row (R7-M52 D2-3); fresh Origin states (`OriginInference.Open` returns the kept E only from a kept entry, so the
     Origins copied back would change); a `RentEvaluation` states parameter; a `FixCallSlots` mode.
+- **R7-M185 A recorded region bound carries its Semantics case; the candidate is read in a case; rule 3 and the body oracle read it
+  in their own cases; a header refutation of a conditional default publishes the meet with its refuted atom (PLAN G1629, G1577,
+  G1630)** (Middle; Major; builds on R7-M169, R7-M170, R7-M166 (W-414), FCR's D row (the gate's removal) and R7-M186;
+  SPEC 8.15.2, 15.3.6, 15.4.3, 15.6.5, 23.1.2).
+  - **Rule.** Every writer of a region bound states its case (the Condition renumbered to the body's binders through PairCases' one
+    renumbering, `BodyCaseMask(condition, use, body)`); an entry per minimal Condition; a bound is present where its Condition's
+    binders are borrows, and `RegionEntry.PresentIn` is the one presence test. The candidate is read for `cases` (0 = every bound);
+    `RegionValue(origin)` is the case-free reading (`cases` 0), which PLAN G1584's D1 redefines. Sources' entries and the Sources
+    walk's revisit rule land with R2 (commit 2): the walk keeps each source's minimal Conditions. Rule 3 states its meet operands'
+    binders, through one rule-3 Type map, also at Final (G1629's rule-3 fix). The body oracle states its Close's borrows B: `value(~B)
+    outlives r` under B, `r outlives value(0)` always (as R7-M186 amends: each entry under B joined with its Condition). 2a's
+    `condition == 0` gate stays until S3's answer (item 25); its removal passes the fit's Condition (the unit that removes the gate,
+    G1629's removal condition). A header refutation in the meet block publishes `Meet(meet, atom)`, the atom resting on the failed
+    slot, as a Final refutation does (G1630's fix).
+  - **Responsibility.** BodyCaseMask moves from OriginRows to PairCases as `BodyCaseMask(condition, use, body)` beside PairBinders,
+    whose lists come from one nested scratch (RentBinders / ReturnBinders; items 42, 43).
+  - **The outlives cycles' kept variables (the reuse commit).** OutlivesCycles keeps a run's closed variables (`outlivesKept`:
+    the member and variable counts and the region-graph version) while no body is being bound, and a later run in the same version
+    meets them as closed. A run's one start (`BeginOutlivesRun`) drops them when they are stale or a body is forming; they go stale
+    with `valueInReads` (`ReadsAtVersion`: a version move, BeginRun, a completed default). Both ends of a run read one test
+    (`KeptHold`). They are a prefix of the outlives lists, emptied with them at each pass start (ResetLocalRegions), and a run that
+    begins on kept variables beyond the lists throws (InternalInvariant). Same SCCs, Bounded flags and values; no stored case or row;
+    warm runs allocate nothing.
+  - **Reason.** The fit's `o outlives r` (s's case) bounded r in every case (t4d, V rejected); the oracle read every case's bounds in
+    a class with a non-borrow view (t4d_w, I accepted); a header refutation failed the borrow cases too (h_nk: UOR missing, 23.1.2).
+    Every RegionValue run walked a `var` chain again, so n readers of a chain of n regions cost O(n²) BoundAtoms, which commit 2's
+    readers multiply (the diamond row: (n+1)(9n+4)/2 steps on commit 1, 6n+2 with the reuse, 12n+4 on commit 2).
+  - **Rejected.** r0 §3 (a)-(f); `c1 & c2` (r1.2); reading only the source entries within B (c5-pair-w, I accepted); (α), a per-case
+    forming fact: F1 makes a let-fixed call region never forming; a `(region, cases)` memo of CandidateEntries (it cannot pass the
+    diamond row and would be speculative). (g) is moot (j3 is ZC2-1's).
+  - **Open.** Cycle membership, `Bounded`, FixWaiting, the row 6 Value and Owned proofs outside rule 3 read every case's bounds (no
+    witness). A bound under a binder with no bit (PairSlotCondition's `ulong.MaxValue`) is stored as 0 by RequiredCondition, so
+    R5's value edge and R3 read it as present in every case, though a premise under it is "never usable" (N3).
+- **R7-M186 A conditional entry of a carried region is judged under the class's borrows joined with its Condition (PLAN G1581)**
+  (Middle; Major; builds on R7-M185; SPEC 15.3.6 :436-444, 15.6.1 :617, 15.6.5 :913, :921, 23.1.2).
+  - **Rule.** The fixed-fixed oracle reads a local region its closure did not reach at its longer end as entries `(Origin,
+    Condition)`: a carried region (whose value passes Value's gate) as its SPEC 15.3.6 candidate's entries, which
+    Binding.LocalRegions publishes (CandidateEntries: a row that reads its upper bounds, their atoms with their Conditions; a row
+    that reads its lower bound, that candidate in the reading's case); a call's open region and a region of the body itself as their
+    sources. Some entry must lie within the reading's condition, and each must outlive the target under that condition joined with
+    its own. Each condition is closed once per Close from the target, and its reached set is kept by the oracle, since the premise
+    closure's stamp is shared. It replaces the carried region's reading as its value under the class's borrows.
+  - **R5's edges.** R5's value edges take the direction of the row's candidate. CandidateEntries publishes it with its entries:
+    `reading` (Covariant, the upper meet; Contravariant, the strongest lower bound) and `opposite`, the candidate's other end in
+    every case. Covariant: `value(~B) outlives r` under B, and `r outlives value(0)`. Contravariant: `r outlives L_B` under B, and
+    `L outlives r` under Condition 0, only where LR publishes that (L, 0) entry. The covariant `opposite` is null where no entry is
+    present in every case (item 16's Na), so no every-case edge claims a case without an upper bound.
+  - **The lower entries.** A lower entry rests on G1584's per-case contract (m-ruling items 10 and 11): every case of its Condition
+    has a strongest lower bound, judged from its own premises. At a longer end the entry is the strongest of the case k itself,
+    which each case's strongest outlives. At the shorter end it is the strongest of the case with every bound active, which outlives
+    each case's strongest, judged from that case's premises.
+  - **Form.** CandidateEntries appends a row's entries to the caller's list and returns `reading` and `opposite` as its result
+    (a value tuple; review-f-impl C1). Each reader
+    of that list reads its own range by index and removes it before it returns (LR's valueAtoms rule), so no reading holds a span
+    across a call that can re-enter it. The covariant `opposite` is the meet of the entries the same walk appended. A published value
+    is [(value, 0)], and its `opposite` is the value. `reading` is ReadsLowerBounds over the case-free Bounded, VarCandidate's
+    reading. A region whose Value gate failed gets no value edge under any B (`equated` records the gate's outcome; review-f-r5 C1).
+  - **Responsibility.** CandidateEntries is a new LR member: the candidate's per-entry form, owned with RegionValue.
+  - **Rows.** MirOriginsTest.Unknown (6da98193aa, tests only): r2.6's V rows s3-a1, s3-a2, s2-two, s2-capture, s2-g1577-v,
+    s2-never and I guards s3-a1-i, s3-a2-i, s2-capture-i, s2-two-i, s2-g1577, s2-never-i, d-contra-param; r3.6's I guards r5-192-i,
+    r5-193-i, r5-exist-i, dv-low2-i; r4.6's record moves tw-pair-v, tw-pair-i; beside commit 2's s2-chain-v/-i. Fail-first on the
+    reuse commit's src: 11 of 21 cases fail (every V row, both record moves, s2-g1577's record, s2-chain-v/-i).
+  - **Reason.** An entry exists only in the views that have its Condition, which all borrow B and C.
+  - **Rejected.** B_C (the AND of the borrows of the class's views having C): equal to B | C on every class formed by rows, and
+    needs each class's view list in the oracle's contract; a per-node condition in the closure: a set of conditions per node; a
+    second Close copy per Condition in SourcesOutlive; keeping t4d-j3 2a's gate (s1); reading a carried region as its upper bounds
+    (LocalRegionSources): not its candidate for a row that reads its lower bound (d-contra-param); a variance test in Or (a second
+    copy of LR's); the every-case lower edge from value(0): it claims the largest case's premises in every case (tw-two-i,
+    tw-prem-i); item 11's order part at the longer end: option (a), or r5-193-i accepted; L_k only where it is the strongest of all
+    lower bounds (item 10's (a): r5-192-v and r5-193-v rejected); a second LR member for the shorter end: a second per-case pass; a
+    pooled span cleared per call: a nested reading overwrites the outer one's entries (s2-chain-i accepted); a per-row store keyed by
+    (cases, version): frozen library rows are never written (Contract C), so it needs a second path; `opposite` from value(0)'s
+    Solution: VarCandidate computes it; a per-case `reading`: a second Bounded beside OutlivesCycles' (t4d-j3 C4).
+  - **Departure (C6).** A node interned after a kept snapshot is unnamed for that reading and goes to the meet split, not false
+    (item 2's text). That is dev's answer, and it does not depend on the entries' order.
+  - **Open.** A class split only by containment edges or case-branch reach whose C-views share another borrow reads B | C,
+    conservative (no program found). JudgeLocalRegion's conditional sources (OP's renumbering). A5's split on B (G492-a (ii);
+    s2-two-i's o_s). A row whose reading differs between cases gets no every-case edge. An invariant or unused row whose upper
+    entries are all conditional answers false at a k with none present, where SPEC reads L_k (conservative; no row); likewise (Nb) a
+    carried row read at its upper entries with none present in a Close's case answers no relation, where SPEC 15.3.6 reads L_k: a
+    valid program reaching it owes the located `Unsupported_Kd`, not UnprovenOriginRelation_Kd. No program reaches either on
+    commit 2: every `var` row keeps its declaration's Condition-0 bound (item 44 (a): s2_na_i V, na-noprem I). The gate line: ruled
+    (c), G1584 lands the entries' test (m-ruling item 12).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
