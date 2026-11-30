@@ -190,7 +190,8 @@ internal sealed partial class MirBorrows
         }
 
         this.visited.Clear();
-        return (type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length)) == HoldStep.Own : this.Encloses(instance, part, length, type)) ? at : -1;
+        var owns = type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length)) == HoldStep.Own : this.Encloses(instance, part, length, type);
+        return owns ? at : -1;
     }
 
     // `P@raw`'s entry (B §5.2 item 1): through no borrow or raw Deref the plain address of `P`, or past an owning handle's payload its
@@ -241,8 +242,16 @@ internal sealed partial class MirBorrows
         }
 
         var count = this.placeSteps.Walk(layer, reborrow: false, ref this.walk);
-        entry = this.LastDeref(count) >= 0 ? Unplaced : this.Owned(layer.Root, this.walk.AsSpan(0, count), type) is var at and >= 0
-            ? this.OwnStep(layer with { Projection = this.walk[at].Prefix }, location) : -1;
+        if (this.LastDeref(count) >= 0)
+        {
+            entry = Unplaced;
+        }
+        else
+        {
+            entry = this.Owned(layer.Root, this.walk.AsSpan(0, count), type) is var at and >= 0
+                ? this.OwnStep(layer with { Projection = this.walk[at].Prefix }, location) : -1;
+        }
+
         if (entry == Unplaced)
         {
             this.placing.Add((layer.Root, layer.Projection, location, -1));

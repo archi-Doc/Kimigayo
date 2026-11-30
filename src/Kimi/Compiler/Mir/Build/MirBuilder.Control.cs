@@ -196,7 +196,16 @@ internal sealed partial class MirBuilder
         var joins = target.Continue < 0 && (Completes(body) || value);
         var valueless = joins && value && target.Wants && rest.Valueless;
         var delivery = valueless ? this.Aside(this.targets.Count - 1) : target.Ending.Continuation;
-        var next = target.Continue >= 0 ? target.Continue : joins ? delivery : target.Check;
+        int next;
+        if (target.Continue >= 0)
+        {
+            next = target.Continue;
+        }
+        else
+        {
+            next = joins ? delivery : target.Check;
+        }
+
         var entry = this.Inline(target.At.Depth, next);
         if (next < 0 && Completes(body))
         {

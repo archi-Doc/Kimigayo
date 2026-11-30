@@ -52,6 +52,7 @@ public class CommandOptionsTest
     [InlineData("tatara", "--no-build", "", "", "Unknown option: --no-build")]
     [InlineData("run", "T -- x", "", "T -- x", "")]
     [InlineData("run", "T -- --no-build", "--no-build=true", "T --", "")]
+    [InlineData("run", "T --Native app.link.json", "", "T app.link.json", "Unknown option: --Native")]
     public void AnArgumentIsReadByTheTable(string command, string line, string values, string inputs, string errors)
     {
         var read = KimiOptions.Read(command, Words(line), out var words, out var invalid);
@@ -88,6 +89,8 @@ public class CommandOptionsTest
         Assert.Equal((true, true, true, "folder with spaces", "text", null), (options.NoBuild, options.Locked, options.Debug, options.Target, options.Format, options.Manifest));
         options = KimiOptions.From(KimiOptions.Read(BuildCommand.Name, ["--Manifest", "app.link.json"], out _, out _));
         Assert.Equal((false, false, false, string.Empty, "app.link.json"), (options.NoBuild, options.Locked, options.Debug, options.Target, options.Manifest));
+        options = KimiOptions.From(KimiOptions.Read(BuildCommand.Name, ["--Native", "app.link.json", "app.kimiproj"], out _, out _));
+        Assert.Equal("app.link.json", options.Native);
     }
 
     // The words the parser hands a command for the line (CommandUnit's options: split, and a quoted word unwrapped).

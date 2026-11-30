@@ -202,7 +202,8 @@ internal sealed class MirMoveData(TyCtxt types)
             for (var i = run + 2; i < run + 2 + this.runs[run]; i++)
             {
                 var entry = this.runs[i];
-                this.runs[i] = entry >= 0 && this.named[entry] ? this.numbers[entry] : ~this.numbers[this.owners[entry < 0 ? ~entry : entry]];
+                var path = entry < 0 ? ~entry : entry;
+                this.runs[i] = entry >= 0 && this.named[entry] ? this.numbers[entry] : ~this.numbers[this.owners[path]];
             }
         }
     }
@@ -362,7 +363,7 @@ internal sealed class MirMoveData(TyCtxt types)
             copies = never && copies < 0 ? this.Elements(found >> 2, rvalue) : copies;
             for (var k = 0; never && k < copies; k++)
             {
-                this.Push(fill ? this.elements[k] : rvalue.Kind == MirRvalueKind.Aggregate ? this.Component(found >> 2, rvalue, i) : found >> 2);
+                this.Push(Target(rvalue, i, k));
             }
         }
 
@@ -377,7 +378,7 @@ internal sealed class MirMoveData(TyCtxt types)
             copies = carried && copies < 0 ? this.Elements(found >> 2, rvalue) : copies;
             for (var k = 0; carried && k < copies; k++)
             {
-                var component = fill ? this.elements[k] : rvalue.Kind == MirRvalueKind.Aggregate ? this.Component(found >> 2, rvalue, i) : found >> 2;
+                var component = Target(rvalue, i, k);
                 if (this.Mirrored(temp, taken, component) && absent)
                 {
                     this.Push(taken);
@@ -421,6 +422,14 @@ internal sealed class MirMoveData(TyCtxt types)
                 this.Track(destination.Root, tracked);
             }
         }
+
+        // The path copy k of operand i lands at: a Fill's element, an aggregate's component, a Use's destination.
+        int Target(in MirRvalue rvalue, int i, int k) => rvalue.Kind switch
+        {
+            _ when fill => this.elements[k],
+            MirRvalueKind.Aggregate => this.Component(found >> 2, rvalue, i),
+            _ => found >> 2,
+        };
     }
 
     // Whether the temp Place an operand takes is a whole temp that may hold nothing where its location, in a chain, takes it (SPEC
