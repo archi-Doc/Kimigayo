@@ -110,10 +110,11 @@ public sealed partial class Binding
     // covering receiver and an applying bound (CallablePremiseBound, the row loop's predicate), then the signature, compared only where
     // both ContractType images are free of abstract parts, where ClassForm is the identity and the comparison reads no closure; one
     // with an abstract part counts. Every confining row is such a premise (FirstRows' rows are the facts of the scope's chain, which
-    // confine only through States), so a miss here refutes without the cut, as AvailableEffectBounds' `bounded` does.
+    // confine only through States, which holds for direct facts, so reading DirectFacts suffices), so a miss here refutes without the
+    // cut, as AvailableEffectBounds' `bounded` does.
     private bool StatesCallableBound(BoundType signature, SemanticsKind receiver, BindingScope scope)
     {
-        var written = this.ContractType(signature, scope);
+        var use = this.ContractType(signature, scope);
         for (var s = scope; s is not null; s = s.Parent)
         {
             if (s.Constraints is not { } environment)
@@ -124,7 +125,7 @@ public sealed partial class Binding
             foreach (var raw in environment.DirectFacts)
             {
                 if (raw.Kind == ConstraintKind.Callable && this.CallablePremiseBound(raw, s, receiver, null) && this.ContractType(raw.RequiredType!, scope) is var form &&
-                    (form.HasAbstractPart || written.HasAbstractPart || this.SameCallableSignature(form, written)))
+                    (form.HasAbstractPart || use.HasAbstractPart || this.SameCallableSignature(form, use)))
                 {
                     return true;
                 }
