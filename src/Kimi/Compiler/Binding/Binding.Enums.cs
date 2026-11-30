@@ -680,7 +680,7 @@ public sealed partial class Binding
         for (var i = 0; i < payload.Length; i++)
         {
             // Before any evidence the frame holds exactly the fixed bindings, an open slot unbound: a payload is settled when they complete it.
-            if (this.SubstituteType(payload[i].BoundType!, solution.SlotOwner, solution.Types, solution.Lengths) is { } fixedType &&
+            if (solution.FrameType(payload[i].BoundType!) is { } fixedType &&
                 !this.LacksImage(fixedType, solution.SlotOwner, solution.Origins.Slice(0, solution.OriginCount)))
             {
                 settled.Add(i);
@@ -939,7 +939,7 @@ public sealed partial class Binding
 
             operations[i] = new(source, actual, type, kind, quality, ParameterIndex: i, AdaptedType: adaptedType);
             adapted[i] = adaptedType;
-            if (this.FormsBorrows)
+            if (this.RecordsFacts)
             {
                 // Its writer forms its Borrow, before the payloads after it bind: an awaiting one's header can state its atom
                 // (Binding.RawOrigins.Borrows).

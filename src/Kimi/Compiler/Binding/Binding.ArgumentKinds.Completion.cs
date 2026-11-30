@@ -25,35 +25,26 @@ public sealed partial class Binding
         var selected = (FunctionKoto)evaluation.Evaluated[winner].Symbol!.Declaration;
         var solution = this.Solution(evaluation, winner, selected, evaluation.Evaluated[winner].DeclaringType);
         var operations = evaluation.OperationsOf(winner);
-        var contract = this.activeRequirementContract;
-        this.activeRequirementContract = null; // The arguments are expressions of the caller's context.
         var completed = true;
-        try
+        for (var i = 0; i < call.ArgumentNodes.Count; i++)
         {
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
+            var argument = call.ArgumentNodes[i];
+            var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
+            this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
+            if (this.AwaitsParameterType(argument))
             {
-                var argument = call.ArgumentNodes[i];
-                var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
-                this.TakeArgument(argument); // SPEC 10.5.1: the call has selected; no conflict in the argument waits for it since.
-                if (this.AwaitsParameterType(argument))
-                {
-                    completedWaiting[i] = true;
-                    waitingContexts[i] = operations[i].ParameterType;
-                    completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
-                }
-                else
-                {
-                    var awaited = this.AwaitsPosition(argument);
-                    completed &= this.TakeWaiting(argument, pattern, solution.SlotOwner, solution) && (!awaited || this.DecideTaken(argument));
-                }
+                completedWaiting[i] = true;
+                waitingContexts[i] = operations[i].ParameterType;
+                completed &= this.CompleteWaitingPart(argument, pattern, solution.SlotOwner, operations[i].ParameterType, evaluation.Scope) is not null;
             }
+            else
+            {
+                var awaited = this.AwaitsPosition(argument);
+                completed &= this.TakeWaiting(argument, pattern, solution.SlotOwner, solution) && (!awaited || this.DecideTaken(argument));
+            }
+        }
 
-            return completed;
-        }
-        finally
-        {
-            this.activeRequirementContract = contract;
-        }
+        return completed;
     }
 
     // SPEC 10.5: a waiting part at F, `ref/F` or `uniq/F`: an anonymous function with the fixed expected call signature S (`context`), a
@@ -88,7 +79,7 @@ public sealed partial class Binding
             var argument = call.ArgumentNodes[i];
             if (this.PropagateBound(argument, operations[i].ParameterType) is null)
             {
-                if (this.FormsBorrows && !this.synthesizedCalls.ContainsKey(call))
+                if (this.RecordsFacts && !this.synthesizedCalls.ContainsKey(call))
                 {
                     // Selection wrote the call's operations (the receiver's last), and this argument's header may state their Borrows'
                     // atoms: formed before it binds (Binding.RawOrigins.Borrows). A synthesized call's plan is its consumer's to commit
@@ -96,11 +87,7 @@ public sealed partial class Binding
                     this.CallBorrows(this.borrows, operations[call.ArgumentNodes.Count], operations[..call.ArgumentNodes.Count]);
                 }
 
-                // The argument is an expression of the caller's context, not of the selected requirement.
-                var selectedContract = this.activeRequirementContract;
-                this.activeRequirementContract = null;
                 this.RequireType(argument, scope, operations[i].SourceType ?? operations[i].ParameterType);
-                this.activeRequirementContract = selectedContract;
                 if (argument.BindingState != BindingState.Resolved)
                 {
                     completed = false;

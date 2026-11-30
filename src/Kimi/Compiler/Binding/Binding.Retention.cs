@@ -132,7 +132,7 @@ public sealed partial class Binding
         ReadOnlySpan<ErasedSignature> bounds,
         RetentionView view)
     {
-        var use = callee.OriginBinder;
+        var use = OriginBinder(callee);
         var declaring = types?.Declaring;
         var target = types?.Target ?? (callee.ClosureDefinition is null ? callee.BoundSymbol : null);
         OriginPremiseEnvironment? environment = null;
@@ -527,7 +527,7 @@ public sealed partial class Binding
         var output = this.OpenRetentionSite(callee, -1);
         this.AddDefinitionResultPremises(environment, result);
         this.Restore(output);
-        if (callee is not null && this.originDeclarations.TryGetValue(callee.OriginBinder, out var declaration) && declaration.Completed)
+        if (callee is not null && this.originDeclarations.TryGetValue(OriginBinder(callee), out var declaration) && declaration.Completed)
         {
             foreach (var relation in declaration.Relations)
             {

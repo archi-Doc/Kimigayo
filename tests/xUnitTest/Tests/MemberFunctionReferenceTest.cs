@@ -83,6 +83,15 @@ public class MemberFunctionReferenceTest
         ScalarEmissionTest.EmitFixture("MemberReferenceContainer" + name, source, string.Empty);
     }
 
+    // SPEC 10.5, 10.8 (selfcall F1): a reference's container slots are fixed by its qualifier before its own are inferred from the
+    // expected Type: `Box<i32>.pair` at `(ref/Box<i32>, bool) -> (i32, bool)` takes U := bool; at `ref/Box<string>` the qualifier's
+    // `ref/Box<i32>` does not meet the expected receiver.
+    [Theory]
+    [InlineData("own", Box + "func use(b: ref/Box<i32>) -> i32\n    let pair: (ref/Box<i32>, bool) -> (i32, bool) = Box<i32>.pair\n    return pair(b, true).0\n", "")]
+    [InlineData("own-mismatch", Box + "func use(b: ref/Box<i32>) -> i32\n    let pair: (ref/Box<string>, bool) -> (i32, bool) = Box<i32>.pair\n    return 0\n", "TypeMismatch_Kd: let pair: (ref/Box<string>, bool) -> (i32, bool) = Box<i32>.pair")]
+    public void AContainerMemberReferenceInfersItsOwnSlotsUnderItsQualifier(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
+
     [Fact]
     public void AContainerMemberItemRecordsItsDeclaringType()
     {

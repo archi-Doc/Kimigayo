@@ -60,11 +60,15 @@ public sealed partial class Binding
     // required result it is compared against.
     private static BoundType CompatibleResult(BoundType result, BoundType required) => ReferenceEquals(result, BoundType.Never) ? BoundType.Never : required;
 
-    // SPEC 15.3.5: the layers invariant in their target: an exclusive borrow, a writable object handle, a raw pointer, and a pair
-    // layer whose binder admits one of them (InvariantAdmitted), since a relation between pair layers must hold for every admitted
-    // Semantics. A comparison without a Binding sees only the concrete layers.
+    // SPEC 15.3.5, 15.8.1: the Semantics invariant in their target (uniq, obj, objuniq, raw), the one set both arms of IsInvariantLayer
+    // read.
+    private const SemanticsMask InvariantTargets = SemanticsMask.Uniq | SemanticsMask.Obj | SemanticsMask.ObjUniq | SemanticsMask.Raw;
+
+    // SPEC 15.3.5: the layers invariant in their target: a layer of an InvariantTargets Semantics, and a pair layer whose binder admits
+    // one of them (InvariantAdmitted), since a relation between pair layers must hold for every admitted Semantics. A comparison without
+    // a Binding sees only the concrete layers.
     private static bool IsInvariantLayer(BoundType type, Binding? binding, Koto? use, in CallableInstance comparison)
-        => type.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq or SemanticsKind.Raw || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
+        => (type.Semantics.ToMask() & InvariantTargets) != 0 || (binding is not null && binding.InvariantAdmitted(type, use, comparison));
 
     // The Callable comparison of `actual`, whose per-call inputs its own syntax binds, with `expected`, nested in the comparisons
     // `enclosing` names and judged in its scope, its region conjuncts taken by `rows` (CallableInstance.Rows).
