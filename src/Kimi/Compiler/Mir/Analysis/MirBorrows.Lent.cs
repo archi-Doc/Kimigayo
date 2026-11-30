@@ -89,7 +89,8 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var (locals, locations) = (this.body.Locals.Length, this.body.Statements.Length + this.body.Blocks.Length);
+        var locals = this.body.Locals.Length;
+        var locations = this.body.Statements.Length + this.body.Blocks.Length;
         MirDataflow.Grow(ref this.lentAt, locations);
         MirDataflow.Grow(ref this.lenderOf, locals);
         Array.Fill(this.lentAt, Unmade, 0, locations);
@@ -281,7 +282,8 @@ internal sealed partial class MirBorrows
     // steps keep their Places (the same root); each given step takes its Place by Applied.
     private int Exact(int root, int lent, ReadOnlySpan<MirStep> steps, int from)
     {
-        var (start, head) = (this.lentStepCount, lent < 0 ? 0 : this.lentRuns[lent].Count);
+        var start = this.lentStepCount;
+        var head = lent < 0 ? 0 : this.lentRuns[lent].Count;
         MirDataflow.Grow(ref this.lentSteps, start + head + steps.Length);
         MirDataflow.Grow(ref this.lentPlaces, start + head + steps.Length);
         if (lent >= 0)
@@ -316,7 +318,9 @@ internal sealed partial class MirBorrows
             return new(named, 0);
         }
 
-        var (before, last, prefix) = (this.lentPlaces[i - 1], this.lentSteps[i - 1], this.lentSteps[i].Prefix);
+        var before = this.lentPlaces[i - 1];
+        var last = this.lentSteps[i - 1];
+        var prefix = this.lentSteps[i].Prefix;
         var row = this.body.Projections[prefix];
         return before.Root == named && row.Prefix == before.Projection && row.Kind == last.Kind && row.Arg == last.Arg
             ? new(named, prefix) : new(from, prefix);

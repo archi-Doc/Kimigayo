@@ -3,6 +3,7 @@ fn area @6
   _1: objref/Shape arg self @7
   bb0:
     * _0 = copy (*_1).0 @10
+      StorageDead(_1) @7
       return @10
 fn init @13
   _0: Shape return (Receiver) @13
@@ -22,6 +23,7 @@ fn init @13
       _2 = const () @15
       FakeRead(_0) @13
       StorageDead(_2) @15
+      StorageDead(_1) @14
       return @15
 fn init @22
   _0: Square return (Receiver) @22
@@ -38,6 +40,7 @@ fn init @22
       _2 = const () @27
       FakeRead(_0) @22
       StorageDead(_2) @27
+      StorageDead(_1) @26
       return @27
 fn area @28
   _0: i32 return @31
@@ -53,6 +56,7 @@ fn area @28
       _0 = Mul(move _2, copy (*_1).base1.0) @32
       StorageDead(_3) @35
       StorageDead(_2) @33
+      StorageDead(_1) @29
       return @32
 fn top-level#0 @40
   _0: () return @40
@@ -66,6 +70,7 @@ fn measure @42
   bb0:
     * _0 = virtual area(copy _1) -> bb1 @46
   bb1:
+      StorageDead(_1) @43
       return @46
 fn make @50
   _0: i32 return @51

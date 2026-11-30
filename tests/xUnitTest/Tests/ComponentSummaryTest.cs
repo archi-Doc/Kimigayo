@@ -59,6 +59,19 @@ public class ComponentSummaryTest
 
     private const string Site = "Unsupported_Kd Array<TreeNode<T.(Tree).Child>>";
 
+    // SPEC 8.11.4 with 8.3.3 (R7-C5 CE): Pq's equation cuts the closure of T.(Pq).Up; NextN is N Next steps of Pq. Run is Runner's
+    // requirement `run` and Y's implementation of it, whose clause on T.(Pq).Up adds `effect confined` (RunsY).
+    private const string Pq = "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n";
+    private const string Next2 = ".(Pq).Next.(Pq).Next";
+    private const string Next10 = Next2 + Next2 + Next2 + Next2 + Next2;
+    private const string Next20 = Next10 + Next10;
+    private const string Next40 = Next20 + Next20;
+    private const string Next78 = Next40 + Next20 + Next10 + Next2 + Next2 + Next2 + Next2;
+    private const string Run = "run<T>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        T.(Pq).Up is Callable<(i32) -> i32>\n";
+    private const string RunTU = "run<T, U>(self: ref/Self, f: ref/T.(Pq).Up, g: ref/U) -> i32\n        T is Pq\n";
+    private const string Confined = "            effect confined\n";
+    private const string RunsY = "    public func " + Run + Confined + "        return 1\n";
+
     // The prototype's id, the queried Type, its premises (U a Type parameter when they name it) and SPEC's Owned, with a projection
     // family's located U as Error (F5 (a)). The Origin rows name an input Origin `a` or prove `x.a == static`.
     [Theory]
@@ -386,6 +399,27 @@ public class ComponentSummaryTest
     [InlineData("C6", "g208-2", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "")]
     [InlineData("C6", "g208-8", "contract Deep: Owned\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next.(Deep).Next\n" + Need + InspectWide, "")]
     [InlineData("guard", "g208n", "contract Deep\n    associate Next is Deep\n" + ManyWide + "    let field1: T.(Many).A1.(Deep).Next\n" + Need + InspectWide, "UnprovenConstraint_Kd: need(x@move)")]
+
+    // SPEC 8.11.4, 8.3.3 Limits (R7-C5 CE; DECISIONS BU-22): the Callable effect bound is a proof part. Where the scope states no premise
+    // with a covering receiver, an applying bound and a signature that can match, the miss is exact, with no limit read (rev-cfx,
+    // rev-cfx-sig, rev-cfx-rcv: I); where one is stated and the cut rows miss it, the miss is the limit's alone (tw-veq80, ce-b2-v with
+    // an abstract signature, c5-eff-v beside a Proven conjunct: V with the limit), and an exact refutation elsewhere decides over it
+    // (c5-eff, I, made to pass by C5r3). rev-cfx-u is I by 8.2.3 (no premise relates U to T: ICI alone) and asserts that label, Explicit
+    // until Binding.TypeIdentity publishes the fact that refutes U's class against T.(Pq).Up's past the cut (G1601): its ICI rested on
+    // T.(Pq).Up's Limited reading, so C5-CE reports the limit's record alone by rule W. The V rows and ce-cfx-r (a complete closure) guard
+    // Proven and Refuted.
+    [InlineData("C5-CE", "rev-cfx", Pq + "contract Runner\n    func " + Run + "struct Y\n    Self is Runner\n" + RunsY, "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("C5-CE", "rev-cfx-sig", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n        U is Callable<(i64) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "        U is Callable<(i64) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("C5-CE", "rev-cfx-rcv", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<uniq, (i32) -> i32>\n        U is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<uniq, (i32) -> i32>\n" + Confined + "        U is Callable<(i32) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner")]
+    [InlineData("G1601", "rev-cfx-u", Pq + "contract Runner\n    func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n        U is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func " + RunTU + "        T.(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "        U is Callable<(i32) -> i32>\n" + Confined + "        return 1\n", "IncompatibleContractImplementation_Kd: Self is Runner", Explicit = true)]
+    [InlineData("C5-CE", "tw-veq80", Pq + "contract Runner\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("C5-CE", "ce-b2-v", Pq + "contract Runner\n    func run<T, S>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        S is Pq\n        T.(Pq).Up is Callable<(S.(Pq).Up) -> i32>\n        T" + Next78 + ".(Pq).Up is Callable<(S" + Next78 + ".(Pq).Up) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    public func run<T, S>(self: ref/Self, f: ref/T.(Pq).Up) -> i32\n        T is Pq\n        S is Pq\n        T.(Pq).Up is Callable<(S.(Pq).Up) -> i32>\n" + Confined + "        return 1\n", "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("C5-CE", "c5-eff-v", Pq + "contract Runner\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    associate Runner.B is i32\n" + RunsY, "AnalysisLimit_Kd: Self is Runner")]
+    [InlineData("C5", "c5-eff", "struct Plain\n    let x: i32\n" + Pq + "contract Runner\n    associate B is Copy\n    func " + Run + "        T" + Next78 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n    associate Runner.B is Plain\n" + RunsY, "UnsatisfiedConstraint_Kd: Self is Runner", Explicit = true)]
+    [InlineData("guard", "rev-cfx-v", Pq + "contract Runner\n    func " + Run + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "rev-cfx-eq20", Pq + "contract Runner\n    func " + Run + "        T" + Next20 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "rev-cfx-eq40", Pq + "contract Runner\n    func " + Run + "        T" + Next40 + ".(Pq).Up is Callable<(i32) -> i32>\n" + Confined + "struct Y\n    Self is Runner\n" + RunsY, "")]
+    [InlineData("guard", "ce-cfx-r", "contract Pq\n    associate Next is Pq\n    associate Up\ncontract Runner\n    func " + Run + "struct Y\n    Self is Runner\n" + RunsY, "IncompatibleContractImplementation_Kd: Self is Runner")]
     public void LimitsAndStoredProjectionsHaveTheirVerdicts(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

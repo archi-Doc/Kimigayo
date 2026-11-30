@@ -42,6 +42,7 @@ fn discard @13
   bb1:
       StorageDead(_2) @26 s1
       _0 = const () @24 s1
+      StorageDead(_1) @22
       return @24
 fn address @29
   _0: () return @37
@@ -56,6 +57,7 @@ fn address @29
   bb1:
       StorageDead(_2) @40 s1
       _0 = const () @38 s1
+      StorageDead(_1) @36
       return @38
 fn widen @43
   _0: s/Base return @50
@@ -80,6 +82,7 @@ fn widen @43
   bb3:
       drop _1 -> bb4 [elide] @48
   bb4:
+      StorageDead(_1) @48
       goto bb2 @43
   bb5:
       drop _2 -> bb6 [elide] @54 s1
@@ -102,6 +105,7 @@ fn widen @43
       StorageDead(_2) @54 s1
       drop _1 -> bb12 [elide] @48
   bb12:
+      StorageDead(_1) @48
       unreachable @52
 fn inspect @60
   _0: i32 return @67
@@ -125,6 +129,7 @@ fn inspect @60
   bb3:
       drop _1 -> bb4 [keep] @65
   bb4:
+      StorageDead(_1) @65
       goto bb2 @60
   bb5:
       StorageDead(_2) @69 s1
@@ -140,6 +145,7 @@ fn inspect @60
       StorageDead(_2) @69 s1
       drop _1 -> bb9 [keep] @65
   bb9:
+      StorageDead(_1) @65
       unreachable @68
 fn mixed @79
   _0: () return @91
@@ -162,6 +168,7 @@ fn mixed @79
       _0 = const () @92 s1
       drop _1 -> bb3 [elide] @89
   bb3:
+      StorageDead(_1) @89
       return @92
 fn make @99
   _0: () return @106
@@ -198,6 +205,8 @@ closure @110
   b0: T Owning
   bb0:
     * _0 = adapt(copy _2, const type i32): s/i32 shorthand @114
+      StorageDead(_2) @111
+      StorageDead(_1) @110
       return @114
 fn take @123
   _0: s/i32 return @135
@@ -219,6 +228,7 @@ fn take @123
   bb3:
       drop _1 -> bb4 [elide] @130
   bb4:
+      StorageDead(_1) @130
       goto bb2 @123
   bb5:
       drop _2 -> bb6 [elide] @139 s1
@@ -235,6 +245,7 @@ fn take @123
       StorageDead(_2) @139 s1
       drop _1 -> bb10 [elide] @130
   bb10:
+      StorageDead(_1) @130
       unreachable @137
 fn give @142
   _0: t/i32 return @149
@@ -305,6 +316,7 @@ fn peek @158
   bb3:
       drop _1 -> bb4 [keep in v0; elide in v1] @165
   bb4:
+      StorageDead(_1) @165
       goto bb2 @158
   bb5:
       StorageDead(_2) @169 s1
@@ -320,6 +332,7 @@ fn peek @158
       StorageDead(_2) @169 s1
       drop _1 -> bb9 [keep in v0; elide in v1] @165
   bb9:
+      StorageDead(_1) @165
       unreachable @168
 fn poke @179
   _0: () return @188
@@ -340,6 +353,7 @@ fn poke @179
       StorageDead(_2) @190 s1
       drop _1 -> bb2 [elide] @186
   bb2:
+      StorageDead(_1) @186
       return @189
 fn cast @200
   _0: () return @208
@@ -361,6 +375,8 @@ fn cast @200
   bb2:
       StorageDead(_4) @216 s1
       _0 = const () @209 s1
+      StorageDead(_2) @207
+      StorageDead(_1) @205
       return @209
 fn init @220
   _0: Base return (Receiver) @220

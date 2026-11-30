@@ -37,7 +37,8 @@ public partial class ResultPremiseTest
 
     // SPEC 14.2.2, 10.2, 15.3.6, 15.6.4 step 1 (PLAN G517): a function's or a `get`'s single-item body returns its value, so it is fitted
     // as its `return` twin is: a call region reaching the result through a Field read or an enclosing call's argument is solved by that
-    // use (each expression form Unsupported_Kd before), and an invalid twin keeps its relation's record in both forms.
+    // use (each expression form Unsupported_Kd before), and an invalid twin keeps its relation's record in both forms; `local`'s Loan
+    // on `n` also conflicts at n's storage end, its written Type (G1549; an added record, counted by DECISIONS Q13).
     [Theory]
     [InlineData("field", MakeH2, "func g(q: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(q)).r", "")]
     [InlineData("field in selection", MakeH2, "func g(c: bool, q: ref/i32) -> Option<ref/i32 during q>", "if c => mk(.Some(q)).r else => .None", "")]
@@ -50,7 +51,7 @@ public partial class ResultPremiseTest
     [InlineData("function argument", MakeH2 + WrapH2 + "func wrapw(h: H2 during c) -> W during c => W.init(h@move)\n", "func g(q: ref/i32) -> W during q", "wrapw(mk(.None))", "")]
     [InlineData("get", Getter, "        get() -> Option<ref/i32 during a>", "H2.init(.Some(self.q)).r", "")]
     [InlineData("other", MakeH2, "func g(q: ref/i32, p: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(p)).r", "UnprovenOriginRelation_Kd mk(.Some(p)).r")]
-    [InlineData("local", MakeH2, "func g(n: i32, q: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(n@ref)).r", "UnsatisfiedOriginRelation_Kd mk(.Some(n@ref)).r")]
+    [InlineData("local", MakeH2, "func g(n: i32, q: ref/i32) -> Option<ref/i32 during q>", "mk(.Some(n@ref)).r", "ComparisonLoanConflict_Kd i32; UnsatisfiedOriginRelation_Kd mk(.Some(n@ref)).r")]
     [InlineData("get other", Getter, "        get() -> Option<ref/i32 during a>", "H2.init(.Some(self.p)).r", "UnprovenOriginRelation_Kd H2.init(.Some(self.p)).r")]
     public void ASingleItemBodyFitsItsResultAsItsReturnTwin(string form, string declarations, string signature, string value, string records)
     {

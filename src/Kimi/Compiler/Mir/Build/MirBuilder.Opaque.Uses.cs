@@ -107,7 +107,8 @@ internal sealed partial class MirBuilder
             error.VisitChildren(this.keptOperands ??= new(this));
         }
 
-        var (count, last) = (this.kept.Count, start - 1);
+        var count = this.kept.Count;
+        var last = start - 1;
         for (var i = start; i < count; i++)
         {
             var part = this.kept[i].Node;
