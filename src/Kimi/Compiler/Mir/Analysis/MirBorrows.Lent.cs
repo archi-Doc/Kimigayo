@@ -2,24 +2,27 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's exact lent positions (SPEC 15.6.3: a Reborrow carries its parent's Loans and lends a part of its referent; 15.6 Addresses and 5.7
+// A5's lent positions (SPEC 15.6.3: a Reborrow carries its parent's Loans and lends a part of its referent; 15.6 Addresses and 5.7
 // Reading a Field through a dereference: a read states the Origin of the last borrow or raw pointer dereferenced; Z5-F, the owner's O-482
-// (a)): the storage a Place denotes, where the body forms it exactly, as a position, a root key (Key) and a run of steps that passes no
-// borrow or raw Deref, for a Place of the view (Lent). A Place that passes no borrow or raw Deref is its own position. Past one, its
-// position is the lent position of the borrow whose reference the last such Deref goes through (Lender), followed by the steps after
-// that Deref; that borrow is found by the stores of the reference's root (MirBorrows.Loans' store
-// record, the one writer of a local's stores): its one store, through whole Copies and Moves and a Tuple's or fixed array's operands.
-// There is none (-1) where no one borrow forms the reference: an argument's, a call's result, a local stored twice, into a part or
-// written through a pointer (ExposedHolder; an own-step entry's OwnerExposed is not read), a reference reached past a Deref, a runtime
-// Index or a Downcast, a Cast, an Adt or Fill aggregate.
+// (a)): the storage a Place denotes, as a position, a root and a run of steps that passes no borrow or raw Deref, for a Place of the view
+// (Lent). A Place that passes no borrow or raw Deref is its own position. Past one, its position is the lent position of the borrow whose
+// reference the last such Deref goes through (Lender), followed by the steps after that Deref; that borrow is found by the stores of the
+// reference's root (MirBorrows.Loans' store record, the one writer of a local's stores): its one store, through whole Copies and Moves and
+// a Tuple's or fixed array's operands. A position whose root is a root of the view is closed: the body forms it exactly (LentClosed).
+// Where no one borrow forms the reference (Lender's none: an argument's, a call's result, a local stored twice, into a part or written
+// through a pointer (ExposedHolder; an own-step entry's OwnerExposed is not read), a reference reached past a Deref, a runtime Index or a
+// Downcast, a Cast, an Adt or Fill aggregate), the position is open (G1301): opened at that Deref, its run the steps after it. A cycle of
+// stores lends none (-1).
 // A position's steps keep their kinds, classes, arguments and prefixes; a resolved step's Prefix is its own Place's, whose Type it reads.
-// Each step applies to a body Place (Applied; G1276, E-a): the Place the position's steps before it name from the position's root (the
-// root for the first step; for a later step, its Prefix row where that row continues the previous step's Place, so named, by the
-// previous step); else its Prefix row from the root of the walk that gave it: the position's root in the first segment, else the root
-// of the walk past whose Deref the step follows (a lender's or the Place's own).
+// Each step applies to a body Place (Applied; G1276, E-a): the Place the position's steps before it name from the position's root (for
+// the first step, a closed root itself, an open one's Prefix row past its Deref; for a later step, its Prefix row where that row
+// continues the previous step's Place, so named, by the previous step); else its Prefix row from the root of the walk that gave it: the
+// position's root in the first segment, else the root of the walk past whose Deref the step follows (a lender's or the Place's own).
 // A position is kept as its frontier (G1301, design Revision 2c B2, Revision 2d R1): what its readers read of its run and nothing more:
-// its root key; Owner's state at the run's end (MirBorrows.Addresses' Owner: the owner step's Place and its node, or none); and the
-// run's last step with the Place it applies to (none for an empty run). A node is Binding's key of the owner's part (PlaceKey.Root of
+// its origin (the Loan the borrow its closed run starts from issues, loanAt; -1 for an open one or none); its root (a closed one's root,
+// Projection 0; an open one's, Projection -1, the root of the walk past whose Deref it was opened); Owner's state at the run's end
+// (MirBorrows.Addresses' Owner: the owner step's Place and its node, or none); and the run's last step with the Place it applies to
+// (none for an empty run). A node is Binding's key of the owner's part (PlaceKey.Root of
 // the owner Place's Type, then TyCtxt.Select of the part, for a Case then its first position, and of each inline step after it),
 // interned by (part, key), since two parts may reach one key; it keeps the first path met to it within its part as its representative
 // (its parent node and step), whose positions Owned reads: within one part any path to a node answers alike (TyCtxt.WrittenAt's
@@ -31,16 +34,16 @@ namespace Kimi.Compiler.Mir;
 // a borrow's by its location and a whole local's lender by the local, so each store is followed once per view and each position composed
 // once, from its lender's frontier and its own steps in their count (one Select per inline step), no run copied; the lender chain is
 // a loop, not a recursion. Each store followed and each step composed is Work. Lent resolves in its own step buffer, so the one step
-// walk may ask it. Readers: MirBorrows.Addresses' Place (R-C: a frontier's owner Place and node, Representative); MirBorrows.Puns'
-// PunRead (LentExactly); the Lent rows (LentPath).
+// walk may ask it. Readers: MirBorrows.Addresses' Place (R-C: a frontier's owner Place and node, Representative, LentClosed);
+// MirBorrows.Puns' PunRead (LentExactly: closed positions only); the Lent rows (LentPath, LentClosed).
 // Must not issue a Loan, carry a value, record a problem, intern projections or compare Types (a node's key is interned as Binding
 // publishes it).
 internal sealed partial class MirBorrows
 {
     private const int Unmade = -2; // lentAt, lenderOf: not made yet.
 
-    private readonly MirTable<(int Root, int Projection)> lentOf = new(); // By a Place asked: its exact lent position, -1 for none.
-    private readonly List<(int Root, MirPlace Owner, int Node, MirStep Last, MirPlace At)> frontiers = []; // The view's positions (Node -1: no owner; At's Projection -1: an empty run).
+    private readonly MirTable<(int Root, int Projection)> lentOf = new(); // By a Place asked: its lent position, -1 for none.
+    private readonly List<(int Origin, MirPlace Root, MirPlace Owner, int Node, MirStep Last, MirPlace At)> frontiers = []; // The view's positions (Root's Projection -1: open; Node -1: no owner; At's Projection -1: an empty run).
     private readonly List<(int Part, PlaceKey Key, int Parent, MirStep Step)> lentNodes = []; // The frontiers' nodes, each with its representative's parent (-1 at its part's own node) and step.
     private readonly Dictionary<(int Part, PlaceKey Key), int> lentNodeOf = []; // A node by its part and key.
     private readonly List<(int Start, int Count, int Location, int Root)> lending = []; // Resolve: each Deref passed, its suffix, its lender to keep and the suffix's root.
@@ -49,11 +52,12 @@ internal sealed partial class MirBorrows
     private MirStep[] lentWalk = []; // Lent's own step buffer (Resolved).
     private MirStep[] suffixes = []; // Resolve: the steps after each Deref passed.
     private MirStep[] composed = []; // Exact: a frontier's last step, then the steps composed with it.
-    private int[] lentAt = []; // By location: a borrow's exact lent position, -1 for none, or Unmade.
+    private int[] lentAt = []; // By location: a borrow's lent position, -1 for none, or Unmade.
     private int[] lenderOf = []; // By local: the borrow its whole reference holds (Lender), -1 for none, or Unmade.
     private bool lentBegun; // Whether the view's positions are begun (Lend), at its first Lent.
 
-    /// <summary>Gets a Place's exact lent position (see <see cref="LentPath"/>), -1 for none; after the view's Addresses pre-pass.</summary>
+    /// <summary>Gets a Place's lent position (see <see cref="LentPath"/>), closed where the body forms it exactly (<see cref="LentClosed"/>),
+    /// else open; -1 for none (a cycle of stores); after the view's Addresses pre-pass.</summary>
     /// <param name="place">A Place of the view's body.</param>
     /// <returns>The position.</returns>
     internal int Lent(MirPlace place)
@@ -76,7 +80,7 @@ internal sealed partial class MirBorrows
     /// <returns>The Place they start from.</returns>
     internal MirPlace LentPath(int position, List<MirStep> steps)
     {
-        var (root, owner, node, last, at) = this.frontiers[position];
+        var (_, root, owner, node, last, at) = this.frontiers[position];
         steps.Clear();
         for (var i = node; i >= 0; i = this.lentNodes[i].Parent)
         {
@@ -89,8 +93,13 @@ internal sealed partial class MirBorrows
             steps.Add(last);
         }
 
-        return node >= 0 ? owner : at.Projection >= 0 ? at : new MirPlace(this.RootOf(root));
+        return node >= 0 ? owner : at.Projection >= 0 ? at : root;
     }
+
+    /// <summary>Gets whether a position is closed: its root is a root of the view, so the body forms the storage exactly.</summary>
+    /// <param name="position">A position of the view (<see cref="Lent"/>), or -1.</param>
+    /// <returns>Whether it is closed; false for -1.</returns>
+    internal bool LentClosed(int position) => position >= 0 && this.frontiers[position].Root.Projection == 0;
 
     // Forgets the view's positions, at the start of its Loans.
     private void Unlend() => this.lentBegun = false;
@@ -117,34 +126,37 @@ internal sealed partial class MirBorrows
         this.Work += locals + locations;
     }
 
-    // The exact position of the walk buffer's first `count` steps from a root, after the lenders `lending` lists: its root and steps where
-    // they pass no borrow or raw Deref; else the lent position of the borrow whose reference the last one goes through, then the steps after
-    // it; -1 for none. Each borrow passed is kept by its location, the deepest first.
+    // The position of the walk buffer's first `count` steps from a root, after the lenders `lending` lists: closed, its root and steps
+    // where they pass no borrow or raw Deref, with the Loan of the last borrow followed; else the lent position of the borrow whose
+    // reference the last one goes through, then the steps after it; open where Lender gives none: opened at that Deref, the steps after it
+    // composed; -1 where a borrow being made is met (a cycle of stores). Each borrow passed is kept by its location, the deepest first.
     private int Resolve(int root, int count)
     {
-        var (lent, suffixed) = (-1, 0);
+        var (lent, suffixed, origin) = (-1, 0, -1);
         while (true)
         {
             var deref = this.LastDeref(count);
-            if (deref < 0)
+            var location = deref < 0 ? -1 : this.Lender(new(root, this.walk[deref].Prefix));
+            if (location < 0)
             {
-                lent = this.Exact(this.Key(root), -1, this.walk.AsSpan(0, count), root);
+                // Closed where no Deref is left, else open at this Deref (Lender's none): an empty run from the root, then the steps.
+                var rooted = (deref < 0 ? origin : -1, new MirPlace(root, deref < 0 ? 0 : -1), default(MirPlace), -1, default(MirStep), new MirPlace(0, -1));
+                lent = this.Exact(rooted, this.walk.AsSpan(deref + 1, count - deref - 1), root);
                 break;
             }
 
             var length = count - deref - 1;
             MirDataflow.Grow(ref this.suffixes, suffixed + length);
             this.walk.AsSpan(deref + 1, length).CopyTo(this.suffixes.AsSpan(suffixed));
-            var location = this.Lender(new(root, this.walk[deref].Prefix));
-            if (location < 0 || this.lentAt[location] != Unmade)
+            if (this.lentAt[location] != Unmade)
             {
                 this.lending.Add((suffixed, length, -1, root));
-                lent = location < 0 ? -1 : this.lentAt[location];
+                lent = this.lentAt[location];
                 break;
             }
 
             this.lending.Add((suffixed, length, location, root));
-            (this.lentAt[location], suffixed) = (-1, suffixed + length); // Being made: a cycle of stores lends nothing exactly.
+            (this.lentAt[location], suffixed, origin) = (-1, suffixed + length, this.loanAt[location]); // Being made: a cycle of stores lends nothing.
             count = this.Borrowed(location, out root);
         }
 
@@ -156,21 +168,21 @@ internal sealed partial class MirBorrows
                 this.lentAt[location] = lent;
             }
 
-            lent = lent < 0 || length == 0 ? lent : this.Exact(this.frontiers[lent].Root, lent, this.suffixes.AsSpan(start, length), from);
+            lent = lent < 0 || length == 0 ? lent : this.Exact(this.frontiers[lent], this.suffixes.AsSpan(start, length), from);
         }
 
         return lent;
     }
 
-    // Whether every Place a reference may refer to has an exact lent position: the Place the borrow it holds lends (Lender), as a
+    // Whether every Place a reference may refer to has a closed lent position: the Place the borrow it holds lends (Lender), as a
     // Reborrow of it lends, or, for a whole local stored more than once (not an argument: its initial value is the caller's), each
     // referring store's (MirBorrows.Loans' Referring): a Ref's Place, or the referent of the reference a Reborrow, Copy or Move reads.
-    // Exact, it is a Place the body forms by Type-keeping steps alone (Lender follows no Cast, call or Adt), which its own Type
-    // designates (MirBorrows.Puns' PunRead).
+    // Closed, it is a Place the body forms by Type-keeping steps alone (Lender follows no Cast, call or Adt), which its own Type
+    // designates (MirBorrows.Puns' PunRead); an open position never is.
     private bool LentExactly(MirPlace reference)
     {
         this.Lend();
-        if (this.Resolved(reference, reborrow: true) >= 0)
+        if (this.LentClosed(this.Resolved(reference, reborrow: true)))
         {
             return true;
         }
@@ -187,7 +199,7 @@ internal sealed partial class MirBorrows
             var rvalue = statement.Rvalue.Kind == MirRvalueKind.Adapt ? cases.Adapt(statement.Rvalue, out _) : statement.Rvalue;
             var lent = rvalue.Kind == MirRvalueKind.Ref
                 ? this.Resolved(rvalue.Place, reborrow: false) : this.Resolved(this.body.Operands[rvalue.Start].Place, reborrow: true);
-            if (lent < 0)
+            if (!this.LentClosed(lent))
             {
                 return false;
             }
@@ -298,29 +310,30 @@ internal sealed partial class MirBorrows
         return lender;
     }
 
-    // A new position: the frontier of a root key's run, a position's (-1: an empty run) then the given steps, walked from the Place root
+    // A new position: the frontier of a position's run (an empty run's, for a new root) then the given steps, walked from the Place root
     // `from`, composed in their count: each given step takes its Place by Applied, from the position's last step; Owner walks that last
     // step and the given steps, an owner among them making its part's node, which each inline step after it moves by one Select; past
     // inline steps alone, the position's own owner stays and its node moves; any other step leaves none (as Owner over the whole run).
-    private int Exact(int root, int lent, ReadOnlySpan<MirStep> steps, int from)
+    // The origin and root stay the position's.
+    private int Exact((int Origin, MirPlace Root, MirPlace Owner, int Node, MirStep Last, MirPlace At) position, ReadOnlySpan<MirStep> steps, int from)
     {
-        var (_, owner, node, last, at) = lent >= 0 ? this.frontiers[lent] : (root, default, -1, default, new MirPlace(0, -1));
-        var (named, head) = (this.RootOf(root), at.Projection < 0 ? 0 : 1);
+        var (origin, root, owner, node, last, at) = position;
+        var head = at.Projection < 0 ? 0 : 1;
         MirDataflow.Grow(ref this.composed, steps.Length + 1);
         this.composed[0] = last;
         steps.CopyTo(this.composed.AsSpan(head));
         var run = this.composed.AsSpan(0, head + steps.Length);
-        var found = this.Owner(named, run, out _, out var inline);
+        var found = this.Owner(root.Root, run, out _, out var inline);
         owner = found >= 0 && found < head ? at : owner;
         for (var i = head; i < run.Length; i++)
         {
-            (at, last) = (this.Applied(named, from, at, last, run[i].Prefix), run[i]);
+            (at, last) = (this.Applied(root, from, at, last, run[i].Prefix), run[i]);
             owner = i == found ? at : owner;
         }
 
         if (found >= 0)
         {
-            node = cases.KnownTypeOf(new MirPlace(named, run[found].Prefix)) is { } instance
+            node = cases.KnownTypeOf(new MirPlace(root.Root, run[found].Prefix)) is { } instance
                 ? this.LentNode(run[found].Arg, types.Select(PlaceKey.Root(instance), run[found].Arg, []), -1, run[found]) : -1;
         }
         else if (inline < steps.Length)
@@ -335,26 +348,27 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += steps.Length;
-        this.frontiers.Add((root, node < 0 ? default : owner, node, last, at));
+        this.frontiers.Add((origin, root, node < 0 ? default : owner, node, last, at));
         return this.frontiers.Count - 1;
     }
 
     // The body Place a position's step applies to, after the Place `before` (Projection -1: none, the first step) of the step `last`:
-    // the Place the steps before it name from the position's root `named`, which passes no borrow or raw Deref (R4-M234), where the body
-    // has its row: the root itself for the first step; for a later one its Prefix row where that row continues the previous step's Place,
-    // so named, by the previous step (rows are independent of their roots, so a lender's row may name it: `*r` where r lends a handle's
-    // payload `*h`). Else the Prefix row from `from`, the root of the walk that gave the step: the position's root in the first segment
-    // (after a ConstIndex step), else past that walk's Deref.
-    private MirPlace Applied(int named, int from, MirPlace before, MirStep last, int prefix)
+    // the Place the steps before it name from the position's root, which passes no borrow or raw Deref (R4-M234), where the body has its
+    // row: for the first step, a closed root itself, and an open root's step its Prefix row from `from`, past the Deref it was opened at
+    // (or, after an empty run, the Deref the step follows); for a later one its Prefix row where that row continues the previous step's
+    // Place, so named, by the previous step (rows are independent of their roots, so a lender's row may name it: `*r` where r lends a
+    // handle's payload `*h`). Else the Prefix row from `from`, the root of the walk that gave the step: the position's root in the first
+    // segment (after a ConstIndex step), else past that walk's Deref.
+    private MirPlace Applied(MirPlace root, int from, MirPlace before, MirStep last, int prefix)
     {
         if (before.Projection < 0)
         {
-            return new(named, 0);
+            return root.Projection < 0 ? new(from, prefix) : root;
         }
 
         var row = this.body.Projections[prefix];
-        return before.Root == named && row.Prefix == before.Projection && row.Kind == last.Kind && row.Arg == last.Arg
-            ? new(named, prefix) : new(from, prefix);
+        return before.Root == root.Root && row.Prefix == before.Projection && row.Kind == last.Kind && row.Arg == last.Arg
+            ? new(root.Root, prefix) : new(from, prefix);
     }
 
     // A node: a part's key (Select's), interned by (part, key); a new one keeps its representative's parent node and step.

@@ -414,10 +414,11 @@ internal sealed partial class MirBorrows
     // enclosing one inline (read element by element, a Copy and a Move alike), adds what `@raw` of the layer's storage carries, the
     // parents and its own-step entry; another Place's is its layer.
     // R-C (SPEC 15.6 Holders, 15.6 Addresses): the read carries its Place's one own-step row (MirBorrows.Addresses: the entry of the body
-    // Place its owner step applies to at its exact lent position, direct or past a dereference (G1276); else the base's past a
-    // dereference; or none) with its parents whole. An Unplaced one (no exact position, no owner in its own steps: G1301's classes) may
-    // be any layer the storage it reads through holds: in a view whose borrow lends a layer's or enclosing Place (`tabling`) it carries its
-    // layer and its parents whole, rested (DECISIONS R7-M129); elsewhere its layer alone (G1301 D removes the gate).
+    // Place its owner step applies to at its lent position, closed or open, direct or past a dereference (G1276); else, in a cycle of
+    // stores, the base's past a dereference; or none) with its parents whole. An Unplaced one (no closed position, no step run naming an
+    // owner: G1301's classes) may be any layer the storage it reads through holds: in a view whose borrow lends a layer's or enclosing
+    // Place (`tabling`) it carries its layer and its parents whole, rested (DECISIONS R7-M129); elsewhere its layer alone (G1301 D removes
+    // the gate).
     private int Layered(int root, int projection, int layer, int parents)
     {
         var entry = this.OwnStepAt(root, projection);

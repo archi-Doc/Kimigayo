@@ -44,11 +44,12 @@ public sealed partial class MirBorrowsTest
 
         """;
 
-    // A call whose result keeps its argument's Origin, so a read through the result has no exact lent position (G1301's class 1).
+    // A call whose result keeps its argument's Origin, so a read through the result has no closed lent position (G1301's class 1).
     private const string PickR = "func pickR(r: ref/(raw/u8, i32)) -> ref/(raw/u8, i32) during r => r\n";
 
     // The read's Place, as the row writes it (the body's local names, `_n` for a temp), and the position A5 publishes for every Place of
-    // that text the body's statements use ("none": -1), each body line indented under `func f(fresh: raw/u8)`, `|` separating lines.
+    // that text the body's statements use ("none": no closed one), each body line indented under `func f(fresh: raw/u8)`, `|` separating
+    // lines.
     [Theory]
     [InlineData("t6a", "let b = Packet.init()|let e: (raw/u8, i32) = (null, 0)|let r = b@ref|let t = (e@ref, r@follow.pair@ref)|let x = t.1@follow.0", "", "(*t.1).0", "b.1.0")]
     [InlineData("t5a", "let b = Packet.init()|let d = Packet.init()|let rd = d@ref|let t = (b.pair@ref, rd@follow.pair@ref)|let x = t.1@follow.0", "", "(*t.1).0", "d.1.0")]
@@ -156,7 +157,7 @@ public sealed partial class MirBorrowsTest
             foreach (var place in places.Where(x => read is null || PlaceText(body, x) == read))
             {
                 var lent = borrows.Lent(place);
-                found.Add(lent < 0 ? "none" : PositionText(body, borrows.LentPath(lent, path), path));
+                found.Add(borrows.LentClosed(lent) ? PositionText(body, borrows.LentPath(lent, path), path) : "none");
             }
         }
 

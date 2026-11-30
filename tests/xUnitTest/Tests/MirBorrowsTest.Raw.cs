@@ -1778,7 +1778,7 @@ public sealed partial class MirBorrowsTest
     // handle's payload; oh3, oha: that payload's Deref past a whole-handle lender, oha's an address, which carries no Loan), else to its
     // Prefix row past the lender's Deref (Lent's Applied), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
     // two lender segments; pre: an enclosing Tuple; prw: a write; pru: a uniq lender) and a shared one (n2, n2v leave the limit). Where
-    // no exact position exists and the own steps name no owner, in a view whose borrow lends a layer's or enclosing Place (`tabling`), the
+    // no closed position exists and no step run names an owner, in a view whose borrow lends a layer's or enclosing Place (`tabling`), the
     // read carries its parents whole, rested (G1301 C, DECISIONS R7-M129): an access that conflicts only through them is the located
     // Unsupported_Kd at the access (mxe, rbc, rbc2, d14d, rv1d, ps1m, ps1b: by SPEC a conflict, with the Warning where an owner is
     // moved), one a decided entry of another holder meets keeps its record (mxq), and with none the program is accepted (tw3: a
@@ -1870,7 +1870,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // G1301 C (SPEC 5.7 Reading a Field through a dereference, 15.6 Holders, 15.6 Addresses; DECISIONS R7-M129; the owner's O-547 (a)):
-    // a read with no exact lent position whose own steps name no owner may be any layer the storage it reads through holds, so in a view
+    // a read with no closed lent position whose step runs name no owner may be any layer the storage it reads through holds, so in a view
     // with a borrow of a layer's or enclosing Place (`tabling`) it carries its parents whole, rested: an access that conflicts only
     // through them is the located Unsupported_Kd at the access, a conflict a decided entry gives keeps its record, an independent record
     // stays, and a valid program is accepted. The rows whose signature or declarations the template above lacks (UnplacedReads), with
@@ -2802,7 +2802,7 @@ public sealed partial class MirBorrowsTest
         ")) during c)) during e) => ()\n";
 
     // G1301 C's whole programs (AnUnplacedReadInATablingViewCarriesItsParentsRested), each after LentShapes and pickR: a read with no
-    // exact lent position whose own steps name no owner, in a view with a borrow of a layer's or enclosing Place.
+    // closed lent position whose step runs name no owner, in a view with a borrow of a layer's or enclosing Place.
     private static readonly Dictionary<string, string> UnplacedReads = new()
     {
         ["cy1"] = """
