@@ -248,6 +248,22 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.3 (a fixed expected Type), 10.1 step 6 (DECISIONS R7-M<n>): whether 10.2's structural part admits a candidate's known
+    // result `actual` at the fixed Type `expected` before selection, with no operation built and nothing recorded: it fits with no
+    // operation, or its one implicit operation delivers another Type (ExpectedAdaptation's probe). The expected-result filter's one
+    // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
+    private bool AdmitsAt(BoundType actual, BoundType expected, Koto use)
+        => this.FitsStructuralPartAt(actual, expected, use) || !ReferenceEquals(this.ExpectedAdaptation(use, actual, expected, recordPair: false), actual);
+
+    // SPEC 10.2, 7.7.4 (DECISIONS R7-M<n>): the Type a row of 10.2 other than "its complete Type" delivers for a known Type `actual` at
+    // the fixed Type `expected`, probed (no operation built, nothing recorded), in the rows' order: `expected` where the root erases to
+    // it (the erasure row: a Function Item or a concrete Closure at a common Function Type, ErasureSignatureFits; a part of an aggregate
+    // never erases here), else the one implicit operation's (ExpectedAdaptation's probe); null where neither delivers another Type.
+    // AdmitsAt and LateAdaptation read it.
+    private BoundType? AdaptedAt(BoundType actual, BoundType expected, Koto use)
+        => this.ErasureSignatureFits(actual, expected, use) ? expected
+            : this.ExpectedAdaptation(use, actual, expected, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
+
     // SPEC 3.5.3 value read: the safe value-reference layers of an operand are followed to their terminal Type, which is
     // read only when it is a read Type; any other referent, Copy or not, is never read implicitly. The node keeps its
     // reference Type.

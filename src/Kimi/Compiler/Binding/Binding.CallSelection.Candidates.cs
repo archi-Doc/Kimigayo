@@ -824,8 +824,7 @@ public sealed partial class Binding
             // Binding.OpenSlots (SPEC 10.8 Solving: a failed match makes the candidate inapplicable): a result holding an atom was formed by
             // the fills, and its fit holds at every atom, so where the fills agree in no structure (FillOpenSlots) the match decides (tw3).
             if (expected is not null && result is not null && ((result.ContainsOpenSlot && !expectedStructure) ||
-                (!this.FitsStructuralPartAt(result, this.ContractType(expected, scope), call) &&
-                ReferenceEquals(this.ExpectedAdaptation(call, result, this.ContractType(expected, scope), recordPair: false), result))))
+                !this.AdmitsAt(result, this.ContractType(expected, scope), call)))
             {
                 return CandidateApplicability.Inapplicable;
             }

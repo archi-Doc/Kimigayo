@@ -821,17 +821,17 @@ public sealed partial class Binding
             return this.SuppliedType(node);
         }
 
-        // As at the probes, a delivered Type that is `actual` itself means no operation only where the structural part misfits, as a formed
-        // one then delivers another Type; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
+        // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
+        // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
         // Temporary's), so the part takes the target.
-        var adapted = this.ErasureSignatureFits(actual, target, node) ? target : this.ExpectedAdaptation(node, actual, target, recordPair: false);
-        if (!this.FitsStructuralPartAt(actual, target, node) && ReferenceEquals(adapted, actual))
+        var adapted = this.AdaptedAt(actual, target, node);
+        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node))
         {
             return actual; // No implicit operation.
         }
 
         this.lateAdaptations.Add((node, target));
-        return adapted;
+        return adapted ?? actual;
     }
 
     // Records the write of a late Type to a bound node; a waiting one, which a call's waiting join holds (ClassifiedByCall), is bound at
