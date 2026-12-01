@@ -289,6 +289,12 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G<sig>). The fixed point's,
     // reset with OriginVariance.
     public StoragePosition Position { get; internal set; }
+
+    // SPEC 8.1.1, 8.1.2, 15.3.5 (G1466b): the strongest position at which a chain of the declaration reaches a pair argument's outer
+    // Origin, never above Position: an occurrence without its own Origin (a Type slot's `T`, the unannotated original `s/T`) stores it,
+    // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
+    // The fixed point's, reset with Position.
+    public StoragePosition OuterPosition { get; internal set; }
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>

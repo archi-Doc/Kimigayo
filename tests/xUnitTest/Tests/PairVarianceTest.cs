@@ -48,6 +48,13 @@ public sealed class PairVarianceTest
 
     private const string KeepItem = "struct Keep<I>\n    I is Iterator\n    let item: Option<I.Item>\n";
 
+    // A pair's original stated only in a stored Function Type's input, held by Feed, and the fits over Feed's and User's one slot (G1466b).
+    private const string SinkFeed = "struct Sink<s/T>\n    s is ref\n    let call: (s/T) -> i32\nstruct Feed {f}\n    let sink: Sink<ref/i32 during f>\n";
+
+    private const string LengthenFeed = "func lengthen(x: Feed during b, y: ref/i32 during a) -> Feed during a\n    origin a outlives b\n    return x@move";
+
+    private const string ShortenUser = "func shorten(x: User during a, y: ref/i32 during b) -> User during b\n    origin a outlives b\n    return x@move";
+
     // The target of an exclusive-admitting layer is invariant: the result fit requires a == b, as the concrete uniq form does.
     [Theory]
     [InlineData("s is owner or uniq")]
@@ -154,6 +161,16 @@ public sealed class PairVarianceTest
         View + "struct Q<s/T> {q}\n    s is ref\n    let w: s/T during q\n" +
         "func shorten(x: Q<ref/(View during a) during c> during d, y: ref/i32 during b) -> Q<ref/(View during b) during c> during d\n    origin a outlives b\n    return x@move",
         false)]
+    // A pair argument's outer Origin joins its slot's variance where its declaration stores the original (SPEC 8.1.1, 8.1.2, 15.3.5;
+    // G1466b): Feed's f, which only Sink's input reaches, is contravariant, so lengthening holds and shortening fails. An annotated
+    // original keeps its own Origin in the outer Origin's place, so W's is Phantom and invariant, in a signature (Sink {a}) or stored
+    // (Holder4), while HP's unannotated original is covariant; beside P's stored bare target the slot's one variance is invariant.
+    [InlineData(SinkFeed + LengthenFeed, false)]
+    [InlineData(SinkFeed + "func shorten(x: Feed during a, y: ref/i32 during b) -> Feed during b\n    origin a outlives b\n    return x@move", true)]
+    [InlineData("struct Sink<s/T> {a}\n    s is ref\n    let call: (s/T during a) -> i32\nstruct Feed {f}\n    let sink: Sink<ref/i32 during f> during static\n" + LengthenFeed, true)]
+    [InlineData(DeclaredOriginSlotTest.PairTarget + "    let call: (s/T) -> i32\nstruct Feed {f}\n    let p: P<ref/i32 during f>\n" + LengthenFeed, true)]
+    [InlineData("struct Holder4<s/T> {a}\n    s is owner or ref\n    let item: s/T during a\nstruct User {r}\n    let h: Holder4<ref/i32 during r> during static\n" + ShortenUser, true)]
+    [InlineData("struct HP<s/T>\n    s is owner or ref\n    let item: s/T\nstruct User {r}\n    let h: HP<ref/i32 during r>\n" + ShortenUser, false)]
     public void AVariancePositionCountsInEveryCase(string declarations, bool unproven)
         => Assert.Equal(
             unproven ? [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)] : [],

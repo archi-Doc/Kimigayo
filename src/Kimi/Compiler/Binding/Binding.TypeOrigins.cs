@@ -391,7 +391,7 @@ public sealed partial class Binding
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, ref changed);
+            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
             this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
         }
         finally
@@ -401,9 +401,9 @@ public sealed partial class Binding
     }
 
     // A part's own layer, reached by one edge of the walk: its occurrence of a slot, its Origin and its raw Origin (G1466b). Each edge
-    // walks it, revisits included, so the layer's position needs no bit of visitedParts' state: the joins are idempotent and
-    // KeeperList drops duplicates.
-    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed)
+    // walks it, revisits included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent and
+    // KeeperList drops duplicates. `outer` is where the edge stores the layer's outer Origin (SPEC 8.1.1), never above `position`.
+    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -436,17 +436,27 @@ public sealed partial class Binding
                     slot.Position = position;
                     changed = true;
                 }
+
+                // SPEC 8.1.1, 8.1.2 (G1466b): an occurrence without its own Origin, a Type slot's `T` or the unannotated original `s/T`,
+                // stores the argument's outer Origin too; an annotated original or a bare target keeps only the target.
+                if (type.Kind == BoundTypeKind.Parameter && type.Origin is null && outer > slot.OuterPosition)
+                {
+                    slot.OuterPosition = outer;
+                    changed = true;
+                }
             }
         }
 
         if (type.Origin is { } origin)
         {
             // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse), kept by its target in those cases;
-            // a use of none still counts toward variance. Only stored content is a use.
+            // a use of none still counts toward variance. Only stored content is a use; an outer Origin is stored where the edge stores
+            // it (G1466b), another layer's Origin (a Slice's) where its part is.
+            var at = HasOuterOrigin(type) ? outer : position;
             var conditional = TryPairLayer(type, out var whole, out var target);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var use = position != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
-            this.AccumulateOrigin(origin, schema, polarity, use, position, ref changed);
+            var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
+            this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
             if (use != default)
             {
                 this.Keep(schema, origin, conditional ? target : this.BorrowReferent(type, out _, out _), null, use.Binders);
@@ -511,6 +521,7 @@ public sealed partial class Binding
         {
             StoragePosition component;
             int sign;
+            GenericSlot? argument = null;
             if (i >= type.Components.Count)
             {
                 if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
@@ -534,13 +545,14 @@ public sealed partial class Binding
                 // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
                 // position.
                 sign = ComposePolarity(polarity, variance);
+
+                // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
+                // variance is.
+                argument = type.Kind == BoundTypeKind.Constructed && declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i] : null;
                 component = type.Kind switch
                 {
                     BoundTypeKind.Function => StoragePosition.Signature,
-
-                    // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
-                    // variance is.
-                    BoundTypeKind.Constructed => declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i].Position : StoragePosition.Stored,
+                    BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
                     BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
                         or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
                     _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
@@ -548,7 +560,11 @@ public sealed partial class Binding
             }
 
             var at = component < position ? component : position;
-            this.RequirementLayer(parts.Types[i], schema, sign, at, ref changed);
+
+            // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
+            // (OuterPosition, never above Position); every other part's layer at `at`.
+            var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
+            this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
                 this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
@@ -559,7 +575,7 @@ public sealed partial class Binding
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
         if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
         {
-            this.RequirementLayer(signature, schema, polarity, inSignature, ref changed);
+            this.RequirementLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
             if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
             {
                 this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);

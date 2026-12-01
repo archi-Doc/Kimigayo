@@ -143,6 +143,7 @@ public sealed partial class Binding
                 schema.Origins[0].Requirement = new(LoanRequirement.Ref, default);
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
+                schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
             // SPEC 15.3.5: a Loan<T> Field is analyzed as storing its borrow Type T.
@@ -150,6 +151,7 @@ public sealed partial class Binding
             {
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
                 schema.GenericSlots[0].Position = StoragePosition.Stored;
+                schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
             if (!OriginRequirementRows.TryGetValue(node, out var work))

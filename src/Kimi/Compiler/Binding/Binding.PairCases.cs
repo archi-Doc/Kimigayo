@@ -62,6 +62,13 @@ public sealed partial class Binding
         return binder.Scope;
     }
 
+    /// <summary>Tests whether a layer's Origin is an outer Origin (SPEC 8.1.1's "Outer Origin: yes" rows, 8.1.2): a safe borrow's, the
+    /// one <see cref="Form"/> keeps, or a pair layer's outer-Origin slot (<see cref="OuterOrigin"/>). A Slice's own Origin is none.</summary>
+    /// <param name="layer">A Type.</param>
+    /// <returns>Whether its Origin is its outer Origin.</returns>
+    internal static bool HasOuterOrigin(BoundType layer)
+        => IsBorrow(layer.Semantics) || TryPairLayer(layer, out _, out _);
+
     /// <summary>Tells whether a bare acquisition of a pair-layer Place Reborrows in some admitted case (SPEC 8.14): the use is then
     /// exclusive in that case, the strongest a Closure's receiver can be over its cases (SPEC 7.7.3).</summary>
     /// <param name="type">The stored Type of the Place.</param>

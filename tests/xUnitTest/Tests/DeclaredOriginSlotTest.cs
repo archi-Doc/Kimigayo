@@ -37,6 +37,12 @@ public class DeclaredOriginSlotTest
 
     private const string Cell = "struct Cell {c}\n    let r: uniq/i32 during c\n";
 
+    // SPEC 8.1.1, 8.1.2 (G1466b): Whole stores its pair's original unannotated, so a pair argument's outer Origin with it; Outer passes
+    // its unannotated original to Holder, which keeps its own Origin in the outer Origin's place.
+    private const string Whole = "struct Whole<s/T>\n    s is owner or uniq\n    let item: s/T\n";
+
+    private const string OuterHolder = PairAnnotationBindingTest.HolderOwnerUniq + "struct Outer<s/T> {b}\n    s is owner or uniq\n    let h: Holder<s/T> during b\n";
+
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
     [InlineData("struct Pair {source}\n    let first: ref/i32 during source\n    let second: ref/i32 during souce\n", "souce", "header", "{source}")]
@@ -172,7 +178,11 @@ public class DeclaredOriginSlotTest
     // it, in a result, under a double reversal, in a pair binder's case, and at a projection of the slot; a Field keeping it beside a
     // signature's `uniq` layer keeps it. A Type argument is stored where its declaration stores the parameter (O-541 (i); PLAN G1466):
     // a slot only Reader's or Marker's argument states is Phantom, as is one only a pair's target states in a signature (Q), while a
-    // stored target (P), a pair argument's outer Origin and the entries of a Dictionary's owning iterator keep theirs.
+    // stored target (P) and the entries of a Dictionary's owning iterator keep theirs. A pair argument's outer Origin is stored where
+    // its declaration stores the original unannotated (SPEC 8.1.1, 8.1.2; G1466b): Whole's, through Outer's unannotated pass and beside
+    // an annotated original keep it; an annotated original keeps its own Origin in its place (Holder, also through OuterHolder and
+    // Outer's `s/T during b`, and beside its target's own Origin r2), and an original only a signature states (P's call) stores none;
+    // a Slice's own Origin is no outer Origin (8.1.1's owner row).
     [Theory]
     [InlineData("struct W<T> {s}\n    let p: raw/T during s", "InvalidOriginBinding_Kd: raw/T during s")]
     [InlineData("struct W<T> {s}\n    let keep: Loan<ref/T during s>\n    let p: raw/T during s", null)]
@@ -202,6 +212,19 @@ public class DeclaredOriginSlotTest
     [InlineData("struct View {v}\n    let r: ref/i32 during v\n" + PairTarget + "struct U {a, b}\n    origin a outlives b\n    let p: P<ref/(View during a) during b>\n    let at: raw/i32 during a", null)]
     [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let holder: Holder<uniq/i32 during r> during q\n    let at: raw/i32 during q", null)]
     [InlineData("struct Keep {a}\n    let it: DictionaryOwningIterator<i32, ref/i32 during a>\n    let at: raw/i32 during a", null)]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let holder: Holder<uniq/i32 during r> during q\n    let at: raw/i32 during r", "InvalidOriginBinding_Kd: raw/i32 during r")]
+    [InlineData(OuterHolder + "struct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during r", "InvalidOriginBinding_Kd: raw/i32 during r")]
+    [InlineData(OuterHolder + "struct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during q", null)]
+    [InlineData(
+        Whole + "struct Outer<s/T> {b}\n    s is owner or uniq\n    let h: Whole<s/T during b>\nstruct User {r, q}\n    let o: Outer<uniq/i32 during r> during q\n    let at: raw/i32 during r",
+        "InvalidOriginBinding_Kd: raw/i32 during r")]
+    [InlineData(Whole + "struct Outer<s/T>\n    s is owner or uniq\n    let h: Whole<s/T>\nstruct User {r}\n    let o: Outer<uniq/i32 during r>\n    let at: raw/i32 during r", null)]
+    [InlineData(Whole + "struct User {r}\n    let h: Whole<uniq/i32 during r>\n    let at: raw/i32 during r", null)]
+    [InlineData("struct H7<s/T> {a}\n    s is owner or uniq\n    let item: s/T during a\n    let whole: s/T\nstruct User {r, q}\n    let h: H7<uniq/i32 during r> during q\n    let at: raw/i32 during r", null)]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r1, r2, q}\n    origin r2 outlives r1\n    let h: Holder<uniq/(ref/i32 during r2) during r1> during q\n    let at: raw/i32 during r1", "InvalidOriginBinding_Kd: raw/i32 during r1")]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r1, r2, q}\n    origin r2 outlives r1\n    let h: Holder<uniq/(ref/i32 during r2) during r1> during q\n    let at: raw/i32 during r2", null)]
+    [InlineData(PairTarget + "    let call: (s/T) -> i32\nstruct Feed {f}\n    let p: P<ref/i32 during f>\n    let at: raw/i32 during f", "InvalidOriginBinding_Kd: raw/i32 during f")]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let h: Holder<Slice<i32> during r> during q\n    let at: raw/i32 during r", null)]
     public void ARawLayerStatesNoPhantomSlot(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
 
@@ -228,7 +251,8 @@ public class DeclaredOriginSlotTest
     // SPEC 15.2.4, 15.3.5, 15.4.2 (PLAN G1456): a stored Function Type's `uniq` layer is no use of its slot, so `static` supplies a slot
     // only such a layer states (Sink) or a `ref` Field keeps beside it (Mixed). So it does a slot only a Type argument states that its
     // declaration stores in a signature or nowhere, a pair's target included (O-541 (i); PLAN G1466), and not one the declaration also
-    // stores (the slot's strongest reach), a pair's stored target or an owning iterator's element.
+    // stores (the slot's strongest reach), a pair's stored target or an owning iterator's element. So it does a pair argument's outer
+    // Origin that its declaration stores only as the target (P; SPEC 8.1.1, 8.1.2; G1466b), and not one stored whole (Whole).
     [Theory]
     [InlineData("struct Sink {s}\n    let call: (uniq/i32 during s) -> i32\nfunc f(x: Sink during static) => ()", null)]
     [InlineData(Mixed + "func f(x: Mixed during static) => ()", null)]
@@ -240,6 +264,8 @@ public class DeclaredOriginSlotTest
     [InlineData(Cell + PairTarget + "struct U2 {a}\n    let p: P<ref/(Cell during a) during a>\nfunc keep(x: U2 during static) => ()", "a")]
     [InlineData("struct Keep2 {a}\n    let it: DictionaryOwningIterator<i32, uniq/i32 during a>\nfunc keep(x: Keep2 during static) => ()", "a")]
     [InlineData("struct Keep3 {a}\n    let it: FixedArrayOwningIterator<uniq/i32 during a, [2 of uniq/i32 during a]>\nfunc keep(x: Keep3 during static) => ()", "a")]
+    [InlineData(PairTarget + "struct User {r}\n    let p: P<uniq/i32 during r>\nfunc keep(x: User during static) => ()", null)]
+    [InlineData(Whole + "struct User {r}\n    let h: Whole<uniq/i32 during r>\nfunc keep(x: User during static) => ()", "r")]
     public void StaticSuppliesASlotOnlyASignatureMakesUniq(string declarations, string? slot)
         => Assert.Equal(
             slot is null ? [] : [$"{nameof(DiagnosticCode.InvalidOriginBinding_Kd)}: static cannot supply uniq for Origin slot {slot}"],
