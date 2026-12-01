@@ -115,11 +115,13 @@ internal sealed partial class TyCtxt
             a.LengthArguments.AsSpan().SequenceEqual(b.LengthArguments) && a.Components.Count == b.Components.Count &&
             a.OriginArguments.Count == b.OriginArguments.Count && ReferenceEquals(a.RawOrigin, b.RawOrigin);
 
-    // SPEC 6.1.3 (DECISIONS R7-M153, BU-60): the one producer of a holder's instance from an instance of a definition nested in it at any
-    // depth (Chain): the instance itself where it is the holder's; else the suffix of its columns from the holder's base, with its
-    // declaring Type, the chain's Container occurrence, and no Self, Origins or inputs (no chain level has an Origin slot, SPEC 15.3), so
-    // the two agree modulo Origins (KD1); null where the holder is no function or accessor level of the instance's chain, or the instance
-    // does not hold the whole chain.
+    // SPEC 6.1.3, 8.13.1, 8.13.3 (DECISIONS R7-M153, BU-60): the one producer of a holder's instance from an instance of a definition
+    // nested in it at any depth (Chain), or of the function whose closed key selects the holder (Implementation: a specialization
+    // declares no slot and runs under its original's instance): the instance itself where it is the holder's; else the suffix of its
+    // columns from the holder's base, past its last column for a selected specialization, with its declaring Type, the chain's Container
+    // occurrence, and no Self, Origins or inputs: a holder's instance is read only through its Origin-erased key (KD1, SPEC 8.13.3), so
+    // the two agree modulo Origins, a specialization's inherited binders (8.13.2) included; null where the holder is neither a function
+    // or accessor level of the instance's chain nor its selected specialization, or the instance does not hold the whole chain.
     internal Subst? HolderInstance(Subst instance, BindingSymbol holder)
     {
         if (ReferenceEquals(instance.Target, holder))
@@ -128,8 +130,9 @@ internal sealed partial class TyCtxt
         }
 
         var chain = this.Chain(instance.Target);
-        return chain.Base(holder) is >= 0 and var at && instance.Types.Length == chain.Width
-            ? this.Intern(holder, null, instance.Declaring, instance.Types[at..], instance.Lengths[at..], [], []) : null;
+        var at = chain.Base(holder) is >= 0 and var level && instance.Types.Length == chain.Width ? level
+            : ReferenceEquals(this.Implementation(instance.Target, instance, 0), holder) ? instance.Types.Length : -1;
+        return at < 0 ? null : this.Intern(holder, null, instance.Declaring, instance.Types[at..], instance.Lengths[at..], [], []);
     }
 
     // DECISIONS R4-M139: a declared Type in the instance a substitution makes, as every reader of an instance's storage reads one
