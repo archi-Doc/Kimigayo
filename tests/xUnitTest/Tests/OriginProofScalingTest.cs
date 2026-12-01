@@ -154,6 +154,28 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M185 R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
+    // s is ref (mk's result fit into c{i}'s header, the conditional bound stored first), then by n{i} in every case, and m{i} and n{i}
+    // are each bounded by r{i-1}: LocalRegionSources reaches r{i-1} first under {s} and again under no Condition, which replaces it and
+    // expands it again, at most twice per node. d returns r{n} against the written a. Each size is valid; the region reads and candidate
+    // steps grow linearly with n = 16 to 128 (asserted; the time is printed).
+    [Fact]
+    public void AChainOfConditionalDiamondsIsWalkedLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(ConditionalDiamonds(n));
+            return (Reads: metrics.RegionReads, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"conditional diamonds N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Reads).ToArray(), rows.Select(static x => x.Steps).ToArray() })
+        {
+            Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
+        }
+    }
+
     [Fact]
     public void AFixedReadWalksEachRegionOnce()
     {
@@ -452,6 +474,20 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         return source.Append(form == "dr"
             ? $"    let c = func [x{n}] () -> ref/i32 during x{n} => x{n}\n    let v = c()\n    see(v)\n"
             : $"    let c = func [x{n}] () -> ref/i32 during q => x{n}\n    return 0\n").Append("public func main() => ()\n").ToString();
+    }
+
+    // AChainOfConditionalDiamondsIsWalkedLinearly's program at `n` levels.
+    private static string ConditionalDiamonds(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc mk<s2/U>(y: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
+        source.Append("func g<s/T>(w: ref/i32 during a, p: ref/i32 during static) -> i32\n    s is owner or ref\n    var r0 = p\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var m{i} = r{i - 1}\n    var n{i} = r{i - 1}\n    var r{i} = p\n    let c{i} = func [r{i}] (y: s/T during r{i}) -> i32 => 0\n");
+            source.Append(CultureInfo.InvariantCulture, $"    let e{i} = c{i}(mk<s/T>(m{i}))\n    r{i} = n{i}\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
     }
 
     private static string CarriedChain(int depth)

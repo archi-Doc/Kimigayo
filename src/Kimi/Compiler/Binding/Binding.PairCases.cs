@@ -7,7 +7,8 @@ namespace Kimi.Compiler;
 
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
-/// bare-acquisition plan per case (SPEC 8.14) and the binders in scope of a body.</summary>
+/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body and the one renumbering of a Condition to a body's
+/// binders (<c>BodyCaseMask</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
@@ -16,9 +17,11 @@ public sealed partial class Binding
         SemanticsKind.Owner, SemanticsKind.Ref, SemanticsKind.Uniq, SemanticsKind.Obj, SemanticsKind.Rc, SemanticsKind.Arc, SemanticsKind.ObjRef, SemanticsKind.ObjUniq, SemanticsKind.Raw,
     ];
 
-    // The binders in scope of one PairSlotCondition query, reused, and whether a query is collecting them.
-    private readonly List<PairBinder> pairConditionBinders = new();
-    private bool pairConditionActive;
+    // PairBinders' lists, nested scratch: a collection admits sets (AdmittedSemantics), which may reach another PairSlotCondition or
+    // BodyCaseMask, so each caller rents its own list and returns it in reverse renting order (ScratchBuffers' contract). The lists
+    // are retained, so a warm query allocates nothing.
+    private readonly List<List<PairBinder>> binderLists = new();
+    private int binderDepth;
 
     /// <summary>Appends the Semantics of a mask in bit order, separated.</summary>
     /// <param name="text">The text to append to.</param>
@@ -186,10 +189,7 @@ public sealed partial class Binding
             return 0;
         }
 
-        // A query nested in the collection of the binders, such as a proof of an admitted set, takes its own list.
-        var binders = this.pairConditionBinders.Count == 0 && !this.pairConditionActive ? this.pairConditionBinders : new List<PairBinder>();
-        var outer = this.pairConditionActive;
-        this.pairConditionActive = true;
+        var binders = this.RentBinders();
         try
         {
             this.PairBinders(use.Scope(this), binders);
@@ -205,8 +205,7 @@ public sealed partial class Binding
         }
         finally
         {
-            binders.Clear();
-            this.pairConditionActive = outer;
+            this.ReturnBinders(binders);
         }
     }
 
@@ -373,6 +372,79 @@ public sealed partial class Binding
 
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static ulong RequiredCondition(ulong? condition) => condition is { } value && value != ulong.MaxValue ? value : 0;
+
+    private static int BodyBinder(List<PairBinder> binders, BindingSymbol target)
+    {
+        for (var i = 0; i < binders.Count; i++)
+        {
+            if (ReferenceEquals(binders[i].Target, target))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // A Condition (bits of the pair binders in scope of `use`, PairBinders' order) renumbered to `body`'s binders, MirBody.Binders'
+    // order: its root's, a prefix of the use's list (outer scopes first). A row with no body root (a header's, or one stamped
+    // Declarations: a body's per-call row, or the declaration judge's own re-formed row) is numbered by its use's binders, as the
+    // declaration judge and the region rows it writes read it. A binder outside the body is a broken contract.
+    private ulong BodyCaseMask(ulong condition, Koto use, ExecutableBody body)
+    {
+        if (condition == 0)
+        {
+            return 0;
+        }
+
+        var useBinders = this.RentBinders();
+        var bodyBinders = this.RentBinders();
+        try
+        {
+            this.PairBinders(use, useBinders);
+            this.PairBinders(this.BodyRoot(body) ?? use, bodyBinders);
+            var mask = 0UL;
+            for (var bits = condition; bits != 0; bits &= bits - 1)
+            {
+                var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                var at = bit < useBinders.Count ? BodyBinder(bodyBinders, useBinders[bit].Target) : -1;
+                if (at < 0)
+                {
+                    this.BrokenContract(use);
+                    continue;
+                }
+
+                mask |= 1UL << at;
+            }
+
+            return mask;
+        }
+        finally
+        {
+            this.ReturnBinders(bodyBinders);
+            this.ReturnBinders(useBinders);
+        }
+    }
+
+    private List<PairBinder> RentBinders()
+    {
+        if (this.binderDepth == this.binderLists.Count)
+        {
+            this.binderLists.Add(new());
+        }
+
+        return this.binderLists[this.binderDepth++];
+    }
+
+    private void ReturnBinders(List<PairBinder> binders)
+    {
+        if (!ReferenceEquals(this.binderLists[--this.binderDepth], binders))
+        {
+            throw new InvalidOperationException("Scratch must be returned in nested order.");
+        }
+
+        binders.Clear();
+    }
 
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
