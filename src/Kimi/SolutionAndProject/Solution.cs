@@ -328,7 +328,7 @@ SolutionLoaed:
         catch (PlatformNotSupportedException ex)
         {
             // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
-            // (PLAN G<next>: one Project loader).
+            // (PLAN G1653: one Project loader).
             Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
             return null;
         }

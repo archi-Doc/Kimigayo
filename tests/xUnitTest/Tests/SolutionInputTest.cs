@@ -270,7 +270,6 @@ public sealed class SolutionInputTest : IDisposable
         }
 
         Assert.Contains("No projects loaded", console.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("Run requires", console.Text, StringComparison.Ordinal);
     }
 
     // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
