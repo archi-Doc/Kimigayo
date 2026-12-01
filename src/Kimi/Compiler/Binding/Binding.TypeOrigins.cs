@@ -391,6 +391,7 @@ public sealed partial class Binding
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
+            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, ref changed);
             this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
         }
         finally
@@ -399,7 +400,10 @@ public sealed partial class Binding
         }
     }
 
-    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    // A part's own layer, reached by one edge of the walk: its occurrence of a slot, its Origin and its raw Origin (G1466b). Each edge
+    // walks it, revisits included, so the layer's position needs no bit of visitedParts' state: the joins are idempotent and
+    // KeeperList drops duplicates.
+    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -454,6 +458,15 @@ public sealed partial class Binding
             // SPEC 5.7: a raw layer's Origin is a covariant position, no use of a slot for Loan requirements or Phantom status. So is
             // every layer of a stored Function Type's signature, which stores nothing (SPEC 15.2.4, 15.3.5; StoragePosition.Signature).
             this.AccumulateOrigin(raw, schema, polarity, default, position, ref changed);
+        }
+    }
+
+    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    {
+        // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
+        if (!type.CarriesOriginOrSlot)
+        {
+            return;
         }
 
         // A Type may carry fewer or more arguments than its declaration while a pass is
@@ -535,6 +548,7 @@ public sealed partial class Binding
             }
 
             var at = component < position ? component : position;
+            this.RequirementLayer(parts.Types[i], schema, sign, at, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
                 this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
@@ -543,9 +557,13 @@ public sealed partial class Binding
 
         // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
         {
-            this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+            this.RequirementLayer(signature, schema, polarity, inSignature, ref changed);
+            if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
+            {
+                this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+            }
         }
 
         // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
