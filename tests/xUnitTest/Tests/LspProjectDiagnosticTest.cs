@@ -287,13 +287,14 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     // IMPL 20.6.1 (the Tatara plan's B7b8): the test unit's target is the first product target with a row in the target table, so a
-    // linux-x64 or x86_64-unknown-none project's test unit is checked, and a target without a row leaves none
-    // (TestTargetUnavailable_Kd). Fail-before: the linux-x64 row is TestTargetUnavailable_Kd too (the Windows x64 comparison); the
-    // x86_64-unknown-none row (the Tatara plan's B9g; B9b's membership line, removed with TargetProfile.Staged as planned) recorded the
-    // location-only Unsupported_Kd at the project.
+    // linux-x64 or x86_64-unknown-none project's test unit is checked; a target without a row stays the unit's target, and test
+    // preparation records the location-only Unsupported_Kd at the project, as `kimi test` does (SPEC 23.4, PLAN G1617). Fail-before:
+    // the linux-x64 row was TestTargetUnavailable_Kd too (the Windows x64 comparison); the x86_64-unknown-none row (the Tatara plan's
+    // B9g; B9b's membership line, removed with TargetProfile.Staged as planned) recorded the location-only Unsupported_Kd at the
+    // project; the x86_64-unknown-linux-gnu row (G1617) was TestTargetUnavailable_Kd, logged "(Test): Blocked".
     [Theory]
     [InlineData("x86_64-unknown-linux-musl", null)]
-    [InlineData("x86_64-unknown-linux-gnu", "TestTargetUnavailable_Kd")]
+    [InlineData("x86_64-unknown-linux-gnu", "Unsupported_Kd")]
     [InlineData("x86_64-unknown-none", null)]
     public async Task ATestUnitTakesATargetWithARow(string target, string? code)
     {
@@ -310,6 +311,43 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
         var diagnostics = await client.PublishAsync(project);
         Assert.Contains(diagnostics.EnumerateArray(), x => x.GetProperty("code").GetString() == code);
+        Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Test {target}): Blocked"));
+    }
+
+    // SPEC 23.4, IMPL 20.3 and 20.6.1 (PLAN G1617): a Test unit is test preparation of its target, the session's or the first product
+    // target, as `kimi test --Target` is: a target the project does not configure is the selection's ProjectPreparationFailed_Kd, sent
+    // once with the Product unit's equal record, and a configured target without a row is the location-only Unsupported_Kd, at the
+    // project or the implicit source (targets null), an Application given its startup body (SPEC 22.4.1) so that only the Test unit
+    // records. The shutdown response follows every publication the Test unit's adoption made.
+    // Fail-before: each Test unit was TestTargetUnavailable_Kd, logged "(Test): Blocked".
+    [Theory]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", "\"x86_64-pc-windows-msvc\"", "ProjectPreparationFailed_Kd", "The selected target is not configured in this project.")]
+    [InlineData("\"allTargets\":true", "\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"", "Unsupported_Kd", null)]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", null, "Unsupported_Kd", null)]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", "\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-gnu\"", "Unsupported_Kd", null)]
+    public async Task ATestUnitIsTestPreparationOfItsTarget(string settings, string? targets, string code, string? note)
+    {
+        var source = Valid + (targets is null ? "::Kimi.Console.writeLine(\"Hello\")\n" : string.Empty) + "#Test\nfunc check()\n    $expect(true)\n";
+        var owner = targets is null ? this.PathOf("Hello.kimi") : this.WriteProject("App", ("main.kimi", source), $"Targets={{{targets}}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,{settings}}}");
+        await client.OpenAsync(targets is null ? owner : this.PathOf("App", "main.kimi"), source);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{owner} (Test"));
+        Assert.Equal($"{owner} (Test x86_64-unknown-linux-gnu): Blocked", log.GetProperty("params").GetProperty("message").GetString());
+
+        await client.RequestAsync("shutdown");
+        var publication = Assert.Single(client.Received, x => LspTestClient.IsPublish(x, LspTestClient.Uri(owner)));
+        var record = Assert.Single(publication.GetProperty("params").GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal(code, record.GetProperty("code").GetString());
+        var message = record.GetProperty("message").GetString();
+        if (note is null)
+        {
+            Assert.DoesNotContain("\nnote: ", message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.EndsWith("\nnote: " + note, message, StringComparison.Ordinal);
+        }
     }
 
     // SPEC 23.4, IMPL 20.3 (PLAN G1364): without a session target, a project's Product unit takes the project's sole target, the host's

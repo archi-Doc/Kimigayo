@@ -53,12 +53,12 @@ public sealed partial class Binding
             : (length.Left is { } left && MentionsLength(left, function, slots)) || (length.Right is { } right && MentionsLength(right, function, slots));
 
     // The callee's Type and length slots that are still unbound (SPEC 10.8: a slot is either).
-    private static SlotSet UnboundSlots(FunctionKoto function, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ref SlotSet slots)
+    private static SlotSet UnboundSlots(Koto binder, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ref SlotSet slots)
     {
         slots.Clear();
-        for (var g = 0; g < CallOwnSlots(function).Count; g++)
+        for (var g = 0; g < CallOwnSlots(binder).Count; g++)
         {
-            if (CallOwnSlots(function)[g] is LengthParameterKoto ? lengths[g] is null : arguments[g] is null)
+            if (CallOwnSlots(binder)[g] is LengthParameterKoto ? lengths[g] is null : arguments[g] is null)
             {
                 slots.Add(g);
             }
@@ -132,9 +132,9 @@ public sealed partial class Binding
     // 10.5); a slot whose binding holds an open atom is as unbound for the candidate's Constraints (Binding.OpenSlots, PLAN G924 v3-A).
     private void UnsolvedSlots(InvocationKoto call, in FnSig signature, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ReadOnlySpan<int> mapping, ref SlotSet unsolved)
     {
-        var function = signature.Function!;
-        UnboundSlots(function, arguments, lengths, ref unsolved);
-        for (var g = 0; g < CallOwnSlots(function).Count; g++)
+        var binder = signature.Binder;
+        UnboundSlots(binder, arguments, lengths, ref unsolved);
+        for (var g = 0; g < CallOwnSlots(binder).Count; g++)
         {
             if (arguments[g] is { ContainsOpenSlot: true } || lengths[g] is { ContainsOpenSlot: true })
             {
@@ -142,12 +142,12 @@ public sealed partial class Binding
             }
         }
 
-        var waiting = new WaitingSlots(ref unsolved, CallSlotOwner(function));
-        for (var a = 0; a < call.ArgumentNodes.Count; a++)
+        var waiting = new WaitingSlots(ref unsolved, CallSlotOwner(binder));
+        for (var a = 0; a < mapping.Length; a++)
         {
             if (this.ParameterOf(signature, mapping[a]) is { } pattern)
             {
-                this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(function), waiting);
+                this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(binder), waiting);
             }
         }
     }

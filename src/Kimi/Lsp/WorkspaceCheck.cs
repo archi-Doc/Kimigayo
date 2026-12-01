@@ -722,7 +722,9 @@ internal sealed class WorkspaceCheck
                     plans.Add(new(key, item, path, CheckMode.Product, members));
                 }
 
-                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? string.Empty);
+                // SPEC 23.4: the Test unit takes the first product target with a row, else the first; test preparation records the
+                // selection's failure or the row's Unsupported_Kd (PLAN G1617).
+                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? productTargets[0]);
                 plans.Add(new(testKey, item, path, CheckMode.Test, members));
                 if (item.HasTestSources)
                 {
@@ -750,7 +752,7 @@ internal sealed class WorkspaceCheck
             var product = new UnitKey(document, UnitKind.Product, target);
             required.Add(product);
             plans.Add(new(product, null, document, CheckMode.Product, [document]));
-            plans.Add(new(new(document, UnitKind.Test, TargetProfile.Find(target) is not null ? target : string.Empty), null, document, CheckMode.Test, [document]));
+            plans.Add(new(new(document, UnitKind.Test, target), null, document, CheckMode.Test, [document]));
         }
 
         this.start.Post(new DerivationDone
@@ -922,14 +924,6 @@ internal sealed class WorkspaceCheck
         if (plan.Project?.Failed is { } failed)
         {
             return failed; // A failed root's unit and each earlier unit of a project that no longer loads (SPEC 23.2.3).
-        }
-
-        // SPEC 23.4: a Product unit without a target is checked as `kimi check` without --Target, which records the selection's failure.
-        // A Test unit without one is TestTargetUnavailable_Kd until its key carries the unit's target and test preparation decides (removal
-        // condition: PLAN's open issue on the server's Test unit without a target, found by G1364).
-        if (plan.Mode == CheckMode.Test && plan.Key.Target.Length == 0)
-        {
-            return CheckOutput.Blocked(DiagnosticCode.TestTargetUnavailable_Kd, plan.Display);
         }
 
         return this.start.Runner(inputs.Snapshot, inputs, plan, source, this.start.CancellationToken);
