@@ -12850,6 +12850,9 @@ its close)
   - Removed: the re-walk of held Waiting joins and `BoundSince`'s walk over a Waiting join's waited sources (G335's "Completed").
     No removal condition: the fact is canonical. AwaitsFor's other rows (literal parts, AwaitsCall, an Unvisited literal) stay
     structural per-node answers; a column for them would be a second representation.
+  - Superseded in part by R7-M189 (R7-I2 d1): "When a call takes ... (`DecideTaken`), `PublishAwaiting` republishes ..." and
+    "Two windows take or bind parts without republication ...". The reason that no longer holds: only DecideTaken called the
+    republication; each binder of a Waiting join's held parts now calls it right after it binds them. The fact itself stays.
 
 - **BU-89 A declaration's row may name an enclosing body's Origin, a fixed Origin of it, in the declaration judge's frame**
   (2026-11-03; PLAN G409, H3b row T60; R4's consent to the R4-M101 E2 part, board C-10) SPEC 15.3.4, 15.3.6, 15.6.1, 15.6.5. Supersedes
@@ -14723,7 +14726,8 @@ its close)
     join's Type would still name one Loan, and soundness is not established. The pre-selection entry `FitsStructuralPartAt` as the
     condition: it equates a Function contract's Origins too, so the row would cover an invalid program (no program found reaching
     it, since the element's own fit records the contract first).
-  - Removal. G443's unit (R7-I2 d) forms the common Type's Origins over every source and deletes the row; its pinning theory
+  - Removal. G443's unit (R7-O2, where R7-I2 d1's design R2.3 moved it; R7-M189) forms the common Type's Origins over every
+    source and deletes the row; its pinning theory
     `ApplicabilityChainRegressionTest.ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443` (g586h1-h6) moves to
     `ACommonTypeFormationHasItsVerdict` with no records.
 - **BU-166 A raw Place's root is a Place of Binding's Place classification: `ElementAccess.IsRawRoot` (PLAN G688)** (2026-11-11;
@@ -19373,7 +19377,7 @@ its close)
   - Rule: a borrowed owner temporary's operation carries its borrow Type, `TemporaryBorrow(part, U)` (`Binding.Materialization.cs`,
     the owner of the owner temporary a value at `ref/U` is: `ref` of U at the part's own Place Origin), for a literal (`FitLiteral`),
     an aggregate and a value join (`FitComposite`) alike, so the selected call's fit (`JudgeCallFit`) relates the temporary's borrow
-    to the parameter. At a Target Result Type step 1 fixed (`context.Expected`), a join's bound sources are checked by structure in
+    to the parameter. At a Target Result Type known before the sources bind (`Target`: step 1, or step 2's choice from independent evidence), a join's bound sources are checked by structure in
     `BindWaitedSources` (a structural misfit keeps its record at the source) and judged once, at their values, by step 4's loop
     (`DecideResult`); at step 2's common Type the join's own `CheckTypeUse` stays the judge (R7-O1).
   - Moves (Q13): class 1 jo2s, jo2sv (dev `Unsupported_Kd`, 99234eb64 accepted), jt2, jt6-jt9 (accepted on dev and 99234eb64) ->
@@ -26750,7 +26754,7 @@ structure is recorded here by the unit that first implements it.
     made the write an Error and the builder one Opaque naming the target as a use: A1 lost `ReassignedLet_Kd` (G791) and reported
     dependent `UninitializedPlace_Kd`, A5 lost or added records, and the target's operands were never evaluated.
   - Rule: BindBinary's one destination check (G782: `CheckDestination`, then the Holder admission) publishes its verdict for a plain
-    write that fails after it, an admitted misfit: `Binding.AdmittedMisfit`, the write's plan row Mode, one writer `SetAdmittedMisfit`,
+    write that fails after it, an admitted misfit: `HirTables.UndecidedPlacement` (renamed by R7-M190), the write's plan row Mode, one writer `SetUndecidedPlacement`,
     reset at each binding and set at its end; a row only for such a write. A typed target reaching that point was admitted, since every
     refusal returns at once. The publisher keeps an admitted misfit as `HirOp.Assign` (`OpOf`, still under `HasFacts`) and publishes
     its value as the Error (`Rejected`, a value Binding resolved included), taken as its derived value (Temporary, None); `HirOp`'s
@@ -26784,6 +26788,9 @@ structure is recorded here by the unit that first implements it.
     verdict (an Invalid node's BoundType is what a later bind returns); A6 suppression (cannot restore the lost record).
   - Amended by R4-M232 (Z17, Q-621): its Not covered item "an Opaque site naming a whole root (site-root granularity)" is covered for
     kept and located parts (Place granularity); a rejected target's part stays PLAN G105 (2).
+  - Amended by R7-M190 (R7-P9 U5, PLAN G323): its verdict is renamed `UndecidedPlacement` and is a failure fact; its Not covered
+    item "compound assignments and updates" is covered for an update Binding admits over a typed target whose computed value it
+    did not decide; a rejected update and the other items stay.
 
 
 ## R7, R8 and R9 (adopted 2026-11-03)
@@ -27070,7 +27077,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   `Binding.Contracts.Registration`; inherited paths, `Binding.InheritedConformances`); every other component reads the table through
   `Find`, `OfType`, `ByType`, `Identities`, `Paths`, `Path` and `TryPath`; stamps replace `Reset` (BU-220); one identity per Type
   and Contract stands. Verification stays with ContractMatching and InheritedConformances, availability with `ResolveConformance`.
-  The concept's name is "path" until R7-V2b renames the record `ImplDecl`. Supersedes R2b-D3 for `ImplTable` ("built by their first
+  The concept's name is SPEC's, "path" (V2B-1 below). Supersedes R2b-D3 for `ImplTable` ("built by their first
   reader"): the name now denotes Binding's store, which already existed as four unowned Binding fields read by the solver,
   `ResolveRequirementWitness`, Hover and the other Binding components, so it is not a view derived for a later reader. Refines
   R4-M11 for the name only: the MIR view R4-M11 declined stays unbuilt and its reason holds (MIR reads witnesses through `TyCtxt`;
@@ -27085,6 +27092,11 @@ R8-M* and R9-M* by the stage of the recording unit.
   solver's exact-key answer and skipped its other lookups, rejecting a valid program a fresh Bind accepts (e6, t1; N2d: a Bind's
   records are a function of the source and mode). Rejected: a stale identity reset on read (a cold Bind never keys it); a
   registration test at each reader (eight copies of one fact, deleted).
+  Amended by V2B-1 (2026-11-28, F's ruling `artifacts/units/r7-v2b/f-ruling.md`; plan revision 138): R7-V2b is withdrawn and the
+  record keeps SPEC's name, path (SPEC 8.6.2, 8.8.1, 8.9.2), not `ImplDecl`: AGENTS gives a concept its SPEC name in every phase,
+  and `ImplDecl` would give "Decl" a second meaning beside DeclQuery, DeclState and DeclId (an inherited path declares nothing).
+  The reason above for not renaming in V2a ("renamed in V2b") no longer holds. A path's state is R7-D2 d3's verdict row (its
+  DeclQuery kind); a one-value `Kind` adds no fact, since the kinds overlap (an inherited path of a conditional base has both).
 - **R7-M17 R4-M118's chain judgment is one TyCtxt function family, `TyCtxt.OriginChains`, read by A5's Origin stratum and the
   declaration judge** (2026-11-10; PLAN G318, the Middle's under plan revision 50, DECISIONS Q18; design review 1 REVISE (B1-B3),
   repeated review ACCEPT; the Front's consent on C-197; supersedes BU-62's staged move and its
@@ -27141,6 +27153,9 @@ R8-M* and R9-M* by the stage of the recording unit.
     instead), the store's input "the selected candidate's restore" and `CopyLengths` (deleted), and "the RP6 trial-copy row stays at
     1 until part c" (it stays at 1 until PLAN G988). The reason that no longer holds: comparison never reads the candidates' saved
     Types or lengths, so a rollback per candidate would discard the solution selection keeps until ranking.
+  - Superseded in part by R7-M189 (R7-I2 d1): part d1's "from E2" (J as a Type variable in the store). J is
+    `JoinFormation`'s `Target` with one writer. The reason that no longer holds: the store variable was planned so that a snapshot
+    could roll a join back, and no snapshot covers a join (Snapshot and Rollback serve FitsLiteralShape only; R7-M40).
 - **R7-M19 ClosureEffects' store is by the nodes met** (Middle, 2026-11-10; PLAN G622 U1b; Major, behavior-preserving; the Front's
   implementation review ACCEPT and consent C-209; the owner's O-81 (a)).
   - **Rule.** What a Classify knows of a node (its Op, its children's takes recorded, its own takes: `Facts`) is one row of one
@@ -28612,7 +28627,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **Move (Q13).** An admitted misfit (R5-M195, O-241 (a)) whose value holds a pair-layer capture as a direct operand loses the
     dependent `Unsupported_Kd` at each such operand (rule W: its own `TypeMismatch_Kd` stays); 0 in the snapshot corpus.
   - **Rows.** `ClosureReceiverClassificationTest.AUseNoConsumerTakesIsABrokenContract` (hand-built; `Unsupported_Kd` before) and
-    `.AnAdmittedMisfitsValueExplainsTheCaptureItHolds` (three rows).
+    `.AnUndecidedPlacementsValueExplainsTheCaptureItHolds` (three rows; renamed by R7-M190).
 - **R7-M59 The case branch: code whose calls differ by Semantics case** (Middle, 2026-11-20; R7 plan Z23, PLAN G147 (2) (a), D-874,
   Q-564, D-913; Major, class 1 wrong code; the owner's O-446 (a), verbatim 「O-446 a」 (2026-11-19): `MirTerminatorKind.CaseSwitch`,
   limit 6 to 7; joint head with the Front's Binding half, BU-233; the Middle's code review, REVISE, then ACCEPT on its re-check, B1-B3
@@ -32536,6 +32551,13 @@ Closure row of `MirCases.Branch`).
       member except the Item formed in a specialization's body.
     - Rejected: a `Self` carried in the holder's suffix (no holder instance's `Self` is read; a take-when-null is a fallback,
       P7-F2); a case per nesting form.
+  - Amended by R7-P7c (Back, 2026-12-01; design-c.md; SPEC 8.13.1, 8.13.2, 8.13.3; PLAN G149): `HolderInstance` also takes the
+    specialization an instance's closed key selects (`TyCtxt.Implementation`) as a zero-column holder level under that instance:
+    the suffix past its last column, the same `Declaring`, and no Origins, the specialization's inherited binders (8.13.2) being
+    read through the Origin-erased key (8.13.3, KD1). A specialization declares no slot and runs under its original's instance, so
+    an Item or Closure formed in its body is closed in the Container's instance. Removes the `EnclosingInstance` row's G149 member
+    (the Item formed in a specialization's body). Rejected: the original's columns in the chain (SPEC 8.13.1 hides the original's
+    names); a specialization collected under its own substitution (every specialization's key moves).
 - **R7-M154 A5-F7 closed: 2c-7's records on the ledger's successors** (2026-11-29, Middle; R7-Z10; Minor; A5 Step 2 plan 2c-7,
   2c-D's D-10). SPEC 15.8.2, 15.6.3, 15.6.4, 15.6.5, 8.15.2.
   - **Done condition restated.** 2c-7's "the 5 blocking rows 2x-T2 assigned are gone and no closure signature is unclassified" read
@@ -33610,6 +33632,213 @@ Closure row of `MirCases.Branch`).
     valid program reaching it owes the located `Unsupported_Kd`, not UnprovenOriginRelation_Kd. No program reaches either on
     commit 2: every `var` row keeps its declaration's Condition-0 bound (item 44 (a): s2_na_i V, na-noprem I). The gate line: ruled
     (c), G1584 lands the entries' test (m-ruling item 12).
+- **R7-M187 Dec(C): a key's decided component, published by IdentityClasses** (Front, 2026-12-01; R7-C2 c3 K1-K4; Major; design
+  `artifacts/units/r7-c2c3/design-beta.md`, landing plan §6; F's C2C3-15 to C2C3-17). SPEC 8.2.3 (grounds, replacement,
+  order independence), 8.3.3.
+  - The fact: `IdentityClasses` publishes Dec(C) (`Deciding`, `Decided`, `DecidingProjections`): the least set of classes holding
+    C and closed under down (a class to the classes of its members' components: a constructor's arguments, a projection's subject
+    and Contract reference, as Add files them) and up, its converse (a class to each class holding a node, constructor or
+    projection, with a component in the set). A projection's class is decided by its subject's and arguments' classes, so Dec(C)
+    is C's connected component in the table's undirected class graph, decided by classes alone. One owner, one representation: a
+    lazy holder index (`Holders`) built by Decide at the first `Deciding` after Open and cleared at Open; `Deciding` asserts a
+    closed table and resets its marks on each call. Decomposition stays MeetMembers' (Constructs).
+  - Readers: FileClosure's E in the last round's table, and row (5) at a closure's root (CloseRoot) over T(G), the closure's
+    first-round table, through `DecidingProjections` (each projection member of a class in Dec(root's class), in Order, walked
+    from the top after the root and its key, as a deferred mate is; their rows stay their own and add no row to any link).
+  - The walk is the component's (K4', k32fix; F's C2C3-35 item 1): row (5)'s walk at a closure's root is the component's: a closure
+    whose key lies on its Dec members' chains in T(G) is the closure of those members, so FileClosure files it under each other T(G)
+    key on those chains in the key's Reach part that keeps its own key in the last round's table. That gives one walk and one
+    PremiseClosureLimit budget per component, part and view scope; any other root closes as before. No second filing and no mode:
+    the filing is identityRoots', with its invalidation.
+  - Replaces: `FilesWithKey` and `AskPrefixes` (prototype representations, never on dev).
+  - Rejected: up only through constructors ((B); C2C3-16: loses the arg rows); FilesWithKey beside Dec (two domains; C2C3-15
+    item 4); row (5) over the round's table ((A); C2C3-15: SPEC 8.3.3's Window reaches the limit); E as all last-round rows
+    (design-beta); β per link; narrowing Dec to the classes a Same can change (C2C3-17 item 2; reopened only by a confirmed RP8
+    BEYOND on the N-key x N-holder row or on IdentityMateWork, landing plan §7, as F's ruling).
+  - (d) and α (K2; design-p2 §3's R7-C2c3-1 draft, narrowed): a link's recording asks the declaration's supply at its Contract
+    conjuncts' holders (`DeclaredRows`; α, the holder of a Contract conjunct whose Contract Type has an abstract part), (d)'s one
+    asker in this landing. The declared-supply table is c3-3's and gets its entry there. The P4 fix (RowsRefine meets J1's formed
+    request through J2, `IdentityClasses.Same` in the request's classes, never by a second comparison) owes no entry
+    (design-p4fix §7); ClassForm's contract (Keys.cs) and J1's comment (Constraints.cs) state it.
+  - c3-2b's fills are not in this landing (F's C2C3-42): fills 1 and 2 (BindAssociatedProjection's SuppliesPremises and
+    AddContractPremises, ContractCalls' group call) are the only writers of an associated bound's Contract clauses at a projection
+    into the scope JudgeFacts reads, so they cannot go before c3-3's read. c3-3 deletes fills 1, 2 and 8 with `SuppliesPremises`
+    and `BindingScope.EvaluatedPremises` in the commit where JudgeFacts reads the replacing supply. The expansion sites
+    (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises; landing plan §4 groups 6-8) remain until c3-3 too.
+  - Moves (Q13, counted in each commit): class 3, e12-inf and e12-exp (K1), arg-b, arg-t1b, arg-sp and their -sw twins (K2),
+    ord-a, ord-b, ord-a-sw, ord-b-sw, ord2, ord2-sw, ordp, ord-deep and ord-deep-sw, ordf-a and ordf-b (K4; ordp-sw is
+    accepted on dev 5dc83d2b07 too: no move), each with its adversarial I twin and M's A5
+    consent; e7-req, ordl-a and ordl-b, the limit from the use to the declaration that reaches it (K1, SPEC 8.3.3, 23.1.2).
+    tdec-sw keeps dev's record (InvalidConstraint_Kd at `func probe`, the p0 row's 12:6): no move. Counts lowered by the k32fix
+    (K4'', K6''): ReRootRows spm-a 1 -> 0, spm-b 2 -> 0; ExtensionRoundsEndAtTheRoundLimit's refused odd-depth Pq 197 -> 161 and
+    Source(0) 100 -> 64 (the p-differences 8 and 16 hold); NormalizedConstraintProofBindingTest's (U, True) 13 -> 11, (T, True)
+    7 -> 6 and AViewsIndexIsFormedAtEachSerialUntilComplete 358 -> 350 (a request at a link FileClosure filed reads the filed
+    closure; only rows with a projection identity premise fall); the Window rounds win-v 12 -> 4, win-i 15 -> 8 (as (B+U) measured
+    without the fix). CycleRounds' mates 4 at 4 and 16 (dev 2; the stack's own cost, timed in its RP8 slot).
+  - E as Dec (R7-C2 c3 K1, R7-M187; amends G1406-16 B1 and G1406-55 S3; supersedes C2C3-6 item 2's FilesWithKey widening, which
+    never landed): a closure's E is its last round's rows with a side in a class of Dec(key) in that round's table (R3.1: a prefix
+    closure's E is empty). S3 files under the key each abstract member of E's rows that join the key's class; a row E keeps for
+    another class of Dec(key) files nothing. R(A) reads its asked closures' pair rows and E's rows. The key's pair row and what
+    the entry and its key spent are unchanged (B1, C2).
+- **R7-M188 (G1585, D1; amends BU-22; M's rulings g1585 items 1-13): a conformance root keeps its verdict's limit.** SPEC 8.3.2,
+  8.3.3 (Limits, Finality), 23.1.1, 23.1.2.
+  - `BoundConformancePath.Limit` (Binding.Contracts.Model.cs, beside IsVerified): on a root path (a clause's own path), the cause its
+    last completed verification's Unknown rests on. `Completed(proof, limit)` is the verdict's one writer: it writes IsVerified and,
+    on a root, Limit. The limit is read from `ScopeReads.Limit` inside C5r3's verification scope (after H2's consult, before the closer
+    `EndProof`) and written after the closer; the intrinsic exit, outside the scope, writes null. ResetPass clears it; the final-call
+    reset keeps it (a gated root is never completed again). It needs no `Current` guard: every read is `RootPath.Limit` of a path the
+    pass took from the table, and Register touches the root each pass.
+  - `Overridden()` (the root's Limit cleared) is the one override of a kept limit, called where a clause's verdict is decided over it
+    after a completion: ValidateConstraintProjectionAccess (Access.cs, two sites), InvalidateAssociatedEvidence (AssociatedInference.cs),
+    VerifyConformance's analysis-limit override (ContractMatching.cs), the agreement check on both identities it fails
+    (ContractAgreement.cs, `a` and `b`), the conditional identity check (ConditionalConformances.cs) and the gate's Error answer
+    (CheckConformance). Their Invalid and IsVerified writes stay.
+  - The gate (CheckConformance) reads `RootPath.Limit` in one branch placed after its Error reasons: a path resting on its
+    specification (`Invalid` with a rest), an invalid identity or path, or an invalid declaration context of the Contract or the Type
+    decides first (8.3.2: Error absorbs any result). The branch's consults run only when a Limit is kept, so the gate's evaluation
+    order is dev's. Its answer goes through the channel's one join-or-settle: nested, the L joins the enclosing scope; at nesting 0, a
+    Refusal that settles (or any other cause) makes it Error resting on that cause, and a held Refusal leaves the Unknown. A judgment
+    with an independent refutation beside a limited read is Refuted and reported (23.1.2); one that depends on the limit stays the
+    limit's.
+  - **The gate's Error answer overrides a kept limit: E > L is decided once** (design r4, item 11). Where the gate answers Error over a
+    kept Limit, it calls `Overridden()` before `return ConstraintProof.Error`, so every later read takes dev's tail. Without it the
+    decision was re-derived from a context fact that changes: Z's own check at Binding.cs:401 answered E by term 6 (its invalid
+    declaration context), and in the certificate round KeepsPremiseErrorContext(Z) had turned true (FailPremise at
+    ConstraintValidation.cs:360, JudgeFacts, from InvalidateProjectionCertificates :260 and ValidateConstraintEnvironments :305; trace
+    T1), so InvalidDeclarationCause(Z) was null, the guard passed and the read published L (g-ctx-i). Every answer of a root after a
+    completion is now one of three: `Completed`, the guarded Limit branch, or an Error that overrides the limit (a clause writer or the
+    gate).
+  - The proof channel has one join-or-settle, `JoinOrSettle(proof, cause, fact)`, extracted from EndProof. `Combined` names the
+    condition EndProof, JoinOrSettle, RefuseProof and BeginProof test. RestOnFailure is folded into `JoinOrSettle(Error, cause, null)`
+    at its four callers. At nesting 0 the folded exits and the gate's Limit exit drop the untaken U and clause facts (payload only).
+  - Rejected:
+    - (i) the limit on every path, the gate reading the path's own Limit: an ancestor path read after its root's check answers Error
+      where its root rests on a limit (g-root-v). One answer for ancestor limits needs a second reader in the ancestor loop or the
+      ancestors inside the root's scope (PLAN row "the ancestor limit").
+    - Reordering the gate's disjunction (the context consults first): it consults a failed context where dev stops at a failed clause,
+      in programs without a limit.
+    - The OCC-X fold (C3 (a), with B1's option (1): the path settling as a Refusal does). The settle holds a Refusal in candidate trials
+      (`trialRefusal`, read through CallSelection, CandidateEvaluation and Calls as a `Refusal`), so (1) needs callers outside
+      conformance validation, or else a second settle rule that fails an unselected candidate's inherited witness. An inherited path's
+      own nesting-0 verification would also need a per-caller clause to keep an unused one silent. Kept as PLAN's "Proposed:".
+    - G2 (clearing Limit in the final-call reset: erases it for roots never judged again).
+    - The writer after the closer (reads the parent's slot).
+    - Clearing Limit at the Limit branch's exit (drops the RootPath.Limit the gate reads).
+    - A generalized RestOnFailure for the gate (a third settle beside EndProof's and RefuseProof's).
+    - A clause for the final round, or the guard reading BindingState (term 3) instead of the context (r4 §2): a second reader of
+      one decision; the decider records it instead.
+  - Corner (M's C5 (i)): the premise disjunct (ContractMatching.cs:151/:153) stays; PLAN's open row names its order dependence.
+- **R7-M189 A join's Target Result Type before its sources bind is one fact with one writer, and what a Waiting join awaits is
+  republished by each binder of its held parts (R7-I2 d1)** (Front, 2026-12-01; design `artifacts\units\r7-i2d1\design.md` r3; review
+  `review-design.md` and its recheck `review-design-r2.md`; F's I2D1-1 to I2D1-10; Major, behaviour-preserving in records) SPEC 14.9.2,
+  10.5.1, 10.5.4.
+  - **Supersedes in part BU-87:** "When a call takes ... (`DecideTaken`), `PublishAwaiting` republishes ..." and "Two windows take or
+    bind parts without republication ...; no reader of the fact was found there". The reason that no longer holds: only DecideTaken
+    called the republication. Now each binder of a Waiting join's held parts calls it right after it binds them: the call's completion
+    after its take, taken or failed (CompleteAtSelectedParameters); a Case construction's completion after its take (Enums.cs); and
+    BindWaitedSources after step 3, per waited source. No query calls it.
+  - **Supersedes in part R7-M18's "d1 from E2":** J is `ResultContext.Target`, not a Type variable in `InferCtxt`. The reason that no
+    longer holds: a store variable was planned so that a snapshot could roll a join back, and no snapshot covers a join (Snapshot and
+    Rollback serve FitsLiteralShape only; candidate trials own frames and take none, R7-M40). It also departs from design-r2's R2.5 d1
+    row (J and IntLit/FloatLit variables in InferCtxt) and R2.6's BU-87 line (Awaiting "derived from J's class"): Awaiting stays
+    BU-87's published fact. The plan revision (K, through F) covers RP2 (line 124), §5.1's I2 row (line 495) and §6's `InferCtxt` and `Awaiting` row (line 763).
+  - **Amends BU-254:** "At a Target Result Type step 1 fixed (`context.Expected`)" (DECISIONS :19376 on dev 26d91aff7) reads "At a Target Result Type known before the
+    sources bind (`Target`: step 1, or step 2's choice from independent evidence)"; SPEC 14.9.2 step 4 checks each source whichever
+    step found J.
+  - **Representation:** `JoinFormation` (`Binding.JoinFormation.cs`), a canonical component. It owns `ResultContext` and
+    `JoinOutcome` with the rows at the target (`ResultContextRows`), `RentResult` and `Clear` (a reset); `Target` (J known before the
+    sources bind; the decided J is the node's BoundType) with its one writer `SetTarget` (BeginResult, the survey's six writes,
+    DecideWaiting; Clear resets through it); `Wait`, `PublishAwaiting` and `AwaitingOf` (what the join awaits as every reader reads it:
+    AwaitsFor's result-target arm, the published fact while Waiting, else derived from its sources); `ConflictKind` moved unchanged
+    with `ResultContext` (R7-M182). The outcome's other writers (`Conflict`, `RestOn`, `DecideRest`) stay `ResultContext` members
+    called by DecideResult, AwaitsWithoutCandidate, DecideWaiting, BindWaitedSources and JudgeOwn, which stay in ControlFlow and
+    ResultPropagation. Deleted: the 8 raw writes of `Expected`, `Clear`'s and `RentResult`'s Type parameter, DecideTaken's
+    republication.
+  - **Guards:** the call's republication (site 1) is observed in records by w1_do and g1b_do
+    (`ALabeledDoArgumentWithAnAnonymousFunctionSourceKeepsItsOpenRecords`, "open: PLAN G1632"): without it both reach their SPEC
+    labels, which is G1632's suspect, not its fix (I2D1-8). A Case construction's take, taken (g1) or failing (g1f), and a root's step 3
+    (g2) have no public-layer observer: their join is decided before Bind ends, so `AwaitingOf` answers from bound sources on the head
+    and on each mutant (measured; I2D1-8 withdrew S4 (A)'s premise), and no reader reads the fact in between (G399 latent). g1b, g1f,
+    g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
+    binder and the join's decision adds the row that tells the head from the mutant at that site (candidate: R7-P3 a2-3, through
+    `AwaitsPosition`). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
+  - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
+    membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
+    literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
+    beside Target (no reader; `Inferred` records the start state); two writers (no checkable precondition separates step 1 from step
+    2 in the survey); republishing inside TakeWaiting or at each taker (five of seven takers only query); `AddResultPart` recording
+    the joins it flattens (changes a walk shared with propagation); deriving Awaiting on each read (BU-87's re-walk); a test-only view
+    of the column beside AwaitingOf for g1 and g2 (I2D1-4 (B)).
+  - **Temporary:** none. **Open:** d2 (`Supplies`, G443's formation at `SetTarget`; BU-156, whose "Removal. G443's unit (R7-I2 d)"
+    line K rewords to name O2), G394, G844 (resumes on d1's base); PLAN G1632, the labeled-`do` argument with an anonymous-function
+    source (I2D1-5 to I2D1-7: rows w1_do and g1b_do pin dev's `UnresolvedBinding_Kd` at the call and `InternalInvariant_Kd` at `do`).
+- **R7-M190 A resting update over a typed target keeps its write; only its computed value is derived** (Back, 2026-12-01; PLAN G323,
+  R7-P9 U5, design d2 and its review, B's rulings 11, 17-21 and 23) SPEC 13.7.2, 13.7.1, 23.1.2. Amends R5-M195.
+  - Cause: an update Binding completed with no Type and no failure over a typed target was published `CompoundAssign` with no fact
+    for its computed value, so `MirBuilder.Update` built a route and a fit Binding never chose (R4-M88): the validator's finding
+    became InternalInvariant_Kd (`h.level += missing` beside `set(value: i64)`; `m += nope` over a user `Num`).
+  - Rule: R5-M195's verdict covers the update. It is renamed `UndecidedPlacement` (was `AdmittedMisfit`, which named only `=`'s
+    fit failure): a write BindBinary admitted over a typed target whose placed value Binding did not decide.
+    - One rule: `Binding.Undecided(BinaryKoto write)` reads only the write's own facts.
+      - `=`: its failure is not None (R5-M195).
+      - An update: its failure is None and its own Type is null.
+    - Two paths reach the update arm: BindBinary's built-in path over an operand of no Type, or an arithmetic route that gave no
+      result; and `CompleteRoutedUpdate`'s `computed is null` arm.
+    - The writer `SetUndecidedPlacement` writes the write's plan row Mode after the write is completed. The one accessor
+      `HirTables.UndecidedPlacement` applies `Undecided` to the node's final facts, so a failure recorded later makes it false.
+    - The verdict is a failure fact. `Binding.FailureFact` has its row: a node holding the verdict and not published Error. Its
+      causes are those the write rests on. HirVocabulary and the gate's producer row name it so.
+    - The publisher is unchanged: a resting update is not Rejected and keeps `CompoundAssign` under `HasFacts`. `MisfitWrite` stays
+      `=`'s: `=` places its Right, which is published as the Error. An update places its computed value, which has no node, so
+      `Update` reads the verdict.
+    - Steps 1, 2 and 4 are built as for any update: the right evaluated; the target located, reserved and its old value read
+      (standard access or `get`); the write made through the reservation or by `set`.
+    - Step 3 is the gate's derived value (a producer row in MirBuilder.Opaque.cs).
+      - It is an Opaque of the write's input Type: a setter's Evaluated input, else the storage's.
+      - Its site names as undecided uses (R4-M232) the old value and, when it is not a constant, the secured operand.
+      - The temp needs no drop, the operand is taken once, and the tail overwrites the storage.
+      - `Update`'s `derived` stays the one entry to that step. PLAN G1340's typeless stored Field adds its slot fact under the
+        same row, as a second published fact.
+  - Unchanged:
+    - an update Binding rejects is an Error (R5-M195; R4-M232's rejected "an admitted update");
+    - an update whose target designates an Error is Z27's `DerivedWrite`;
+    - the HasFacts arm (no Type conjunct).
+  - Records (Q13), by code: seven InternalInvariant_Kd and one Unsupported_Kd are removed.
+    - InternalInvariant_Kd is removed at seven forms:
+      - h3: a computed Property whose `set` takes another input Type;
+      - a user route whose value failed, over a local (h5), a stored Field (fm), an element (em), a referent (rf) or a computed
+        Property (pc), and with a failed call as the value (nc).
+    - Unsupported_Kd at the root's declaration is removed by rule W for an update of a `during self` layer whose value failed
+      (`unsafe => b.data += nope`). It was A5's Limit tier (G1301 C): the builder's own Binary carried the update's rested `&uniq`
+      Loan back into the layer, where it met the root's drop. The derived value carries no Loan, and the record it rests on (the
+      value's UnresolvedBinding_Kd) stays. The `+= 1` form, whose route Binding chose, keeps its Unsupported_Kd, so G1301 C's
+      sentence stands.
+    No Language record moves. The write's Loan conflict, a move in the target's key, an uninitialized index, the old value's
+    uninitialized read and the layer's Origin relation stay where dev reports them. No acceptance move.
+  - Not covered:
+    - a rejected update: `Undecided`'s update arm requires `failure == None`, R5-M195's staged exclusion (O-241 (a)), removed when
+      rejected updates are covered;
+    - a write whose target has no Type (PLAN G1340, G1324);
+    - a value's own parts (G121);
+    - G1114's dependent record after an uninitialized destination's update (A1, the Writeback Deref).
+  - Untested path: a selected route whose requirement call fails to bind (review N6). `ArithmeticOperators` gives no result while
+    the right resolves. The same arm covers it, but no program for it was found.
+  - Rows:
+    - HirFormsTest: `.ARestingUpdateKeepsItsWriteWithADerivedResult` (each resting row has non-null FailureCauses) and
+      `.EveryFailureFactRestsOnItsCauses` (`x += missing`);
+    - `MirBuildTest.ARestingUpdateWritesADerivedResult` (six rows);
+    - `MirInitTest.ARestingUpdateKeepsItsWrite` (two guards);
+    - PropertyBindingTest's h3 row;
+    - `RawStorageTest.ASelfLayerReachedThroughNoDereferenceIsWrittenWithNullOnly`'s `+= nope` row (rule W);
+    - `ClosureReceiverClassificationTest.AnUndecidedPlacementsValueExplainsTheCaptureItHolds` (renamed).
+  - Rejected:
+    - the update an Error (design d1: loses the write's records, ruling 11);
+    - the builder testing the update's Type (R4-M88's second decision; d1's option (B));
+    - `DerivedWrite` for it (no write);
+    - the builder deriving from the right's Error (an Error right may have a resolved route; a resting non-Error right is missed);
+    - an ExpansionPlan field, a HirAcquire member or a HirOp (a mode or vocabulary entry where the verdict carries the meaning);
+    - a HasFacts conjunct for the verdict (turns a writer gap into a silent Error);
+    - keeping the name `AdmittedMisfit` (it names only `=`'s fit failure; ruling 18).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -37824,6 +38053,9 @@ Closure row of `MirCases.Branch`).
     `TestCommand`'s raw `--format` scan. Command names keep the parser's case-insensitive reading (IMPL is silent).
   - Rejected: the parser's binding kept for every command, test on a `[SimpleOption]` class (value sets, bare Booleans, flags and removed
     rows would still need a reader beside it: two owners); a pre-check before the parser binds (a second copy of the rule).
+  - Superseded in part by R9-M20 (2026-12-01): the clause "a help request runs no command and lists no options (PLAN G1367)":
+    a help request at the command word lists each command's options (`KimiOptions.Usage`); after a command's name, `help` and
+    `--help` are its reader's. `KimiOptions` also owns the `Commands` table and the input rule.
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -37883,6 +38115,7 @@ Closure row of `MirCases.Branch`).
     `TinyhandSerializer.Deserialize<ProjectFile>` with one catch (`TryRead<T>`: "{setting} has an ill-typed value.", IMPL 20.2).
     Construction reads, with no catch, exactly the named entries of the settings without a note; a failed setting reads as its
     default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
+    A settings map's entries are each read alone, and a failed entry, not its setting, is left out: R9-M19.
   - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
     (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
   - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
@@ -37893,7 +38126,8 @@ Closure row of `MirCases.Branch`).
     representation); re-reading after a failure (try-then-fallback); one shared instance read setting by setting (relies on Tinyhand
     reusing it); the shorthand's rule in the walk (a second owner beside `ValidateSupply`).
   - Residual: the root's re-read of its serialized settings (`BuildTarget`, Project.cs:564; DependencyResolver.cs:394) is a load
-    too; a round trip whose text the walk rejects is the root's `InvalidConfiguration` (Blocked), not Faulted (PLAN G1605).
+    too; a round trip that `ProjectFile.Load` rejects is Blocked with one `ProjectPreparationFailed_Kd` per note, not Faulted (PLAN
+    G1605). Closed by R9-M18: the resolver takes the root's loaded configuration.
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (36 rows),
     `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
     `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
@@ -37972,6 +38206,68 @@ Closure row of `MirCases.Branch`).
     and L1);
     `SourceListingFailuresProduceBlockedDocuments` (was `DirectoryReadFailuresProduceBlockedDocuments`; its trigger moved to the
     project's source listing). SolutionInputTest asserts F1, F4, F6, F8 and F9 at the owner's layer.
+- **R9-M18 The resolver takes the root's loaded configuration (PLAN G1605)** (Middle, 2026-12-01; Major; under IMPL 20.2, 20.3,
+  20.5 and SPEC 23.2.3; amends R9-M15's Residual; design review ACCEPT WITH CONDITIONS)
+  - Rule: the project owns its loaded configuration (`Project.ProjectFile`, loaded once by `Project.TryCreate`).
+    `DependencyResolver.Resolve` takes it (`ProjectFile? root`) and uses it for the root's path, neither read nor parsed again;
+    `DependencyConfiguration.Validate` still runs on it as on every node. The graph's root node holds `Project.ProjectFile` itself,
+    so `Compilation.Prepare`'s identity check holds with the project, and `BuildTarget` compiles the project itself. Restore has no
+    project, so the resolver loads its root.
+  - Removed: the round trip (`TinyhandSerializer.SerializeToUtf8` in `BuildTarget`), `DependencyInput.ConfigurationBytes` (read
+    nowhere), the wrapper `Project` that `BuildTarget` built over the reload, and the identity check's "snapshot" wording.
+  - Move: a project text that does not read back as the same configuration (its round trip `ProjectFile.Load` rejects: the parse,
+    the walk or the rules) goes from Blocked (one `ProjectPreparationFailed_Kd` per note) to its own verdict. No row moves: on dev
+    every dependency row and test preparation reads back as the same configuration.
+  - Rejected: a snapshot copy of the root (the round trip's purpose without its reason; no compiler code mutates a loaded
+    `ProjectFile`); the root passed as a `DependencyInput` (restore would load its root outside the resolver, moving its failure
+    records); classifying the round trip's rejection as Faulted (the round trip is the defect).
+  - Tests: `CheckServiceTest.APreparedUnitReadsItsProjectsLoadedConfiguration` (fail-before by assertion).
+- **R9-M19 A settings map's entries are read alone (PLAN G1606)** (Middle, 2026-12-01; Major; amends R9-M15's value read and
+  construction; under SPEC 23.1.2 and IMPL 20.2; design review REVISE, then ACCEPT)
+  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items)` (ProjectFile.cs). A leaf is an element as
+    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header
+    and each item, a node's items recursively; the file is the root list. The value read of one element is the same writer over its
+    path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by
+    `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and
+    each of their targets). A nil, a value read whole (Test, the array settings, every scalar), a NativeLibraries record array, a
+    repeated target and a header that fails are leaves.
+  - Rule: a leaf with a note fails; a node never fails. `Keep` leaves out every occurrence of a failed name, at every level: a
+    repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
+    setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
+    note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
+    ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
+    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
+    target entries must be mappings."). A note inside
+    a record array fails its target, no longer the whole NativeLibraries.
+  - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
+    for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
+    (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (its rows e1-e12, e14, n1, n2 and the
+    two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
+    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard:
+    dev's cell).
+- **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
+  (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
+  - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
+    lookup that compares names ignoring case, as the parser does, with a typed absence; and the option table, whose `Value` rows carry
+    IMPL's placeholder. `Usage(command)` prints a command's synopsis line and its options' value forms (`<value>` where IMPL spells
+    none). A help request at the command word (the parser's `HelpCommandName`; IMPL is silent there) is answered by `Usage` on
+    standard output in `CommandUnit.Product.Execute`; no command runs.
+  - `KimiOptions.Read` reads the inputs by the synopsis: a word is the input in its place, a placeholder takes the rest (20.3.1);
+    another input and a missing word are the command's input errors ("Unexpected input: X." / "Missing input: verify.", each "Use
+    kimi help <command>."), printed and counted as invalid options are. lsp joins it (`kimi lsp help` starts no server). No command
+    checks a word its synopsis states, or writes its synopsis or option list.
+  - Each named command is a command group to the parser, so every word after its name is its reader's (IMPL 20.3, 20.3.1): `kimi build
+    --help` is an invalid option, `kimi build help` an input. The reason T-M15's consequence (2) and R9-M13's help clause no longer
+    hold: the parser answered a command's first `help` or `--help` before that command's reader ran. It still holds at the command
+    word: `kimi help --ToolchainRoot x` prints the usage and reports nothing.
+  - The default command's name is empty (the parser's default mark): the command word names exactly the `Commands` rows, `kimi
+    Default` is an unknown command, and its text points at `kimi help`. It has no `Commands` row: its first word is the command word.
+  - Removed: SimpleCommandLine's usage text for help requests; `Default` as a command word and `IsDefault`; the unknown-command
+    text's command list; tatara's and toolchain's input checks and their usage texts.
+  - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
+    description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
 
 ## Tatara (adopted 2026-11-19)
 
@@ -38559,6 +38855,10 @@ current plan's prefix (R7-M* during R7).
     command's console writer (standard output, where `check --Format json` puts its document); copying `-Dll` beside the test
     output's `Kimi.dll` (an output the next `PreserveNewest` build does not restore).
   - Superseded in part by R9-M13 (2026-11-24): (i) the Reading is now `KimiOptions.Read`'s own rule (names after their leading dashes, ignoring case), pinned by `CommandOptionsTest.ARemovedOptionIsNamedAsTheReaderBindsAnOption`; (ii) `Removed` is `Kind.Removed` rows of the one table (texts kept), `RemovedOption` is deleted, its two readers are the reader's errors; (iii) consequence (4): `check T --Target --LlvmBin` reports "Missing value: --Target" and the removal; (iv) the `--` sentence stands; (v) consequence (2): a help request runs no command and lists no options; (vi) consequence (3) holds for every option word on every command. Consequences (1) and (5) stand.
+  - Superseded in part by R9-M20 (2026-12-01): consequence (2), and (v)'s "runs no command", hold only at the command word
+    (`kimi help ...`, `kimi --help ...`: no command runs, nothing is reported); (v)'s "lists no options" no longer holds (the
+    usage text lists each command's options, `KimiOptions.Usage`); after a command's name its reader reads `help` as an input
+    and `--help` as an invalid option.
 - **T-M16 The toolchain root's `windows_x64` removed** (Tatara, 2026-11-22; the plan's unit B6b6, PLAN G1210 and G1228-G1230,
   Q-649, D-1066; Major; design `artifacts\handoff\tatara\units\B6\design-b6b.md` §7; design review C-437 with T's rulings N6-1 and
   N6-2, and T's rulings on C-444's N4-N6 (`units\B6\brief-b6b6-impl.md`); the Middle's implementation review C-452, ACCEPT, C1 met

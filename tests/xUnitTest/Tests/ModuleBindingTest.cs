@@ -852,8 +852,8 @@ public partial class ModuleBindingTest
         project.Directory = root;
         var file = Path.Combine(library, "Lib.kimiproj");
         project.ProjectFile.Dependencies.Add("Lib", new() { PackageId = "library", PackageVersion = "1", Project = Path.GetRelativePath(root, file) });
-        var node = new DependencyNode("root", new(Path.Combine(root, "App.kimiproj"), project.ProjectFile, [], []), -1, string.Empty);
-        var dependency = new DependencyNode("library@1", new(file, new() { OutputKind = OutputKind.Library }, [], []), 0, "Lib");
+        var node = new DependencyNode("root", new(Path.Combine(root, "App.kimiproj"), project.ProjectFile, []), -1, string.Empty);
+        var dependency = new DependencyNode("library@1", new(file, new() { OutputKind = OutputKind.Library }, []), 0, "Lib");
         node.Edges.Add("Lib", dependency.Key);
         Assert.True(compilation.Prepare(TargetProfile.Windows.Target, new([node, dependency])));
         return compilation;
@@ -866,14 +866,14 @@ public partial class ModuleBindingTest
         var compilation = Compilation.CreateForTest();
         var project = compilation.Project;
         project.ProjectFile.Dependencies.Add("Lib", new() { PackageId = "library", PackageVersion = "1", Project = "library.kimiproj" });
-        var root = new DependencyNode("root", new("root.kimiproj", project.ProjectFile, [], []), -1, string.Empty);
-        var library = new DependencyNode("library@1", new("library.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 0, "Lib");
+        var root = new DependencyNode("root", new("root.kimiproj", project.ProjectFile, []), -1, string.Empty);
+        var library = new DependencyNode("library@1", new("library.kimiproj", new() { OutputKind = OutputKind.Library }, []), 0, "Lib");
         configure?.Invoke(project.ProjectFile, library.Input.Configuration);
         root.Edges.Add("Lib", library.Key);
         DependencyNode[] nodes = [root, library];
         if (childSource is not null)
         {
-            var child = new DependencyNode("child@1", new("child.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 1, "Child");
+            var child = new DependencyNode("child@1", new("child.kimiproj", new() { OutputKind = OutputKind.Library }, []), 1, "Child");
             library.Edges.Add("Child", child.Key);
             if (rootReferencesChild)
             {

@@ -6,7 +6,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(LspCommand.Name)]
+[SimpleCommand(LspCommand.Name, IsCommandGroup = true)]
 public class LspCommand : ISimpleCommand<LspCommand.Options>
 {
     public const string Name = "lsp";

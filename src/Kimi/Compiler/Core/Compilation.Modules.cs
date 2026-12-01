@@ -102,7 +102,7 @@ public partial class Compilation
         // (SPEC 23.1.2), and the graph's, which read it, are left out.
         if (graph.IsResolved && (graph.Nodes.Length == 0 || !ReferenceEquals(graph.Nodes[0].Input.Configuration, this.Project.ProjectFile)))
         {
-            throw new ArgumentException("Compilation requires the resolved root configuration snapshot.", nameof(graph));
+            throw new ArgumentException("Compilation requires the graph's root configuration to be its project's.", nameof(graph));
         }
 
         this.dependencyGraph = graph;
