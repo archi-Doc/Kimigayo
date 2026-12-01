@@ -7,6 +7,7 @@ using System.Text;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 
 #pragma warning disable SA1402 // The worker protocol is one vocabulary.
@@ -459,8 +460,9 @@ internal sealed class WorkspaceCheck
         return paths.ToArray();
     }
 
-    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable,
-    // which leaves membership undetermined, so it cannot establish an implicit project.
+    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
+    // is not well-formed UTF-16 (IMPL 20.3; that name is no candidate), which leaves membership undetermined, so it cannot establish an
+    // implicit project.
     private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
     {
         var determined = true;
@@ -470,6 +472,12 @@ internal sealed class WorkspaceCheck
             {
                 foreach (var path in record.GetFiles(current, InputKey.ProjectPattern))
                 {
+                    if (!UnicodeNameHelper.IsWellFormed(path))
+                    {
+                        determined = false;
+                        continue;
+                    }
+
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }

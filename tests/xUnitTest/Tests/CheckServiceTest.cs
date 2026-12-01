@@ -90,16 +90,19 @@ public sealed partial class CheckServiceTest : IDisposable
 
     // IMPL 20.1 (DECISIONS R5-M175): a source name not in NFC is a project preparation failure, checked before folding: a decomposed
     // letter, and U+037E (a non-identifier scalar whose canonical decomposition is ';'); a precomposed name and one whose marks are in
-    // canonical order are accepted.
+    // canonical order are accepted. A name that is not well-formed UTF-16 (<D800>, a lone surrogate) fails too, and its note names the
+    // source by its position, never the name (G1624, O-593 (a)): every note is well-formed.
     [Theory]
     [InlineData("e\u0301.kimi", false)]
     [InlineData("\u037E.kimi", false)]
     [InlineData("q\u0307\u0323.kimi", false)]
+    [InlineData("T<D800>.kimi", false)]
     [InlineData("\u00E9.kimi", true)]
     [InlineData("q\u0323\u0307.kimi", true)]
     public void SourceNamesAreInNfc(string file, bool normalized)
     {
         var project = this.WriteProject("App");
+        file = file.Replace("<D800>", "\uD800", StringComparison.Ordinal);
         var output = this.Run(project, inputs: new OverlayInputSource(new() { [Path.Combine(Path.GetDirectoryName(project)!, file)] = Valid }));
         if (normalized)
         {
@@ -112,21 +115,25 @@ public sealed partial class CheckServiceTest : IDisposable
         var failure = Assert.Single(output.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), failure.Code);
         Assert.Contains("Normalization Form C", failure.Note, StringComparison.Ordinal);
+        Assert.False(failure.Note!.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'));
     }
 
     // SPEC 23.1.2, IMPL 20.1 (DECISIONS R5-M175): each independent failure of a module's names is its own record: a name not in NFC,
-    // and each group of names equal under simple case folding, three names in one group naming them all.
+    // and each group of names equal under simple case folding, three names in one group naming them all; each name that is not
+    // well-formed UTF-16, named by its position in logical declaration order (G1624: T and U after B and S), its own record.
     [Fact]
     public void EachIndependentNameFailureIsReported()
     {
         var project = this.WriteProject("App");
         var folder = Path.GetDirectoryName(project)!;
-        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi" };
+        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi", "T\uD800.kimi", "U\uD800.kimi" };
         var output = this.Run(project, inputs: new OverlayInputSource(files.ToDictionary(x => Path.Combine(folder, x), static _ => Valid)));
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), x.Code));
         var notes = output.Diagnostics.Select(static x => x.Note!).ToArray();
-        Assert.Equal(3, notes.Length);
+        Assert.Equal(5, notes.Length);
+        Assert.Single(notes, static x => x.Contains("source 3 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
+        Assert.Single(notes, static x => x.Contains("source 4 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("e\u0301.kimi", StringComparison.Ordinal) && x.Contains("Normalization", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'S.kimi', 's.kimi', '\u017F.kimi'", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'B.kimi', 'b.kimi'", StringComparison.Ordinal));

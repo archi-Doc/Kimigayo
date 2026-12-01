@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Kimi.Build;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 using Kimi.Testing;
 using SimpleCommandLine;
@@ -143,10 +144,20 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
             var input = Solution.ResolveInputPath(options.Input ?? Directory.GetCurrentDirectory());
             var resultRoot = options.ResultsDirectory ?? Path.GetFullPath(Path.Combine(Directory.Exists(input) ? input : Path.GetDirectoryName(input)!, "bin", "test-results"));
+
+            // The runner's first step (IMPL 20.6.4: 3): the host's temporary root (TMP, TEMP), read once, before the run directory, so
+            // its failure stores nothing; each case's directory is made under it (TestWorker.Run).
+            var temporaryRoot = Path.GetTempPath();
+            if (!UnicodeNameHelper.IsWellFormed(temporaryRoot))
+            {
+                RunnerFailed(new IOException("Invalid temporary directory: not well-formed UTF-16"), string.Empty);
+                return;
+            }
+
             runDirectory = Path.Combine(resultRoot, "run-" + Guid.NewGuid().ToString("N"));
 
-            // The runner's steps (IMPL 20.6.4: 3) in DECISIONS R9-M12's order: the run directory with .active, each project's artifact
-            // directory, each project's startup and the run. A step's failure ends the command (RunnerFailed).
+            // The runner's steps (IMPL 20.6.4: 3), then in DECISIONS R9-M12's order: the run directory with .active, each project's
+            // artifact directory, each project's startup and the run. A step's failure ends the command (RunnerFailed).
             try
             {
                 Directory.CreateDirectory(runDirectory);
@@ -267,7 +278,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     var owner = prepared.Find(x => ReferenceEquals(x.Compilation.Tests, outcome.Catalog));
                     try
                     {
-                        await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
+                        await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), temporaryRoot, runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {

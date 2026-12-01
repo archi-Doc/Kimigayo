@@ -294,6 +294,14 @@ SolutionLoaed:
         }
     }
 
+    // A path made full from the invocation directory (IMPL 20.3.1). The words are well-formed (KimiOptions.Read), so an ill-formed
+    // result comes from the invocation directory: the command's Input error (IMPL 20.3).
+    internal static string FullPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
+    }
+
     // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
     // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
@@ -321,7 +329,7 @@ SolutionLoaed:
 
     private static string Resolve(string input)
     {
-        var path = Path.GetFullPath(input);
+        var path = FullPath(input);
         var supported = path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase);
@@ -357,17 +365,22 @@ SolutionLoaed:
         return path;
     }
 
-    // A selected directory's listing (IMPL 20.3.1); its read failure is the command's Input error.
+    // A selected directory's listing (IMPL 20.3.1); its read failure, and a listed name that is not well-formed UTF-16 (IMPL 20.3), are
+    // the command's Input error. The directory is FullPath's, so an ill-formed path is the name's.
     private static string[] ListFiles(string directory, string pattern)
     {
+        string[] files;
         try
         {
-            return Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
+            files = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
             throw new CommandInputException(ex.Message);
         }
+
+        return Array.TrueForAll(files, static x => UnicodeNameHelper.IsWellFormed(x)) ? files :
+            throw new CommandInputException("Directory lists a file name that is not well-formed UTF-16: " + directory);
     }
 
     // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments

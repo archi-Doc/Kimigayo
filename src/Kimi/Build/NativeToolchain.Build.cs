@@ -65,10 +65,9 @@ internal static partial class NativeToolchain
     // Both CLI entry points consume the same checked artifact pair and native pipeline. A standalone
     // manifest carries expanded user-library assertions; no project reload or compiler initialization is needed. It builds the pair as
     // emit writes it: every path is named from the manifest's own name (ArtifactPaths), so its IR is the Name.ll beside it (CheckPair).
-    // It holds its record's lock (Begin) from its first write to its end.
+    // It holds its record's lock (Begin) from its first write to its end. The path is full (its command made it so, Solution.FullPath).
     internal static async Task BuildManifest(string path, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        path = Path.GetFullPath(path);
         var ir = ArtifactPaths.IrOf(path);
         using var output = await Begin(ArtifactPaths.RecordOf(ir), report, cancellationToken);
         using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, cancellationToken));

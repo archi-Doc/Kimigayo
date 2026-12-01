@@ -11,9 +11,9 @@ internal static class TestWorker
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    internal static async Task Run(string executable, string directory, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
+    internal static async Task Run(string executable, string directory, string temporaryRoot, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "kimi-test-" + Guid.NewGuid().ToString("N"));
+        var temporary = Path.Combine(temporaryRoot, "kimi-test-" + Guid.NewGuid().ToString("N"));
         var environment = new SortedDictionary<string, string>(snapshot, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in settings.Environment)
         {

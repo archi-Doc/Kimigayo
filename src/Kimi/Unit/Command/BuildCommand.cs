@@ -45,7 +45,7 @@ public class BuildCommand : ISimpleCommand
 
                 return await CommandExecution.Toolchain(this.kimigayo, async () =>
                 {
-                    await Build.NativeToolchain.BuildManifest(manifest, this.kimigayo.WriteLine, cancellationToken);
+                    await Build.NativeToolchain.BuildManifest(Solution.FullPath(manifest), this.kimigayo.WriteLine, cancellationToken);
                     return 0;
                 });
             }
