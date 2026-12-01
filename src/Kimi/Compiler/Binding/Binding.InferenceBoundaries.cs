@@ -68,6 +68,36 @@ public sealed partial class Binding
         return slots;
     }
 
+    // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
+    // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
+    // owner holds no call slot (a value call's).
+    private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var count = CallSlotCount(owner);
+        var open = this.RentSlotSet(count);
+        try
+        {
+            for (var slot = 0; slot < count; slot++)
+            {
+                if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
+                {
+                    open.Add(slot);
+                }
+            }
+
+            return MentionsSlots(pattern, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
+    }
+
     // G1406-72, G1406-74 (SPEC 10.5.2, 10.8, 8.2.3, 8.3.3; it supersedes G1406-66's closure-key rule): whether the Limited S reading
     // `read` can bind a slot of `boundary`, the slots the call leaves unbound. It can only where one of the candidate's Callable
     // Constraints (CandidateClauses) is judged and its required signature names one of those slots (MentionsSlots). A Constraint needing

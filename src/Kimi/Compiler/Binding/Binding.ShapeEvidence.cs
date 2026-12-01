@@ -392,7 +392,7 @@ public sealed partial class Binding
 
                     if (source.BoundType is { } actual)
                     {
-                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots);
+                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots, default);
                         if (this.AdaptInput(source, fixedPattern, actual, scope, null, declaring, out var adapted, out _, out _, deferAcquisition: true))
                         {
                             actual = adapted;

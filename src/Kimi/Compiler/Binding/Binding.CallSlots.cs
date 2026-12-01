@@ -354,15 +354,17 @@ public sealed partial class Binding
     // is its own outer Semantics, never converted (IsSource), so owner and ref evidence still conflict in any order. A Literal is no
     // evidence (SPEC 10.5.1, 10.2.1; the owner's O-294 (b)): its default fits every pair layer whose binder evidence fixed, an exact
     // source and an occurrence of the original whose Type is still open alike (a borrowed temporary under ref), and binds only what no
-    // evidence binds.
+    // evidence binds. Each layer it forms adds its slot to `formed`, which FixedPattern.Of leaves out of the open slots: a formed layer
+    // is in the caller's terms, whatever symbol its binder has.
     // Null where a binding forms no Type (Unformed, BU-240).
-    private BoundType? FittedPattern(BoundType pattern, Koto function, SlotFrame frame, Koto? part)
+    private BoundType? FittedPattern(BoundType pattern, Koto function, SlotFrame frame, Koto? part, ref SlotSet formed)
     {
         var literal = part is not null && this.KindOf(part) == PartKind.Literal;
         if (literal && pattern is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget, Type: { } original } pair } &&
             FrameSlot(function, pair) is >= 0 and var own && own < frame.Types.Length && frame.Types[own] is null &&
             this.FormedUnder(frame, own, original, pattern.Origin, out var fixedForm))
         {
+            formed.Add(own);
             return fixedForm;
         }
 
@@ -371,15 +373,16 @@ public sealed partial class Binding
             return pattern;
         }
 
-        if (this.FittedPattern(target, function, frame, part) is not { } fitted)
+        if (this.FittedPattern(target, function, frame, part, ref formed) is not { } fitted)
         {
             return null;
         }
 
         if (pattern.Kind == BoundTypeKind.SemanticsApplication && FrameSlot(function, pattern.Symbol!) is >= 0 and var slot &&
-            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, slot, fitted, pattern.Origin, out var formed))
+            (literal || !IsExactSource(pattern, function, frame)) && this.FormedUnder(frame, slot, fitted, pattern.Origin, out var formedType))
         {
-            return formed;
+            formed.Add(slot);
+            return formedType;
         }
 
         return ReferenceEquals(fitted, target) ? pattern : this.types.Rebuild(pattern, [fitted], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
@@ -897,20 +900,35 @@ public sealed partial class Binding
                 (this.Types[slot] is not null || (slot < this.Lengths.Length && this.Lengths[slot] is not null));
     }
 
-    // SPEC 10.2.2 step 1, 10.8, 6.5.2 step 2: the only input of the adaptation entry (AdaptInput): a pattern under the slot bindings fixed
-    // before any evidence. Of substitutes a solution's FixedSlots (a slot still open stays a slot); Open states that its reader fixes no
-    // slot: a completed parameter Type, or a conversion's, a property's, a receiver's or a value call's pattern, which holds none.
+    // SPEC 10.2.2 step 1, 10.8, 6.5.2 step 2: the adaptation entry's (AdaptInput's) only input.
+    // - Responsibility: the pattern under the slot bindings fixed before any evidence, and whether it names a slot those bindings leave open.
+    // - Inputs: a pattern of the callee's declaration with its FixedSlots and the slots FittedPattern formed in it (Of; a declared pattern
+    //   forms none, `default`), or a Type stated at the call (Open): a completed parameter Type, or a conversion's, a property's, a
+    //   receiver's or a value call's pattern, which holds no slot.
+    // - Outputs: Type, FixedSlots substituted (an open slot stays its own parameter), and NamesOpenSlot.
+    // - Invariants: NamesOpenSlot is read from Of's input pattern, FixedSlots.Fixes and the layers FittedPattern formed (NamesOpenSlot),
+    //   never from Type: after substitution a fixed binding may carry an open slot's symbol, or be the slot's own parameter. Open's is false.
+    // - Prohibitions: while NamesOpenSlot holds, no part of Type is compared with a Type of the call's scope (DECISIONS BU-294 (b)); it
+    //   steers nothing else.
     private readonly struct FixedPattern
     {
-        private FixedPattern(BoundType type) => this.Type = type;
+        private FixedPattern(BoundType type, bool namesOpenSlot)
+        {
+            this.Type = type;
+            this.NamesOpenSlot = namesOpenSlot;
+        }
 
         internal BoundType Type { get; }
 
-        internal static FixedPattern Of(Binding binding, BoundType pattern, in FixedSlots fixedSlots)
-            => new(fixedSlots.Types.IsEmpty ? pattern
-                : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths)) ?? pattern);
+        internal bool NamesOpenSlot { get; }
 
-        internal static FixedPattern Open(BoundType pattern) => new(pattern);
+        internal static FixedPattern Of(Binding binding, BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
+            => new(
+                fixedSlots.Types.IsEmpty ? pattern
+                    : binding.Substitute(pattern, SubstitutionOf(fixedSlots.Owner!, fixedSlots.Declaring, fixedSlots.Types, fixedSlots.Lengths)) ?? pattern,
+                binding.NamesOpenSlot(pattern, fixedSlots, formed));
+
+        internal static FixedPattern Open(BoundType pattern) => new(pattern, false);
     }
 
     // SPEC 10.2.2, 10.8, 10.8.1: the binder of one solve, which the unifier (Infer) is given: a candidate's function (a constructor

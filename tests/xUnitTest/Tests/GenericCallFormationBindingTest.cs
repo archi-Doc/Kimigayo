@@ -298,6 +298,39 @@ public class GenericCallFormationBindingTest
     public void ASelfCallMeetsEachSlotItsPatternNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + "public func main() => ()\n", records);
 
+    // SPEC 10.2, 10.2.2 item 1, 10.8, 8.15.3 (PLAN G1569, DECISIONS BU-294 (b)): a pattern naming a slot its fixed bindings leave open
+    // (FixedPattern.NamesOpenSlot) is never compared with a Type of the call's scope, so a self-call or an own construction takes its
+    // non-self twin's path. Polymorphic recursion binds T' := ref/T from `rx: ref/(ref/T)`: it conflicts with `y: ref/Option<T>`'s
+    // T' := T (mpoly, oconsp; I, accepted before), agrees with `o@ref: ref/Option<ref/T>` (mpolyv, oconspv; V) and gives the result
+    // `Option<ref/T>` (mres, V); the V rows were rejected before. A transferred reference at an open pattern is passed unadapted, its
+    // slots bound from it and the completed Type judged by the fit (mmoven, muniqn, mmovep, mmovepn; V, NoApplicableOverload_Kd before;
+    // Q13 acceptance moves). Guards, unchanged: the self-call transfers (mmove, muniq), a transfer that the completed Type does not take
+    // (gself, gnon; I, SPEC 10.2), formed pair layers (fposc, fposcs, fposi, fposin), a fixed slot whose binding is the open slot's
+    // symbol or the slot's own parameter (e6, e5) and the value-read row (mreadt).
+    [Theory]
+    [InlineData("mpoly", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g(rx, y, n - 1)\n", "NoApplicableOverload_Kd: return g(rx, y, n - 1)")]
+    [InlineData("mpolyv", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    let o = Option.Some(x)\n    return g(rx, o@ref, n - 1)\n", "")]
+    [InlineData("mres", "func g<T>(x: ref/T, n: i32) -> Option<T>\n    if n == 0\n        return .None\n    let rx = x@ref\n    let r: Option<ref/T> = g(rx, n - 1)\n    return .None\n", "")]
+    [InlineData("oconsp", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T, w: ref/Option<T>)\n        self.k = 0\n    public func m(v: ref/T, y: ref/Option<T>) -> i32\n        let rv = v@ref\n        let b = Box.init(rv, y)\n        return b.k\n", "NoApplicableOverload_Kd: let b = Box.init(rv, y)")]
+    [InlineData("oconspv", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T, w: ref/Option<T>)\n        self.k = 0\n    public func m(v: ref/T) -> i32\n        let rv = v@ref\n        let o = Option.Some(v)\n        let b = Box.init(rv, o@ref)\n        return b.k\n", "")]
+    [InlineData("mmoven", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let r = x\n    return g(r@move, n - 1)\n", "")]
+    [InlineData("muniqn", "func g<U>(x: uniq/U, n: i32) -> i32\n    return n\nfunc f<T>(x: uniq/T, n: i32) -> i32\n    return g(x@move, n - 1)\n", "")]
+    [InlineData("mmovep", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return f(rx@move, n - 1)\n", "")]
+    [InlineData("mmovepn", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let rx = x@ref\n    return g(rx@move, n - 1)\n", "")]
+    [InlineData("mmove", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let r = x\n    return f(r@move, n - 1)\n", "")]
+    [InlineData("muniq", "func f<T>(x: uniq/T, n: i32) -> i32\n    if n == 0\n        return 0\n    return f(x@move, n - 1)\n", "")]
+    [InlineData("gself", "func f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "NoApplicableOverload_Kd: return f(u@move, n - 1)")]
+    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "NoApplicableOverload_Kd: return g(u@move, n - 1)")]
+    [InlineData("fposc", "func g<t/U>(m: t/U, y: t/FromEnd<i32>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    return g(m@move, y, n - 1)\n", "")]
+    [InlineData("fposcs", "func f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y, n - 1)\n", "")]
+    [InlineData("fposi", "func f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y@move, n - 1)\n", "")]
+    [InlineData("fposin", "func g<t/U>(m: t/U, y: t/Option<t/FromEnd<i32>>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    return g(m@move, y@move, n - 1)\n", "")]
+    [InlineData("e5", "func g<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g<T>(rx, n - 1)\n", "")]
+    [InlineData("e6", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T)\n        self.k = 0\n    public func h<U>(u: ref/U, t: ref/T) -> i32\n        let ru = u@ref\n        return Box<U>.h(t, ru)\n", "")]
+    [InlineData("mreadt", "func f<T>(x: T, n: i32) -> T\n    T is PrimitiveInteger\n    if n == 0\n        return x\n    let r = x@ref\n    return f(r, n - 1)\n", "")]
+    public void AnOpenSlotIsNeverReadAsTheCallersType(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1569]", program + "public func main() => ()\n", records);
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmGenericCallChecksAllocateNothing()
