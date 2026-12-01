@@ -338,6 +338,64 @@ public sealed class CommandExecutionTest : IDisposable
         // IMPL 20.3: an implicit project takes the host's target; a host without one (linux x64 until B8) selects no implicit project.
         private const string NoHostTarget = "An implicit project takes the host's target, and this host has none.";
 
+        // Three cases, of which `first` breaks its result channel as TestProcessRecoveryTest's "frame" does: it reads the channel's handle
+        // (KIMI_TEST_PIPE, TestProcess) through the runtime's own kernel32 imports and writes a frame of length 1. `second` and `third` pass.
+        private const string BrokenChannel = """
+            group Native
+                /// Reads an environment variable into a buffer.
+                ///
+                /// - safety: `name` points to a NUL-terminated byte string and `buffer` to `size` bytes, each holding a u8, which the call
+                ///   may overwrite with the variable's NUL-terminated value; nothing is retained.
+                #LibraryImport("kernel32", "GetEnvironmentVariableA")
+                public unsafe func environment(name: raw/u8, buffer: raw/u8, size: u32) -> i32
+
+                /// Writes bytes to a file handle.
+                ///
+                /// - safety: `handle` is a handle this process may write, `data` points to `length` bytes each holding a u8, `written` to
+                ///   a u32, which the call overwrites, and `overlapped` is null; nothing is retained.
+                #LibraryImport("kernel32", "WriteFile")
+                public unsafe func write(handle: raw/u8, data: raw/u8, length: u32, written: raw/u32, overlapped: raw/u8) -> i32
+
+            #Test
+            func first()
+                let name = Raw.allocate<u8>(15)
+                let value = Raw.allocate<u8>(32)
+                let frame = Raw.allocate<u8>(4)
+                let written = Raw.allocate<u32>(1)
+                let text: [15 of u8] = [75, 73, 77, 73, 95, 84, 69, 83, 84, 95, 80, 73, 80, 69, 0]
+                var handle: usize = 0
+                var wrote: i32 = 0
+                unsafe
+                    var i: isize = 0
+                    while i < 15
+                        Raw.initialize(name + i, text[i])
+                        i += 1
+                    i = 0
+                    while i < 32
+                        Raw.initialize(value + i, 0)
+                        i += 1
+                    Raw.initialize(frame, 1)
+                    Raw.initialize(frame + 1, 0)
+                    Raw.initialize(frame + 2, 0)
+                    Raw.initialize(frame + 3, 0)
+                    Raw.initialize(written, 0)
+                    _ = Native.environment(name, value, 32)
+                    i = 0
+                    while value[i] != 0
+                        handle = handle * 10 + (value[i] - 48)@usize
+                        i += 1
+                    wrote = Native.write(handle@raw/u8, frame, 4, written, null)
+                $require(wrote != 0)
+
+            #Test
+            func second()
+                $require(1 == 1)
+
+            #Test
+            func third()
+                $require(1 == 1)
+            """;
+
         private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-command-" + Guid.NewGuid().ToString("N"));
 
         public ConsoleTests() => Directory.CreateDirectory(this.directory);
@@ -728,6 +786,42 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
+            }
+        }
+
+        // A runner failure ends only its case (IMPL 20.6.4; the owner's O-592; DECISIONS R9-M12; PLAN G1622): `first` breaks its result
+        // channel (BrokenChannel), its own runner failure (IMPL 20.6.3: 3), and `second` and `third` still run and pass, whatever --jobs
+        // is: exit 3, no CheckFaulted_Kd and no errors entry. When the runner reads the frame decides `first`'s termination, so it is not
+        // asserted. Fail-before (--no-parallel): `second` and `third` were notStarted with runnerStopped. No production seam.
+        [Theory]
+        [InlineData("--no-parallel")]
+        [InlineData("--jobs", "2")]
+        public async Task ARunnerFailureEndsOnlyItsCase(params string[] options)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            File.WriteAllText(Path.Combine(this.directory, "A", "tests.kimi"), BrokenChannel);
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, "--format", "json", .. options], stdout, TestContext.Current.CancellationToken);
+
+            Assert.Equal(3, exit);
+            Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), console.Text + stderr, StringComparison.Ordinal);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
+            var summary = document.RootElement.GetProperty("summary");
+            Assert.Equal((3, 2, 1), (summary.GetProperty("selected").GetInt32(), summary.GetProperty("passed").GetInt32(), summary.GetProperty("failed").GetInt32()));
+            var cases = document.RootElement.GetProperty("cases").EnumerateArray().ToDictionary(static x => x.GetProperty("name").GetString()!);
+            Assert.True(cases["first"].GetProperty("started").GetBoolean());
+            Assert.Contains("Invalid test frame length.", cases["first"].GetProperty("managementErrors").EnumerateArray().Select(static x => x.GetString()));
+            foreach (var name in new[] { "second", "third" })
+            {
+                var outcome = cases[name];
+                Assert.Equal(
+                    (true, "normal", JsonValueKind.Null, 0),
+                    (outcome.GetProperty("started").GetBoolean(), outcome.GetProperty("termination").GetString(), outcome.GetProperty("notStartedReason").ValueKind, outcome.GetProperty("managementErrors").GetArrayLength()));
             }
         }
 
