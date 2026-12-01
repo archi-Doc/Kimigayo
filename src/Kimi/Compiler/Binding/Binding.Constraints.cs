@@ -149,7 +149,7 @@ public sealed partial class Binding
         => (this.InputsOf(type, unresolvedProjection, ConstraintDependence.Inputs) & ConstraintDependence.Inputs) != 0;
 
     // SPEC 6.1.4: whether a Type names an input, a Contract's Self included: the fact Role reads (TypeInputs). An absent Type names none.
-    // PendingAssociatedType reads it for a projection's subject and Contract reference.
+    // PendingAssociatedType and ProjectionSpecification read it for a projection's subject and Contract reference.
     private bool NamesInputs(BoundType? type)
         => type is not null && this.InputsOf(type, false, ConstraintDependence.Inputs | ConstraintDependence.ContractSelf) != 0;
 

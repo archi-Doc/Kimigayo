@@ -900,6 +900,16 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "pend-fn", SelD + "func f<U>(x: Option<D.(Sel<U>).Item>)\n    D is Sel<U>\n    ()\n", "InvalidConstraint_Kd: D is Sel<U> | UnprovenConstraint_Kd: func f<U>(x: Option<D.(Sel<U>).Item>)")]
     [InlineData("G1418", "np-i", SelD + "struct User<U>\n    let p: Option<D.(Sel<U>).Item>\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<U>).Item>")]
 
+    // G1418's selection (SPEC 6.1.4, 8.2.3): a projection whose subject or Contract reference names an input, an Origin included, waits
+    // for its substitution, so a stored Field is selected once the instance closes it: at `User during static` (org-v) or under a declared
+    // `origin q == static` (orgeq-v) it is D's binding, as at `User<i32>` (ts-v). A use whose condition D does not declare is the use's
+    // error (ts-i), and without the premise there is no evidence (8.5.2, orgnp-i).
+    [InlineData("G1418", "org-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "")]
+    [InlineData("G1418", "orgeq-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q)\n    origin q == static\n    ()\n", "")]
+    [InlineData("G1418", "ts-v", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i32>) => ()\n", "")]
+    [InlineData("G1418", "ts-i", SelD + "struct User<U>\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item>\nfunc hold(x: User<i64>) => ()\n", "UnsatisfiedConstraint_Kd: func hold(x: User<i64>) => ()")]
+    [InlineData("G1418", "orgnp-i", SelStatic + "struct User {a}\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during static) => ()\n", "UnprovenConstraint_Kd: let p: Option<D.(Sel<ref/i32 during a>).Item>")]
+
     // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): an occurrence that leaves to its body's inference an Origin slot its declaration's
     // input condition names (a construction qualifier's omitted slot, a local's region) is judged before that Origin's solve, so its
     // Unknown is the located limit, Unsupported_Kd, not a Proof record. Each program is valid: the result, the fit or the initializer
