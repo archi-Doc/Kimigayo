@@ -5,17 +5,19 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Owns unary and binary operator binding: syntax, scope and expected Type enter; bound Types, adaptations and failures leave, and a
-// plain write's undecided-placement verdict (its plan row's Mode, HirTables.UndecidedPlacement).
+// write's undecided-placement verdict (its plan row's Mode, HirTables.UndecidedPlacement).
 // Operand binding, destination authority, fitting and operator completion retain their order. Arithmetic selection and
 // comparison composition keep their existing owners. This owner neither emits code nor formats diagnostics.
 public sealed partial class Binding
 {
     // SPEC 13.7.1, 13.7.2, 23.1.2 (DECISIONS R5-M195): whether a write's placed value is one Binding did not decide, by the write's own
     // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, a fit's limit: the write's failure), or an update's
-    // computed value, whose route rests (no Type and no failure). `=` has no rest arm: a resting `=` places its Right, which publishes its
-    // own Error. The update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided
-    // too, but the update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where
-    // BindBinary admits the write, the accessor on the write's final facts (HirTables.UndecidedPlacement).
+    // computed value, whose route rests (no Type and no failure: a built-in operator over an operand of no Type, or an arithmetic route
+    // that gave no result, DECISIONS R7-M<m>). `=` has no rest arm: a resting `=` places its Right, which publishes its own Error. The
+    // update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the
+    // update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where BindBinary admits
+    // the write and where an admitted routed update's route gave no result (CompleteRoutedUpdate), the accessor on the write's final
+    // facts (HirTables.UndecidedPlacement).
     internal static bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals ? HirTables.Failure(write) != BindingFailure.None
         : HirTables.Failure(write) == BindingFailure.None && HirTables.TypeOf(write) is null;
 
@@ -31,10 +33,10 @@ public sealed partial class Binding
 
     // The one writer of UndecidedPlacement's verdict, the write's plan row's Mode, written at each binding of the write where BindBinary's
     // one destination check (CheckDestination, then the Holder admission) admitted a typed target: a row only for an undecided placement;
-    // any other binary keeps its row. A write refused there, or whose target Binding did not type, is not one.
+    // any other binary keeps its row. A write refused there, or whose target Binding did not type, is not one. `=` and an update alike.
     private static void SetUndecidedPlacement(BinaryKoto binary, bool undecided)
     {
-        if (binary.Akind == KotoKind.Equals)
+        if (binary.Akind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals)
         {
             HirTables.PlanFor(binary, undecided).Mode = undecided ? (byte)1 : (byte)0;
         }
@@ -230,8 +232,9 @@ public sealed partial class Binding
 
         var result = decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
             : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
-        // An admitted typed target's failure recorded since its destination check is its value's fit (Undecided): the Holder record fails
-        // no node, and a reference binding's mode record returns above.
+        // An admitted typed target's failure recorded since its destination check is its value's fit, and an update completed without a
+        // Type or failure rests on an operand (Undecided): the Holder record fails no node, and a reference binding's mode record returns
+        // above.
         SetUndecidedPlacement(binary, undecided: !refused && left is not null && Undecided(binary));
         return refused ? Complete(binary, null) : result;
     }
@@ -318,12 +321,21 @@ public sealed partial class Binding
     }
 
     // SPEC 13.7.1, 13.7.2: a compound assignment through an arithmetic route (TryArithmetic) has its destination checked whatever the route
-    // gave, then fits the route's result to the destination Type: a Property's setter input, else the Place's.
+    // gave, then fits the route's result to the destination Type: a Property's setter input, else the Place's. A route that gave no result
+    // over an admitted typed target (an operand rests, or its selected requirement call is not bound) leaves the write's placed value
+    // undecided (Undecided; DECISIONS R5-M195, R7-M<m>).
     private BoundType? CompleteRoutedUpdate(BinaryKoto binary, BoundType? computed, BindingScope scope)
     {
-        if (binary.Left.BoundType is not { } target || !this.CheckDestination(binary, binary.Left, target, scope) || computed is null)
+        if (binary.Left.BoundType is not { } target || !this.CheckDestination(binary, binary.Left, target, scope))
         {
             return Complete(binary, null);
+        }
+
+        if (computed is null)
+        {
+            var rest = Complete(binary, null);
+            SetUndecidedPlacement(binary, undecided: Undecided(binary));
+            return rest;
         }
 
         var destination = this.PropertyUpdateDestination(binary.Left) ?? target;

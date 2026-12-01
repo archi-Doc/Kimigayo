@@ -15,7 +15,7 @@
 // - FunctionKoto, a closure literal: Plan, its BoundClosure (ClosureStorage; BoundClosure.Of publishes it); an accessor's execution view
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
-//   active; a plain write (Akind Equals): Mode, its undecided placement (UndecidedPlacement).
+//   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement).
 // - MemberAccessKoto: Mode, whether it is a direct storage access; Second, its identity premise. IndexKoto: Mode, its selection by case,
 //   whose decider Type is Plan in Mode 2 (CaseDecider); Second, its identity premise.
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
@@ -134,7 +134,9 @@ internal partial struct HirTables
     /// <summary>Gets whether a write admitted over a typed target places a value Binding did not decide (SPEC 13.7.1, 23.1.2; DECISIONS
     /// R5-M195): its plan row's Mode, which Binding writes where BindBinary's one destination check admitted the write
     /// (Binding.SetUndecidedPlacement), read with the write's final facts (Binding.Undecided), so a failure recorded after its binding is
-    /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite).</summary>
+    /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite); such an update
+    /// (SPEC 13.7.2; DECISIONS R7-M&lt;m&gt;) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
+    /// Either is a failure fact (Binding.FailureFact).</summary>
     /// <param name="node">A node.</param>
     /// <returns>Whether it is such a write.</returns>
     internal static bool UndecidedPlacement(Koto node)

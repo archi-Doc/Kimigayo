@@ -30,13 +30,14 @@ public sealed partial class Binding
     /// the acquired node, in its column or its plan row); or the declaration of a stored Property whose value the builder reads, a static
     /// one (its uses' Place) or one with a written initializer (each constructor), not published <see cref="HirOp.Body"/>: a static with
     /// no initializer, or a declaration whose parts are unverified or whose slots are unstated. A declaration whose own Type failed is Body
-    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834). Each has its causes
-    /// (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
+    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834); or a write holding its undecided
+    /// placement, not published Error (<see cref="HirTables.UndecidedPlacement"/>; DECISIONS R5-M195, R7-M&lt;m&gt;), whose placed value the
+    /// builder derives. Each has its causes (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
     /// <param name="node">A published node.</param>
     /// <param name="op">Its published Op.</param>
     /// <returns>Whether it is a failure fact.</returns>
-    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.AdjustOf(node).Acquire == HirAcquire.Failed ||
-        HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
+    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.UndecidedPlacement(node) ||
+        HirTables.AdjustOf(node).Acquire == HirAcquire.Failed || HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
         (op != HirOp.Body && node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Let or PropertyDeclarationKind.Var } property &&
         (property.InitializerKoto is not null || property.Parent is DeclarationContainerKoto { HasStaticMembersOnly: true }));
 
