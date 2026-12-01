@@ -32541,6 +32541,13 @@ Closure row of `MirCases.Branch`).
       member except the Item formed in a specialization's body.
     - Rejected: a `Self` carried in the holder's suffix (no holder instance's `Self` is read; a take-when-null is a fallback,
       P7-F2); a case per nesting form.
+  - Amended by R7-P7c (Back, 2026-12-01; design-c.md; SPEC 8.13.1, 8.13.2, 8.13.3; PLAN G149): `HolderInstance` also takes the
+    specialization an instance's closed key selects (`TyCtxt.Implementation`) as a zero-column holder level under that instance:
+    the suffix past its last column, the same `Declaring`, and no Origins, the specialization's inherited binders (8.13.2) being
+    read through the Origin-erased key (8.13.3, KD1). A specialization declares no slot and runs under its original's instance, so
+    an Item or Closure formed in its body is closed in the Container's instance. Removes the `EnclosingInstance` row's G149 member
+    (the Item formed in a specialization's body). Rejected: the original's columns in the chain (SPEC 8.13.1 hides the original's
+    names); a specialization collected under its own substitution (every specialization's key moves).
 - **R7-M154 A5-F7 closed: 2c-7's records on the ledger's successors** (2026-11-29, Middle; R7-Z10; Minor; A5 Step 2 plan 2c-7,
   2c-D's D-10). SPEC 15.8.2, 15.6.3, 15.6.4, 15.6.5, 8.15.2.
   - **Done condition restated.** 2c-7's "the 5 blocking rows 2x-T2 assigned are gone and no closure signature is unclassified" read
