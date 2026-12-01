@@ -286,7 +286,7 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // SPEC 15.3.5 (O-541 (i); DECISIONS BU-272): the strongest position at which a chain of the declaration reaches the parameter, an
     // occurrence of it being the whole Parameter or a pair's bare target; an argument bound to the slot is walked there. Only the
     // strongest is kept: an argument Origin a Stored chain reaches only through a raw layer, beside a signature chain, closes as
-    // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G<sig>). The fixed point's,
+    // invariant in phase 1 though 15.3.5's signature exemption would keep its variance (pre-existing, PLAN G1670). The fixed point's,
     // reset with OriginVariance.
     public StoragePosition Position { get; internal set; }
 
