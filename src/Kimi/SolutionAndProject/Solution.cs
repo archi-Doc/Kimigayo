@@ -25,6 +25,11 @@ public class Solution
     /// <summary>Gets the loaded projects keyed by project-file or implicit source-file path.</summary>
     public Dictionary<string, Project> Projects { get; private set; } = new();
 
+    /// <summary>Gets a value indicating whether at least one unit is selected and every selected unit loaded (SPEC 23.2.3: a unit that fails
+    /// to load is absent from <see cref="Projects"/> after its records; an empty selection is an Input error). A command reads it for its
+    /// result only and never skips a loaded unit by it.</summary>
+    public bool Loaded => this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+
     /// <summary>Initializes a new instance of the <see cref="Solution"/> class.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     public Solution(Kimigayo kimigayo)
@@ -409,7 +414,7 @@ SolutionLoaed:
 
     private bool AllProjectsLoaded()
     {
-        var loaded = this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+        var loaded = this.Loaded;
         if (!loaded)
         {
             this.kimigayo.WriteLine(DiagnosticSeverity.Error, "No projects loaded, or a selected project could not be loaded.");

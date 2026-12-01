@@ -58,7 +58,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
             solution.LoadForBuild(null, options.Compiler, options.Input is null ? [] : [options.Input]);
             solution.PrepareProject(null);
-            if (solution.Projects.Count == 0 || solution.SolutionFile.Projects.Any(x => !solution.Projects.ContainsKey(x)))
+            if (!solution.Loaded)
             {
                 throw new CommandInputException("Every selected project must load successfully.");
             }
