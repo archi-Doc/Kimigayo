@@ -131,6 +131,32 @@ public sealed partial class MirBorrowsTest
         return text.ToString();
     }
 
+    // A program whose body borrows b as r0 and Copies r_(k-1) to r_k for k < n, then round a loop stores each r_k from r_(k+1) and the
+    // last from r0's old value, and reads through each after the loop: an n-member store cycle read at each member
+    // (CallableRegionScalingTest.StoreCyclesScaleWithTheDenseTerm).
+    internal static string StoredCycle(int n)
+    {
+        var text = new StringBuilder(LentShapes).Append(Cond).Append("func f(fresh: raw/u8)\n    let b = Packet.init()\n    var r0 = b@ref\n");
+        for (var i = 1; i < n; i++)
+        {
+            text.Append($"    var r{i} = r{i - 1}\n");
+        }
+
+        text.Append("    while cond()\n        let t = r0\n");
+        for (var i = 0; i < n - 1; i++)
+        {
+            text.Append($"        r{i} = r{i + 1}\n");
+        }
+
+        text.Append($"        r{n - 1} = t\n");
+        for (var i = 0; i < n; i++)
+        {
+            text.Append($"    usep(r{i}@follow.pair.0)\n");
+        }
+
+        return text.ToString();
+    }
+
     // A program whose body stores a borrow of b.pair in h n times, then n times Copies h to a local that a branch may store a borrow of
     // e.pair in, read through after the join: each local's key forks to h's key, a hub of n stores
     // (CallableRegionScalingTest.ForksThroughAHubScaleWithTheDenseTerm).

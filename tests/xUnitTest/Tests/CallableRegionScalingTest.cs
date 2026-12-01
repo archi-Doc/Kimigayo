@@ -79,6 +79,15 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     public void ForksThroughAHubScaleWithTheDenseTerm()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredHub)], 5);
 
+    // G1301 U1d (its design section 5, scaling row 3; Revision 2b N2; ruling U2 item 17): A5's work and Loan-set bytes on an n-member
+    // store cycle read at each member, at n = 64, 128, 256: the members join one span (b's store and the cycle's open candidate), made
+    // once on the cycle stack, so each read reads it once, where unmemoized members are quadratic. The work carries the base's dense term
+    // (measured: 57,632, 176,146, 601,334; on 7b27dcb193, 59,457, 187,955, 657,687: U1d's growth at or under the base's), so it keeps
+    // the factor 5 of the dense rows; the bytes are linear (the cycle stack's frames add a linear term).
+    [Fact]
+    public void StoreCyclesScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredCycle)], 5);
+
     // G1301 U1c (its design section 5, scaling row 2; the Middle's ruling U2 item 16): A5's work and Loan-set bytes on an n-long
     // Ref-Deref chain read at each depth, at n = 64, 128, 256: each p_k's key continues past q_k's Deref (`*(&P)` is P) to p_(k-1)'s and
     // takes its span, so each read reads one. The work carries the base's dense term (measured: 50,561, 166,084, 596,810; on be3e000848,
