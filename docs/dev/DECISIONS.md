@@ -500,11 +500,11 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   revision 119). For units whose design starts after this entry lands; a unit in progress may follow the rules but need not
   rewrite its documents.
   - Rule 1 (short, fixed-form texts): a Major design keeps its required parts (the chain, the sites sharing the cause, the options
-    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings) in about 1,000
-    to 1,500 words of prose; it names the coverage table's test rows by section instead of copying them, and holds only its
-    current text (a revision replaces text in place; the history is git and the reviews' identified versions; the planning
-    session's rulings that change no design go in its notes). A board cell or log line states its facts in about three or four
-    lines and links files for detail.
+    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings; its word count,
+    about 1,000 to 1,500 words of prose, is removed by Q25); it names the coverage table's test rows by section instead of
+    copying them, and holds only its current text (a revision replaces text in place; the history is git and the reviews'
+    identified versions; the planning session's rulings that change no design go in its notes). A board cell or log line states
+    its facts in about three or four lines and links files for detail.
   - Rule 2 (the oracle before Ready, a lighter consent, no duplicate reads): a unit that moves A5's verdicts or acceptance runs the
     combined A5 oracle (the Middle's shared runner) on its head merged with the newest dev before its Ready line, which states the
     result; a clean refresh merge with no near hunk keeps it. The Middle's RP17 consent then labels each differing program from
@@ -546,6 +546,16 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Reason: W-353 failed because G1311's O2 placement effect was first seen in the window; docs drafts needed interpretation; and
     `test-cli` (165 of the harnesses' 296 seconds) passed in all 41 window runs kept (W-316 to W-355), while 9 of the last 20
     windows changed those paths.
+- **Q25 No word count for designs** (2026-12-01, the owner in K's dialog, O-601: to 「設計書の文字数制限は、必要ないんじゃないかな？」,
+  verbatim 「全体から外す」; [WORKFLOW](WORKFLOW.md) "Design" step 3; supersedes Q23 Rule 1's word count). A design, a brief and a
+  template carry no word count. Q23 Rule 1 stays otherwise: the design keeps its required parts, holds only its current text (a
+  revision replaces text in place) and names the coverage table's rows by section; a board cell or log line keeps about three
+  or four lines.
+  - Reason: the owner judged the count unnecessary. A root design needs its whole chain, the sites sharing the cause and the
+    reasons for rejecting each option; Q23's other parts already bound the review's reading (no revision or response logs, no
+    copied tables). G1466 part 2 parked after eleven drafts (G1466-38), and its root-design brief set its own count (O-600).
+  - Rejected: a larger count (the same pressure at another size); removing it for G1466 part 2's design only (the owner chose
+    all designs).
 
 ## Code rules (2026-10-12)
 
