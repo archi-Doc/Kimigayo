@@ -122,7 +122,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     public void ALetsContravariantChainOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([8, 16, 32, 64], static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
 
-    // SPEC 15.3.6, chapter 15 :442 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
+    // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
     // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
     // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
     // V's UpperBound over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
@@ -130,6 +130,14 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     [Fact]
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
+
+    // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
+    // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
+    // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
+    // by its UpperBound (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
+    [Fact]
+    public void AVarRingThroughContravariantSlotsGrowsLinearly()
+        => this.AssertLinearChain([16, 32, 64, 128], VarRing);
 
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
@@ -712,6 +720,25 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).
+    private static string VarRing(int n)
+    {
+        var source = new StringBuilder("func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
+            "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(p: ref/i32 during static) -> i32\n    var a: ref/i32 = p\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{x{i}}}> = .None\n");
+        }
+
+        source.Append("    let z1: ref/i32 during x1.s = a\n");
+        for (var i = 2; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let z{i}: ref/i32 during x{i}.s = z{i - 1}\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    a = z{n - 1}\n    let k = keep(z1)\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // A chain row's term walks (TermWalkWork), candidate steps (CandidateSteps) and the proof's worklist insertions at each
