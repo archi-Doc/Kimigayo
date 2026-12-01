@@ -130,15 +130,14 @@ public partial record class ProjectFile
     // The walk: each top-level entry's name, then its value by setting. A setting fails when its entries add a note (a repeated
     // setting, a failure inside its map, its own rule or an ill-typed value); every other entry the walk does not read itself is read
     // alone (the value read). Returns the entries construction reads: the named entries of every setting that did not fail.
-    private static Range[] ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
+    private static List<Kept> ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
     {
         HashSet<string>? names = null;
         HashSet<string>? dependencies = null;
         HashSet<string>? tests = null;
         HashSet<(string Target, string Name)>? requirements = null;
         HashSet<(string Target, string Name)>? supplies = null;
-        HashSet<string>? failed = null;
-        var entries = new List<(string Key, Range Entry)>();
+        var entries = new List<(string Name, Kept Item, bool Failed)>();
         var testSettingsSeen = false;
         var requirementsSeen = false;
         var suppliesSeen = false;
@@ -234,30 +233,24 @@ public partial record class ProjectFile
                 }
             }
 
-            var entry = new Range(start, reader.Consumed);
+            var entry = new Kept(new(start, reader.Consumed), null);
             if ((failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [entry]), out _))
             {
                 (failures ??= []).Add(IllTyped(key));
             }
 
-            if ((failures?.Count ?? 0) != before)
-            {
-                (failed ??= new(StringComparer.Ordinal)).Add(key);
-            }
-
-            entries.Add((key, entry));
+            entries.Add((key, entry, (failures?.Count ?? 0) != before));
         }
 
-        var kept = new List<Range>(entries.Count);
-        foreach (var (key, entry) in entries)
-        {
-            if (failed?.Contains(key) != true)
-            {
-                kept.Add(entry);
-            }
-        }
+        return Keep(entries);
+    }
 
-        return [.. kept];
+    // A map's elements as read, in order, without the failed ones: a failed element's name has no one value (IMPL 20.2), so every
+    // occurrence of it is left out and no rule reads it.
+    private static List<Kept> Keep(List<(string Name, Kept Item, bool Failed)> entries)
+    {
+        var failed = entries.Where(static x => x.Failed).Select(static x => x.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. entries.Where(x => !failed.Contains(x.Name)).Select(static x => x.Item)];
     }
 
     // Per-target native maps: a repeated target/name would be silently overwritten by the dictionary formatter. NativeLibraries' records
@@ -438,23 +431,35 @@ public partial record class ProjectFile
     // The one spelling of a value read's failure (IMPL 20.2), a setting's own or a NativeLibraries record's.
     private static string IllTyped(string setting) => $"{setting} has an ill-typed value.";
 
-    // Writes entries, each a setting's name and value as read, as one settings map: the frame of the value read and of construction.
-    private static byte[] Frame(byte[] bytes, ReadOnlySpan<Range> entries)
+    // An element of construction's input as read: a leaf (no Items) is its key and value, read whole; a node is its key and the items
+    // of its map that read alone.
+    private readonly record struct Kept(Range Raw, List<Kept>? Items);
+
+    // Writes elements as one settings map, a node's items as its map under its key: the frame of the value read and of construction.
+    private static byte[] Frame(byte[] bytes, List<Kept> elements)
     {
         var writer = TinyhandWriter.CreateFromBytePool();
         try
         {
-            writer.WriteMapHeader(entries.Length);
-            foreach (var entry in entries)
-            {
-                writer.WriteRaw(bytes.AsSpan(entry));
-            }
-
+            Write(ref writer, bytes, elements);
             return writer.FlushAndGetArray();
         }
         finally
         {
             writer.Dispose();
+        }
+
+        static void Write(ref TinyhandWriter writer, byte[] bytes, List<Kept> elements)
+        {
+            writer.WriteMapHeader(elements.Count);
+            foreach (var (raw, items) in elements)
+            {
+                writer.WriteRaw(bytes.AsSpan(raw));
+                if (items is not null)
+                {
+                    Write(ref writer, bytes, items);
+                }
+            }
         }
     }
 
