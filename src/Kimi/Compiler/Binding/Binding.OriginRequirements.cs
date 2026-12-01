@@ -306,12 +306,19 @@ public sealed partial class Binding
             source.Dependents.Add(consumer);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CollectRequirementEdges(type.Components[i], consumer, query);
+                this.CollectRequirementEdges(parts.Types[i], consumer, query);
             }
+        }
+
+        // SPEC 15:393 (R7-P7b-3): RequirementPart walks a stored Closure's signature, so the declarations it names are sources too.
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
+        {
+            this.CollectRequirementEdges(signature, consumer, query);
         }
     }
 

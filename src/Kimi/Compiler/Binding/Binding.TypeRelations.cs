@@ -319,26 +319,17 @@ public sealed partial class Binding
             return projected is not null && type.Origin is { } replacement ? this.AnnotatedOriginal(projected, this.SubstituteSlotOrigin(replacement, substitution)) : projected;
         }
 
-        // DECISIONS BU-60: the Type instance a closure's context holds is a part of the Closure Type.
-        var context = type.InstanceContext;
-        if (this.types.HeldInstance(type) is { } held)
+        // DECISIONS BU-60: the Type instance a closure's context holds is a part of the Closure Type: its held row (PartsOf) is substituted
+        // with the own parts and rebuilt into the context (RebuildParts; B's ruling (n): a held instance has no lengths).
+        var parts = this.PartsOf(type);
+        if (parts.Types.Count == 0 && type.LengthArguments.Length == 0 && !type.CarriesOrigin)
         {
-            if (this.SubstitutePart(held, substitution, query) is not { } image)
-            {
-                return null;
-            }
-
-            context = this.types.MapHeld(type, image);
+            return type;
         }
 
-        if (type.Components.Count == 0 && type.LengthArguments.Length == 0 && !type.CarriesOrigin)
-        {
-            return this.WithContext(type, context);
-        }
-
-        var scratch = this.RentTypes(type.Components.Count);
+        var scratch = this.RentTypes(parts.Types.Count);
         var itemLengths = this.lengthScratch.Rent(type.LengthArguments.Length);
-        BoundOrigin[]? rebuilt = null;
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var length = type.Length;
@@ -358,7 +349,7 @@ public sealed partial class Binding
                 }
             }
 
-            var changed = length != type.Length || !ReferenceEquals(expression, type.LengthExpression) || !ReferenceEquals(context, type.InstanceContext);
+            var changed = length != type.Length || !ReferenceEquals(expression, type.LengthExpression);
             for (var i = 0; i < type.LengthArguments.Length; i++)
             {
                 var argument = type.LengthArguments[i];
@@ -371,16 +362,16 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(argument, itemLengths[i]);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                var substituted = this.SubstitutePart(type.Components[i], substitution, query);
+                var substituted = this.SubstitutePart(parts.Types[i], substitution, query);
                 if (substituted is null)
                 {
                     return null;
                 }
 
                 scratch[i] = substituted;
-                changed |= !ReferenceEquals(substituted, type.Components[i]);
+                changed |= !ReferenceEquals(substituted, parts.Types[i]);
             }
 
             if (type.Kind is BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation && slot >= 0)
@@ -417,36 +408,19 @@ public sealed partial class Binding
             }
 
             changed |= !ReferenceEquals(origin, type.Origin ?? type.RawOrigin);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                var argument = this.SubstituteSlotOrigin(type.OriginArguments[i], substitution);
-                if (rebuilt is null && !ReferenceEquals(argument, type.OriginArguments[i]))
-                {
-                    rebuilt = this.originScratch.Rent(type.OriginArguments.Count);
-                    for (var j = 0; j < i; j++)
-                    {
-                        rebuilt[j] = type.OriginArguments[j];
-                    }
-                }
-
-                if (rebuilt is not null)
-                {
-                    rebuilt[i] = argument;
-                }
+                origins[i] = this.SubstituteSlotOrigin(parts.Origins[i], substitution);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            changed |= rebuilt is not null;
             return changed
-                ? this.types.Intern(type.Kind, type.Symbol, type.Semantics, scratch.AsSpan(0, type.Components.Count), length, origin, rebuilt is null ? (BoundOrigin[])type.OriginArguments : rebuilt.AsSpan(0, type.OriginArguments.Count), expression, context, itemLengths.AsSpan(0, type.LengthArguments.Length), type.Binder)
+                ? this.RebuildParts(type, this.types.Intern(type.Kind, type.Symbol, type.Semantics, scratch.AsSpan(0, type.Components.Count), length, origin, origins.AsSpan(0, type.OriginArguments.Count), expression, type.InstanceContext, itemLengths.AsSpan(0, type.LengthArguments.Length), type.Binder), scratch.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count))
                 : type;
         }
         finally
         {
-            if (rebuilt is not null)
-            {
-                this.originScratch.Return(rebuilt, clearArray: true);
-            }
-
+            this.originScratch.Return(origins, clearArray: true);
             this.typeScratch.Return(scratch, clearArray: true);
             this.lengthScratch.Return(itemLengths, clearArray: true);
         }

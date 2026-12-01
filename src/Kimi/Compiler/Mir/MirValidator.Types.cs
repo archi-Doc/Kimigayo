@@ -267,7 +267,7 @@ internal sealed partial class MirValidator
                 MirRvalueKind.BinaryOp => (op >= MirBinaryOp.Eq ? BoundType.Boolean : first, this.Operates(rvalue, first, second) && op switch
                 {
                     MirBinaryOp.Shl or MirBinaryOp.Shr => second is null || second.IsInteger || second.IsAbstract,
-                    >= MirBinaryOp.Eq => MirTypes.Agree(this.PremisedTerminal(first), this.PremisedTerminal(second)),
+                    >= MirBinaryOp.Eq => MirTypes.Agree(types, this.PremisedTerminal(first), this.PremisedTerminal(second)),
                     MirBinaryOp.Add or MirBinaryOp.Sub when first is { IsPointer: true } => second is null || ReferenceEquals(second, BoundType.ISize),
                     _ => MirTypes.Agrees(types, body, first, second),
                 }),

@@ -18,9 +18,10 @@ public sealed class MirPublicationTest
         "func sum(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        total += value\n    return total\n" +
         "public func main() => ()\n";
 
-    // G353's form (PropertyBindingTest's R3): a stored Closure naming its container's Origin, Binding's located limit at the literal.
+    // PropertyBindingTest's x1: a stored Field whose inferred header failed (an unresolved initializer), so a use of it rests on the
+    // header's record (DECISIONS BU-105).
     private const string ClosureView = "struct View {source}\n    public let data: ref/i32 during source\n" +
-        "    public let cb = func (y: ref/i32 during source) => ()\n    public init(data: ref/i32 during source) => self.data = data\n\n" +
+        "    public let cb = missingName\n    public init(data: ref/i32 during source) => self.data = data\n\n" +
         "func f(r: ref/i32) -> i32\n    let view = View.init(r)\n";
 
     private static readonly DiagnosticRequirement Moved = DiagnosticRequirement.Ownership(OwnershipRequirement.PossiblyMovedUse);
@@ -304,8 +305,8 @@ public sealed class MirPublicationTest
     // Design 5 (BU-2's four shapes, synthetic before 2g-1): where Binding leaves the node it reports at resolved and nothing rejected it (a
     // rejected assignment target, a resolved recovery node), the node has no RestingCauses, so a Binding cause there is a broken contract:
     // InternalInvariant_Kd at the subject. An unreadable char literal rests on its own lexical record (DECISIONS Z16's gap row; fail-before:
-    // InternalInvariant_Kd), which suppresses the problem, as G353's Field selection rests on the Property's refusal (DECISIONS BU-73), so
-    // its cause names Binding's located limit and the problem is suppressed by it.
+    // InternalInvariant_Kd), which suppresses the problem, as a Field selection whose header failed rests on its record (DECISIONS
+    // BU-105), so its cause names that record and the problem is suppressed by it.
     [Theory]
     [InlineData("public func main()\n    let x = 1\n    x = 2\n", "x = 2", "x", false)]
     [InlineData(ClosureView + "    let c = view.cb\n    return 1\npublic func main() => ()\n", "return 1", "view.cb", true)]

@@ -26,9 +26,9 @@ internal enum CapabilityGap : byte
     // A definition generic in its context whose substitution does not carry the enclosing instance, so no key holds the enclosing
     // arguments (SPEC 8.13.3; DECISIONS R5-M40, R5-M43, R7-M153): a Closure that no instance closed, so its body is
     // requested in its own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a Field or static initializer whose held
-    // instance has an Origin position (TyCtxt.NestedInstance), until PLAN G300's per-use opening, and one in a generic container's group
-    // static, whose group has no instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage.
-    [Transitional("R7", Reason = "G300: Origin-carrying owners opened per use; P42: group statics.")]
+    // instance's Origins P7a's chain does not carry (PLAN G300; the held row, R7-P7b-2), and one in a generic container's group static,
+    // whose group has no instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage.
+    [Transitional("R7", Reason = "G300: held instances whose Origins P7a's chain does not carry; P42: group statics.")]
     EnclosingInstance,
 
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive
