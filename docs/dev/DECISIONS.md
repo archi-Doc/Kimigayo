@@ -38053,6 +38053,9 @@ Closure row of `MirCases.Branch`).
     `TestCommand`'s raw `--format` scan. Command names keep the parser's case-insensitive reading (IMPL is silent).
   - Rejected: the parser's binding kept for every command, test on a `[SimpleOption]` class (value sets, bare Booleans, flags and removed
     rows would still need a reader beside it: two owners); a pre-check before the parser binds (a second copy of the rule).
+  - Superseded in part by R9-M20 (2026-12-01): the clause "a help request runs no command and lists no options (PLAN G1367)":
+    a help request at the command word lists each command's options (`KimiOptions.Usage`); after a command's name, `help` and
+    `--help` are its reader's. `KimiOptions` also owns the `Commands` table and the input rule.
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -38244,6 +38247,27 @@ Closure row of `MirCases.Branch`).
     two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
     row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard:
     dev's cell).
+- **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
+  (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
+  - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
+    lookup that compares names ignoring case, as the parser does, with a typed absence; and the option table, whose `Value` rows carry
+    IMPL's placeholder. `Usage(command)` prints a command's synopsis line and its options' value forms (`<value>` where IMPL spells
+    none). A help request at the command word (the parser's `HelpCommandName`; IMPL is silent there) is answered by `Usage` on
+    standard output in `CommandUnit.Product.Execute`; no command runs.
+  - `KimiOptions.Read` reads the inputs by the synopsis: a word is the input in its place, a placeholder takes the rest (20.3.1);
+    another input and a missing word are the command's input errors ("Unexpected input: X." / "Missing input: verify.", each "Use
+    kimi help <command>."), printed and counted as invalid options are. lsp joins it (`kimi lsp help` starts no server). No command
+    checks a word its synopsis states, or writes its synopsis or option list.
+  - Each named command is a command group to the parser, so every word after its name is its reader's (IMPL 20.3, 20.3.1): `kimi build
+    --help` is an invalid option, `kimi build help` an input. The reason T-M15's consequence (2) and R9-M13's help clause no longer
+    hold: the parser answered a command's first `help` or `--help` before that command's reader ran. It still holds at the command
+    word: `kimi help --ToolchainRoot x` prints the usage and reports nothing.
+  - The default command's name is empty (the parser's default mark): the command word names exactly the `Commands` rows, `kimi
+    Default` is an unknown command, and its text points at `kimi help`. It has no `Commands` row: its first word is the command word.
+  - Removed: SimpleCommandLine's usage text for help requests; `Default` as a command word and `IsDefault`; the unknown-command
+    text's command list; tatara's and toolchain's input checks and their usage texts.
+  - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
+    description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
 
 ## Tatara (adopted 2026-11-19)
 
@@ -38831,6 +38855,10 @@ current plan's prefix (R7-M* during R7).
     command's console writer (standard output, where `check --Format json` puts its document); copying `-Dll` beside the test
     output's `Kimi.dll` (an output the next `PreserveNewest` build does not restore).
   - Superseded in part by R9-M13 (2026-11-24): (i) the Reading is now `KimiOptions.Read`'s own rule (names after their leading dashes, ignoring case), pinned by `CommandOptionsTest.ARemovedOptionIsNamedAsTheReaderBindsAnOption`; (ii) `Removed` is `Kind.Removed` rows of the one table (texts kept), `RemovedOption` is deleted, its two readers are the reader's errors; (iii) consequence (4): `check T --Target --LlvmBin` reports "Missing value: --Target" and the removal; (iv) the `--` sentence stands; (v) consequence (2): a help request runs no command and lists no options; (vi) consequence (3) holds for every option word on every command. Consequences (1) and (5) stand.
+  - Superseded in part by R9-M20 (2026-12-01): consequence (2), and (v)'s "runs no command", hold only at the command word
+    (`kimi help ...`, `kimi --help ...`: no command runs, nothing is reported); (v)'s "lists no options" no longer holds (the
+    usage text lists each command's options, `KimiOptions.Usage`); after a command's name its reader reads `help` as an input
+    and `--help` as an invalid option.
 - **T-M16 The toolchain root's `windows_x64` removed** (Tatara, 2026-11-22; the plan's unit B6b6, PLAN G1210 and G1228-G1230,
   Q-649, D-1066; Major; design `artifacts\handoff\tatara\units\B6\design-b6b.md` §7; design review C-437 with T's rulings N6-1 and
   N6-2, and T's rulings on C-444's N4-N6 (`units\B6\brief-b6b6-impl.md`); the Middle's implementation review C-452, ACCEPT, C1 met

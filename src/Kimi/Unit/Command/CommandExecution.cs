@@ -12,11 +12,13 @@ namespace Kimi.Command;
 // render their own faults. An exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), no
 // location (SPEC 23.2.3: an internal selection failure is Faulted with an Internal error; DIAGNOSTICS rule 9), exit 1. Cancellation
 // returns 130. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
-// removed one by its removal (Tatara B6b4; IMPL 20.3.2), is the command's input error before its action runs, its text on standard
-// error, so check --Format json writes no document (SPEC 23.3), and exit 1; the action receives the options and the inputs.
+// removed one by its removal (Tatara B6b4; IMPL 20.3.2), and each input the command's synopsis does not take (IMPL 20.3) is the
+// command's input error before its action runs, its text on standard error, so check --Format json writes no document (SPEC 23.3),
+// and exit 1; the action receives the options and the inputs.
 internal static class CommandExecution
 {
-    // Option errors are written before a command opens its inputs, including the language server's protocol streams.
+    // The reader's errors, invalid options and inputs the synopsis does not take, are written before a command opens its inputs,
+    // including the language server's protocol streams.
     internal static bool TryReadOptions(string command, string[] arguments, out Dictionary<string, string> values, out List<string> inputs)
     {
         values = KimiOptions.Read(command, arguments, out inputs, out var errors);
