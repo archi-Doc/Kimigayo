@@ -33663,6 +33663,54 @@ Closure row of `MirCases.Branch`).
     closure's E is empty). S3 files under the key each abstract member of E's rows that join the key's class; a row E keeps for
     another class of Dec(key) files nothing. R(A) reads its asked closures' pair rows and E's rows. The key's pair row and what
     the entry and its key spent are unchanged (B1, C2).
+- **R7-M188 (G1585, D1; amends BU-22; M's rulings g1585 items 1-13): a conformance root keeps its verdict's limit.** SPEC 8.3.2,
+  8.3.3 (Limits, Finality), 23.1.1, 23.1.2.
+  - `BoundConformancePath.Limit` (Binding.Contracts.Model.cs, beside IsVerified): on a root path (a clause's own path), the cause its
+    last completed verification's Unknown rests on. `Completed(proof, limit)` is the verdict's one writer: it writes IsVerified and,
+    on a root, Limit. The limit is read from `ScopeReads.Limit` inside C5r3's verification scope (after H2's consult, before the closer
+    `EndProof`) and written after the closer; the intrinsic exit, outside the scope, writes null. ResetPass clears it; the final-call
+    reset keeps it (a gated root is never completed again). It needs no `Current` guard: every read is `RootPath.Limit` of a path the
+    pass took from the table, and Register touches the root each pass.
+  - `Overridden()` (the root's Limit cleared) is the one override of a kept limit, called where a clause's verdict is decided over it
+    after a completion: ValidateConstraintProjectionAccess (Access.cs, two sites), InvalidateAssociatedEvidence (AssociatedInference.cs),
+    VerifyConformance's analysis-limit override (ContractMatching.cs), the agreement check on both identities it fails
+    (ContractAgreement.cs, `a` and `b`), the conditional identity check (ConditionalConformances.cs) and the gate's Error answer
+    (CheckConformance). Their Invalid and IsVerified writes stay.
+  - The gate (CheckConformance) reads `RootPath.Limit` in one branch placed after its Error reasons: a path resting on its
+    specification (`Invalid` with a rest), an invalid identity or path, or an invalid declaration context of the Contract or the Type
+    decides first (8.3.2: Error absorbs any result). The branch's consults run only when a Limit is kept, so the gate's evaluation
+    order is dev's. Its answer goes through the channel's one join-or-settle: nested, the L joins the enclosing scope; at nesting 0, a
+    Refusal that settles (or any other cause) makes it Error resting on that cause, and a held Refusal leaves the Unknown. A judgment
+    with an independent refutation beside a limited read is Refuted and reported (23.1.2); one that depends on the limit stays the
+    limit's.
+  - **The gate's Error answer overrides a kept limit: E > L is decided once** (design r4, item 11). Where the gate answers Error over a
+    kept Limit, it calls `Overridden()` before `return ConstraintProof.Error`, so every later read takes dev's tail. Without it the
+    decision was re-derived from a context fact that changes: Z's own check at Binding.cs:401 answered E by term 6 (its invalid
+    declaration context), and in the certificate round KeepsPremiseErrorContext(Z) had turned true (FailPremise at
+    ConstraintValidation.cs:360, JudgeFacts, from InvalidateProjectionCertificates :260 and ValidateConstraintEnvironments :305; trace
+    T1), so InvalidDeclarationCause(Z) was null, the guard passed and the read published L (g-ctx-i). Every answer of a root after a
+    completion is now one of three: `Completed`, the guarded Limit branch, or an Error that overrides the limit (a clause writer or the
+    gate).
+  - The proof channel has one join-or-settle, `JoinOrSettle(proof, cause, fact)`, extracted from EndProof. `Combined` names the
+    condition EndProof, JoinOrSettle, RefuseProof and BeginProof test. RestOnFailure is folded into `JoinOrSettle(Error, cause, null)`
+    at its four callers. At nesting 0 the folded exits and the gate's Limit exit drop the untaken U and clause facts (payload only).
+  - Rejected:
+    - (i) the limit on every path, the gate reading the path's own Limit: an ancestor path read after its root's check answers Error
+      where its root rests on a limit (g-root-v). One answer for ancestor limits needs a second reader in the ancestor loop or the
+      ancestors inside the root's scope (PLAN row "the ancestor limit").
+    - Reordering the gate's disjunction (the context consults first): it consults a failed context where dev stops at a failed clause,
+      in programs without a limit.
+    - The OCC-X fold (C3 (a), with B1's option (1): the path settling as a Refusal does). The settle holds a Refusal in candidate trials
+      (`trialRefusal`, read through CallSelection, CandidateEvaluation and Calls as a `Refusal`), so (1) needs callers outside
+      conformance validation, or else a second settle rule that fails an unselected candidate's inherited witness. An inherited path's
+      own nesting-0 verification would also need a per-caller clause to keep an unused one silent. Kept as PLAN's "Proposed:".
+    - G2 (clearing Limit in the final-call reset: erases it for roots never judged again).
+    - The writer after the closer (reads the parent's slot).
+    - Clearing Limit at the Limit branch's exit (drops the RootPath.Limit the gate reads).
+    - A generalized RestOnFailure for the gate (a third settle beside EndProof's and RefuseProof's).
+    - A clause for the final round, or the guard reading BindingState (term 3) instead of the context (r4 §2): a second reader of
+      one decision; the decider records it instead.
+  - Corner (M's C5 (i)): the premise disjunct (ContractMatching.cs:151/:153) stays; PLAN's open row names its order dependence.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
