@@ -5,7 +5,7 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182, R7-M<m>): the one owner of what a join, one
+// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182, R7-M189): the one owner of what a join, one
 // constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
@@ -34,7 +34,7 @@ public sealed partial class Binding
     private readonly List<ResultContext> resultPool = new();
     private int resultCursor;
 
-    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS BU-87, R7-M<m>): the fact
+    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS BU-87, R7-M189): the fact
     // published while it is Waiting, else what its sources await (SourcesAwait); None without a context in this pass.
     internal Awaiting AwaitingOf(Koto join) => this.resultContexts.TryGetValue(join, out var context)
         ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context)
@@ -54,7 +54,7 @@ public sealed partial class Binding
         return context;
     }
 
-    // DECISIONS BU-87, R7-M<m>: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through
+    // DECISIONS BU-87, R7-M189: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through
     // the held-part walk (AddHeldParts) and a held join's waited sources. Each binder of held parts calls it right after it binds them
     // (CompleteAtSelectedParameters, the Case construction's take, BindWaitedSources after step 3); no query does.
     private void PublishAwaiting(Koto part)
@@ -206,7 +206,7 @@ public sealed partial class Binding
             this.ArrayFailure = null;
         }
 
-        // The one writer of Target (DECISIONS R7-M<m>): the expectation the join begins with, the survey's or its withdrawal, and the one
+        // The one writer of Target (DECISIONS R7-M189): the expectation the join begins with, the survey's or its withdrawal, and the one
         // its Waiting join's position decides.
         internal void SetTarget(BoundType? target) => this.Target = target;
 

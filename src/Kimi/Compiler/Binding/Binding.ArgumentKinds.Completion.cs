@@ -42,7 +42,7 @@ public sealed partial class Binding
             {
                 var awaited = this.AwaitsPosition(argument);
                 var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
-                this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M<m>).
+                this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M189).
                 completed &= taken && (!awaited || this.DecideTaken(argument));
             }
         }

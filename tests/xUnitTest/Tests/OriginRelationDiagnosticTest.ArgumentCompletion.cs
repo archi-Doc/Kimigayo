@@ -383,7 +383,7 @@ public partial class OriginRelationDiagnosticTest
     public void AFailedPartTakesNoPartInItsPosition(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // R7-I2 d1 (DECISIONS R7-M<m>; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind and
+    // R7-I2 d1 (DECISIONS R7-M189; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind and
     // what a Waiting join awaits are each one fact with one writer, the second republished by each binder of the join's held parts.
     // Each form at a declaration and an argument, and the waiting ones under `match` and labeled `do`: step 1 (s1, s1a, s1c, s1w),
     // step 2 and its withdrawals (s2, s2n, s2r, s2f, s2v), literal-only joins (s3, s3n, s3t), Never (s4a, s4b), a call's waiting join
@@ -449,7 +449,7 @@ public partial class OriginRelationDiagnosticTest
     // valid and one UnresolvedBinding_Kd at `undefinedName` by SPEC, they pin dev's records, an UnresolvedBinding_Kd at the call and an
     // internal fault at `do`, read from the check (AssertRecords forbids an internal fault). d1 moves neither; the unit that fixes them
     // makes these rows its fail-before rows. They are also the one public-layer observer of the call's republication (DECISIONS
-    // R7-M<m>): without it both rows move, which is G1632's suspect, not its fix. A Case construction's take, taken or failing, and a
+    // R7-M189): without it both rows move, which is G1632's suspect, not its fix. A Case construction's take, taken or failing, and a
     // root's step 3 have none (their join is decided before Bind ends); the first unit that reads Awaiting between such a binder and
     // the join's decision adds the row that tells them apart (I2D1-4, I2D1-8).
     // open: PLAN G1632 (a labeled `do` argument with an anonymous-function source)

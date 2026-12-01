@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
 //   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, with what it awaits (Awaiting, by
-//   its one writer Wait, republished by each binder of its held parts: PublishAwaiting; DECISIONS BU-87, R7-M<m>); Conflict, its own record;
+//   its one writer Wait, republished by each binder of its held parts: PublishAwaiting; DECISIONS BU-87, R7-M189); Conflict, its own record;
 //   Dependent, resting on its first failed part or on the join it waited for (Cause), with no record (SPEC 23.1.2), written only at the
 //   join's verdict (DecideRest; U1.6h: a recorded cause decides nothing before, so a failed source takes no part in its join's kind),
 //   typed by the Type it formed where a source supplied a candidate (DecideResult; its consumers' checks read it);
@@ -535,7 +535,7 @@ public sealed partial class Binding
             var waited = context.Sources[i] is null;
             if (waited && stepped)
             {
-                this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M<m>).
+                this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M189).
             }
 
             if (waited && source.BoundType is not null && !this.Deferred(source))
@@ -564,9 +564,10 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type that step 1 fixed (context.Target: a declared or the parameter's Type) at the source's value, by
-                // step 4's check of every source (DecideResult), so here by its structure alone; at step 2's common Type at the join, as
-                // the join's own fit forms them (CheckTypeUse at `node`: one row per relation).
+                // Target Result Type known before the sources bind (context.Target: step 1's declared or parameter Type, or step 2's
+                // choice from independent evidence) at the source's value, by step 4's check of every source (DecideResult), so here
+                // by its structure alone; at step 2's common Type decided at the join, as the join's own fit forms them (CheckTypeUse
+                // at `node`: one row per relation).
                 fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
                     ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
                 if (failedConversion is not null)
