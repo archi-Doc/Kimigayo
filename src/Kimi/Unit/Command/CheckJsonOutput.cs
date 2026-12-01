@@ -62,11 +62,11 @@ internal static class CheckJsonOutput
         var kimigayo = Kimigayo.CreateSilent();
         var target = options.Target;
         var solution = new Solution(kimigayo);
-        string? failure;
+        IReadOnlyList<string>? failures;
         if (args.Length > 1)
         {
             // PLAN G1258: one input until G1258's unit decides how a solution combines with other inputs; that unit removes this limit.
-            failure = "JSON output checks one project; give one project file, directory or source file.";
+            failures = ["JSON output checks one project; give one project file, directory or source file."];
         }
         else
         {
@@ -76,17 +76,17 @@ internal static class CheckJsonOutput
             {
                 solution.LoadForBuild(null, options, args);
                 var count = solution.SolutionFile.Projects.Count;
-                failure = count == 1 ? null : $"JSON output checks one project; the selection holds {count}.";
+                failures = count == 1 ? null : [$"JSON output checks one project; the selection holds {count}."];
             }
             catch (CommandInputException ex)
             {
-                failure = ex.Message;
+                failures = ex.Messages;
             }
         }
 
-        if (failure is not null)
+        if (failures is not null)
         {
-            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failure), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failures), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
         var input = solution.SolutionFile.Projects[0];
