@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 
 // Argument completion (SPEC 10.5, 10.5.4, 10.2, 7.7.4, 23.1.2; DECISIONS BU-2, BU-43): the completion of a call's argument parts, an
 // output of Binding.ArgumentKinds.cs. CompleteAtSelectedParameters takes each argument of the selected candidate (TakeArgument), completes its
-// waiting arguments and the waiting callables at its F (TakeWaiting), and decides a join they alone kept waiting (DecideTaken);
+// waiting arguments and the waiting callables at its F (TakeWaiting), republishes what its held joins await (PublishAwaiting), and
+// decides a join they alone kept waiting (DecideTaken);
 // CompleteArguments completes its arguments at its operations and erases a callable completed at a common Function Type (ErasePart);
 // CompleteValueCallPart completes a value call's part at its one candidate's parameter Type, a waiting one (WaitsForValueCallSolve) at
 // the instantiated parameter, and a resting part of a call on the split at the canonical case's open formed parameter (DECISIONS BU-240,
@@ -40,7 +41,9 @@ public sealed partial class Binding
             else
             {
                 var awaited = this.AwaitsPosition(argument);
-                completed &= this.TakeWaiting(argument, pattern, solution.SlotOwner, solution) && (!awaited || this.DecideTaken(argument));
+                var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
+                this.PublishAwaiting(argument); // The take bound parts of the argument's tree, taken or failed (DECISIONS R7-M189).
+                completed &= taken && (!awaited || this.DecideTaken(argument));
             }
         }
 
