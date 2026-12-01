@@ -693,7 +693,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]
     // SPEC 10.8, 10.2, 7.7.4 (PLAN G356): an explicit Type argument fixes the parameter, so an Item at it is erased, alone and through a join; its
-    // result-position forms it1 and it2 wait for PLAN's SPEC reading.
+    // result-position form it2 waits for PLAN's SPEC reading; it1 is a guard row (DECISIONS R7-M194).
     [InlineData("guard", "gt1", ItemDeclarations + "    return g<(i64) -> i64>(twice)\n", "")]
     [InlineData("guard", "gt2", ItemDeclarations + "    return g<(i64) -> i64>(if c1 => twice else => twice)\n", "")]
     [InlineData("I3", "gt3", ItemDeclarations + "    return g<(i64) -> i64>(if c1 => twice else if c2 => func [] (v: i64) -> i64 => v else => func [] (v: i64) -> i64 => v)\n", "", Explicit = true)]
@@ -703,16 +703,36 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void AnItemIsErasedAtASlotAnExplicitTypeArgumentFixes(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // SPEC 10.5.3, 10.8, 10.3, 10.2 (PLAN G356 it1, R7-P1): a lone non-generic Item needs no S, so it is independently typable and binds T
+    // SPEC 10.5.3, 10.8, 10.3, 10.2 (DECISIONS R7-M194): a lone non-generic Item needs no S, so it is independently typable and binds T
     // to its Function Item Type; the expected result fills no bound slot, and the declaration erases the Item Type (10.2's erasure row).
     // No existing row pins it1's form.
     [Theory]
-    [InlineData("I3", "it1", ItemIdentity + "    let v: (i64) -> i64 = identity(twice)\n    _ = v(1)\n    return 0\n", "", Explicit = true)]
+    [InlineData("guard", "it1", ItemIdentity + "    let v: (i64) -> i64 = identity(twice)\n    _ = v(1)\n    return 0\n", "")]
     [InlineData("guard", "it1i", ItemIdentity + "    let v = identity(twice)\n    _ = v(1)\n    return 0\n", "")]
     [InlineData("guard", "it1d", ItemIdentity + "    let v: (i64) -> i64 = twice\n    _ = v(1)\n    return 0\n", "")]
     [InlineData("guard", "it1n", ItemIdentity + "    let v: (i64) -> bool = identity(twice)\n    return 0\n", "*: let v: (i64) -> bool = identity(twice) | ...")]
+    [InlineData("guard", "it1c", ItemIdentity + "    let c = func [] (x: i64) -> i64 => x\n    let v: (i64) -> i64 = identity(c@move)\n    _ = v(1)\n    return 0\n", "")]
+    [InlineData("guard", "it1j", ItemIdentity + "    let v: (i64) -> i64 = identity(if c1 => twice else => twice)\n    _ = v(1)\n    return 0\n", "")]
+    [InlineData("guard", "it1t", ItemIdentity + "    let v: ((i64) -> i64, (i64) -> i64) = identity((twice, twice))\n    return 0\n", "*: let v: ((i64) -> i64, (i64) -> i64) = identity((twice, twice)) | ...")]
+    [InlineData("guard", "it1b", ItemIdentity + "    let v: (i64) -> i64 = identity(if c1 => twice else => func [] (v: i64) -> i64 => v)\n    return 0\n", "*: let v: (i64) -> i64 = identity(if c1 => twice else => func [] (v: i64) -> i64 => v) | ...")]
+    [InlineData("guard", "b3r", ItemIdentity + "    let v: (i64) -> bool = identity(if c1 => twice else => func [] (v: i64) -> i64 => v)\n    return 0\n", "NoApplicableOverload_Kd: let v: (i64) -> bool = identity(if c1 => twice else => func [] (v: i64) -> i64 => v) | TypeMismatch_Kd: let v: (i64) -> bool = identity(if c1 => twice else => func [] (v: i64) -> i64 => v)")]
+    [InlineData("guard", "it1a", "func sel<T>(value: T) -> T => value@move\nfunc sel(value: (i64) -> i64) -> (i64) -> i64 => value@move\n" + ItemIdentity + "    let v: (i64) -> i64 = sel(twice)\n    return 0\n", "AmbiguousBinding_Kd: let v: (i64) -> i64 = sel(twice)")]
+    [InlineData("guard", "it1r", "func make() -> (i64) -> i64\n    return identity(twice)\n" + ItemIdentity + "    _ = make()\n    return 0\n", "")]
+    [InlineData("guard", "it1s", ItemIdentity + "    let v: (i64) -> i64 = if c1 => identity(twice) else => twice\n    _ = v(1)\n    return 0\n", "")]
+    [InlineData("guard", "t1", ItemIdentity + "    let t: ((i64) -> i64, i32) = (identity(twice), 1)\n    return 0\n", "")]
+    [InlineData("guard", "p1", ItemIdentity + "    let o: Option<(i64) -> i64> = .Some(identity(twice))\n    return 0\n", "")]
+    [InlineData("guard", "s1", ItemIdentity + "    var v: (i64) -> i64 = twice\n    v = identity(twice)\n    _ = v(1)\n    return 0\n", "")]
+    [InlineData("guard", "n5", "func sel<T>(value: T) -> T => value@move\nfunc sel(value: (i64) -> i64) -> (i64) -> i64 => value@move\nfunc h(f: (i64) -> i64) -> i64 => f(1)\n" + ItemIdentity + "    _ = h(sel(twice))\n    return 0\n", "NoApplicableOverload_Kd: _ = h(sel(twice))")]
+    [InlineData("guard", "a7", "func thrice(v: i64) -> i64 => v + 1\nfunc sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> (i64) -> i64 => thrice\nfunc ka(r: ref/i64) -> i32\n    let c = func [r] (x: i64) -> i64 => x\n    let v: (i64) -> i64 = sel(c@move)\n    _ = v(1)\n    return 0\n" + ItemIdentity + "    return 0\n", "UnprovenConstraint_Kd: let v: (i64) -> i64 = sel(c@move)")]
+    [InlineData("guard", "it1u", "func thrice(v: i64) -> i64 => v + 1\nfunc sel<T>(value: T) -> T => value@move\nunsafe func sel<T>(value: T, tag: i32 = 0) -> (i64) -> i64 => thrice\n" + ItemIdentity + "    let v: (i64) -> i64 = sel(twice)\n    _ = v(1)\n    return 0\n", "")]
+    [InlineData("guard", "it1e", "func sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> () -> ref/Array<i32> => $abort(\"second\")\n" + ItemIdentity + "    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    let v: () -> ref/Array<i32> = sel(c@move)\n    return 0\n", "")]
     public void AnItemArgumentKeepsItsItemTypeAndTheExpectedResultErasesIt(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 10.1 step 6, 10.4 step 4 (DECISIONS R7-M194): the first result is admitted by its erasure, so fewer defaults select it.
+    [Fact]
+    public void AnErasedResultKeepsItsCandidateInTheRanking()
+        => ScalarEmissionTest.EmitFixture("CallableSignatureErasedResult", "func twice(v: i64) -> i64 => v\nfunc thrice(v: i64) -> i64 => v + 1\nfunc sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> (i64) -> i64 => thrice\nlet v: (i64) -> i64 = sel(twice)\nrequire v(1) == 1 else => $abort(\"selection\")", string.Empty);
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }
