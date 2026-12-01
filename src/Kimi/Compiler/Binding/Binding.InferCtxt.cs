@@ -17,8 +17,8 @@ namespace Kimi.Compiler;
 //   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
 //   SetFixedType, SetFixedLength, SetSelector, ClearTypes, ClearLengths, CopyTypes) from the unifier (Infer, InferLength,
 //   InferArrayLength), a solve's seeding and clearing, a trial's write-back and an open Origin's instantiation.
-// - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.Open,
-//   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Fixed, SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the
+// - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.OpenMarks,
+//   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Selectors) and SlotFrame.Node, which SlotSolution and the
 //   other solves read; SlotFrame.View, the frame's scope as given, which only the unifier reads (R7-C2c2 c2-4b, design R4.12c: J4 forms
 //   a slot's bindings in that view).
 // - Invariants: no array or mutable span of a frame leaves this file, so the compiler admits no unlogged write but the environment
@@ -106,20 +106,17 @@ public sealed partial class Binding
         // environment receiver gave it no evidence (Infer); read by the candidate's trial (EnvironmentJudgment).
         internal PendingJudgment? EnvironmentJudgment(int slot) => this.store.EnvironmentJudgment(this.id, slot);
 
-        // SPEC 10.8.1, 9.7 (R7-M40): whether the solve's seeding left the own slot open (an inferred construction's, a structure's or a
-        // Case's; or a method's or a requirement's, an own slot that no explicit argument supplies, left open beside its container slots
-        // seeded fixed from Declaring, SeedDeclaringSlots), so that its FixedSlots binding, its own parameter, fixes nothing
-        // (SlotSolution.FixedSlot).
-        internal bool Open(int slot) => this.store.Open(this.id, slot);
+        // SPEC 10.8.1, 9.7 (R7-M40): per slot, whether the solve's seeding left the own slot open (an inferred construction's, a
+        // structure's or a Case's; or a method's or a requirement's, an own slot that no explicit argument supplies, left open beside its
+        // container slots seeded fixed from Declaring, SeedDeclaringSlots), so that its FixedSlots binding, its own parameter, fixes nothing;
+        // FixedSlots.Open views it (FixedSlots.Fixes).
+        internal ReadOnlySpan<bool> OpenMarks => this.store.OpenMarks(this.id);
 
         // SPEC 10.8, 10.8.1: the slot bindings and lengths the solve's seeding fixed before any evidence, an open own slot as its own
-        // parameter (FixCallSlots, a Case's seeding), which SlotSolution.Fixed views; Fixed, whether the seeding fixed the slot: a binding
-        // it did not leave open.
+        // parameter (FixCallSlots, a Case's seeding), which SlotSolution.Fixed views.
         internal ReadOnlySpan<BoundType?> FixedTypes => this.store.FixedTypes(this.id);
 
         internal ReadOnlySpan<BoundLength?> FixedLengths => this.store.FixedLengths(this.id);
-
-        internal bool Fixed(int slot) => this.FixedTypes[slot] is not null && !this.Open(slot);
 
         internal void SetType(int slot, BoundType? value) => this.store.SetType(this.id, slot, value);
 
@@ -309,7 +306,7 @@ public sealed partial class Binding
             this.environments[id][slot] = value;
         }
 
-        internal bool Open(int id, int slot) => this.open[id][slot];
+        internal ReadOnlySpan<bool> OpenMarks(int id) => this.open[id];
 
         internal void SetOpen(int id, int slot)
         {

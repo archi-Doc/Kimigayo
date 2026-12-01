@@ -72,11 +72,11 @@ public sealed partial class Binding
     }
 
     // SPEC 23.1.2 rule W (R7-C3 B1; PLAN G1356, B's ruling 7): a record resting on a reported failure is derived. The node's record rests
-    // on the cause its Error proof left (TakeFailedCause) when that cause is a failed node other than the node itself; the one copy of the
-    // rule, for RequireClauses and FailOperator.
+    // on the cause its Error proof left (TakeFailedCause) when that cause is a failed node, never on itself (Rest), for RequireClauses and
+    // FailOperator.
     private void RestOnCause(Koto node, Koto? cause)
     {
-        if (cause is { BindingState: BindingState.Invalid } && !ReferenceEquals(cause, node))
+        if (cause is { BindingState: BindingState.Invalid })
         {
             this.AddPrerequisite(node, cause);
         }

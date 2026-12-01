@@ -33,7 +33,7 @@ public class BuildCommand : ISimpleCommand
                     throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
                 }
 
-                return this.solution.LoadProject(this.logger, args[0]) is { } project ? await Build.NativeToolchain.BuildForCaller(project, native, cancellationToken) : 1;
+                return this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0])) is { } project ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
             }
 
             if (options.Manifest is { } manifest)
@@ -45,7 +45,7 @@ public class BuildCommand : ISimpleCommand
 
                 return await CommandExecution.Toolchain(this.kimigayo, async () =>
                 {
-                    await Build.NativeToolchain.BuildManifest(manifest, this.kimigayo.WriteLine, cancellationToken);
+                    await Build.NativeToolchain.BuildManifest(Solution.FullPath(manifest), this.kimigayo.WriteLine, cancellationToken);
                     return 0;
                 });
             }

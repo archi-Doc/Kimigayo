@@ -500,11 +500,11 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   revision 119). For units whose design starts after this entry lands; a unit in progress may follow the rules but need not
   rewrite its documents.
   - Rule 1 (short, fixed-form texts): a Major design keeps its required parts (the chain, the sites sharing the cause, the options
-    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings) in about 1,000
-    to 1,500 words of prose; it names the coverage table's test rows by section instead of copying them, and holds only its
-    current text (a revision replaces text in place; the history is git and the reviews' identified versions; the planning
-    session's rulings that change no design go in its notes). A board cell or log line states its facts in about three or four
-    lines and links files for detail.
+    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings; its word count,
+    about 1,000 to 1,500 words of prose, is removed by Q25); it names the coverage table's test rows by section instead of
+    copying them, and holds only its current text (a revision replaces text in place; the history is git and the reviews'
+    identified versions; the planning session's rulings that change no design go in its notes). A board cell or log line states
+    its facts in about three or four lines and links files for detail.
   - Rule 2 (the oracle before Ready, a lighter consent, no duplicate reads): a unit that moves A5's verdicts or acceptance runs the
     combined A5 oracle (the Middle's shared runner) on its head merged with the newest dev before its Ready line, which states the
     result; a clean refresh merge with no near hunk keeps it. The Middle's RP17 consent then labels each differing program from
@@ -546,6 +546,16 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Reason: W-353 failed because G1311's O2 placement effect was first seen in the window; docs drafts needed interpretation; and
     `test-cli` (165 of the harnesses' 296 seconds) passed in all 41 window runs kept (W-316 to W-355), while 9 of the last 20
     windows changed those paths.
+- **Q25 No word count for designs** (2026-12-01, the owner in K's dialog, O-601: to 「設計書の文字数制限は、必要ないんじゃないかな？」,
+  verbatim 「全体から外す」; [WORKFLOW](WORKFLOW.md) "Design" step 3; supersedes Q23 Rule 1's word count). A design, a brief and a
+  template carry no word count. Q23 Rule 1 stays otherwise: the design keeps its required parts, holds only its current text (a
+  revision replaces text in place) and names the coverage table's rows by section; a board cell or log line keeps about three
+  or four lines.
+  - Reason: the owner judged the count unnecessary. A root design needs its whole chain, the sites sharing the cause and the
+    reasons for rejecting each option; Q23's other parts already bound the review's reading (no revision or response logs, no
+    copied tables). G1466 part 2 parked after eleven drafts (G1466-38), and its root-design brief set its own count (O-600).
+  - Rejected: a larger count (the same pressure at another size); removing it for G1466 part 2's design only (the owner chose
+    all designs).
 
 ## Code rules (2026-10-12)
 
@@ -21100,6 +21110,17 @@ its close)
     (UnresolvedBinding_Kd). Counted by code (I on both): p3x, UnboundTypeArgument_Kd@3:12 to NoApplicableOverload_Kd@3:12.
     Tests: GenericCallFormationBindingTest, CallableSignatureInferenceTest, TypeIdentityTest.Cycles, ConstructorTypeInferenceTest,
     EnumBindingTest, ApplicabilityChainRegressionTest.ArgumentSources (WholeEvidence).
+  - Amended by PLAN G1569 (2026-12-01; G1569-1, G1569-2): (b) lands as selfcall F1's commit C. R7-M173 removed its earlier premise
+    failures (CallMemberPattern's one Origin-only arm; a method's container slots at fixed frame indices, seeded from the declaring
+    occurrence), so a method's container slots are never named and a constructor's enclosing slots are named and walked, each a
+    fixed binding. Moves (Q13, Q17 class 3, beside the class 1 rows above), each V by SPEC 9.7, 10.8, 10.8.1 and 8.15.3 (labels
+    before any run): an own construction (`Box.init(v)` with `v: ref/T` in `Box<T>`) through its arguments (own, ownx) and through
+    the expected result (ownte), a method's own slot through `Box<T>` (rec), a length slot under `ref/` (recl), a call's expected
+    result (rece), a growing argument of polymorphic recursion (h3, PLAN G711 (H3)), c1-methu and OriginRedesignTest's recursion
+    (UnboundTypeArgument_Kd); a Case construction in its own enum (caseb, UnresolvedBinding_Kd). Counted by code (I on both):
+    ownm and recxo keep NoApplicableOverload_Kd. Tests also: OriginRedesignTest, InferenceSlotScalingTest (t7-deep).
+  - Amended by BU-300 (2026-12-01, PLAN G1569): (a)'s `SlotFrame.Open` is now read through `SlotFrame.OpenMarks` and
+    `FixedSlots.Fixes`; (b) applies to AdaptInput through `FixedPattern.NamesOpenSlot`.
 - **BU-295 A solve's fixed bindings are its frame's: two InferCtxt columns, viewed by SlotSolution.Fixed (`SlotFrame.FixedTypes`,
   `FixedLengths`, `Fixed`)** (2026-11-29; PLAN G1516, selfcall F1 commit A; Front, Binding; behaviour-preserving; design
   `artifacts/units/selfcall/design-f1.md` revision 2 §3, F's rulings SF-8 (S1 = α) and SF-9 (S6 = (a))) SPEC 10.8, 10.8.1, 6.5.2.
@@ -21126,6 +21147,8 @@ its close)
     fixed columns in their setters (a second sizing rule beside Rent).
   - Cost: two arrays per pooled frame, grown with the others; no new per-call allocation (the
     Purpose=Allocation rows pass unchanged).
+  - Superseded in part by BU-300 (2026-12-01, PLAN G1569): `FixedSlots.Fixes` is the one predicate, replacing `SlotFrame.Fixed`;
+    ShapeEvidence's flags record it per candidate.
 - **BU-297 An erased destruction's receiver key (PLAN G1575; the Front's half, 2026-11-29).**
   `TyCtxt.DestructionReceiverKey(part)` is `PlaceKey.Root(DestructionReceiver(part))`, a destruction's receiver key, nothing
   Hidden at any depth; `TyCtxt.ErasedReceiverKey(part)` is that key with `PlaceKey.ErasedPart = part`. The mark rides the receiver
@@ -21142,6 +21165,34 @@ its close)
   - per-row stamping or subsumption under the mark: no reader reads past the key's Hidden, and without a carry they differ by
     depth;
   - a null key for declared rows (F-4): the unmarked key moves no record.
+- **BU-300 The adaptation entry reads a call's open slots by position: FixedPattern publishes whether its declared pattern names a
+  slot its FixedSlots does not fix and no fitted layer formed (`NamesOpenSlot`); FixedSlots views the seeding's open marks and
+  owns the one fixed predicate (`FixedSlots.Fixes`)** (2026-12-01; PLAN G1569; Front, Binding; Major: commit 1 behaviour-preserving,
+  commit 2 an acceptance mover; design `artifacts/units/g1569/design-fix.md` r1 and r2, F's rulings G1569-4 to G1569-9) SPEC 10.2,
+  10.2.2 item 1, 10.8, 10.8.1, 8.15.3. Applies BU-294 (b) to AdaptInput.
+  - Representation: `SlotFrame.OpenMarks` views the frame's open column (InferCtxt `open[id]`); `FixedSlots.Open` views it (set
+    by SeedFixedSlots and the Case seeding; ConstructorType's frameless view marks the slots an inferred construction leaves open,
+    OpenConstructionSlot); `FixedSlots.Fixes(slot)` is the one fixed predicate (a binding or a length the seeding did not leave
+    open). SlotSolution.FixedSlot and ShapeEvidence's per-candidate flags read it. FixCallSlots names its owner for a
+    constructor without its declaring Type, so every framed seeding has one.
+  - FixedPattern publishes `NamesOpenSlot`, read from Of's input pattern (as the callee declares it), FixedSlots.Fixes and the
+    slots in which FittedPattern formed a layer (`ref SlotSet formed`, a formed layer being in the caller's terms), never from
+    `Type`. `FixedPattern.Open` and a FixedSlots without an owner (a value call's) publish false. While it holds, no AdaptInput
+    row compares a part of `Type` with a Type of the call's scope; the `@move` row passes the transfer unadapted and the
+    candidate's fit judges the completed Type (FixedPattern.Open). It steers nothing else.
+  - Removed: `SlotFrame.Fixed(slot)`, `SlotFrame.Open(slot)` and `InferCtxt.Open(id, slot)`.
+  - Reason: AdaptInput read an open slot, interned to the caller's Type of the same symbol, as a fixed `ref/U`
+    (SharedReferenceThroughLayers' identity), so a self-call's or an own construction's `rx: ref/(ref/T)` bound T' := T, not
+    ref/T (mpoly and oconsp accepted; mpolyv, mres and oconspv rejected), and the `@move` row compared an open slot's parameter
+    with the caller's Type (mmove passes by identity, mmoven fails).
+  - Rejected: MentionsSlots over `Type` (reads by symbol; disables e6's fixed U); over AllSlots on the declared pattern (disables
+    e5 and `f<i32>(rr)`); a flag from AdaptPart (a bool steering AdaptInput, missing four producers); a located Unsupported_Kd;
+    distinct slot Types per call (BU-294); FixedPattern as a ref struct answering lazily (no measured need); for the `@move` row a
+    StorageMatches skipping open positions (a second copy of its rule) or skipping the row (later rows would correct a
+    transfer, which SPEC 10.2 forbids); for fitted layers a position-level MentionsSlots (a mode).
+  - Residuals (no twin reaches them; the candidate's fit re-judges before selection): an unformed occurrence of a formed binder
+    below its formed layer is also left out of the open slots; at a fixed slot's position inside an open pattern the evidence pass is lenient.
+  - Cost: a SlotSet rent and one MentionsSlots walk per FixedPattern.Of with an owner; one rent per adaptation for `formed`.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -34219,6 +34270,42 @@ Closure row of `MirCases.Branch`).
   - Rejected: the arm without the gate before (N-H) (V programs newly U: R4-M244's reason, which still holds outside `tabling`);
     Rev 2f's kind and call arm in C (`rescope-read.md` §2: the open family); the arm over R4-M198's set-level tier (nbkt's CLC becomes
     U, Q13 regression 3).
+- **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
+  Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
+  - Decision: `AdmitsAt` (Binding.ArgumentOperations) is the one verdict of whether a candidate's known result is admitted at a
+    fixed expected Type before selection: it fits with no operation, or `AdaptedAt` delivers another Type. `AdaptedAt` holds 10.2's
+    converting rows in `FitTyped`'s order with no operation built: the erasure row at the root only (`ErasureSignatureFits`; a
+    Tuple holding Items is "any other value"), then the one implicit operation (`ExpectedAdaptation`'s probe). TryCandidateCore,
+    `ItemPartFails` and `ProbeValueCall` read `AdmitsAt`; `LateAdaptation` reads `AdaptedAt`, since it needs the delivered Type
+    also where the structural part fits. An erased result's environment verdict (7.7.4's second bullet) is one more position
+    (`ResultErasure`) in `ErasedArgumentsEnvironment`, which judges it as an argument's: Refuted, the candidate is inapplicable;
+    Error, the call's own limit; Unknown and Proven, judged after selection. This removes the three filter copies and
+    `LateAdaptation`'s inline erasure.
+  - Decision (the result's limit): a limited erased result is the call's own record, the located `Unsupported_Kd` with which its
+    site at the call fails at Final, and the call rests on nothing. SPEC 23.1.2 rule W's "other than the node itself" moves from `RestOnCause`
+    into `Rest`, the rest row's one writer: an input that is the node itself is no rest. It is the rule's one copy, for every rest
+    write.
+  - Consequences: it1 and its Closure and join forms are accepted; an overload whose T-result candidate the old filter hid becomes
+    ambiguous (Exact against Erasure, SPEC 10.4 step 1) or yields to fewer defaults (step 4). A T-result candidate that the erasure
+    row now admits with an Unknown environment can be selected and then fails its obligation after selection (a7:
+    UnprovenConstraint_Kd; dev accepted it by selecting the other candidate), and the result-erasure acceptance also covers every
+    fixed-Type position that gives the call its expected Type: by-value returns, fixed join sources, defaults, aggregate elements,
+    payloads and assignment sources (a2, a3, a4, t1, p1, s1), and a nested call checked at its argument's Type (n4, n5). An erased
+    result whose environment is decided only once the body is bound (PLAN G1030 (1): a `var` region with no refuting bound recorded
+    before the call) is the located `Unsupported_Kd` at the call, as at an argument (O-406 (a)). So rv-v's false
+    NoApplicableOverload_Kd becomes that limit, and rv2 and rv2v, which dev accepted by selecting the other candidate, become it too.
+    rv's NoApplicableOverload_Kd, SPEC's record by its later `r = x@ref` (8.3.3), becomes the limit: a lost independent
+    record (WORKFLOW's regression 3) that the owner accepted (O-575 (a)). G1030 (1)'s removal restores it. BU-240's split stamps are unchanged: the erasure row stamps the result part as
+    an argument part's does.
+  - Rejected: reading the verdict in `FitTyped` (disjoint rows, a different contract: it builds step 5's operation; the rows would
+    also be evaluated twice); one member returning the delivered Type (the filter would probe where the structural part fits); the
+    erasure row inside `AdaptInput` beside its `ErasedFunctionType` arm, so that every caller reads it (it changes nine callers'
+    acceptance, payloads and elements); the environment verdict read in the filter (it would decide Refuted and Error before the
+    candidate's proof, a second copy of `ErasedArgumentsEnvironment`'s order, and move `LateAdaptation`'s records); a self-cause
+    clause at the call's selection (a second copy of rule W); `RestOnCause` at the selection (it rests only on a cause already
+    Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
+    inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
+    the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -38347,8 +38434,8 @@ Closure row of `MirCases.Branch`).
     `InvalidDataException`); `Solution.PrepareRun` (a selection of other than one project), `LoadForBuild` and `ResolveInputPath` throw `CommandInputException`
     for selection errors (an internal type through public methods, as `ProjectConfigurationException`); `Solution.TryReadFile`
     (public, a Try method) returns false for the read's and the parse's failures and lets any other exception (a defect) propagate.
-    `DefaultCommand` takes `Kimigayo` from the container; its unknown-command message moves from standard error to the Kimigayo
-    console, where every other command's Input error goes (PLAN G1015 moves them together).
+    `DefaultCommand` takes `Kimigayo` from the container; its unknown-command message goes to the Kimigayo console, standard error,
+    as every other command's Input error does (R9-M25).
   - Holds by structure: no type list decides input error, toolchain failure or fault outside the call it names.
   - Tests: `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault` (26 rows: 19 message rows, the usage, selection,
     toolchain-call, restore-output, malformed and deep configuration rows among them, and 7 fault rows: the host's console failing
@@ -38356,7 +38443,7 @@ Closure row of `MirCases.Branch`).
     `check`, in `emit` and at restore's lock line; before G984 five printed as a plain failure without a code and two escaped the
     command; the 200-deep solution and project rows hold the parse's classification), `ACancelledCommandReturns130`,
     `CommandExecutionTest+ConsoleTests.ATestSelectionFailureReturns2` (`kimi test` missing input and deep solution: 2; run alone,
-    `ConsoleIsolationCollection`, since `kimi test` swaps the process-global `Console.Out`); `NativeToolchainTest`'s refusal rows
+    `ConsoleIsolationCollection`, since it writes the process-global `Console.Out`, which `ConsoleTests`' other rows replace); `NativeToolchainTest`'s refusal rows
     assert exit 1 and the refusal's own message (`AssertRunRefused`). No production seam: the triggers are command inputs and the
     host's console (`DiagnosticContractTest.DiagnosticConsole`'s `Failure`).
   - Open: the JSON command document for an internal selection failure is PLAN S1015's envelope; `Project.TryCreate`'s catch-all
@@ -38394,9 +38481,9 @@ Closure row of `MirCases.Branch`).
     key's kind: one reader of a setting name, a key that is not a name the configuration's own note (R9 part B's Revision 2); a value
     that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
-  - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's fifth step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD (PLAN G1624). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables, and `Console.Out` is restored in the step's own `finally`. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
+  - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's last step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
   - Amended by R9-M21 (PLAN G1620): the Input error carries one message per independent failure, and each prints as its own record.
-  - Amended by PLAN G1622 (R9, Q-961, 2026-12-01; the owner's O-592 (b)): a runner failure in one case ends only that case and never keeps another selected case from running, the same for every `--jobs` (IMPL 20.6.4); cancellation stays its own cause. `kimi test`'s workers have no stop flag: each takes cases until the selection is exhausted or the run is cancelled. `TestWorker.Run` classifies the case's own failures into its management errors: launch, communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup. Any other exception leaving a case's run, the evaluation of its arguments included, is the command's fault of every kind, with no output arm (the run has no output outside `Run`). The worker's one catch spans that call and lets cancellation pass by its own type: it keeps the fault for the case and takes the next case. Once every worker has ended, the run step renders one `CheckFaulted_Kd` without a location and its `errors` entry for each kept fault, in the selection's order, exit 3. A started case whose termination `Run` did not decide is `cancelled` if the run was cancelled, else `runnerError`; a decided termination stands. A case `Run` did not launch keeps `notStarted` with `runnerStopped` unless the run was cancelled; `runnerStopped` now marks only a case the runner did not launch because of a runner failure before it: a runner step's before the run (the run directory, an artifact directory or a startup) or the case's own.
+  - Amended by PLAN G1622 (R9, Q-961, 2026-12-01; the owner's O-592 (b)): a runner failure in one case ends only that case and never keeps another selected case from running, the same for every `--jobs` (IMPL 20.6.4); cancellation stays its own cause. `kimi test`'s workers have no stop flag: each takes cases until the selection is exhausted or the run is cancelled. `TestWorker.Run` classifies the case's own failures into its management errors: launch, communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup. Any other exception leaving a case's run, the evaluation of its arguments included, is the command's fault of every kind, with no output arm (the run has no output outside `Run`). The worker's one catch spans that call and lets cancellation pass by its own type: it keeps the fault for the case and takes the next case. Once every worker has ended, the run step renders one `CheckFaulted_Kd` without a location and its `errors` entry for each kept fault, in the selection's order, exit 3. A started case whose termination `Run` did not decide is `cancelled` if the run was cancelled, else `runnerError`; a decided termination stands. A case `Run` did not launch keeps `notStarted` with `runnerStopped` unless the run was cancelled; `runnerStopped` now marks only a case the runner did not launch because of a runner failure before it: a runner step's before the run (the temporary root, the run directory, an artifact directory or a startup) or the case's own.
     - Known limits: a fault after `Run` decided the termination (TestWorker.cs:62-68; in `child.Kill()`, the recovery wait or the `finally`) keeps the decided outcome, PASS included (TestOutcome.cs:46): the run's 3 and the fault's record carry it, and no input reaches it. `Run`'s lists at TestWorker.cs:97 and :112 span more than their calls, so a defect of a listed kind reads as the case's runner failure, which still ends only its case. An `OperationCanceledException` leaving `Run` ends its worker and reaches the command's cancellation (130), skipping the kept faults' records and the termination loop; no input reaches it, since `Run` observes the token only under `SuppressThrowing`.
     - Tests: `CommandExecutionTest+ConsoleTests.ARunnerFailureEndsOnlyItsCase` is a case writing a short result frame (`1, 0, 0, 0`, IMPL 20.6.3's communication failure), followed by two passing cases. With `--no-parallel`, the later cases were not started before G1622; `--jobs 2` gives the same report. Held by structure: no `kimi test` input reaches an exception leaving `Run`, so the kept-fault path has no row. `TestProcessRecoveryTest` pins `Run`'s half: an exception it does not classify leaves it with nothing recorded, before and after launch. No production seam.
     - Rejected:
@@ -38411,6 +38498,15 @@ Closure row of `MirCases.Branch`).
     - The G1012 result-step bullet's "the worker's catch-all is PLAN G1622" closes.
   - Amended by R9-M24 (PLAN G1621): a selected unit that cannot be loaded is a failed unit, not a selection error;
     `PrepareProject` and `LoadProject` throw no `CommandInputException`, and the stale `Solution.Run` is `PrepareRun`.
+  - Amended by PLAN G1624 (R9, Q-969, 2026-12-02; the owner's O-593 (a)): host text Kimi reads must be well-formed UTF-16, and ill-formed text fails where it is read (IMPL 20.3, 20.6.4). One predicate, `UnicodeNameHelper.IsWellFormed` (IsNfc's decode loop, published), serves every read point, and each read point keeps its owner's failure kind:
+    - `KimiOptions.Read`, for every argument word where the loop takes it (the loop head, and a taken value): an invalid option named by its position, never interpreted or echoed, with no early return, so each other invalid option is still reported;
+    - `Solution.ListFiles`, for a project or solution file name a selected directory lists, and `Solution.FullPath` (new), for a path made full from the invocation directory: the command's Input error. `FullPath` is called at the command call sites (`Resolve`, `TestOptions`' `--results-dir`, `run <exe>`, `build --Manifest`, `build --Native` (its input and pair), `toolchain verify --Report`), and `NativeToolchain.BuildManifest`, `BuildForCaller` and `Verify` no longer make their paths full, so the toolchain never throws the command layer's exception;
+    - WorkspaceCheck's listing (`TryListCandidates`): an ill-formed project name is no candidate and leaves membership undetermined;
+    - the temporary root (`TMP`, `TEMP`): the runner's steps begin with it, read once before the run directory (a runner failure, 3, nothing stored); `TestWorker.Run` takes that root.
+    - IMPL 20.1's note names an ill-formed source name by its position in logical declaration order, never echoing it, so two such names keep two records (`DiagnosticOwner` keys a whole-input record by its note). No writer changes: the G1012 result-step bullet's "a value it cannot encode is written as U+FFFD (PLAN G1624)" becomes "a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652)"; the writer's fault stays a defect's.
+    - Acceptance moves (O-593 (a)): a project or solution file so named in a selected directory (accepted, now Blocked `ProjectLoadFailed_Kd`); an ill-formed input path (`run <exe>` ran it) or `--Manifest`, `--Report` or `--results-dir` value (dev built from, wrote to or stored at it); every command run from an ill-formed current directory with a relative input or none, a relative `--results-dir`, `build --Manifest` or `toolchain verify --Report` there, and `build --Native` started by hand there. The same failure, reported earlier: `check --Format json --Target x<D800>` (an option line, no document, for the unit's target-selection record) and `kimi test` over such a project file (an Input line for `CheckFaulted_Kd`, the identity's NFC normalization having thrown).
+    - Tests: `CommandOptionsTest.AnArgumentIsReadByTheTable`, `ConsoleTests.AnOptionIsReadByTheOneTable` and `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead` (Windows: listed names, an input path, the current directory, `TMP`), `CheckSchedulerTest.AListedProjectNameThatIsNotWellFormedLeavesMembershipUndetermined`, `CheckServiceTest.SourceNamesAreInNfc` and `EachIndependentNameFailureIsReported`; each row with its well-formed twin.
+    - Rejected: (b) the writers representing the value exactly (`"\ud800"`, which .NET's and Kimi's own JSON readers refuse; row 2b and `TMP` still need a rule); (c) `Unsupported_Kd`, a second failure kind at the same read points; (d) IMPL stating U+FFFD (two inputs, one document value; `check` needs a SPEC revision); a second check of source names beside IMPL 20.1's; an early return at the first ill-formed word.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -38804,6 +38900,24 @@ Closure row of `MirCases.Branch`).
     (a lone failed unit; the count after it) and `InvalidSelectedProjectDoesNotFallBackToValidSource` (moved: `PrepareRun` on a
     lone failed `.kimiproj` returns false); `CommandExecutionTest+ConsoleTests.AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation`;
     the empty-selection clause by `NativeToolchainTest.EmptySolutionFailsBuildAndEmitAndCannotRun`.
+- **R9-M25 Standard output carries only a command's product; every report goes to standard error (PLAN G1015, and G1250 in part)**
+  (Middle, 2026-12-01; Major; the owner's O-584 (b); under SPEC 23.3 and IMPL 20.3; amends R9-M12 and R9-M20)
+  - The CLI registers one `IConsoleService`, `StandardErrorConsole` (`KimiUnit.ConfigureBase`). It writes the current standard error,
+    one write per call, and catches nothing: a failing write is the command's fault (R9-M12). If a fault's record cannot be written
+    either, the process ends with the runtime's unhandled-exception code. `Kimigayo`, Arc.Unit's console log output and the parser
+    write through it. So do the reader's option and input errors (`CommandExecution.TryReadOptions`, which replaces R9-M20's direct
+    writer) and `test`'s errors entries. A product is written to standard output by its owner (IMPL 20.3's list).
+  - No command redirects `Console.Out`: the swaps in CheckJsonOutput, TestCommand (with G1012's restore frame) and LspCommand are
+    removed. The console colors by severity on every stream, as `ConsoleService` does; plain bytes on a redirect would be a rule for
+    every report (PLAN G1666). Tatara's terminal session follows the rule: its reports bypass SimplePrompt's tracked writer, as a run
+    program's output does.
+  - Moved: the stream's choice, from three swaps and two writers to the registration.
+  - Tests: `CommandExecutionTest+ConsoleTests.AReportIsWrittenToStandardErrorAndAProductToStandardOutput` (the CLI's own unit: a
+    report on standard error with standard output empty, a product on standard output); the converted rows read the reports from the
+    console. Held by structure: after the change no report passes through `Console.Out`, so restoring a removed swap changes no
+    stream; the rule the removal needs, standard output holding only the product, is guarded by the JSON rows and
+    `LspProcessTest.AssertOnlyFrames`.
+  - Rejected: a severity split; a swap in `Main` or at the command entry; a writer choice in Arc.Unit's `ConsoleService`.
 
 ## Tatara (adopted 2026-11-19)
 
