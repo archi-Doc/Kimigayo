@@ -67,7 +67,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("t1a", "var b = Packet.init()|let r = b@uniq|let w = r.pair@uniq|let q = w@follow.0@uniq|let x = q@follow", "", "(*q)", "b.1.0")]
     [InlineData("a05", "let b = Packet.init()|let x: raw/u8 = match b.pair|    (let p, _) => p@follow", "", "(*p)", "b.1.0")]
     [InlineData("d6", "let n: i32 = 1|let m: i32 = 2|let a: [2 of ref/i32] = [n@ref, m@ref]|let x = a[1]@follow", "", "(*a[1])", "m")]
-    [InlineData("d7", "let n: i32 = 1|let m: i32 = 2|let a: [2 of ref/i32] = [n@ref, m@ref]|var i: isize = 1|let x = a[i]@follow", "", "(*a[_])", "none")]
+    [InlineData("d7", "let n: i32 = 1|let m: i32 = 2|let a: [2 of ref/i32] = [n@ref, m@ref]|var i: isize = 1|let x = a[i]@follow", "", "(*a[_])", "m|n")]
     [InlineData("d16", "let b = Packet.init()|let d = Packet.init()|let n: i32 = 1|var t = (n@ref, b.pair@raw)|let p = t@raw|unsafe|    (*p).1 = d.pair@raw|    let x = (*t.1).0|    usep(x)", "", "(*t.1).0", "none")]
     [InlineData("a04", "let b = Packet.init()|let s = b.arr.slice()|let x = s[0]", "", "s[_]", "none")]
     [InlineData("pa", "let b = Packet.init()|let x = g(b@ref)", "func g(r: ref/Packet) -> raw/u8 => r@follow.pair.0\n", "(*r).1.0", "none")]
@@ -134,6 +134,71 @@ public sealed partial class MirBorrowsTest
         }
 
         return text.ToString();
+    }
+
+    // A program whose body borrows b.pair as p0, then n times borrows p_(k-1) as q_k and Copies p_k out of q_k's referent, each read
+    // through right after it is made: p_k's key continues past q_k's Deref to p_(k-1)'s
+    // (CallableRegionScalingTest.RefDerefChainsScaleWithTheDenseTerm).
+    internal static string RefDerefChain(int n)
+    {
+        var text = new StringBuilder(LentShapes).Append("func f(fresh: raw/u8)\n    let b = Packet.init()\n    let p0 = b.pair@ref\n");
+        for (var k = 1; k <= n; k++)
+        {
+            text.Append($"    let q{k} = p{k - 1}@ref\n    let p{k} = q{k}@follow\n    usep(p{k}@follow.0)\n");
+        }
+
+        return text.ToString();
+    }
+
+    // A program whose body makes a0 the borrows of b.pair and d.pair, then n times a_k of a_(k-1)'s element at a runtime index twice,
+    // read through a_n's element at that index: each key forks over its operands, one key
+    // (CallableRegionScalingTest.IndexChainsScaleWithTheDenseTerm).
+    internal static string IndexChain(int n)
+    {
+        var text = new StringBuilder(LentShapes).Append("func f(fresh: raw/u8, i: isize)\n    let b = Packet.init()\n    let d = Packet.init()\n")
+            .Append("    let a0: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]\n");
+        for (var k = 1; k <= n; k++)
+        {
+            text.Append($"    let a{k}: [2 of ref/(raw/u8, i32)] = [a{k - 1}[i], a{k - 1}[i]]\n");
+        }
+
+        return text.Append($"    usep(a{n}[i]@follow.0)\n").ToString();
+    }
+
+    // A program whose body makes t0 a Tuple of a borrow of b.pair, then n times stores in t_k a Tuple of t_(k-1)'s element, again on a
+    // branch, read through t_n's element: each key forks over its two stores to one key
+    // (CallableRegionScalingTest.TupleChainsScaleWithTheDenseTerm).
+    internal static string TupleChain(int n)
+    {
+        var text = new StringBuilder(LentShapes).Append("func f(fresh: raw/u8, c: bool)\n    let b = Packet.init()\n    let t0 = (b.pair@ref, 0)\n");
+        for (var k = 1; k <= n; k++)
+        {
+            text.Append($"    var t{k} = (t{k - 1}.0, {k})\n    if c\n        t{k} = (t{k - 1}.0, {k})\n");
+        }
+
+        return text.Append($"    usep(t{n}.0@follow.0)\n").ToString();
+    }
+
+    // A program over n structs S_k, each with fields a and b of S_(k+1) and the last with a Packet p, whose body borrows S1's value as p1,
+    // then stores in p_k a Reborrow of p_(k-1)'s a, or on a branch its b, read through p_n's Packet: each span holds at most two
+    // candidates, where whole runs would be 2^n (CallableRegionScalingTest.NestedStructReborrowsScaleWithTheDenseTerm).
+    internal static string NestedStructs(int n)
+    {
+        var text = new StringBuilder(LentShapes);
+        for (var k = 1; k < n; k++)
+        {
+            text.Append($"struct S{k}\n    internal var a: S{k + 1}\n    internal var b: S{k + 1}\n    public init()\n        self.a = S{k + 1}.init()\n")
+                .Append($"        self.b = S{k + 1}.init()\n");
+        }
+
+        text.Append($"struct S{n}\n    internal var p: Packet\n    public init() => self.p = Packet.init()\n")
+            .Append("func f(fresh: raw/u8, c: bool)\n    let s = S1.init()\n    let p1 = s@ref\n");
+        for (var k = 2; k <= n; k++)
+        {
+            text.Append($"    var p{k} = p{k - 1}@follow.a@ref\n    if c\n        p{k} = p{k - 1}@follow.b@ref\n");
+        }
+
+        return text.Append($"    usep(p{n}@follow.p.pair.0)\n").ToString();
     }
 
     // A program whose body reads b.pair's layer n times, each through a call's result made from a borrow of b.pair right before it: an

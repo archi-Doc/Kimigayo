@@ -10,12 +10,13 @@ namespace Kimi.Compiler.Mir;
 // the view (Lent). A Place that passes no borrow or raw Deref is its own position. Past one, its positions are the lent positions of the
 // borrows whose reference the last such Deref may go through (Lender), each followed by the steps after that Deref; those borrows are
 // found by the stores of the reference's root (MirBorrows.Loans' store record, the one writer of a local's stores), through whole Copies
-// and Moves and a Tuple's or fixed array's operands, a root stored more than once forking at a key (G1301, design Revision 2c B1: a Place
-// Lender reaches with no step left; one branch per store, its span listing other keys' by reference). A position whose root is a root of
-// the view is closed: the body forms it exactly (LentClosed). Where a branch meets no one borrow (an argument's, a call's result, into a
-// part or written through a pointer (ExposedHolder; an own-step entry's OwnerExposed is not read), a reference reached past a Deref, a
-// runtime Index or a Downcast, a Cast, an Adt or Fill aggregate, a fork met with steps left, a cycle of stores), the key is open: its
-// position is opened at that Deref, its run the steps after it. A cycle of borrows lends none (-1).
+// and Moves, a Tuple's or fixed array's operands and a Ref's Place past its Deref (`*(&P)` is P), a root stored more than once and a
+// runtime Index's fixed array forking at a key (G1301, design Revision 2c B1: a Place Lender reaches with no step left; one branch per
+// store or operand, its span listing other keys' by reference). A position whose root is a root of the view is closed: the body forms it
+// exactly (LentClosed). Where a branch meets no one borrow (an argument's, a call's result, into a part or written through a pointer
+// (ExposedHolder; an own-step entry's OwnerExposed is not read), a reference a Storage or PairAcquire stores met with steps left, or a
+// Ref's with steps left that begin with no Deref, a Downcast, a Cast, an Adt or Fill aggregate, a fork met with steps left, a cycle of
+// stores), the key is open: its position is opened at that Deref, its run the steps after it. A cycle of borrows lends none (-1).
 // A position's steps keep their kinds, classes, arguments and prefixes; a resolved step's Prefix is its own Place's, whose Type it reads.
 // Each step applies to a body Place (Applied; G1276, E-a): the Place the position's steps before it name from the position's root (for
 // the first step, a closed root itself, an open one's Prefix row past its Deref; for a later step, its Prefix row where that row
@@ -278,6 +279,15 @@ internal sealed partial class MirBorrows
             this.branches.Add(this.Branch(key, this.referStores[2 * store]));
         }
 
+        var span = this.Spanned(start);
+        this.lenderOf.Entry((key.Root, key.Projection), out _) = span;
+        return span;
+    }
+
+    // The span of the branches from `start` on, taken off `branches`: the one branch's where that is another key's span, the open one
+    // where it is the open candidate alone, else a new span listing its lending branches by reference, open where any is.
+    private int Spanned(int start)
+    {
         var span = this.branches.Count - start == 1 && this.branches[start] != Open ? ~this.branches[start] : 0;
         if (this.branches.Count - start > 1 || span < 0)
         {
@@ -297,17 +307,18 @@ internal sealed partial class MirBorrows
         }
 
         this.branches.RemoveRange(start, this.branches.Count - start);
-        this.lenderOf.Entry((key.Root, key.Projection), out _) = span;
         return span;
     }
 
     // A key's branch from one store of its root, with the key's steps: the borrow at the store (its location) where it is a Ref or
     // Storage (raw ones included) or a PairAcquire the view makes a Reborrow and no step is left; followed where it Copies or Moves a
-    // Place (that Place, then the steps left) or is a Tuple's or fixed array's aggregate (the operand at the next step's position: a Tuple
-    // element, or a fixed array's constant index, MirSteps' ConstIndex reading of an Index row's Position; then the steps after it), to
-    // that Place's key span (~span) where no step is left, else to its root's one store; Open for any other store (a call's result, a
-    // Cast, an Adt or Fill aggregate, a constant, a terminator's), for a root with none, refused (Lender) or stored more than once (a
-    // fork met with steps left, B1's limit).
+    // Place (that Place, then the steps left), is a Ref whose steps left begin with a Deref (the Ref-Deref continuation, `*(&P)` is P:
+    // the Ref's Place, then the steps after that Deref) or is a Tuple's or fixed array's aggregate (the operand at the next step's
+    // position: a Tuple element, or a fixed array's constant index, MirSteps' ConstIndex reading of an Index row's Position; then the
+    // steps after it), to that Place's key span (~span) where no step is left, else to its root's one store; a runtime Index with no
+    // step after it forks, one branch per operand (15.6 Holders: every element), each a key, in a span of its own (~span). Open for any
+    // other store (a call's result, a Cast, an Adt or Fill aggregate, a constant, a terminator's), for a root with none, refused
+    // (Lender) or stored more than once, and for a runtime Index with steps after it (a fork met with steps left, B1's limit).
     private int Branch(MirPlace key, int location)
     {
         var stores = this.body.Statements.Length;
@@ -321,43 +332,66 @@ internal sealed partial class MirBorrows
         {
             ref readonly var statement = ref this.body.Statements[location];
             var rvalue = statement.Rvalue.Kind == MirRvalueKind.Adapt ? cases.Adapt(statement.Rvalue, out _) : statement.Rvalue;
+            MirPlace place;
             if (rvalue.Kind is MirRvalueKind.Ref or MirRvalueKind.Storage || this.Reborrowing(statement) != MirRefKind.Raw)
             {
-                return this.lenderSteps.Count == 0 ? location : Open;
-            }
-
-            var index = rvalue.Kind == MirRvalueKind.Use ? 0 : -1;
-            if (rvalue.Kind == MirRvalueKind.Aggregate && (MirAggregateKind)rvalue.Op is MirAggregateKind.Tuple or MirAggregateKind.FixedArray && this.lenderSteps.Count > 0)
-            {
-                var step = this.body.Projections[this.lenderSteps[^1]];
-                this.lenderSteps.RemoveAt(this.lenderSteps.Count - 1);
-                var at = step.Kind switch
+                if (this.lenderSteps.Count == 0 || rvalue.Kind != MirRvalueKind.Ref || this.body.Projections[this.lenderSteps[^1]].Kind != MirProjectionKind.Deref)
                 {
-                    MirProjectionKind.Index => step.Position,
-                    MirProjectionKind.Field or MirProjectionKind.ConstIndex => step.Arg,
-                    _ => -1,
-                };
-                index = at < rvalue.Count ? at : -1;
-            }
+                    return this.lenderSteps.Count == 0 ? location : Open;
+                }
 
-            if (index < 0 || this.body.Operands[rvalue.Start + index] is not { Kind: not MirOperandKind.Const } operand)
+                this.lenderSteps.RemoveAt(this.lenderSteps.Count - 1);
+                place = rvalue.Place;
+            }
+            else
             {
-                return Open;
+                var index = rvalue.Kind == MirRvalueKind.Use ? 0 : -1;
+                if (rvalue.Kind == MirRvalueKind.Aggregate && (MirAggregateKind)rvalue.Op is MirAggregateKind.Tuple or MirAggregateKind.FixedArray && this.lenderSteps.Count > 0)
+                {
+                    var step = this.body.Projections[this.lenderSteps[^1]];
+                    this.lenderSteps.RemoveAt(this.lenderSteps.Count - 1);
+                    if (step.Kind == MirProjectionKind.Index && step.Position < 0 && this.lenderSteps.Count == 0)
+                    {
+                        var from = this.branches.Count;
+                        for (var i = rvalue.Start; i < rvalue.Start + rvalue.Count; i++)
+                        {
+                            this.Work++;
+                            this.branches.Add(this.body.Operands[i] is { Kind: not MirOperandKind.Const } element ? ~this.Lender(element.Place) : Open);
+                        }
+
+                        return ~this.Spanned(from);
+                    }
+
+                    var at = step.Kind switch
+                    {
+                        MirProjectionKind.Index => step.Position,
+                        MirProjectionKind.Field or MirProjectionKind.ConstIndex => step.Arg,
+                        _ => -1,
+                    };
+                    index = at < rvalue.Count ? at : -1;
+                }
+
+                if (index < 0 || this.body.Operands[rvalue.Start + index] is not { Kind: not MirOperandKind.Const } operand)
+                {
+                    return Open;
+                }
+
+                place = operand.Place;
             }
 
             if (this.lenderSteps.Count == 0)
             {
-                return ~this.Lender(operand.Place);
+                return ~this.Lender(place);
             }
 
-            for (var id = operand.Place.Projection; id > 0; id = this.body.Projections[id].Prefix)
+            for (var id = place.Projection; id > 0; id = this.body.Projections[id].Prefix)
             {
                 this.lenderSteps.Add(id);
             }
 
-            var first = operand.Place.Root >= 0 ? this.referFirst[operand.Place.Root] : -1;
+            var first = place.Root >= 0 ? this.referFirst[place.Root] : -1;
             this.Work++;
-            if (first < 0 || (this.named[operand.Place.Root] & (ExposedHolder | PartStore)) != 0 || this.referStores[(2 * first) + 1] >= 0)
+            if (first < 0 || (this.named[place.Root] & (ExposedHolder | PartStore)) != 0 || this.referStores[(2 * first) + 1] >= 0)
             {
                 return Open;
             }

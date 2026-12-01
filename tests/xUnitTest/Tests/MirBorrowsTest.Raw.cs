@@ -1795,6 +1795,10 @@ public sealed partial class MirBorrowsTest
     // probe, labelled before it ran; G1301 C's rows: its design section 6, and U0's: its Revision 2g, before any run). A local stored
     // more than once forks (G1301 U1): its read carries the entries whose store reaches it, a complete replacement ending the old Loans
     // (tw3m, d3, prs2, tw2); prs's Warning is missing by PLAN G1277's second shape, as pr1's (G1301's design section 4, before any run).
+    // A runtime Index with no step after it reads every element (G1301 U1c; 15.6 Holders): d7's read carries both operands' entries
+    // (d7b, d7d); one met with steps left stays open (lim1i, B1's limit: the CLC, its Warning missing). A Ref's Place continues past
+    // its Deref (`*(&P)` is P): a match binding read out of the Subject's borrow (d13), a Tuple's element read through a borrow of the
+    // Tuple (d15) and a borrow read through a borrow of it (v1) are placed by their lender's store.
     [Theory]
     [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
@@ -1855,6 +1859,17 @@ public sealed partial class MirBorrowsTest
     [InlineData("tw", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|usep(x)", "", "")]
     [InlineData("tw2", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = b@move|usep(x)", "", "")]
     [InlineData("twd", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("d7", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
+    [InlineData("d7b", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("d7d", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("lim1i", "var i: isize = 1|let a0: [2 of ref/Packet] = [b@ref, d@ref]|let a1: [2 of [2 of ref/Packet]] = [a0, a0]|let y = a1[i][i]@follow.pair.0|let m = b@move|usep(y)", "", "b")]
+    [InlineData("d13", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|usep(x)", "", "")]
+    [InlineData("d13d", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("d13b", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("d15", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|usep(x)|usep(y)", "", "")]
+    [InlineData("d15d", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|let m = d@move|usep(x)|usep(y)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("v1", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("v1d", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = d@move|usep(x)", "", "")]
     [InlineData("a04", "let s = b.arr.slice()|let x = s[0]|usep(x)", "", "")]
     [InlineData("d6arr", "let a = [b.pair@ref, d.pair@ref]|let x = a[1]@follow.0|usep(x)", "", "")]
     [InlineData("d7arr", "let a = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
