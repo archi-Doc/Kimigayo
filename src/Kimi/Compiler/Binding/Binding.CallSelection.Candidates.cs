@@ -835,8 +835,7 @@ public sealed partial class Binding
             // Binding.OpenSlots (SPEC 10.8 Solving: a failed match makes the candidate inapplicable): a result holding an atom was formed by
             // the fills, and its fit holds at every atom, so where the fills agree in no structure (FillOpenSlots) the match decides (tw3).
             if (expected is not null && result is not null && ((result.ContainsOpenSlot && !expectedStructure) ||
-                (!this.FitsStructuralPartAt(result, this.ContractType(expected, scope), call) &&
-                ReferenceEquals(this.ExpectedAdaptation(call, result, this.ContractType(expected, scope), recordPair: false), result))))
+                !this.AdmitsAt(result, this.ContractType(expected, scope), call)))
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -871,7 +870,7 @@ public sealed partial class Binding
             // has refuted the candidate; the located limit only where nothing does.
             if (proof != ConstraintProof.Refuted)
             {
-                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations), true);
+                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations, this.ResultErasure(call, result, expected, scope)), true);
             }
 
             // SPEC 8.3: a Pending candidate's explanation, published at the trial's final verdict (BU-240's split Unknown included), so a

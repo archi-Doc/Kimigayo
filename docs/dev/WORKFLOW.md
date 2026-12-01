@@ -68,7 +68,7 @@ This document owns who plans, designs, reviews, implements and lands a change. P
      each is a row of the coverage table (step 4), and the design decides what the change gives it.
    - **Readings.** Each SPEC reading the design relies on that the text does not state word for word, with the sentence it reads, or
      the DECISIONS entry or owner answer that settled it.
-   The design is about 1,000 to 1,500 words of prose (DECISIONS Q23) and holds only its current text: a revision replaces text in
+   The design has no word count (DECISIONS Q25) and holds only its current text: a revision replaces text in
    place, the history stays in git and in the reviews' identified versions ([Repeated reviews](#repeated-reviews)), and a ruling
    that changes the design goes into its text or a DECISIONS draft, never into a revision, rulings or response log. The planning
    session's other rulings (on other sessions' rows, placements, applying an owner's answer) go in its notes, linked from the row.
