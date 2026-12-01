@@ -169,7 +169,6 @@ public class ArchitectureRulesTest
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
-        "Binding.ArgumentOperations.cs:AdmitsAt=1 unchanged",
         "Binding.ArgumentOperations.cs:SharedReferenceThroughLayers=1 sufficient",
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
         "Binding.ArithmeticOperators.cs:TryArithmetic=1 sufficient",

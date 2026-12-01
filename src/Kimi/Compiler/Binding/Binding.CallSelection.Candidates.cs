@@ -859,7 +859,7 @@ public sealed partial class Binding
             // has refuted the candidate; the located limit only where nothing does.
             if (proof != ConstraintProof.Refuted)
             {
-                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations), true);
+                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations, this.ResultErasure(call, result, expected, scope)), true);
             }
 
             // SPEC 8.3: a Pending candidate's explanation, published at the trial's final verdict (BU-240's split Unknown included), so a

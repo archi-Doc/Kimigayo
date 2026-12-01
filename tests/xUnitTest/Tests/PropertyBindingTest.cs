@@ -743,9 +743,10 @@ public partial class PropertyBindingTest
     // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
     // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
     // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
-    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes.
-    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
-    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; PrerequisiteUnavailable_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
+    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M<n>, Q13): `var e`
+    // reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
+    [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
+    [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
     // The use itself as the Subject, with an unrelated local's record in an arm.
     [InlineData(NonCopyP + OwnedR + OptionGetter + RunWithLocal + "    let r = match w.opt\n        .Some(_) => R.init()\n        .None => a\n    return r.n\n", "UnsatisfiedConstraint_Kd var opt: Option<P> = .None; TransferRequired_Kd storage; TransferRequired_Kd a")]
     [InlineData(NonCopyP + "struct W\n    public var h: rc/P = P.init()@rc\n        get() -> rc/P => storage\n    public init() => ()\n" + Run + "    return w.h@follow.x\n", "UnsatisfiedConstraint_Kd var h: rc/P = P.init()@rc; TransferRequired_Kd storage")]
