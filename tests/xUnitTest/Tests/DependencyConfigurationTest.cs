@@ -117,8 +117,8 @@ public class DependencyConfigurationTest
     }
 
     // IMPL 20.1 (PLAN G1010, R9 part B's Revision 2): a key that is not a name, at each position the map checks read, is the
-    // configuration's failure with its own note naming its map (SPEC 23.1.2), never a reader exception; its setting then reads as its
-    // default, so no read of the setting fails after it (PLAN G1363).
+    // configuration's failure with its own note naming its map (SPEC 23.1.2), never a reader exception; the failed element then reads
+    // as absent (a top-level setting as its default, a map's entry as left out), so no read of it fails after it (PLAN G1363, G1606).
     [Theory]
     [InlineData("2=\"a\"", "the project file")]
     [InlineData("Dependencies={1={}}", "Dependencies")]
@@ -182,6 +182,7 @@ public class DependencyConfigurationTest
     [InlineData("Dependencies={2=\"x\" b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "A setting name in Dependencies must be a name.", IdentityNote)]
     [InlineData("CompileTimeSettings={x=5}", "CompileTimeSettings entry 'x' has an ill-typed value.")]
     [InlineData("NativeRequirements={t=5 u={codec={Kind=\"bad\"}}}", "NativeRequirements target 't' must be a map.", RequirementNote)]
+    [InlineData("NativeRequirements={t=5 u=null}", "NativeRequirements target 't' must be a map.", "NativeRequirements target entries must be mappings.")]
     [InlineData("NativeRequirements={t={a=5 codec={Kind=\"bad\"}}}", "NativeRequirements target 't' entry 'a' has an ill-typed value.", RequirementNote)]
     [InlineData("TestDependencies={a=5 b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "TestDependencies entry 'a' has an ill-typed value.")]
     [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"} a={PackageId=\"a\" PackageVersion=\"2\"} b={PackageId=\"Bad\" PackageVersion=\"1\"}}", "Duplicate dependency reference name: a", IdentityNote)]
@@ -200,7 +201,7 @@ public class DependencyConfigurationTest
     }
 
     // A top-level nil map setting loads as empty with no note (Tinyhand's reconstruct), as on dev: the walk keeps a nil as read (PLAN
-    // G1606), so only a nested nil reaches Collect's null rule.
+    // G1606), and a nested nil keeps its own note (a nil target NativeConfiguration's, a nil Dependencies entry its identity note).
     [Fact]
     public void ATopLevelNilMapSettingLoadsAsEmpty()
         => Assert.Empty(ProjectFile.Load(Encoding.UTF8.GetBytes("Dependencies=null"))!.Dependencies);
