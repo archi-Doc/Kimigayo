@@ -85,6 +85,22 @@ public sealed class CommandExecutionTest : IDisposable
         }
     }
 
+    // SPEC 23.1.2: each independent selection failure is its own Error record, one line each, then exit 1. The second failure starts its
+    // own line, so one line joining both fails on every host.
+    [Fact]
+    public async Task EachIndependentInputFailureIsItsOwnRecord()
+    {
+        var ownLine = false;
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("No solution or project files found", () => ownLine = true) };
+        var exit = await this.Execute("two input failures", new Kimigayo(console), this.Write("Hello"));
+
+        Assert.Equal(1, exit);
+        Assert.True(ownLine);
+        Assert.Equal(
+            [$"Input not found: {Path.Combine(this.directory, "missing.kimi")}", $"No solution or project files found in directory: {Path.Combine(this.directory, "empty")}"],
+            console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public async Task ACancelledCommandReturns130()
     {
@@ -236,6 +252,9 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "no project":
                 await build.Execute([Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
+                break;
+            case "two input failures":
+                await build.Execute([Path.Combine(this.directory, "missing.kimi"), Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
                 break;
             case "build usage":
                 await build.Execute(["--Manifest", "app.link.json", project], token);

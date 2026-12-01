@@ -119,6 +119,7 @@ public sealed class SolutionInputTest : IDisposable
         var first = this.Write("A.kimisln", "Projects={\"A.kimiproj\"}");
         var second = this.Write("B.kimisln", "Projects={\"B.kimiproj\"}");
         var exception = Assert.Throws<CommandInputException>(() => this.Load(this.directory));
+        Assert.Single(exception.Messages);
         Assert.Contains(first, exception.Message, StringComparison.Ordinal);
         Assert.Contains(second, exception.Message, StringComparison.Ordinal);
         Assert.Equal(project, Assert.Single(this.Load(second).Projects).Key);
@@ -248,6 +249,27 @@ public sealed class SolutionInputTest : IDisposable
         }
 
         Assert.Equal(selected.Select(this.Full), this.Select(inputs));
+    }
+
+    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved and per directory with
+    // neither a solution nor a project, in the selection's order.
+    [Theory]
+    [InlineData("m1", "m2", "Input not found", "Input not found")]
+    [InlineData("missing", "E", "Input not found", "No solution or project files found")]
+    [InlineData("E1", "E2", "No solution or project files found", "No solution or project files found")]
+    public void EachIndependentSelectionFailureIsReported(string first, string second, string firstText, string secondText)
+    {
+        foreach (var name in new[] { "E", "E1", "E2" })
+        {
+            Directory.CreateDirectory(this.Full(name));
+        }
+
+        var failures = Assert.Throws<CommandInputException>(() => this.Select(first, second)).Messages;
+        Assert.Equal(2, failures.Count);
+        Assert.StartsWith(firstText, failures[0], StringComparison.Ordinal);
+        Assert.Contains(this.Full(first), failures[0], StringComparison.Ordinal);
+        Assert.StartsWith(secondText, failures[1], StringComparison.Ordinal);
+        Assert.Contains(this.Full(second), failures[1], StringComparison.Ordinal);
     }
 
     [Theory]
