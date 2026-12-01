@@ -516,6 +516,11 @@ public sealed partial class Binding
         return refusal.Recorded ? refusal.Use : null;
     }
 
+    // Whether the run recorded the refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too): the record an
+    // after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer). The library holds no row.
+    private bool RefusalRecorded(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit).Recorded == true;
+
     private void ClearProofScopes()
     {
         this.trialRefusal = null;
