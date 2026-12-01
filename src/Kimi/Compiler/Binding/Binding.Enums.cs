@@ -490,7 +490,7 @@ public sealed partial class Binding
             // reads them. An inferred qualifier fixes its environment and leaves its own slots open, each as its own parameter (FixedSlots);
             // otherwise the qualifier and the expected Type each supply every slot (SPEC 8.1.3); none fixed is no Types. A slot or an Origin
             // they leave open is inferred, so the acquisition forms its Type (BoundEnumConstruction.FormsType; an open Origin slot below).
-            // An own slot left open is marked in the frame here, where it is decided (SlotFrame.Open, R7-M40); the fixed bindings and
+            // An own slot left open is marked in the frame here, where it is decided (SlotFrame.OpenMarks, R7-M40); the fixed bindings and
             // lengths are the frame's (SlotFrame.FixedTypes, FixedLengths).
             var anyFixed = false;
             var forms = false;
@@ -514,7 +514,7 @@ public sealed partial class Binding
             }
 
             var solution = this.Solution(call, declaration, scope, frame, origins);
-            solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]);
+            solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]) { Open = frame.OpenMarks[..slots] };
             solution.Rows = rows.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);

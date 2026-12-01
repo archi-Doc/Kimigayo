@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 //   solution's slot bindings fixed before any evidence (FixedSlots, a view of the solve's frame, SlotFrame.FixedTypes), seeded by
 //   FixCallSlots for a candidate (a function's explicit Type arguments and lengths; a method's or a requirement's container slots,
 //   seeded fixed from Declaring after its own slots (SeedDeclaringSlots), an own slot that no explicit argument supplies left open
-//   beside them (SlotFrame.Open); a constructor's declaring Type, ConstructionSlots's span, its enclosing slots always and its own unless an
+//   beside them (SlotFrame.OpenMarks); a constructor's declaring Type, ConstructionSlots's span, its enclosing slots always and its own unless an
 //   inferred construction leaves them open) and by a Case construction's seeding
 //   (its qualifier's and expected Type's bindings, Binding.Enums.cs); ConstructionSlots for a construction Type (also read by
 //   ConstructorType, which has no frame); the own slots an inferred
@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 //   fixed slots: an inferred construction (a structure's `.init` or a Case's qualifier with its own list omitted, SPEC 9.7), and a
 //   method's or a requirement's (its container slots seeded fixed from Declaring after its own slots, SeedDeclaringSlots, and an own
 //   slot that no explicit argument supplies left open beside them); its seeding marks it in the frame where it decides it
-//   (SlotFrame.Open, R7-M40), and FixedSlots holds it as its
+//   (SlotFrame.OpenMarks, R7-M40, which FixedSlots views), and FixedSlots holds it as its
 //   own parameter, the value FixedPattern.Of keeps, never read as the open fact; none fixed is no Types. An argument's adaptation is
 //   planned only at a FixedPattern made by Of (a pattern under a solution's FixedSlots, an open slot staying a slot) or Open (a
 //   completed or slot-free Type, stated at the call), so the build names every reader of the adaptation entry. A candidate's part
@@ -92,8 +92,8 @@ public sealed partial class Binding
         => new(CallSlotOwner(function), (BoundType[])declaringType.Components, default) { Declaring = declaringType };
 
     // SPEC 10.8, 10.8.1: a seeding's fixed bindings and lengths copied into the solve's frame at `offset` (SlotFrame.FixedTypes,
-    // SlotFrame.FixedLengths; the slots before it already written by the seeding), and their view there from slot 0, the FixedSlots the
-    // solve reads (SlotSolution.Fixed).
+    // SlotFrame.FixedLengths; the slots before it already written by the seeding), and their view there from slot 0 with the frame's open
+    // marks, the FixedSlots the solve reads (SlotSolution.Fixed).
     private static FixedSlots SeedFixedSlots(SlotFrame frame, FixedSlots seeded, int offset)
     {
         for (var i = 0; i < seeded.Types.Length; i++)
@@ -109,6 +109,7 @@ public sealed partial class Binding
         return new(seeded.Owner!, frame.FixedTypes[..(offset + seeded.Types.Length)], frame.FixedLengths[..(offset + seeded.Lengths.Length)])
         {
             Declaring = seeded.Declaring,
+            Open = frame.OpenMarks[..(offset + seeded.Types.Length)],
         };
     }
 
@@ -216,7 +217,7 @@ public sealed partial class Binding
     // (FixedSlots): a function's explicit Type arguments and lengths, which supply every own slot, then the slots its declaring Type
     // fixes (SeedDeclaringSlots): a method's or a requirement's container slots after its own, always fixed, with an own slot that no
     // explicit argument supplies held as its own parameter and left open; a constructor's whole span, whose own slots are open only where
-    // an inferred construction leaves them its own parameters. It marks each slot it leaves open in the frame (SlotFrame.Open).
+    // an inferred construction leaves them its own parameters. It marks each slot it leaves open in the frame (SlotFrame.OpenMarks).
     // It seeds solution.Frame only (a caller seeding another frame passes `solution with { Frame = ... }`) and reads the solution's
     // function, declaring Type, explicit arguments and FixedConstruction.
     private FixedSlots FixCallSlots(scoped in SlotSolution solution)
@@ -231,7 +232,7 @@ public sealed partial class Binding
         slots.ClearLengths(count);
         if (function.IsConstructor)
         {
-            return declaringType is null ? default
+            return declaringType is null ? new(CallSlotOwner(function), default, default)
                 : this.SeedDeclaringSlots(function, declaringType, 0, !solution.FixedConstruction && this.InfersConstruction(solution.Call), slots);
         }
 
@@ -870,11 +871,11 @@ public sealed partial class Binding
     // owner's slots (FixCallSlots for a candidate, ConstructionSlots for a construction Type, a Case construction's seeding): each slot's
     // binding, an open slot as its own parameter (an inferred construction, a structure's or a Case's, leaves one beside fixed ones, and
     // so does a method or a requirement: its container slots seeded fixed from Declaring after its own slots, SeedDeclaringSlots, and an
-    // own slot that no explicit argument supplies left open beside them; whether a slot is open is the seeding's mark, SlotFrame.Open,
-    // never this value), and the lengths, null where none is fixed; no Types when no slot is fixed. The adaptation reads it through
-    // FixedPattern; whether a pattern is complete under it is read from the frame before any evidence instead (the contract above). A
-    // seeding's FixedSlots views its frame's fixed columns (SlotFrame.FixedTypes, FixedLengths), so its spans live until the frame is
-    // seeded again or returned; ConstructorType's, which has no frame, views the declaring Type's components.
+    // own slot that no explicit argument supplies left open beside them; whether a slot is open is the seeding's mark, Open, never this
+    // value), and the lengths, null where none is fixed; no Types when no slot is fixed. The adaptation reads it through FixedPattern;
+    // whether a pattern is complete under it is read from the frame before any evidence instead (the contract above). A seeding's
+    // FixedSlots views its frame's fixed columns and open marks (SlotFrame.FixedTypes, FixedLengths, OpenMarks), so its spans live until
+    // the frame is seeded again or returned; ConstructorType's, which has no frame, views the declaring Type's components.
     private readonly ref struct FixedSlots(Koto owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
     {
         internal Koto? Owner { get; } = owner;
@@ -886,6 +887,14 @@ public sealed partial class Binding
         // The declaring occurrence the slots are seeded from (ConstructionSlots), which a substitution reads a method's container slots
         // from (selfcall F1); null for explicit Type arguments alone.
         internal BoundType? Declaring { get; init; }
+
+        // Per slot, whether the seeding left it open (SlotFrame.OpenMarks); empty for a view that leaves none open.
+        internal ReadOnlySpan<bool> Open { get; init; }
+
+        // The one fixed predicate: the seeding fixed the slot, a binding or a length it did not leave open, whatever Type the binding is.
+        internal bool Fixes(int slot)
+            => slot < this.Types.Length && !(slot < this.Open.Length && this.Open[slot]) &&
+                (this.Types[slot] is not null || (slot < this.Lengths.Length && this.Lengths[slot] is not null));
     }
 
     // SPEC 10.2.2 step 1, 10.8, 6.5.2 step 2: the only input of the adaptation entry (AdaptInput): a pattern under the slot bindings fixed

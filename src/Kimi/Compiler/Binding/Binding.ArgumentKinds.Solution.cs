@@ -542,10 +542,10 @@ public sealed partial class Binding
 
         // Whether the Type slot `slot` is fixed before any evidence (FixCallSlots, a Case's seeding): an explicit Type argument, or a
         // constructor's or a Case's slot that its declaring Type, qualifier or expected Type gives, unless the seeding left it open
-        // (SlotFrame.Fixed), whatever Type its binding is; never in a solution without fixed bindings (a selected call's, whose Fixed is
+        // (FixedSlots.Fixes), whatever Type its binding is; never in a solution without fixed bindings (a selected call's, whose Fixed is
         // empty), though its frame keeps its candidate's.
         private readonly bool FixedSlot(int slot)
-            => slot < this.Fixed.Types.Length && this.Frame.Fixed(slot);
+            => this.Fixed.Fixes(slot);
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
