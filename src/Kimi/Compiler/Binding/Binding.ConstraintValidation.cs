@@ -717,15 +717,17 @@ public sealed partial class Binding
         return node;
     }
 
-    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2): a constructed Type with clauses is judged once, at its formation site, the node that forms it
-    // as its binder publishes (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type
-    // node); a construction that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a
-    // target with no own parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node
-    // holding the Type (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own
-    // proof and is neither judged nor rested.
+    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2; 8.2.3: a struct or enum without Type arguments is a constructed Type too, its Origin slots'
+    // input conditions proven at each use, 6.1.4): an instance of a declaration with clauses, its Type arguments all present (its
+    // schema's slots, InstanceFormation's arity), is judged once, at its formation site, the node that forms it as its binder publishes
+    // (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type node); a construction
+    // that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a target with no own
+    // parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node holding the Type
+    // (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own proof and is
+    // neither judged nor rested.
     private BoundType? ConstrainedType(Koto node)
-        => node.BoundType is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 } } type &&
-            (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0) && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+        => node.BoundType is { Symbol: { Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 }, Schema: { } schema } } type &&
+            type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
     // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom, as a local's region) that a clause's
