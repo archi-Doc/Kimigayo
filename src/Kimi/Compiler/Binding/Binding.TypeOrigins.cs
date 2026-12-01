@@ -469,12 +469,35 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 15:393, 03:102 (R7-P7b-3): a held part (PartsOf's entries past the own ones) that its definition's signature never names
+        // (HeldSlotOccurrence, Unused) is an invariant position and no use; one it names is read through that signature (below).
+        var parts = this.PartsOf(type);
+        var heldOrigins = parts.Origins.Count - type.OriginArguments.Count;
+        for (var i = type.OriginArguments.Count; i < parts.Origins.Count; i++)
+        {
+            if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
+            {
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, StoragePosition.Signature, ref changed);
+            }
+        }
+
         // A Function Type's parameters and result are its signature (StoragePosition.Signature).
         var below = type.Kind == BoundTypeKind.Function ? StoragePosition.Signature : position;
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
+            var at = below;
             var sign = IsInvariantLayer(type, this, null, default) ? 0 : type.Kind == BoundTypeKind.Function && i == 0 ? -polarity : polarity;
-            if (type.Kind == BoundTypeKind.Constructed && declared is { } target && i < target.GenericSlots.Count)
+            if (i >= type.Components.Count)
+            {
+                if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
+                {
+                    continue;
+                }
+
+                sign = 0;
+                at = StoragePosition.Signature;
+            }
+            else if (type.Kind == BoundTypeKind.Constructed && declared is { } target && i < target.GenericSlots.Count)
             {
                 var variance = target.GenericSlots[i].OriginVariance;
                 if (variance == OriginVariance.Unused)
@@ -485,10 +508,18 @@ public sealed partial class Binding
                 sign = variance == OriginVariance.Invariant ? 0 : variance == OriginVariance.Contravariant ? -polarity : polarity;
             }
 
-            if (this.FirstVisit(type.Components[i], query, (byte)(2 << (sign + 1 + (below == StoragePosition.Signature ? 3 : 0)))))
+            if (this.FirstVisit(parts.Types[i], query, (byte)(2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)))))
             {
-                this.RequirementPart(type.Components[i], schema, sign, below, ref changed, query);
+                this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
             }
+        }
+
+        // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
+        // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature &&
+            this.FirstVisit(signature, query, (byte)(2 << (polarity + 1 + 3))))
+        {
+            this.RequirementPart(signature, schema, polarity, StoragePosition.Signature, ref changed, query);
         }
     }
 

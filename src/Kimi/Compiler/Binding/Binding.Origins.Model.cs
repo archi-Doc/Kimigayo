@@ -260,8 +260,9 @@ public enum StoragePosition : byte
     /// <summary>Stored content: a borrow, pair or nested layer there is a use of its slot (SPEC 15.3.5).</summary>
     Stored,
 
-    /// <summary>A stored Function Type's signature, its parameters and result: a variance position and no use, since a callable signature
-    /// alone stores nothing (SPEC 15.2.4), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
+    /// <summary>A stored Function Type's signature, its parameters and result, or (at polarity 0, R7-P7b-3) a stored Closure's or Item's
+    /// held part no signature names: a variance position and no use, since a callable signature alone stores nothing (SPEC 15.2.4) and an
+    /// unnamed held slot is no use (03:102), so a slot reached there is marked (OriginParameter.InStoredSignature).</summary>
     Signature,
 }
 

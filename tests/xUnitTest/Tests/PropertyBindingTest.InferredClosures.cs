@@ -4,19 +4,18 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 11.6, 15.2.3 (DECISIONS BU-73, PLAN G353; the owner accepted the support reduction): a stored Property whose inferred Type holds,
-// at any depth, a Closure whose call signature names an enclosing container's Origin is one located Unsupported_Kd at the first such
-// Closure literal, until imaging (PLAN, after R6-check): directly, in a Tuple, in a generic holder or Case (o1, a Type mismatch before
-// G381), as a Closure's result, inherited.
-// Every use of the Field rests on it (a read, a call, an erasure, a move of the container, a narrowing), so it is the only record:
-// L2j, L2k, N1, N3, N3c (f4b), N3e (f4c), R2, R3 and h2 were accepted (valid, now Unsupported_Kd), L2g, m2 and the f4m rows were
-// accepted unsoundly, L2i, N1b, N3d, f4d, R1, h1, m1, v1 and v2 had other records. The guards keep dev's verdicts: a Closure naming
-// no container Origin (O1a, O1c; O3, O4 and a generic holder's N4 and N4b are judged at their use, O-560 (a), below) and an
-// unresolved initializer (x1). Since the MIR
-// decides (R6-check H5; H3b T51, class 4: records
-// added on a program Binding rejects, published directly until A6 2g-1, R5-M184), `mir` is the MIR's record beside Binding's: A5's
-// UnprovenOriginRelation_Kd at m1's, v1's and v2's container fit; x1's constructor has none, as its Field has no stored Type (SPEC
-// 23.1.2; DECISIONS Q13).
+// SPEC 11.6, 15.2.3, 15:393 (R7-P7b-3; it removes DECISIONS BU-73's limit, PLAN G353): a stored Property whose inferred Type holds, at
+// any depth, a Closure whose call signature names an enclosing container's Origin is read through the instance, and the container's
+// requirements read that signature as a stored Function Type's (a variance position, no use): directly, in a Tuple, in a generic
+// holder or Case (o1), as a Closure's result, inherited. Each was the located Unsupported_Kd at the first such literal. The valid
+// programs are accepted: L2h, L2i, L2j, L2k, R2, R3, R3c, N1, N1b, N3, N3d, N3e, f4d, h2, o1, O5 and v1, and G1529's L2hr, R3r and
+// j1r (an unread Field records nothing; R3r and j1r were UnresolvedBinding_Kd). The invalid ones get their record at the use: L2g, N3c
+// and R1 (BU-222) UnprovenConstraint_Kd, a per-call instance's Closure being no Owned value nor that narrower signature; m1, m2, v2,
+// f4m and f4m-mk UnprovenOriginRelation_Kd at the container's fit, the Closure's signature naming its slot as an input; h1
+// TransferRequired_Kd at `view.h`, a bare Place of the Non-Copy Holder (SPEC 15:120; h2 moves the view); and j1rLocal, a join of a
+// static and a per-call instance's Closures, the join's located Unsupported_Kd. The guards keep dev's verdicts:
+// a Closure naming no container Origin (O1a, O1c; O3, O4 and a generic holder's N4 and N4b are judged at their use, O-560 (a), below)
+// and an unresolved initializer (x1), whose Field has no stored Type (SPEC 23.1.2).
 public partial class PropertyBindingTest
 {
     private const string ViewHead = "struct View {source}\n    public let data: ref/i32 during source\n    public let ";
@@ -47,7 +46,12 @@ public partial class PropertyBindingTest
     private const string Static = "func f(r: ref/i32 during static) -> i32\n    let view = View.init(r)\n";
     private const string Widen = "func f(p: ref/i32, q: ref/i32, w: View during q) -> i32\n    origin p outlives q\n    let a: View during p = w@move\n    return 1";
     private const string Narrow = "func f(p: ref/i32, q: ref/i32, v: View during p) -> i32\n    origin p outlives q\n    let a: View during q = v@move\n    return 1";
-    private const string AtLiteral = "Unsupported_Kd: (y: ref/i32 during source)";
+    private const string RetView = ViewHead + "cb = func (y: ref/i32 during source) -> ref/i32 during source => y" + ViewInit;
+    private const string AtNarrow = "UnprovenOriginRelation_Kd: v@move";
+
+    private const string JoinView = ViewHead + "cb = func [] (y: ref/i32 during source) -> ref/i32 during source => y" + ViewInit +
+        "func pick(c: bool, s: ref/i32 during static, ";
+
     private const string P2 = "struct P2\n    public let t: ((i32) -> i32, i32)\n    public init(t: ((i32) -> i32, i32)) => self.t = t@move\n";
     private const string E2 = "enum E2\n    A(((i32) -> i32, i32))\n    B\n";
     private const string Holder = "struct Holder\n    public let a: Array<(i32) -> i32>\n    public init(a: Array<(i32) -> i32>) => self.a = a@move\n";
@@ -55,32 +59,36 @@ public partial class PropertyBindingTest
     private const string P7 = "struct P7\n    public let f: (ref/i32) -> ref/i32 during static\n    public init(f: (ref/i32) -> ref/i32 during static) => self.f = f@move\n";
 
     [Theory]
-    [InlineData("L2g", CbView + Local + "    return need(view.cb)", AtLiteral)]
-    [InlineData("L2h", CbView + Local + "    return 1", AtLiteral)]
-    [InlineData("L2i", CbView + Local + "    view.cb(r)\n    return 1", AtLiteral)]
-    [InlineData("L2j", CbView + Static + "    return need(view.cb)", AtLiteral)]
-    [InlineData("L2k", CbView + Static + "    let k = need(view.data)\n    return need(view@move)", AtLiteral)]
-    [InlineData("R1", CbView + Local + "    let g: (ref/i32 during r) -> () = view.cb\n    return 1", AtLiteral)]
-    [InlineData("R2", CbView + "func take(v: View) -> i32 => 1\n\n" + Local + "    return take(view@move)", AtLiteral)]
-    [InlineData("R3", CbView + Local + "    let c = view.cb\n    return 1", AtLiteral)]
-    [InlineData("R3c", CbView + Local + "    let c = view.cb\n    c(r)\n    return 1", AtLiteral)]
-    [InlineData("m1", CbView + Widen, AtLiteral, "UnprovenOriginRelation_Kd: w@move")]
-    [InlineData("m2", CbView + Narrow, AtLiteral)]
-    [InlineData("v1", CbOnlyView + Widen, AtLiteral, "UnprovenOriginRelation_Kd: w@move")]
-    [InlineData("v2", CbOnlyView + Narrow, AtLiteral, "UnprovenOriginRelation_Kd: v@move")]
-    [InlineData("N1", MkView + Static + "    return need(view.mk)", "Unsupported_Kd: ()")]
-    [InlineData("N1b", MkView + Local + "    let c = view.mk()\n    c(r)\n    return 1", "Unsupported_Kd: ()")]
-    [InlineData("f4m-mk", MkView + Narrow, "Unsupported_Kd: ()")]
-    [InlineData("N3", TupleView + Static + "    return need(view@move)", AtLiteral)]
-    [InlineData("N3c", TupleView + Local + "    return need(view.cb.0)", AtLiteral)]
-    [InlineData("N3d", TupleView + Local + "    let c = view.cb.0\n    c(r)\n    return 1", AtLiteral)]
-    [InlineData("N3e", TupleView + Static + "    return need(view.cb.0)", AtLiteral)]
-    [InlineData("f4d", TupleView + Local + "    view.cb.0(r)\n    return 1", AtLiteral)]
-    [InlineData("f4m", TupleView + Narrow, AtLiteral)]
-    [InlineData("h1", HolderView + Static + "    return need(view.h)", AtLiteral)]
-    [InlineData("h2", HolderView + Static + "    return need(view@move)", AtLiteral)]
-    [InlineData("o1", ViewHead + "cb = Option.Some(func (y: ref/i32 during source) => ())" + ViewInit + Static + "    return need(view.cb)", AtLiteral)]
-    [InlineData("O5", "struct Outer {source}\n    public let data: ref/i32 during source\n    public init(data: ref/i32 during source) => self.data = data\n    struct Inner\n        public let cb = func (y: ref/i32 during source) => ()\n", AtLiteral)]
+    [InlineData("L2g", CbView + Local + "    return need(view.cb)", "UnprovenConstraint_Kd: need(view.cb)")]
+    [InlineData("L2h", CbView + Local + "    return 1", null)]
+    [InlineData("L2i", CbView + Local + "    view.cb(r)\n    return 1", null)]
+    [InlineData("L2j", CbView + Static + "    return need(view.cb)", null)]
+    [InlineData("L2k", CbView + Static + "    let k = need(view.data)\n    return need(view@move)", null)]
+    [InlineData("R1", CbView + Local + "    let g: (ref/i32 during r) -> () = view.cb\n    return 1", "UnprovenConstraint_Kd: view.cb")]
+    [InlineData("R2", CbView + "func take(v: View) -> i32 => 1\n\n" + Local + "    return take(view@move)", null)]
+    [InlineData("R3", CbView + Local + "    let c = view.cb\n    return 1", null)]
+    [InlineData("R3c", CbView + Local + "    let c = view.cb\n    c(r)\n    return 1", null)]
+    [InlineData("m1", CbView + Widen, "UnprovenOriginRelation_Kd: w@move")]
+    [InlineData("m2", CbView + Narrow, AtNarrow)]
+    [InlineData("v1", CbOnlyView + Widen, null)]
+    [InlineData("v2", CbOnlyView + Narrow, AtNarrow)]
+    [InlineData("N1", MkView + Static + "    return need(view.mk)", null)]
+    [InlineData("N1b", MkView + Local + "    let c = view.mk()\n    c(r)\n    return 1", null)]
+    [InlineData("f4m-mk", MkView + Narrow, AtNarrow)]
+    [InlineData("N3", TupleView + Static + "    return need(view@move)", null)]
+    [InlineData("N3c", TupleView + Local + "    return need(view.cb.0)", "UnprovenConstraint_Kd: need(view.cb.0)")]
+    [InlineData("N3d", TupleView + Local + "    let c = view.cb.0\n    c(r)\n    return 1", null)]
+    [InlineData("N3e", TupleView + Static + "    return need(view.cb.0)", null)]
+    [InlineData("f4d", TupleView + Local + "    view.cb.0(r)\n    return 1", null)]
+    [InlineData("f4m", TupleView + Narrow, AtNarrow)]
+    [InlineData("h1", HolderView + Static + "    return need(view.h)", "TransferRequired_Kd: view.h")]
+    [InlineData("h2", HolderView + Static + "    return need(view@move)", null)]
+    [InlineData("o1", ViewHead + "cb = Option.Some(func (y: ref/i32 during source) => ())" + ViewInit + Static + "    return need(view.cb)", null)]
+    [InlineData("O5", "struct Outer {source}\n    public let data: ref/i32 during source\n    public init(data: ref/i32 during source) => self.data = data\n    struct Inner\n        public let cb = func (y: ref/i32 during source) => ()\n", null)]
+    [InlineData("L2hr", RetView + Local + "    return 1", null)]
+    [InlineData("R3r", RetView + Static + "    let c = view.cb\n    return 1", null)]
+    [InlineData("j1r", JoinView + "t: ref/i32 during static) -> i32\n    let vs: View during static = View.init(s)\n    let vt: View during static = View.init(t)\n    let g = if c => vs.cb else => vt.cb\n    return 1", null)]
+    [InlineData("j1rLocal", JoinView + "x: ref/i32) -> i32\n    let vs: View during static = View.init(s)\n    let vx = View.init(x)\n    let g = if c => vs.cb else => vx.cb\n    return 1", "Unsupported_Kd: if c => vs.cb else => vx.cb")]
     [InlineData("O1a", ViewHead + "t = (func () => 1, Option<ref/i32 during source>.None)" + ViewInit + Static + "    return need(view@move)", null)]
     [InlineData("O1c", ViewHead + "t = Option<ref/i32 during source>.None" + ViewInit + Static + "    return need(view@move)", null)]
     [InlineData("C16 s1bcloT", SFieldT + UseT + "        return N.need(S<T>.init())", "UnprovenConstraint_Kd: N.need(S<T>.init())")]
@@ -96,8 +104,8 @@ public partial class PropertyBindingTest
     // beyond the Container's arguments, also stored in a holder, and a nested Container's Closure inherits the outer T, used or not
     // (SPEC 15.2.3, 6.1.3; s1cloT and n1innerT, the concrete twins of s1cowned and n1cinnerTowned under the same summary, are merged
     // into them).
-    public void AFieldClosureNamingItsContainersOriginIsTheLocatedLimit(string id, string declarations, string? record, string? mir = null)
-        => Assert.Equal([id, .. new[] { record, mir }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(ConcreteClosureTest.NeedOwned + declarations)]);
+    public void AFieldClosureNamingItsContainersOriginIsReadThroughTheInstance(string id, string declarations, string? record)
+        => Assert.Equal([id, .. new[] { record }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(ConcreteClosureTest.NeedOwned + declarations)]);
 
     // The owner's O-560 (a) (R7-P7b-2 commit 2; it removes O-262 (a)'s limit, PLAN G300): a held instance with an Origin position is no
     // longer withheld, so a Field Closure read through an instance holds that instance's Origins and T (SPEC 3.2.1, 6.1.3, 15.2.3), and

@@ -108,6 +108,13 @@ public sealed partial class InstanceCollectorTest
     private const string PickPlace = "func pick(s: ref/Box<ref/i32 during static>, w: ref/Box<ref/i32 during a>) -> ";
     private const string Ok = "Console.writeLine(\"ok\")\n";
 
+    // SPEC 4.3.1, 15.3.6, 15.3.5 (R7-P7b-2, B's ruling (m) Q2; R7-P7b-3): an array place of two held Closure values whose `r` names
+    // `source` only in its result (covariant): the place's Type keeps the held meet (`View during a`) through RebuildParts, so either
+    // order is accepted (before R7-P7b-3: UnresolvedBinding_Kd at the place, DECISIONS BU-73's limit).
+    private const string ViewPlace = "struct View {source}\n    public let data: ref/i32 during source\n" +
+        "    public let r = func [] () -> Option<ref/i32 during source> => .None\n    public init(data: ref/i32 during source) => self.data = data\n" +
+        "func pick(s: ref/(View during static), w: ref/(View during a)) -> isize\n";
+
     private const string HeldNeed = "struct N\n    public func need<T>(value: T) -> isize\n        T is Owned\n        return 4\n";
     private const string HeldMade = "    let m = func (x: ref/i32)\n        let h = Box<ref/i32>.init(v: x).k\n        return func [h] () => h\n" +
         "    let g = m(y)\n    let h2 = g()\n";
@@ -123,6 +130,8 @@ public sealed partial class InstanceCollectorTest
         { "holder in the owner's frame", HolderFrame, string.Empty },
         { "a place of result Origins, static first (vb1)", $"{ResultBox}{PickPlace}isize\n    let gs = [s.o, w.o]\n    return 4\n{Ok}", string.Empty },
         { "a place of result Origins, a first (vb2)", $"{ResultBox}{PickPlace}isize\n    let gs = [w.o, s.o]\n    return 4\n{Ok}", string.Empty },
+        { "view place, static first", $"{ViewPlace}    let gs = [s.r, w.r]\n    return 4\n{Ok}", string.Empty },
+        { "view place, a first", $"{ViewPlace}    let gs = [w.r, s.r]\n    return 4\n{Ok}", string.Empty },
         {
             "two instances",
             $"{PassBox}func two(x: ref/i32, w: ref/i64) -> ()\n    let a = Box<ref/i32>.init(v: x)\n    let b = Box<ref/i64>.init(v: w)\n    var g = a.f\n    g = b.f\n    return\nConsole.writeLine(\"ok\")\n",
@@ -196,6 +205,13 @@ public sealed partial class InstanceCollectorTest
             "UnprovenOriginRelation_Kd h()"
         },
         { "a place of invariant Origins (vbn)", $"{HeldBox}{PickPlace}isize\n    let gs = [s.k, w.k]\n    return 4\n{Ok}", "UnprovenOriginRelation_Kd s.k" },
+        {
+            "an Origin only a held instance's parameter names (kv)",
+            "struct Box<T>\n    public var k = func [] (y: T) -> isize => 4\n    public init() => ()\nstruct Keep {a}\n    public var g = Box<ref/i32 during a>.init().k\n" +
+                "    public init() => ()\nfunc take(k: Keep during static) -> isize => 4\nfunc pick(x: ref/i32) -> isize\n    let k: Keep during x = Keep.init()\n" +
+                "    return take(k@move)\nConsole.writeLine(\"ok\")\n",
+            string.Empty
+        },
     };
 
     // SPEC 6.1.3, 6.3.3, 8.13.3 (DECISIONS R5-M43, R5-M157, BU-60): an instance of a definition generic in its context holds the instance it
@@ -309,7 +325,10 @@ public sealed partial class InstanceCollectorTest
     // parameter relates contravariantly (cva accepted; cvai needs x outlives static at bs.k), one that o names only in its result
     // covariantly (cvoi at g(), vbr at h() through a place; vb1 and vb2 accepted in either order), and one a Closure naming no T holds
     // invariantly (nva at bs.k, vbn at the place's first element; nvav accepted). Before: the gap at the literal beside Binding's record
-    // at the call, and vbn accepted.
+    // at the call, and vbn accepted. A container's slot that only a Field Closure's held instance names reads that Closure's signature
+    // (R7-P7b-3): named nowhere it is invariant (w4), named only as k's parameter contravariant, so `Keep during x` fits `Keep during
+    // static` (kv; before: UnprovenOriginRelation_Kd at k@move), and View's `r`, naming `source` in its result, is read through each
+    // instance into one place (the view place rows; before: UnresolvedBinding_Kd at the place, BU-73's limit).
     [Theory]
     [MemberData(nameof(OneInstanceCases))]
     public void OneInstanceModuloOriginsHasOneClosureType(string form, string source, string records)

@@ -22,25 +22,30 @@ public sealed partial class Binding
         => this.types.HeldInstance(type) is { } held ? new(new(type.OriginArguments, held.OriginArguments), new(type.Components, held.Components))
             : new(new(type.OriginArguments, Array.Empty<BoundOrigin>()), new(type.Components, Array.Empty<BoundType>()));
 
-    // SPEC 15.3.5, 15:387, 15:393, 06:80 (R7-P7b-2; DECISIONS R4-M159's Variance bullet): the variance of held slot `slot` of a Type-held
-    // definition's Type, ClosureArgumentVariance's rule over an occurrence target: the occurrences in its definition's signature
-    // (OccurrenceVariance) of its declaring Type's slot in its own frame (SelfType), an Origin slot's atom or a Type slot's parameter;
-    // one the signature never names is invariant. One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots,
-    // then the held Type slots, so PartsOf's held .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is
-    // (parts.Origins.Count - type.OriginArguments.Count) + i - type.Components.Count. A held Item's is invariant (no Closure signature).
-    internal OriginVariance HeldSlotVariance(BoundType type, int slot)
+    // SPEC 15.3.5, 15:387, 15:393, 06:80 (R7-P7b-2, R7-P7b-3; DECISIONS R4-M159's Variance bullet): the occurrence of held slot `slot` of
+    // a Type-held definition's Type in its definition's signature (OccurrenceVariance), its declaring Type's slot in its own frame
+    // (SelfType), an Origin slot's atom or a Type slot's parameter; Unused where no Closure signature names it, so always for an Item's.
+    // One numbering, InheritedArguments' over HeldInstance(type): the held Origin slots, then the held Type slots, so PartsOf's held
+    // .Origins[i] is slot i - type.OriginArguments.Count and its held .Types[i] is (parts.Origins.Count - type.OriginArguments.Count) +
+    // i - type.Components.Count; RequirementPart, Occurrences and Relate pass it so. Final while schema variances are pending: no
+    // composition yields Unused (ComposeVariance). PartsOf's layout is the own parts, then the held row, and nothing after it: a part
+    // appended after the held row (G1466p; B's ruling (z) 7) must bound these held loops and this numbering by HeldInstance's counts.
+    internal OriginVariance HeldSlotOccurrence(BoundType type, int slot)
     {
         if (BoundClosure.Of(type) is not { Signature: { } signature } || type.Symbol is not { } symbol ||
             this.types.EnclosingDeclaration(symbol) is not { Kind: BindingSymbolKind.Type } declaration)
         {
-            return OriginVariance.Invariant;
+            return OriginVariance.Unused;
         }
 
         var self = this.SelfType(declaration);
-        var variance = slot < self.OriginArguments.Count ? this.OccurrenceVariance(signature, self.OriginArguments[slot], null, this)
+        return slot < self.OriginArguments.Count ? this.OccurrenceVariance(signature, self.OriginArguments[slot], null, this)
             : this.OccurrenceVariance(signature, null, self.Components[slot - self.OriginArguments.Count], this);
-        return variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
     }
+
+    // A held slot's variance (Relate, Occurrences, PartVariance, PlaceCommonType): its occurrence; one never named is invariant (15:393).
+    internal OriginVariance HeldSlotVariance(BoundType type, int slot)
+        => this.HeldSlotOccurrence(type, slot) is var variance && variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
 
     // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering, the one every walk over a
     // Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity): an own component's ComponentVariance,
@@ -201,15 +206,16 @@ public sealed partial class Binding
                 return seen;
             }
 
+            var parts = owner.PartsOf(type);
             seen = Names(OwnedOrigin(type), atom) ? JoinVariance(seen, polarity) : seen;
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                seen = Names(type.OriginArguments[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
+                seen = Names(parts.Origins[i], atom) ? JoinVariance(seen, ComposeVariance(polarity, owner.OriginArgumentVariance(type, i, binding))) : seen;
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                var part = type.Components[i];
+                var part = parts.Types[i];
                 var position = ComposeVariance(polarity, owner.PartVariance(type, i, binding));
                 seen = ReferenceEquals(part, parameter) ? JoinVariance(seen, position) : seen;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)position)))

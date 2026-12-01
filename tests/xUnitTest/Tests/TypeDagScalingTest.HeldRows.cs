@@ -47,4 +47,46 @@ public partial class TypeDagScalingTest
         var high = counts[2].Types / (double)counts[2].N;
         Assert.True(high <= low * 1.5, text);
     }
+
+    // R7-P7b-3 (design-b3a §5; B's ruling (z) 6): N containers declared in reverse, each one's Field Closure naming the previous container
+    // during its slot as an input, so each slot's variance is read through the chain (S0's input is contravariant, and each step reverses
+    // it; SPEC 15:393, 15:387): even i widens and odd i narrows, all valid (before: UnprovenOriginRelation_Kd at each fit the chain made
+    // covariant). The declaration fixed points visit each (Type, polarity, position) once (FirstVisit) and run one OccurrenceVariance per
+    // held slot per Closure Type over its signature, so the work is O(N * k * |signature|) and the interned Types per container are equal
+    // across N. The time is printed, never asserted.
+    [Fact]
+    public async Task ReverseDeclaredClosureSignaturesAreReadOncePerContainer()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var counts = new List<(int N, int Types, long Ms)>();
+        foreach (var n in new[] { 16, 32, 64 })
+        {
+            var source = string.Concat(Enumerable.Range(0, n).Reverse().Select(static i =>
+                    $"struct S{i} {{a}}\n    public var g = func [] (y: {(i == 0 ? "ref/i32" : $"S{i - 1}")} during a) -> isize => 4\n    public init() => ()\n")) +
+                string.Concat(Enumerable.Range(0, n).Select(static i =>
+                    $"func f{i}(p: ref/i32, q: ref/i32, w: S{i} during {(i % 2 == 0 ? "q" : "p")}) -> isize\n    origin p outlives q\n" +
+                    $"    let a: S{i} during {(i % 2 == 0 ? "p" : "q")} = w@move\n    return 4\n")) +
+                "public func main() => ()\n";
+            var run = Task.Run(
+                () =>
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    var c = MinimalEmissionTest.Analyze(source);
+                    var ms = watch.ElapsedMilliseconds;
+                    Assert.Empty(c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(c.Problems.Select(static x => x.Code.ToString())));
+                    return (n, c.Types.TypeCount - c.Library.Layer.TypeCount, ms);
+                },
+                cancel);
+            Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
+            counts.Add(await run);
+        }
+
+        var text = string.Join(", ", counts.Select(static x => $"N {x.N}: {x.Types} Types, {x.Ms} ms"));
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        // Types per container (HeldRows' ratio): neither OwnFrame nor the walks intern per visit. The increments are not exact (N 16, 32
+        // and 64 intern 224, 448 and 890 Types), so the bound is the ratio, not an equality.
+        var low = counts[0].Types / (double)counts[0].N;
+        var high = counts[2].Types / (double)counts[2].N;
+        Assert.True(high <= low * 1.5, text);
+    }
 }

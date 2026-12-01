@@ -6,8 +6,8 @@
 // - Responsibility: ClosureType, a definition's Type with its Origin arguments: the atoms of enclosing Closures its signature names (a receiver,
 //   an environment binding, a call result or an input, in any Origin position, raw layers included), which its own Type carries, so
 //   every walk that images a Type's Origins (a maker's call, P8's publication, an instantiation, erasure) images them with its
-//   environment; FixedAtoms, the one walk of the atoms of a binder class a Type names, its Closures' signatures included for an
-//   enclosing container's atoms (DECISIONS BU-73; R7-D3); ClosureSignature, a Closure Type's call signature as its value reads it:
+//   environment; FixedAtoms, the one walk of the enclosing anonymous functions' atoms a Type names (R7-D3); ClosureSignature, a
+//   Closure Type's call signature as its value reads it:
 //   its definition's under its closure context, each definition argument replaced by the Type's; ClosureDefinitionSignature, the
 //   definition's under the context, which a call declares (CallPlan.DeclaredSignature) and retention reads; ClosureArgumentVariance,
 //   an argument's variance by its occurrences in the definition's signature; CloseNestedTypes, the nested definitions' Types an
@@ -30,15 +30,6 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // The binders whose atoms FixedAtoms collects (DECISIONS BU-73): an anonymous function enclosing the subject, whose atoms a Closure
-    // Type carries as Origin arguments (ClosureType), or a container enclosing it, whose atoms leave through an inferred stored Property
-    // Type (SPEC 11.6).
-    private enum BinderClass : byte
-    {
-        EnclosingAnonymous,
-        EnclosingContainer,
-    }
-
     // SPEC 15.8.2, 6.1.3: a Closure Type's call signature as its value reads it: its definition's under the Type's closure context, each of
     // the definition's Origin arguments replaced by the Type's (DECISIONS R4-M159), so a Closure returned from its maker's call reads the
     // Origins that call bound; the definition is the one the Type names (BoundClosure.Of), whatever its literal's creation outcome
@@ -99,12 +90,12 @@ public sealed partial class Binding
     private BoundType ClosureType(BindingSymbol symbol, FunctionKoto function, BoundType signature, ReadOnlySpan<BoundType> environment)
     {
         var bound = 0;
-        _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, null, ref bound);
+        this.FixedAtoms(signature, function, null, ref bound);
         var scratch = this.originScratch.Rent(bound);
         try
         {
             var count = 0;
-            _ = this.FixedAtoms(signature, function, BinderClass.EnclosingAnonymous, scratch, ref count);
+            this.FixedAtoms(signature, function, scratch, ref count);
             return this.types.Intern(BoundTypeKind.Closure, symbol, SemanticsKind.Owner, environment, originArguments: scratch.AsSpan(0, count));
         }
         finally
@@ -113,23 +104,21 @@ public sealed partial class Binding
         }
     }
 
-    // R4-M159's atom walk (DECISIONS BU-73): the atoms of a binder class that a Type names, added to `scratch` in first-occurrence order,
-    // raw layers and nested arguments included, at any depth; with no scratch, `count` grows by an upper bound, the candidate occurrences.
-    // Returns the first Closure part, outermost, through which the walk met an atom. One query meets each distinct part once: a part met
-    // again adds no atom its first visit did not, so the order of first occurrence is kept (DECISIONS BU-63). FixedAtoms crosses two
-    // edges, chosen by its BinderClass: EnclosingContainer crosses a Closure part's call signature as its value reads it
-    // (ClosureSignature; BU-73), and EnclosingAnonymous crosses a held part's instance (TyCtxt.HeldInstance; R4-M159 under the owner's
-    // O-560 (a), R7-P7b-2), an Origin position the maker's call images; neither class crosses the other's edge. For an enclosing anonymous
-    // function a signature adds nothing: a nested Closure's enclosing atoms are already its Origin arguments, its own atoms do not enclose
-    // the subject, and a function's instance becomes a context only where it closes a Type naming that function's nested definition,
-    // which only the function's own frame names (no written Type names a Closure, SPEC 3.2.1; a named function's result is written, 7.1).
-    // The walk follows only the parts BoundType.Height counts (R7-D3, PLAN G348).
-    private BoundType? FixedAtoms(BoundType type, Koto subject, BinderClass binders, BoundOrigin[]? scratch, ref int count)
+    // R4-M159's atom walk: the atoms of the anonymous functions enclosing `subject` that a Type names, added to `scratch` in
+    // first-occurrence order, raw layers and nested arguments included, at any depth; with no scratch, `count` grows by an upper bound,
+    // the candidate occurrences. One query meets each distinct part once: a part met again adds no atom its first visit did not, so the
+    // order of first occurrence is kept (DECISIONS BU-63). FixedAtoms crosses a held part's instance (TyCtxt.HeldInstance; R4-M159 under
+    // the owner's O-560 (a), R7-P7b-2), an Origin position the maker's call images, and never a Closure part's signature, which adds
+    // nothing: a nested Closure's enclosing atoms are already its Origin arguments, its own atoms do not enclose the subject, and a
+    // function's instance becomes a context only where it closes a Type naming that function's nested definition, which only the
+    // function's own frame names (no written Type names a Closure, SPEC 3.2.1; a named function's result is written, 7.1). The walk
+    // follows only the parts BoundType.Height counts (R7-D3, PLAN G348).
+    private void FixedAtoms(BoundType type, Koto subject, BoundOrigin[]? scratch, ref int count)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return this.FixedAtoms(type, subject, binders, scratch, ref count, query);
+            this.FixedAtoms(type, subject, scratch, ref count, query);
         }
         finally
         {
@@ -137,20 +126,18 @@ public sealed partial class Binding
         }
     }
 
-    private BoundType? FixedAtoms(BoundType type, Koto subject, BinderClass binders, BoundOrigin[]? scratch, ref int count, uint query)
+    private void FixedAtoms(BoundType type, Koto subject, BoundOrigin[]? scratch, ref int count, uint query)
     {
         if (!type.CarriesAnyOrigin && !type.ContainsNested)
         {
-            return null;
+            return;
         }
 
         this.termWalks++;
-        var before = count;
-        BoundType? reached = null;
-        count = Add(OwnedOrigin(type), subject, binders, scratch, count);
+        count = Add(OwnedOrigin(type), subject, scratch, count);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            count = Add(type.OriginArguments[i], subject, binders, scratch, count);
+            count = Add(type.OriginArguments[i], subject, scratch, count);
         }
 
         for (var i = 0; i < type.Components.Count; i++)
@@ -158,26 +145,16 @@ public sealed partial class Binding
             var part = type.Components[i];
             if ((part.CarriesAnyOrigin || part.ContainsNested) && this.FirstVisit(part, query))
             {
-                // Every part is walked; the first Closure part reached is kept.
-                var found = this.FixedAtoms(part, subject, binders, scratch, ref count, query);
-                reached ??= found;
+                this.FixedAtoms(part, subject, scratch, ref count, query);
             }
         }
 
-        if (binders == BinderClass.EnclosingContainer && type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature &&
-            this.FirstVisit(signature, query))
+        if (this.types.HeldInstance(type) is { } held && this.FirstVisit(held, query))
         {
-            _ = this.FixedAtoms(signature, subject, binders, scratch, ref count, query);
+            this.FixedAtoms(held, subject, scratch, ref count, query);
         }
 
-        if (binders == BinderClass.EnclosingAnonymous && this.types.HeldInstance(type) is { } held && this.FirstVisit(held, query))
-        {
-            _ = this.FixedAtoms(held, subject, binders, scratch, ref count, query);
-        }
-
-        return type.Kind == BoundTypeKind.Closure && count > before ? type : reached;
-
-        static int Add(BoundOrigin? origin, Koto subject, BinderClass binders, BoundOrigin[]? scratch, int count)
+        static int Add(BoundOrigin? origin, Koto subject, BoundOrigin[]? scratch, int count)
         {
             if (origin is null)
             {
@@ -186,10 +163,10 @@ public sealed partial class Binding
 
             for (var i = 0; i < origin.Operands.Count; i++)
             {
-                count = Add(origin.Operands[i], subject, binders, scratch, count);
+                count = Add(origin.Operands[i], subject, scratch, count);
             }
 
-            if (!Binds(origin, subject, binders))
+            if (!Binds(origin, subject))
             {
                 return count;
             }
@@ -210,11 +187,9 @@ public sealed partial class Binding
             return count + 1;
         }
 
-        // The binder class: an anonymous function enclosing the subject, other than the subject, or a container enclosing it.
-        static bool Binds(BoundOrigin origin, Koto subject, BinderClass binders)
-            => binders == BinderClass.EnclosingAnonymous
-                ? AnonymousBinder(origin) is { IsAnonymous: true } binder && !ReferenceEquals(binder, subject) && IsWithin(subject, binder)
-                : origin.Binder is DeclarationContainerKoto container && IsWithin(subject, container);
+        // The binder: an anonymous function enclosing the subject, other than the subject.
+        static bool Binds(BoundOrigin origin, Koto subject)
+            => AnonymousBinder(origin) is { IsAnonymous: true } binder && !ReferenceEquals(binder, subject) && IsWithin(subject, binder);
 
         // The function an Origin belongs to: a signature atom's binder, or the body of a local region, which a Closure leaving that body
         // reads through its Origin arguments like any other atom of it (DECISIONS: G570).
