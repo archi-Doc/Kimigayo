@@ -1984,3 +1984,14 @@ B8 は O-479 で保留のままで結構です。」 `Changes/2026-11-19 Tatara 
 - Links: COMPILER_ARCHITECTURE (the sessions paragraph and the Tatara row of the stage ledger, which now reads Complete), DECISIONS
   (the Tatara entries' preface) and PLAN's Tatara item point at `draft/Changes/`. This file's earlier entries keep their
   `Proposals/` path, read at the commit before this move.
+
+## 2026-12-02 — Untracked raw pointers plan (the C plan; PLAN G1136)
+
+- [Untracked Raw Pointers](Proposals/2026-12-01%20Untracked%20Raw%20Pointers.md): 一部取り込み (open). A working plan, not yet a
+  specification revision. The owner chose its C plan (2026-12-01, verbatim 「C案で決定します。」), decided Q1-Q5 and the reviews'
+  proposals (2026-12-02, verbatim 「推奨案でOKです。」「また、他の推奨提案も全て採用します。」; Q3's supplement 「削ってください」) and
+  ordered its application (2026-12-02, verbatim 「計画書を適用し、設計・実装を進めてください。」; O-603). Raw pointers leave ownership
+  analysis; the SPEC text comes by its units S1-S3, each an explicit revision with an independent review and the owner's approval,
+  landed in the window of the unit implementing it (the plan's §6.2). Nothing is integrated or frozen yet; only the status line
+  was edited at intake. DECISIONS R7-M195 lands with the first implementing unit; PLAN G1136 (G1648 merged). Adoption implies no
+  implementation support.
