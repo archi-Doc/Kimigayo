@@ -208,7 +208,7 @@ Each selected case runs once, in its own process of its Project's test executabl
 
 ### 20.6.4. Results and exit codes
 
-Each case is reported as passed, failed (a false `$expect` or `$require`, including the Abort of a false `$require`), aborted (an Abort or another abnormal process termination), timed out, cancelled (including unstarted cases) or a runner failure. Listings and results are sorted by fully qualified name, then logical source path, then project identity.
+Each case is reported as passed, failed (a false `$expect` or `$require`, including the Abort of a false `$require`), aborted (an Abort or another abnormal process termination), timed out, cancelled (including unstarted cases) or a runner failure. A runner failure in one case, or an internal failure while the runner runs it, ends only that case and never keeps another selected case from running, whatever `--jobs` is; code 3 applies. Listings and results are sorted by fully qualified name, then logical source path, then project identity.
 
 Exit codes, the first applicable of 130, 3, 2, 1, else 0:
 
