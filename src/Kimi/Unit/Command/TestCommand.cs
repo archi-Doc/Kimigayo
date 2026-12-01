@@ -17,7 +17,7 @@ namespace Kimi.Command;
 // project whose target this host does not run, Project.RunsOnHost; IMPL 20.6.4's unsupported host or target), generation and the native
 // build's toolchain failure are results with their own owners, exit 2, each adding one errors entry naming the project; a runner step's
 // failure (the run directory, a project's artifact directory, its startup, result storage) is the runner's, exit 3, an output failure
-// (ArtifactFiles.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run classifies the
+// (FileFailures.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run classifies the
 // case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its worker and
 // rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
@@ -350,7 +350,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         void RunnerFailed(Exception ex, string step)
         {
             exit = Math.Max(exit, 3);
-            if (ArtifactFiles.IsOutputFailure(ex))
+            if (FileFailures.IsOutputFailure(ex))
             {
                 errors.Add(step + ex.Message);
             }

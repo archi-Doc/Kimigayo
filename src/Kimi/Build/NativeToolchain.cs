@@ -28,7 +28,8 @@
 // CompilerRelease; CompilationBuildMetadata, which
 // Project.Build reads and passes; and of Kimi.Diagnostics the record writer DiagnosticOwner.Report, DiagnosticCode, DiagnosticPartition and DiagnosticSeverity. Beside the compiler it reads
 // project configuration: Project with its KimiOptions, ProjectFile, NativeConfiguration and NativeLibraryInput; and of Misc JobProcess,
-// Kimi's launcher for the programs it runs, in which the run's program runs (PLAN G1188).
+// Kimi's launcher for the programs it runs, in which the run's program runs (PLAN G1188), and FileFailures, the output and sharing
+// failure predicates (PLAN G1623).
 // Output: the pair, the build record, the staged libraries, the object and the executable, each published by
 // replacement, the executable last: linked to a private name, it moves into place after the success record that names its hash, and a
 // failed move invalidates the record again, so its path keeps the previous executable until a build succeeds (IMPL 20.3.2; Tatara
@@ -114,7 +115,7 @@ internal static partial class NativeToolchain
                 output = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 break;
             }
-            catch (IOException ex) when (IsSharingFailure(ex))
+            catch (IOException ex) when (FileFailures.IsSharingFailure(ex))
             {
                 if (!waiting)
                 {
@@ -122,7 +123,7 @@ internal static partial class NativeToolchain
                     waiting = true;
                 }
             }
-            catch (Exception ex) when (IsOutputFailure(ex))
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
                 throw new IOException($"{NotBegun}: {record}. {ex.Message}", ex);
             }
@@ -137,7 +138,7 @@ internal static partial class NativeToolchain
             begun = true;
             return output;
         }
-        catch (Exception ex) when (IsOutputFailure(ex))
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
         {
             throw new IOException($"{NotBegun}. {ex.Message}", ex);
         }
