@@ -21110,6 +21110,17 @@ its close)
     (UnresolvedBinding_Kd). Counted by code (I on both): p3x, UnboundTypeArgument_Kd@3:12 to NoApplicableOverload_Kd@3:12.
     Tests: GenericCallFormationBindingTest, CallableSignatureInferenceTest, TypeIdentityTest.Cycles, ConstructorTypeInferenceTest,
     EnumBindingTest, ApplicabilityChainRegressionTest.ArgumentSources (WholeEvidence).
+  - Amended by PLAN G1569 (2026-12-01; G1569-1, G1569-2): (b) lands as selfcall F1's commit C. R7-M173 removed its earlier premise
+    failures (CallMemberPattern's one Origin-only arm; a method's container slots at fixed frame indices, seeded from the declaring
+    occurrence), so a method's container slots are never named and a constructor's enclosing slots are named and walked, each a
+    fixed binding. Moves (Q13, Q17 class 3, beside the class 1 rows above), each V by SPEC 9.7, 10.8, 10.8.1 and 8.15.3 (labels
+    before any run): an own construction (`Box.init(v)` with `v: ref/T` in `Box<T>`) through its arguments (own, ownx) and through
+    the expected result (ownte), a method's own slot through `Box<T>` (rec), a length slot under `ref/` (recl), a call's expected
+    result (rece), a growing argument of polymorphic recursion (h3, PLAN G711 (H3)), c1-methu and OriginRedesignTest's recursion
+    (UnboundTypeArgument_Kd); a Case construction in its own enum (caseb, UnresolvedBinding_Kd). Counted by code (I on both):
+    ownm and recxo keep NoApplicableOverload_Kd. Tests also: OriginRedesignTest, InferenceSlotScalingTest (t7-deep).
+  - Amended by BU-300 (2026-12-01, PLAN G1569): (a)'s `SlotFrame.Open` is now read through `SlotFrame.OpenMarks` and
+    `FixedSlots.Fixes`; (b) applies to AdaptInput through `FixedPattern.NamesOpenSlot`.
 - **BU-295 A solve's fixed bindings are its frame's: two InferCtxt columns, viewed by SlotSolution.Fixed (`SlotFrame.FixedTypes`,
   `FixedLengths`, `Fixed`)** (2026-11-29; PLAN G1516, selfcall F1 commit A; Front, Binding; behaviour-preserving; design
   `artifacts/units/selfcall/design-f1.md` revision 2 §3, F's rulings SF-8 (S1 = α) and SF-9 (S6 = (a))) SPEC 10.8, 10.8.1, 6.5.2.
@@ -21136,6 +21147,8 @@ its close)
     fixed columns in their setters (a second sizing rule beside Rent).
   - Cost: two arrays per pooled frame, grown with the others; no new per-call allocation (the
     Purpose=Allocation rows pass unchanged).
+  - Superseded in part by BU-300 (2026-12-01, PLAN G1569): `FixedSlots.Fixes` is the one predicate, replacing `SlotFrame.Fixed`;
+    ShapeEvidence's flags record it per candidate.
 - **BU-297 An erased destruction's receiver key (PLAN G1575; the Front's half, 2026-11-29).**
   `TyCtxt.DestructionReceiverKey(part)` is `PlaceKey.Root(DestructionReceiver(part))`, a destruction's receiver key, nothing
   Hidden at any depth; `TyCtxt.ErasedReceiverKey(part)` is that key with `PlaceKey.ErasedPart = part`. The mark rides the receiver
@@ -21152,6 +21165,34 @@ its close)
   - per-row stamping or subsumption under the mark: no reader reads past the key's Hidden, and without a carry they differ by
     depth;
   - a null key for declared rows (F-4): the unmarked key moves no record.
+- **BU-300 The adaptation entry reads a call's open slots by position: FixedPattern publishes whether its declared pattern names a
+  slot its FixedSlots does not fix and no fitted layer formed (`NamesOpenSlot`); FixedSlots views the seeding's open marks and
+  owns the one fixed predicate (`FixedSlots.Fixes`)** (2026-12-01; PLAN G1569; Front, Binding; Major: commit 1 behaviour-preserving,
+  commit 2 an acceptance mover; design `artifacts/units/g1569/design-fix.md` r1 and r2, F's rulings G1569-4 to G1569-9) SPEC 10.2,
+  10.2.2 item 1, 10.8, 10.8.1, 8.15.3. Applies BU-294 (b) to AdaptInput.
+  - Representation: `SlotFrame.OpenMarks` views the frame's open column (InferCtxt `open[id]`); `FixedSlots.Open` views it (set
+    by SeedFixedSlots and the Case seeding; ConstructorType's frameless view marks the slots an inferred construction leaves open,
+    OpenConstructionSlot); `FixedSlots.Fixes(slot)` is the one fixed predicate (a binding or a length the seeding did not leave
+    open). SlotSolution.FixedSlot and ShapeEvidence's per-candidate flags read it. FixCallSlots names its owner for a
+    constructor without its declaring Type, so every framed seeding has one.
+  - FixedPattern publishes `NamesOpenSlot`, read from Of's input pattern (as the callee declares it), FixedSlots.Fixes and the
+    slots in which FittedPattern formed a layer (`ref SlotSet formed`, a formed layer being in the caller's terms), never from
+    `Type`. `FixedPattern.Open` and a FixedSlots without an owner (a value call's) publish false. While it holds, no AdaptInput
+    row compares a part of `Type` with a Type of the call's scope; the `@move` row passes the transfer unadapted and the
+    candidate's fit judges the completed Type (FixedPattern.Open). It steers nothing else.
+  - Removed: `SlotFrame.Fixed(slot)`, `SlotFrame.Open(slot)` and `InferCtxt.Open(id, slot)`.
+  - Reason: AdaptInput read an open slot, interned to the caller's Type of the same symbol, as a fixed `ref/U`
+    (SharedReferenceThroughLayers' identity), so a self-call's or an own construction's `rx: ref/(ref/T)` bound T' := T, not
+    ref/T (mpoly and oconsp accepted; mpolyv, mres and oconspv rejected), and the `@move` row compared an open slot's parameter
+    with the caller's Type (mmove passes by identity, mmoven fails).
+  - Rejected: MentionsSlots over `Type` (reads by symbol; disables e6's fixed U); over AllSlots on the declared pattern (disables
+    e5 and `f<i32>(rr)`); a flag from AdaptPart (a bool steering AdaptInput, missing four producers); a located Unsupported_Kd;
+    distinct slot Types per call (BU-294); FixedPattern as a ref struct answering lazily (no measured need); for the `@move` row a
+    StorageMatches skipping open positions (a second copy of its rule) or skipping the row (later rows would correct a
+    transfer, which SPEC 10.2 forbids); for fitted layers a position-level MentionsSlots (a mode).
+  - Residuals (no twin reaches them; the candidate's fit re-judges before selection): an unformed occurrence of a formed binder
+    below its formed layer is also left out of the open slots; at a fixed slot's position inside an open pattern the evidence pass is lenient.
+  - Cost: a SlotSet rent and one MentionsSlots walk per FixedPattern.Of with an owner; one rent per adaptation for `formed`.
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
