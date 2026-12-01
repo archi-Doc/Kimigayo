@@ -63,25 +63,18 @@ internal static class CheckJsonOutput
         var target = options.Target;
         var solution = new Solution(kimigayo);
         IReadOnlyList<string>? failures;
-        if (args.Length > 1)
+
+        // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
+        // project, is the unit's record while kimi.check/2 holds one unit (S1015's /3 moves it to the command).
+        try
         {
-            // PLAN G1258: one input until G1258's unit decides how a solution combines with other inputs; that unit removes this limit.
-            failures = ["JSON output checks one project; give one project file, directory or source file."];
+            solution.LoadForBuild(null, options, args);
+            var count = solution.SolutionFile.Projects.Count;
+            failures = count == 1 ? null : [$"JSON output checks one project; the selection holds {count}."];
         }
-        else
+        catch (CommandInputException ex)
         {
-            // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
-            // project, is the unit's record while kimi.check/2 holds one unit (S1015's /3 moves it to the command).
-            try
-            {
-                solution.LoadForBuild(null, options, args);
-                var count = solution.SolutionFile.Projects.Count;
-                failures = count == 1 ? null : [$"JSON output checks one project; the selection holds {count}."];
-            }
-            catch (CommandInputException ex)
-            {
-                failures = ex.Messages;
-            }
+            failures = ex.Messages;
         }
 
         if (failures is not null)

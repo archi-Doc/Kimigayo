@@ -44,9 +44,10 @@ public sealed class CheckJsonOutputTest : IDisposable
 
     // IMPL 20.3.1, SPEC 23.2.3 (PLAN G1259): the JSON form's input is every command's selection. A row writes the project `name` with
     // its extra files ("file=text", '|'-separated) and gives the inputs relative to the test directory. A failed selection, or one
-    // holding other than one project, is Blocked with one ProjectLoadFailed_Kd on the unit, whose project is "" (kimi.check/2; S1015's
-    // /3 moves it to the root). Fail-before: F2 checked C.kimiproj; F3, F3' and F5 were neither a project nor a source file; F10's
-    // project was the directory. F11 and L1 are guards: dev Blocked them too.
+    // holding other than one project, is Blocked with one ProjectLoadFailed_Kd per message ('|'-separated codes) on the unit, whose
+    // project is "" (kimi.check/2; S1015's /3 moves it to the root); note i is in record i, and the last record holds the rest.
+    // Fail-before: F2 checked C.kimiproj; F3, F3' and F5 were neither a project nor a source file; F10's project was the directory;
+    // G1, R13 and A2 met R9-M17's one-input limit. F11 is a guard: dev Blocked it too.
     [Theory]
     [InlineData("F2: IMPL 20.3.1: a directory holding more than one .kimisln is an error naming them", "C", "A.kimisln=Projects={}|B.kimisln=Projects={}", "C", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "More than one solution file in directory: ", "A.kimisln", "B.kimisln")]
     [InlineData("F3: IMPL 20.3.1: a .kimisln selects its projects", "A", "S.kimisln=Projects={\"A.kimiproj\"}", "A/S.kimisln", "A/A.kimiproj", null)]
@@ -54,7 +55,9 @@ public sealed class CheckJsonOutputTest : IDisposable
     [InlineData("F5: IMPL 20.3.1: an input A with another extension selects A.kimiproj (PLAN G1274)", "foo.bar", "", "foo.bar/foo.bar", "foo.bar/foo.bar.kimiproj", null)]
     [InlineData("F10: SPEC 23.2.3: a directory's two projects are two units, which kimi.check/2 cannot hold", "D", "E.kimiproj=", "D", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 2.")]
     [InlineData("F11: SPEC 23.2.3: an empty selection is an Input error", "A", "S.kimisln=Projects={}", "A/S.kimisln", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; the selection holds 0.")]
-    [InlineData("L1: one input until PLAN G1258's unit decides how a solution combines with other inputs", "P", "S.kimisln=Projects={\"P.kimiproj\"}", "P/S.kimisln|P/P.kimiproj", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "JSON output checks one project; give one project file, directory or source file.")]
+    [InlineData("G1: IMPL 20.3.1: a solution must be the only input word", "P", "S.kimisln=Projects={\"P.kimiproj\"}|Q.kimiproj=", "P/S.kimisln|P/Q.kimiproj", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "A solution must be the only input: ", "S.kimisln")]
+    [InlineData("R13: SPEC 23.1.2: each input's failure is its own record", "A", "", "absent|.", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd) + "|" + nameof(DiagnosticCode.ProjectLoadFailed_Kd), "Input not found", "No solution or project files found in directory: ")]
+    [InlineData("A2: SPEC 23.2.3: repeated paths select one unit", "A", "", "A/A.kimiproj|A", "A/A.kimiproj", null)]
     public void TheInputIsEveryCommandsSelection(string row, string name, string files, string inputs, string project, string? code, params string[] notes)
     {
         _ = row;
@@ -69,9 +72,12 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.Equal(project.Length == 0 ? string.Empty : Path.GetFullPath(Path.Combine(this.directory, project)), document.Unit.Project);
         Assert.Equal(code is null ? CheckOutcome.Completed : CheckOutcome.Blocked, document.Outcome);
         Assert.Equal(code is null, document.Accepted);
-        string[] codes = code is null ? [] : [code];
+        string[] codes = code is null ? [] : code.Split('|');
         Assert.Equal(codes, document.Diagnostics.Select(static x => x.Code));
-        Assert.All(notes, x => Assert.Contains(x, document.Diagnostics[0].Note, StringComparison.Ordinal));
+        for (var i = 0; i < notes.Length; i++)
+        {
+            Assert.Contains(notes[i], document.Diagnostics[Math.Min(i, codes.Length - 1)].Note, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
