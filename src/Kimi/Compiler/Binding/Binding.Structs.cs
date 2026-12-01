@@ -580,13 +580,20 @@ public sealed partial class Binding
 
         try
         {
-            // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes.
-            var fixedSlots = ConstructionSlots(function, type);
+            // SPEC 10.8.1, 10.2: each argument is adapted as the trial adapts it, at the pattern under the slots its construction Type fixes,
+            // an own slot an inferred construction leaves open marked as the framed seeding marks it (OpenConstructionSlot).
+            Span<bool> open = stackalloc bool[type.Components.Count];
+            for (var i = 0; i < open.Length; i++)
+            {
+                open[i] = OpenConstructionSlot(owner, type, this.InfersConstruction(call), i);
+            }
+
+            var fixedSlots = ConstructionSlots(function, type) with { Open = open };
             for (var i = 0; i < call.ArgumentNodes.Count; i++)
             {
                 var slot = mapping[i];
                 if (function.Parameters[slot].Type.BoundType is { } pattern && call.ArgumentNodes[i].BoundType is { } actual &&
-                    this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots), actual, scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
+                    this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots, default), actual, scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     this.MatchInputOrigins(this.StoredType(pattern, type)!, adapted, owner, origins, []);
                 }

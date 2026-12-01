@@ -223,6 +223,29 @@ public class ConstructorTypeInferenceTest
     public void TheTwinsOfAnUnfixedOwnOriginSlotKeepTheirRecords(string body, string[] codes)
         => Assert.Equal(codes, DiagnosticCorpus.Check(body + Main).Diagnostics.Select(static x => x.Code));
 
+    // SPEC 10.8.1, 10.8, 9.7 (PLAN G1516): Box's own inferred construction inside Box leaves T open and takes T' := T from its argument
+    // part by part, though the member's `ref/Option<T>` is the constructor's pattern instance: alone (p4) and at the expected `Box<T>`
+    // (t5-exp), both V and UnboundTypeArgument_Kd before (Q13 named class 1 acceptance moves). The I twins conflict at T' (10.8):
+    // `ref/i32` against T (p4x) and `Option<i32>` against the expected T (t5-expx). PLAN G1569 (BU-294 (b), Q13 class 3 acceptance
+    // moves, V, UnboundTypeArgument_Kd before): `v: ref/T` binds the slot to the enclosing T (own), first also at the expected `Box<T>`
+    // (ownx, each init fixed again by its arity), and the expected `Box<T>` alone fills it (ownte, SPEC 10.8.1's direct match). The I
+    // twin ownm keeps its record: the argument binds T' := T, so `Box<T>` does not fit `Box<i64>` (10.3, 12.3). Guards, unchanged:
+    // nothing binds the slot (ownt), the bare-slot pattern (ownv), and an unrelated, an explicit and a `Self` construction (ownd).
+    [Theory]
+    [InlineData("own", "struct Box<T>\n    init(v: ref/T) => ()\n    init(v: ref/T, w: i32) => ()\n    func make(v: ref/T) -> i32\n        let b = Box.init(v)\n        return 0\n", "")]
+    [InlineData("ownx", "struct Box<T>\n    init(v: ref/T) => ()\n    init(v: ref/T, w: i32) => ()\n    func make(v: ref/T) -> i32\n        let b: Box<T> = Box.init(v)\n        let c: Box<T> = Box.init(v, 2)\n        return 0\n", "")]
+    [InlineData("ownte", "struct Box<T>\n    init(w: i32) => ()\n    func make(v: ref/T) -> i32\n        let b: Box<T> = Box.init(2)\n        return 0\n", "")]
+    [InlineData("ownm", "struct Box<T>\n    init(v: ref/T) => ()\n    init(v: ref/T, w: i32) => ()\n    func make(v: ref/T) -> i32\n        let b: Box<i64> = Box.init(v)\n        return 0\n", "NoApplicableOverload_Kd: let b: Box<i64> = Box.init(v)")]
+    [InlineData("ownt", "struct Box<T>\n    init(w: i32) => ()\n    func make(v: ref/T) -> i32\n        let b = Box.init(2)\n        return 0\n", "UnboundTypeArgument_Kd: let b = Box.init(2)")]
+    [InlineData("ownv", "struct Box<T>\n    init(v: T) => ()\n    func make(v: T) -> i32\n        let b = Box.init(v@move)\n        return 0\n", "")]
+    [InlineData("ownd", "struct Box<T>\n    init(v: ref/T) => ()\n    func make(v: ref/T, w: ref/i64) -> i32\n        let b = Box.init(w)\n        let c = Box<T>.init(v)\n        let d = Self.init(v)\n        return 0\n", "")]
+    [InlineData("p4", "struct Box<T>\n    init(x: ref/Option<T>) => ()\n    func make(x: ref/Option<T>) -> i32\n        let b = Box.init(x)\n        return 0\n", "")]
+    [InlineData("p4x", "struct Box<T>\n    init(x: ref/Option<T>, y: ref/T) => ()\n    func make(x: ref/Option<T>, n: ref/i32) -> i32\n        let b = Box.init(x, n)\n        return 0\n", "NoApplicableOverload_Kd: let b = Box.init(x, n)")]
+    [InlineData("t5-exp", "struct Box<T>\n    init(x: ref/Option<T>) => ()\n    func make(x: ref/Option<T>) -> i32\n        let b: Box<T> = Box.init(x)\n        return 0\n", "")]
+    [InlineData("t5-expx", "struct Box<T>\n    init(x: ref/Option<T>) => ()\n    func make(x: ref/Option<T>, n: ref/Option<i32>) -> i32\n        let b: Box<T> = Box.init(n)\n        return 0\n", "NoApplicableOverload_Kd: let b: Box<T> = Box.init(n)")]
+    public void AnOwnConstructionMeetsItsSlotsPartByPart(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + Main, records);
+
     // SPEC 10.5.1, 10.8, 10.8.1 (PLAN G527): the fixed-binding check gives a completed waiting argument the context its completion used:
     // a waiting callable the fixed expected call signature S, every other part (a contextual Case) its instantiated parameter Type, so
     // waiting alone never rejects the single constructor (ConstructorSelectionChanged_Kd before, the first ten rows, the ninth at a

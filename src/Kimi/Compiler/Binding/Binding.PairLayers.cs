@@ -184,8 +184,9 @@ public sealed partial class Binding
     // selection found that base (a receiver below further layers is read through ReceiverThroughLayers' reference, which ReceiverElement
     // records), and lends the base
     // subobject (PLAN G1122).
-    private bool TryPairReceiver(Koto source, BoundType pattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
     {
+        var pattern = fixedPattern.Type;
         adapted = actual;
         kind = ArgumentOperationKind.Value;
         if (pattern.SafeReferent is not { } referent)
@@ -196,7 +197,7 @@ public sealed partial class Binding
         var exclusive = pattern.Semantics == SemanticsKind.Uniq;
         // A layer admitting no case selects no receiver here (stopped: the call, not the receiver, would have to rest; PLAN G750).
         var admitted = this.FollowablePair(actual, scope, out var target) ?? SemanticsMask.None;
-        if (admitted != SemanticsMask.None && projection is null && !this.ReceiverTarget(target, referent, scope))
+        if (admitted != SemanticsMask.None && projection is null && (fixedPattern.NamesOpenSlot || !this.ReceiverTarget(target, referent, scope)))
         {
             target = this.PairTerminal(target, scope, exclusive); // A receiver is also selected below further layers (s/(t/U)).
         }
@@ -206,12 +207,12 @@ public sealed partial class Binding
             return false;
         }
 
-        if (projection is not null || this.ReceiverTarget(target, referent, scope))
+        if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
         {
             adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
         }
-        else if (!exclusive && target is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } &&
+        else if (!exclusive && target is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } && !fixedPattern.NamesOpenSlot &&
             this.SharedReferenceThroughLayers(target, referent, scope, out _) is { } inner)
         {
             // The inner shared reference Copies in every admitted case and keeps only its own dependencies.
