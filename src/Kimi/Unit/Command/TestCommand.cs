@@ -26,7 +26,7 @@ namespace Kimi.Command;
 // The finally is the result step: it stores the result (the runner's step, 3), then reports it (a fault there is the command's, 2).
 // Storage and the JSON report run the result document's one writer in one scope, which the writer's fault in storage ends. Each
 // independent fault is one record (SPEC 23.1.2), and codes follow IMPL 20.6.4's order by Math.Max, so 130 and 3 are never lowered.
-// Reports, a fault's record among them, go to the console (standard error); standard output carries only the report (R9-M<n>).
+// Reports, a fault's record among them, go to the console (standard error); standard output carries only the report (R9-M25).
 // A selected unit that does not load (Solution.Loaded; its records are the load's, SPEC 23.2.3) adds one errors entry, exit 2;
 // the loaded projects are still prepared and no case runs.
 [SimpleCommand(TestCommand.Name, IsCommandGroup = true)]

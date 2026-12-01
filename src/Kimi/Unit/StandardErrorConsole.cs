@@ -4,7 +4,7 @@ using System.Buffers;
 
 namespace Kimi;
 
-// The CLI's report console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; DECISIONS R9-M<n>).
+// The CLI's report console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; DECISIONS R9-M25).
 // Responsibility: every report of a command reaches standard error here: diagnostics, Input errors, toolchain failures, faults,
 // "Command cancelled.", status lines, test's errors entries, logger lines and the parser's text. KimiUnit.ConfigureBase registers it,
 // and Kimigayo, the logger's console output and the parser write through it.

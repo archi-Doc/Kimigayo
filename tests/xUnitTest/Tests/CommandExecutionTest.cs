@@ -553,7 +553,7 @@ public sealed class CommandExecutionTest : IDisposable
         // is read: by every other command each, before its work (1), by test its first (2); --filter takes no option word as its value;
         // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
         // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
-        // command's name is its reader's (R9-M<n>): --help is an option no command takes, help an input, which the synopsis takes or
+        // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
         // reports (IMPL 20.3, 20.3.1).
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
@@ -634,7 +634,7 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // A help request at the command word (help, -help or --help in any case, then a command's name or none; R9-M<n>, IMPL silent) is
+        // A help request at the command word (help, -help or --help in any case, then a command's name or none; R9-M20, IMPL silent) is
         // answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's for no name,
         // a name no command has or an option word; the words after the name are not read. Standard output is the usage and a line end,
         // standard error and the console are empty, no command runs and the exit code is 0.
@@ -675,7 +675,7 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // Standard output carries only a command's product, written by its owner, and every report goes to standard error through the
-        // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M<n>), on the CLI's own unit with its
+        // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M25), on the CLI's own unit with its
         // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
         // Windows target), an unknown command (p9); test's Input error beside its summary (p10); check --Format json's document (g1);
         // the version line (v1); a native build's protocol line (n1). Each row: the exit code, the text each stream holds (escapes
@@ -752,7 +752,7 @@ public sealed class CommandExecutionTest : IDisposable
 
         // SPEC 23.2.3 (IMPL 20.6.1, 20.6.4; PLAN G1621): a selected unit that does not load is a failed unit: its record and one errors
         // entry, exit 2, and every loaded project is still prepared (B's own entry); no case runs. The text report prints the errors
-        // entries on the console (standard error) after every record, so they are its last lines, each once (R9-M<n>).
+        // entries on the console (standard error) after every record, so they are its last lines, each once (R9-M25).
         [Fact]
         public async Task AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation()
         {
@@ -943,7 +943,7 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console,
-        // StandardErrorConsole, which writes through Console.Error (s1; R9-M<n>): the console alone keeps the record off standard output.
+        // StandardErrorConsole, which writes through Console.Error (s1; R9-M25): the console alone keeps the record off standard output.
         [Fact]
         public async Task TheResultStepRendersItsFaultOnStandardError()
         {
@@ -1308,7 +1308,7 @@ public sealed class CommandExecutionTest : IDisposable
             return (exit, stderr.ToString());
         }
 
-        // The errors entries a text report prints among a test run's console lines (R9-M<n>; review r2 O1): every non-empty line but a
+        // The errors entries a text report prints among a test run's console lines (R9-M25; review r2 O1): every non-empty line but a
         // status line this path writes ("Project: ", Solution; "Built: ", the native build's report), a record's line (its head ends with
         // its code, Kimigayo.Render; its Note) and a project's load reason (Project.Load). A line of anything else, Tatara's success
         // Warning or a record of another code, reads as an entry and fails its row.

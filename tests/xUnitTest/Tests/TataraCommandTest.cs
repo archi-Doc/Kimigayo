@@ -128,7 +128,7 @@ public sealed class TataraCommandTest : IDisposable
     }
 
     // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on the session's console (standard error;
-    // R9-M<n>) before the line's exit code 1; the next line builds, and the session returns 1.
+    // R9-M25) before the line's exit code 1; the next line builds, and the session returns 1.
     [Fact]
     public async Task ARemovedOptionFailsItsLineAlone()
     {
