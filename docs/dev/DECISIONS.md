@@ -8052,7 +8052,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Staged: audit finding 7 (A4's readers recorded once per Run, the design's stamp) waits for its RP8 measurement under PLAN G349.
   - Moves: none at publication (42 test expectations of internal NoBody view values).
 - **R4-M234 Z5-F: A5 publishes each read's and each borrow's exact lent position** (Middle, 2026-11-22; the owner's O-482 (a); Z5's A5
-  half after its second stop; R7 plan Z5, PLAN G212, G396 (3); Q-668, D-1104; read by R4-M235; amended by R4-M244: each step's Place, LentPlace)
+  half after its second stop; R7 plan Z5, PLAN G212, G396 (3); Q-668, D-1104; read by R4-M235; amended by R4-M244: each step's Place, LentPlace; amended by R7-M183 (G1301 U1): open roots, origins and frontiers)
   - Representation: a position, a root key and a run of A5's steps passing no borrow or raw Deref, is the storage a Place denotes where
     the body forms it exactly: a Place passing no such Deref is its own; past one, the lent position of the borrow whose reference the
     last one goes through (the lender: the reference root's one whole store, followed through whole Copies and Moves and a Tuple's or
@@ -8068,6 +8068,11 @@ and migration obligations remain in force; no numeric cap changes are authorized
     in A5's states (a rewrite of A5; recorded with N3); the referring stores as they were (blind to aggregates and Copies of parts); a
     per-entry column `Lent(entry)` (its one reader removed by Z5-R1 Revision 1's B1); a published `LentAt(location)` with no reader
     (N12: Z5-R2 adds a borrow-position reader with its reader if R-A needs one).
+  - Amended by R7-M183 (G1301 U1): a position's root may be open (opened at a Deref no body store resolves to one borrow; a cycle of
+    stores gives an open root, not none), a cycle of keys shares one span, and a cycle of borrows does where every member has no step
+    after its Deref; a position records its origin; and it keeps its frontier (its root, Owner's state at its end with the Type DAG
+    node its inline steps reach, its last step with its Place), not its run. A root stored more than once and a runtime Index's
+    fixed array fork at a key. Exact (LentExactly) means closed.
 - **R4-M235 Z5-R1: a read through a dereference of a `during self` layer or an enclosing Place carries the owner's own-step entry at its
   exact lent position, with its parents whole** (Middle, 2026-11-22; the owner's O-482 (a); R7 plan Z5, PLAN G212, G396 (3); Q-668,
   D-1104; design `middle\notes\z5r1-design.md` Revision 2 with 2a, review 3 ACCEPT WITH CONDITIONS; narrows R4-M120's PQ-10 bullet;
@@ -8380,6 +8385,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     oha's required Warning stays missing.
   - Amended by R7-M129 (G1301 C): in a `tabling` view an Unplaced read no longer takes PQ-10's limit at the read; it carries its
     parents whole, rested.
+  - Amended by R7-M183 (G1301 U1): Applied's first step on an open root applies to the Prefix row past its Deref. Of the body Places
+    a position's steps apply to, it keeps the owner step's and its last step's (its frontier), all the rule reads; `LentRun` and
+    `LentPlace` go, and the rule is unchanged.
 - **R4-M245 Rule 4 at a call's result: the call's own pointer at a raw layer without an Origin of its result (PLAN G841, Revision 3's
   clause (3) H2)** (2026-11-24; the Middle; G841c, Q-755, D-1253; Major, an acceptance mover, class 1; the owner's O-365 (a), O-524
   (a) and O-528 (a); design `middle\notes\g841-design.md` Revision 3, Revision 3b (`middle\notes\g841c-rev3b.md`) and 3c
@@ -33513,14 +33521,15 @@ Closure row of `MirCases.Branch`).
     one gate of LocalBorrowType (Binding.LocalRegions.Types.cs:212), OpenPart (:274), MarkMerged (:313) and JudgeCallFit's relation
     gate (Binding.CallRelations.cs:257). An own row's CarriesOrigin implies its StoresOrigin, so it reads as StoresOrigin until commit
     2's held fold carries a held instance's Origins (STOP 7 §1).
-- **R7-M183 G1301 U0: one layer predicate with its memo; a read past a Deref whose Type holds no pointer inline has no row** (2026-11-30;
-  Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design.md` Revision 2g;
-  `m-ruling-u2.md` items 1 and 6-8; after R7-M129; stacked on G668-R c3) SPEC 5.7, 15.6 Holders. U1 follows as its own unit and
-  extends this entry.
+- **R7-M183 G1301 U0 and U1: one layer predicate with its memo; a read past a Deref whose Type holds no pointer inline has no row;
+  exact lent positions with closed and open roots and origins** (2026-11-30, U1 2026-12-01; Middle, A5; Major, acceptance movers;
+  the owner's O-547 (a), U1 also the owner's 11-26 call (D-1321); PLAN G1301; design `artifacts\units\g1301\design.md` Revision 2g, U1 also Revision 2h (the
+  union); `m-ruling-u2.md` items 1 and 6-8, U1 also items 9-18; after R7-M129; U0 stacked on G668-R c3) SPEC 5.7, 6.2, 15.6
+  Holders, 15.6 Addresses, 15.6.3. U1 extends this entry (the bullets after U0's Q5).
   - **Layer predicate (U0).** A Place's Type may be or hold a `during self` layer only where it is a pointer, or a Tuple or fixed
     array holding one inline (SPEC 5.7, element by element). One predicate, `MayLayer` (`MirBorrows.Addresses`), with its own memo
     (`mayLayer`, by Tuple or fixed array, cleared per pre-pass), serves `Layering`, the rows (`Layer`, after the `ownAt` lookup) and
-    PQ-10's mark (`Owns`). Their kind tests go, and `visited` is `Encloses`' alone.
+    `tabling`'s mark (`Owns`, R7-M129). Their kind tests go, and `visited` is `Encloses`' alone.
   - Record move (Q13, order 3, `tabling` views only): nt1hr (V) U at the write `h2 = ((5, 6), b.pair@ref)` -> accepted. A read past a
     Deref whose Type holds no pointer inline, with no exact lent position, has no row, so it carries `layer` alone, where R7-M129's
     carried `layer ∪ Rest(Indirect(parents))`; outside `tabling` both carry `layer`. nt1hi (I) keeps its U at `h2 = Packet.init()` on the
@@ -33529,6 +33538,77 @@ Closure row of `MirCases.Branch`).
   - Reason: SPEC 5.7 makes only a `during self` layer, or a Tuple or fixed array holding one inline, keep the Loans of the reference it
     is read through; any other read carries what the reference reaches (15.6 Holders), which `layer` keeps.
   - Q5: src +27 -22 (net +5); tests +9 -3 (net +6); total +36 -25 (net +11).
+  - **Positions (U1, R4-M234).** A position's root is closed (a root of the view: the body forms it exactly, `LentClosed`) or open
+    (a Deref where no body store resolves one borrow; a store cycle's included): an open position is opened at that Deref, its run
+    the steps after it, and its first step applies to the Prefix row past that Deref. A position records its origin: the Loan the
+    borrow its closed run starts from issues (`loanAt`), or -1 for an open one. A position keeps its frontier, not its run
+    (Frontiers).
+  - **Lender.** Lender follows a reference root's stores through whole Copies and Moves, a Tuple's or fixed array's operands, and a
+    Ref whose steps left begin with a Deref, at the Ref's Place (`*(&P)` is P). A key is a Place Lender reaches with no step left,
+    and Lender's span is memoized per key (`lenderOf`, a MirTable by Place). At a key, a root stored more than once forks, one branch
+    per store in its store record, by Lender's own per-store rule and refusals, and a runtime Index with no step after it into a fixed
+    array forks, one branch per operand; this exact set refines D-1321's text, which put d7 under N-b. A fork met with steps left
+    gives that branch the open candidate, so a local or a fixed array met that way stays open (lim1, lim1i, `x_n.0@follow.0`). A
+    key's span lists lender locations and other keys' spans by reference, so a completed span is shared, not copied, and a key whose
+    one branch is another key's span takes that span.
+  - **Frontiers.** A candidate is its origin and its frontier: its root (closed, open at a Deref, or Place-free), Owner's state at
+    the run's end (none, or the owner step's Place and the Type DAG node its inline steps reach) and the run's last step with its
+    Place. The node is Binding's `PlaceKey` of the owner's part (`PlaceKey.Root` of the owner Place's Type, then `TyCtxt.Select` of
+    the part and of each inline step), as R4-M157 keys the address walk: the facts at or below a node are a function of its kept
+    Type, its written Type and the instance (`WrittenAt`'s contract; BU-58), so the inline positions add nothing. Nodes are keyed by
+    (part, `PlaceKey`), since two parts may reach one key, and each keeps the first path met to it within its part as its
+    representative, which `Owned` and the tests' printer read. Owner, Applied and `Owned` read nothing else of a run, and no record
+    reads the position path, so equal frontiers give equal Places, entries and records for every suffix. Exact composes a frontier
+    with each level's suffix, one Select per inline step, and interns it: a span holds at most one position per (origin, frontier), a
+    bound set by the body and its Types' DAG nodes, not by store paths, Reborrow levels or paths in a Type.
+  - **Store cycles.** Keys and borrows that reach one another through followed stores form a cycle, found on one stack in Tarjan's
+    order that holds Lender's keys and Resolve's frames (`lentAt`); each keeps the lowest stack index it meets, and the first-entered
+    member completes the cycle. A cycle of keys joins its members' own spans by reference into one open span (a cycle of stores lends
+    nothing exactly), and every member takes it. A cycle of borrows whose every member has no step after its Deref joins its
+    members' positions into one span; otherwise (an owning handle's payload or an Array's element after the last Deref, which SPEC
+    6.2 permits) each member keeps its own span, its lenders outside the cycle composed with its own steps. An edge to a member still
+    on the stack lowers the mark and adds the first span alone (a key's open candidate, or a borrow's Place-free position
+    `PlaceFree`), and nothing else, so each member's span is a property of the store graph, not of the walk's order. The Place-free
+    candidate passes each Reborrow level unchanged and is opened at the read's own Deref. One span per cycle of keys keeps the walk
+    linear.
+  - **Rows and Layered.** A Place with one position takes its entry; one with several has a row: its open entries first, each
+    once, then its closed ones, indexed by (row, origin); a closed position whose origin is no Loan or address element is an
+    internal invariant failure. Layered carries, with `parents` whole (SPEC 15.6 Holders), the entries of the open candidates and of
+    the closed ones whose origin is in the dereferenced reference's value at the read (a store that reaches the read), found by
+    walking the smaller of the closed entries and `parents`. An applying open candidate with no owner (Unplaced), or none matched,
+    adds R7-M129's arm (in a `tabling` view `parents` whole, rested) to the closed candidates' entries, whose decided Loans cover its
+    rested ones (the union). A row holds every candidate its key reaches: a dense term where many stores reach one read (the hub),
+    since the candidates are flow-insensitive and their entries are made before the flow.
+  - **Puns.** `LentExactly` (PunRead) is true only where every position is closed.
+  - **Removes** `Place()`'s own-steps branch (its last case, a cycle of stores, is closed by the stack), LentExactly's `Referring`
+    loop, `lenderOf`'s by-local array, `RootOf`, Lent's -1 cycle guard, and `Exact`'s run copy with `LentRun` and `LentPlace`
+    (`lentRuns`, `lentSteps`, `lentPlaces`, `lentStepCount`).
+  - Record moves (Q13 on dev, U1; no V program moves, no I program is newly accepted, no independent record is lost):
+    - Order 4, `Unsupported_Kd` at the access to `ComparisonLoanConflict_Kd` plus `OwnStepDeparture_Kd` at the same location: tw3d,
+      tw3j, d3b, e1d, d7b, d7d, d13d, v1 and nt1hi (at `h2 = Packet.init()`); e1c beside its UOR; by the union, cy1b (11:13), cy1e
+      and cy1f (13:13), e1p and epr (7:13) and cyp (at `h@move`). To the CLC alone: d3d and d13b.
+    - Order 4, a W added beside the CLC on rejected programs: twd, cy1g, cy1h and cyo.
+    - Order 1: prs and prsj (accepted on dev) take their CLC (the W is missing by PLAN G1277's second shape).
+    - Stay accepted: tw3, tw3c, tw3m, d3, d23, e1, e1b, d7, d13, d15, v1d, prs2, tw, tw2, cy1, cy1bv, cypv, e1pv and cyov.
+  - Rejected (U1):
+    - the union of every store's entry (a spurious departure Warning on valid tw3m);
+    - a reaching-store dataflow (a second flow analysis);
+    - `parents` narrowed to a part (against SPEC 15.6 Holders);
+    - keying Lender's memo by the remaining steps (a content key over step sequences, with no exactness gain);
+    - in a cycle of keys, each member's own span (it lacks the stores reached through the key still followed), or no memo for the
+      members (quadratic);
+    - keys only at the start Place and whole locals (forks at projected operands repeat: 2^n walks);
+    - whole runs as candidates (spans multiply across Reborrow levels: 2^n), or the open candidate past a size bound with a located
+      U (a U on valid programs);
+    - sorting each row by origin (k log k per row), or keeping rows by reference to a key's span (a reachability index);
+    - the inline position path as a frontier's state (2^(n-1) paths over BU's TypeDag, read only as (K, W, I)), or an A5 node form
+      beside `PlaceKey`;
+    - one shared span in every cycle of borrows (a suffix may hold an owning handle's payload, so the members' sets differ; cyoqr
+      pins it: y lists "(*k).0|none", the shared span adds "(*q).0");
+    - Layered's step 3 exclusive (R7-M129's arm alone where an Unplaced candidate applies): it drops a reaching store's decided
+      entry, U on cy1b, cy1e, cy1f, e1p and epr, which SPEC labels CLC + W.
+  - Q5 (U1 over dev, numstat): src +623 -239 (net +384); tests +500 -22 (net +478); total +1123 -261 (net +862). Each commit's
+    message states its code net.
 - **R7-M184 An explicit adaptation selects its operation by the Types' structure and then fits its result against the written target
   (PLAN G1553 commit 3)** (2026-11-30; Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §2.2, §3.1-§3.3; F's
   G1553-3, G1553-11 item 1, G1553-12 item 1, G1553-14)
