@@ -5,33 +5,38 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Owns unary and binary operator binding: syntax, scope and expected Type enter; bound Types, adaptations and failures leave, and a
-// plain write's admitted-misfit verdict (its plan row's Mode, AdmittedMisfit).
+// plain write's undecided-placement verdict (its plan row's Mode, HirTables.UndecidedPlacement).
 // Operand binding, destination authority, fitting and operator completion retain their order. Arithmetic selection and
 // comparison composition keep their existing owners. This owner neither emits code nor formats diagnostics.
 public sealed partial class Binding
 {
+    // SPEC 13.7.1, 13.7.2, 23.1.2 (DECISIONS R5-M195): whether a write's placed value is one Binding did not decide, by the write's own
+    // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, a fit's limit: the write's failure), or an update's
+    // computed value, whose route rests (no Type and no failure). `=` has no rest arm: a resting `=` places its Right, which publishes its
+    // own Error. The update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided
+    // too, but the update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where
+    // BindBinary admits the write, the accessor on the write's final facts (HirTables.UndecidedPlacement).
+    internal static bool Undecided(BinaryKoto write) => write.Akind == KotoKind.Equals ? HirTables.Failure(write) != BindingFailure.None
+        : HirTables.Failure(write) == BindingFailure.None && HirTables.TypeOf(write) is null;
+
     // SPEC 13.3.1: a primitive without arithmetic (bool, Unit, char, string) or safe reference layers ending in string.
     // Never fitting needs a valid counterpart Type; it is not numeric capability. Pointer displacement follows SPEC 5.3.
     private static bool NonNumericOperand(BoundType type)
         => (type.Kind == BoundTypeKind.Primitive && !type.IsNumeric && !ReferenceEquals(type, BoundType.Never)) || ReferenceEquals(ComparisonReferent(type), BoundType.String);
 
-    // SPEC 13.7.1, 23.1.2 (DECISIONS R5-M195): whether a plain write Binding rejected after BindBinary's one destination check admitted its
-    // destination (CheckDestination, then the Holder admission), the write's plan row's Mode, written at each binding of the write: its
-    // failure is then its value's fit (a Type mismatch, an Origin or Owned fit, a fit's limit), and the write still places a value derived
-    // from that failure. A write refused there, or whose target Binding did not type, is not one.
-    private static bool AdmittedMisfit(Koto node) => node is BinaryKoto { Akind: KotoKind.Equals, BindingFailure: not BindingFailure.None } &&
-        HirTables.PlanOf(node).Mode != 0;
-
-    // The write whose admitted misfit's value a node is (AdmittedMisfit): the value it places is derived from the write's fit failure.
+    // The write whose undecided placement's value a node is (HirTables.UndecidedPlacement): `=`'s Right, the value it places derived from
+    // the write's fit failure.
     private static BinaryKoto? MisfitWrite(Koto node)
-        => node.Parent is BinaryKoto write && ReferenceEquals(write.Right, node) && AdmittedMisfit(write) ? write : null;
+        => node.Parent is BinaryKoto { Akind: KotoKind.Equals } write && ReferenceEquals(write.Right, node) && HirTables.UndecidedPlacement(write) ? write : null;
 
-    // The one writer of AdmittedMisfit's verdict, a row only for an admitted misfit; any other binary keeps its row.
-    private static void SetAdmittedMisfit(BinaryKoto binary, bool misfit)
+    // The one writer of UndecidedPlacement's verdict, the write's plan row's Mode, written at each binding of the write where BindBinary's
+    // one destination check (CheckDestination, then the Holder admission) admitted a typed target: a row only for an undecided placement;
+    // any other binary keeps its row. A write refused there, or whose target Binding did not type, is not one.
+    private static void SetUndecidedPlacement(BinaryKoto binary, bool undecided)
     {
         if (binary.Akind == KotoKind.Equals)
         {
-            HirTables.PlanFor(binary, misfit).Mode = misfit ? (byte)1 : (byte)0;
+            HirTables.PlanFor(binary, undecided).Mode = undecided ? (byte)1 : (byte)0;
         }
     }
 
@@ -148,7 +153,7 @@ public sealed partial class Binding
         binary.ComparisonActive = false;
         var kind = binary.Akind;
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
-        SetAdmittedMisfit(binary, misfit: false);
+        SetUndecidedPlacement(binary, undecided: false);
         if (this.TryArithmetic(binary, scope, out var arithmeticResult, out var independent))
         {
             return assignment ? this.CompleteRoutedUpdate(binary, arithmeticResult, scope) : arithmeticResult;
@@ -225,9 +230,9 @@ public sealed partial class Binding
 
         var result = decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
             : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
-        // An admitted typed target's failure recorded since its destination check is its value's fit (AdmittedMisfit): the Holder record
-        // fails no node, and a reference binding's mode record returns above.
-        SetAdmittedMisfit(binary, misfit: !refused && left is not null && binary.BindingFailure != BindingFailure.None);
+        // An admitted typed target's failure recorded since its destination check is its value's fit (Undecided): the Holder record fails
+        // no node, and a reference binding's mode record returns above.
+        SetUndecidedPlacement(binary, undecided: !refused && left is not null && Undecided(binary));
         return refused ? Complete(binary, null) : result;
     }
 

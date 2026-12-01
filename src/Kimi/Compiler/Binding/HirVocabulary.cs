@@ -32,7 +32,7 @@ namespace Kimi.Compiler;
 /// (<see cref="Binding.RestingCauses"/>), and one without, such as an Error Binding resolved without rejecting it, is a broken contract
 /// the publisher lists (<see cref="HirTables.Broken"/>). A construct, a statement, a call or a name Binding left unresolved keeps its Op
 /// where it has its facts, and so does a plain write Binding rejected for its value's fit after admitting its destination
-/// (<c>Binding.AdmittedMisfit</c>): its <see cref="Assign"/> places its value, which is the Error, a value Binding resolved included
+/// (<c>HirTables.UndecidedPlacement</c>): its <see cref="Assign"/> places its value, which is the Error, a value Binding resolved included
 /// (DECISIONS R5-M195). <see cref="Name"/>: its Res says what it reads.
 /// <see cref="Group"/>: evaluates its one operand (parentheses, a label, and <c>@move</c>, <c>@copy</c> or a same-Type
 /// conversion, which acquire it). <see cref="Call"/>: the calls <see cref="CallPlan.Of"/> lists. <see cref="Jump"/> and

@@ -585,7 +585,7 @@ public sealed partial class HirFormsTest
     // DECISIONS Z16 (Z15 2g-D D2; B1, B4, B6): every failure fact the HIR publishes (Binding.FailureFact: an Error, a failed acquisition at
     // the acquired node, a stored Property's declaration not published Body: a static with no initializer, or one whose parts are
     // unverified or whose slots are unstated) rests on its causes (Binding.RestingCauses), so the publisher's one list of broken contracts
-    // (HirTables.Broken) is empty: an unreadable char literal on its own lexical record and an admitted misfit's value on its write's fit
+    // (HirTables.Broken) is empty: an unreadable char literal on its own lexical record and a misfit write's value on its write's fit
     // failure (the gap rows), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of a Type-less binding (an
     // Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an initializer on its record (PLAN
     // G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type failed is Body with its failed slot,
