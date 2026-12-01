@@ -24,7 +24,7 @@ namespace Kimi.Command;
 // Storage and the JSON report run the result document's one writer in one scope, which the writer's fault in storage ends. Each
 // independent fault is one record (SPEC 23.1.2), and codes follow IMPL 20.6.4's order by Math.Max, so 130 and 3 are never lowered.
 // Console.Out is restored in the step's own finally, so a fault's record goes to standard error.
-[SimpleCommand(TestCommand.Name)]
+[SimpleCommand(TestCommand.Name, IsCommandGroup = true)]
 public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleCommand
 {
     public const string Name = "test";
