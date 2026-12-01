@@ -84,7 +84,7 @@ public sealed partial class Binding
 
     private BoundType? BindIteration(ForKoto source, BindingScope scope)
     {
-        var iterable = this.BindNode(source.Iterable, scope);
+        var bound = this.BindNode(source.Iterable, scope);
         var iteration = source.Iteration ??= new(source);
         iteration.Decomposition.Reset(null);
         iteration.Scope.Parent = scope;
@@ -93,8 +93,8 @@ public sealed partial class Binding
 
         // SPEC 15.1.6, 14.6.2: the Subject acquired by the match's rule; one borrowed in place is the Subject Place `$for.subject`, the
         // entry call's input at the Place's Type, and any other the iterable itself.
-        var operand = this.BorrowsInPlace(source.Iterable, iterable) ? iteration.Subject : source.Iterable;
-        iterable = this.AcquireSubject(source, source.Iterable, iterable, out var borrow, out var mode);
+        var operand = this.BorrowsInPlace(source.Iterable, bound) ? iteration.Subject : source.Iterable;
+        var iterable = this.AcquireSubject(source, source.Iterable, bound, out var borrow, out var mode);
         source.Mode = mode;
         if (ReferenceEquals(operand, iteration.Subject))
         {
@@ -109,7 +109,7 @@ public sealed partial class Binding
         // SPEC 14.6.2, 15.1.6: Some delivers one owned item, independently of the entry mode, which the ordinary match plan
         // decomposes: a parenthesized binding by the item's Tuple position and one Binding position per slot, each selected by the
         // Pattern layer step; a single slot binds the item unchanged.
-        var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow) : null;
+        var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow, bound) : null;
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: true);
         var tuple = element;
         if (decomposition is not null && source.IsTupleBinding)
@@ -410,7 +410,7 @@ public sealed partial class Binding
 
     // SPEC 14.6.2: Some delivers one owned item, independently of the entry mode. Reuse the ordinary match decomposition and its
     // acquisition validation; the synthetic nodes never replace source parents. The plan starts with its Some position, owned.
-    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow)
+    private BoundMatch? BeginIterationStep(ForKoto source, BoundType item, BoundType? borrow, BoundType? subject)
     {
         var plan = source.Iteration!;
         if (plan.Next.BoundType is not { } option || !ReferenceEquals(option.Symbol, this.Library.Option) ||
@@ -424,6 +424,7 @@ public sealed partial class Binding
         match.Reset(plan.Match);
         match.Mode = SubjectMode.ByValue;
         match.SubjectBorrow = borrow; // The loop's Subject Borrow (AcquireSubject), read by HIR's and RawOrigins' ForKoto rows and MIR's For.
+        match.SubjectType = subject; // The iterable's Type as bound, read by MIR's For (HoldSubject).
         match.Coverage = new(MatchCoverageState.Exhaustive);
         Complete(plan.Match, BoundType.Unit);
         Complete(plan.Match.Arms[1].Body, BoundType.Unit);

@@ -11,19 +11,20 @@ public sealed partial class Binding
 {
     // SPEC 15.1.6: a Subject is acquired as written, but a bare Place is borrowed in place: its stored exclusive reference Reborrowed (the
     // borrow keeps the stored Semantics and referent, its Origin Binding's name, DECISIONS BU-27), a stored exclusive reference reached
-    // through a shared layer read as one shared reference, and any other Place borrowed in its mode.
-    private static void Subject<T>(Koto subject, BoundType? borrow, ref T uses)
+    // through a shared layer read as one shared reference, and any other Place borrowed in its mode; the stored Type is the plan's
+    // Subject Type (BoundMatch.SubjectType), which a late rest of the Subject leaves.
+    private static void Subject<T>(Koto subject, BoundMatch? plan, ref T uses)
         where T : IHirUses
     {
-        if (borrow is null)
+        if (plan?.SubjectBorrow is not { } borrow)
         {
             uses.Use(subject);
             return;
         }
 
         var mode = borrow.Semantics is SemanticsKind.Uniq or SemanticsKind.ObjUniq ? HirAdaptation.ExclusiveBorrow
-            : subject.BoundType is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq } ? HirAdaptation.ReferenceRead : HirAdaptation.SharedBorrow;
-        var reborrow = subject.BoundType is { Kind: BoundTypeKind.Semantics, Components: [var stored] } own &&
+            : plan.SubjectType is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq } ? HirAdaptation.ReferenceRead : HirAdaptation.SharedBorrow;
+        var reborrow = plan.SubjectType is { Kind: BoundTypeKind.Semantics, Components: [var stored] } own &&
             borrow is { Kind: BoundTypeKind.Semantics, Components: [var lent] } && own.Semantics == borrow.Semantics && ReferenceEquals(lent, stored);
         uses.FixAdjust(subject, reborrow ? new(HirAcquire.Reborrow, HirAdaptation.None) : new(HirAcquire.None, mode));
     }

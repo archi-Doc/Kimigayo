@@ -311,6 +311,24 @@ public class FrontEndSyntaxTest
         Assert.IsType<ParenthesizedKoto>(array.Length);
     }
 
+    [Fact]
+    public void CaptureEntryIsANodeOfItsLiteral()
+    {
+        // DECISIONS R7-M150: each capture entry is a node, a child of its literal, spanning its `var`, Name and operation.
+        var tree = ParseSuccess("let f = func[var count, source@ref](x) => x");
+        var function = Assert.IsType<FunctionKoto>(Assert.IsType<FieldKoto>(tree.GeneratedFunction!.Body!.Items[0]).InitializerKoto);
+        var entries = function.Captures!;
+        Assert.Equal(2, entries.Length);
+        foreach (var entry in entries)
+        {
+            Assert.Equal(KotoKind.CaptureEntry, entry.Akind);
+            Assert.Same(function, entry.Parent);
+        }
+
+        Assert.Equal((13, 9), (entries[0].Span.Start, entries[0].Span.Length));
+        Assert.Equal((24, 10), (entries[1].Span.Start, entries[1].Span.Length));
+    }
+
     [Theory]
     [InlineData("1.000000059604644775390625000000000001")]
     [InlineData("1e999999")]

@@ -585,6 +585,18 @@ public sealed partial class MirBuildTest
         Assert.All(refs, x => Assert.Equal(OriginKind.Intersection, (x.Origin is { Kind: OriginKind.Inference, Binder: { } local } region ? c.Binding.RegionValueAtUse(region, local) : x.Origin)?.Kind));
     }
 
+    // SPEC 15.1.6 (DECISIONS BU-270): a bare stored `ref` Subject of a match or a `for` forms no borrow, so its Subject Place holds the
+    // Type its binding read (BoundMatch.SubjectType), the parameter's own with its named Origin, never the Type at the construct's region
+    // (tests/mir/iterations.mir's `sum`).
+    [Theory]
+    [InlineData("func f(r: ref/Option<i32>) -> i32\n    return match r\n        .Some(let n) => n\n        .None => 0\n", "r")]
+    [InlineData("func f(values: ref/Array<i32>) -> i32\n    var total = 0\n    for value in values\n        if value < 0 => continue\n        total += value\n    return total\n", "values")]
+    public void ABareStoredReferenceSubjectIsHeldAtItsBoundType(string source, string parameter)
+    {
+        var locals = Body(source, "f").Locals.ToArray();
+        Assert.Same(Array.Find(locals, x => x.Name == parameter).Type, Array.Find(locals, static x => x.Role == MirLocalRole.Subject).Type);
+    }
+
     // SPEC 13.6.1, 15.1.5 (DECISIONS BU-27): an object upcast of a stored exclusive reference to a view of its own Semantics Reborrows it,
     // a Ref of its payload in that Semantics of the Origin Binding names for the upcast's borrow (a path's meet through an exclusive
     // parameter), which the Upcast then changes to the view; a view of another Semantics borrows it in the view's mode (fail-before: an

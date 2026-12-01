@@ -107,6 +107,13 @@ public sealed class BoundMatch
     /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired.</summary>
     internal BoundType? SubjectBorrow { get; set; }
 
+    /// <summary>Gets or sets the Type the Subject value was bound at (SPEC 15.1.6): a match's Subject, a try's operand or a for loop's
+    /// iterable as its construct's binding read it, written once by the plan's producer. It differs from the root position's
+    /// <see cref="BoundPattern.MatchedType"/>, which an acquired Subject has at the construct's region: it keeps a bare stored reference's
+    /// named Origin, and a late rest of the Subject expression leaves it, as a local keeps its Type over a late-rested initializer (the
+    /// value is then derived). Null exactly where the Subject failed at binding, whose positions are resting leaves (BU-251).</summary>
+    internal BoundType? SubjectType { get; set; }
+
     /// <summary>Gets or sets the Subject mode: the access that the Subject Place grants (SPEC 15.1.6).</summary>
     internal SubjectMode Mode { get; set; }
 
@@ -132,7 +139,7 @@ public sealed class BoundMatch
         this.IsCurrent = syntax is not null;
         this.Coverage = default;
         this.Invalid = this.Pending = false;
-        this.SubjectBorrow = null;
+        this.SubjectBorrow = this.SubjectType = null;
         this.Mode = SubjectMode.Shared;
         this.PositionStorage.Clear();
         this.ArmStorage.Clear();
