@@ -251,25 +251,21 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(selected.Select(this.Full), this.Select(inputs));
     }
 
-    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved, per solution that
-    // cannot be read (named, or a directory's one), per directory with several solutions and per directory with neither a solution nor a
-    // project, in the selection's order.
+    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved, per directory with
+    // several solutions and per directory with neither a solution nor a project, in the selection's order (a solution that cannot be read
+    // beside another input: ASolutionIsTheOnlyInput).
     [Theory]
     [InlineData("m1", "m2", "Input not found", "Input not found")]
     [InlineData("missing", "E", "Input not found", "No solution or project files found")]
     [InlineData("E1", "E2", "No solution or project files found", "No solution or project files found")]
-    [InlineData("missing.kimisln", "Bad.kimisln", "Input not found", "Cannot load solution")]
-    [InlineData("missing", "D1", "Input not found", "Cannot load solution")]
     [InlineData("missing", "D", "Input not found", "More than one solution file in directory")]
     public void EachIndependentSelectionFailureIsReported(string first, string second, string firstText, string secondText)
     {
-        foreach (var name in new[] { "E", "E1", "E2", "D", "D1" })
+        foreach (var name in new[] { "E", "E1", "E2", "D" })
         {
             Directory.CreateDirectory(this.Full(name));
         }
 
-        this.Write("Bad.kimisln", "Projects = true");
-        this.Write("D1/Bad.kimisln", "Projects = true");
         this.Write("D/A.kimisln", "Projects = {}");
         this.Write("D/B.kimisln", "Projects = {}");
         var failures = Assert.Throws<CommandInputException>(() => this.Select(first, second)).Messages;
@@ -278,6 +274,60 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(this.Full(first), failures[0], StringComparison.Ordinal);
         Assert.StartsWith(secondText, failures[1], StringComparison.Ordinal);
         Assert.Contains(this.Full(second), failures[1], StringComparison.Ordinal);
+    }
+
+    // IMPL 20.3.1 (O-587 (a)): a solution, named or selected by a directory, must be the only input word; with any other, even the same
+    // solution again or one that fails, it is one error naming every solution among the inputs. Every other requirement is still reported
+    // (SPEC 23.1.2), in phase order: resolutions, each input's own records in input order, the rule, then each solution's read. A record
+    // is written "kind:path,path" (Record), a selection "=path|path". V3 selects; every other row is an Input error.
+    [Theory]
+    [InlineData("1", "S.kimisln|B/B.kimiproj", "a:S.kimisln")]
+    [InlineData("2", "B/B.kimiproj|S.kimisln", "a:S.kimisln")]
+    [InlineData("3", "B/B.kimiproj|S.kimisln|C.kimi", "a:S.kimisln")]
+    [InlineData("4", "D|B/B.kimiproj", "a:D/D.kimisln")]
+    [InlineData("5", "B|D", "a:D/D.kimisln")]
+    [InlineData("6", "D|T.kimisln", "a:D/D.kimisln,T.kimisln")]
+    [InlineData("7", "S.kimisln|T.kimisln", "a:S.kimisln,T.kimisln")]
+    [InlineData("8", "T.kimisln|S.kimisln", "a:T.kimisln,S.kimisln")]
+    [InlineData("9", "S.kimisln|A/A.kimiproj", "a:S.kimisln")]
+    [InlineData("10", "S.kimisln|C.kimi", "a:S.kimisln")]
+    [InlineData("11", "S.kimisln|E", "e:E|a:S.kimisln")]
+    [InlineData("12", "U.kimisln|B/B.kimiproj", "a:U.kimisln|r:U.kimisln")]
+    [InlineData("13", "S.kimisln|missing", "m:missing|a:S.kimisln")]
+    [InlineData("14: a failed input has no kind", "missing.kimisln|U.kimisln", "m:missing.kimisln|a:U.kimisln|r:U.kimisln")]
+    [InlineData("15: the same solution again", "S.kimisln|S.kimisln", "a:S.kimisln,S.kimisln")]
+    [InlineData("I4a", "X|S.kimisln", "x:X|a:S.kimisln")]
+    [InlineData("I4b", "missing|F", "m:missing|a:F/F.kimisln|r:F/F.kimisln")]
+    [InlineData("X1: X selects no solution", "X|B/B.kimiproj", "x:X")]
+    [InlineData("X2", "X|E", "x:X|e:E")]
+    [InlineData("V3", "A/A.kimiproj|B|C.kimi", "=A/A.kimiproj|B/B.kimiproj|C.kimi")]
+    public void ASolutionIsTheOnlyInput(string row, string inputs, string expected)
+    {
+        _ = row;
+        foreach (var name in new[] { "A", "B", "D", "E", "F", "X" })
+        {
+            Directory.CreateDirectory(this.Full(name));
+        }
+
+        this.Write("S.kimisln", "Projects = {\"A/A.kimiproj\"}");
+        this.Write("T.kimisln", "Projects = {\"B/B.kimiproj\"}");
+        this.Write("U.kimisln", "Projects = true");
+        this.Write("A/A.kimiproj", "{}");
+        this.Write("B/B.kimiproj", "{}");
+        this.Write("C.kimi", "()");
+        this.Write("D/D.kimisln", "Projects = {\"D.kimiproj\"}");
+        this.Write("D/D.kimiproj", "{}");
+        this.Write("F/F.kimisln", "Projects = true");
+        this.Write("X/A.kimisln", "Projects = {}");
+        this.Write("X/B.kimisln", "Projects = {}");
+        var names = inputs.Split('|');
+        if (expected.StartsWith('='))
+        {
+            Assert.Equal(expected[1..].Split('|').Select(this.Full), this.Select(names));
+            return;
+        }
+
+        Assert.Equal(expected.Split('|').Select(this.Record), Assert.Throws<CommandInputException>(() => this.Select(names)).Messages);
     }
 
     [Theory]
@@ -382,6 +432,22 @@ public sealed class SolutionInputTest : IDisposable
     }
 
     private string Full(string name) => Path.GetFullPath(Path.Combine(this.directory, name));
+
+    // A selection record "kind:path,path": a, the rule naming the solutions; r, a solution's read; x, a directory's several solutions (as
+    // the directory lists them); e, a directory with neither; m, an input that cannot be resolved.
+    private string Record(string expected)
+    {
+        var paths = expected[2..].Split(',').Select(this.Full).ToArray();
+        return expected[0] switch
+        {
+            'a' => "A solution must be the only input: " + string.Join(", ", paths),
+            'r' => "Cannot load solution: " + paths[0],
+            'x' => "More than one solution file in directory: " + string.Join(", ", Directory.GetFiles(paths[0], "*" + Constants.KimiSolutionExtension)),
+            'e' => "No solution or project files found in directory: " + paths[0],
+            'm' => Assert.Single(Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(paths[0])).Messages),
+            _ => throw new ArgumentException("Unknown record kind: " + expected, nameof(expected)),
+        };
+    }
 
     // The selection alone (LoadForBuild): no project loads.
     private List<string> Select(params string[] names)

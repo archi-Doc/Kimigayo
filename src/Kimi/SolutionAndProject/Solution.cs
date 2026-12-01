@@ -174,76 +174,74 @@ public class Solution
             }
         }
 
-        // Tries to load solution file
+        // Each input's own selection, in input order; no solution is read before the rule below.
+        var solutions = new List<string>();
         foreach (var x in inputs)
         {
-            if (!Directory.Exists(x) && x.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase))
-            {// *.kimisln
-                if (!this.TryReadFile(x, logger))
+            if (!Directory.Exists(x))
+            {
+                // Resolve admits no file but a .kimisln, .kimiproj or .kimi.
+                if (x.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase))
                 {
-                    failures.Add("Cannot load solution: " + x);
+                    solutions.Add(x);
+                }
+                else
+                {
+                    projectList.Add(x);
                 }
 
-                goto SolutionLoaed;
+                continue;
+            }
+
+            try
+            {
+                // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is one error naming them.
+                switch (ListFiles(x, $"*{Constants.KimiSolutionExtension}"))
+                {
+                    case [var solution]:
+                        solutions.Add(Path.GetFullPath(solution));
+                        continue;
+                    case { Length: > 1 } found:
+                        failures.Add("More than one solution file in directory: " + string.Join(", ", found));
+                        continue;
+                }
+
+                // Load project file in directory
+                var previousCount = projectList.Count;
+                foreach (var y in ListFiles(x, $"*{Constants.KimiProjectExtension}"))
+                {
+                    projectList.Add(Path.GetFullPath(y));
+                }
+
+                if (projectList.Count == previousCount)
+                {
+                    failures.Add("No solution or project files found in directory: " + x);
+                }
+            }
+            catch (CommandInputException ex)
+            {
+                // The directory's listing failed: one error; its project search, which could fail only because of it, does not run.
+                failures.AddRange(ex.Messages);
             }
         }
 
-        // Tries to load solution file in directory
-        foreach (var x in inputs)
+        // IMPL 20.3.1: a solution, named or selected by a directory, must be the only input word; with any other, even the same solution
+        // again or one that fails, it is an error.
+        if (solutions.Count != 0 && args.Length > 1)
         {
-            if (Directory.Exists(x))
-            {
-                try
-                {
-                    // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is one error naming them.
-                    switch (ListFiles(x, $"*{Constants.KimiSolutionExtension}"))
-                    {
-                        case [var solution]:
-                            if (!this.TryReadFile(Path.GetFullPath(solution), logger))
-                            {
-                                failures.Add("Cannot load solution: " + solution);
-                            }
-
-                            goto SolutionLoaed;
-                        case { Length: > 1 } solutions:
-                            failures.Add("More than one solution file in directory: " + string.Join(", ", solutions));
-                            goto SolutionLoaed;
-                    }
-
-                    // Load project file in directory
-                    var previousCount = projectList.Count;
-                    foreach (var y in ListFiles(x, $"*{Constants.KimiProjectExtension}"))
-                    {
-                        projectList.Add(Path.GetFullPath(y));
-                    }
-
-                    if (projectList.Count == previousCount)
-                    {
-                        failures.Add("No solution or project files found in directory: " + x);
-                    }
-                }
-                catch (CommandInputException ex)
-                {
-                    // The directory's listing failed: one error; its project search, which could fail only because of it, does not run.
-                    failures.AddRange(ex.Messages);
-                }
-            }
+            failures.Add("A solution must be the only input: " + string.Join(", ", solutions));
         }
 
-        // Load project file
-        foreach (var x in inputs)
+        // Each solution's read is its own requirement (SPEC 23.1.2); with the rule met there is one.
+        foreach (var x in solutions)
         {
-            if (!Directory.Exists(x) &&
-                (x.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) || x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase)))
+            if (!this.TryReadFile(x, logger))
             {
-                projectList.Add(x);
+                failures.Add("Cannot load solution: " + x);
             }
         }
 
         this.SolutionFile.Projects.AddRange(projectList);
-
-SolutionLoaed:
-
         if (failures.Count != 0)
         {
             // SPEC 23.2.3: a selection failure has no unit results.
