@@ -33982,6 +33982,18 @@ Closure row of `MirCases.Branch`).
     `ParameterOf` over the solution's or row's view, bounded by the executed function's parameter count. Rejected: probing a lone
     signature (its misfit would gain a "none of 1" party); renting the whole `CallEvaluation` for a form with no slots; `Input`
     over a Function Type (no reader); `FnSig.InputCount` as the bound (2 for an accessor whose instance getter executes 1).
+  - **j (a Case construction).** A Case construction's row is `FnSig(BoundEnumCase)`: its payload Types in order, the enum's slots and
+    Origins, no receiver (SPEC 6.5.2, 10.8.1), with the identity Mapping. The solve's evidence-bound slots have one owner,
+    `UnsolvedSlots` over the row's binder, for calls and constructions alike, and the shared readers iterate the row's Mapping. The
+    order of SPEC 6.5.2 item 2 against 10.1 step 4 is the row's `FixedSlots`, never a mode. SolveConstruction's payload guard is
+    gone: a payload awaiting its call reads PrepareArgument's recorded-part row, its one reader (PLAN G1582); a2-2's reason for
+    keeping the guard (records could move) no longer holds: the fold moves no record (design-j d4.1, its twins). **Kept by
+    contract:**
+    - the Case's own driver (BU-2: no synthesized candidate through BindCallCore; one row, no ranking);
+    - `FixConstructionSlots`, the Case query (U7b) and `SolveConstructionOrigins` (no callee result premises; a selecting solve);
+    - `SlotSolution.Function`, the function rows' typed binder, read only by a candidate's operations; no Case path reads it.
+
+    **Kept until PLAN G152 (R7-I2):** the `callableContext` bool.
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
@@ -38033,6 +38045,7 @@ Closure row of `MirCases.Branch`).
     that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
   - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's fifth step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD (PLAN G1624). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables, and `Console.Out` is restored in the step's own `finally`. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
+  - Amended by R9-M21 (PLAN G1620): the Input error carries one message per independent failure, and each prints as its own record.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -38165,7 +38178,7 @@ Closure row of `MirCases.Branch`).
   - **Removed:** `TargetSelectionRequired_Kd`, which has no producer left. DiagnosticCode is not a closed vocabulary, so no owner
     approval is needed (M's ruling item 1).
     - The server's Product unit without a target is checked as `kimi check` without `--Target` (SPEC 23.4; the gap goes to K).
-    - Its Test unit without one keeps `TestTargetUnavailable_Kd` until PLAN G1617.
+    - Its Test unit without one keeps `TestTargetUnavailable_Kd` until PLAN G1617 (done: R9-M22).
   - **Moves the commit's Q13 list leaves out (implementation review N1, N2; M 12-01 05:0x):**
     - `restore` with an unconfigured `--Target`: resolution stops at the root's selection, so no other failure of the root's
       graph is reported (load, reference, InvalidConfiguration, LanguageMismatch, and the dependency's TargetMismatch the commit
@@ -38268,6 +38281,80 @@ Closure row of `MirCases.Branch`).
     text's command list; tatara's and toolchain's input checks and their usage texts.
   - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
     description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
+- **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
+  2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
+  WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
+  - Cause: `Solution.LoadForBuild`, every command's one selection, built a raw list each branch appended to, with no step owning
+    normalization, merging and order, and threw at the first failure.
+  - Rule: every selected path passes through `Solution.Retain` at the selection's one exit. Paths are absolute without `.` or `..`
+    segments, links unresolved (`TryReadFile` now normalizes fully qualified entries too). Paths the host compares equal
+    (`SourceIdentity.PathComparer`) select one unit under the smallest `/` spelling (`Spelling`) in Unicode scalar order
+    (`UnicodeNameHelper.ScalarOrder`), and the retained paths are sorted in that order. The kept text is the native spelling, which
+    records, project names and reads use; the `/` spelling is only the key, and S1015's `/3` reads `Spelling` for `unit.project`
+    rather than writing a second copy. Unit order reaches `Build` through the `Projects` dictionary's insertion order, which .NET does
+    not guarantee; a consumer that depends on it reads `SolutionFile.Projects`, as `kimi test` now does (its ordinal UTF-16 sort is
+    gone). `PrepareProject`'s `ContainsKey` is gone.
+  - Collected failures: the selection records each input's resolution failure (a failed input takes no further part), each
+    solution it cannot read, a directory with several `.kimisln` (one error naming them), each directory with neither solution nor
+    project, and each directory's listing failure (its project search then does not run), and throws them as one
+    `CommandInputException` before any project loads (SPEC 23.2.3: a selection failure has no unit results). A solution still ends
+    the selection, read or not; PLAN G1258 decides how it combines with other inputs. A repeated failing input gets one record per
+    argument (grouping is implementation-defined, SPEC 23.1.2).
+  - The failure type (amends R9-M12): `CommandInputException(params IReadOnlyList<string> messages)` publishes `Messages`, one per
+    independent failure and never empty; `Exception.Message` joins them for other readers. Renderers read `Messages`:
+    `CommandExecution` one Error line each (exit 1), `TestCommand` one `errors` entry each (exit 2), and the JSON envelope one
+    `ProjectLoadFailed_Kd` each (R9-M17's one-input limit keeps it at one).
+  - G1289's property is SPEC 23.2.3 :84's rule, under the host's string comparison: on Windows `a/A.kimi` and `a/A.KIMI` select one
+    unit under `a/A.KIMI` (G1273's spelled identity), also in a case-sensitive directory where they name two files; 8.3 short names
+    and links, which a string comparison does not see, select twice. Neither is a residual.
+  - Q13 (counted moves). Acceptance: on hosts that compare paths without case, `run a.kimi A.kimi`; (a) `check --Format json
+    S.kimisln`, S listing one project under two spellings (on Windows `a/A.kimi` and `a/A.KIMI`; on every host a fully qualified
+    entry with `..` beside its relative spelling): Blocked -> one unit; (b) `run S.kimisln` and `kimi test S.kimisln` on the same
+    lists (on Windows also `C:/w/A.kimiproj` beside `A.kimiproj`): rejected -> accepted; (c) on Windows, `A.kimi` and `a.kimi` in a
+    case-sensitive directory, or a listed spelling that names no file, merge, so only the smallest spelling is checked or built and
+    a line whose other file fails becomes accepted. A fully qualified POSIX entry with `..` moves, by reading, only the raw entry's
+    spelling in load-failure text (`Project.TryCreate` and `CreateFromSource` already apply `GetFullPath`; `File.Exists` normalizes
+    the same way, read in framework source, not probed). Added Input records (uncoded Input lines, 1 -> 2 each): `m1 m2`,
+    `missing E`, `E1 E2`, `E1 E2 D`, `missing.kimisln Bad.kimisln`, `missing D1` (D1's one `.kimisln` unreadable), `missing D` (D
+    holding two `.kimisln`). Unit results reorder into Unicode scalar order, `kimi test`'s too (its `projects`, the identity
+    conflict's owner, the run).
+  - Rejected: (i) the `/` spelling as the selected path (changes every downstream path and record; breaks `run --no-build`'s
+    match); (ii) sorting the native spelling (`\` against `/`); (iii) ordinal UTF-16 order; (iv) a second comparer in `Solution`;
+    (v) continuing past a solution's failure (decides G1258); (vi) returning failures (a new result type for six callers, where
+    R9-M12's type carries them).
+  - Tests: `SolutionInputTest.RepeatedPathsSelectOneUnitUnderTheSmallestSpelling` (gated on the owner's fact; G1289's row),
+    `TheHostPathComparisonIsPinned`, `ASolutionsEntriesAreNormalizedBeforeTheyMerge`,
+    `TheRetainedPathsAreSortedInUnicodeScalarOrder`, `EachIndependentSelectionFailureIsReported` and the one-error guard in
+    `SeveralSolutionsInADirectoryAreAnErrorAndANamedOneIsSelected`; `CommandExecutionTest.EachIndependentInputFailureIsItsOwnRecord`,
+    `CommandExecutionTest+ConsoleTests.OneFoldersTwoSpellingsFollowTheHostsPathComparison` and the U+FF21/U+1F600 row of
+    `SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs` (`kimi test`'s order);
+    `TataraCommandNativeTest+Fatal.ALaterProjectBuilds` places its valid project under `later/` so it builds last.
+- **R9-M22 The server's Test unit takes its target; test preparation decides (PLAN G1617)** (Middle, 2026-12-01; Major; under
+  R9-M16 and T-M55; design r0 aa37a88a, review ac10c335 ACCEPT WITH CONDITIONS, r0.1 a7301664; M's rulings 2 to 4)
+  - **Rule:** a Test key carries one of `Discover`'s product targets: the first with a row, else the first. An implicit source's
+    Test key carries its Product key's target. Test preparation for that target records the selection's failure or the row's
+    location-only `Unsupported_Kd`, as `kimi test --Target` does (SPEC 23.4; IMPL 20.3, 20.6.1). A key's empty target only means
+    no target could be established; it is checked as the command without `--Target`.
+  - **Publication:** a Test unit's record equal to its Product unit's (an unconfigured session target: PPF "The selected target is
+    not configured in this project.") merges under the existing equal-value rule, and `Publish` sends nothing new. This is not
+    SPEC 23.1.2's dependent suppression: each unit keeps its own record.
+  - **Removed:** `WorkspaceCheck.Check`'s Test-only clause, the implicit key's `TargetProfile.Find` test, and
+    `TestTargetUnavailable_Kd` (enum member and catalog row), which has no producer left. DiagnosticCode is not a closed
+    vocabulary, so no owner approval is needed (as R9-M16's `TargetSelectionRequired_Kd`).
+  - **Moves the commit's Q13 list leaves out** (implementation review N1, by reading; no test pins them): test preparation records
+    configuration, `ProjectFile.Test.Validate()` and `TestCatalog.InvalidProjectId` before the selection (Project.Testing.cs:33-43).
+    So a Test unit whose target has no row, or is unconfigured, now also publishes those Test-only records when its test settings,
+    TestSources or project id are invalid (the base published `TestTargetUnavailable_Kd` alone); the same holds for an implicit
+    source with a row-less session target whose file name is no valid project id. These are records added on a unit the base
+    already blocked (SPEC 23.4, 23.1.2).
+  - **Rejected:** keeping the code with the target in its text (still the server's own record, a second copy of IMPL 20.6.1's row
+    rule); sending `""` to the runner unchanged (an implicit source would take the host, and an explicit project would drop the
+    session's `--Target`); the server deciding the row from `ArtifactTarget` or `Find` (a second reader, T-M51, T-M55); dropping the
+    row preference (B7b8); a Test unit for the explicit no-selection project (SPEC 23.4's unit choice, outside this row).
+  - **Tests:** `LspProjectDiagnosticTest.ATestUnitTakesATargetWithARow` (the x86_64-unknown-linux-gnu row) and
+    `ATestUnitIsTestPreparationOfItsTarget` (an unconfigured session target; `allTargets` with no row; an implicit Application given a startup body;
+    a configured session target with no row), each waiting for the Test unit's log line and asserting the owner's one publication
+    after a `shutdown` barrier.
 
 ## Tatara (adopted 2026-11-19)
 
