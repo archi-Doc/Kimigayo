@@ -39,7 +39,7 @@ public sealed class CommandExecutionTest : IDisposable
     [Theory]
     [InlineData("missing input", null, false, "Input not found")]
     [InlineData("no project", null, false, "No solution or project files found")]
-    [InlineData("build usage", null, false, "Use kimi build --Manifest")]
+    [InlineData("build usage", null, false, "Use kimi build --Manifest <file>")]
     [InlineData("native usage", null, false, "is a native build's own child")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]

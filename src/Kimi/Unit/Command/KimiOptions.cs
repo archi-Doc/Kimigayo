@@ -227,7 +227,8 @@ public class KimiOptions
                         Kind.Value => " " + (listed is null ? placeholder ?? "<value>" : string.Join('|', listed)),
                         Kind.Boolean => " true|false",
                         Kind.BareBoolean => " [true|false]",
-                        _ => string.Empty, // A Flag takes no word; a Removed row names no command.
+                        Kind.Flag => string.Empty,
+                        _ => throw new InvalidOperationException($"No usage form for the option kind '{kind}'."), // A Removed row names no command, so none reaches here.
                     });
                 }
             }

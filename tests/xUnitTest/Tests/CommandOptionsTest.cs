@@ -107,6 +107,10 @@ public class CommandOptionsTest
     [InlineData("check", "kimi check <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json")]
     [InlineData("toolchain", "kimi toolchain verify\n  --Report <path>")]
     [InlineData("lsp", "kimi lsp")]
+    [InlineData("restore", "kimi restore <project>\n  --Target <value>")]
+    [InlineData("emit", "kimi emit <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]")]
+    [InlineData("run", "kimi run <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --no-build [true|false]")]
+    [InlineData("tatara", "kimi tatara")]
     [InlineData("test", "kimi test <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json\n  --list\n  --allow-empty\n  --no-parallel\n  --filter TEXT\n  --case ID\n  --jobs N\n  --timeout DURATION\n  --recovery-grace <value>\n  --results-dir <value>\n  --case-diagnostic-count <value>\n  --case-diagnostic-bytes <value>\n  --case-log-bytes <value>\n  --run-diagnostic-count <value>\n  --run-diagnostic-bytes <value>\n  --run-log-bytes <value>")]
     public void TheUsageIsTheTables(string command, string usage) => Assert.Equal(usage, KimiOptions.Usage(command).ReplaceLineEndings("\n"));
 
@@ -120,6 +124,13 @@ public class CommandOptionsTest
         Assert.DoesNotContain("--ToolchainRoot", all, StringComparison.Ordinal);
         Assert.DoesNotContain("--LlvmBin", all, StringComparison.Ordinal);
         Assert.DoesNotContain("Default", all, StringComparison.Ordinal);
+    }
+
+    // The Commands rows are in IMPL 20.3's order (its table's commands that Kimi registers): the usage of every command follows it.
+    [Fact]
+    public void TheCommandsAreInTheOrderOfImpl()
+    {
+        Assert.Equal(["restore", "check", "emit", "build", "run", "tatara", "test", "toolchain", "lsp"], KimiOptions.Commands.Select(x => x.Name));
     }
 
     // The commands CommandUnit registers are the Commands rows: the default command takes the empty name, the parser's default mark, and
