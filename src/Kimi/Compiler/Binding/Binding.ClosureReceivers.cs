@@ -194,15 +194,13 @@ public sealed partial class Binding
             if (node is VariableKoto { InitializerKoto: { } value } variable && variable.NameKoto.BoundSymbol is { Kind: BindingSymbolKind.Local } declared &&
                 this.PointerLocal(declared, variable))
             {
-                this.definitions.Add((declared, this.RootOf(value)));
-                this.holds.TryAdd(declared, Holds.None);
+                this.Define(declared, value);
             }
             else if (node is BinaryKoto { Akind: KotoKind.Equals } assignment &&
                 KotoHelper.UnwrapParentheses(assignment.Left).BoundSymbol is { Kind: BindingSymbolKind.Local } assigned &&
                 this.PointerLocal(assigned, assignment))
             {
-                this.definitions.Add((assigned, this.RootOf(assignment.Right)));
-                this.holds.TryAdd(assigned, Holds.None);
+                this.Define(assigned, assignment.Right);
             }
 
             node.VisitChildren(this);
@@ -220,6 +218,13 @@ public sealed partial class Binding
             }
 
             return null;
+        }
+
+        // A definition of a body local (Derive): the root its value is reached from.
+        private void Define(BindingSymbol local, Koto value)
+        {
+            this.definitions.Add((local, this.RootOf(value)));
+            this.holds.TryAdd(local, Holds.None);
         }
 
         // The root a value is reached from, Below's steps descended: a call's result, a literal or a binding (SPEC 5.2.1 condition 3).
