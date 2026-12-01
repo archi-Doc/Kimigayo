@@ -854,10 +854,6 @@
     Message="The target '{0}' is not supported by this compiler"
     Arguments="target:Text"
 
-  + Name="TestTargetUnavailable_Kd"
-    Category="Input"
-    Message="The tests of this project are not checked: testing requires a target with an executable profile"
-
   + Name="DocumentDesynchronized_Kd"
     Category="Input"
     Message="The editor document is out of sync with the language server; close and reopen it"

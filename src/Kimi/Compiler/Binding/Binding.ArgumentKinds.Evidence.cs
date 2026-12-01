@@ -60,28 +60,16 @@ public sealed partial class Binding
     {
         // F1 (R4-M164): each argument's root row after the late evidence pass (SolveLate): its parameter pattern as the candidate reads it
         // (Pattern), the pattern's instantiation by the slots solved so far and its part's contribution (PartContribution), a function of
-        // the part and the pattern, so every run of the candidate writes the same contribution (DECISIONS BU-99). A Case construction's is
-        // the same rule over its payloads (ContributePayloads).
+        // the part and the pattern, so every run of the candidate writes the same contribution (DECISIONS BU-99). A Case construction's
+        // row is the same rule (FnSig(BoundEnumCase)).
         internal readonly void Contribute()
         {
-            for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = this.Call.ArgumentNodes[i];
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
                 var type = pattern is null ? null : this.FrameType(pattern);
                 this.Rows[i] = new(i, -1, 0, part, pattern, type, this.Binding.PartContribution(part));
-            }
-        }
-
-        // F1 of a Case construction (R4-M164 U4): the call's rule over its payloads, each payload's declared Type its pattern, once its
-        // evidence and defaults have solved the slots.
-        internal readonly void ContributePayloads(ReadOnlySpan<Koto> payload)
-        {
-            for (var i = 0; i < payload.Length; i++)
-            {
-                var part = this.Call.ArgumentNodes[i];
-                var type = payload[i].BoundType is { } pattern ? this.FrameType(pattern) : null;
-                this.Rows[i] = new(i, -1, 0, part, payload[i].BoundType, type, this.Binding.PartContribution(part));
             }
         }
 
@@ -240,13 +228,13 @@ public sealed partial class Binding
         // tells whether any own Type applied.
         internal readonly Koto? DefaultArguments(PartKind kind, out bool applied)
         {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
             {
                 this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 applied = false;
                 Koto? misfit = null;
-                for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
                     misfit = this.DefaultPart(this.Call.ArgumentNodes[i], pattern, unsolved, kind, ref applied) ?? misfit;
@@ -258,21 +246,6 @@ public sealed partial class Binding
             {
                 this.Binding.ReturnSlotSet(unsolved);
             }
-        }
-
-        // SPEC 10.2.1, 6.5.2, 10.5.1: a Case construction's step of OwnTypeSteps, after its evidence: each payload's parts of `kind` at
-        // positions that hold an unsolved slot take their own Types. Each part that its default does not fit is bound at it for its own
-        // record, and one of them is returned.
-        internal readonly Koto? DefaultPayloads(ReadOnlySpan<Koto> payload, SlotSet unsolved, PartKind kind)
-        {
-            var applied = false;
-            Koto? misfit = null;
-            for (var i = 0; i < payload.Length; i++)
-            {
-                misfit = this.DefaultPart(this.Call.ArgumentNodes[i], payload[i].BoundType!, unsolved, kind, ref applied) ?? misfit;
-            }
-
-            return misfit;
         }
 
         // SPEC 10.5.1 bullet 2 (PLAN G1266, the owner's O-408 (a)): the gathered own Type `index` (ownTypes) at the end of its pass
