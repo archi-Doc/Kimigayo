@@ -155,11 +155,11 @@ public sealed class DependencyLockTest : IDisposable
 
     private DependencyResolution Resolution(bool dependency = false, string version = "1", string reference = "Use")
     {
-        var root = new DependencyNode("root", new(Path.Combine(this.directory, "Root.kimiproj"), new(), [], []), -1, string.Empty);
+        var root = new DependencyNode("root", new(Path.Combine(this.directory, "Root.kimiproj"), new(), []), -1, string.Empty);
         var nodes = new[] { root };
         if (dependency)
         {
-            var input = new DependencyInput(Path.Combine(this.directory, Guid.NewGuid().ToString("N"), "Library.kimiproj"), new() { PackageId = "library", PackageVersion = version }, [], [new("main.kimi", Kimi.Checking.SourceContent.FromBytes(Encoding.UTF8.GetBytes("SECRET_SOURCE_BYTES")))]);
+            var input = new DependencyInput(Path.Combine(this.directory, Guid.NewGuid().ToString("N"), "Library.kimiproj"), new() { PackageId = "library", PackageVersion = version }, [new("main.kimi", Kimi.Checking.SourceContent.FromBytes(Encoding.UTF8.GetBytes("SECRET_SOURCE_BYTES")))]);
             var child = new DependencyNode("library@" + version, input, 0, reference);
             root.Edges.Add(reference, child.Key);
             nodes = [root, child];

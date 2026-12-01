@@ -698,14 +698,14 @@ public class ClosureReceiverClassificationTest
         Assert.Equal((SemanticsKind.Ref, SemanticsKind.Uniq, "value"), (closure.CaseFreeReceiver, closure.Receiver, string.Join(",", closure.Captures.Where(x => x.BareReborrows).Select(x => x.Environment.Name))));
     }
 
-    // SPEC 13.7.1, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): an admitted misfit's value is the write's Error (O-241 (a)), whose
+    // SPEC 13.7.1, 23.1.2 (DECISIONS R7-M53; PLAN G396 (3), X3): an undecided placement's value is the write's Error (O-241 (a)), whose
     // children the HIR publisher takes no acquisition of, so a captured pair layer it holds is explained by the write's TypeMismatch_Kd
     // and marks nothing. It was R4-M145's net, an Unsupported_Kd at `value` beside the Language record.
     [Theory]
     [InlineData("value@follow")]
     [InlineData("(value, 1)")]
     [InlineData("value@ref")]
-    public void AnAdmittedMisfitsValueExplainsTheCaptureItHolds(string value)
+    public void AnUndecidedPlacementsValueExplainsTheCaptureItHolds(string value)
         => Assert.Equal(
             "TypeMismatch_Kd " + value,
             Records(PairHead + "    var h = func [value] () -> ()\n        var local: i32 = 0\n        local = " + value + "\n        _ = local\n    h()\n" + PairMain));
