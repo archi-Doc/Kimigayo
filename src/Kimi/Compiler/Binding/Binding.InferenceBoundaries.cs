@@ -11,7 +11,8 @@ public sealed partial class Binding
     // adaptation, or as the target projection of a pair slot (the one owner of the own-slot kinds). With MentionsSlots, its input is a
     // Type of the callee's declaration (a parameter pattern, S, or a Callable Constraint's subject or required signature), never a Type
     // of the call's scope, whose caller may be the callee or share its Container's slots (G1406-68). Whether a slot is open is its
-    // seeding's mark (SlotFrame.Open), and whether it is bound is the frame's; neither is read from a binding's symbol.
+    // seeding's mark (SlotFrame.OpenMarks), and whether it is bound is the frame's; neither is read from a binding's symbol or from its
+    // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
             type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
@@ -65,6 +66,36 @@ public sealed partial class Binding
         }
 
         return slots;
+    }
+
+    // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
+    // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
+    // owner holds no call slot (a value call's).
+    private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var count = CallSlotCount(owner);
+        var open = this.RentSlotSet(count);
+        try
+        {
+            for (var slot = 0; slot < count; slot++)
+            {
+                if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
+                {
+                    open.Add(slot);
+                }
+            }
+
+            return MentionsSlots(pattern, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
     }
 
     // G1406-72, G1406-74 (SPEC 10.5.2, 10.8, 8.2.3, 8.3.3; it supersedes G1406-66's closure-key rule): whether the Limited S reading
