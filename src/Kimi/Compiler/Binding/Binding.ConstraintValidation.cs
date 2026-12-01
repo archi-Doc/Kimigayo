@@ -646,7 +646,8 @@ public sealed partial class Binding
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
         var frame = this.BeginConsultation(use);
         var mark = this.BeginAnswer();
-        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, use);
+        var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
+        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -654,11 +655,11 @@ public sealed partial class Binding
             return;
         }
 
-        if (result == ConstraintProof.Unknown && mode == BindingMode.Final && this.InfersConditionOrigin(type, container))
+        if (result == ConstraintProof.Unknown && mode == BindingMode.Final && this.InfersConditionOrigin(read, container))
         {
             // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): the final Unknown over a condition's Origin slot that the occurrence leaves to
-            // its body's inference is judged only after that Origin's solve (ConstructorType, a local region's value, A5): until then
-            // the located limit (as Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
+            // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
+            // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
             this.DropConsultation(frame);
             this.Fail(written, BindingFailure.Unsupported);
         }
@@ -730,8 +731,8 @@ public sealed partial class Binding
             type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
-    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom, as a local's region) that a clause's
-    // Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
     // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
     private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
     {

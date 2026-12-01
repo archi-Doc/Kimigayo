@@ -913,28 +913,29 @@ public sealed partial class RecursiveContractTest
     // G1418's use proof (SPEC 6.1.4; 8.2.3: a struct without Type arguments is a constructed Type): a nominal instance's Origin-slot
     // input condition is proven at each written use. At `User during q` it needs q == static, which no premise proves (org-i, nu-i;
     // par-i's per-call Origin, 15.3.4; ctori-i's result `User during r`), a Proof-category record at the use; at `static` it is D's
-    // declared conformance (nu-v), and a conformance generic over D's Origin selects at the definition (og-v).
+    // declared conformance (nu-v), and a conformance generic over D's Origin selects at the definition (og-v). A `let` local's
+    // omitted slot is read at the use as its value (15.3.6, 15.4.4): `x@move` makes it static (loc2-v) or q (loc2-i).
     [InlineData("G1418", "org-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: Option<D.(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q) => ()\n", "UnprovenConstraint_Kd: func hold(x: User during q) => ()")]
     [InlineData("G1418", "nu-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: i32\nfunc hold(x: User during q) => ()\n", "UnprovenConstraint_Kd: func hold(x: User during q) => ()")]
     [InlineData("G1418", "nu-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    let p: i32\nfunc hold(x: User during static) => ()\n", "")]
     [InlineData("G1418", "og-v", "contract Sel<T>\n    associate Item\nstruct D {b}\n    Self is Sel<ref/i32 during b>\n    associate Sel<ref/i32 during b>.Item is i32\nstruct User {a}\n    let p: Option<(D during a).(Sel<ref/i32 during a>).Item>\nfunc hold(x: User during q) => ()\n", "")]
     [InlineData("G1418", "par-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\nfunc keep(x: User) -> i32\n    return x.p\n", "UnprovenConstraint_Kd: func keep(x: User) -> i32")]
     [InlineData("G1418", "ctori-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let item: ref/i32 during a\n    public init(item: ref/i32 during a) => self.item = item\nfunc make(r: ref/i32) -> User during r\n    return User.init(r)\n", "UnprovenConstraint_Kd: func make(r: ref/i32) -> User during r | Unsupported_Kd: return User.init(r)")]
+    [InlineData("G1418", "loc2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\nfunc keep(x: User during static) -> i32\n    let y: User = x@move\n    return y.p\n", "")]
+    [InlineData("G1418", "loc2-i", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\nfunc keep(x: User during q) -> i32\n    let y: User = x@move\n    return y.p\n", "UnprovenConstraint_Kd: func keep(x: User during q) -> i32 | UnprovenConstraint_Kd: let y: User = x@move")]
 
     // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): an occurrence that leaves to its body's inference an Origin slot its declaration's
-    // input condition names (a construction qualifier's omitted slot, a local's region) is judged before that Origin's solve, so its
-    // Unknown is the located limit, Unsupported_Kd, not a Proof record. Each program is valid: the result, the fit or the initializer
-    // makes `a` static, and the condition is D's declared conformance (8.2.3); the Explicit rows wait for PLAN G1418-B1.
+    // input condition names (a construction qualifier's omitted slot) is judged before that Origin's solve, so its Unknown is the
+    // located limit, Unsupported_Kd, not a Proof record. Each program is valid: the result or the fit makes `a` static, and the
+    // condition is D's declared conformance (8.2.3); the Explicit rows wait for PLAN G1418-B1.
     [InlineData("G1418", "ctort2-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32> during static\n    return UserT<i32>.init(1)\n", "Unsupported_Kd: return UserT<i32>.init(1)")]
     [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32> during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = UserT<i32>.init(1)")]
     [InlineData("G1418", "ctor2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User during static\n    return User.init(1)\n", "Unsupported_Kd: return User.init(1)")]
     [InlineData("G1418", "ctorr-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "Unsupported_Kd: let u = User.init(1)")]
-    [InlineData("G1418", "loc2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\nfunc keep(x: User during static) -> i32\n    let y: User = x@move\n    return y.p\n", "Unsupported_Kd: let y: User = x@move")]
     [InlineData("G1418", "ctor2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc make() -> User during static\n    return User.init(1)\n", "", Explicit = true)]
     [InlineData("G1418", "ctort2-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc make() -> UserT<i32> during static\n    return UserT<i32>.init(1)\n", "", Explicit = true)]
     [InlineData("G1418", "ctorr-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\n    public init(p: i32) => self.p = p\nfunc keep(x: User during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = User.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
     [InlineData("G1418", "ctortr-v", SelStatic + "struct UserT<T> {a}\n    D is Sel<ref/i32 during a>\n    public let p: T\n    public init(p: T)\n        self.p = p@move\nfunc keep(x: UserT<i32> during static) -> i32\n    return x.p\nfunc run() -> i32\n    let u = UserT<i32>.init(1)\n    return keep(u@move)\n", "", Explicit = true)]
-    [InlineData("G1418", "loc2-v", SelStatic + "struct User {a}\n    D is Sel<ref/i32 during a>\n    public let p: i32\nfunc keep(x: User during static) -> i32\n    let y: User = x@move\n    return y.p\n", "", Explicit = true)]
 
     // PLAN G1418-O1 (SPEC 15.2.2, 15.6.5): `origin q outlives static` proves q == static, yet the identity of the two Contract references
     // is Unknown, so the valid program keeps a Proof record at the use; the Explicit row waits for that row.
