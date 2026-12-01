@@ -548,6 +548,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool containsOpen;
     private readonly bool containsOpenSlot;
     private readonly bool hasAbstractPart;
+    private readonly ConstraintDependence namedInputs;
+    private readonly bool namesAssociatedProjection;
     private readonly int height;
 
     internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null)
@@ -607,7 +609,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         // of the Type, open when that instance is; it carries that instance's Origins (the held row, TyCtxt.HeldContext; O-560 (a)), which
         // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `stores` reads none). `slot` summarizes
         // the parts as PartsOf reads them (R7-P7b-3), so it reads the held row, and also a context-less Closure's or Item's own frame
-        // (`frame`, TyCtxt.OwnFrame). No other summary reads the frame: it is the Type's own identity, not an instance it is open in.
+        // (`frame`, TyCtxt.OwnFrame), as NamedInputs does (below). No other summary reads the frame: it is the Type's own identity, not an
+        // instance it is open in.
         if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
         {
             found |= held.carriesOrigin;
@@ -620,6 +623,24 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         slot |= frame is { carriesOriginOrSlot: true };
 
+        // SPEC 6.1.4 (DECISIONS BU-<n>): the inputs the Type names (NamedInputs), from the one per-part test over the Type and every part
+        // PartsOf reads: its own Origin arguments and components, then its held row's (TyCtxt.HeldInstance's rule: the held instance, else
+        // the own frame), whose own test is no part of this Type's.
+        var inputs = Binding.IsContractSelf(this) ? ConstraintDependence.ContractSelf : ConstraintDependence.None;
+        if ((kind == BoundTypeKind.Parameter && inputs == ConstraintDependence.None) ||
+            kind is BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
+            lengthExpression is not null || this.Origin is { Kind: not OriginKind.Static })
+        {
+            inputs |= ConstraintDependence.Inputs;
+        }
+
+        var projection = kind == BoundTypeKind.AssociatedProjection;
+        inputs |= PartInputs(this.OriginArguments, this.Components, ref projection);
+        if ((TyCtxt.HeldType(this) ?? frame) is { } row)
+        {
+            inputs |= PartInputs(row.OriginArguments, row.Components, ref projection);
+        }
+
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
         this.storesOrigin = stores;
@@ -627,6 +648,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         foreach (var argument in this.LengthArguments)
         {
             parameter |= argument is { IsConstant: false };
+            inputs |= argument is { IsConstant: false } ? ConstraintDependence.Inputs : ConstraintDependence.None;
             openSlot |= argument is { ContainsOpenSlot: true };
         }
 
@@ -643,6 +665,8 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.containsOpen = open;
         this.containsOpenSlot = openSlot;
         this.hasAbstractPart = abstractPart;
+        this.namedInputs = inputs;
+        this.namesAssociatedProjection = projection;
         this.height = height;
     }
 
@@ -861,6 +885,17 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this Type is abstract or has an abstract part, whose Loans its Origins do not show.</summary>
     internal bool HasAbstractPart => this.hasAbstractPart;
 
+    /// <summary>Gets the inputs this Type names (SPEC 6.1.4; DECISIONS BU-&lt;n&gt;) over its parts as Binding.PartsOf reads them, its held
+    /// row's included: <see cref="ConstraintDependence.ContractSelf"/> for a Contract's Self; <see cref="ConstraintDependence.Inputs"/> for
+    /// another Type parameter, a target projection, a Semantics application or adaptation, a length expression or non-constant length
+    /// argument, and a non-static Origin. Computed once at construction; an associated projection is
+    /// <see cref="NamesAssociatedProjection"/>'s.</summary>
+    internal ConstraintDependence NamedInputs => this.namedInputs;
+
+    /// <summary>Gets a value indicating whether this Type or a part Binding.PartsOf reads, its held row's included, is an associated
+    /// projection: the input Binding.DependentType counts while that projection is unresolved.</summary>
+    internal bool NamesAssociatedProjection => this.namesAssociatedProjection;
+
     /// <summary>Gets the static mode of an obj, rc or arc handle; null for any other Type.</summary>
     internal ObjectHandleMode? HandleMode => this is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc, Components.Count: 1 } ? new(this.Semantics) : null;
 
@@ -983,6 +1018,25 @@ public sealed class BoundType : IEquatable<BoundType?>
         }
 
         return false;
+    }
+
+    // The inputs one row of a Type's parts names (NamedInputs): a non-static Origin (an empty slot, a container reference's own Origin
+    // slot Binding.FormReference leaves empty, names none), and each Type part's own NamedInputs.
+    private static ConstraintDependence PartInputs(IReadOnlyList<BoundOrigin> origins, IReadOnlyList<BoundType> types, ref bool projection)
+    {
+        var found = ConstraintDependence.None;
+        for (var i = 0; i < origins.Count; i++)
+        {
+            found |= origins[i] is { Kind: not OriginKind.Static } ? ConstraintDependence.Inputs : ConstraintDependence.None;
+        }
+
+        for (var i = 0; i < types.Count; i++)
+        {
+            found |= types[i].namedInputs;
+            projection |= types[i].namesAssociatedProjection;
+        }
+
+        return found;
     }
 }
 

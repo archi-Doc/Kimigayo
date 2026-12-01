@@ -143,91 +143,22 @@ public sealed partial class Binding
     private BindingScope? ArmScope(MatchKoto match, Koto body)
         => KotoHelper.IsSelectionBody(match, body) ? this.scopes.GetValueOrDefault(match.Arms[body.SelectionArm].Pattern) : null;
 
-    // Whether a Type depends on a generic input other than a Contract's Self (TypeDependence's Inputs). An existence walk: each distinct
-    // part visited once (DECISIONS BU-19, BU-55).
+    // Whether a Type depends on a generic input other than a Contract's Self: its column's Inputs (BoundType.NamedInputs; DECISIONS
+    // BU-<n>), and with `unresolvedProjection` an associated projection among its parts (NamesAssociatedProjection).
     private bool DependentType(BoundType type, bool unresolvedProjection = true)
-        => (this.InputsOf(type, unresolvedProjection, ConstraintDependence.Inputs) & ConstraintDependence.Inputs) != 0;
+        => (type.NamedInputs & ConstraintDependence.Inputs) != 0 || (unresolvedProjection && type.NamesAssociatedProjection);
 
     // SPEC 6.1.4: whether a Type names an input, a Contract's Self included: the fact Role reads (TypeInputs). An absent Type names none.
     // PendingAssociatedType and ProjectionSpecification read it for a projection's subject and Contract reference.
-    private bool NamesInputs(BoundType? type)
-        => type is not null && this.InputsOf(type, false, ConstraintDependence.Inputs | ConstraintDependence.ContractSelf) != 0;
+    private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
 
-    // TypeDependence's walk of one Type, in a query of its own.
-    private ConstraintDependence InputsOf(BoundType type, bool unresolvedProjection, ConstraintDependence wanted)
-    {
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.TypeDependence(type, query, unresolvedProjection, wanted);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
-    // SPEC 6.1.4: the inputs a Type names, each distinct part visited once in `query`, until `wanted` is found: ContractSelf for a Contract's
-    // Self (IsContractSelf); Inputs for another Type parameter, a target projection, a Semantics application or adaptation, a length
-    // expression or non-constant length, a non-static Origin, and an associated projection with `unresolvedProjection`. The one per-part
-    // test of DependentType and of the interner's Dependence (TypeInputs).
-    private ConstraintDependence TypeDependence(BoundType part, uint query, bool unresolvedProjection, ConstraintDependence wanted)
-    {
-        var found = IsContractSelf(part) ? ConstraintDependence.ContractSelf : ConstraintDependence.None;
-        if ((part.Kind == BoundTypeKind.Parameter && found == ConstraintDependence.None) ||
-            part.Kind is BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
-            (unresolvedProjection && part.Kind == BoundTypeKind.AssociatedProjection) || part.LengthExpression is not null ||
-            part.Origin is { Kind: not OriginKind.Static })
-        {
-            found |= ConstraintDependence.Inputs;
-        }
-
-        foreach (var length in part.LengthArguments)
-        {
-            found |= length is { IsConstant: false } ? ConstraintDependence.Inputs : ConstraintDependence.None;
-        }
-
-        var parts = this.PartsOf(part);
-        for (var i = 0; i < parts.Origins.Count; i++)
-        {
-            found |= parts.Origins[i].Kind != OriginKind.Static ? ConstraintDependence.Inputs : ConstraintDependence.None;
-        }
-
-        for (var i = 0; (found & wanted) != wanted && i < parts.Types.Count; i++)
-        {
-            if (this.FirstVisit(parts.Types[i], query))
-            {
-                found |= this.TypeDependence(parts.Types[i], query, unresolvedProjection, wanted);
-            }
-        }
-
-        return found;
-    }
-
-    // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, one walk at insertion over its subject, its
-    // required Type and its Contract reference (ContractReferenceType, after its Type is tested as SubstituteConstraint does, so an own
-    // reference collapsed to its symbol counts its arguments); the constructor joins its operands'.
+    // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
+    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
+    // operands'.
     private ConstraintDependence TypeInputs(in ConstraintKey key)
-    {
-        var reference = key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract) : null;
-        if (key.Subject is null && key.RequiredType is null && reference is null)
-        {
-            return ConstraintDependence.None;
-        }
-
-        const ConstraintDependence all = ConstraintDependence.Inputs | ConstraintDependence.ContractSelf;
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            var found = key.Subject is { } subject ? this.TypeDependence(subject, query, false, all) : ConstraintDependence.None;
-            found |= found != all && key.RequiredType is { } required ? this.TypeDependence(required, query, false, all) : ConstraintDependence.None;
-            return found | (found != all && reference is not null ? this.TypeDependence(reference, query, false, all) : ConstraintDependence.None);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
+        => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
+            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
