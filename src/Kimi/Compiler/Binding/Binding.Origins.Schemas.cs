@@ -119,6 +119,7 @@ public sealed partial class Binding
             for (var i = 0; i < schema!.GenericSlots.Count; i++)
             {
                 schema.GenericSlots[i].OriginVariance = OriginVariance.Unused;
+                schema.GenericSlots[i].Position = StoragePosition.Unstored;
                 if (i >= parameters.Count)
                 {
                     continue;

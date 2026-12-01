@@ -142,12 +142,14 @@ public sealed partial class Binding
                 schema.Origins[0].Variance = OriginVariance.Covariant;
                 schema.Origins[0].Requirement = new(LoanRequirement.Ref, default);
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
+                schema.GenericSlots[0].Position = StoragePosition.Stored;
             }
 
             // SPEC 15.3.5: a Loan<T> Field is analyzed as storing its borrow Type T.
             if (node.BoundSymbol?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
             {
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
+                schema.GenericSlots[0].Position = StoragePosition.Stored;
             }
 
             if (!OriginRequirementRows.TryGetValue(node, out var work))

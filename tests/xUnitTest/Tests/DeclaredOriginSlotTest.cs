@@ -13,6 +13,14 @@ namespace XunitTest;
 // and a projection of a slot its Type does not declare, are each reported once at the name, relating the header.
 public class DeclaredOriginSlotTest
 {
+    // SPEC 15.3.5 (O-541 (i); PLAN G1466): Reader stores its Type argument only in a stored Function Type's signature and Marker stores
+    // it nowhere; P stores its pair's target T (SPEC 8.1.1).
+    internal const string Reader = "struct Reader<T>\n    let call: (T) -> i32\n";
+
+    internal const string Marker = "struct Marker<T>\n    let count: i32\n";
+
+    internal const string PairTarget = "struct P<s/T>\n    s is ref or uniq\n    let x: Option<T>\n";
+
     private const string Main = "public func main() => ()\n";
 
     private const string SlotW = "struct W {s}\n    public var items: Array<ref/i32 during s>\n    public init(items: Array<ref/i32 during s>) => self.items = items@move\n";
@@ -24,8 +32,10 @@ public class DeclaredOriginSlotTest
 
     private const string Mixed = "struct Mixed {m}\n    let keep: ref/i32 during m\n    let call: (uniq/i32 during m) -> i32\n";
 
-    // Declared after the Box that names it, so Box's requirement fixed point reaches Reader's variance through an edge (R7-P7b-3).
-    private const string Reader = "struct Reader<T>\n    let call: (T) -> i32\n    public init(call: (T) -> i32) => self.call = call@move\n";
+    // Q stores its pair's target only in a signature; Cell stores a `uniq` Field.
+    private const string PairSignature = "struct Q<s/T>\n    s is ref or uniq\n    let call: (T) -> i32\n";
+
+    private const string Cell = "struct Cell {c}\n    let r: uniq/i32 during c\n";
 
     [Theory]
     [InlineData("public struct View<T> {source}\n    private let data: ref/T during buffer\n", "buffer", "header", "{source}")]
@@ -160,7 +170,9 @@ public class DeclaredOriginSlotTest
     // (`ref or uniq`; a `uniq` binder beside an `owner or ref` one) or another Field keeps it. A stored Function Type's signature stores
     // nothing (SPEC 15.2.4), so a slot only its layers state is Phantom too (PLAN G1456): in a parameter, through a nested slot bound to
     // it, in a result, under a double reversal, in a pair binder's case, and at a projection of the slot; a Field keeping it beside a
-    // signature's `uniq` layer keeps it.
+    // signature's `uniq` layer keeps it. A Type argument is stored where its declaration stores the parameter (O-541 (i); PLAN G1466):
+    // a slot only Reader's or Marker's argument states is Phantom, as is one only a pair's target states in a signature (Q), while a
+    // stored target (P), a pair argument's outer Origin and the entries of a Dictionary's owning iterator keep theirs.
     [Theory]
     [InlineData("struct W<T> {s}\n    let p: raw/T during s", "InvalidOriginBinding_Kd: raw/T during s")]
     [InlineData("struct W<T> {s}\n    let keep: Loan<ref/T during s>\n    let p: raw/T during s", null)]
@@ -182,6 +194,14 @@ public class DeclaredOriginSlotTest
     [InlineData(Mixed + "    let at: raw/i32 during m", null)]
     [InlineData("struct C {s}\n    let call: (ref/i32 during s) -> i32\nfunc f(c: ref/C, p: raw/i32 during c.s) => ()", "InvalidOriginBinding_Kd: raw/i32 during c.s")]
     [InlineData("struct C {s}\n    let call: (ref/i32 during s) -> i32\nfunc f(c: ref/(C during a), p: raw/i32 during a) => ()", "InvalidOriginBinding_Kd: raw/i32 during a")]
+    [InlineData(Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\n    let at: raw/i32 during f", "InvalidOriginBinding_Kd: raw/i32 during f")]
+    [InlineData(Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\n    let at: raw/i32 during a", "InvalidOriginBinding_Kd: raw/i32 during a")]
+    [InlineData(
+        "struct View {v}\n    let r: ref/i32 during v\n" + PairSignature + "struct U {a, b}\n    origin a outlives b\n    let q: Q<ref/(View during a) during b>\n    let at: raw/i32 during a",
+        "InvalidOriginBinding_Kd: raw/i32 during a")]
+    [InlineData("struct View {v}\n    let r: ref/i32 during v\n" + PairTarget + "struct U {a, b}\n    origin a outlives b\n    let p: P<ref/(View during a) during b>\n    let at: raw/i32 during a", null)]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "struct User {r, q}\n    let holder: Holder<uniq/i32 during r> during q\n    let at: raw/i32 during q", null)]
+    [InlineData("struct Keep {a}\n    let it: DictionaryOwningIterator<i32, ref/i32 during a>\n    let at: raw/i32 during a", null)]
     public void ARawLayerStatesNoPhantomSlot(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
 
@@ -206,18 +226,31 @@ public class DeclaredOriginSlotTest
         => Assert.Equal(label, Assert.Single(DiagnosticCorpus.Check(declarations + "\n" + Main).Diagnostics).Label);
 
     // SPEC 15.2.4, 15.3.5, 15.4.2 (PLAN G1456): a stored Function Type's `uniq` layer is no use of its slot, so `static` supplies a slot
-    // only such a layer states (Sink) or a `ref` Field keeps beside it (Mixed).
+    // only such a layer states (Sink) or a `ref` Field keeps beside it (Mixed). So it does a slot only a Type argument states that its
+    // declaration stores in a signature or nowhere, a pair's target included (O-541 (i); PLAN G1466), and not one the declaration also
+    // stores (the slot's strongest reach), a pair's stored target or an owning iterator's element.
     [Theory]
-    [InlineData("struct Sink {s}\n    let call: (uniq/i32 during s) -> i32\nfunc f(x: Sink during static) => ()")]
-    [InlineData(Mixed + "func f(x: Mixed during static) => ()")]
-    public void StaticSuppliesASlotOnlyASignatureMakesUniq(string declarations)
-        => Assert.Empty(RawPointerSyntaxTest.Records(declarations));
+    [InlineData("struct Sink {s}\n    let call: (uniq/i32 during s) -> i32\nfunc f(x: Sink during static) => ()", null)]
+    [InlineData(Mixed + "func f(x: Mixed during static) => ()", null)]
+    [InlineData(Reader + "struct Feed2 {f}\n    let reader: Reader<uniq/i32 during f>\nfunc keep(x: Feed2 during static) => ()", null)]
+    [InlineData(Marker + "struct Tagged2 {a}\n    let marker: Marker<uniq/i32 during a>\nfunc keep(x: Tagged2 during static) => ()", null)]
+    [InlineData(Cell + PairSignature + "struct U2 {a}\n    let q: Q<ref/(Cell during a) during a>\nfunc keep(x: U2 during static) => ()", null)]
+    [InlineData(Reader + "    let value: T\nstruct Feed2 {f}\n    let reader: Reader<uniq/i32 during f>\nfunc keep(x: Feed2 during static) => ()", "f")]
+    [InlineData(Marker + "    let value: T\nstruct Tagged2 {a}\n    let marker: Marker<uniq/i32 during a>\nfunc keep(x: Tagged2 during static) => ()", "a")]
+    [InlineData(Cell + PairTarget + "struct U2 {a}\n    let p: P<ref/(Cell during a) during a>\nfunc keep(x: U2 during static) => ()", "a")]
+    [InlineData("struct Keep2 {a}\n    let it: DictionaryOwningIterator<i32, uniq/i32 during a>\nfunc keep(x: Keep2 during static) => ()", "a")]
+    [InlineData("struct Keep3 {a}\n    let it: FixedArrayOwningIterator<uniq/i32 during a, [2 of uniq/i32 during a]>\nfunc keep(x: Keep3 during static) => ()", "a")]
+    public void StaticSuppliesASlotOnlyASignatureMakesUniq(string declarations, string? slot)
+        => Assert.Equal(
+            slot is null ? [] : [$"{nameof(DiagnosticCode.InvalidOriginBinding_Kd)}: static cannot supply uniq for Origin slot {slot}"],
+            DiagnosticCorpus.Check(declarations + "\n" + Main).Diagnostics.Select(static x => $"{x.Code}: {x.Label}"));
 
     // SPEC 15.3.5, 15:393, 03:102 (R7-P7b-3): a declaration's slot variance reads its Field Closures as stored Function Types, a call
     // signature being a variance position and no use: a slot only an input names is contravariant (kd, in a Tuple kdt, a Type slot bxc;
     // gr2's T through Reader's input is covariant, so gr2i's widening fails), one only a result names covariant (kc), and one a Field and
     // an input both name invariant (bxn). A held part (the instance a Closure or Item holds) that no signature names is an invariant
     // position and no use (bu, bo; mix through Box's Closure; pkn through pk's Item), so those narrowings fail; gr's T stays covariant.
+    // Reader is declared after the Box that names it, so Box's requirement fixed point reaches Reader's variance through an edge.
     [Theory]
     [InlineData("kd", "struct Keep {a}\n    public var g = func [] (y: ref/i32 during a) -> isize => 4\n    public init() => ()\n", "Keep during q", "Keep during p", null)]
     [InlineData("kdt", "struct Keep {a}\n    public var g = (func [] (y: ref/i32 during a) -> isize => 4, 1)\n    public init() => ()\n", "Keep during q", "Keep during p", null)]

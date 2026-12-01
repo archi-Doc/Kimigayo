@@ -35,6 +35,19 @@ public sealed class PairVarianceTest
     private const string UniqTargetV = "    origin a outlives c\n    public let x: uniq/(s/T during a) during c\n    public let k: ref/i32 during a\n" +
         "func shorten(x: V<i32>{w}, y: ref/i32 during e) -> V<i32>{z}\n    origin w.a outlives e\n    origin w.c outlives e\n    origin z.a == e\n    origin z.c == e\n    return x@move";
 
+    // A shared Field over View's one slot, the target of P's and Q's pair arguments (PLAN G1466).
+    private const string View = "struct View {v}\n    let r: ref/i32 during v\n";
+
+    // Iterators whose Item names their Origin covariantly (Cursor) and contravariantly (Cv), and a declaration storing a stored projection
+    // of its Type argument (PLAN G1466).
+    private const string Cursor = "struct Cursor {at}\n    Self is Iterator\n    associate Iterator.Item is ref/i32 during at\n    let r: ref/i32 during at\n" +
+        "    public func next(self: uniq/Self) -> Option<ref/i32 during at> => .None\n";
+
+    private const string ContraItem = "struct Cv {at}\n    Self is Iterator\n    associate Iterator.Item is (ref/i32 during at) -> i32\n    let v: ref/i32 during at\n" +
+        "    public func next(self: uniq/Self) -> Option<(ref/i32 during at) -> i32> => .None\n";
+
+    private const string KeepItem = "struct Keep<I>\n    I is Iterator\n    let item: Option<I.Item>\n";
+
     // The target of an exclusive-admitting layer is invariant: the result fit requires a == b, as the concrete uniq form does.
     [Theory]
     [InlineData("s is owner or uniq")]
@@ -119,10 +132,73 @@ public sealed class PairVarianceTest
         RhStruct + "struct P<s/T> {a, b}\n    s is owner or ref\n" + HeldFields + "func read(p: P<ref/i32 during t>{q}, w: ref/i32, t: ref/i32) -> ref/i32 during w\n    origin q.a == w\n" +
         "    return p.held@follow.r\nfunc leak(px: P<ref/i32 during t>{k}, t: ref/i32) -> i32\n    let gone = 2\n    return read(px@move, gone@ref, t)@follow",
         false)]
+    // A Type argument takes its variance where its declaration stores the parameter (O-541 (i); PLAN G1466): Feed's slot, which only
+    // Reader's signature reaches, is contravariant, and Tagged's, which Marker stores nowhere, invariant. Every occurrence of a pair slot
+    // counts, the original and its bare target (SPEC 8.1.1): P, storing the target in Option<T>, is covariant in its slot, and Q, which
+    // states it in a stored Function Type's parameter beside the covariant original, invariant.
+    [InlineData(DeclaredOriginSlotTest.Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\nfunc shorten(x: Feed during a, y: ref/i32 during b) -> Feed during b\n    origin a outlives b\n    return x@move", true)]
+    [InlineData(DeclaredOriginSlotTest.Reader + "struct Feed {f}\n    let reader: Reader<ref/i32 during f>\nfunc lengthen(x: Feed during b, y: ref/i32 during a) -> Feed during a\n    origin a outlives b\n    return x@move", false)]
+    [InlineData(DeclaredOriginSlotTest.Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\nfunc shorten(x: Tagged during a, y: ref/i32 during b) -> Tagged during b\n    origin a outlives b\n    return x@move", true)]
+    [InlineData(DeclaredOriginSlotTest.Marker + "struct Tagged {a}\n    let marker: Marker<ref/i32 during a>\nfunc lengthen(x: Tagged during b, y: ref/i32 during a) -> Tagged during a\n    origin a outlives b\n    return x@move", true)]
+    [InlineData(
+        View + DeclaredOriginSlotTest.PairTarget + "func shorten(x: P<ref/(View during a) during c>, y: ref/i32 during b) -> P<ref/(View during b) during c>\n    origin a outlives b\n    return x@move",
+        false)]
+    [InlineData(
+        View + DeclaredOriginSlotTest.PairTarget + "func lengthen(x: P<ref/(View during b) during c>, y: ref/i32 during a) -> P<ref/(View during a) during c>\n    origin a outlives b\n    return x@move",
+        true)]
+    [InlineData(
+        View + "struct Q<s/T> {q}\n    s is ref\n    let w: s/T during q\n    let call: (T) -> i32\n" +
+        "func shorten(x: Q<ref/(View during a) during c> during d, y: ref/i32 during b) -> Q<ref/(View during b) during c> during d\n    origin a outlives b\n    return x@move",
+        true)]
+    [InlineData(
+        View + "struct Q<s/T> {q}\n    s is ref\n    let w: s/T during q\n" +
+        "func shorten(x: Q<ref/(View during a) during c> during d, y: ref/i32 during b) -> Q<ref/(View during b) during c> during d\n    origin a outlives b\n    return x@move",
+        false)]
     public void AVariancePositionCountsInEveryCase(string declarations, bool unproven)
         => Assert.Equal(
             unproven ? [nameof(DiagnosticCode.UnprovenOriginRelation_Kd)] : [],
             DiagnosticCorpus.Check(declarations + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code));
+
+    // A Type slot or Origin reached through a stored associated projection's base is held Invariant: the projection's base and Contract
+    // reference pass at sign 0 (SPEC 15.3.5; the owner's O-594 (a), PLAN G1466p-V). fv (Item uses the Origin contravariantly), r65-twice
+    // (twice) and r65-none (not at all) are invalid fits that dev accepts (Q17 class 1); fv-pair, the pair target's form, keeps dev's
+    // rejection. r65's branches differ only in an invariant Origin, so the selection's join fails in its Origins alone, which dev reports
+    // as FailJoin's located Unsupported_Kd (SPEC 14.9.2 step 2 relates Origins only; PLAN G1547). The rest are valid by SPEC 15.3.5 under
+    // O-580 (c); held Invariant by the owner's O-594 (a) until PLAN G1466p-V: the projection alone, beside its base, nested, in a stored
+    // Function Type's signature, and beside a pair original.
+    [Theory]
+    [InlineData(ContraItem + KeepItem + "func f(k: Keep<Cv during long>) -> Keep<Cv during short>\n    origin long outlives short\n    return k@move", "UnprovenOriginRelation_Kd")]
+    [InlineData(
+        "struct Cw {at}\n    Self is Iterator\n    associate Iterator.Item is (ref/i32 during at, (ref/i32 during at) -> i32)\n    let r: ref/i32 during at\n" +
+        "    public func next(self: uniq/Self) -> Option<(ref/i32 during at, (ref/i32 during at) -> i32)> => .None\n" + KeepItem +
+        "func pick(c: bool, x: Keep<Cw during p>, y: Keep<Cw during q>) -> Keep<Cw during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
+        "Unsupported_Kd")]
+    [InlineData(
+        "struct Cn2 {at}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let r: ref/i32 during at\n    public func next(self: uniq/Self) -> Option<i32> => .None\n" + KeepItem +
+        "func pick(c: bool, x: Keep<Cn2 during p>, y: Keep<Cn2 during q>) -> Keep<Cn2 during p>\n    origin q outlives p\n    let k = if c => x@move else => y@move\n    return k@move",
+        "Unsupported_Kd")]
+    [InlineData(
+        ContraItem + "struct KeepP<s/T>\n    s is ref\n    T is Iterator\n    let item: Option<T.Item>\n" +
+        "func fp(k: KeepP<ref/(Cv during long) during c>) -> KeepP<ref/(Cv during short) during c>\n    origin long outlives short\n    return k@move",
+        "UnprovenOriginRelation_Kd")]
+    [InlineData(Cursor + KeepItem + "func g(k: Keep<Cursor during long>) -> Keep<Cursor during short>\n    origin long outlives short\n    return k@move", "UnprovenOriginRelation_Kd")]
+    [InlineData(
+        Cursor + "struct Keep2<I>\n    I is Iterator\n    let it: I\n    let item: Option<I.Item>\n" +
+        "func g(k: Keep2<Cursor during long>) -> Keep2<Cursor during short>\n    origin long outlives short\n    return k@move",
+        "UnprovenOriginRelation_Kd")]
+    [InlineData(
+        Cursor + KeepItem + "struct User {a}\n    let keep: Keep<Cursor during a>\nfunc g(u: User during long) -> User during short\n    origin long outlives short\n    return u@move",
+        "UnprovenOriginRelation_Kd")]
+    [InlineData(
+        Cursor + "struct KF<I>\n    I is Iterator\n    let f: (I.Item) -> i32\nfunc g(k: KF<Cursor during short>) -> KF<Cursor during long>\n    origin long outlives short\n    return k@move",
+        "UnprovenOriginRelation_Kd")]
+    [InlineData(
+        Cursor + "struct KP2<s/T> {q}\n    s is ref\n    T is Iterator\n    let w: s/T during q\n    let item: Option<T.Item>\n" +
+        "func shorten(x: KP2<ref/(Cursor during a) during c> during d, y: ref/i32 during b) -> KP2<ref/(Cursor during b) during c> during d\n" +
+        "    origin a outlives b\n    return x@move",
+        "UnprovenOriginRelation_Kd")]
+    public void AStoredProjectionsBaseIsHeldInvariant(string declarations, string code)
+        => Assert.Equal([code], DiagnosticCorpus.Check(declarations + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code));
 
     // SPEC 15.3.5 (O-576 (a)), pairUniqLeak: in P's uniq case `write` stores `w` through `held`'s `uniq` layer into the caller's Rh, so
     // `a` is invariant and `leak` cannot shorten `k.a` to its local `gone`: the borrow cannot outlive it, and its loan conflicts.
