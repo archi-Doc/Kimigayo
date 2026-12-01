@@ -142,13 +142,12 @@ internal sealed partial class MirBorrows
     // R-C (SPEC 5.7 Reading a Field through a dereference, 15.6 Addresses, 15.6 Holders): after the walk, where Exposed is final
     // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner check per lent position of
     // its Place (its frontier: Owner's state at its run's end, the owner Place and its node, whose representative's positions Stores
-    // reads), else (a cycle of borrows) by one over its own steps. Over a position, an owner step gives the own-step entry of the body
+    // reads). Over a position, an owner step gives the own-step entry of the body
     // Place it applies to (MirBorrows.Lent's Applied, G1276): direct where that Place passes no borrow or raw Deref (a closed position's
     // root for the first step; a later step's Prefix row from that root where it continues the previous step's Place by that step, or any
     // step's in the first segment), else past its last Deref (the step's Prefix row from the root of the walk past whose Deref it follows:
     // a lender's own Place, an open position's Deref, or the Place's own: the base's row); none, -1 for a closed position and Unplaced for
-    // an open one. Over the own steps, an owner past the last Deref gives its entry past one (the base's row); none, Unplaced. One
-    // position is the row's entry; several make a row (rows): its open positions' entries, then its closed ones' with their origins,
+    // an open one. One position is the row's entry; several make a row (rows): its open positions' entries, then its closed ones' with their origins,
     // each (origin, entry) once, indexed by (row, origin), which Values' Layered selects by the read's parents. Every position is made
     // before any entry, and no own-step entry, here or in the walk, refuses a lender: it exposes its owner's storage only (OwnerExposed),
     // and no position is followed through an owner (Lender refuses a struct's and a Case's stores).
@@ -165,12 +164,12 @@ internal sealed partial class MirBorrows
             var place = new MirPlace(root, projection);
             var type = cases.TypeOf(place);
             var positions = this.LentPositions(span);
-            var entry = Unplaced;
+            int entry;
             if (positions.Length == 1)
             {
                 entry = this.OwnEntry(positions[0], type, location);
             }
-            else if (positions.Length > 1)
+            else
             {
                 entry = Rowed - this.rows.Count;
                 this.rows.Add((this.rowEntries.Count, 0, 0));
@@ -184,11 +183,6 @@ internal sealed partial class MirBorrows
                         }
                     }
                 }
-            }
-            else if (this.Owned(place, type) is var at and >= 0)
-            {
-                // A cycle of borrows: the own steps.
-                entry = this.OwnStep(place with { Projection = this.walk[at].Prefix }, location);
             }
 
             this.ownCount -= entry == -1 ? 1 : 0;

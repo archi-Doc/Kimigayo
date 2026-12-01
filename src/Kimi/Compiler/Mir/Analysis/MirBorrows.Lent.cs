@@ -16,7 +16,10 @@ namespace Kimi.Compiler.Mir;
 // exactly (LentClosed). Where a branch meets no one borrow (an argument's, a call's result, into a part or written through a pointer
 // (ExposedHolder; an own-step entry's OwnerExposed is not read), a reference a Storage or PairAcquire stores met with steps left, or a
 // Ref's with steps left that begin with no Deref, a Downcast, a Cast, an Adt or Fill aggregate, a fork met with steps left, a cycle of
-// stores), the key is open: its position is opened at that Deref, its run the steps after it. A cycle of borrows lends none (-1).
+// stores), the key is open: its position is opened at that Deref, its run the steps after it. Keys and borrows that reach one another
+// (a cycle of stores, design §3 Store cycles) are found on one stack in Tarjan's order: where every member's steps after its Deref are
+// none (a key's always), the members join one span, else each keeps its own, its lenders outside the cycle; either holds the cycle's
+// open candidate, a cycle of borrows' Place-free (PlaceFree): it passes each Reborrow level and is opened at the read's own Deref.
 // A position's steps keep their kinds, classes, arguments and prefixes; a resolved step's Prefix is its own Place's, whose Type it reads.
 // Each step applies to a body Place (Applied; G1276, E-a): the Place the position's steps before it name from the position's root (for
 // the first step, a closed root itself, an open one's Prefix row past its Deref; for a later step, its Prefix row where that row
@@ -46,10 +49,13 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private const int Unmade = -2; // lentAt: not made yet.
+    private const int Followed = -3; // lenderOf, lentAt: Followed - its index while on the cycle stack.
     private const int Open = int.MinValue; // Lender: a branch that lends no one borrow (the open candidate).
+    private const int PlaceFree = 0; // A position: a cycle of borrows' open candidate (the first span holds it alone).
 
-    private readonly MirTable<(int Root, int Projection)> lentOf = new(); // By a Place asked: its span of lent positions, -1 for none.
-    private readonly MirTable<(int Root, int Projection)> lenderOf = new(); // By key (a Place Lender reaches with no step left): its span, -1 while followed.
+    private readonly MirTable<(int Root, int Projection)> lentOf = new(); // By a Place asked: its span of lent positions.
+    private readonly MirTable<(int Root, int Projection)> lenderOf = new(); // By key (a Place Lender reaches with no step left): its span.
+    private readonly List<(MirPlace Key, int Span)> cycle = []; // Lender's keys and Resolve's frames (location, the steps after its Deref) being made, with their own spans.
     private readonly List<(int Start, int Count, bool Open)> lenderSpans = []; // The keys' spans (the first: the open one alone) over lenderEntries, with their open bit.
     private readonly List<int> lenderEntries = []; // A key span's entries: a lender location, or another key's span (~span), by reference.
     private readonly List<int> branches = []; // Lender: the branches of the keys being followed; Lenders: the spans still to read.
@@ -65,15 +71,16 @@ internal sealed partial class MirBorrows
     private MirStep[] lentWalk = []; // Lent's own step buffer (Resolved).
     private MirStep[] suffixes = []; // Resolve: the steps after each Deref being resolved.
     private MirStep[] composed = []; // Exact: a frontier's last step, then the steps composed with it.
-    private int[] lentAt = []; // By location: a borrow's span of lent positions, -1 for none, or Unmade.
+    private int[] lentAt = []; // By location: a borrow's span of lent positions, or Unmade.
     private int[] spanStamps = []; // By key span: the last enumeration that read it (Lenders).
     private int[] positionStamps = []; // By position: the last span made that holds it (Resolve).
     private int suffixed; // Resolve: the steps in suffixes.
     private int spanStamp; // Lenders' enumeration's stamp, and Resolve's span's.
+    private int lowest; // The key's or frame's mark being made: the lowest cycle stack index it has met (Tarjan's order).
     private bool lentBegun; // Whether the view's positions are begun (Lend), at its first Lent.
 
     /// <summary>Gets a Place's lent positions (<see cref="LentPositions"/>), each closed where the body forms it exactly
-    /// (<see cref="LentClosed"/>), else open; -1 for none (a cycle of borrows); after the view's Addresses pre-pass.</summary>
+    /// (<see cref="LentClosed"/>), else open; after the view's Addresses pre-pass.</summary>
     /// <param name="place">A Place of the view's body.</param>
     /// <returns>The span of its positions.</returns>
     internal int Lent(MirPlace place)
@@ -90,10 +97,10 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>Gets the positions of a span (<see cref="Lent"/>).</summary>
-    /// <param name="span">A span of the view, or -1.</param>
-    /// <returns>Its positions; none for -1.</returns>
+    /// <param name="span">A span of the view.</param>
+    /// <returns>Its positions.</returns>
     internal ReadOnlySpan<int> LentPositions(int span)
-        => span < 0 ? default : CollectionsMarshal.AsSpan(this.lentPositions).Slice(this.lentSpans[span].Start, this.lentSpans[span].Count);
+        => CollectionsMarshal.AsSpan(this.lentPositions).Slice(this.lentSpans[span].Start, this.lentSpans[span].Count);
 
     /// <summary>Gets the path a position's frontier names, as the Lent rows print it: with an owner, the owner step's Place and its
     /// node's representative steps from the part on; with none, the last step's Place and that step; for an empty run, the root.</summary>
@@ -144,8 +151,11 @@ internal sealed partial class MirBorrows
         this.lenderSpans.Add((0, 0, true));
         this.lenderEntries.Clear();
         this.lentSpans.Clear();
+        this.lentSpans.Add((0, 1));
         this.lentPositions.Clear();
+        this.lentPositions.Add(PlaceFree);
         this.frontiers.Clear();
+        this.frontiers.Add((-1, new(-1, -1), default, -1, default, new(0, -1))); // PlaceFree's, never composed nor read.
         this.frontierOf.Clear();
         this.lentNodes.Clear();
         this.lentNodeOf.Clear();
@@ -156,8 +166,8 @@ internal sealed partial class MirBorrows
     // The positions of the walk buffer's first `count` steps from a root, as a span: closed where they pass no borrow or raw Deref, from
     // `origin`; else, past the last one, each lent position of each borrow its reference's key reaches (Lender), with the Loan that borrow
     // issues for an origin where it reaches its root's Place, then the steps after the Deref, and where the key is open, the open one:
-    // opened at that Deref, the steps after it composed; -1 where a borrow being made is met (a cycle of stores). Each borrow's span is
-    // kept by its location; a span lists each position once.
+    // opened at that Deref, the steps after it composed. Each borrow's span is kept by its location (Frame); a cycle of borrows' open
+    // candidate passes unchanged, and the read's own Resolve (the one no frame runs) opens it at its Deref, as the key's open one.
     private int Resolve(int root, int count, int origin)
     {
         var deref = this.LastDeref(count);
@@ -166,25 +176,21 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.suffixes, at + length);
         this.walk.AsSpan(deref + 1, length).CopyTo(this.suffixes.AsSpan(at));
         this.suffixed += length;
-        var (end, cycle) = (this.lenders.Count, false);
-        for (var i = from; i < end && !cycle; i++)
+        var (end, read) = (this.lenders.Count, this.cycle.Count == 0);
+        for (var i = from; i < end; i++)
         {
             var location = this.lenders[i];
-            if (this.lentAt[location] == Unmade)
+            foreach (var position in this.LentPositions(this.Edge(this.lentAt[location] == Unmade ? this.Frame(location) : this.lentAt[location])))
             {
-                this.lentAt[location] = -1; // Being made: a cycle of stores lends nothing.
-                var steps = this.Borrowed(location, out var lender);
-                this.lentAt[location] = this.Resolve(lender, steps, this.loanAt[location]);
-            }
-
-            cycle = this.lentAt[location] < 0;
-            foreach (var position in this.LentPositions(this.lentAt[location]))
-            {
-                this.resolved.Add(length == 0 ? position : this.Exact(this.frontiers[position], this.suffixes.AsSpan(at, length), root));
+                open |= read && position == PlaceFree;
+                if (!read || position != PlaceFree)
+                {
+                    this.resolved.Add(length == 0 || position == PlaceFree ? position : this.Exact(this.frontiers[position], this.suffixes.AsSpan(at, length), root));
+                }
             }
         }
 
-        if (open && !cycle)
+        if (open)
         {
             // Closed where no Deref is left, else open at this Deref: an empty run from the root, then the steps.
             var rooted = (deref < 0 ? origin : -1, new MirPlace(root, deref < 0 ? 0 : -1), default(MirPlace), -1, default(MirStep), new MirPlace(0, -1));
@@ -193,12 +199,73 @@ internal sealed partial class MirBorrows
 
         this.lenders.RemoveRange(from, end - from);
         this.suffixed = at;
-        var (span, kept) = (cycle ? -1 : this.lentSpans.Count, start);
+        return this.Positions(start);
+    }
+
+    // A borrow's span, made as a frame on the cycle stack (Tarjan's order): its Place's Resolve from the Loan it issues. A frame that
+    // meets one still on the stack is in its cycle; the first-entered member completes it: where every member's Place ends at its Deref,
+    // the members join one span, every position any member's own lists, else each keeps its own (its lenders outside the cycle composed
+    // with its steps); both hold PlaceFree, from the edges within the cycle. A member left on the stack is an edge within it (Edge).
+    private int Frame(int location)
+    {
+        var (index, outer, steps) = (this.cycle.Count, this.lowest, this.Borrowed(location, out var lender));
+        this.lentAt[location] = Followed - index;
+        this.cycle.Add((new(location, steps - this.LastDeref(steps) - 1), 0));
+        this.lowest = index;
+        if (!this.Completes(index, this.Resolve(lender, steps, this.loanAt[location]), outer))
+        {
+            return this.lentAt[location];
+        }
+
+        var members = CollectionsMarshal.AsSpan(this.cycle)[index..];
+        var (joins, start) = (members.Length > 1, this.resolved.Count);
+        foreach (var (frame, _) in members)
+        {
+            joins &= frame.Projection == 0;
+        }
+
+        foreach (var (_, own) in joins ? members : default)
+        {
+            this.resolved.AddRange(this.LentPositions(own));
+        }
+
+        var joined = joins ? this.Positions(start) : -1;
+        foreach (var (frame, own) in members)
+        {
+            this.lentAt[frame.Root] = joins ? joined : own;
+        }
+
+        this.cycle.RemoveRange(index, members.Length);
+        return this.lentAt[location];
+    }
+
+    // Completes a key's or frame's walk at its cycle stack index with its own span: whether its mark is still its index, so it is its
+    // cycle's first-entered member (the members are the stack from it on); else it stays on the stack, its mark its caller's too.
+    private bool Completes(int index, int span, int outer)
+    {
+        var mark = this.lowest;
+        this.lowest = Math.Min(outer, mark);
+        this.cycle[index] = (this.cycle[index].Key, span);
+        return mark == index;
+    }
+
+    // A key's or borrow's span, else (on the cycle stack: an edge within a cycle) the first, the open candidate's alone; the mark being
+    // made is lowered to its index.
+    private int Edge(int known)
+    {
+        this.lowest = known <= Followed ? Math.Min(this.lowest, Followed - known) : this.lowest;
+        return Math.Max(known, 0);
+    }
+
+    // The span of the positions resolved from `start` on, taken off `resolved`, each once: the frontiers are interned (Exact), so a span
+    // holds one per (origin, frontier).
+    private int Positions(int start)
+    {
+        var kept = start;
         MirDataflow.Grow(ref this.positionStamps, this.frontiers.Count);
         this.spanStamp++;
-        for (var i = start; i < this.resolved.Count && !cycle; i++)
+        for (var i = start; i < this.resolved.Count; i++)
         {
-            // Each position once: the frontiers are interned (Exact), so a span holds one per (origin, frontier).
             this.Work++;
             if (this.positionStamps[this.resolved[i]] != this.spanStamp)
             {
@@ -207,14 +274,10 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (!cycle)
-        {
-            this.lentSpans.Add((this.lentPositions.Count, kept - start));
-            this.lentPositions.AddRange(CollectionsMarshal.AsSpan(this.resolved)[start..kept]);
-        }
-
+        this.lentSpans.Add((this.lentPositions.Count, kept - start));
+        this.lentPositions.AddRange(CollectionsMarshal.AsSpan(this.resolved)[start..kept]);
         this.resolved.RemoveRange(start, this.resolved.Count - start);
-        return span;
+        return this.lentSpans.Count - 1;
     }
 
     // Whether every Place a reference may refer to has a closed lent position (R-c, G1301): its Deref's positions, each closed. Closed,
@@ -223,8 +286,7 @@ internal sealed partial class MirBorrows
     private bool LentExactly(MirPlace reference)
     {
         this.Lend();
-        var span = this.Resolved(reference, reborrow: true);
-        foreach (var position in this.LentPositions(span))
+        foreach (var position in this.LentPositions(this.Resolved(reference, reborrow: true)))
         {
             if (!this.LentClosed(position))
             {
@@ -232,7 +294,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        return span >= 0;
+        return true;
     }
 
     // Resolve over a Place's walk in Lent's own step buffer, so that the one step walk's buffer stays as it is (PunRead asks inside it).
@@ -261,17 +323,21 @@ internal sealed partial class MirBorrows
     // root's stores (MirBorrows.Loans' store record) fork: one branch per store, each from the store with the key's steps (Branch); open
     // where the root has none (an argument's), a pointer the body formed may write it (ExposedHolder; an own-step entry's OwnerExposed is
     // not read: it exposes its owner's storage, a struct's or Case's value or a handle's payload, which no store followed here passes) or a
-    // store writes a part of it (PartStore). A key being followed is open (a cycle of stores lends nothing exactly). A key whose one
-    // branch is another key's span takes that span, so a Copy chain shares one; else its span lists its branches by reference.
+    // store writes a part of it (PartStore). A key whose one branch is another key's span takes that span, so a Copy chain shares one;
+    // else its span lists its branches by reference. Keys are followed on the cycle stack (Tarjan's order): a branch to a key still on it
+    // is open and adds nothing else (Edge), and the first-entered member of a cycle of stores completes it: the members join one span,
+    // their own by reference, open (a cycle of stores lends nothing exactly), and each takes it.
     private int Lender(MirPlace key)
     {
         if (this.lenderOf.TryGetValue((key.Root, key.Projection), out var known))
         {
-            return Math.Max(known, 0);
+            return this.Edge(known);
         }
 
-        this.lenderOf.Add((key.Root, key.Projection), -1);
-        var (start, first) = (this.branches.Count, key.Root >= 0 ? this.referFirst[key.Root] : -1);
+        var (start, first, index, outer) = (this.branches.Count, key.Root >= 0 ? this.referFirst[key.Root] : -1, this.cycle.Count, this.lowest);
+        this.lenderOf.Add((key.Root, key.Projection), Followed - index);
+        this.cycle.Add((key, 0));
+        this.lowest = index;
         var refused = first < 0 || (this.named[key.Root] & (ExposedHolder | PartStore)) != 0;
         this.branches.Add(refused ? Open : this.Branch(key, this.referStores[2 * first]));
         for (var store = refused ? -1 : this.referStores[(2 * first) + 1]; store >= 0; store = this.referStores[(2 * store) + 1])
@@ -279,8 +345,34 @@ internal sealed partial class MirBorrows
             this.branches.Add(this.Branch(key, this.referStores[2 * store]));
         }
 
-        var span = this.Spanned(start);
-        this.lenderOf.Entry((key.Root, key.Projection), out _) = span;
+        if (!this.Completes(index, this.Spanned(start), outer))
+        {
+            return 0;
+        }
+
+        var span = this.cycle[index].Span;
+        var members = CollectionsMarshal.AsSpan(this.cycle)[index..];
+        if (members.Length > 1)
+        {
+            var entries = this.lenderEntries.Count;
+            foreach (var (_, own) in members)
+            {
+                if (this.lenderSpans[own].Count > 0)
+                {
+                    this.lenderEntries.Add(~own); // A member's own span lending nothing is not read.
+                }
+            }
+
+            span = this.lenderSpans.Count;
+            this.lenderSpans.Add((entries, this.lenderEntries.Count - entries, true));
+        }
+
+        foreach (var (member, _) in members)
+        {
+            this.lenderOf.Entry((member.Root, member.Projection), out _) = span;
+        }
+
+        this.cycle.RemoveRange(index, members.Length);
         return span;
     }
 

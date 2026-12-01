@@ -47,6 +47,13 @@ public sealed partial class MirBorrowsTest
     // A call whose result keeps its argument's Origin, so a read through the result has no closed lent position (G1301's class 1).
     private const string PickR = "func pickR(r: ref/(raw/u8, i32)) -> ref/(raw/u8, i32) during r => r\n";
 
+    // A loop condition the body cannot decide, for the store-cycle rows.
+    private const string Cond = "func cond() -> bool => true\n";
+
+    // A struct holding a `during self` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
+    // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw).
+    private const string CycleNode = "struct Node\n    internal var data: raw/u8 during self\n    internal var next: obj/Node\n";
+
     // The read's Place, as the row writes it (the body's local names, `_n` for a temp), and the positions A5 publishes for every Place of
     // that text the body's statements use ("none": an open one or none; `|` between, a local stored more than once forking at its key),
     // each body line indented under `func f(fresh: raw/u8)`, `|` separating lines.
@@ -73,6 +80,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("pa", "let b = Packet.init()|let x = g(b@ref)", "func g(r: ref/Packet) -> raw/u8 => r@follow.pair.0\n", "(*r).1.0", "none")]
     [InlineData("tw", "let b = Packet.init()|let d = Packet.init()|var r = b@ref|r = d@ref|let x = r@follow.pair.0", "", "(*r).1.0", "b.1.0|d.1.0")]
     [InlineData("pt", "let b = Packet.init()|let d = Packet.init()|var t = (b.pair@ref, d.pair@ref)|t.1 = b.pair@ref|let x = t.1@follow.0", "", "(*t.1).0", "none")]
+    [InlineData("cy1e", "let b = Packet.init()|let d = Packet.init()|var r = b.pair@ref|var s = d.pair@ref|while cond()|    let t = r|    r = s|    s = t|let n = r@follow.0|usep(n)|let y = s@follow.0", Cond, "(*s).0", "b.1.0|d.1.0|none")]
+    [InlineData("cy1f", "let b = Packet.init()|let d = Packet.init()|var r = b.pair@ref|var s = d.pair@ref|while cond()|    let t = r|    r = s|    s = t|let n = s@follow.0|usep(n)|let y = r@follow.0", Cond, "(*r).0", "b.1.0|d.1.0|none")]
+    [InlineData("cyr", "let b = Packet.init()|let d = Packet.init()|var p = b.pair@ref|var q = d.pair@ref|while cond()|    let t1 = p@follow@ref|    let t2 = q@follow@ref|    let y2 = t2@follow.0|    usep(y2)|    let y1 = t1@follow.0|    usep(y1)|    p = t2|    q = t1", Cond, "(*t1).0", "b.1.0|d.1.0|none")]
     public void AReadThroughADereferenceIsPlacedByItsLender(string id, string lines, string declarations, string read, string position)
     {
         var function = id == "pa" ? "g" : "f";

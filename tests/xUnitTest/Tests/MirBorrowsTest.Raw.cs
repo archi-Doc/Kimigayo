@@ -1798,7 +1798,9 @@ public sealed partial class MirBorrowsTest
     // A runtime Index with no step after it reads every element (G1301 U1c; 15.6 Holders): d7's read carries both operands' entries
     // (d7b, d7d); one met with steps left stays open (lim1i, B1's limit: the CLC, its Warning missing). A Ref's Place continues past
     // its Deref (`*(&P)` is P): a match binding read out of the Subject's borrow (d13), a Tuple's element read through a borrow of the
-    // Tuple (d15) and a borrow read through a borrow of it (v1) are placed by their lender's store.
+    // Tuple (d15) and a borrow read through a borrow of it (v1) are placed by their lender's store. Locals stored from one another round
+    // a loop share every store any of them reaches (G1301 U1d, 15.6 Holders: each store's Loans join at the loop head), so a read of one
+    // read second carries the first one's (cy1g, cy1h).
     [Theory]
     [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
@@ -1866,6 +1868,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("d13", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|usep(x)", "", "")]
     [InlineData("d13d", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
     [InlineData("d13b", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("cy1g", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = r@follow.pair.0|usep(n)|let y = s@follow.pair.0|let m = b@move|usep(y)", Cond, "b|b OwnStepDeparture_Kd")]
+    [InlineData("cy1h", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = s@follow.pair.0|usep(n)|let y = r@follow.pair.0|let m = d@move|usep(y)", Cond, "d|d OwnStepDeparture_Kd")]
     [InlineData("d15", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|usep(x)|usep(y)", "", "")]
     [InlineData("d15d", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|let m = d@move|usep(x)|usep(y)", "", "d|d OwnStepDeparture_Kd")]
     [InlineData("v1", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
@@ -1903,6 +1907,10 @@ public sealed partial class MirBorrowsTest
     // their published records; labels from SPEC before any run (G1301 C's design section 6 and its review's twins).
     [Theory]
     [InlineData("cy1", "")] // V (U1's named limit, a store cycle)
+    [InlineData("cy1b", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: the cycle's span holds b's closed, direct candidate
+    [InlineData("cy1bv", "")] // V: cy1b's cycle, the write at b.plain disjoint from b.p.pair and departing no owner of the layer
+    [InlineData("cyp", "ComparisonLoanConflict_Kd: h | OwnStepDeparture_Kd: h")] // I: CLC + W at `h@move`: p's store outside its cycle of borrows reaches x
+    [InlineData("cypv", "")] // V: cyp with x dead at `h@move`
     [InlineData("lim1", "")] // V (U1's named limit, B1's)
     [InlineData("epr", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: b's closed, direct candidate reaches x
     [InlineData("tw3j", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: r may still lend b's layer
@@ -1922,6 +1930,51 @@ public sealed partial class MirBorrowsTest
     [InlineData("vws", "UnsatisfiedOriginRelation_Kd: b.data = fresh")] // I by the Origin relation (fresh states no `during`), an independent record
     public void AnUnplacedReadInATablingViewCarriesItsParentsRested(string id, string records)
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
+
+    // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e Note 1): borrows stored from one another round a loop
+    // through an owning handle's payload keep their own spans, their stores outside the cycle with the cycle's open candidate (SPEC 6.2
+    // permits the reach; 15.6 Holders, 5.7, 5.2.1 (3)). cyo: p's store outside the cycle gives h's closed, direct entry, so h@move
+    // conflicts and departs h while x is used; cyov: x is dead at the move; cyw: k's payload is reached only round the cycle, by its open
+    // candidate, whose entry is not direct (the cycle's limit: the CLC, its Warning missing).
+    [Fact]
+    public void ACycleOfBorrowsThroughAPayloadPlacesItsReadsByTheirOwnLenders()
+    {
+        var c = MirBuildTest.Compile(LentShapes + CycleNode + """
+            func cyo(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = h@move
+                usep(x)
+            func cyov(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                usep(x)
+                let m = h@move
+            func cyw(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = h@follow@ref
+                var r = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = r@follow.next@follow@ref
+                    r = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = k@move
+                usep(x)
+
+            """);
+        Assert.Equal(
+            "cyo: h | cyo: h OwnStepDeparture_Kd | cyw: k",
+            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnStepDeparture_Kd]).Order(StringComparer.Ordinal)));
+    }
 
     // V16 (SPEC 15.6 Addresses; DECISIONS R4-M116): the address pre-pass walks a view's uses only where a raw Ref was issued or a projection
     // row may be or enclose a `during self` layer, so a body with neither takes no step per location beyond its Loans' scan: 32 more
@@ -2848,6 +2901,70 @@ public sealed partial class MirBorrowsTest
                     s = t
                 let x = r@follow.0
                 usep(x)
+            """,
+        ["cy1b"] = """
+            func cy1b(c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                var s = d.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["cy1bv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func cy1bv(c: bool, fresh: raw/u8)
+                var b = Hold.init()
+                let d = Hold.init()
+                var r = b.p.pair@ref
+                var s = d.p.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                b.plain = (fresh, 2)
+                usep(x)
+            """,
+        ["cyp"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cyp(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                let m = h@move
+                usep(x)
+            """,
+        ["cypv"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cypv(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                usep(x)
+                let m = h@move
             """,
         ["lim1"] = """
             func lim1(c: bool)
