@@ -46,6 +46,11 @@ public sealed partial class HirFormsTest
     // The Z17c design review's cr-opt-excess rows (B6; SPEC 6.5.1, 15.6.7): an Option construction, its statement appended.
     private const string OptionExcess = "func g(x: i32) -> i32 => x\nfunc f()\n    var y = 1\n";
 
+    // A user arithmetic route (SPEC 13.3.4): `Num`'s `+`, over a stored Field of a struct.
+    private const string UserRoute = "struct Num\n    Self is Addable<Num>\n    associate Addable<Num>.Output is Num\n    public init() => ()\n" +
+        "    public func added(self: ref/Self, right: ref/Num) -> Num => Num.init()\nstruct Box\n    public var m: Num = Num.init()\n" +
+        "    public init() => ()\n";
+
     // Declarations whose callers' inputs need an Origin relation between fixed Origins the premises do not prove, whatever the input's
     // acquisition or adaptation: since R7-O1 b1 a row A5 judges (UnprovenOriginRelation_Kd at the input), the input itself resolved. State's
     // static Places, which a call's input borrows, are the inputs Binding still rejects after selection: the located limit until P42
@@ -80,8 +85,9 @@ public sealed partial class HirFormsTest
     // SPEC 23.1.2 (DECISIONS R4-M88, Z16): an operation Binding left unresolved (a built-in operator, `and`, a runtime Type test, a built-in
     // selection) is an Error node that keeps every operand its form evaluates on every path, one Binding did not resolve or an Error too,
     // but `and`'s right operand, which it evaluates only when the left holds (SPEC 13.4), and a construct without a Type (a selection's
-    // `if` index), which stay replaced; a construct, an assignment and a labeled do Binding left unresolved keep their Ops (fail-before:
-    // the first five kept their forms' Ops). A join with a failed source rests without a Type only where no source supplies a candidate
+    // `if` index), which stay replaced; a construct, an assignment, an update (its write kept, its computed value derived where its route
+    // rests, R5-M195; derived whole over an Error target, Z27) and a labeled do Binding left unresolved keep their Ops (fail-before: the
+    // first five kept their forms' Ops). A join with a failed source rests without a Type only where no source supplies a candidate
     // (G103 C: one that does is typed by it, so `v[if c => i else => missing]` and `if c => 1 else => missing` resolve).
     [Theory]
     [InlineData("func f(x: i32) -> i32\n    return x + missing\n", "x + missing", "Error", "x missing")]
@@ -91,6 +97,9 @@ public sealed partial class HirFormsTest
     [InlineData("func f(c: bool, v: [3 of i32]) -> i32\n    return v[if c => missing else => missing2]\n", "v[if", "Error", "v")]
     [InlineData("func f(c: bool) -> i32\n    return if c => missing else => missing2\n", "if c => missing", "If", null)]
     [InlineData("func f()\n    var y: i32 = 0\n    y = missing\n", "y = missing", "Assign", null)]
+    [InlineData("func f()\n    var y: i32 = 0\n    y += missing\n", "y += missing", "CompoundAssign", null)]
+    [InlineData(UserRoute + "func f()\n    var b = Box.init()\n    b.m += nope\n", "b.m += nope", "CompoundAssign", null)]
+    [InlineData("func f()\n    var y: i32 = 0\n    missing += 1\n", "missing += 1", "CompoundAssign", null)]
     [InlineData("func f() -> i32\n    return label l: do\n        exit to l missing\n", "label l: do", "Group", null)]
     public void AnOperationBindingDidNotResolveIsAnError(string source, string text, string op, string? kept)
     {
@@ -266,6 +275,32 @@ public sealed partial class HirFormsTest
         Assert.NotEqual(BindingFailure.None, write.FailureOf());
         var value = HirTables.AdjustOf(write.Right);
         Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.Op(write.Left)} {HirTables.Op(write.Right)} {value.Acquire}/{value.Adaptation}");
+    }
+
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M<m>; PLAN G323): an update Binding completes with no Type and no failure over a typed
+    // target, its route resting on a failed operand (a built-in operator, a computed Property's `set` of another input Type, a user
+    // route), holds the write's undecided placement and keeps CompoundAssign: its write is kept, its computed value derived. The verdict is
+    // a failure fact with recorded causes, its operand's (Binding.FailureCauses, not the bare unresolved mark). A rejected update stays an
+    // Error (R5-M195's Unchanged), an update whose target designates an Error keeps CompoundAssign without the verdict (Z27), and the valid
+    // twin has none (fail-before: the three resting updates held no verdict).
+    [Theory]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += missing\n", "x += missing", "CompoundAssign True False")]
+    [InlineData(
+        "struct HG\n    public computed level: i32\n        get() -> i32 => 1\n        set(value: i64) -> () => ()\nfunc f()\n    var h = HG.init()\n" +
+        "    h.level += missing\n",
+        "h.level += missing",
+        "CompoundAssign True False")]
+    [InlineData(UserRoute + "func f()\n    var b = Box.init()\n    b.m += nope\n", "b.m += nope", "CompoundAssign True False")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += \"a\"\n", "x += \"a\"", "Error False True")]
+    [InlineData("func f()\n    var y: i32 = 0\n    missing += 1\n", "missing += 1", "CompoundAssign False False")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += 1\n", "x += 1", "CompoundAssign False False")]
+    public void ARestingUpdateKeepsItsWriteWithADerivedResult(string source, string text, string rows)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        HirTables.Publish(c);
+        var write = Reachable(c.Kotonoha).OfType<BinaryKoto>().First(x => x.ToString() == text);
+        Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.UndecidedPlacement(write)} {write.FailureOf() != BindingFailure.None}");
+        Assert.True(!HirTables.UndecidedPlacement(write) || c.Binding.FailureCauses(write) is not null, text);
     }
 
     // SPEC 23.1.2 (PLAN G122; DECISIONS Z16's gap row): a char literal the lexer could not read has no value (the lexer's published
@@ -584,17 +619,19 @@ public sealed partial class HirFormsTest
 
     // DECISIONS Z16 (Z15 2g-D D2; B1, B4, B6): every failure fact the HIR publishes (Binding.FailureFact: an Error, a failed acquisition at
     // the acquired node, a stored Property's declaration not published Body: a static with no initializer, or one whose parts are
-    // unverified or whose slots are unstated) rests on its causes (Binding.RestingCauses), so the publisher's one list of broken contracts
-    // (HirTables.Broken) is empty: an unreadable char literal on its own lexical record and an admitted misfit's value on its write's fit
-    // failure (the gap rows), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of a Type-less binding (an
-    // Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an initializer on its record (PLAN
-    // G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type failed is Body with its failed slot,
-    // the failure's one published fact (PLAN G1073, DECISIONS D-834; G147 ruling 27): the static's use is the fact (`G.s`, an Error by the
-    // Name row), the Field gives none; a static's initializer Binding failed is its own fact. Fail-before: the first three facts rested on
-    // no cause.
+    // unverified or whose slots are unstated; a write holding its undecided placement, not published Error) rests on its causes
+    // (Binding.RestingCauses), so the publisher's one list of broken contracts (HirTables.Broken) is empty: an unreadable char literal on
+    // its own lexical record and a misfit write's value on its write's fit failure (the gap rows), a resting update on its operand's record
+    // (DECISIONS R7-M<m>; fail-before: no failure fact), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of
+    // a Type-less binding (an Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an
+    // initializer on its record (PLAN G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type
+    // failed is Body with its failed slot, the failure's one published fact (PLAN G1073, DECISIONS D-834; G147 ruling 27): the static's use
+    // is the fact (`G.s`, an Error by the Name row), the Field gives none; a static's initializer Binding failed is its own fact.
+    // Fail-before: the first three facts rested on no cause.
     [Theory]
     [InlineData("func f() -> char\n    return 'ab'\n", "'ab'")]
     [InlineData("func f() -> i32\n    var x: i32\n    x = \"a\"\n    return x\n", "\"a\"")]
+    [InlineData("func f()\n    var x: i32 = 0\n    x += missing\n", "x += missing")]
     [InlineData("struct Bad\n    Self is Copy\n    public var s: string = \"\"\n    public init() => ()\nfunc a(b: Bad) -> Bad => b\n", "b")]
     [InlineData("func use(x: string) => ()\nfunc f()\n    let q = missing\n    use(q@move)\n    use(q@move)\n", "q")]
     [InlineData("func f(v: Option<i32>) -> i32\n    return match v\n        .Some(let n) if missing(n) => 1\n        _ => 0\n", "missing(n)")]
