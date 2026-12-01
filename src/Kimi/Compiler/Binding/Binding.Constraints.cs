@@ -146,11 +146,20 @@ public sealed partial class Binding
     // Whether a Type depends on a generic input other than a Contract's Self (TypeDependence's Inputs). An existence walk: each distinct
     // part visited once (DECISIONS BU-19, BU-55).
     private bool DependentType(BoundType type, bool unresolvedProjection = true)
+        => (this.InputsOf(type, unresolvedProjection, ConstraintDependence.Inputs) & ConstraintDependence.Inputs) != 0;
+
+    // SPEC 6.1.4: whether a Type names an input, a Contract's Self included: the fact Role reads (TypeInputs). An absent Type names none.
+    // PendingAssociatedType reads it for a projection's subject and Contract reference.
+    private bool NamesInputs(BoundType? type)
+        => type is not null && this.InputsOf(type, false, ConstraintDependence.Inputs | ConstraintDependence.ContractSelf) != 0;
+
+    // TypeDependence's walk of one Type, in a query of its own.
+    private ConstraintDependence InputsOf(BoundType type, bool unresolvedProjection, ConstraintDependence wanted)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return (this.TypeDependence(type, query, unresolvedProjection, ConstraintDependence.Inputs) & ConstraintDependence.Inputs) != 0;
+            return this.TypeDependence(type, query, unresolvedProjection, wanted);
         }
         finally
         {
