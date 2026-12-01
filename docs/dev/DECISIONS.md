@@ -34090,7 +34090,7 @@ Closure row of `MirCases.Branch`).
     - a Closure body-local reference to a pointer-free environment cell (refAddrEnvValueSet), PLAN G1657: the walk's gate is a
       pointer in the local's storage (R7-Y2c);
     - the aggregate-argument import: a `#Layout("C")` struct argument holding an environment pointer passed to a foreign import
-      (R7-Y2 covers pointer-typed arguments only; G1611-4 item 4);
+      (R7-Y2 covers pointer-typed arguments only; G1611-4 item 4), PLAN G1659;
     - the precision rows, by measurement: a returned reference through its call's Origin (the `during` argument's holding) and a
       by-reference `for` slot through its `next` call's Origin; a Pattern binding through its Subject's root (BoundMatch's
       positions), both modes; and the deferred rows of HoldsOf's table (a Dictionary literal or object creation through its
