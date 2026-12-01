@@ -5,14 +5,16 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182): the one owner of what a join, one constraint
-// `Join(J; S1..Sn)` at a result target, knows before it decides.
+// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182, R7-M<m>): the one owner of what a join, one
+// constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
 // - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
 //   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
 //   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the declared
 //   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2; or its withdrawal) and the one its Waiting
 //   join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting, DECISIONS BU-87): published with the
-//   outcome by its one writer Wait and republished, innermost first, by PublishAwaiting.
+//   outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which each binder of its held parts calls
+//   right after it binds them (the call's completion after its take, taken or failed; a Case construction's completion;
+//   BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does (AwaitingOf).
 // - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
 //   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
 // - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
@@ -32,6 +34,12 @@ public sealed partial class Binding
     private readonly List<ResultContext> resultPool = new();
     private int resultCursor;
 
+    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS BU-87, R7-M<m>): the fact
+    // published while it is Waiting, else what its sources await (SourcesAwait); None without a context in this pass.
+    internal Awaiting AwaitingOf(Koto join) => this.resultContexts.TryGetValue(join, out var context)
+        ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context)
+        : Awaiting.None;
+
     // Rents a cleared context by the pass-local cursor, not by the map size: rebinding a target that is already mapped must not hand
     // the next target a context that is still in use.
     private ResultContext RentResult()
@@ -46,8 +54,9 @@ public sealed partial class Binding
         return context;
     }
 
-    // DECISIONS BU-87: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through the
-    // held-part walk (AddHeldParts) and a held join's waited sources.
+    // DECISIONS BU-87, R7-M<m>: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through
+    // the held-part walk (AddHeldParts) and a held join's waited sources. Each binder of held parts calls it right after it binds them
+    // (CompleteAtSelectedParameters, the Case construction's take, BindWaitedSources after step 3); no query does.
     private void PublishAwaiting(Koto part)
     {
         var start = this.AddHeldParts(part);
@@ -153,8 +162,8 @@ public sealed partial class Binding
         internal Koto? Cause { get; set; }
 
         // What a Waiting join awaits its position for (SPEC 14.9.2 step 3; DECISIONS BU-87): published with the outcome (Wait) from its
-        // sources as they are then, and again when its call takes its parts (DecideTaken); every reader of a Waiting join's waiting
-        // reads it (AwaitsFor).
+        // sources as they are then, and again by each binder of its held parts (PublishAwaiting); every reader of a Waiting join's
+        // waiting reads it (AwaitingOf).
         internal Awaiting Awaiting { get; private set; }
 
         internal bool HasLiteral { get; set; }

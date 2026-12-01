@@ -24,7 +24,7 @@ namespace Kimi.Compiler;
 //   it constructs, writing nothing; an anonymous function among its results waits for the call, which completes it (TakeWaiting) and
 //   then decides the join part by part, the sources holding it waiting until then (BoundSince, DecideTaken); (5) the join's one
 //   outcome (ResultContext.Outcome, DECISIONS BU-43), written once where it becomes true: Waiting, with what it awaits (Awaiting, by
-//   its one writer Wait, published again when its call takes its parts: PublishAwaiting; DECISIONS BU-87); Conflict, its own record;
+//   its one writer Wait, republished by each binder of its held parts: PublishAwaiting; DECISIONS BU-87, R7-M<m>); Conflict, its own record;
 //   Dependent, resting on its first failed part or on the join it waited for (Cause), with no record (SPEC 23.1.2), written only at the
 //   join's verdict (DecideRest; U1.6h: a recorded cause decides nothing before, so a failed source takes no part in its join's kind),
 //   typed by the Type it formed where a source supplied a candidate (DecideResult; its consumers' checks read it);
@@ -155,9 +155,7 @@ public sealed partial class Binding
         return node switch
         {
             _ when LiteralPartCount(node) >= 0 => this.PartsAwait(node),
-            _ when DeliversResult(node) => this.resultContexts.TryGetValue(node, out var context)
-                ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context) // DECISIONS BU-87: published.
-                : Awaiting.None,
+            _ when DeliversResult(node) => this.AwaitingOf(node), // DECISIONS BU-87: published while Waiting.
             _ when this.AwaitsCall(node) => Awaiting.Call, // SPEC 10.5.1: a part its call completes takes the Type there.
             _ => node.BindingState == BindingState.Unvisited && IsUnfittedLiteral(node) ? Awaiting.Literal : Awaiting.None,
         };
@@ -342,11 +340,11 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1 (DECISIONS BU-43): a call's waiting join that awaited its position for the anonymous functions among its results, which
-    // its call completed (TakeWaiting), decides again: with nothing else awaiting, at once with no expectation, as a join none of whose
-    // sources supplies a candidate (the sources holding them are Deferred, so its Type is formed part by part and they take it), its
-    // call then fitting it as a bound argument; otherwise under its call's argument probe, where its one formation fails it at once
-    // when those functions, now typed parts, conflict, and else it waits for its call again. False when it fails, on which the call
-    // rests.
+    // its call completed (TakeWaiting) and republished (PublishAwaiting), decides again: with nothing else awaiting, at once with no
+    // expectation, as a join none of whose sources supplies a candidate (the sources holding them are Deferred, so its Type is formed
+    // part by part and they take it), its call then fitting it as a bound argument; otherwise under its call's argument probe, where its
+    // one formation fails it at once when those functions, now typed parts, conflict, and else it waits for its call again. False when
+    // it fails, on which the call rests.
     private bool DecideTaken(Koto argument)
     {
         if (ControlFlowExpression(argument) is not { } join || this.WaitingResult(join) is null)
@@ -354,7 +352,6 @@ public sealed partial class Binding
             return true;
         }
 
-        this.PublishAwaiting(join); // Its call took parts of its tree (TakeWaiting): what each held join awaits, innermost first.
         return this.AwaitsPosition(join)
             ? this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null || this.WaitingResult(join) is not null
             : this.BindNode(join, this.ConstraintScope(join), null) is not null;
@@ -519,7 +516,8 @@ public sealed partial class Binding
     {
         BoundType? failed = null;
         var rests = context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent;
-        if (type is not null && !rests)
+        var stepped = type is not null && !rests;
+        if (stepped)
         {
             var start = this.positionParts.Count;
             this.AddResults(node);
@@ -535,6 +533,11 @@ public sealed partial class Binding
             }
 
             var waited = context.Sources[i] is null;
+            if (waited && stepped)
+            {
+                this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M<m>).
+            }
+
             if (waited && source.BoundType is not null && !this.Deferred(source))
             {
                 context.Sources[i] = this.SuppliedType(source); // Bound by step 3 above (a match arm's or an exit's literal): its Type.
