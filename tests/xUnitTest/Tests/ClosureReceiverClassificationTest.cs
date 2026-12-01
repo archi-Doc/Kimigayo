@@ -228,7 +228,9 @@ public class ClosureReceiverClassificationTest
     // through a raw Place the environment reaches, is that pointer; a call's result (O-76 (b) (i)) and an allocation are their own. A pair
     // layer's local is one in some admitted case (8.15.2: its raw case). A local whose own storage holds the pointer in a part (G1611: a
     // Tuple element, a nested one, a FixedArray element, a Struct Field, 3.5) is defined through its construction's children, and a copy of
-    // such a part is that pointer. Labels from SPEC: each `true` row's `let` call is invalid, its `var` twin valid; each `false` row is valid.
+    // such a part is that pointer. A parameter, an address and a by-value `for` slot (defined by its loop's `next` call, 14.6.2) are their
+    // own (G1611: HoldsOf's whitelist). Labels from SPEC: each `true` row's `let` call is invalid, its `var` twin valid; each `false` row is
+    // valid.
     [Theory]
     [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p + 0\n            q[0] = Probe.init(2)\n    f()\n", true)]
     [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q1 = p\n            let q2 = q1 + 1\n            let q3 = q2 - 1\n            q3[0] = Probe.init(2)\n    f()\n", true)]
@@ -255,6 +257,9 @@ public class ClosureReceiverClassificationTest
     [InlineData(PlainPointer + PartPeek + "        let a: [2 of raw/u64] = [y, y]\n        unsafe => return *(a[0]@raw/u32)\n    let v = f()\n", false)]
     [InlineData(PlainPointer + PartPeek + "        let t = (y, 0)\n        let p = t.0\n        unsafe => return *(p@raw/u32)\n    let v = f()\n", false)]
     [InlineData(CellPointer + "    let f = func [c] () -> u32\n        let s = c\n        unsafe => return *(s.p@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(PlainPointer + "    let f = func [y] (w: raw/u64)\n        let q = w\n        unsafe => *(q@raw/u32) = 1\n    f(y)\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u32 = 0\n        let q = cell@raw\n        unsafe => *q = 1\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let a: Array<raw/u64> = [y, y]\n        for p in a@move\n            unsafe => *(p@raw/u32) = 1\n    f()\n", false)]
     public void AWriteThroughALocalDerivedFromAnEnvironmentPointerIsAnExclusiveCall(string source, bool exclusive)
         => AssertCallReceiver(source, exclusive);
 
@@ -265,7 +270,9 @@ public class ClosureReceiverClassificationTest
     // G1611 (R7-M13 under the owner's O-583 (a)): `Holds` is per local, so a part holding the body's own allocation beside the environment
     // pointer is such a local; a plain write of a part defines the local by its value, and an exclusive take of it or a part (an exclusive
     // borrow, a `uniq/Self` receiver) or its address, a shorthand case adaptation's raw case too, defines it with a holding no traced
-    // value states, whether a write through the take replaces the pointer (valid) or stores it (invalid).
+    // value states, whether a write through the take replaces the pointer (valid) or stores it (invalid). A root whose holding no row
+    // of HoldsOf's whitelist knows (a Dictionary literal, an object creation, an `if` result) and a Pattern binding, which has no
+    // definition, are unknown alike.
     [Theory]
     [InlineData(SomeDefinitions + "            q[0] = Probe.init(2)\n            q = p\n    f()\n")]
     [InlineData(SomeDefinitions + "            if c => q = p\n            q[0] = Probe.init(2)\n    f()\n")]
@@ -285,6 +292,12 @@ public class ClosureReceiverClassificationTest
     [InlineData(CellReset + "    let f = func [c] ()\n        var s = c\n        s.reset()\n        unsafe => *(s.p@raw/u32) = 1\n    f()\n")]
     [InlineData("public func main() => ()\nfunc gen<s/T>(y: raw/u64)\n    s is raw\n" + PartPoke + "        var t = (y, 0)\n        let p = t@s\n" +
         "        unsafe => *(p@raw/(raw/u64, i32)) = (Raw.allocate<u64>(1), 0)\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let d = [1: y]\n        unsafe => *(d[1]@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let o = (y, 0)@obj\n        unsafe => *(o@follow.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let p = if true => y else => y\n        unsafe => *(p@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let p = if true => Raw.allocate<u64>(1) else => Raw.allocate<u64>(2)\n        unsafe => *(p@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let o: Option<raw/u64> = .Some(y)\n        match o@move\n            .Some(let p) => unsafe => *(p@raw/u32) = 1\n" +
+        "            _ => ()\n    f()\n")]
     public void AWriteThroughALocalSomeDefinitionsDeriveIsUnsupported(string source)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);

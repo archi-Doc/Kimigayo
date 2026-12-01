@@ -105,8 +105,7 @@ public sealed partial class Binding
             this.Derive();
             foreach (var use in this.localUses)
             {
-                if (this.holds.TryGetValue(use.BoundSymbol!, out var held) && held.HasFlag(Holds.Environment) &&
-                    this.UsesExclusively(use, null).Use == PlaceUse.Exclusive)
+                if (this.HoldsOf(use) is var held && held.HasFlag(Holds.Environment) && this.UsesExclusively(use, null).Use == PlaceUse.Exclusive)
                 {
                     if (held != Holds.Environment)
                     {
@@ -201,6 +200,19 @@ public sealed partial class Binding
                 this.PointerLocal(declared, variable))
             {
                 this.Define(declared, value);
+            }
+
+            // SPEC 14.6.2 (G1611-4 B-1): each `for` slot is the payload of its loop's published `next` call, read by the call's own row
+            // (HoldsOf); a slot taken by reference holds no pointer in its own storage, so it is not walked.
+            if (node is ForKoto loop && BoundMatch.Of(binding, loop) is { } slots)
+            {
+                for (var i = 0; i < slots.Positions.Count; i++)
+                {
+                    if (slots.Positions[i] is { Kind: BoundPatternKind.Binding, BodySymbol: { Kind: BindingSymbolKind.Local } slot } && this.PointerLocal(slot, loop))
+                    {
+                        this.Define(slot, HirTables.Iteration(loop)!.Next);
+                    }
+                }
             }
 
             node.VisitChildren(this);
@@ -482,13 +494,29 @@ public sealed partial class Binding
             }
         }
 
-        // What a root holds: a definition no traced value states (null, G1611 C-a), unknown: both; a capture of this binding, an environment
-        // pointer; a body local with definitions, what they hold so far; any other root (a call's result, the owner's O-76 (b) (i), an
-        // allocation, a literal, a parameter), a pointer of its own.
-        private Holds HoldsOf(Koto? root) =>
-            root is null ? Holds.Own | Holds.Environment
-            : root.BoundSymbol is { Kind: BindingSymbolKind.Capture } capture && this.CaptureOf(capture) >= 0 ? Holds.Environment
-            : root.BoundSymbol is { Kind: BindingSymbolKind.Local } local && this.holds.TryGetValue(local, out var held) ? held : Holds.Own;
+        // SPEC 5.2.1 condition 3, 7.7.3 (G1611 C3): what a root holds, a whitelist of the roots whose holding is known: a capture of this
+        // binding, an environment pointer; a body local, what its definitions hold so far; a parameter, a static, a literal, an address (a
+        // case adaptation's in every admitted case too, SPEC 8.14), a call served by a body or a value call (its result is not derived from
+        // its arguments, the owner's O-76 (b) (i); a foreign import's environment arguments are Undecided, R7-Y2) or an intrinsic whose
+        // result is fresh (IntrinsicDisposition.FreshResult), a pointer of its own; a `noinit`, or an Error or Unset root its own record
+        // explains (SPEC 23.1.2), none. Every other root, a definition no traced value states (null, G1611 C-a) and a body local with no
+        // definition (a Pattern binding) are Unknown.
+        private Holds HoldsOf(Koto? root) => root is null ? Holds.Unknown : HirTables.ResOf(root) switch
+        {
+            HirRes.Capture when this.CaptureOf(root.BoundSymbol!) >= 0 => Holds.Environment,
+            HirRes.Local => this.holds.TryGetValue(root.BoundSymbol!, out var held) ? held : Holds.Unknown,
+            HirRes.Param or HirRes.PreparedParam or HirRes.Static => Holds.Own,
+            _ => this.OpOf(root, ref this.FactsOf(root)) switch
+            {
+                HirOp.Literal => Holds.Own,
+                HirOp.Borrow or HirOp.Convert when root is ConversionKoto conversion && (conversion.ConversionBinding == ConversionBinding.Address ||
+                    binding.AdaptationOf(conversion)?.Operations == 1U << (int)ConversionBinding.Address) => Holds.Own,
+                HirOp.Call when root is InvocationKoto call && (binding.ValueCallOf(call) is not null ||
+                    (binding.CallOf(call)?.Target.Definition is { } served && (served.Kind == DispositionKind.Body || IntrinsicDisposition.FreshResult(served.Id)))) => Holds.Own,
+                HirOp.NoInit or HirOp.Error or HirOp.Unset => Holds.None,
+                _ => Holds.Unknown,
+            },
+        };
 
         // What the use of a Place needs (SPEC 7.7.3, 3.5.1, UseOf): exclusively, past a raw step (raw) also by a Take or an in-place
         // destruction (SPEC 5.2.1 condition 3, 5.2.3); by case when only a pair-case acquisition that Reborrows in some admitted cases needs
@@ -651,6 +679,9 @@ public sealed partial class Binding
 
             // A pointer derived from an environment pointer.
             Environment = 2,
+
+            // Either: no traced value states which (HoldsOf).
+            Unknown = Own | Environment,
         }
 
         // What a Classify knows of a node (Facts.Marks): its Op is read (OpOf); its children's takes are recorded under the shared and the
