@@ -7,9 +7,10 @@
 //   Place reached from a capture (the capture itself or a Place its path reaches through NextPathStep's steps: a part of it, a
 //   captured referent, a raw pointer's referent) whose use needs it exclusively (NeedsExclusively, by the same rule over its
 //   consumer's takes; past a raw step also a Take or an in-place destruction, and the path continues through a pointer derived from
-//   a reached one, Below: SPEC 7.7.3's environment rule; a use of a body local whose Type is possibly a raw pointer in some admitted
-//   case (IsPointerInSomeCase, SPEC 8.15.2) that every definition derives from an environment pointer starts the walk past its own
-//   Place, Derive, R7-Y2c), or a nested entry that Reborrows or exclusively borrows an outer
+//   a reached one, Below: SPEC 7.7.3's environment rule; a use of a body local whose own storage holds a raw pointer in some admitted
+//   case (HoldsPointer, SPEC 8.15.2) that every definition derives from an environment pointer starts the walk past its own Place,
+//   Derive, R7-Y2c; its definitions are its initializer, a plain write of it or a stored part and, with a holding no traced value
+//   states, an exclusive take or an address of it, G1611), or a nested entry that Reborrows or exclusively borrows an outer
 //   environment binding, makes it Exclusive; every other use borrows (Shared). An acquisition of the binding itself
 //   by value without an operator (TakenByCase: as the Adjust rule takes it from its consumer, a discarded Place included, or a
 //   nested bare entry) that Reborrows in some admitted cases makes it Exclusive in exactly those (SPEC 8.14): the capture is marked
@@ -33,9 +34,9 @@
 //   case-free receiver only strengthens, Receiver is derived from the facts once at the end and the first exclusive use while the
 //   call is not Consuming is kept; a nested function's body is never visited, so one Closure is classified at a time. What a
 //   Classify knows of a node (Facts: its Op, its children's takes recorded, its own takes) is that Classify's: the store is emptied at
-//   its start, holds one row per node met (a consumer, a child it takes, a parent whose Op is read) and is never sized by the module.
-//   A row's key is its node's SourceRef.Of, which numbers no node here and moves none to another table: every node met is one the
-//   Adjust rule reads in a bound body, so its module's table already numbers it (FactsOf, TakeRecord.Row).
+//   its start, holds one row per node met (a consumer, a child it takes, a parent or a definition's root whose Op is read) and is never
+//   sized by the module. A row's key is its node's SourceRef.Of, which numbers no node here and moves none to another table: every node
+//   met is one the Adjust rule reads in a bound body, so its module's table already numbers it (FactsOf, TakeRecord.Row).
 // - Prohibitions: no record or failure; no other component classifies a Closure's receiver.
 
 using System.Runtime.InteropServices;
@@ -59,12 +60,15 @@ public sealed partial class Binding
         // classification reuses its storage, which the nodes met size.
         private readonly Dictionary<SourceRef, Facts> met = new();
 
-        // SPEC 5.2.1 condition 3, 7.7.3, 8.15.2 (R7-Y2c): each definition of a body local whose Type is possibly a raw pointer in some
-        // admitted case (PointerLocal; its initializer or assigned value) by the root it is reached from (RootOf); the uses of such locals;
-        // and what each local's definitions hold (Derive).
-        private readonly List<(BindingSymbol Local, Koto Root)> definitions = new();
+        // SPEC 5.2.1 condition 3, 7.7.3, 8.15.2 (R7-Y2c, G1611): each definition of a body local whose own storage holds a raw pointer in
+        // some admitted case (PointerLocal) by the root it is reached from (Define; null: no traced value); the uses of such locals; what each
+        // local's definitions hold (Derive); each local's PointerLocal answer, read once per Classify; and HoldsPointer's fold storage.
+        private readonly List<(BindingSymbol Local, Koto? Root)> definitions = new();
         private readonly List<Koto> localUses = new();
         private readonly Dictionary<BindingSymbol, Holds> holds = new();
+        private readonly Dictionary<BindingSymbol, bool> pointerLocals = new();
+        private readonly List<Hold> heldScratch = new();
+        private readonly HashSet<BoundType> heldSeen = new(ReferenceEqualityComparer.Instance);
         private FunctionKoto function = null!;
         private BoundClosure plan = null!;
 
@@ -86,6 +90,7 @@ public sealed partial class Binding
             this.definitions.Clear();
             this.localUses.Clear();
             this.holds.Clear();
+            this.pointerLocals.Clear();
             this.function = function;
             this.plan = plan;
             this.Unlisted.Clear();
@@ -187,20 +192,15 @@ public sealed partial class Binding
             else if (node.BoundSymbol is { Kind: BindingSymbolKind.Local } local && this.PointerLocal(local, node))
             {
                 this.localUses.Add(node);
+                this.Redefines(local, node);
             }
 
-            // The definitions (Derive) of a local whose Type is possibly a raw pointer in some admitted case: its initializer and each
-            // assigned value. A compound displacement `q += n` keeps the local's own provenance (SPEC 5.3), no definition.
+            // The definitions (Derive) of a local whose own storage holds a raw pointer: its initializer, and what a use of it writes or takes
+            // (Redefines).
             if (node is VariableKoto { InitializerKoto: { } value } variable && variable.NameKoto.BoundSymbol is { Kind: BindingSymbolKind.Local } declared &&
                 this.PointerLocal(declared, variable))
             {
                 this.Define(declared, value);
-            }
-            else if (node is BinaryKoto { Akind: KotoKind.Equals } assignment &&
-                KotoHelper.UnwrapParentheses(assignment.Left).BoundSymbol is { Kind: BindingSymbolKind.Local } assigned &&
-                this.PointerLocal(assigned, assignment))
-            {
-                this.Define(assigned, assignment.Right);
             }
 
             node.VisitChildren(this);
@@ -220,12 +220,73 @@ public sealed partial class Binding
             return null;
         }
 
-        // A definition of a body local (Derive): the root its value is reached from.
-        private void Define(BindingSymbol local, Koto value)
+        // SPEC 5.2.1 condition 3, 5.3 (R7-Y2c, G1611): a definition of a body local (Derive) by a value: none where the value's Type holds no
+        // pointer; through each child its operation acquires where the root the value is reached from is an Aggregate (a construction) or a
+        // Group (an operand evaluated as it is), its published Op's rows (AdjustChildren); else that root. A null value (Redefines' take) is a
+        // definition no traced value states, whose holding is unknown (HoldsOf).
+        private void Define(BindingSymbol local, Koto? value)
         {
-            this.definitions.Add((local, this.RootOf(value)));
             this.holds.TryAdd(local, Holds.None);
+            if (value is null)
+            {
+                this.definitions.Add((local, null));
+                return;
+            }
+
+            if (value.BoundType is not { } type || !this.HoldsPointer(type, value))
+            {
+                return;
+            }
+
+            var root = this.RootOf(value);
+            if (this.OpOf(root, ref this.FactsOf(root)) is var op and (HirOp.Aggregate or HirOp.Group))
+            {
+                var children = new Definitions(this, local);
+                binding.AdjustChildren(root, op, PlaceUse.Shared, ref children);
+                return;
+            }
+
+            this.definitions.Add((local, root));
         }
+
+        // SPEC 13.7.1, 5.3, 15.1.5, 5.2.1 condition 3 (G1611): what a use of a body local makes of its definitions, read climbing the local's
+        // own storage from the use (its parts' Member, InlinePart and ArrayElement steps, Below's, and groups): at a plain write `p = v` the
+        // local is defined by v, at an update it keeps its provenance (SPEC 5.3); else, where the one place-use rule takes `p` exclusively
+        // (UseOf: an exclusive borrow, a `uniq` receiver or argument, an Exclusive Subject) or its address is taken (`p@raw`, in some case
+        // of a case adaptation too), it is defined with a holding no traced value states. The climb ends at either.
+        private void Redefines(BindingSymbol local, Koto use)
+        {
+            for (var place = use; ; place = place.Parent!)
+            {
+                if (IsWriteTarget(place, out var write))
+                {
+                    if (write)
+                    {
+                        this.Define(local, ((BinaryKoto)Grouped(place).Parent!).Right);
+                    }
+
+                    return;
+                }
+
+                if (this.UseOf(place) is PlaceUse.Exclusive or PlaceUse.ByCase || this.Addressed(place))
+                {
+                    this.Define(local, null);
+                    return;
+                }
+
+                if (place.Parent is not { } parent || !(IsGroup(parent) ||
+                    (ReferenceEquals(this.Below(parent, out var step), place) && step is PathStep.Member or PathStep.InlinePart or PathStep.ArrayElement)))
+                {
+                    return;
+                }
+            }
+        }
+
+        // SPEC 5.2.1 condition 3: whether a Place's address is taken (`P@raw`), by its conversion or in some admitted case of a case
+        // adaptation (the plan's AddressBorrow).
+        private bool Addressed(Koto place) => place.Parent is ConversionKoto conversion && ReferenceEquals(conversion.Left, place) &&
+            (conversion.ConversionBinding == ConversionBinding.Address ||
+                (conversion.ConversionBinding == ConversionBinding.CaseAdaptation && binding.AdaptationOf(conversion)?.AddressBorrow is not null));
 
         // The root a value is reached from, Below's steps descended: a call's result, a literal or a binding (SPEC 5.2.1 condition 3).
         private Koto RootOf(Koto value)
@@ -238,10 +299,57 @@ public sealed partial class Binding
             return value;
         }
 
-        // Whether a body local's definitions and uses are walked (R7-Y2c): its Type is possibly a raw pointer in some admitted case
-        // (SPEC 8.15.2), since the receiver is one answer for every case, the strongest over them (7.7.3).
+        // Whether a body local's definitions and uses are walked (R7-Y2c, G1611): its own storage holds a raw pointer in some admitted case
+        // (HoldsPointer, SPEC 8.15.2), since the receiver is one answer for every case, the strongest over them (7.7.3). Read once per
+        // Classify, at the local's first meeting (its declaration, whose scope admits every case a later use's does: premises only narrow).
         private bool PointerLocal(BindingSymbol local, Koto at)
-            => local.Type is { } type && binding.IsPointerInSomeCase(type, at);
+        {
+            ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(this.pointerLocals, local, out var met);
+            if (!met)
+            {
+                known = local.Type is { } type && this.HoldsPointer(type, at);
+            }
+
+            return known;
+        }
+
+        // SPEC 3.3.4, 5.2.1 condition 3, 8.15.2 (G1611 C1, C-d): whether a value of a Type holds a raw pointer in its own storage in some
+        // admitted case: the Type itself is possibly one (IsPointerInSomeCase), or a part it passes on (Hold.PassesOn, not a Loan, which
+        // has no Places: an inline part, an own step through no raw layer) holds one, one level at a time (Binding.Holdings). A reference
+        // or raw layer is not the value's storage. False at Binding's Limit (Holdings false) and at a part Binding did not bind (a null
+        // Part): a located record of Binding rejects the program, so this check, reading the failed input, accepts nothing.
+        private bool HoldsPointer(BoundType type, Koto at)
+        {
+            this.heldScratch.Clear();
+            this.heldSeen.Clear();
+            for (var (next, read) = (type, 0); ; next = this.heldScratch[read++].Part!)
+            {
+                if (this.heldSeen.Add(next))
+                {
+                    if (binding.IsPointerInSomeCase(next, at))
+                    {
+                        return true;
+                    }
+
+                    var written = read == 0 ? null : this.heldScratch[read - 1].Written;
+                    var holder = read == 0 ? null : this.heldScratch[read - 1].Holder;
+                    if (!binding.Holdings(next, written, holder, this.heldScratch))
+                    {
+                        return false;
+                    }
+                }
+
+                while (read < this.heldScratch.Count && !(this.heldScratch[read].PassesOn && this.heldScratch[read].Step != HoldStep.Loan))
+                {
+                    read++;
+                }
+
+                if (read == this.heldScratch.Count || this.heldScratch[read].Part is null)
+                {
+                    return false;
+                }
+            }
+        }
 
         // One step of the walk from a node toward what it is reached from (UsesExclusively climbs it): a group's operand, the path's next
         // Place (NextPathStep, step), or a derived pointer's operand, SPEC 5.2.1 condition 3's closed list (5.3, 5.4): a displacement
@@ -275,6 +383,14 @@ public sealed partial class Binding
                 var capture = child.Storage[i];
                 if (this.CaptureOf(capture.Source) is not (>= 0 and var outer))
                 {
+                    // SPEC 5.3, 15.1.5 (G1611 B-2): an entry that takes a walked body local exclusively, as the climb's take row (Redefines),
+                    // defines it with a holding no traced value states.
+                    if (capture.Source is { Kind: BindingSymbolKind.Local } local && this.PointerLocal(local, nested) &&
+                        binding.Take(local.Type, nested, capture.Adjust) is PlaceUse.Exclusive or PlaceUse.ByCase)
+                    {
+                        this.Define(local, null);
+                    }
+
                     continue;
                 }
 
@@ -349,7 +465,7 @@ public sealed partial class Binding
         }
 
         // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, ...)"), 7.7.3 (R7-Y2c): what the definitions of each body local
-        // whose Type is possibly a raw pointer in some admitted case hold, the union of their roots' (HoldsOf), the least fixpoint; each pass
+        // whose own storage holds a raw pointer in some admitted case (PointerLocal) hold, the union of their roots' (HoldsOf), the least fixpoint; each pass
         // reads every definition, and the passes are bounded by the locals.
         private void Derive()
         {
@@ -366,10 +482,12 @@ public sealed partial class Binding
             }
         }
 
-        // What a root holds: a capture of this binding, an environment pointer; a body local with definitions, what they hold so far; any
-        // other root (a call's result, the owner's O-76 (b) (i), an allocation, a literal, a parameter), a pointer of its own.
-        private Holds HoldsOf(Koto root) =>
-            root.BoundSymbol is { Kind: BindingSymbolKind.Capture } capture && this.CaptureOf(capture) >= 0 ? Holds.Environment
+        // What a root holds: a definition no traced value states (null, G1611 C-a), unknown: both; a capture of this binding, an environment
+        // pointer; a body local with definitions, what they hold so far; any other root (a call's result, the owner's O-76 (b) (i), an
+        // allocation, a literal, a parameter), a pointer of its own.
+        private Holds HoldsOf(Koto? root) =>
+            root is null ? Holds.Own | Holds.Environment
+            : root.BoundSymbol is { Kind: BindingSymbolKind.Capture } capture && this.CaptureOf(capture) >= 0 ? Holds.Environment
             : root.BoundSymbol is { Kind: BindingSymbolKind.Local } local && this.holds.TryGetValue(local, out var held) ? held : Holds.Own;
 
         // What the use of a Place needs (SPEC 7.7.3, 3.5.1, UseOf): exclusively, past a raw step (raw) also by a Take or an in-place
@@ -521,7 +639,7 @@ public sealed partial class Binding
             return -1;
         }
 
-        // What the definitions of a body local whose Type is possibly a raw pointer in some admitted case hold (R7-Y2c): a pointer derived
+        // What the definitions of a body local whose own storage holds a raw pointer in some admitted case hold (R7-Y2c, G1611): a pointer derived
         // from an environment pointer, one of its own, or both on some definitions, where no flow fact states which one reaches a use.
         [Flags]
         private enum Holds : byte
@@ -633,6 +751,34 @@ public sealed partial class Binding
                 this.Count++;
                 takes = new(adjust, this.call >= 0 ? EarlierAdjust(this.call, child, this.preceding, takes.Last, adjust) : takes.Earlier);
                 this.preceding = child;
+            }
+        }
+
+        // The definitions of a body local through the children an Aggregate or Group root's operation acquires (Define), each counted
+        // (ClosureWork).
+        private readonly struct Definitions(ClosureEffects effects, BindingSymbol local) : IHirUses
+        {
+            public void Call(int ordinal)
+            {
+            }
+
+            public void Unselected(CallPlan call)
+            {
+            }
+
+            public void Use(Koto? child, HirAdaptation adaptation, UseKind kind) => this.Child(child);
+
+            public void Use(Koto? child, in BoundArgumentOperation operation) => this.Child(child);
+
+            public void FixAdjust(Koto? child, HirAdjust adjust, HirPlace place) => this.Child(child);
+
+            private void Child(Koto? child)
+            {
+                if (child is not null)
+                {
+                    effects.Work++;
+                    effects.Define(local, child);
+                }
             }
         }
     }

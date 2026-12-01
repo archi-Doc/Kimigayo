@@ -226,8 +226,9 @@ public class ClosureReceiverClassificationTest
     // SPEC 5.2.1 condition 3 ("every pointer derived from it (copies, displacements, ...)"), 5.3, 5.4, 7.7.3 (R7-Y2c; the owner's O-76): a
     // body local that every definition derives from an environment pointer, a copy, a displacement or a conversion of one, or a pointer read
     // through a raw Place the environment reaches, is that pointer; a call's result (O-76 (b) (i)) and an allocation are their own. A pair
-    // layer's local is one in some admitted case (8.15.2: its raw case). Labels from SPEC: each `true` row's `let` call is invalid, its `var`
-    // twin valid; each `false` row is valid.
+    // layer's local is one in some admitted case (8.15.2: its raw case). A local whose own storage holds the pointer in a part (G1611: a
+    // Tuple element, a nested one, a FixedArray element, a Struct Field, 3.5) is defined through its construction's children, and a copy of
+    // such a part is that pointer. Labels from SPEC: each `true` row's `let` call is invalid, its `var` twin valid; each `false` row is valid.
     [Theory]
     [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = p + 0\n            q[0] = Probe.init(2)\n    f()\n", true)]
     [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q1 = p\n            let q2 = q1 + 1\n            let q3 = q2 - 1\n            q3[0] = Probe.init(2)\n    f()\n", true)]
@@ -244,6 +245,16 @@ public class ClosureReceiverClassificationTest
     [InlineData(RawProbe + "    let f = func [p] () -> i32\n        unsafe\n            var q = p + 0\n            q = q + 1\n            return q[0].v\n    let v = f()\n", false)]
     [InlineData(RawProbe + "    let f = func [p] ()\n        unsafe\n            let q = Raw.allocate<Probe>(1)\n            q[0] = Probe.init(2)\n    f()\n", false)]
     [InlineData(NextProbe + "    let f = func [p] ()\n        unsafe\n            let q = next(p)\n            q[0] = Probe.init(2)\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let t = (y, 0)\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let t = ((0, y), 0)\n        unsafe => *(t.0.1@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let a: [2 of raw/u64] = [y, y]\n        unsafe => *(a[0]@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let t = (y, 0)\n        let p = t.0\n        unsafe => *(p@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(CellPointer + "    let f = func [c] ()\n        let s = c\n        unsafe => *(s.p@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPeek + "        let t = (y, 0)\n        unsafe => return *(t.0@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(PlainPointer + PartPeek + "        let t = ((0, y), 0)\n        unsafe => return *(t.0.1@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(PlainPointer + PartPeek + "        let a: [2 of raw/u64] = [y, y]\n        unsafe => return *(a[0]@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(PlainPointer + PartPeek + "        let t = (y, 0)\n        let p = t.0\n        unsafe => return *(p@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(CellPointer + "    let f = func [c] () -> u32\n        let s = c\n        unsafe => return *(s.p@raw/u32)\n    let v = f()\n", false)]
     public void AWriteThroughALocalDerivedFromAnEnvironmentPointerIsAnExclusiveCall(string source, bool exclusive)
         => AssertCallReceiver(source, exclusive);
 
@@ -251,6 +262,10 @@ public class ClosureReceiverClassificationTest
     // a write through a body local that only some of its definitions derive from an environment pointer, a pair layer's conversion or local
     // included (8.15.2), needs the definition reaching it, which no flow fact states: a located Unsupported_Kd at the use, whether the
     // program is valid (the write precedes the derived assignment or follows the local's own address or a parameter) or invalid (one branch).
+    // G1611 (R7-M13 under the owner's O-583 (a)): `Holds` is per local, so a part holding the body's own allocation beside the environment
+    // pointer is such a local; a plain write of a part defines the local by its value, and an exclusive take of it or a part (an exclusive
+    // borrow, a `uniq/Self` receiver) or its address, a shorthand case adaptation's raw case too, defines it with a holding no traced
+    // value states, whether a write through the take replaces the pointer (valid) or stores it (invalid).
     [Theory]
     [InlineData(SomeDefinitions + "            q[0] = Probe.init(2)\n            q = p\n    f()\n")]
     [InlineData(SomeDefinitions + "            if c => q = p\n            q[0] = Probe.init(2)\n    f()\n")]
@@ -258,6 +273,18 @@ public class ClosureReceiverClassificationTest
     [InlineData(PlainPointer + MixedPoke)]
     [InlineData("public func main() => ()\nfunc gen<s/T>(y: s/(u64), z: s/(u64))\n    s is raw\n    let f = func [y] (w: s/(u64))\n        var q = y\n        q = w\n" +
         "        unsafe => *(q@raw/u32) = 1\n    f(z)\n")]
+    [InlineData(PlainPointer + PartPoke + "        var t = (Raw.allocate<u64>(1), 0)\n        t.0 = y\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        let t = (y, Raw.allocate<u64>(1))\n        unsafe => *(t.1@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var t = (y, 0)\n        let r = t@uniq\n        r@follow.0 = Raw.allocate<u64>(1)\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var t = (Raw.allocate<u64>(1), 0)\n        let r = t@uniq\n        r@follow.0 = y\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var q = y\n        let r = q@uniq\n        r@follow = Raw.allocate<u64>(1)\n        unsafe => *(q@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var q = Raw.allocate<u64>(1)\n        let r = q@uniq\n        r@follow = y\n        unsafe => *(q@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var t = (y, 0)\n        let p = t@raw\n        unsafe => *p = (Raw.allocate<u64>(1), 0)\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var a: Array<raw/u64> = []\n        a.append(y)\n        unsafe => *(a[0]@raw/u32) = 1\n    f()\n")]
+    [InlineData(PlainPointer + PartPoke + "        var a: Array<raw/u64> = []\n        a.append(Raw.allocate<u64>(1))\n        unsafe => *(a[0]@raw/u32) = 1\n    f()\n")]
+    [InlineData(CellReset + "    let f = func [c] ()\n        var s = c\n        s.reset()\n        unsafe => *(s.p@raw/u32) = 1\n    f()\n")]
+    [InlineData("public func main() => ()\nfunc gen<s/T>(y: raw/u64)\n    s is raw\n" + PartPoke + "        var t = (y, 0)\n        let p = t@s\n" +
+        "        unsafe => *(p@raw/(raw/u64, i32)) = (Raw.allocate<u64>(1), 0)\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n")]
     public void AWriteThroughALocalSomeDefinitionsDeriveIsUnsupported(string source)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -274,6 +301,28 @@ public class ClosureReceiverClassificationTest
     private const string Poke = "    let f = func [y] ()\n        unsafe => *(y@raw/u32) = 1\n    f()\n";
     private const string CopyPoke = "    let f = func [y] ()\n        let q = y\n        unsafe => *(q@raw/u32) = 1\n    f()\n";
     private const string MixedPoke = "    let f = func [y] ()\n        var cell: u32 = 0\n        var q = y@raw/u32\n        q = cell@raw\n        unsafe => *q = 1\n    f()\n";
+
+    // G1611: a Closure of `gen`'s pointer `y` (PartPoke, PartPeek) or of a Copy Struct holding one in a Field (CellPointer, CellReset with a
+    // method replacing it) whose body holds it in a body local's part.
+    private const string PartPoke = "    let f = func [y] ()\n";
+    private const string PartPeek = "    let f = func [y] () -> u32\n";
+    private const string Cell = "struct Cell\n    Self is Copy\n    public var p: raw/u64\n    public init(p: raw/u64) => self.p = p\n";
+    private const string CellPointer = Cell + "public func main() => ()\nfunc gen(c: Cell)\n";
+    private const string CellReset = Cell + "    public func reset(self: uniq/Self) => self.p = Raw.allocate<u64>(1)\npublic func main() => ()\nfunc gen(c: Cell)\n";
+
+    // SPEC 7.7.2, 5.2.1 condition 3, 7.7.3 (G1611-4 B-2; R7-M13 under the owner's O-583 (a)): a nested Closure's `[t@uniq]` entry takes a
+    // walked body local exclusively, as the climb's take row does, so a later write through it is the named limit, never
+    // InvalidAssignment_Kd (the program is valid: `reset` replaces `t.0` with its own allocation). The base's loan records stand beside it
+    // (the entry's loan meets the later read of `t`; every form of the entry keeps them).
+    [Fact]
+    public void ANestedEntryTakingAWalkedLocalExclusivelyIsUnsupported()
+    {
+        const string Source = PlainPointer + PartPoke + "        var t = (y, 0)\n        var reset = func [t@uniq] () => t@follow.0 = Raw.allocate<u64>(1)\n" +
+            "        reset()\n        unsafe => *(t.0@raw/u32) = 1\n    f()\n";
+        var records = Records(Source);
+        Assert.Contains("Unsupported_Kd t", records, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(DiagnosticCode.InvalidAssignment_Kd), records, StringComparison.Ordinal);
+    }
 
     private const string NextProbe = RawDeclarations + "func next(q: raw/Probe) -> raw/Probe\n    unsafe => return q + 1\n" +
         "public func main() -> ()\n    let p = Raw.allocate<Probe>(1)\n";
@@ -766,6 +815,40 @@ public class ClosureReceiverClassificationTest
             ["Owner Owner value", "Ref Uniq value", "Ref Uniq value"],
             closures.Select(x => $"{x.CaseFreeReceiver} {x.Receiver} {string.Join(",", x.Captures.Where(y => y.BareReborrows).Select(y => y.Environment.Name))}"));
         Assert.All(closures, x => Assert.True(x.Classified));
+    }
+
+    // G1611: a body local holding the environment pointer in a part (defined through its construction's children, met at each of its
+    // uses, its holding read once per Classify) is classified again from reused storage: nothing allocated, the same receiver.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void WarmClassificationOfAWalkedLocalAllocatesNothing()
+    {
+        var c = MinimalEmissionTest.Analyze(PlainPointer + "    var f = func [y] ()\n        var t = ((y, 0), 0)\n        t.1 = 1\n        _ = t.0.1\n" +
+            "        let k = t.1 + t.0.1\n        unsafe => *(t.0.0@raw/u32) = 1\n    f()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var valid = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid, MinimalEmissionTest.Describe(c));
+        var closure = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.IsAnonymous);
+        Assert.Equal(SemanticsKind.Uniq, closure.ClosureOf()!.Receiver);
+    }
+
+    // G1611: Define reads an Aggregate root through the children its operation acquires, each once, so an N-element FixedArray literal
+    // holding the environment pointer (a valid `var` Closure writing through an element, SPEC 5.2.1 condition 3, 7.7.3) costs work linear
+    // in N.
+    [Fact]
+    public void ClassificationWorkOfAnAggregateDefinitionGrowsLinearly()
+    {
+        var work = new[] { 200, 400, 800 }.Select(Work).ToArray();
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+
+        static long Work(int count)
+        {
+            var c = MinimalEmissionTest.Analyze(PlainPointer + $"    var f = func [y] ()\n        let a: [{count} of raw/u64] = [{string.Join(", ", Enumerable.Repeat("y", count))}]\n" +
+                "        unsafe => *(a[0]@raw/u32) = 1\n    f()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureWork;
+        }
     }
 
     // R7-Y2c: Derive's passes read every definition, and the passes are bounded by the locals. A chain of N body locals in source order,
