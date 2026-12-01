@@ -337,6 +337,57 @@ public class ClosureReceiverClassificationTest
         Assert.DoesNotContain(nameof(DiagnosticCode.InvalidAssignment_Kd), records, StringComparison.Ordinal);
     }
 
+    // SPEC 13.5.5-6, 5.4, 3.4.3, 7.7.3 (G1615): a lend of a Place (`@ref`, `@raw`) is one step of the walk from the Place it lends, and a
+    // step that dereferences a layer, explicitly (`@follow`, `*`) or implicitly (a Field of a referent), returns through it. A write
+    // through a reference or an address of a capture or of a body local holding the environment pointer, the reference's referent or
+    // the address's own storage included, reaches the environment: each `true` row's `let` call is invalid, its `var` twin valid. A write
+    // past a lend of the body's own storage (a reference to its allocation, an address of a local, the round trip
+    // `*(t@ref@follow@raw)`) or into an object's payload stays in the body, and a read is Shared: each `false` row is valid.
+    [Theory]
+    [InlineData(PlainPointer + PartPoke + "        let r = y@ref\n        unsafe => *(r@follow@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let t = y\n        let r = t@ref\n        unsafe => Raw.initialize(r@follow, 1)\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let r = y@ref\n        unsafe => *(r@follow@raw) = Raw.allocate<u64>(1)\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        let t = (y, 0)\n        let r = t@ref\n        unsafe => *(r.0) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        unsafe => *(y@ref@follow@raw/u32) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPoke + "        unsafe => *(*(y@raw)) = 1\n    f()\n", true)]
+    [InlineData(PlainPointer + PartPeek + "        let r = y@ref\n        unsafe => return *(r@follow@raw/u32)\n    let v = f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        let t = Raw.allocate<u32>(1)\n        let r = t@ref\n        unsafe => Raw.initialize(r@follow, 1)\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        var t = y\n        let a = t@raw\n        unsafe => *a = y\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        var t = y\n        unsafe => *(t@ref@follow@raw) = y\n    f()\n", false)]
+    [InlineData(PlainPointer + PartPoke + "        var o = (Raw.allocate<u64>(1), 0)@obj\n        o@follow.1 = 5\n    f()\n", false)]
+    public void AWriteThroughALendReachingAnEnvironmentPointerIsAnExclusiveCall(string source, bool exclusive)
+        => AssertCallReceiver(source, exclusive);
+
+    // SPEC 13.5.5-6, 5.4, 14.6.2, 15.1.6, 7.7.3 (G1615; R7-M13's named limit under the owner's O-586 (a), O-583 (a) and O-G1611 (a)): a
+    // write through a lend whose referent no traced definition states is the located Unsupported_Kd at the use, whether the referent
+    // holds a Copy of the environment pointer (invalid) or the body's own pointer (valid): a reference a call with a body returns, alone
+    // or in a Tuple (7.7.3's last sentence covers a returned pointer, not a returned reference), a by-reference `for` slot (its `next`
+    // call's), a Pattern binding, an `if` result, an address of a local whose holding an address defines, and a reference to a part of
+    // a local holding both kinds (Holds is per local).
+    [Theory]
+    [InlineData(PlainPointer + PartPoke + "        let t = y\n        let a = t@raw\n        unsafe => *(*a) = 1\n    f()\n", "a")]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u32 = 0\n        let t = cell@raw\n        let a = t@raw\n        unsafe => *(*a) = 1\n    f()\n", "a")]
+    [InlineData(Id + PlainPointer + PartPoke + "        let t = y\n        let r = id(t@ref)\n        unsafe => *(r@follow) = 1\n    f()\n", "r")]
+    [InlineData(Id + PlainPointer + PartPoke + "        var cell: u64 = 0\n        let t = cell@raw\n        let r = id(t@ref)\n        unsafe => *(r@follow) = 1\n    f()\n", "r")]
+    [InlineData(Id + PlainPointer + PartPoke + "        let r = id(y@ref)\n        unsafe => *(r@follow@raw) = Raw.allocate<u64>(1)\n    f()\n", "r")]
+    [InlineData(Id + PlainPointer + PartPoke + "        let t = Raw.allocate<u64>(1)\n        let r = id(t@ref)\n        unsafe => *(r@follow@raw) = Raw.allocate<u64>(1)\n    f()\n", "r")]
+    [InlineData(Wrap + PlainPointer + PartPoke + "        let t = y\n        let p = wrap(t@ref)\n        unsafe => *(p.0@follow) = 1\n    f()\n", "p")]
+    [InlineData(Wrap + PlainPointer + PartPoke + "        var cell: u64 = 0\n        let t = cell@raw\n        let p = wrap(t@ref)\n        unsafe => *(p.0@follow) = 1\n    f()\n", "p")]
+    [InlineData(PlainPointer + PartPoke + "        let zs: [2 of raw/u64] = [y, y]\n        for z in zs\n            unsafe => *(z@follow) = 1\n    f()\n", "z")]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u64 = 0\n        let zs: [2 of raw/u64] = [cell@raw, cell@raw]\n        for z in zs\n            unsafe => *(z@follow) = 1\n    f()\n", "z")]
+    [InlineData(PlainPointer + PartPoke + "        let pair = (y, 1)\n        match pair\n            (let p, _)\n                unsafe => *(p@follow) = 1\n    f()\n", "p")]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u64 = 0\n        let pair = (cell@raw, 1)\n        match pair\n            (let p, _)\n                unsafe => *(p@follow) = 1\n    f()\n", "p")]
+    [InlineData(PlainPointer + PartPoke + "        var pair = (Raw.allocate<u64>(1), 1)\n        match pair@uniq\n            (let p, _)\n                p@follow = Raw.allocate<u64>(1)\n    f()\n", "p")]
+    [InlineData(PlainPointer + PartPoke + "        var a = Raw.allocate<u64>(1)\n        var b = Raw.allocate<u64>(1)\n        let r = if true => a@uniq else => b@uniq\n        r@follow = Raw.allocate<u64>(1)\n    f()\n", "r")]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u64 = 0\n        let pair = (y, cell@raw)\n        let r = pair.0@ref\n        unsafe => *(r@follow) = 1\n    f()\n", "r")]
+    [InlineData(PlainPointer + PartPoke + "        var cell: u64 = 0\n        let pair = (y, cell@raw)\n        let r = pair.1@ref\n        unsafe => *(r@follow) = 1\n    f()\n", "r")]
+    public void AWriteThroughALendNoDefinitionTracesIsUnsupported(string source, string use)
+        => Assert.Equal($"Unsupported_Kd {use}", Records(source));
+
+    // G1615: a function returning the reference it is passed (Id), or a Tuple holding it (Wrap), declared before PlainPointer's `gen`.
+    private const string Id = "func id(x: ref/(raw/u64)) -> ref/(raw/u64) during x\n    return x\n";
+    private const string Wrap = "func wrap(x: ref/(raw/u64)) -> (ref/(raw/u64) during x, i32)\n    return (x, 0)\n";
+
     private const string NextProbe = RawDeclarations + "func next(q: raw/Probe) -> raw/Probe\n    unsafe => return q + 1\n" +
         "public func main() -> ()\n    let p = Raw.allocate<Probe>(1)\n";
 
@@ -885,6 +936,25 @@ public class ClosureReceiverClassificationTest
                 : "            let q0 = p\n" + string.Concat(Enumerable.Range(1, count).Select(static i => $"            let q{i} = q{i - 1} + 0\n"));
             var tail = reverse ? $"            return q{count}[0].v\n    let v = f()\n" : $"            q{count}[0] = Probe.init(2)\n    f()\n";
             var c = MinimalEmissionTest.Analyze(RawProbe + $"    var f = func [p] (){(reverse ? " -> i32" : string.Empty)}\n        unsafe\n" + chain + tail);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            return c.Binding.ClosureWork;
+        }
+    }
+
+    // G1615 (G1615-3 item 2): levels only fall in Derive, so a cycle of N body locals, each the address of the one before it dereferenced
+    // (`q{i} = (*q{i-1})@raw`: a pop and a push) and closed by a copy (`q0 = q{N}`), converges in two passes: work linear in N (a valid
+    // `var` Closure writing through the environment pointer, SPEC 5.2.1 condition 3, 5.4, 7.7.3).
+    [Fact]
+    public void ClassificationWorkOfAPopCycleGrowsLinearly()
+    {
+        var work = new[] { 200, 400, 800 }.Select(Work).ToArray();
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"work {string.Join(", ", work)}");
+
+        static long Work(int count)
+        {
+            var c = MinimalEmissionTest.Analyze(RawProbe + "    var f = func [p] ()\n        unsafe\n            var q0 = p\n" +
+                string.Concat(Enumerable.Range(1, count).Select(static i => $"            let q{i} = (*q{i - 1})@raw\n")) +
+                $"            q0 = q{count}\n            q{count}[0] = Probe.init(2)\n    f()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.ClosureWork;
         }
