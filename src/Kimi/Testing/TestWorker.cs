@@ -127,7 +127,7 @@ internal static class TestWorker
                     await deletion.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is TimeoutException)
             {
                 outcome.Errors.Add("Temporary directory recovery failed: " + ex.Message);
             }
@@ -145,7 +145,7 @@ internal static class TestWorker
                     File.Delete(output);
                     File.Delete(error);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
                 {
                     outcome.Errors.Add("Log cleanup failed: " + ex.Message);
                     outcome.Stdout = File.Exists(output) ? output : null;

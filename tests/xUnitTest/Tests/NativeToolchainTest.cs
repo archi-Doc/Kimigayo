@@ -1309,7 +1309,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(hooked, "LLVM reported no stack-size warning.");
-        Assert.True(refused is not null && ArtifactFiles.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
+        Assert.True(refused is not null && FileFailures.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
         Assert.Null(error?.Message);
         using (var record = JsonDocument.Parse(File.ReadAllText(paths.Record)))
         {
@@ -1404,7 +1404,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(
-            refused is not null && ArtifactFiles.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
+            refused is not null && FileFailures.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
             $"The {file}'s last change was {(refused is null ? "accepted" : "refused")}, and the build read \"{read}\".");
         Change();
 
