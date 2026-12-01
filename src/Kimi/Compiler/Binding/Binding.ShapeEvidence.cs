@@ -293,8 +293,6 @@ public sealed partial class Binding
     {
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
         var explicitCount = evaluation.Generic?.TypeArguments.Count ?? 0;
-        ReadOnlySpan<BoundType?> explicitTypes = evaluation.ExplicitTypes.AsSpan(0, explicitCount);
-        ReadOnlySpan<BoundLength?> explicitLengths = evaluation.ExplicitLengths.AsSpan(0, explicitCount);
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
@@ -333,7 +331,7 @@ public sealed partial class Binding
                 var owner = CallSlotOwner(function);
                 var count = CallSlotCount(function);
                 var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? member.Left.BoundType : candidates[c].DeclaringType;
-                var candidateSlots = this.FixCallSlots(call, function, declaring, explicitTypes, explicitLengths, bindings);
+                var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
                 {
