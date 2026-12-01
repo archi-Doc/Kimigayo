@@ -475,10 +475,16 @@ public sealed partial class Binding
         var adapted = this.typeScratch.Rent(count);
         var rows = this.rowScratch.Rent(count);
         var childSlice = this.indexScratch.Rent(2);
+        var mapping = this.indexScratch.Rent(count); // SPEC 6.5.1: payload i is input i (no name, default or variadic form).
         var kept = this.inferenceScratch.Rent(1);
         var childBase = this.childRows.Count;
         var positionBase = this.positionOperations.Count;
         Array.Clear(origins, 0, originCount);
+        for (var i = 0; i < count; i++)
+        {
+            mapping[i] = i;
+        }
+
         try
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
@@ -513,9 +519,10 @@ public sealed partial class Binding
                 forms |= origins[i] is null;
             }
 
-            var solution = this.Solution(call, declaration, scope, frame, origins);
+            var solution = this.Solution(call, enumeration, scope, frame, origins);
             solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]);
             solution.Rows = rows.AsSpan(0, count);
+            solution.Mapping = mapping.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
             if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled))
@@ -656,6 +663,7 @@ public sealed partial class Binding
         {
             this.rowScratch.Return(rows, clearArray: true);
             this.ReturnInferences(kept, 1);
+            this.indexScratch.Return(mapping);
             this.indexScratch.Return(childSlice);
             this.childRows.RemoveRange(childBase, this.childRows.Count - childBase);
             this.positionOperations.RemoveRange(positionBase, this.positionOperations.Count - positionBase);

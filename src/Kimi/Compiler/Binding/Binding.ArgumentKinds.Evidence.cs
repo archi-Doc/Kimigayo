@@ -64,7 +64,7 @@ public sealed partial class Binding
         // the same rule over its payloads (ContributePayloads).
         internal readonly void Contribute()
         {
-            for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+            for (var i = 0; i < this.Mapping.Length; i++)
             {
                 var part = this.Call.ArgumentNodes[i];
                 var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is { } parameter ? this.Pattern(parameter) : null;
@@ -240,13 +240,13 @@ public sealed partial class Binding
         // tells whether any own Type applied.
         internal readonly Koto? DefaultArguments(PartKind kind, out bool applied)
         {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
             {
                 this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 applied = false;
                 Koto? misfit = null;
-                for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     var pattern = this.Binding.ParameterOf(this.Signature, this.Mapping[i])!;
                     misfit = this.DefaultPart(this.Call.ArgumentNodes[i], pattern, unsolved, kind, ref applied) ?? misfit;
