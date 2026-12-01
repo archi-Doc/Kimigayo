@@ -347,8 +347,10 @@ SolutionLoaed:
 
     // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
     // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
-    // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder). The kept text is the native spelling, which records, project
-    // names and reads use; the '/' spelling is only the key (S1015's /3 reads it for unit.project).
+    // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
+    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
+    // that depends on that order reads SolutionFile.Projects.
     private static void Retain(List<string> paths)
     {
         var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
@@ -361,7 +363,7 @@ SolutionLoaed:
         }
 
         paths.Clear();
-        paths.AddRange(kept.Values);
+        paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
     }
 
     private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');

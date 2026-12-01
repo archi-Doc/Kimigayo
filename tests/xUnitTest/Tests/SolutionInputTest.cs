@@ -231,6 +231,25 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(this.Full("A.kimiproj"), Assert.Single(this.Select("S.kimisln")));
     }
 
+    // SPEC 23.2.3: the retained paths are sorted in Unicode scalar order of their '/' spelling (UnicodeNameHelper.ScalarOrder): U+FF21
+    // before U+1F600, which UTF-16 order reverses; a/x before a0, which the native '\' reverses; a solution's entries too.
+    [Theory]
+    [InlineData(new[] { "B.kimi", "A.kimi" }, new[] { "A.kimi", "B.kimi" })]
+    [InlineData(new[] { "\U0001F600.kimi", "\uFF21.kimi" }, new[] { "\uFF21.kimi", "\U0001F600.kimi" })]
+    [InlineData(new[] { "a0.kimi", "a/x.kimi" }, new[] { "a/x.kimi", "a0.kimi" })]
+    [InlineData(new[] { "S.kimisln" }, new[] { "A.kimiproj", "B.kimiproj" })]
+    public void TheRetainedPathsAreSortedInUnicodeScalarOrder(string[] inputs, string[] selected)
+    {
+        Directory.CreateDirectory(this.Full("a"));
+        this.Write("S.kimisln", "Projects={\"B.kimiproj\" \"A.kimiproj\"}");
+        foreach (var input in inputs.Where(x => x.EndsWith(Constants.KimiExtension, StringComparison.Ordinal)))
+        {
+            this.Write(input, "()");
+        }
+
+        Assert.Equal(selected.Select(this.Full), this.Select(inputs));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
