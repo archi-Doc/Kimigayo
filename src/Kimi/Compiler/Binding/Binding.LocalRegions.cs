@@ -388,7 +388,7 @@ public sealed partial class Binding
     // entry present at a case is present at case 0, so each reading cycle at a case lies inside one case-0 set; of one with no current
     // mark (frozen, not stored yet, or not stored where the pass cannot store), the pass at that case by reach. A pass costs what it
     // reaches plus K, the kept members, to which it grows the candidate list: at a case read and at each pass after binding (open,
-    // PLAN G<cl>); so a marked set of m members costs O(m·(m + K)) per condition as ValueEdge reads each member (until PLAN G1584's
+    // PLAN G1669); so a marked set of m members costs O(m·(m + K)) per condition as ValueEdge reads each member (until PLAN G1584's
     // per-(region, cases) memo). A value names no region whose value names it back, at any case, and a case read reads its bounds' values
     // at case 0, so every reader's in-turn read ends. Each result
     // is read as a judging reader reads it, its receivers resolved over its completion
