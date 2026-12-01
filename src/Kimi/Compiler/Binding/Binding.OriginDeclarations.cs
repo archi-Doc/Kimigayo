@@ -162,14 +162,17 @@ public sealed partial class Binding
 
     // SPEC 15.3.5: the variance of a Type's component within it, which ComposeVariance composes: a layer's target invariant where the
     // layer is (IsInvariantLayer), else covariant; a Function Type's inputs contravariant and its result covariant; a declared Type
-    // argument by its slot's inferred variance; any other component covariant. A comparison without a Binding sees only the concrete
-    // layers (IsInvariantLayer). The layer arm judges the layer in the reading site's relation context (`use`, `comparison`, as
-    // IsInvariantLayer takes them; B's ruling (z14)): a narrower scope admits fewer Semantics, so its answer is the site's own.
+    // argument by its slot's inferred variance; a Function Item Type's instantiation Type arguments invariant (SPEC 15.3.5, D-1507
+    // New 1: never by expanding its signature; design-b3a :288, an Item's held parts likewise); any other component covariant. A
+    // comparison without a Binding sees only the concrete layers (IsInvariantLayer). The layer arm judges the layer in the reading
+    // site's relation context (`use`, `comparison`, as IsInvariantLayer takes them; B's ruling (z14)): a narrower scope admits fewer
+    // Semantics, so its answer is the site's own.
     private static OriginVariance ComponentVariance(BoundType type, int component, Binding? binding, Koto? use, in CallableInstance comparison) => type.Kind switch
     {
         BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication when IsInvariantLayer(type, binding, use, comparison) => OriginVariance.Invariant,
         BoundTypeKind.Function when type.Components.Count == 2 && component == 0 => OriginVariance.Contravariant,
         BoundTypeKind.Constructed when type.Symbol?.Schema is { } schema && component < schema.GenericSlots.Count => schema.GenericSlots[component].OriginVariance,
+        BoundTypeKind.FunctionItem => OriginVariance.Invariant,
         _ => OriginVariance.Covariant,
     };
 

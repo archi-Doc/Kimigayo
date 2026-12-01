@@ -57,6 +57,9 @@ public partial class PropertyBindingTest
     private const string Holder = "struct Holder\n    public let a: Array<(i32) -> i32>\n    public init(a: Array<(i32) -> i32>) => self.a = a@move\n";
     private const string P6 = "group Hs\n    public func both(a: uniq/i32, b: ref/i32) -> i32 => 0\nstruct P6\n    public let f: (uniq/i32) -> i32\n    public init(f: (uniq/i32) -> i32) => self.f = f@move\n";
     private const string P7 = "struct P7\n    public let f: (ref/i32) -> ref/i32 during static\n    public init(f: (ref/i32) -> ref/i32 during static) => self.f = f@move\n";
+    private const string ItemSink = "group G\n    public func eat<T>(y: T) => ()\nstruct ISink {a}\n    public let put = G.eat<ref/i32 during a>\n    public init() => ()\nfunc f(r: ref/i32) -> isize\n";
+    private const string ItemSource = "group G\n    public func mk<T>() -> Option<T> => .None\nstruct ISrc {a}\n    public let get = G.mk<ref/i32 during a>\n    public init() => ()\nfunc f(r: ref/i32) -> isize\n";
+    private const string ItemPair = "group G\n    public func eat<T>(y: T) => ()\nfunc two<T>(x: T, y: T) => ()\nfunc f(r: ref/i32) -> isize\n";
 
     [Theory]
     [InlineData("L2g", CbView + Local + "    return need(view.cb)", "UnprovenConstraint_Kd: need(view.cb)")]
@@ -106,6 +109,21 @@ public partial class PropertyBindingTest
     // into them).
     public void AFieldClosureNamingItsContainersOriginIsReadThroughTheInstance(string id, string declarations, string? record)
         => Assert.Equal([id, .. new[] { record }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(ConcreteClosureTest.NeedOwned + declarations)]);
+
+    // SPEC 15.3.5 (DECISIONS D-1507 New 1; B's rulings (z12), (z15) 5): a Function Item Type's instantiation Type arguments are
+    // invariant: 15.3.5's fixed point never expands an instantiation (15:391), so the Item's signature does not give the argument its
+    // parameter's or result's variance. A Field holding an Item instantiated at the container's Origin `a` makes `a` invariant, and the
+    // container's fit to a shorter Origin is UnprovenOriginRelation_Kd at the moved value, whether the Item's parameter (w-fi-i) or its
+    // result (w-fi-src) names `a`; an equal Origin fits (w-fi-eq). A generic call's one solution for two instantiations at different
+    // Origins needs them equal (r1); equal ones fit (r2). w-fi-i, w-fi-src and r1 were accepted, the argument read covariant.
+    [Theory]
+    [InlineData("w-fi-i", ItemSink + "    let s: ISink during static = ISink.init()\n    let t: ISink during r = s@move\n    return 4", "UnprovenOriginRelation_Kd: s@move")]
+    [InlineData("w-fi-src", ItemSource + "    let s: ISrc during static = ISrc.init()\n    let t: ISrc during r = s@move\n    return 4", "UnprovenOriginRelation_Kd: s@move")]
+    [InlineData("w-fi-eq", ItemSink + "    let s: ISink during r = ISink.init()\n    let t: ISink during r = s@move\n    return 4", null)]
+    [InlineData("r1", ItemPair + "    two(G.eat<ref/i32 during r>, G.eat<ref/i32 during static>)\n    return 4", "UnprovenOriginRelation_Kd: G.eat<ref/i32 during static>")]
+    [InlineData("r2", ItemPair + "    two(G.eat<ref/i32 during r>, G.eat<ref/i32 during r>)\n    return 4", null)]
+    public void AStoredFunctionItemsInstantiationIsInvariant(string id, string declarations, string? record)
+        => Assert.Equal([id, .. new[] { record }.OfType<string>()], [id, .. RawPointerSyntaxTest.Records(declarations)]);
 
     // The owner's O-560 (a) (R7-P7b-2 commit 2; it removes O-262 (a)'s limit, PLAN G300): a held instance with an Origin position is no
     // longer withheld, so a Field Closure read through an instance holds that instance's Origins and T (SPEC 3.2.1, 6.1.3, 15.2.3), and
