@@ -2,6 +2,7 @@
 
 using Kimi.Checking;
 using Kimi.Command;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 using Tinyhand.IO;
 
@@ -62,13 +63,10 @@ public class Solution
 
             var baseDirectory = Path.GetDirectoryName(path);
             if (baseDirectory is not null)
-            {// Relative path to absolute path
+            {// SPEC 23.2.3: every entry, fully qualified or not, is absolute without '.' or '..' segments (links unresolved).
                 for (var i = 0; i < file.Projects.Count; i++)
                 {
-                    if (!Path.IsPathFullyQualified(file.Projects[i]))
-                    {
-                        file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
-                    }
+                    file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
                 }
             }
 
@@ -149,21 +147,31 @@ public class Solution
         return this.AllProjectsLoaded() && await this.BuildCore(true, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects.</summary>
+    /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects. Every independent selection
+    /// failure is collected and thrown as one <see cref="CommandInputException"/> (SPEC 23.1.2), and no project loads after one.</summary>
     /// <param name="logger">The command logger.</param>
     /// <param name="options">The shared compiler options.</param>
     /// <param name="args">Command-line paths.</param>
     public void LoadForBuild(ILogger? logger, KimiOptions options, string[] args)
     {
         var projectList = new List<string>();
+        var failures = new List<string>();
         this.SolutionFile = new();
         this.Projects.Clear();
         this.KimiOptions = options;
 
-        var inputs = new string[Math.Max(1, args.Length)];
-        for (var i = 0; i < inputs.Length; i++)
+        // SPEC 23.1.2: each input's resolution is its own requirement; a failed input takes no further part.
+        var inputs = new List<string>();
+        for (var i = 0; i < Math.Max(1, args.Length); i++)
         {
-            inputs[i] = ResolveInputPath(args.Length == 0 ? Directory.GetCurrentDirectory() : args[i]);
+            try
+            {
+                inputs.Add(ResolveInputPath(args.Length == 0 ? Directory.GetCurrentDirectory() : args[i]));
+            }
+            catch (CommandInputException ex)
+            {
+                failures.AddRange(ex.Messages);
+            }
         }
 
         // Tries to load solution file
@@ -173,7 +181,7 @@ public class Solution
             {// *.kimisln
                 if (!this.TryReadFile(x, logger))
                 {
-                    throw new CommandInputException("Cannot load solution: " + x);
+                    failures.Add("Cannot load solution: " + x);
                 }
 
                 goto SolutionLoaed;
@@ -185,30 +193,39 @@ public class Solution
         {
             if (Directory.Exists(x))
             {
-                // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is an error.
-                switch (ListFiles(x, $"*{Constants.KimiSolutionExtension}"))
+                try
                 {
-                    case [var solution]:
-                        if (!this.TryReadFile(Path.GetFullPath(solution), logger))
-                        {
-                            throw new CommandInputException("Cannot load solution: " + solution);
-                        }
+                    // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is one error naming them.
+                    switch (ListFiles(x, $"*{Constants.KimiSolutionExtension}"))
+                    {
+                        case [var solution]:
+                            if (!this.TryReadFile(Path.GetFullPath(solution), logger))
+                            {
+                                failures.Add("Cannot load solution: " + solution);
+                            }
 
-                        goto SolutionLoaed;
-                    case { Length: > 1 } solutions:
-                        throw new CommandInputException("More than one solution file in directory: " + string.Join(", ", solutions));
+                            goto SolutionLoaed;
+                        case { Length: > 1 } solutions:
+                            failures.Add("More than one solution file in directory: " + string.Join(", ", solutions));
+                            goto SolutionLoaed;
+                    }
+
+                    // Load project file in directory
+                    var previousCount = projectList.Count;
+                    foreach (var y in ListFiles(x, $"*{Constants.KimiProjectExtension}"))
+                    {
+                        projectList.Add(Path.GetFullPath(y));
+                    }
+
+                    if (projectList.Count == previousCount)
+                    {
+                        failures.Add("No solution or project files found in directory: " + x);
+                    }
                 }
-
-                // Load project file in directory
-                var previousCount = projectList.Count;
-                foreach (var y in ListFiles(x, $"*{Constants.KimiProjectExtension}"))
+                catch (CommandInputException ex)
                 {
-                    projectList.Add(Path.GetFullPath(y));
-                }
-
-                if (projectList.Count == previousCount)
-                {
-                    throw new CommandInputException("No solution or project files found in directory: " + x);
+                    // The directory's listing failed: one error; its project search, which could fail only because of it, does not run.
+                    failures.AddRange(ex.Messages);
                 }
             }
         }
@@ -223,16 +240,17 @@ public class Solution
             }
         }
 
-        foreach (var x in projectList)
-        {
-            if (!this.SolutionFile.Projects.Contains(x))
-            {
-                this.SolutionFile.Projects.Add(x);
-            }
-        }
+        this.SolutionFile.Projects.AddRange(projectList);
 
 SolutionLoaed:
 
+        if (failures.Count != 0)
+        {
+            // SPEC 23.2.3: a selection failure has no unit results.
+            throw new CommandInputException(failures);
+        }
+
+        Retain(this.SolutionFile.Projects);
         if (this.SolutionFile.Projects.Count == 0)
         {
             logger?.GetWriter(LogLevel.Warning)?.Write(Hashed.Solution.NoProject);
@@ -248,7 +266,7 @@ SolutionLoaed:
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.Projects.ContainsKey(x) || this.LoadProject(logger, x) is not { } loaded)
+            if (this.LoadProject(logger, x) is not { } loaded)
             {
                 continue;
             }
@@ -351,6 +369,29 @@ SolutionLoaed:
             throw new CommandInputException(ex.Message);
         }
     }
+
+    // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
+    // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
+    // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
+    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
+    // that depends on that order reads SolutionFile.Projects.
+    private static void Retain(List<string> paths)
+    {
+        var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
+        foreach (var path in paths)
+        {
+            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(Spelling(path), Spelling(spelling)) < 0)
+            {
+                kept[path] = path;
+            }
+        }
+
+        paths.Clear();
+        paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
+    }
+
+    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {

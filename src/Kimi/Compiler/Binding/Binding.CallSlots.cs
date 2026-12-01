@@ -58,8 +58,9 @@ public sealed partial class Binding
         => list == 0 ? (binder as FunctionKoto)?.TypeConstraints
             : list == 1 && slotOwner is StructKoto owner && !ReferenceEquals(owner, binder) ? owner.ConstraintNodes : null;
 
-    private static IReadOnlyList<TypeKoto> CallOwnSlots(FunctionKoto function)
-        => function.IsConstructor ? ((StructKoto)CallSlotOwner(function)).GenericParameterNodes : function.GenericArguments;
+    private static IReadOnlyList<TypeKoto> CallOwnSlots(Koto binder)
+        => binder is FunctionKoto { IsConstructor: false } function ? function.GenericArguments
+        : ((DeclarationContainerKoto)CallSlotOwner(binder)).GenericParameterNodes;
 
     // A solve's frame: a function's own slots, then its declaring container's effective slots (FrameSlot); a constructor's are its
     // structure's.

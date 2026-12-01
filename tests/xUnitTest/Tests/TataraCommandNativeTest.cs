@@ -261,10 +261,11 @@ public sealed class TataraCommandNativeTest : IDisposable
         public async Task ALaterProjectBuilds()
         {
             var directory = Environment.GetEnvironmentVariable(Folder)!;
-            Write(directory);
+            // The units build in the Unicode scalar order of their paths (SPEC 23.2.3): F, then M, then later/A.
+            Write(Path.Combine(directory, "later"));
             WriteFatal(directory);
             WriteF(directory, "M", "malformed.lib", MalformedArchive);
-            File.WriteAllText(Path.Combine(directory, "S.kimisln"), "Projects = { \"F/F.kimiproj\", \"M/M.kimiproj\", \"A/A.kimiproj\" }\n");
+            File.WriteAllText(Path.Combine(directory, "S.kimisln"), "Projects = { \"F/F.kimiproj\", \"M/M.kimiproj\", \"later/A/A.kimiproj\" }\n");
             var console = new TataraCommandTest.SessionConsole();
             var product = TataraCommandTest.Unit(console);
             var code = await InFolder(directory, async () =>
@@ -274,7 +275,7 @@ public sealed class TataraCommandNativeTest : IDisposable
             });
             Environment.ExitCode = 0;
             var text = console.Text;
-            var a = Path.Combine(directory, "A", "bin", TargetProfile.Windows.Target, "A.O0.exe");
+            var a = Path.Combine(directory, "later", "A", "bin", TargetProfile.Windows.Target, "A.O0.exe");
             Assert.True(code == 1, text);
             Assert.Equal(1, TataraCommandTest.Count(text, "/alternatename: invalid argument: bad"));
             Assert.Equal(1, TataraCommandTest.Count(text, "truncated or malformed archive"));

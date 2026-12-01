@@ -13,7 +13,7 @@ using SimpleCommandLine;
 namespace Kimi.Command;
 
 // kimi test's own result (IMPL 20.6.4; DECISIONS R9-M12; PLAN G1012). No exception type decides a fault here: the command's own Input
-// error (CommandInputException: options and selection) prints its message, exit 2; preparation, the host rule's refusal (a selected
+// error (CommandInputException: options and selection) prints each of its messages, exit 2; preparation, the host rule's refusal (a selected
 // project whose target this host does not run, Project.RunsOnHost; IMPL 20.6.4's unsupported host or target), generation and the native
 // build's toolchain failure are results with their own owners, exit 2, each adding one errors entry naming the project; a runner step's
 // failure (the run directory, a project's artifact directory, its startup, the run, result storage) is the runner's, exit 3, an output
@@ -24,7 +24,7 @@ namespace Kimi.Command;
 // Storage and the JSON report run the result document's one writer in one scope, which the writer's fault in storage ends. Each
 // independent fault is one record (SPEC 23.1.2), and codes follow IMPL 20.6.4's order by Math.Max, so 130 and 3 are never lowered.
 // Console.Out is restored in the step's own finally, so a fault's record goes to standard error.
-[SimpleCommand(TestCommand.Name)]
+[SimpleCommand(TestCommand.Name, IsCommandGroup = true)]
 public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleCommand
 {
     public const string Name = "test";
@@ -64,7 +64,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             var identities = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var project in solution.Projects.Values.OrderBy(x => x.Input, StringComparer.Ordinal))
+            // The selection's order (Solution.Retain: Unicode scalar order, SPEC 23.2.3).
+            foreach (var project in solution.SolutionFile.Projects.Select(x => solution.Projects[x]))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 project.KimiOptions = options.Compiler;
@@ -286,7 +287,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         }
         catch (CommandInputException ex)
         {
-            errors.Add(ex.Message);
+            errors.AddRange(ex.Messages);
             exit = 2;
         }
         catch (Exception ex)
