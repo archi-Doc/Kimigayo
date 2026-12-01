@@ -100,7 +100,7 @@ Inputs are relative to the invocation directory; no input means the current dire
 3. the file `A.kimi`;
 4. otherwise an error naming the attempted paths.
 
-An unreadable, invalid or unsupported selected file is an error, never a reason to try the next candidate. A directory input looks only in that directory: exactly one `.kimisln` selects that solution, and more than one is an error; with none, every `.kimiproj` is selected, and none is an error. A failure to load any selected Project fails the command. `run` needs exactly one selected Application.
+An unreadable, invalid or unsupported selected file is an error, never a reason to try the next candidate. A directory input looks only in that directory: exactly one `.kimisln` selects that solution, and more than one is an error; with none, every `.kimiproj` is selected, and none is an error. A solution, named or selected by a directory, must be the only input word; with any other, even the same solution again or one that fails, it is an error. A failure to load any selected Project fails the command. `run` needs exactly one selected Application.
 
 A selected `.kimi` file forms an **implicit project**: named after the file without `.kimi`, in the file's directory, with that file as its only source, the host's profile target (windows-x64 on Windows x64), or `--Target`, which a host without one requires, and otherwise an `O2` Application with default settings. It has no dependencies and no lock, and no project file is written. Each build record names its input, the selected `.kimiproj` or `.kimi` file.
 
