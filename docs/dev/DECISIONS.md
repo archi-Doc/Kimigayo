@@ -38344,7 +38344,7 @@ Closure row of `MirCases.Branch`).
     reported, where each build failure is collected and the loop continues), and its message has no "<project>: " prefix.
     `TestCommand`'s outer list gains `CommandInputException`, so a selection error keeps exit 2 (PLAN G1012 removes the list).
   - Public contracts: `Project.Run` returns 1 with the toolchain's message for a refusal before launch (it threw
-    `InvalidDataException`); `Solution.Run`, `LoadForBuild`, `PrepareProject` and `ResolveInputPath` throw `CommandInputException`
+    `InvalidDataException`); `Solution.PrepareRun` (a selection of other than one project), `LoadForBuild` and `ResolveInputPath` throw `CommandInputException`
     for selection errors (an internal type through public methods, as `ProjectConfigurationException`); `Solution.TryReadFile`
     (public, a Try method) returns false for the read's and the parse's failures and lets any other exception (a defect) propagate.
     `DefaultCommand` takes `Kimigayo` from the container; its unknown-command message moves from standard error to the Kimigayo
@@ -38409,6 +38409,8 @@ Closure row of `MirCases.Branch`).
       - recording only the first fault;
       - a production seam.
     - The G1012 result-step bullet's "the worker's catch-all is PLAN G1622" closes.
+  - Amended by R9-M24 (PLAN G1621): a selected unit that cannot be loaded is a failed unit, not a selection error;
+    `PrepareProject` and `LoadProject` throw no `CommandInputException`, and the stale `Solution.Run` is `PrepareRun`.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -38750,6 +38752,58 @@ Closure row of `MirCases.Branch`).
   - Tests: `SolutionInputTest.ASolutionIsTheOnlyInput` (rows 1-15, I4a, I4b, X2; guards X1, V1-V3; R9-M21's two solution rows of
     `EachIndependentSelectionFailureIsReported` moved here as exact lists); `CheckJsonOutputTest.TheInputIsEveryCommandsSelection`
     (G1 replacing L1, R13, A2; note i asserted in record i).
+- **R9-M24 A selected input that cannot be loaded is a failed unit; every command continues (PLAN G1621)** (Middle, 2026-12-01;
+  Major; under SPEC 23.2.3 and 23.1.2, IMPL 20.3.1, 20.3.2 and 20.6.1; amends R9-M12; design review ACCEPT WITH CONDITIONS,
+  implementation review ACCEPT WITH CONDITIONS)
+  - Cause: `Solution.LoadProject` threw `CommandInputException` for a listed `.kimi` that is missing or whose host target cannot be
+    established, so `PrepareProject`'s loop ended at the first and every later unit's load records were lost; and each consumer
+    turned a failed unit into a stop (`AllProjectsLoaded` before `Check`, `Build` and `Generate`; `PrepareRun`'s throw; `kimi
+    test`'s throw before any preparation), against SPEC 23.2.3 ("Continue with the remaining units"), IMPL 20.3.2 and 20.6.1.
+  - Rule (SPEC 23.2.3): once selection has chosen a nonempty set of units, a unit that cannot be loaded (a project file
+    `Project.TryCreate` rejects; a listed `.kimi` that is missing, or whose target cannot be established) is a failed unit: its
+    records, no entry in `Solution.Projects`, and the remaining units still load. `CommandInputException` stays for selection and
+    usage (`LoadForBuild`, `ResolveInputPath`, `ListFiles`, run's count); `PrepareProject` and `LoadProject` throw none.
+  - Owners: `Project.ReportLoadFailure` (Project.cs:128) is the one form of a failed unit's records (each reason once through the
+    service, then the log line); `TryCreate`'s `Failed` and `LoadProject`'s two `.kimi` failures call it. `Solution.Loaded`
+    (Solution.cs:31) is the one published fact: at least one unit is selected and every selected unit loaded. Its empty-selection
+    clause (`Projects.Count != 0`) fails an empty solution, which `LoadForBuild` only logs: `check`, `emit` and `build` exit 1 with
+    "No projects loaded, or a selected project could not be loaded." and `test` exits 2 (SPEC 23.2.3: "An empty selection is an
+    Input error"); run's count and the JSON envelope's count subsume it by their own contracts.
+  - Consumers read `Loaded` for the result only and skip no loaded unit by it. `Check`, `Generate` and `Build` run every loaded unit
+    and return the units' result and `Loaded` (`AllProjectsLoaded` writes its line once). `PrepareRun` reads `Loaded` first; a
+    selection of other than one unit is run's selection error ("Run requires exactly one selected project or an explicit .exe
+    path.", IMPL 20.3.1's "exactly one selected"); one failed unit returns false after its records. `kimi test` adds one `errors`
+    entry "Every selected project must load successfully." (exit 2), still prepares the loaded projects in the selection's order
+    (`SolutionFile.Projects` filtered by `Projects.ContainsKey`, R9-M21's order contract; TestCommand.cs:74) and runs no case.
+    `build --Native` (BuildCommand.cs:36) and `check --Format json` are unchanged; the implicit unit's classification stays at three
+    sites until PLAN G1653.
+  - Q13 (uncoded Input lines per form, unit records by code; acceptance does not move: every changed form is rejected on the base
+    and the head with the same exit code, 1 and 2 for `test`; command moves, so the A5 oracle does not apply). `check`, `emit`,
+    `build`, a failed `.kimi` before other units: + each later unit's load line, + one "No projects loaded…", + the loaded units' own
+    records (a syntax Error in `check`); `emit` and `build` newly publish the loaded units' outputs (an `.ll` and `.link.json` pair, a
+    Library's record), an output move on an already-rejected command (IMPL 20.3.2). The same with a failed `.kimiproj`: + the loaded
+    units' own records and outputs. `run`: a lone failed `.kimiproj`, - "Run requires exactly one loaded project…"; a lone failed
+    `.kimi`, + "No projects loaded…"; one failed unit and one loaded, + "No projects loaded…" and + "Run requires exactly one
+    selected project…" (the base stopped at the failed unit's line); run's other count errors read "selected" for "loaded". `test`:
+    a failed `.kimi`'s `errors` entry "Source file not found: …" becomes "Every selected project must load successfully.", its note
+    moves to standard error as a `.kimiproj`'s does, + each later unit's load line; with a failed unit of either kind, + "Test
+    semantic verification failed: <P>" for each other failing project; and a loaded project's cases now appear as not started
+    (`verificationOrBuildFailed`; listed under `--list`) with "Selected N" where the base threw before preparation with "Selected
+    0", exit 2 on both (IMPL 20.6.1; implementation review N4). Hostless hosts move as a missing file does, with the host's note.
+    JSON and the language server: none.
+  - Rejected: (i) one site rendering the check entry's classification for the text commands (the text and coded renderings are
+    separate contracts; PLAN G1653 gives the classification one owner); (ii) no existence check (it newly accepts `run --no-build`
+    for a listed missing `.kimi` with an old record); (iii) the hostless form as target selection over `Targets=[]` (G1364's
+    "At least one compilation target must be configured." would replace the host's note); (iv) dropping the command line for a
+    failed unit (it moves the "after the projects" fault trigger); (v) a failed-unit type in `Projects` (the absence plus `Loaded`
+    carries the fact); (vi) a `Solution` member listing the loaded projects in the selection's order (one reader, `kimi test`: a
+    wrapper without semantics).
+  - Tests: `SolutionInputTest.AFailedUnitDoesNotEndLoading` (a missing `.kimi`; an invalid `.kimiproj`),
+    `ImplicitHostDefaultDoesNotChangeExplicitProjectSettings` (the hostless form, host-gated on `TargetProfile.Host`, pinned by
+    `CoreModelTest`), `EveryCommandContinuesPastAFailedUnit` (`check`, `emit`, `build`), `RunCountsTheSelectedUnitsAfterAFailedUnit`
+    (a lone failed unit; the count after it) and `InvalidSelectedProjectDoesNotFallBackToValidSource` (moved: `PrepareRun` on a
+    lone failed `.kimiproj` returns false); `CommandExecutionTest+ConsoleTests.AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation`;
+    the empty-selection clause by `NativeToolchainTest.EmptySolutionFailsBuildAndEmitAndCannotRun`.
 
 ## Tatara (adopted 2026-11-19)
 
