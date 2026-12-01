@@ -69,7 +69,7 @@ public sealed partial class Binding
     private ResultSurvey SurveyResult(Koto target, BindingScope scope, BoundType? fit = null)
     {
         var cursor = this.resultCursor;
-        var context = this.RentResult(null);
+        var context = this.RentResult();
         context.LiteralFit = fit;
         this.resultLocalEvidence.Clear();
         this.FindResultEvidence(target, scope, context);
@@ -91,7 +91,7 @@ public sealed partial class Binding
             context.ArrayShape = shape;
             this.FindResultEvidence(target, scope, context);
             context.ArrayShape = null;
-            context.Target = this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault);
+            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
             if (context.Target is null && context.ArrayFailure is null)
             {
                 var leaf = shape;
@@ -121,24 +121,24 @@ public sealed partial class Binding
             this.FindResultEvidence(target, scope, context);
         }
 
-        context.Target = this.SelectCommonType(context.Evidence, scope, target, out var conflict);
+        context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
         if ((context.PartialEvidence || !context.HasLiteral) && context.Target is { CarriesAnyOrigin: true })
         {
             // SPEC 14.9.2, 15.6.5: a borrow result waits for every source; one fixed source's Origin is not the common Type
             // of a later body-local Borrow.
-            context.Target = null;
+            context.SetTarget(null);
         }
 
         if (context.Target?.Kind == BoundTypeKind.Function)
         {
             // SPEC 10.2: a common-Type search compares each source's own Type; it cannot supply the fixed
             // Function expectation that enables erasure. The ordinary source pass collects those Types below.
-            context.Target = null;
+            context.SetTarget(null);
         }
 
         if (context.HasLiteral)
         {
-            context.Target = this.BesideLiterals(context.Target, scope, target);
+            context.SetTarget(this.BesideLiterals(context.Target, scope, target));
         }
 
         if (conflict != ComparisonFailureKind.None)
@@ -150,7 +150,7 @@ public sealed partial class Binding
         // no Type from its typed sources: its call classifies it (WaitsForItsCall), and its sources meet at the parameter's places.
         if (context.HasValue && this.UnderArgumentProbe(target))
         {
-            context.Target = null;
+            context.SetTarget(null);
         }
 
         context.HasTyped = context.Evidence.Count > 0;

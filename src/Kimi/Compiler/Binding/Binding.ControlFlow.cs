@@ -237,7 +237,9 @@ public sealed partial class Binding
     private ResultContext BeginResult(Koto target, BindingScope scope, BoundType? expected, bool deferEvidence = false)
     {
         expected = ResultExpectation(target, expected);
-        var context = this.RentResult(expected);
+        var context = this.RentResult();
+        context.SetTarget(expected);
+        context.Inferred = expected is null;
         this.resultContexts[target] = context;
         if (expected is null && !deferEvidence)
         {

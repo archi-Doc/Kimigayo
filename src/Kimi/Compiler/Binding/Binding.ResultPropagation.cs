@@ -393,7 +393,8 @@ public sealed partial class Binding
             }
         }
 
-        if ((context.Target = ResultExpectation(node, expected)) is { } type)
+        context.SetTarget(ResultExpectation(node, expected));
+        if (context.Target is { } type)
         {
             this.BindWaitedSources(node, context, type);
         }
