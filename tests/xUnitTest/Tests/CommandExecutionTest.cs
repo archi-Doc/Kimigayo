@@ -552,6 +552,8 @@ public sealed class CommandExecutionTest : IDisposable
         // option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a command's name is its
         // reader's (R9-M<n>): --help is an option no command takes, help an input, which the synopsis takes or reports (IMPL 20.3, 20.3.1).
         // On a standard error row, standard error is the row's whole text and standard output the row's output (test's summary line).
+        // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
+        // test's document still reads --Format, nothing is stored, and check writes no document.
         [Theory]
         [InlineData("test <lib> --Format json --list", 0, "stdout", "\"operation\": \"list\"")]
         [InlineData("test <lib> --Format JSON --list", 0, "stdout", "\"operation\": \"list\"")]
@@ -586,6 +588,9 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("build help", 1, "console", "Input not found")]
         [InlineData("Default", 1, "console", "Unknown command 'Default'. Use kimi help to list the commands.")]
         [InlineData("version", 0, "console", "<version>")]
+        [InlineData("test <lib> --list --allow-empty --Format json --filter Arith<D800>", 2, "stdout", "\"Invalid argument 7: not well-formed UTF-16\"")]
+        [InlineData("test <lib> --list --results-dir R<D800>", 2, "stderr", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
+        [InlineData("check <lib> --Format json --Target x<D800>", 1, "stderr", "Invalid argument 5: not well-formed UTF-16")]
         public async Task AnOptionIsReadByTheOneTable(string line, int expected, string stream, string text, string standardOutput = "")
         {
             var project = WriteTests(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), string.Empty);
@@ -599,7 +604,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                line = line.Replace("<lib>", project, StringComparison.Ordinal).Replace("<win>", TargetProfile.Windows.Target, StringComparison.Ordinal);
+                line = line.Replace("<lib>", project, StringComparison.Ordinal).Replace("<win>", TargetProfile.Windows.Target, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
                 text = text.Replace("<version>", Arc.VersionHelper.VersionString, StringComparison.Ordinal);
                 await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
@@ -926,6 +931,91 @@ public sealed class CommandExecutionTest : IDisposable
             string[] errors = list ? [] : ["This host does not run the test target: A"]; // The result's one errors entry (C-575 N2).
             Assert.Equal(errors, stderr.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
             Assert.False(Directory.Exists(Path.Combine(this.directory, "A", "bin")));
+        }
+
+        // Host text that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a); IMPL 20.3, 20.3.1, 20.6.4) fails where it
+        // is read, on a host whose names hold one: a project or solution file name a selected directory lists is the selection's Input
+        // error (check: Blocked, exit 1; test: its errors line, exit 2, where the test identity's normalization faulted); an existing
+        // input path is an invalid option by its position; the invocation directory is the selection's Input error, and build --Native's
+        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point); the temporary directory (TMP,
+        // TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes,
+        // except build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1). Files ("|" between two): a .kimiproj
+        // is a library with one passing case, a .kimisln names P.kimiproj.
+        [Theory]
+        [InlineData("check --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
+        [InlineData("check --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
+        [InlineData("check --Format json <root>/P", "P/S<D800>.kimisln|P/P.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
+        [InlineData("check --Format json <root>/P", "P/S.kimisln|P/P.kimiproj", null, null, 0, null)]
+        [InlineData("test --list --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 2, "Directory lists a file name that is not well-formed UTF-16: ")]
+        [InlineData("test --list --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
+        [InlineData("check --Format json <root>/P/P<D800>.kimiproj", "P/P<D800>.kimiproj", null, null, 1, "Invalid argument 3: not well-formed UTF-16")]
+        [InlineData("check --Format json <root>/P/P.kimiproj", "P/P.kimiproj", null, null, 0, null)]
+        [InlineData("check --Format json", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("check --Format json", "C/P.kimiproj", "C", null, 0, null)]
+        [InlineData("build --Native P.link.json P.kimiproj", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("build --Native P.link.json P.kimiproj", "C/P.kimiproj", "C", null, 1, "[\"Failure\",")]
+        [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T<D800>", 3, "Invalid temporary directory: not well-formed UTF-16")]
+        [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T", 0, null)]
+        public async Task HostTextThatIsNotWellFormedFailsWhereItIsRead(string line, string files, string? current, string? temporary, int expected, string? text)
+        {
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "The row needs a host whose names hold a lone surrogate.");
+            Assert.SkipUnless(temporary != "T" || Repository.NativeBuilds, Repository.NoNativeBuilds);
+            string Host(string path) => Path.Combine(this.directory, path.Replace("<D800>", "\uD800", StringComparison.Ordinal));
+            foreach (var file in files.Split('|').Select(Host))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                if (file.EndsWith(".kimiproj", StringComparison.Ordinal))
+                {
+                    WriteTests(file, string.Empty);
+                }
+                else
+                {
+                    File.WriteAllText(file, "Projects = { \"P.kimiproj\" }\n");
+                }
+            }
+
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var (output, error, invocation) = (Console.Out, Console.Error, Directory.GetCurrentDirectory());
+            var (tmp, temp) = (Environment.GetEnvironmentVariable("TMP"), Environment.GetEnvironmentVariable("TEMP"));
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            try
+            {
+                if (current is not null)
+                {
+                    Directory.SetCurrentDirectory(Host(current));
+                }
+
+                if (temporary is not null)
+                {
+                    Directory.CreateDirectory(Host(temporary));
+                    Environment.SetEnvironmentVariable("TMP", Host(temporary));
+                    Environment.SetEnvironmentVariable("TEMP", Host(temporary));
+                }
+
+                Environment.ExitCode = 0;
+                line = line.Replace("<root>", this.directory, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
+                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Console.SetOut(output);
+                Console.SetError(error);
+                Directory.SetCurrentDirectory(invocation);
+                Environment.SetEnvironmentVariable("TMP", tmp);
+                Environment.SetEnvironmentVariable("TEMP", temp);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            var all = stdout + "\n" + stderr + "\n" + console.Text;
+            Assert.Equal(expected, exit);
+            Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), all, StringComparison.Ordinal);
+            Assert.Contains(text ?? string.Empty, all, StringComparison.Ordinal);
+            Assert.True(text is null || Directory.GetDirectories(this.directory, "test-results", SearchOption.AllDirectories).Length == 0);
         }
 
         // kimi test takes its arguments from the command line as every command does (PLAN G1214): the parser splits the line and unwraps

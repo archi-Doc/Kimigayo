@@ -320,6 +320,29 @@ public sealed class CheckSchedulerTest : IDisposable
         Assert.Single(harness.Session.Units, static x => x.Key.Kind == UnitKind.Product);
     }
 
+    // SPEC 23.4 (G1624, O-593 (a)): a listing naming a project file that is not well-formed UTF-16 (<D800>, a lone surrogate, on a host
+    // whose names hold one) leaves the open source's membership undetermined, as an unreadable listing does: the name is no candidate
+    // and no unit is planned, where the same name without <D800> plans its project's unit.
+    [Theory]
+    [InlineData("P.kimiproj", true)]
+    [InlineData("P<D800>.kimiproj", false)]
+    public async Task AListedProjectNameThatIsNotWellFormedLeavesMembershipUndetermined(string name, bool planned)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The row needs a host whose names hold a lone surrogate.");
+        var project = this.PathOf("App/" + name.Replace("<D800>", "\uD800", StringComparison.Ordinal));
+        var source = this.PathOf("App/Main.kimi");
+        Directory.CreateDirectory(Path.GetDirectoryName(project)!);
+        File.WriteAllText(project, $"OutputKind=\"Library\" Targets={{\"{TargetProfile.Windows.Target}\"}}");
+        File.WriteAllText(source, "main");
+        await using var harness = new SchedulerHarness();
+        harness.Session.Runner = static (_, _, _, _, _) => new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty);
+        harness.At(0).Open(source, "main");
+        harness.At(250);
+        await harness.RunCheckAsync();
+        Assert.Equal(planned, harness.Session.Units.Keys.Any(key => key.Owner == SourceIdentity.FromPath(project)));
+        Assert.Equal(planned, harness.Session.Units.Count != 0);
+    }
+
     [Fact]
     public void UnreadableInputsAreNotReportedAsAbsent()
     {

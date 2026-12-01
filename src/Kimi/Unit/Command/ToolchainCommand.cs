@@ -21,7 +21,7 @@ public sealed class ToolchainCommand : ISimpleCommand
         {
             if (await CommandExecution.Toolchain(this.kimigayo, () =>
             {
-                NativeToolchain.Verify(options.Report, this.kimigayo.WriteLine, cancellationToken);
+                NativeToolchain.Verify(options.Report is { } report ? Solution.FullPath(report) : null, this.kimigayo.WriteLine, cancellationToken);
                 return Task.FromResult(0);
             }) != 0)
             {

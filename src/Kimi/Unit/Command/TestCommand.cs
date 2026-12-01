@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Kimi.Build;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 using Kimi.Testing;
 using SimpleCommandLine;
@@ -16,10 +17,10 @@ namespace Kimi.Command;
 // error (CommandInputException: options and selection) prints each of its messages, exit 2; preparation, the host rule's refusal (a selected
 // project whose target this host does not run, Project.RunsOnHost; IMPL 20.6.4's unsupported host or target), generation and the native
 // build's toolchain failure are results with their own owners, exit 2, each adding one errors entry naming the project; a runner step's
-// failure (the run directory, a project's artifact directory, its startup, result storage) is the runner's, exit 3, an output failure
-// (FileFailures.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run classifies the
-// case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its worker and
-// rendered once every worker has ended, exit 3 (PLAN G1622).
+// failure (the temporary root, the run directory, a project's artifact directory, its startup, result storage) is the runner's, exit 3,
+// an output failure (FileFailures.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run
+// classifies the case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its
+// worker and rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
 // message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation returns 130.
 // The finally is the result step: it stores the result (the runner's step, 3), then reports it (a fault there is the command's, 2).
@@ -149,9 +150,19 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
             var input = Solution.ResolveInputPath(options.Input ?? Directory.GetCurrentDirectory());
             var resultRoot = options.ResultsDirectory ?? Path.GetFullPath(Path.Combine(Directory.Exists(input) ? input : Path.GetDirectoryName(input)!, "bin", "test-results"));
+
+            // The runner's first step (IMPL 20.6.4: 3): the host's temporary root (TMP, TEMP), read once, before the run directory, so
+            // its failure stores nothing; each case's directory is made under it (TestWorker.Run).
+            var temporaryRoot = Path.GetTempPath();
+            if (!UnicodeNameHelper.IsWellFormed(temporaryRoot))
+            {
+                RunnerFailed(new IOException("Invalid temporary directory: not well-formed UTF-16"), string.Empty);
+                return;
+            }
+
             runDirectory = Path.Combine(resultRoot, "run-" + Guid.NewGuid().ToString("N"));
 
-            // The runner's steps (IMPL 20.6.4: 3) in DECISIONS R9-M12's order: the run directory with .active, each project's artifact
+            // The runner's steps (IMPL 20.6.4: 3), then in DECISIONS R9-M12's order: the run directory with .active, each project's artifact
             // directory and each project's startup, each ending the command at its failure (RunnerFailed), and the run, in which a runner
             // failure ends only its case.
             try
@@ -277,7 +288,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     var owner = prepared.Find(x => ReferenceEquals(x.Compilation.Tests, outcome.Catalog));
                     try
                     {
-                        await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
+                        await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), temporaryRoot, runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -364,7 +375,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
         }
 
-        // Result storage, the runner's fifth step: each part classifies its own failure where it runs. The document's writer runs
+        // Result storage, the runner's last step: each part classifies its own failure where it runs. The document's writer runs
         // outside those catches, so its fault reaches the writer's scope (an update's writer too: it runs in retention's catch block).
         void Store()
         {
