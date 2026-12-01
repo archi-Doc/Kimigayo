@@ -513,21 +513,12 @@ public partial class Project
         {
             var test = prepared is not null;
             var inputs = context?.Inputs ?? CheckInputSource.Disk;
-            var resolution = DependencyResolver.Resolve(path, target, this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion, cancellationToken, TinyhandSerializer.SerializeToUtf8(this.ProjectFile), test, inputs);
+            var resolution = DependencyResolver.Resolve(path, target, this.ProjectFile.LangVersion ?? this.SolutionLanguageVersion ?? Compilation.CurrentLanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
             valid &= !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(path), resolution, test, inputs));
             graph = test ? resolution.Test : resolution.Product;
         }
 
-        var project = graph is not { IsResolved: true } ? this : new Project(this.kimigayo, graph.Nodes[0].Input.Configuration)
-        {
-            Name = this.Name,
-            Directory = this.Directory,
-            KimiOptions = this.KimiOptions,
-            SolutionLanguageVersion = this.SolutionLanguageVersion,
-            FilePath = this.FilePath,
-        };
-
-        var compilation = new Compilation(this.kimigayo, project, diagnostics)
+        var compilation = new Compilation(this.kimigayo, this, diagnostics)
         {
             IsTestBuild = prepared is not null,
             CollectDocumentation = context?.CollectHover == true,
