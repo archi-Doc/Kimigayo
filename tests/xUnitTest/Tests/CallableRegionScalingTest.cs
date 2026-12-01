@@ -62,6 +62,65 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
     public void PlacedReadsAreLinearInACopyChain()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.LentChain)], 2);
 
+    // G1301 U1 (its design section 5, scaling row 1; the Middle's ruling U2 item 15): A5's work and Loan-set bytes on a local stored
+    // n + 1 times, read through after each later store, at n = 64, 128, 256. The key's span is made once (Lender's memo) and the
+    // Place's row once, and each read selects its entries by walking its parents, the smaller side (one Loan: a complete replacement
+    // ends the old ones). The program's n Loans of b.pair give the work a dense term, so it keeps the factor 5 of the dense rows
+    // (measured: 17,798, 34,121, 67,151; on U1b1, every read Unplaced, 16,384, 31,299, 61,513: the same n²/64 term, so the forks and
+    // rows add about 22 work per read, linear); the bytes are linear.
+    [Fact]
+    public void StoredReadsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredChain)], 5);
+
+    // G1301 U1 (its design section 5, scaling row 7): A5's work and Loan-set bytes on n locals, each a Copy of a hub stored n times that
+    // a branch may replace, read after the join, at n = 64, 128, 256: each local's key shares the hub's span by reference, and its
+    // Place's row lists the hub's n candidates, a dense term, so it keeps the factor 5 of the dense rows.
+    [Fact]
+    public void ForksThroughAHubScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredHub)], 5);
+
+    // G1301 U1d (its design section 5, scaling row 3; Revision 2b N2; ruling U2 item 17): A5's work and Loan-set bytes on an n-member
+    // store cycle read at each member, at n = 64, 128, 256: the members join one span (b's store and the cycle's open candidate), made
+    // once on the cycle stack, so each read reads it once, where unmemoized members are quadratic. The work carries the base's dense term
+    // (measured: 57,632, 176,146, 601,334; on 7b27dcb193, 59,457, 187,955, 657,687: U1d's growth at or under the base's), so it keeps
+    // the factor 5 of the dense rows; the bytes are linear (the cycle stack's frames add a linear term).
+    [Fact]
+    public void StoreCyclesScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.StoredCycle)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 2; the Middle's ruling U2 item 16): A5's work and Loan-set bytes on an n-long
+    // Ref-Deref chain read at each depth, at n = 64, 128, 256: each p_k's key continues past q_k's Deref (`*(&P)` is P) to p_(k-1)'s and
+    // takes its span, so each read reads one. The work carries the base's dense term (measured: 50,561, 166,084, 596,810; on be3e000848,
+    // every read open, 50,294, 165,561, 595,775: the same growth within 1%), so it keeps the factor 5 of the dense rows; U1c adds a
+    // linear term; the bytes are linear.
+    [Fact]
+    public void RefDerefChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.RefDerefChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 4; Revision 2c B1; ruling U2 item 16): A5's work and Loan-set bytes on an n-long chain
+    // of fixed arrays, each of its predecessor's element at a runtime index, at n = 64, 128, 256: each element key forks over its operands
+    // once (a key), where walks without keys are 2^n. The work carries the base's dense term (measured: 57,958, 157,199, 486,241; on
+    // be3e000848, the read open, 57,111, 155,584, 483,090), so it keeps the factor 5 of the dense rows; U1c adds a linear term.
+    [Fact]
+    public void IndexChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.IndexChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 5; Revision 2c B1; ruling U2 item 16): A5's work and Loan-set bytes on an n-long chain
+    // of Tuples, each stored twice from its predecessor's element, at n = 64, 128, 256: each element key forks over its stores once, where
+    // walks without keys are 2^n. It guards U1b2's forks, which U1c leaves unchanged (measured: 30,773, 69,372, 175,370 on both), and
+    // keeps the factor 5 of the dense rows for the base's dense term.
+    [Fact]
+    public void TupleChainsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.TupleChain)], 5);
+
+    // G1301 U1c (its design section 5, scaling row 6; Revision 2c B2; ruling U2 item 16): A5's work and Loan-set bytes on n nested structs,
+    // each level a Reborrow of one of two fields, at n = 4, 8, 16 (S1 holds 2^(n-1) Packets): each span holds at most two frontiers, where
+    // whole runs are 2^n. It guards U1b2's frontiers, which U1c leaves unchanged (measured: 3,153, 5,001, 8,793 on both), and keeps the
+    // factor 5 of the dense rows for the base's dense term.
+    [Fact]
+    public void NestedStructReborrowsScaleWithTheDenseTerm()
+        => WorkScales(output, [.. new[] { 4, 8, 16 }.Select(MirBorrowsTest.NestedStructs)], 5);
+
     // G1301 C (its design section 7; the review's N3): A5's work and Loan-set bytes on n reads, each through a call's result made from a
     // borrow of b.pair right before it, at n = 64, 128, 256: every read Unplaced in a `tabling` view, carrying its parents rested (one
     // Rest, memoized per set, and one Union per read). Each read's parents are a one-Loan set, so the row bounds the per-read count; Rest
