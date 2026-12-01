@@ -685,6 +685,23 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(2, exit);
         }
 
+        // SPEC 23.2.3 (IMPL 20.6.1, 20.6.4; PLAN G1621): a selected unit that does not load is a failed unit: its record and one errors
+        // entry, exit 2, and every loaded project is still prepared (B's own entry); no case runs.
+        [Fact]
+        public async Task AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation()
+        {
+            File.WriteAllText(Path.Combine(this.directory, "B.kimi"), "func f( => ()");
+            var input = Path.Combine(this.directory, "S.kimisln");
+            File.WriteAllText(input, "Projects={\"A.kimi\" \"B.kimi\"}");
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), ["--Target", TargetProfile.Windows.Target, input], stdout, TestContext.Current.CancellationToken);
+            Assert.Equal(2, exit);
+            Assert.Equal(["Every selected project must load successfully.", "Test semantic verification failed: B"], stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            Assert.Contains("Source file not found: " + Path.Combine(this.directory, "A.kimi"), console.Text, StringComparison.Ordinal);
+        }
+
         // kimi test's failures (IMPL 20.6.4; DECISIONS R9-M12; PLAN G1012), the expected outcome first. Exit 2 with its message: an empty
         // selection (O2); two projects with one identity, the later one's line, the loop going on to the next project, whose case is
         // listed (O3); an empty --results-dir, an option error at Parse before any project is prepared, also where no run follows (O5,

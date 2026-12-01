@@ -25,6 +25,11 @@ public class Solution
     /// <summary>Gets the loaded projects keyed by project-file or implicit source-file path.</summary>
     public Dictionary<string, Project> Projects { get; private set; } = new();
 
+    /// <summary>Gets a value indicating whether at least one unit is selected and every selected unit loaded (SPEC 23.2.3: a unit that fails
+    /// to load is absent from <see cref="Projects"/> after its records; an empty selection is an Input error). A command reads it for its
+    /// result only and never skips a loaded unit by it.</summary>
+    public bool Loaded => this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+
     /// <summary>Initializes a new instance of the <see cref="Solution"/> class.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     public Solution(Kimigayo kimigayo)
@@ -86,26 +91,24 @@ public class Solution
     }
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
     /// <param name="cancellationToken">Cancels the checks.</param>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public async Task<bool> Check(CancellationToken cancellationToken)
-        => this.AllProjectsLoaded() && await this.BuildCore(false, cancellationToken).ConfigureAwait(false);
+    {
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(false, cancellationToken).ConfigureAwait(false) && loaded;
+    }
 
-    /// <summary>Builds every selected project according to its OutputKind.</summary>
+    /// <summary>Builds every loaded project according to its OutputKind.</summary>
     /// <param name="cancellationToken">Cancels generation and tool execution.</param>
-    /// <returns>Whether all selected projects built successfully.</returns>
+    /// <returns>Whether all selected projects loaded and built successfully.</returns>
     public async Task<bool> Build(CancellationToken cancellationToken = default)
     {
-        if (!this.AllProjectsLoaded())
-        {
-            return false;
-        }
-
-        var success = true;
+        var success = this.AllProjectsLoaded();
         foreach (var project in this.Projects.Values)
         {
             project.KimiOptions = this.KimiOptions;
@@ -116,15 +119,21 @@ public class Solution
         return success;
     }
 
-    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one loaded
-    /// project, else a command input error, and its selected target the host's (the project's host rule, which records the selection's
-    /// failure).</summary>
-    /// <returns>Whether the project may be built and run; false after the project's record.</returns>
+    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one selected
+    /// project, else a command input error (after the line for a unit that did not load), that project loaded, and its selected target the
+    /// host's (the project's host rule, which records the selection's failure).</summary>
+    /// <returns>Whether the project may be built and run; false after the failed unit's or the project's record.</returns>
     public bool PrepareRun()
     {
-        if (!this.AllProjectsLoaded() || this.Projects.Count != 1)
+        var loaded = this.AllProjectsLoaded();
+        if (this.SolutionFile.Projects.Count != 1)
         {
-            throw new CommandInputException("Run requires exactly one loaded project or an explicit .exe path.");
+            throw new CommandInputException("Run requires exactly one selected project or an explicit .exe path.");
+        }
+
+        if (!loaded)
+        {
+            return false;
         }
 
         var project = this.Projects.Values.Single();
@@ -141,10 +150,11 @@ public class Solution
 
     /// <summary>Generates checked LLVM/manifest pairs for the loaded projects.</summary>
     /// <param name="cancellationToken">Cancels checking and generation.</param>
-    /// <returns>Whether every project published its artifacts.</returns>
+    /// <returns>Whether every selected project loaded and published its artifacts.</returns>
     public async Task<bool> Generate(CancellationToken cancellationToken = default)
     {
-        return this.AllProjectsLoaded() && await this.BuildCore(true, cancellationToken).ConfigureAwait(false);
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(true, cancellationToken).ConfigureAwait(false) && loaded;
     }
 
     /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects. Every independent selection
@@ -258,7 +268,8 @@ public class Solution
         return;
     }
 
-    /// <summary>Loads discovered project files or creates implicit single-source projects.</summary>
+    /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
+    /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
     /// <param name="logger">The project-load logger.</param>
     public void PrepareProject(ILogger? logger)
     {
@@ -293,7 +304,8 @@ public class Solution
     }
 
     // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
-    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject and build --Native (BuildCommand).
+    // options), else the project file; null after the unit's load records, either kind (Project.ReportLoadFailure). It writes nothing
+    // else. Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
     {
         if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
@@ -303,7 +315,8 @@ public class Solution
 
         if (!File.Exists(input))
         {
-            throw new CommandInputException("Source file not found: " + input);
+            Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
+            return null;
         }
 
         try
@@ -312,8 +325,10 @@ public class Solution
         }
         catch (PlatformNotSupportedException ex)
         {
-            // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
-            throw new CommandInputException(ex.Message);
+            // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
+            // (PLAN G1653: one Project loader).
+            Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+            return null;
         }
     }
 
@@ -407,7 +422,7 @@ public class Solution
 
     private bool AllProjectsLoaded()
     {
-        var loaded = this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+        var loaded = this.Loaded;
         if (!loaded)
         {
             this.kimigayo.WriteLine(DiagnosticSeverity.Error, "No projects loaded, or a selected project could not be loaded.");
