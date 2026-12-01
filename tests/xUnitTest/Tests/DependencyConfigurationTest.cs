@@ -233,8 +233,8 @@ public class DependencyConfigurationTest
             library.NativeRequirements[TargetProfile.Windows.Target] = new(StringComparer.Ordinal) { ["codec"] = new() { Kind = "static", ContractId = "c.v1", Sha256 = sha256 } };
         }
 
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         Assert.Equal(valid, c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode])));
         Assert.Equal(!valid, TestDiagnostics.Of(c).Any(x => x.Code == nameof(DiagnosticCode.InvalidDependencyConfiguration_Kd)));
@@ -255,9 +255,9 @@ public class DependencyConfigurationTest
         var library = new ProjectFile { OutputKind = OutputKind.Library, PackageId = "library", PackageVersion = "1" };
         var other = new ProjectFile { OutputKind = OutputKind.Library, PackageId = "other", PackageVersion = "1" };
         other.NativeLibraries[TargetProfile.Windows.Target] = new() { Packaged = [new() { Name = "extra", Package = new() { PackageId = "library", PackageVersion = "1" }, ContractId = otherContract, Input = "other.lib" }] };
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
-        var otherNode = new DependencyNode("other@1", new("other.kimiproj", other, [], []), 1, "Other");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
+        var otherNode = new DependencyNode("other@1", new("other.kimiproj", other, []), 1, "Other");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         libraryNode.Edges.Add("Other", otherNode.Key);
         Assert.Equal(valid, c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode, otherNode])));
@@ -273,9 +273,9 @@ public class DependencyConfigurationTest
     public void ModuleCountIsLimitedBelowTheLibraryOrdinal(int count, bool supported)
     {
         var c = Compilation.CreateForTest();
-        var input = new DependencyInput("library.kimiproj", new() { OutputKind = OutputKind.Library }, [], []);
+        var input = new DependencyInput("library.kimiproj", new() { OutputKind = OutputKind.Library }, []);
         var nodes = new DependencyNode[count];
-        nodes[0] = new("root", new("root.kimiproj", c.Project.ProjectFile, [], []), -1, string.Empty);
+        nodes[0] = new("root", new("root.kimiproj", c.Project.ProjectFile, []), -1, string.Empty);
         for (var i = 1; i < count; i++)
         {
             nodes[i] = new($"library@{i}", input, 0, string.Empty);
@@ -368,8 +368,8 @@ public class DependencyConfigurationTest
         };
         library.CompileTimeSettings["os"] = new() { Bool = true };
         library.CompileTimeSettings["debug"] = new() { Bool = true };
-        var rootNode = new DependencyNode("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, [], []), 0, "Lib");
+        var rootNode = new DependencyNode("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var libraryNode = new DependencyNode("library@1", new("library.kimiproj", library, []), 0, "Lib");
         rootNode.Edges.Add("Lib", libraryNode.Key);
         Assert.False(c.Prepare(TargetProfile.Windows.Target, new([rootNode, libraryNode])));
         var records = TestDiagnostics.Of(c);
@@ -409,8 +409,8 @@ public class DependencyConfigurationTest
         }
 
         var nodes = new DependencyNode[graphFailure == DiagnosticCode.ModuleCountLimit_Kd ? 65_536 : 2];
-        nodes[0] = new("root", new("root.kimiproj", root, [], []), -1, string.Empty);
-        var input = new DependencyInput("library.kimiproj", library, [], []);
+        nodes[0] = new("root", new("root.kimiproj", root, []), -1, string.Empty);
+        var input = new DependencyInput("library.kimiproj", library, []);
         for (var i = 1; i < nodes.Length; i++)
         {
             nodes[i] = new($"library@{i}", input, 0, string.Empty);
