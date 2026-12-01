@@ -38212,24 +38212,24 @@ Closure row of `MirCases.Branch`).
 - **R9-M17 `check --Format json` reads `Solution`'s selection (PLAN G1259)** (Middle, 2026-12-01; Major; under IMPL 20.3, 20.3.1,
   20.2.2 and SPEC 23.2.3; design review REVISE then ACCEPT WITH CONDITIONS)
   - Rule: every command selects through `Solution`'s selection (IMPL 20.3.1). `CheckJsonOutput.Create` reads it
-    (`new Solution(kimigayo).LoadForBuild(null, options, args)`, then `SolutionFile.Projects`; CheckJsonOutput.cs:71-85) and keeps
+    (`new Solution(kimigayo).LoadForBuild(null, options, args)`, then `SolutionFile.Projects`; CheckJsonOutput.cs:69-78) and keeps
     no selection logic. It reads three published facts:
     - the selection's Input error (`CommandInputException`, R9-M12) is the document's Blocked result (SPEC 23.2.3), not a command
       input error;
     - the selection's count: `kimi.check/2` holds one unit, so a count other than one gets the same record (zero is SPEC 23.2.3's
       Input error; several are valid and stay S1015's);
-    - the solution's `LangVersion` (IMPL 20.2.2) reaches the selected project as text `check` sets it (CheckJsonOutput.cs:110-111).
+    - the solution's `LangVersion` (IMPL 20.2.2) reaches the selected project as text `check` sets it (CheckJsonOutput.cs:103-104).
   - Under `/2` a selection failure, or a count other than one, is the unit's one `ProjectLoadFailed_Kd` with `project` `""` and no
-    location (CheckJsonOutput.cs:87-90). Removal condition: S1015's `kimi.check/3`, which moves it to the command.
-  - Limit: one input. `args.Length > 1` (CheckJsonOutput.cs:66-70) keeps the base's Blocked record and note before selection; it
-    reads only the word count. Removal condition: PLAN G1258's implementing unit, whichever option the owner picks.
+    location (CheckJsonOutput.cs:80-83). Removal condition: S1015's `kimi.check/3`, which moves it to the command.
+  - Limit (removed by R9-M23, PLAN G1258, its removal condition): one input; `args.Length > 1` kept the base's Blocked record and
+    note before selection.
   - Rejected: (a) fixing the copy in the envelope by adding the `.kimisln` and candidate branches (a third copy); (b) restructuring
     first, moving the solution's settings into `PrepareProject` (not behaviour-preserving: CompilationSpecificationTest,
     DependencyConfigurationTest and NativeToolchainTest seed `Solution.Projects` directly and rely on `Build`/`BuildCore`'s
     assignment); (c) no limit, where several inputs take `Solution`'s present answer and newly accept an open owner question's
     forms with an input silently dropped.
-  - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` (F2, F3, F3', F5, F10, and guards F11, the empty selection,
-    and L1);
+  - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` (F2, F3, F3', F5, F10, and guards F11 and the empty selection;
+    R9-M23 replaced L1 with G1 and added R13 and A2);
     `SourceListingFailuresProduceBlockedDocuments` (was `DirectoryReadFailuresProduceBlockedDocuments`; its trigger moved to the
     project's source listing). SolutionInputTest asserts F1, F4, F6, F8 and F9 at the owner's layer.
 - **R9-M18 The resolver takes the root's loaded configuration (PLAN G1605)** (Middle, 2026-12-01; Major; under IMPL 20.2, 20.3,
@@ -38310,13 +38310,12 @@ Closure row of `MirCases.Branch`).
   - Collected failures: the selection records each input's resolution failure (a failed input takes no further part), each
     solution it cannot read, a directory with several `.kimisln` (one error naming them), each directory with neither solution nor
     project, and each directory's listing failure (its project search then does not run), and throws them as one
-    `CommandInputException` before any project loads (SPEC 23.2.3: a selection failure has no unit results). A solution still ends
-    the selection, read or not; PLAN G1258 decides how it combines with other inputs. A repeated failing input gets one record per
+    `CommandInputException` before any project loads (SPEC 23.2.3: a selection failure has no unit results). No solution ends the selection since R9-M23 (PLAN G1258). A repeated failing input gets one record per
     argument (grouping is implementation-defined, SPEC 23.1.2).
   - The failure type (amends R9-M12): `CommandInputException(params IReadOnlyList<string> messages)` publishes `Messages`, one per
     independent failure and never empty; `Exception.Message` joins them for other readers. Renderers read `Messages`:
     `CommandExecution` one Error line each (exit 1), `TestCommand` one `errors` entry each (exit 2), and the JSON envelope one
-    `ProjectLoadFailed_Kd` each (R9-M17's one-input limit keeps it at one).
+    `ProjectLoadFailed_Kd` each (R9-M17's one-input limit kept it at one until R9-M23).
   - G1289's property is SPEC 23.2.3 :84's rule, under the host's string comparison: on Windows `a/A.kimi` and `a/A.KIMI` select one
     unit under `a/A.KIMI` (G1273's spelled identity), also in a case-sensitive directory where they name two files; 8.3 short names
     and links, which a string comparison does not see, select twice. Neither is a residual.
@@ -38333,7 +38332,7 @@ Closure row of `MirCases.Branch`).
     conflict's owner, the run).
   - Rejected: (i) the `/` spelling as the selected path (changes every downstream path and record; breaks `run --no-build`'s
     match); (ii) sorting the native spelling (`\` against `/`); (iii) ordinal UTF-16 order; (iv) a second comparer in `Solution`;
-    (v) continuing past a solution's failure (decides G1258); (vi) returning failures (a new result type for six callers, where
+    (v) continuing past a solution's failure (left to G1258; R9-M23 continues past every solution); (vi) returning failures (a new result type for six callers, where
     R9-M12's type carries them).
   - Tests: `SolutionInputTest.RepeatedPathsSelectOneUnitUnderTheSmallestSpelling` (gated on the owner's fact; G1289's row),
     `TheHostPathComparisonIsPinned`, `ASolutionsEntriesAreNormalizedBeforeTheyMerge`,
@@ -38368,6 +38367,39 @@ Closure row of `MirCases.Branch`).
     `ATestUnitIsTestPreparationOfItsTarget` (an unconfigured session target; `allTargets` with no row; an implicit Application given a startup body;
     a configured session target with no row), each waiting for the Test unit's log line and asserting the owner's one publication
     after a `shutdown` barrier.
+- **R9-M23 A solution is the only input (PLAN G1258)** (Middle, 2026-12-01; Major; the owner's O-587 (a); under IMPL 20.3.1,
+  SPEC 23.2.3 and 23.1.2; amends R9-M17 and R9-M21; design review ACCEPT WITH CONDITIONS,
+  implementation review ACCEPT WITH CONDITIONS)
+  - Rule (IMPL 20.3.1): a solution, named or selected by a directory, must be the only input word; with any other, even the same
+    solution again or one that fails, it is an Input error naming every solution among the inputs in input order.
+  - `Solution.LoadForBuild` settles each resolved input's own selection in one loop, in input order, reading no solution
+    (Solution.cs:179-226): a `.kimisln` file, or a directory's one `.kimisln` (its full path), is a solution; a directory holding
+    more keeps its one error; a directory without one lists its `.kimiproj` files (none is an error); any other file is itself
+    (Resolve admits no other kind). Then the rule's only copy (:228-233) reads the word count and the solutions. Then each solution
+    is read once, its failure its own record (:235-242). The records join R9-M21's collection; the tail throws them before
+    `Retain`. The `goto SolutionLoaed` sites and their label are gone: no input is dropped.
+  - Order (SPEC 23.1.2): resolutions, the loop's records in input order, the rule, the reads. No check reads another's failure:
+    skipping a read or a listing on a line the rule rejects would decide dependence beyond the checks' own inputs.
+  - Consumers read the selection's failure and keep no copy: text `check`, `emit`, `build`, `run` and `kimi tatara`'s lines (an
+    Error line each, exit 1); `check --Format json` (R9-M17's Blocked document, one `ProjectLoadFailed_Kd` per message). `test`
+    (one input, exit 2) and `restore` (one `.kimiproj`) are unchanged.
+  - R9-M17's one-input limit is removed (its removal condition): several inputs reach the selection's count, and repeated paths
+    select one unit.
+  - Speed: one loop; no read on an accepted line beyond the base's; one read per extra solution on a rejected line.
+  - Q13 (uncoded Input lines, per form). Newly rejected (the base selected the first solution's projects and dropped the rest): a
+    named solution beside any other input word, the same solution again included; a directory's one solution beside any other
+    input word. Records added on lines the base rejected: a failing solution beside another input gains the rule's record before
+    its read (`U.kimisln B/B.kimiproj`; R9-M21's `missing.kimisln Bad.kimisln` and `missing D1`, 2 -> 3); a failed input beside a
+    solution gains the rule's (`S.kimisln missing`); an input after a two-solution directory is examined (`X E` gains E's;
+    `Bad.kimisln E` and `missing S.kimisln E` gain E's beside the rule's). `check --Format json` lines of several inputs carry the
+    selection's records instead of the limit's note. Newly accepted: `check --Format json` lines of several inputs that select one
+    unit (`A/A.kimiproj A`; on a host comparing without case, `a.kimi A.kimi`).
+  - Rejected: (i) a helper checking at the first solution met in both solution branches (names only that one); (ii) deciding the
+    rule after reading solutions (it needs no content); (iii) merging a repeated solution (a second rule the owner did not choose);
+    (iv) a behaviour-preserving restructuring first (it would restate "a solution ends the selection" only to delete it).
+  - Tests: `SolutionInputTest.ASolutionIsTheOnlyInput` (rows 1-15, I4a, I4b, X2; guards X1, V1-V3; R9-M21's two solution rows of
+    `EachIndependentSelectionFailureIsReported` moved here as exact lists); `CheckJsonOutputTest.TheInputIsEveryCommandsSelection`
+    (G1 replacing L1, R13, A2; note i asserted in record i).
 
 ## Tatara (adopted 2026-11-19)
 
