@@ -17,9 +17,11 @@ public class ArchitectureRulesTest
 {
     // DECISIONS BU-24's closed families (SourcePatternStaysAtItsSites).
     private const string SelfRebuild = @"\.Intern\(\s*(\w+)\.Kind,\s*\1\.Symbol,\s*\1\.Semantics\b";
+    // R7-P7b-2 commit 2: LocalRegions.Types.cs's OpenPart and OriginDeclarations.cs's RewriteOrigins rebuild every part, the held row's
+    // included, through RebuildParts (the count fell by two).
     private const string SelfRebuildSites = "Binding/Binding.ArrayInference.cs=1;Binding/Binding.ClosureInstances.cs=1;" +
-        "Binding/Binding.LocalRegions.Types.cs=1;Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.Storage.cs=1;" +
-        "Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=1;Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
+        "Binding/Binding.Storage.cs=1;Binding/Binding.TypeRelations.Origins.cs=1;Binding/Binding.TypeRelations.cs=1;" +
+        "Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
 
     private const string RawOriginRole = @"\.RawOrigin\b|\bPointer\((?:[^()]|\([^()]*\))*,";
     private const string RawOriginRoleSites = "Binding/Binding.ClosureInstances.cs=1;Binding/Binding.Conversions.Raw.cs=7;" +
@@ -34,7 +36,7 @@ public class ArchitectureRulesTest
     // The R7-R9 plan's unit M2 (ComponentIsReadOnlyByItsReaders): Build's readers, Project and the commands, the hosts that call it, and
     // DependencyLock (ArtifactFiles.Replace only).
     private const string BuildReaders = "SolutionAndProject/DependencyLock.cs;SolutionAndProject/Project.cs;Unit/Command/BuildCommand.cs;" +
-        "Unit/Command/CommandExecution.cs;Unit/Command/RestoreCommand.cs;Unit/Command/RunCommand.cs;Unit/Command/TataraCommand.cs;Unit/Command/TestCommand.cs;Unit/Command/ToolchainCommand.cs";
+        "Unit/Command/CommandExecution.cs;Unit/Command/RunCommand.cs;Unit/Command/TataraCommand.cs;Unit/Command/TestCommand.cs;Unit/Command/ToolchainCommand.cs";
 
     // The R7-R9 plan's unit M1 (ComponentIsReadOnlyByItsReaders): Documentation's readers, hover's projection in check and its rendering in
     // the LSP. The compiler reads only the association, Core's DocumentationSource, which Documentation reads in turn.
@@ -267,6 +269,7 @@ public class ArchitectureRulesTest
         "Binding.Contracts.Expansion.cs:AddArgumentPasses=2 formed",
         "Binding.Contracts.cs:IsSelectionCandidate=1 sufficient",
         "Binding.ControlFlow.cs:EndArrival=1 kind",
+        "Binding.ControlFlow.cs:FirstSource=1 kind", // R7-P7b-2 commit 2 (design-b23-stop8 §2.3, C1): a join source against Never.
         "Binding.ControlFlow.cs:InfersUnit=1 kind",
         "Binding.ControlFlow.cs:ReadTypeUnification=1 formed",
         "Binding.ControlFlow.cs:SelectCommonType=1 kind",
@@ -343,6 +346,7 @@ public class ArchitectureRulesTest
         "Binding.Operators.cs:BindBinary=1 kind",
         "Binding.Operators.cs:CompleteBinary=2 kind",
         "Binding.Operators.cs:NonNumericOperand=2 kind",
+        "Binding.OriginDeclarations.cs:OccurrenceVariance=1 declared", // R7-P7b-2 commit 2 (B's ruling (s) 3; design-b3a §3e): a signature part against the declaration's own T.
         "Binding.OriginDiagnostics.cs:IsExcludedInputOrigin=1 record",
         "Binding.OriginInheritance.cs:CompleteImplementationOrigins=2 formed",
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
@@ -456,10 +460,12 @@ public class ArchitectureRulesTest
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
+        "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Calls.cs:Retains=1 kind",
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
         "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",
+        "TyCtxt.Substitutions.cs:SameContext=1 representation", // R7-P7b-2 commit 2 (design-b2a A, B): two held instances, both erased.
         "TyCtxt.cs:CoreContent=1 kind",
         "TyCtxt.cs:Intern=2 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
@@ -733,6 +739,11 @@ public class ArchitectureRulesTest
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit
     // and TypeHeightLimit alone. A further caller fails here until its row is reviewed.
     [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.cs=2;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=3;Binding.ConditionalConformances.cs=1;Binding.Constraints.cs=3;Binding.ContractSolver.Rows.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Retention.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
+    // PLAN G1623 (DECISIONS R5-M169): FileFailures (Misc, which Build, the commands and Testing read) owns a file operation's output
+    // failure and sharing failure, so no other file restates either. The other two-type filters are input reads that keep their own
+    // kinds (DECISIONS R9-M12: Project's source reads and DependencyLock.Validate). The row counts only the contiguous spelling, so
+    // review reads the other spellings: the reversed order, an || form, two typed catches and a copy followed by "or X".
+    [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1;SolutionAndProject/Project.cs=2")]
     public void SourcePatternStaysAtItsSites(string rule, string directory, string regex, string sites)
     {
         var expression = new Regex(regex);

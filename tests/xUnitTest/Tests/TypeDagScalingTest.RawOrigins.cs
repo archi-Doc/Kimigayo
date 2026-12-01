@@ -67,9 +67,9 @@ public partial class TypeDagScalingTest
             (t, u, w) = (types.Tuple([t, t]), types.Tuple([u, u]), types.Tuple([w, w]));
         }
 
-        Assert.True(Kimi.Compiler.Mir.MirTypes.Agree(t, u));
-        Assert.False(Kimi.Compiler.Mir.MirTypes.Agree(t, w));
-        Assert.Equal(0, AllocationMeasurement.Measure(() => Kimi.Compiler.Mir.MirTypes.Agree(t, u)));
+        Assert.True(Kimi.Compiler.Mir.MirTypes.Agree(types, t, u));
+        Assert.False(Kimi.Compiler.Mir.MirTypes.Agree(types, t, w));
+        Assert.Equal(0, AllocationMeasurement.Measure(() => Kimi.Compiler.Mir.MirTypes.Agree(types, t, u)));
         Assert.Null(c.Binding.CarrierOf(t, BoundOrigin.Unstated, c.Kotonoha.RootKoto));
     }
 

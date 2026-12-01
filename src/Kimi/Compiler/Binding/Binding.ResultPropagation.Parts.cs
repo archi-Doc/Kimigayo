@@ -17,8 +17,8 @@ namespace Kimi.Compiler;
 //   outcome (Conflict with its kind, Dependent).
 // - Invariants: a part of Type Never is no part; a failed part is no part either (the join rests on it); the walk binds nothing and
 //   removes the parts it appended.
-// - Prohibitions: no record here but one: a held join judged Conflict writes its own `TypeMismatch` once (ReportHeldConflicts, as
-//   DecideWaiting does); otherwise the join (AwaitsWithoutCandidate) and the argument walks decide what the Type is to them.
+// - Prohibitions: no record here but one: a held join judged Conflict writes its own record once, by its kind (FailJoin;
+//   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsWithoutCandidate) and the argument walks decide what the Type is to them.
 public sealed partial class Binding
 {
     // The scratch of a position's typed Types or literal defaults, used by one SelectCommonType at a time.
@@ -170,7 +170,7 @@ public sealed partial class Binding
             // where the part holds none, so its own earlier failure, the input this conflict rests on, keeps its record.
             if (context.Outcome == JoinOutcome.Conflict && held.BindingFailure == BindingFailure.None)
             {
-                this.Fail(held, BindingFailure.TypeMismatch);
+                this.FailJoin(held, context.ConflictKind);
             }
 
             for (var s = 0; s < context.Sources.Count; s++)
@@ -309,8 +309,10 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 step 2: the common Type of the typed parts of [start, end), literals of it (BesideLiterals) and safe reference layers
     // over it included; `typed` tells whether there is one; null when there is none or they conflict, `failure` then SelectCommonType's
-    // (None otherwise).
-    private BoundType? PositionType(int start, int end, BindingScope scope, QuerySite site, out bool typed, out ComparisonFailureKind failure)
+    // (None otherwise). `structure` is the position's Type by structure where only Origins differ (Position or Limit, SPEC 15.6.1): the
+    // fold's first source (FirstSource), literals beside it as the common Type takes them; null otherwise (R7-P7b-2 C1).
+    private BoundType? PositionType(
+        int start, int end, BindingScope scope, QuerySite site, out bool typed, out ComparisonFailureKind failure, out BoundType? structure)
     {
         var types = this.partTypes;
         types.Clear();
@@ -328,7 +330,9 @@ public sealed partial class Binding
         typed = types.Count > 0;
         failure = ComparisonFailureKind.None;
         var common = typed ? this.SelectCommonType(types, scope, site, out failure) : null;
+        structure = failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? FirstSource(types) : null;
         types.Clear();
+        structure = structure is null || !literal ? structure : this.BesideLiterals(structure, scope, site);
         return literal ? this.BesideLiterals(common, scope, site) : common;
     }
 
@@ -361,7 +365,7 @@ public sealed partial class Binding
             }
         }
 
-        var common = this.PositionType(start, end, scope, site, out var typed, out var kind);
+        var common = this.PositionType(start, end, scope, site, out var typed, out var kind, out _);
         if (typed)
         {
             failure = JoinFailure(failure, kind);
