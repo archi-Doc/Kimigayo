@@ -27070,7 +27070,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   `Binding.Contracts.Registration`; inherited paths, `Binding.InheritedConformances`); every other component reads the table through
   `Find`, `OfType`, `ByType`, `Identities`, `Paths`, `Path` and `TryPath`; stamps replace `Reset` (BU-220); one identity per Type
   and Contract stands. Verification stays with ContractMatching and InheritedConformances, availability with `ResolveConformance`.
-  The concept's name is "path" until R7-V2b renames the record `ImplDecl`. Supersedes R2b-D3 for `ImplTable` ("built by their first
+  The concept's name is SPEC's, "path" (V2B-1 below). Supersedes R2b-D3 for `ImplTable` ("built by their first
   reader"): the name now denotes Binding's store, which already existed as four unowned Binding fields read by the solver,
   `ResolveRequirementWitness`, Hover and the other Binding components, so it is not a view derived for a later reader. Refines
   R4-M11 for the name only: the MIR view R4-M11 declined stays unbuilt and its reason holds (MIR reads witnesses through `TyCtxt`;
@@ -27085,6 +27085,11 @@ R8-M* and R9-M* by the stage of the recording unit.
   solver's exact-key answer and skipped its other lookups, rejecting a valid program a fresh Bind accepts (e6, t1; N2d: a Bind's
   records are a function of the source and mode). Rejected: a stale identity reset on read (a cold Bind never keys it); a
   registration test at each reader (eight copies of one fact, deleted).
+  Amended by V2B-1 (2026-11-28, F's ruling `artifacts/units/r7-v2b/f-ruling.md`; plan revision 138): R7-V2b is withdrawn and the
+  record keeps SPEC's name, path (SPEC 8.6.2, 8.8.1, 8.9.2), not `ImplDecl`: AGENTS gives a concept its SPEC name in every phase,
+  and `ImplDecl` would give "Decl" a second meaning beside DeclQuery, DeclState and DeclId (an inherited path declares nothing).
+  The reason above for not renaming in V2a ("renamed in V2b") no longer holds. A path's state is R7-D2 d3's verdict row (its
+  DeclQuery kind); a one-value `Kind` adds no fact, since the kinds overlap (an inherited path of a conditional base has both).
 - **R7-M17 R4-M118's chain judgment is one TyCtxt function family, `TyCtxt.OriginChains`, read by A5's Origin stratum and the
   declaration judge** (2026-11-10; PLAN G318, the Middle's under plan revision 50, DECISIONS Q18; design review 1 REVISE (B1-B3),
   repeated review ACCEPT; the Front's consent on C-197; supersedes BU-62's staged move and its
