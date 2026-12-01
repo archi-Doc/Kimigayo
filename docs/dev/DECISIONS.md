@@ -33982,6 +33982,18 @@ Closure row of `MirCases.Branch`).
     `ParameterOf` over the solution's or row's view, bounded by the executed function's parameter count. Rejected: probing a lone
     signature (its misfit would gain a "none of 1" party); renting the whole `CallEvaluation` for a form with no slots; `Input`
     over a Function Type (no reader); `FnSig.InputCount` as the bound (2 for an accessor whose instance getter executes 1).
+  - **j (a Case construction).** A Case construction's row is `FnSig(BoundEnumCase)`: its payload Types in order, the enum's slots and
+    Origins, no receiver (SPEC 6.5.2, 10.8.1), with the identity Mapping. The solve's evidence-bound slots have one owner,
+    `UnsolvedSlots` over the row's binder, for calls and constructions alike, and the shared readers iterate the row's Mapping. The
+    order of SPEC 6.5.2 item 2 against 10.1 step 4 is the row's `FixedSlots`, never a mode. SolveConstruction's payload guard is
+    gone: a payload awaiting its call reads PrepareArgument's recorded-part row, its one reader (PLAN G1582); a2-2's reason for
+    keeping the guard (records could move) no longer holds: the fold moves no record (design-j d4.1, its twins). **Kept by
+    contract:**
+    - the Case's own driver (BU-2: no synthesized candidate through BindCallCore; one row, no ranking);
+    - `FixConstructionSlots`, the Case query (U7b) and `SolveConstructionOrigins` (no callee result premises; a selecting solve);
+    - `SlotSolution.Function`, the function rows' typed binder, read only by a candidate's operations; no Case path reads it.
+
+    **Kept until PLAN G152 (R7-I2):** the `callableContext` bool.
 - **R7-M133 R7-C7: `AvailableEffectBounds` is the plan's `AvailableBounds`** (2026-11-29; plan §5.1 C7; the Middle, F's C7-F1;
   Minor; behavior-preserving on every program). One query for a dispatching callee (a requirement with its Contract reference,
   or an original virtual slot; R4-M23's `DispatchBounds`), a function of the Bind's final state read after the Bind only: its
