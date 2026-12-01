@@ -1562,6 +1562,9 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   records V2 done with V2b withdrawn (its state part R7-D2 d3's verdict row, no `Kind`, the record keeps SPEC's name, path, not
   `ImplDecl`); §5.0's D2 row gives d3 the verdict row; §6's row names `ImplTable` (paths); DECISIONS R7-M16 amended. No SPEC or
   IMPL text. Nothing frozen.
+- Revision 139 (2026-12-01, plan §14; R7-C2 c3's K stack landed as Dec, Q-949, F's draft `artifacts/units/r7-c2c3/docs-draft-k16.md`):
+  §5.0's C2 row records c3-1 and c3-2a landed with Dec (R7-M187), c3-2b's fills 1, 2 and 8 moved into c3-3 (F's C2C3-42) and c3-3 as
+  c3's next step; DECISIONS R7-M187; PLAN G1633-G1635. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1

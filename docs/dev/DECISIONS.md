@@ -33615,6 +33615,54 @@ Closure row of `MirCases.Branch`).
     valid program reaching it owes the located `Unsupported_Kd`, not UnprovenOriginRelation_Kd. No program reaches either on
     commit 2: every `var` row keeps its declaration's Condition-0 bound (item 44 (a): s2_na_i V, na-noprem I). The gate line: ruled
     (c), G1584 lands the entries' test (m-ruling item 12).
+- **R7-M187 Dec(C): a key's decided component, published by IdentityClasses** (Front, 2026-12-01; R7-C2 c3 K1-K4; Major; design
+  `artifacts/units/r7-c2c3/design-beta.md`, landing plan §6; F's C2C3-15 to C2C3-17). SPEC 8.2.3 (grounds, replacement,
+  order independence), 8.3.3.
+  - The fact: `IdentityClasses` publishes Dec(C) (`Deciding`, `Decided`, `DecidingProjections`): the least set of classes holding
+    C and closed under down (a class to the classes of its members' components: a constructor's arguments, a projection's subject
+    and Contract reference, as Add files them) and up, its converse (a class to each class holding a node, constructor or
+    projection, with a component in the set). A projection's class is decided by its subject's and arguments' classes, so Dec(C)
+    is C's connected component in the table's undirected class graph, decided by classes alone. One owner, one representation: a
+    lazy holder index (`Holders`) built by Decide at the first `Deciding` after Open and cleared at Open; `Deciding` asserts a
+    closed table and resets its marks on each call. Decomposition stays MeetMembers' (Constructs).
+  - Readers: FileClosure's E in the last round's table, and row (5) at a closure's root (CloseRoot) over T(G), the closure's
+    first-round table, through `DecidingProjections` (each projection member of a class in Dec(root's class), in Order, walked
+    from the top after the root and its key, as a deferred mate is; their rows stay their own and add no row to any link).
+  - The walk is the component's (K4', k32fix; F's C2C3-35 item 1): row (5)'s walk at a closure's root is the component's: a closure
+    whose key lies on its Dec members' chains in T(G) is the closure of those members, so FileClosure files it under each other T(G)
+    key on those chains in the key's Reach part that keeps its own key in the last round's table. That gives one walk and one
+    PremiseClosureLimit budget per component, part and view scope; any other root closes as before. No second filing and no mode:
+    the filing is identityRoots', with its invalidation.
+  - Replaces: `FilesWithKey` and `AskPrefixes` (prototype representations, never on dev).
+  - Rejected: up only through constructors ((B); C2C3-16: loses the arg rows); FilesWithKey beside Dec (two domains; C2C3-15
+    item 4); row (5) over the round's table ((A); C2C3-15: SPEC 8.3.3's Window reaches the limit); E as all last-round rows
+    (design-beta); β per link; narrowing Dec to the classes a Same can change (C2C3-17 item 2; reopened only by a confirmed RP8
+    BEYOND on the N-key x N-holder row or on IdentityMateWork, landing plan §7, as F's ruling).
+  - (d) and α (K2; design-p2 §3's R7-C2c3-1 draft, narrowed): a link's recording asks the declaration's supply at its Contract
+    conjuncts' holders (`DeclaredRows`; α, the holder of a Contract conjunct whose Contract Type has an abstract part), (d)'s one
+    asker in this landing. The declared-supply table is c3-3's and gets its entry there. The P4 fix (RowsRefine meets J1's formed
+    request through J2, `IdentityClasses.Same` in the request's classes, never by a second comparison) owes no entry
+    (design-p4fix §7); ClassForm's contract (Keys.cs) and J1's comment (Constraints.cs) state it.
+  - c3-2b's fills are not in this landing (F's C2C3-42): fills 1 and 2 (BindAssociatedProjection's SuppliesPremises and
+    AddContractPremises, ContractCalls' group call) are the only writers of an associated bound's Contract clauses at a projection
+    into the scope JudgeFacts reads, so they cannot go before c3-3's read. c3-3 deletes fills 1, 2 and 8 with `SuppliesPremises`
+    and `BindingScope.EvaluatedPremises` in the commit where JudgeFacts reads the replacing supply. The expansion sites
+    (ExpandContractPremises, ExpandScopeContractPremises, AddContractPremises; landing plan §4 groups 6-8) remain until c3-3 too.
+  - Moves (Q13, counted in each commit): class 3, e12-inf and e12-exp (K1), arg-b, arg-t1b, arg-sp and their -sw twins (K2),
+    ord-a, ord-b, ord-a-sw, ord-b-sw, ord2, ord2-sw, ordp, ord-deep and ord-deep-sw, ordf-a and ordf-b (K4; ordp-sw is
+    accepted on dev 5dc83d2b07 too: no move), each with its adversarial I twin and M's A5
+    consent; e7-req, ordl-a and ordl-b, the limit from the use to the declaration that reaches it (K1, SPEC 8.3.3, 23.1.2).
+    tdec-sw keeps dev's record (InvalidConstraint_Kd at `func probe`, the p0 row's 12:6): no move. Counts lowered by the k32fix
+    (K4'', K6''): ReRootRows spm-a 1 -> 0, spm-b 2 -> 0; ExtensionRoundsEndAtTheRoundLimit's refused odd-depth Pq 197 -> 161 and
+    Source(0) 100 -> 64 (the p-differences 8 and 16 hold); NormalizedConstraintProofBindingTest's (U, True) 13 -> 11, (T, True)
+    7 -> 6 and AViewsIndexIsFormedAtEachSerialUntilComplete 358 -> 350 (a request at a link FileClosure filed reads the filed
+    closure; only rows with a projection identity premise fall); the Window rounds win-v 12 -> 4, win-i 15 -> 8 (as (B+U) measured
+    without the fix). CycleRounds' mates 4 at 4 and 16 (dev 2; the stack's own cost, timed in its RP8 slot).
+  - E as Dec (R7-C2 c3 K1, R7-M187; amends G1406-16 B1 and G1406-55 S3; supersedes C2C3-6 item 2's FilesWithKey widening, which
+    never landed): a closure's E is its last round's rows with a side in a class of Dec(key) in that round's table (R3.1: a prefix
+    closure's E is empty). S3 files under the key each abstract member of E's rows that join the key's class; a row E keeps for
+    another class of Dec(key) files nothing. R(A) reads its asked closures' pair rows and E's rows. The key's pair row and what
+    the entry and its key spent are unchanged (B1, C2).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
