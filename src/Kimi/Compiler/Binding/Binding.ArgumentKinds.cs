@@ -37,7 +37,7 @@ namespace Kimi.Compiler;
 //   walk to the waiting callables at an F that the call's queries and the completions share; SlotSolution
 //   (Binding.ArgumentKinds.Solution.cs), the SPEC 10.8 solve state of one candidate or one Case construction, whose evidence walk takes
 //   each part's evidence for the slots by its kind (InferArgument, Binding.ArgumentKinds.Evidence.cs) and applies the defaults
-//   (DefaultArguments, DefaultPayloads), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
+//   (DefaultArguments), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
 //   (Prove); F1 (DECISIONS R4-M164), what each argument's position contributes to its selected call, one closed Contribution
 //   (Evidence, Signature): PartContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
 //   root rows (SlotSolution.Rows, PositionRow; Binding.ArgumentKinds.Rows.cs, with their child rows) after its late evidence pass, read
@@ -197,7 +197,7 @@ public sealed partial class Binding
     private bool WasWaitingCallable(Koto node) => this.RecordedPart(node).Kind is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5.1 (PLAN G924, the owner's O-408 (a)): the order in which, after selection, the parts at positions that hold a slot still
-    // unsolved take their own Types (SlotSolution.DefaultArguments, DefaultPayloads), each step over the slots the steps before it left
+    // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
     // unsolved: the literals' defaults, then the waiting nested calls (constructions included), which do not feed each other. The late
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered).
