@@ -35,7 +35,7 @@ internal readonly record struct ResolutionFailure(string Code, string Message);
 
 internal sealed record DependencyResolution(DependencyPartition Product, DependencyPartition Test);
 
-/// <summary>Resolves exact Project graphs from one attempt's fixed local input bytes.</summary>
+/// <summary>Resolves exact Project graphs from one attempt's fixed local inputs; a given root is the project's loaded configuration.</summary>
 internal sealed class DependencyResolver
 {
     private readonly Dictionary<string, DependencyInput?> inputs = new(SourceIdentity.PathComparer); // null: the load failed
