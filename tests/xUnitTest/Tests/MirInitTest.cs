@@ -1651,6 +1651,19 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M<m>): an update whose route rests over a typed target keeps its write (steps 1, 2 and
+    // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
+    // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one
+    // Error would lose the move and report the index at the update).
+    [Theory]
+    [InlineData(
+        "func k(s: string) -> isize => 0\nfunc h(s: string) -> i32\n    var a: [3 of i32] = [1, 2, 3]\n    a[k(s@move)] += missing\n" +
+        "    let u = s@move\n    return a[0]\n",
+        "MovedPlace_Kd s 1")]
+    [InlineData("func f()\n    var a: [3 of i32] = [1, 2, 3]\n    var i: isize\n    a[i] += missing\n", "UninitializedPlace_Kd i 1")]
+    public void ARestingUpdateKeepsItsWrite(string source, string expected)
+        => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
+
     // SPEC 15.1.3, 15.1.4, 23.1.2 (DECISIONS Z17, R4-M232): an Opaque site's kept or located part is checked at
     // its own Place, so a part of a partly moved root is no use of the moved part: a derived write's located right side (`missing = p.n`),
     // a failed call's kept argument (`g(p.n, missing)`, also r2-oq's last form) and a failed call's only one (`missing(p.n)`) report

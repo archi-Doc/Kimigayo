@@ -24,7 +24,7 @@ namespace Kimi.Command;
 // (EndProgramLine) and restores it at its end, and a redirected one leaves it (Tatara unit SP1). Prohibitions: no build rule of its
 // own; the loop catches nothing (CommandExecution classifies a command's failures); a refusal is read from Tatara, never from a
 // message's text.
-[SimpleCommand(TataraCommand.Name)]
+[SimpleCommand(TataraCommand.Name, IsCommandGroup = true)]
 public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitContext, IServiceScopeFactory scopes) : ISimpleCommand
 {
     public const string Name = "tatara";
@@ -48,11 +48,6 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
     {
         Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, async (_, _) =>
         {
-            if (args.Length != 0)
-            {
-                throw new CommandInputException("Use kimi tatara without arguments; it reads build and run lines from standard input.");
-            }
-
             return await this.Run(Console.IsInputRedirected ? Console.OpenStandardInput() : null, cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
     }

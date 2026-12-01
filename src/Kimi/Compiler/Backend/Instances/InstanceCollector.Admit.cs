@@ -65,8 +65,8 @@ internal sealed partial class InstanceCollector
         }
 
         // SPEC 6.1.3, 8.13.3: an instance of a definition generic in its context holds the instance it instantiates in; a substitution that
-        // does not carry it is the EnclosingInstance gap (Capability's row: the Item of a function declared in a specialization's body,
-        // DECISIONS R7-M153; a Closure in no instance, the closure's own identity, R5-M157, BU-60).
+        // does not carry it is the EnclosingInstance gap (Capability's row: a Closure in no instance, the closure's own identity, R5-M157,
+        // BU-60).
         if (erased is not null && !this.CarriesInstance(subst!, definition!))
         {
             this.Report(Capability.Code(CapabilityGap.EnclosingInstance), site);

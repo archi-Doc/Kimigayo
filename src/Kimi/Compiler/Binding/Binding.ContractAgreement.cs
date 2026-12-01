@@ -239,6 +239,8 @@ public sealed partial class Binding
                             {
                                 left.Invalid = right.Invalid = true;
                                 left.IsVerified = right.IsVerified = false;
+                                a.Overridden();
+                                b.Overridden();
                                 var (l, r) = (this.FactSite(left.Contract.Declaration), this.FactSite(right.Contract.Declaration));
                                 this.RecordNumbered(
                                     a.Use,
