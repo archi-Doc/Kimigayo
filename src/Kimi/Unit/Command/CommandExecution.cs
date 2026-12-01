@@ -6,8 +6,9 @@ using Kimi.Diagnostics;
 namespace Kimi.Command;
 
 // The command layer's one entry for every command but test and lsp (PLAN G984). Each failure is classified where it is decided: the
-// command's own Input error (CommandInputException, SPEC 23.2.3) and a toolchain call's failure (Toolchain, around the call only;
-// SPEC 23.2.2: a toolchain, output or launch failure) print their message and fail the command (IMPL 20.3: exit 1); Project's results
+// command's own Input error (CommandInputException, SPEC 23.2.3: each of its messages, one record per independent failure) and a
+// toolchain call's failure (Toolchain, around the call only; SPEC 23.2.2: a toolchain, output or launch failure) print their message
+// and fail the command (IMPL 20.3: exit 1); Project's results
 // render their own faults. An exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), no
 // location (SPEC 23.2.3: an internal selection failure is Faulted with an Internal error; DIAGNOSTICS rule 9), exit 1. Cancellation
 // returns 130. No exception type decides a fault here. The command's arguments are read by KimiOptions.Read: each invalid option, a
@@ -47,7 +48,11 @@ internal static class CommandExecution
         }
         catch (CommandInputException ex)
         {
-            kimigayo.WriteLine(DiagnosticSeverity.Error, ex.Message);
+            foreach (var message in ex.Messages)
+            {
+                kimigayo.WriteLine(DiagnosticSeverity.Error, message);
+            }
+
             return 1;
         }
         catch (Exception ex)

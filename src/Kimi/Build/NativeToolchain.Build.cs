@@ -509,7 +509,7 @@ internal static partial class NativeToolchain
                 {
                     Replace(executable, this.paths.Executable);
                 }
-                catch (Exception move) when (IsOutputFailure(move))
+                catch (Exception move) when (FileFailures.IsOutputFailure(move))
                 {
                     // Two output failures are one output failure naming both. Invalidate raises only output failures (WriteRecord's
                     // file writes and Replace), so any other failure there comes from a defect and propagates as itself, a fault no
@@ -518,7 +518,7 @@ internal static partial class NativeToolchain
                     {
                         Invalidate(this.paths.Record);
                     }
-                    catch (Exception invalidation) when (IsOutputFailure(invalidation))
+                    catch (Exception invalidation) when (FileFailures.IsOutputFailure(invalidation))
                     {
                         throw new IOException($"{move.Message} The build record was not invalidated again: {invalidation.Message}", move);
                     }

@@ -222,7 +222,7 @@ internal sealed partial class MirBuilder
         }
 
         var whole = compilation.Types.Reference(view.Semantics, payload, view.Origin);
-        if (view.Components is not [var referent] || MirTypes.Agree(payload, referent))
+        if (view.Components is not [var referent] || MirTypes.Agree(compilation.Types, payload, referent))
         {
             return this.Operand(receiver, view, input: true, slot);
         }

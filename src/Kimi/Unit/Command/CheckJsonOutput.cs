@@ -49,9 +49,9 @@ internal static class CheckJsonOutput
         }
     }
 
-    /// <summary>Checks one unit and forms its document.</summary>
+    /// <summary>Runs the check and forms its document.</summary>
     /// <param name="options">The command options; <c>Target</c> is the --Target value the project's target selection reads.</param>
-    /// <param name="args">The input.</param>
+    /// <param name="args">The inputs, selected as every command selects them (IMPL 20.3.1).</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <param name="inputSource">The project's reads, or the disk by default; selection reads the disk.</param>
     /// <returns>The document; a failed selection, or a project that cannot be loaded or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>
@@ -62,31 +62,24 @@ internal static class CheckJsonOutput
         var kimigayo = Kimigayo.CreateSilent();
         var target = options.Target;
         var solution = new Solution(kimigayo);
-        string? failure;
-        if (args.Length > 1)
+        IReadOnlyList<string>? failures;
+
+        // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
+        // project, is the unit's record while kimi.check/2 holds one unit (S1015's /3 moves it to the command).
+        try
         {
-            // PLAN G1258: one input until G1258's unit decides how a solution combines with other inputs; that unit removes this limit.
-            failure = "JSON output checks one project; give one project file, directory or source file.";
+            solution.LoadForBuild(null, options, args);
+            var count = solution.SolutionFile.Projects.Count;
+            failures = count == 1 ? null : [$"JSON output checks one project; the selection holds {count}."];
         }
-        else
+        catch (CommandInputException ex)
         {
-            // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
-            // project, is the unit's record while kimi.check/2 holds one unit (S1015's /3 moves it to the command).
-            try
-            {
-                solution.LoadForBuild(null, options, args);
-                var count = solution.SolutionFile.Projects.Count;
-                failure = count == 1 ? null : $"JSON output checks one project; the selection holds {count}.";
-            }
-            catch (CommandInputException ex)
-            {
-                failure = ex.Message;
-            }
+            failures = ex.Messages;
         }
 
-        if (failure is not null)
+        if (failures is not null)
         {
-            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failure), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failures), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
         var input = solution.SolutionFile.Projects[0];

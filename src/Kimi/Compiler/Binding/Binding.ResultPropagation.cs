@@ -377,7 +377,7 @@ public sealed partial class Binding
         if (context.Outcome is JoinOutcome.Conflict or JoinOutcome.Dependent)
         {
             this.BindWaitedSources(node, context, ResultExpectation(node, expected));
-            return context.Outcome == JoinOutcome.Conflict ? this.Fail(node, BindingFailure.TypeMismatch) : this.CompleteDependent(node, context.Cause!);
+            return context.Outcome == JoinOutcome.Conflict ? this.FailJoin(node, context.ConflictKind) : this.CompleteDependent(node, context.Cause!);
         }
 
         context.Outcome = JoinOutcome.Undecided;
@@ -500,18 +500,19 @@ public sealed partial class Binding
 
     // SPEC 14.9.2 steps 3 and 4, 23.1.2 (DECISIONS BU-43): the one pass that binds a join's waited sources, each once. Step 3 at every
     // position comes first when a Type is decided and the join has not failed (BindStepThree); the loop is that walk's Literal, Call and
-    // whole-aggregate row, not a second binder: a source the walk bound waits no more, and an aggregate source adapts the parts it bound
-    // to its element Type. At `type`, the Target Result Type the join or its position decided (a failed join's too): a source that
-    // waited unbound is bound at it, which checks its literals, and fits it, except that one whose Type there fits its structural part
-    // (SPEC 15.6.1) and misfits by Origins alone is the located Unsupported_Kd at itself, the join resting on it, and no misfit: SPEC
-    // 14.9.2 step 2 makes it valid, but the step-2 Type keeps one typed source's own Origins (PLAN G443). This interim is DECISIONS BU-156,
-    // removed by G443's unit (R7-I2 d), which forms the common Type's Origins over every source. A bound one that awaits, or does not fit
-    // as it is, takes it when its late Type fits (U1.6g (b)), a bound one that does not await failing at itself otherwise (the join
-    // resting on it). With no Type, the join having failed (Conflict, Dependent) or formed nothing: a waited source holding a literal
-    // takes its defaults, and one holding a join that waited (HoldsWaitedResult) is bound so that the join honours its outcome
-    // (DecideWaiting); under a failed join, a source holding neither rests on the join's record or cause (CompleteDependent). The first
-    // misfit is returned. A typed position inside the sources at a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8):
-    // each source adapts its part there, and a value join at `ref/U` is decided at U by its expected Type (Materialization).
+    // whole-aggregate row, not a second binder: a source the walk bound is not bound again, and an aggregate source adapts the parts it
+    // bound to its element Type. At `type`, the Target Result Type the join or its position decided (a failed join's too): a source that
+    // waited is bound at it unless bound already (step 3 above or its call), which checks its literals, and fits it whoever bound it
+    // (step 4), except that one whose Type there fits its structural part (SPEC 15.6.1) and misfits by Origins alone is the located
+    // Unsupported_Kd at itself, the join resting on it, and no misfit: SPEC 14.9.2 step 2 makes it valid, but the step-2 Type keeps one
+    // typed source's own Origins (PLAN G443). This interim is DECISIONS BU-156, removed by G443's unit (R7-I2 d), which forms the common
+    // Type's Origins over every source. A bound one that awaits, or does not fit as it is, takes it when its late Type fits (U1.6g (b)),
+    // a bound one that does not await failing at itself otherwise (the join resting on it). With no Type, the join having failed
+    // (Conflict, Dependent) or formed nothing: a waited source bound already keeps its Type, one holding a literal takes its defaults,
+    // and one holding a join that waited (HoldsWaitedResult) is bound so that the join honours its outcome (DecideWaiting); under a
+    // failed join, a source holding neither rests on the join's record or cause (CompleteDependent). The first misfit is returned. A
+    // typed position inside the sources at a borrowed element is the sources' own (SPEC 3.6, 14.2.1; PLAN G924 R8): each source adapts
+    // its part there, and a value join at `ref/U` is decided at U by its expected Type (Materialization).
     private BoundType? BindWaitedSources(Koto node, ResultContext context, BoundType? type)
     {
         BoundType? failed = null;
@@ -538,16 +539,11 @@ public sealed partial class Binding
                 this.PublishAwaiting(source); // Step 3 bound parts of its tree (DECISIONS R7-M189).
             }
 
-            if (waited && source.BoundType is not null && !this.Deferred(source))
-            {
-                context.Sources[i] = this.SuppliedType(source); // Bound by step 3 above (a match arm's or an exit's literal): its Type.
-                continue;
-            }
-
+            var bound = waited && source.BoundType is not null && !this.Deferred(source); // Bound since it waited: fitted below, not rebound.
             var held = waited && this.HoldsWaitedResult(source);
             var awaits = !waited && type is not null && this.AwaitsPosition(source);
             var fit = default(ComparisonFailure);
-            if (waited ? !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit, this.rawFits)))
+            if (waited ? !bound && !held && !this.Deferred(source) : type is null || (!awaits && this.FitsTypeAt(context.Sources[i]!, type, node, out fit, this.rawFits)))
             {
                 continue;
             }
@@ -591,10 +587,10 @@ public sealed partial class Binding
                     context.RestOn(source);
                 }
             }
-            else if (type is not null)
+            else if (type is not null || bound)
             {
-                late = this.BindWaiting(source, type);
-                fits = late is not null && this.FitsTypeAt(late, type, node, out _, this.rawFits);
+                late = bound ? this.SuppliedType(source) : this.BindWaiting(source, type);
+                fits = late is not null && (type is null || this.FitsTypeAt(late, type, node, out _, this.rawFits));
             }
             else if (!rests || held || this.SuppliesDefault(source))
             {
@@ -610,7 +606,7 @@ public sealed partial class Binding
             {
                 // The interim of DECISIONS BU-156 (see the header): the late Type fits the structural part (SPEC 14.9.2 step 2, 15.6.1),
                 // a Function component's Origin part included, and misfits by Origins alone.
-                this.Fail(source, BindingFailure.Unsupported);
+                this.FailJoin(source, ComparisonFailureKind.Position);
                 context.RestOn(source);
                 fits = true;
             }
@@ -825,17 +821,17 @@ public sealed partial class Binding
             return this.SuppliedType(node);
         }
 
-        // As at the probes, a delivered Type that is `actual` itself means no operation only where the structural part misfits, as a formed
-        // one then delivers another Type; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
+        // AdmitsAt's formula, its terms in the other order so that the delivered Type is reused: AdaptedAt's null is no operation only where
+        // the structural part misfits; where it fits, a formed Reborrow may deliver its input (its Origin unchanged: Shortened, a
         // Temporary's), so the part takes the target.
-        var adapted = this.ErasureSignatureFits(actual, target, node) ? target : this.ExpectedAdaptation(node, actual, target, recordPair: false);
-        if (!this.FitsStructuralPartAt(actual, target, node) && ReferenceEquals(adapted, actual))
+        var adapted = this.AdaptedAt(actual, target, node);
+        if (adapted is null && !this.FitsStructuralPartAt(actual, target, node))
         {
             return actual; // No implicit operation.
         }
 
         this.lateAdaptations.Add((node, target));
-        return adapted;
+        return adapted ?? actual;
     }
 
     // Records the write of a late Type to a bound node; a waiting one, which a call's waiting join holds (ClassifiedByCall), is bound at

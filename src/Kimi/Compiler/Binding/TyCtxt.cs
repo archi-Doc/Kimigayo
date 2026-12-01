@@ -380,13 +380,15 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
+        // R7-P7b-3: a Closure's or Item's own frame (OwnFrame) before the open level is read, since SelfType may intern D's own Type.
+        var frame = this.OwnFrame(kind, symbol, instanceContext);
         var open = levels.Open;
         if (!open.TryGetValue(key, out var into))
         {
             open.Add(key, into = new(1));
         }
 
-        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder);
+        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame);
         into.Add(created);
         return created;
 

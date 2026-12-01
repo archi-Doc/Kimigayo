@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
@@ -85,7 +85,7 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(await solution.Generate(TestContext.Current.CancellationToken));
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
         Assert.False(await solution.Build(TestContext.Current.CancellationToken));
-        Assert.Throws<CommandInputException>(() => solution.PrepareRun());
+        Assert.False(solution.PrepareRun()); // A failed unit, not run's selection error: the count is 1 (IMPL 20.3.1; PLAN G1621).
         Assert.False(Directory.Exists(Path.Combine(this.directory, "bin")));
     }
 
@@ -118,6 +118,7 @@ public sealed class SolutionInputTest : IDisposable
         var first = this.Write("A.kimisln", "Projects={\"A.kimiproj\"}");
         var second = this.Write("B.kimisln", "Projects={\"B.kimiproj\"}");
         var exception = Assert.Throws<CommandInputException>(() => this.Load(this.directory));
+        Assert.Single(exception.Messages);
         Assert.Contains(first, exception.Message, StringComparison.Ordinal);
         Assert.Contains(second, exception.Message, StringComparison.Ordinal);
         Assert.Equal(project, Assert.Single(this.Load(second).Projects).Key);
@@ -145,20 +146,25 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(Path.Combine(this.directory, "bin", TargetProfile.Windows.Target, "Single.O2.exe"), paths.Executable);
     }
 
+    // IMPL 20.3.1: an implicit project takes the host's target; on a host without one (the owner's fact, which
+    // CoreModelTest.HostIsTheRowThatRunsOnThisHost pins on Windows x64) its unit cannot be established: a failed unit after the host's
+    // note, not a selection error (SPEC 23.2.3; PLAN G1621).
     [Fact]
     public void ImplicitHostDefaultDoesNotChangeExplicitProjectSettings()
     {
         var source = this.Write("Single.kimi", "()");
-        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = new Solution(new Kimigayo(console));
         solution.LoadForBuild(null, new(), [source]);
-        if (OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64)
+        solution.PrepareProject(null);
+        if (TargetProfile.Host is { } host)
         {
-            solution.PrepareProject(null);
-            Assert.Equal(TargetProfile.Windows.Target, Assert.Single(Assert.Single(solution.Projects).Value.ProjectFile.Targets));
+            Assert.Equal(host.Target, Assert.Single(Assert.Single(solution.Projects).Value.ProjectFile.Targets));
         }
         else
         {
-            Assert.Throws<CommandInputException>(() => solution.PrepareProject(null));
+            Assert.Empty(solution.Projects);
+            Assert.Contains("An implicit project takes the host's target, and this host (", console.Text, StringComparison.Ordinal);
         }
 
         var configured = this.Write("Configured.kimiproj", "Targets={\"aarch64-pc-windows-msvc\"} OutputKind=\"Library\" Optimization=\"O0\"");
@@ -199,6 +205,198 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal("O2", projects[1].ProjectFile.Optimization);
         Assert.Throws<CommandInputException>(() => solution.PrepareRun());
         Assert.Throws<CommandInputException>(() => this.Load(first, Path.Combine(this.directory, "missing")));
+    }
+
+    // SPEC 23.2.3 (IMPL 20.3.1, 20.3.2; PLAN G1621): a selected input that cannot be loaded is a failed unit, its record, and the remaining
+    // units still load: a solution's missing source before another (L1) and before a project file that does not load (L2).
+    [Theory]
+    [InlineData("Z.kimi", "Source file not found: ")]
+    [InlineData("C.kimiproj", "Invalid project configuration '")]
+    public void AFailedUnitDoesNotEndLoading(string second, string record)
+    {
+        this.Write("C.kimiproj", "OutputKind=\"Invalid\"");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\" \"{second}\"}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        Assert.Empty(solution.Projects);
+        Assert.False(solution.Loaded);
+        Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
+        Assert.Contains(record + this.Full(second), console.Text, StringComparison.Ordinal);
+    }
+
+    // SPEC 23.2.3 (IMPL 20.3.2; PLAN G1621): a failed unit fails check, emit and build, and every loaded unit is still checked (C1: B's
+    // syntax record), generated (C2: V's pair) or built (C3: Lib's record).
+    [Theory]
+    [InlineData("check", "B.kimi")]
+    [InlineData("emit", "V.kimi")]
+    [InlineData("build", "Lib/Lib.kimiproj")]
+    public async Task EveryCommandContinuesPastAFailedUnit(string command, string second)
+    {
+        Directory.CreateDirectory(this.Full("Lib"));
+        this.Write("B.kimi", "func f( => ()");
+        this.Write("V.kimi", "::Kimi.Console.writeLine(\"single\")");
+        this.Write("Lib/Lib.kimiproj", $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Library\"");
+        this.Write("Lib/Lib.kimi", "public group Api\n    public func value() => ()");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\" \"{second}\"}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        var token = TestContext.Current.CancellationToken;
+        Assert.False(command switch { "check" => await solution.Check(token), "emit" => await solution.Generate(token), _ => await solution.Build(token) });
+        var paths = ArtifactPaths.Create(solution.Projects[this.Full(second)], TargetProfile.Windows);
+        Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
+        Assert.Equal(command == "check", console.Text.Contains("B.kimi:1:", StringComparison.Ordinal));
+        Assert.Equal(command == "emit", File.Exists(paths.Ir) && File.Exists(paths.Manifest));
+        Assert.Equal(command == "build", File.Exists(paths.Record));
+    }
+
+    // IMPL 20.3.1 (PLAN G1621): run's one selected unit that does not load fails the run after its record, never run's selection error
+    // (R1); a selection of two, one of which does not load, is run's selection error after the line (R2).
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \"V.kimi\"")]
+    public void RunCountsTheSelectedUnitsAfterAFailedUnit(string second)
+    {
+        this.Write("V.kimi", "()");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\"{second}}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        if (second.Length == 0)
+        {
+            Assert.False(solution.PrepareRun());
+        }
+        else
+        {
+            Assert.StartsWith("Run requires exactly one selected project", Assert.Throws<CommandInputException>(() => solution.PrepareRun()).Message, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("No projects loaded", console.Text, StringComparison.Ordinal);
+    }
+
+    // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
+    // spelling in Unicode scalar order; a solution's entries are selected paths too (PLAN G1289: a/A.kimi and a/A.KIMI).
+    [Theory]
+    [InlineData("A.kimi", "a.kimi", "A.kimi")]
+    [InlineData("A.kimi", "A.kimi", "a.kimi")]
+    [InlineData("a/A.KIMI", "S.kimisln")]
+    public void RepeatedPathsSelectOneUnitUnderTheSmallestSpelling(string selected, params string[] inputs)
+    {
+        Assert.SkipUnless(SourceIdentity.PathComparer.Equals("a", "A"), "The host compares paths without case.");
+        this.Write("a.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"a/A.kimi\" \"a/A.KIMI\"}");
+        Assert.Equal(this.Full(selected), Assert.Single(this.Select(inputs)));
+    }
+
+    // The gate above reads the owner's published fact; pinning it on each host keeps a defect in the owner from turning those rows into a
+    // skip.
+    [Fact]
+    public void TheHostPathComparisonIsPinned()
+        => Assert.Equal(OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, SourceIdentity.PathComparison);
+
+    // SPEC 23.2.3: a solution's entry, fully qualified or not, is selected as an absolute path without '.' or '..' segments (links
+    // unresolved), so two spellings of one project select one unit.
+    [Fact]
+    public void ASolutionsEntriesAreNormalizedBeforeTheyMerge()
+    {
+        this.Write("S.kimisln", $"Projects={{\"{this.directory.Replace('\\', '/')}/sub/../A.kimiproj\" \"A.kimiproj\"}}");
+        Assert.Equal(this.Full("A.kimiproj"), Assert.Single(this.Select("S.kimisln")));
+    }
+
+    // SPEC 23.2.3: the retained paths are sorted in Unicode scalar order of their '/' spelling (UnicodeNameHelper.ScalarOrder): U+FF21
+    // before U+1F600, which UTF-16 order reverses; a/x before a0, which the native '\' reverses; a solution's entries too.
+    [Theory]
+    [InlineData(new[] { "B.kimi", "A.kimi" }, new[] { "A.kimi", "B.kimi" })]
+    [InlineData(new[] { "\U0001F600.kimi", "\uFF21.kimi" }, new[] { "\uFF21.kimi", "\U0001F600.kimi" })]
+    [InlineData(new[] { "a0.kimi", "a/x.kimi" }, new[] { "a/x.kimi", "a0.kimi" })]
+    [InlineData(new[] { "S.kimisln" }, new[] { "A.kimiproj", "B.kimiproj" })]
+    public void TheRetainedPathsAreSortedInUnicodeScalarOrder(string[] inputs, string[] selected)
+    {
+        Directory.CreateDirectory(this.Full("a"));
+        this.Write("S.kimisln", "Projects={\"B.kimiproj\" \"A.kimiproj\"}");
+        foreach (var input in inputs.Where(x => x.EndsWith(Constants.KimiExtension, StringComparison.Ordinal)))
+        {
+            this.Write(input, "()");
+        }
+
+        Assert.Equal(selected.Select(this.Full), this.Select(inputs));
+    }
+
+    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved, per directory with
+    // several solutions and per directory with neither a solution nor a project, in the selection's order (a solution that cannot be read
+    // beside another input: ASolutionIsTheOnlyInput).
+    [Theory]
+    [InlineData("m1", "m2", "Input not found", "Input not found")]
+    [InlineData("missing", "E", "Input not found", "No solution or project files found")]
+    [InlineData("E1", "E2", "No solution or project files found", "No solution or project files found")]
+    [InlineData("missing", "D", "Input not found", "More than one solution file in directory")]
+    public void EachIndependentSelectionFailureIsReported(string first, string second, string firstText, string secondText)
+    {
+        foreach (var name in new[] { "E", "E1", "E2", "D" })
+        {
+            Directory.CreateDirectory(this.Full(name));
+        }
+
+        this.Write("D/A.kimisln", "Projects = {}");
+        this.Write("D/B.kimisln", "Projects = {}");
+        var failures = Assert.Throws<CommandInputException>(() => this.Select(first, second)).Messages;
+        Assert.Equal(2, failures.Count);
+        Assert.StartsWith(firstText, failures[0], StringComparison.Ordinal);
+        Assert.Contains(this.Full(first), failures[0], StringComparison.Ordinal);
+        Assert.StartsWith(secondText, failures[1], StringComparison.Ordinal);
+        Assert.Contains(this.Full(second), failures[1], StringComparison.Ordinal);
+    }
+
+    // IMPL 20.3.1 (O-587 (a)): a solution, named or selected by a directory, must be the only input word; with any other, even the same
+    // solution again or one that fails, it is one error naming every solution among the inputs. Every other requirement is still reported
+    // (SPEC 23.1.2), in phase order: resolutions, each input's own records in input order, the rule, then each solution's read. A record
+    // is written "kind:path,path" (Record), a selection "=path|path". V3 selects; every other row is an Input error.
+    [Theory]
+    [InlineData("1", "S.kimisln|B/B.kimiproj", "a:S.kimisln")]
+    [InlineData("2", "B/B.kimiproj|S.kimisln", "a:S.kimisln")]
+    [InlineData("3", "B/B.kimiproj|S.kimisln|C.kimi", "a:S.kimisln")]
+    [InlineData("4", "D|B/B.kimiproj", "a:D/D.kimisln")]
+    [InlineData("5", "B|D", "a:D/D.kimisln")]
+    [InlineData("6", "D|T.kimisln", "a:D/D.kimisln,T.kimisln")]
+    [InlineData("7", "S.kimisln|T.kimisln", "a:S.kimisln,T.kimisln")]
+    [InlineData("8", "T.kimisln|S.kimisln", "a:T.kimisln,S.kimisln")]
+    [InlineData("9", "S.kimisln|A/A.kimiproj", "a:S.kimisln")]
+    [InlineData("10", "S.kimisln|C.kimi", "a:S.kimisln")]
+    [InlineData("11", "S.kimisln|E", "e:E|a:S.kimisln")]
+    [InlineData("12", "U.kimisln|B/B.kimiproj", "a:U.kimisln|r:U.kimisln")]
+    [InlineData("13", "S.kimisln|missing", "m:missing|a:S.kimisln")]
+    [InlineData("14: a failed input has no kind", "missing.kimisln|U.kimisln", "m:missing.kimisln|a:U.kimisln|r:U.kimisln")]
+    [InlineData("15: the same solution again", "S.kimisln|S.kimisln", "a:S.kimisln,S.kimisln")]
+    [InlineData("I4a", "X|S.kimisln", "x:X|a:S.kimisln")]
+    [InlineData("I4b", "missing|F", "m:missing|a:F/F.kimisln|r:F/F.kimisln")]
+    [InlineData("X1: X selects no solution", "X|B/B.kimiproj", "x:X")]
+    [InlineData("X2", "X|E", "x:X|e:E")]
+    [InlineData("V3", "A/A.kimiproj|B|C.kimi", "=A/A.kimiproj|B/B.kimiproj|C.kimi")]
+    public void ASolutionIsTheOnlyInput(string row, string inputs, string expected)
+    {
+        _ = row;
+        foreach (var name in new[] { "A", "B", "D", "E", "F", "X" })
+        {
+            Directory.CreateDirectory(this.Full(name));
+        }
+
+        this.Write("S.kimisln", "Projects = {\"A/A.kimiproj\"}");
+        this.Write("T.kimisln", "Projects = {\"B/B.kimiproj\"}");
+        this.Write("U.kimisln", "Projects = true");
+        this.Write("A/A.kimiproj", "{}");
+        this.Write("B/B.kimiproj", "{}");
+        this.Write("C.kimi", "()");
+        this.Write("D/D.kimisln", "Projects = {\"D.kimiproj\"}");
+        this.Write("D/D.kimiproj", "{}");
+        this.Write("F/F.kimisln", "Projects = true");
+        this.Write("X/A.kimisln", "Projects = {}");
+        this.Write("X/B.kimisln", "Projects = {}");
+        var names = inputs.Split('|');
+        if (expected.StartsWith('='))
+        {
+            Assert.Equal(expected[1..].Split('|').Select(this.Full), this.Select(names));
+            return;
+        }
+
+        Assert.Equal(expected.Split('|').Select(this.Record), Assert.Throws<CommandInputException>(() => this.Select(names)).Messages);
     }
 
     [Theory]
@@ -294,11 +492,39 @@ public sealed class SolutionInputTest : IDisposable
         return path;
     }
 
-    private Solution Load(params string[] paths)
+    private Solution Load(params string[] paths) => this.Load(Compilation.CreateForTest().Kimigayo, paths);
+
+    private Solution Load(Kimigayo kimigayo, params string[] paths)
     {
-        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        var solution = new Solution(kimigayo);
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, paths);
         solution.PrepareProject(null);
         return solution;
+    }
+
+    private string Full(string name) => Path.GetFullPath(Path.Combine(this.directory, name));
+
+    // A selection record "kind:path,path": a, the rule naming the solutions; r, a solution's read; x, a directory's several solutions (as
+    // the directory lists them); e, a directory with neither; m, an input that cannot be resolved.
+    private string Record(string expected)
+    {
+        var paths = expected[2..].Split(',').Select(this.Full).ToArray();
+        return expected[0] switch
+        {
+            'a' => "A solution must be the only input: " + string.Join(", ", paths),
+            'r' => "Cannot load solution: " + paths[0],
+            'x' => "More than one solution file in directory: " + string.Join(", ", Directory.GetFiles(paths[0], "*" + Constants.KimiSolutionExtension)),
+            'e' => "No solution or project files found in directory: " + paths[0],
+            'm' => Assert.Single(Assert.Throws<CommandInputException>(() => Solution.ResolveInputPath(paths[0])).Messages),
+            _ => throw new ArgumentException("Unknown record kind: " + expected, nameof(expected)),
+        };
+    }
+
+    // The selection alone (LoadForBuild): no project loads.
+    private List<string> Select(params string[] names)
+    {
+        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        solution.LoadForBuild(null, new(), [.. names.Select(this.Full)]);
+        return solution.SolutionFile.Projects;
     }
 }
