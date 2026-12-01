@@ -27061,7 +27061,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **A use of a local whose every definition derives from an environment pointer** starts UsesExclusively past its own Place.
     - An assignment of the local is no environment use.
     - Before a raw step, only an operation contract's write through the local counts.
-  - **The named limit (O-83 (a)).** A write-capability access through a local whose definitions hold both an environment pointer and a pointer of its own is a located `Unsupported_Kd` at the write's use of the local. It goes through `Undecided`, the one channel for uses whose need no fact decides, shared with the foreign-import call.
+  - **The named limit (O-83 (a)).** A write-capability access through a local whose definitions hold both an environment pointer and a pointer of its own, or whose holding no traced definition states (an exclusive take or an address of it, a root HoldsOf's whitelist does not know, a Pattern binding, a reference a call returns or a by-reference `for` slot; R7-M193, the owner's O-583 (a) and O-586 (a)), is a located `Unsupported_Kd` at the write's use of the local. It goes through `Undecided`, the one channel for uses whose need no fact decides, shared with the foreign-import call.
     - An Own initializer counts as a definition. So a local initialized from its own allocation and then always overwritten from an environment pointer is Undecided too.
     - Removal condition: Binding publishes its reaching-definitions fact for Closure pointer locals (PLAN G628, a Front unit).
   - **One walk step.** `Below` is the walk's one step in both directions, the climb and `RootOf`'s descent. It replaces `DerivesPointer` and UsesExclusively's three-clause step test.
@@ -34007,6 +34007,99 @@ Closure row of `MirCases.Branch`).
     `G.eat<ref/i32 during a>`) -> UOR 8:29; jn (a join of two `G.mk` instantiations) -> FailJoin's located `Unsupported_Kd` 4:13 (as
     G1529's j1rLocal, (z) 3). Unchanged: w-fi-eq, r2 (V), w08 and the Middle's other nine twins. Pinned by
     PropertyBindingTest.AStoredFunctionItemsInstantiationIsInvariant (5 rows; w-fi-i, w-fi-src, r1 fail on 3c-1).
+- **R7-M193 A Closure body local's held pointers and lends** (2026-12-01; G1611, design r2 with F's rulings G1611-3 and G1611-4;
+  G1615, design r2 with F's rulings G1615-1 to G1615-6; Major; amends R7-M13; the owner's O-583 (a), O-G1611 (a) and O-586 (a),
+  verbatim 「O-583  a a」 (O-583 carries O-G1611 and its addendum) and 「O-586 a」) SPEC 3.3.4, 3.4.3, 5.2.1 condition 3, 5.3, 5.4,
+  7.7.3, 8.15.2, 13.5.5-6, 14.6.2.
+  - **Which locals are walked.** `PointerLocal` reads `Held(...).Pointer`: the local's storage holds a raw pointer in some admitted
+    case. That is IsPointerInSomeCase on the Type, or on a part that `Binding.Holdings` passes on (`PassesOn`, not a Loan) or a safe
+    reference's referent (`Hold.IsReference`, published beside PassesOn; Retention.Declared reads the same row), one level at a
+    time. A raw layer is not the local's storage. The same fold answers `Reference`: the value holds a reference row (G1615). It
+    answers false at Binding's Limit and at a part Binding did not bind (a dependent of Binding's located record). It is memoized
+    per local per Classify.
+  - **Definitions (`Define`).** A value whose Type holds no pointer defines nothing. An Aggregate root (a Tuple, array or Case
+    construction) defines through each child its operation acquires (AdjustChildren). A Group root defines through its operand.
+    Any other root is recorded as itself.
+  - **One climb from each use** over the local's own storage (`Below`'s Member, InlinePart and ArrayElement steps, and groups):
+    - a plain write `p = v` of the local or a part defines the local by `v`; an update keeps its provenance (SPEC 5.3);
+    - an exclusive take (the one place-use rule's Exclusive or ByCase: an exclusive borrow, a `uniq` receiver or argument, an
+      Exclusive Subject) or an address `@raw`, also a shorthand case adaptation `P@s` in its raw case (its plan's `AddressBorrow`;
+      a written target is no address, SPEC 5.4), defines it with a holding no traced value states.
+    - A nested Closure's entry whose `Take` is Exclusive or ByCase is the same take row (VisitEntries).
+  - **Lends (G1615).** A lend is one step of `Below`, both directions: an explicit adaptation that lends its operand
+    (`LendsOperand`, the adaptation owner's fact beside `BorrowsExclusively`: `AdaptationBorrow`'s Borrow, Address and object-borrow
+    rows; a case adaptation whose target is a reference or object view in some admitted case, or whose plan has `AddressBorrow`).
+    The walk counts a level (`Lend`): a lend pushes; each borrow, pair, Slice or raw layer that a step dereferences pops once, by
+    PlaceAuthority's one dereference rule (`DereferencedLayers`, beside `InnermostLayer` over the same `IsDereferencedLayer` test:
+    a Follow's one layer, and each layer a Member, BorrowedElement, InlinePart or SliceElement step selects through, a Slice
+    besides); a pop at level 0 leaves the start's storage (-1), and only past it does the environment rule (NeedsExclusively)
+    decide; an own step (an object handle's payload, a collection's element) neither pops nor leaves; `raw` is unchanged.
+    - A definition's value carries its level, counted from its root as the walk counts it (a body-local root's level, any other
+      root 0; -1 gives 0). A local's level is the least over its definitions, in Derive's fixpoint beside its Holds (levels only
+      fall; one no definition bounds holds nothing); a definition above that level is still body storage where the local's walk
+      leaves, so it adds Own. A use's walk starts at its local's level.
+  - **HoldsOf is a whitelist:**
+    - a capture of this binding: Environment; a body local: its holds;
+    - a parameter, a static, a literal, a call served by a body or a value call (O-76 (b) (i)), or an intrinsic whose result is
+      fresh (`IntrinsicDisposition.FreshResult`: RawAllocate, TryAllocateBytes): Own, unless the call's result holds a reference row
+      (`Held(...).Reference`: a reference alone or in a part), which is Unknown: 7.7.3's last sentence covers a pointer a call
+      returns, not storage a reference it returns refers to (O-586 (a)); a lend is no root (Below descends it to the Place it
+      lends);
+    - a `noinit`, an Error or an Unset root: none;
+    - every other root, a definition with no traced value, and a body local with no definition (a Pattern binding, by value or by
+      reference): Unknown where its storage holds a pointer, none otherwise; Unknown reaches R7-M13's named limit (`Undecided`) at a
+      write-capability use.
+    - A `for` slot is defined by its loop's published `next` call, read by that call's row (SPEC 14.6.2): a by-reference slot is a
+      reference the call returns, Unknown.
+  - `Holds` stays per local (O-G1611 (a)): a local holding an environment pointer in one part and its own in another is mixed.
+  - **Moves (classes; twins on d9a3d313dd against dev 26d91aff7):**
+    - class 1 to a Language record: structPoke, arrayPoke, nestedPoke, copiedPoke and the tuple probe (a test row)
+      (`InvalidAssignment_Kd` at the call);
+    - class 1 to the named limit (I): writtenPoke, tupleOtherPartPoke, borrowWriteYPoke, ptrBorrowWriteYPoke, dictPoke, objPoke,
+      ifPoke, appendPoke, patternPoke;
+    - dev's wrong record to the named limit (V): ptrBorrowWritePoke (`InvalidAssignment_Kd` 8:5 to `Unsupported_Kd` 7:21);
+    - V to the named limit (O-583 (a)): borrowWritePoke, methodResetPoke, addrWritePoke, appendOwnPoke, ifOwnPoke,
+      caseAddrWritePoke, nestedUniqEntry (its loan record at 7:21 becomes the named limit there; 4:9's stays);
+    - unchanged: every Peek, tupleVarPoke (receiver Exclusive), forPoke (V, B-1);
+    - G1615 (twins `temp\g1611r`, cells on G1615's head CLI against G1611's head d9a3d313dd, where every twin is accepted except
+      forRefOwnSet):
+      - class 1 to a Language record (`InvalidAssignment_Kd` at the call): borrowEnvPoke 6:5, localRefEnvPoke 7:5, refAddrEnvSet
+        6:5, refPartImplicitEnvPoke 7:5; the inline forms `*(y@ref@follow@raw/u32) = 1` and `*(*(y@raw)) = 1` (test rows);
+      - class 1 to the named limit (I): addrEnvLocalPoke 6:22, callRefEnvPoke 8:21, callRefAddrEnvSet 8:21, callTupleRefEnvPoke
+        8:21, forLocalEnvPoke 6:25, patternLocalEnvPoke 7:29, tupleRefEnvPartPoke 7:21;
+      - V to the named limit: O-586 (a): callRefOwnPoke 9:21, forLocalOwnPoke 7:25, callRefAddrOwnSet 8:21, callTupleRefOwnPoke
+        9:21; O-583 (a): addrOwnLocalPoke 7:22, patternLocalOwnPoke 8:29, patternRefOwnSet 7:17, ifRefOwnSet 7:9; O-G1611 (a):
+        tupleRefOwnPartPoke 7:21;
+      - an added record (Q13) on an already rejected V program: forRefOwnSet keeps `ComparisonLoanConflict_Kd` 4:9 (PLAN G1648) and
+        gains the named limit at `z` 6:13 (B2's row, G1615-4 item 2);
+      - a record replaced on an already rejected program (Q13; the Middle's consent C1): B-2's nested entry (the
+        ClosureReceiverClassificationTest row, `[t@uniq]` in an `if` block) keeps the declaration's `ComparisonLoanConflict_Kd` 4:9,
+        and the write's `ComparisonLoanConflict_Kd` at 7:21 becomes the named limit at 7:21: the write's loan verdict rests on its
+        failed node. M's twins: nestEntryOwnSet (V) and nestEntryEnvSet (I), dev [loan 3:9, loan 7:19] -> head [loan 3:9,
+        `Unsupported_Kd` 7:21];
+      - unchanged: borrowEnvPeek, allocRefPoke, addrEnvLocalSet, objOwnPartSet and the round trip `*(t@ref@follow@raw) = y` (V,
+        accepted); refAddrEnvValueSet (I, accepted: Open below); G1611's twins;
+    - corpus: no program moves (diagnostic snapshot 0 differences).
+  - **Claims:** discharges R7-M13 Open's body-local aggregates and Pattern bindings (to a Language record or the named limit), and
+    `for` slots (defined by `next`; a by-value slot accepted, a by-reference slot the named limit). Moves dev's wrong
+    `InvalidAssignment_Kd` on a pointer local written through an exclusive borrow (ptrBorrowWritePoke) to the named limit. Discharges
+    G1611's Open "the reference and address family": a write through a reference or an address of a capture, or of a body local
+    holding the environment pointer, reaches it (a Language record), and a write through a lend whose referent no traced definition
+    states is the named limit; a reference a call returns, alone or in a part, closes to the named limit (O-586 (a)).
+  - **Open:**
+    - a Closure body-local reference to a pointer-free environment cell (refAddrEnvValueSet), PLAN G1657: the walk's gate is a
+      pointer in the local's storage (R7-Y2c);
+    - the aggregate-argument import: a `#Layout("C")` struct argument holding an environment pointer passed to a foreign import
+      (R7-Y2 covers pointer-typed arguments only; G1611-4 item 4);
+    - the precision rows, by measurement: a returned reference through its call's Origin (the `during` argument's holding) and a
+      by-reference `for` slot through its `next` call's Origin; a Pattern binding through its Subject's root (BoundMatch's
+      positions), both modes; and the deferred rows of HoldsOf's table (a Dictionary literal or object creation through its
+      acquired children, an `if` through its branch results), each a later row by measurement.
+  - **Rejected:** an arm per aggregate form; tracking borrow aliases (O-583 (b)); per-part Holds (O-G1611 (b)); a gate over every
+    local holding a reference row (G1615-5): it sends every by-reference `for` slot and Pattern binding written through in a Closure
+    to B2's and B3's Unknown rows, pointer-free referents included (`temp\g1615p\forViewWriteVar`, `matchRefWriteVar` gain
+    `Unsupported_Kd`; G1615-6); a lend-only gate (a per-form arm); a per-level Holds (the address's level is the definition's
+    `lent`).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
