@@ -67,6 +67,9 @@ public sealed partial class RecursiveContractTest
     // G1418's Origin rows: D conforms to Sel<ref/i32 during static> only.
     private const string SelStatic = "contract Sel<T>\n    associate Item\nstruct D\n    Self is Sel<ref/i32 during static>\n    associate Sel<ref/i32 during static>.Item is i32\n";
 
+    // G1418 r7's refinement rows: A's recovery clause fails by syntax, B's clause names nothing, and S conforms to L, which refines both.
+    private const string TwoParents = "contract A\n    associate View(a, _) is ref/i32 during a\ncontract B\n    associate Item is Missing\nstruct S\n    Self is L\n";
+
     // c2-5a's B3 rows: Src.(HasItem).Item is a completed projection identical with i32 (SPEC 8.2.3).
     private const string SrcItem = "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i32\n    public var tag: i32 = 0\n";
 
@@ -881,6 +884,16 @@ public sealed partial class RecursiveContractTest
     [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "InvalidConstraint_Kd: Self is D<S> | TypeHeightLimit_Kd: contract D<U>")]
     [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
     [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
+
+    // G1418 r7 (SPEC 23.1.2, 8.7): a Contract's failed clause keeps dev's records where its Error premise is read, at the Contract, its
+    // conformer and its use (failc-n, r7-cn, r7-cu). Through refinements one interned Error is the condition of each parent's failed
+    // clause, and L's environment names the first parent written as its clause: L's record rests on A's syntax record in `L : A, B` and
+    // stays in `L : B, A`, a dependent record either way (its PLAN row: a per-supplier origin column).
+    [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "InvalidConstraint_Kd: Self is C | InvalidConstraint_Kd: Self is Missing | InvalidConstraint_Kd: struct S | UnresolvedBinding_Kd: Self is Missing")]
+    [InlineData("guard", "r7-cn", "contract L<E>\n    associate View is Missing\nstruct S\n    Self is L<i32>\n", "AssociatedTypeInferenceFailed_Kd: Self is L<i32> | InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]
+    [InlineData("guard", "r7-cu", "contract L<E>\n    associate View is Missing\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]
+    [InlineData("G1418", "rc-two-anc", "contract L : A, B\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | InvalidConstraint_Kd: contract B | UnresolvedBinding_Kd: associate Item is Missing")]
+    [InlineData("G1418", "rc-two-anc-swap", "contract L : B, A\n" + TwoParents, "AssociatedTypeInferenceFailed_Kd: Self is L | ExpectedSyntax_Kd: associate View(a, _) is ref/i32 during a | InvalidConstraint_Kd: contract B | InvalidConstraint_Kd: contract L : B, A | UnresolvedBinding_Kd: associate Item is Missing")]
 
     // G1418's publication (SPEC 6.1.4, 8.2.3, 8.5.2, 8.6.1): a struct's, enum's or Contract's input condition `D is Sel<U>` is a premise
     // of its definition. Its subject D names no input and its Contract reference names one (U, or the Origin a), so `D.(Sel<U>).Item`

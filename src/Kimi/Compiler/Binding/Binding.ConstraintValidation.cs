@@ -358,6 +358,14 @@ public sealed partial class Binding
             var previous = scope.Owner.BindingState;
             var rests = this.failedCause is not null;
             changed |= this.FailPremise(environment, fact, scope.Owner); // R7-C3: the premise's own judgment writes its state Failed
+            if (fact.Kind == ConstraintKind.Error && facts.ClauseOf(fact) is { } clause)
+            {
+                // SPEC 23.1.2 (G1418 r7): an Error premise is its clause's failed condition, bound or supplied; the judgment reads that
+                // clause, so the owner's record rests on the clause's by the frame's range rule, a read and never a part: the owner
+                // keeps its context (KeepsPremiseErrorContext).
+                this.ConsultedFor(scope.Owner, clause);
+            }
+
             // Other input facts can have independent contradictions. Record a
             // sole missing-name cause only when this is the entire environment.
             this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);

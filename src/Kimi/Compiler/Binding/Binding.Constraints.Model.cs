@@ -187,7 +187,7 @@ internal sealed class ConstraintEnvironment
     // failure whose clause stays Resolved, so it names no record; F's ruling 351 C1). Keyed by the fact in this environment (Facts is
     // a reference set, so an interned Error shared by two failed clauses is one entry: the first origin is kept, and every failed clause
     // has its own record). Allocated at the first entry (rejected programs only); Reset clears it and keeps its capacity.
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348), with ClauseOf's bound arm, its reader since G1418 r7.")]
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
@@ -389,6 +389,28 @@ internal sealed class ConstraintEnvironment
         var made = new PremiseFailure(failure.Use, origin);
         this.originCauses.Add(made);
         return made;
+    }
+
+    /// <summary>The clause `fact` is the condition of (SPEC 23.1.2, G1418 r7): the clause whose binding failed it (origins), else the
+    /// clause its first derived entry instantiates (DerivedFacts' Origin: a Contract's supply of its clause); null for neither.</summary>
+    /// <param name="fact">A fact of this environment.</param>
+    /// <returns>The clause, or null.</returns>
+    internal IsKoto? ClauseOf(BoundConstraint fact)
+    {
+        if (this.OriginOf(fact) is { } origin)
+        {
+            return origin;
+        }
+
+        foreach (var (derived, _, clause) in this.DerivedFacts)
+        {
+            if (ReferenceEquals(derived, fact))
+            {
+                return clause;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Gets or sets a value indicating whether the grounds can hold an identity (SPEC 8.2.3; G1406-17, e2-7 R3.5 form (ii)): a
