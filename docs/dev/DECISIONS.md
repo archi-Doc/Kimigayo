@@ -13982,6 +13982,53 @@ its close)
     its candidate at either end), and the each-bound reading for an enclosing region (kept only for a call's open region of the
     judging body, `SolvedStatic`, until PLAN G936); the comparison sentence's remaining scope is a Constraint's comparison only: an
     erasure's Owned condition over a local `var` region reads the region's candidate once its body is bound (the owner's O-481 (b)).
+- **BU-301 A `var` region's value follows SPEC 15.3.6's reading-cycle sentence; RegionValue solves its reading sets by FixWaiting's
+  pass (LR-cyc)** (2026-12-02; PLAN G1651; the owner's order to M on O-595, 12-01 21:2x, verbatim
+  「LR-cycの設計・レビュー・実装を行ってください。特例で、エージェントの上限は適用されません。」; design r3 with the Middle's rulings 8-11)
+  SPEC 15.3.6, 15.6.5.
+  - Cause (PLAN G1651, class 1, host crash): a reading cycle through a `var` region's value, either across variables (a covariant
+    `var` whose upper bound is a contravariant `var` slot with it as sole lower bound) or inside one outlives variable (two
+    contravariant slots). Every reader that reads in turn overflowed: ValueIn, StaticOrigin, Types Resolve and A5's UniversalRelations.
+  - Decision. A `var` region's value follows SPEC 15.3.6's reading-cycle sentence as a `let` region's does (O-544 (b)). RegionValue's
+    run solves the region's reading sets with FixWaiting's pass, one pass for both kinds, at the read's case, with outlives variables
+    as nodes; its edges are the bounds UpperBound and LowerBound read, present at that case. At a set's close:
+    - a member's value is the strongest of its present lower bounds, a lower bound that is a member of another variable of the set
+      read as an unread atom, and none where that strongest names a member of another variable of the set (C1, both kinds; the
+      own-variable exclusion is `var`-only);
+    - a `var` member whose own-member lower bounds never leave its outlives variable has no value (C2).
+
+    A pass inside another pass's close answers only for sets that reach no open variable of the outer pass (the low link); otherwise
+    its root has no answer yet. Only the outermost pass at case 0 stores values, once per version, with the set's mark (SolutionSet).
+    A case read of a region whose case-0 set is cyclic (SolutionSet) runs the pass at that case over the regions of that set, so a
+    marked set of m members costs O(m·(m + K)) per condition as ValueEdge reads each member, until PLAN G1584's per-(region, cases)
+    memo; a case read of a region with no current mark (frozen, not stored yet, or not stored where the pass cannot store) runs the
+    pass at that case by reach; any other case read is VarCandidate at that case. A pass that stores nothing marks its closed variables
+    ClosedInPass until RegionValue's end, so it admits each once. Each pass grows the candidate list to the kept members, K, so a case
+    read and each pass after binding cost O(K) beyond what they reach (open, PLAN G1669).
+  - Closes PLAN G1505 for every lower bound the solver proves to outlive the waiting one: `static`, a premise's Origin, a raw anchor
+    and an operand of a meet that names the member.
+  - N4 (PLAN G1584's ruling 14) is closed by SPEC 15.3.6 as written (l6-n4p is I). The greatest-fixed-point reading would be a SPEC
+    revision, which nobody has asked for (`artifacts/units/lr-cyc/owner-question.md`).
+  - Staged to PLAN G1667: no row observes the marked pass's value at a case other than 0, because A5's split and the Owned judgment
+    read case-0 values. n1v reaches the pass (a reach check). G1667's fix adds the row that fails without it.
+  - Rejected:
+    - (a) OutlivesCycles following E2 so that one solved value is shared: SPEC equates only outlives cycles, and reading-cycle members
+      take their own candidates (G1584's ruling 12's reason holds for values). It would also move a's value to p (l6-n4p from I to
+      V) and feed the walk, Split and Equate;
+    - StoreCarriedSets in the atom table, and a visited set per reader (four readers, a second copy of the rule);
+    - the review's form (cut a lower-reading own member, keep an upper-reading one), because L9 moves "" to UnprovenConstraint_Kd
+      15:13; nulling every own-member lower bound, because the B1 program moves;
+    - r1's null cut, because B1's program moves from "" to UnprovenConstraint_Kd 14:13;
+    - a LowerBound arm for an outer pass's variable, and r1.4's no-edge rule: the low link carries the fact, and the no-edge rule gave
+      a proof two answers by reading order;
+    - a stored cut bit for case reads: under the strongest-lower-bound cut the value is formed at each case, so one bit cannot give
+      it; the stored set mark bounds the pass instead;
+    - r2's `static`-only cut, a second copy of the closure's Top rule, which moved b1-q-v from "" to UnprovenConstraint_Kd;
+    - re-admitting a closed variable that is not stored, which re-walked ConditionalDiamonds exponentially;
+    - null for a marked region at a case other than 0: it breaks RegionValue's contract and would become wrong rejections once G1667
+      reads case values;
+    - removing the marked pass and SolutionSet: the oracle reads RegionValue at other cases (Oracle.cs :161, :290, :348), where the
+      pass gives SPEC 15.3.6's cut and VarCandidate gives a value SPEC does not give.
 - **BU-136 Step 5's Unknown is an obligation judged under Finality** (2026-11-09; PLAN G565, G572 U2a; Major; design review 2 ACCEPT at c5ab60289, implementation review 2 ACCEPT at e2c912e52) SPEC 10.1, 8.3.3, 15.2.3, 15.3.6.
   - Cause. Selection deferred a call whose strictly best candidate was Unknown at step 5 and failed it there (`PremisesCannotAffect`, `CallSelection.Unproven`, `FailPendingConstraint`), judging it while bodies were bound; a local region's bounds were incomplete, so `T is Owned` over a `static`-only region was a false error (G565, R4-M184's limit `s1`, `w4`, `s4`).
   - Rule.
