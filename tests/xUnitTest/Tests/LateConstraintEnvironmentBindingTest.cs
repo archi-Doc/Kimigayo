@@ -151,6 +151,9 @@ public class LateConstraintEnvironmentBindingTest
     // R7-C2c2 c2-5b2 (F's CC-27 (3), DECISIONS Q13, a named move at the same site, four records before and after): u.k's comparison now
     // reads E's row `E is Marker` through the identity, Marker's failure (reported) writes the limit and the open answer rests, an Error
     // ContractMatching reports as IncompatibleContractImplementation_Kd (dependent; UnprovenConstraint_Kd before; PLAN's open issue).
+    // R7-C5 r3 (DECISIONS Q13, BU-22): the comparison's limit read (AvailableConstraintFact) joins the verification's scope, whose close
+    // rests the Unknown on the premise: the record stays at `Self is Put<E>` and its code is record selection (InvalidConstraint_Kd).
+    // uk-sig's signature is refuted with no premise read, so its record is independent and keeps its code.
     [Theory]
     [InlineData("p1.call", Marker + "group G\n    func take<T>()\n        T is Copy\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        take<T>()\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd caller<T>(value: T)")]
     [InlineData("p1.req", Marker + Needs, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd need<T>() | InvalidConstraint_Kd caller<T>(value: T)")]
@@ -158,8 +161,9 @@ public class LateConstraintEnvironmentBindingTest
     [InlineData("p1.cond", "public contract C\n" + Marker + "struct W<T>\n    Self is C when T is Marker\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd Self is C | InvalidConstraint_Kd Self is C when T is Marker")]
     [InlineData("p1.struct", "public contract C\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is C")]
     [InlineData("s.c", "public contract C: Copy\n" + Marker + "public struct Target<T>\n    T is Marker\n    Self is C\n    public var s: string = \"\"\n", "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | UnsatisfiedConstraint_Kd Self is C")]
-    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | IncompatibleContractImplementation_Kd Self is Put<E>")]
+    [InlineData("u.k", Marker + Puts, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | InvalidConstraint_Kd Self is Put<E>")]
     [InlineData("u.k.mv", "public contract Marker: Copy\n    string is not Copy\n" + Puts, "UnprovenConstraint_Kd Self is Put<E>")]
+    [InlineData("uk-sig", Marker + Sizes, "UnsatisfiedConstraint_Kd contract | UnsatisfiedConstraint_Kd string is Copy | InvalidConstraint_Kd struct | IncompatibleContractImplementation_Kd Self is Size<E>")]
     public void AnInvalidContractIsItsUsersDeclarationsPremiseErrorOnce(string id, string declarations, string records)
     {
         var source = declarations + "public func main() -> ()\n    return\n";
@@ -171,6 +175,8 @@ public class LateConstraintEnvironmentBindingTest
     private const string Needs = "group G\n    func need<T>()\n        T is Marker\n        ()\n    func caller<T>(value: T)\n        T is Marker\n        need<T>()\n";
 
     private const string Puts = "contract Put<T>\n    func put<U>(self: uniq/Self, u: U)\n        U is T\nstruct Box<E>\n    E is Marker\n    Self is Put<E>\n    public func put<U>(self: uniq/Self, u: U)\n        U is i32\n        return\n";
+
+    private const string Sizes = "contract Size<T>\n    func size(self: ref/Self) -> i32\nstruct Box<E>\n    E is Marker\n    Self is Size<E>\n    public func size(self: ref/Self) -> i64\n        return 1\n";
 
     private static FunctionKoto Caller(Compilation c)
         => c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "caller");

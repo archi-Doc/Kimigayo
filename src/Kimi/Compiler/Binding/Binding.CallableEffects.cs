@@ -40,7 +40,8 @@ public sealed partial class Binding
         // Type's available Callable rows whose Source is a written premise (a Contract-wide clause carries no bound list), each
         // with the union of the bounds of the clauses of its fact's Statements in its environment (ContractSolver's FirstRows;
         // ConstraintEnvironment.States: the in-place one and each recorded, as an override's inherited premise's, SPEC 6.4.2 step 3).
-        // The evidence names the clause's declaration and written premise.
+        // The evidence names the clause's declaration and written premise. A selected use's in-pass read (CallableUseAnswer) is the
+        // other reader outside every proof: in its site frame the refusal settles at once at the use (e2-7 R3.3: the open frame's node).
         var confined = false;
         var required = this.CallableContractType(signature, scope);
         var start = this.premiseRows.Count;
@@ -56,9 +57,12 @@ public sealed partial class Binding
 
         this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
 
-        // e2-7 R3.3, SPEC 8.3.3: a miss over cut rows is the limit's, read by the open site frame's node (QuerySite's carrier) into the
-        // proof in progress (RefuseProof); over complete rows it is Refuted.
-        return confined ? ConstraintProof.Proven : this.ReadIdentityLimit(this.consultationNode, scope, classes) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
+        // e2-7 R3.3, SPEC 8.3.3: a miss over cut rows is the limit's, read into the proof in progress in ReadIdentityLimit's proof-channel
+        // form, the judge itself with no node (R7-C5 r3): in a conformance's own parts the declaration's one refusal joins the verification
+        // scope as L, so a second conformance path of the Type rests on no other path's record (Finality). The inherited reader
+        // (VerifyInheritedConformance's CompatibleRequirement) runs before that scope: outside every proof the refusal settles at once
+        // (RefuseProof) and the miss rests on no part (PLAN G207). Over complete rows it is Refuted.
+        return confined ? ConstraintProof.Proven : this.ReadIdentityLimit(null, scope, classes) ? ConstraintProof.Unknown : ConstraintProof.Refuted;
     }
 
     private static bool ReceiverCovers(SemanticsMask premise, SemanticsKind receiver)
@@ -152,7 +156,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.11.4: the selected uses of bounded Callable clauses: each selected call, function reference and Type formation, located at
-    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass.
+    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass,
+    // where each use's answer is read (CheckCallableEffectUses).
     private void CollectCallableEffectUses()
     {
         this.callableEffectUses.Clear();
@@ -232,7 +237,14 @@ public sealed partial class Binding
                 }
             }
 
-            this.callableEffectUses.Add(new(at, use, clause, subject, substituted.RequiredType!, receiver));
+            var found = new CallableEffectUse(at, use, clause, subject, substituted.RequiredType!, receiver);
+            this.callableEffectUses.Add(found);
+
+            // SPEC 8.3.3: the obligation's answer (CallableUseAnswer), read while the pass records, in a site frame at the use outside
+            // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
+            var frame = this.BeginConsultation(at);
+            this.CallableUseAnswer(found);
+            this.DropConsultation(frame);
         }
     }
 

@@ -114,7 +114,7 @@ public partial class TypeBindingTest
         // The mutable local owns one stable region; its initializer contributes the fixed input bound.
         Assert.True(Binding.IsLocalRegion(local.TypeOf()!.Origin!));
         Assert.NotSame(input.Origin, local.TypeOf()!.Origin);
-        Assert.Contains(input.Origin!, c.Binding.LocalRegionSources(local.TypeOf()!.Origin!).ToArray());
+        Assert.Contains(input.Origin!, c.Binding.LocalRegionSources(local.TypeOf()!.Origin!).ToArray().Select(static s => s.Origin));
         Assert.DoesNotContain(c.Binding.Obligations, x => x.Kind == BindingObligationKind.OriginInference);
         Assert.Contains(c.Binding.Obligations, x => x.Kind == BindingObligationKind.OriginOutlives &&
             ReferenceEquals(x.Longer, input.Origin) && ReferenceEquals(x.Shorter, local.TypeOf()!.Origin));

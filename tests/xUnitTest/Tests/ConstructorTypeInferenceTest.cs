@@ -284,25 +284,25 @@ public class ConstructorTypeInferenceTest
         }
     }
 
+    // SPEC 10.8.1 (DECISIONS R7-M181): the fixed-binding query's outcome on each construction: completion, the Failures, the
+    // construction Types and the records (Code, Label, Note).
     [Theory]
-    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet n: i32 = 42\nlet box = Box.init(n)")]
-    [InlineData("struct Box<T>\n    public init(value: T, extra: i32 = 0) => ()\nlet n: i32 = 42\nlet box = Box.init(n)")]
-    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet box = Box.init(42)")]
-    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet box = Box.init(func () => 42)")]
-    [InlineData("struct C<T>\n    public init(x: ref/i32, y: ref/T) => ()\n    public init(x: ref/T, y: ref/T) => ()\nlet n: i32 = 42\nlet r = n@ref\nlet c = C.init(r@ref, n@ref)")]
-    [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)")]
-    [InlineData(UnknownPremise + "Box.init(value@move)\n    return box.tag")]
-    public void DifferentialValidationAgreesWithTheFullReference(string source)
+    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet n: i32 = 42\nlet box = Box.init(n)", true, "", "Box<i32>:25", "")]
+    [InlineData("struct Box<T>\n    public init(value: T, extra: i32 = 0) => ()\nlet n: i32 = 42\nlet box = Box.init(n)", true, "", "Box<i32>:25", "")]
+    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet box = Box.init(42)", true, "", "Box<i32>:25", "")]
+    [InlineData("struct Box<T>\n    public init(value: T) => ()\nlet box = Box.init(func () => 42)", true, "", "Box<closure () -> i32>:25", "")]
+    [InlineData("struct C<T>\n    public init(x: ref/i32, y: ref/T) => ()\n    public init(x: ref/T, y: ref/T) => ()\nlet n: i32 = 42\nlet r = n@ref\nlet c = C.init(r@ref, n@ref)", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with C<i32> does not preserve the selected declaration|The original constructor group, including inference-rejected candidates, no longer has the same unique Best Candidate when the construction Type is fixed (SPEC 10.8)")]
+    [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nlet x: (i64, i32) = (1, 2)\nlet c = C.init(x, 0)", false, "UnprovenAcquisitionCorrelation", "", "UnprovenAcquisitionCorrelation_Kd|The required correlation for 'T' is not established across the corresponding candidates|The group contract is checked before applicability filtering; independent inputs and fixed bindings do not establish the required shared acquisition (SPEC 7.4)")]
+    [InlineData(UnknownPremise + "Box.init(value@move)\n    return box.tag", true, "", "Box<U>:53", "")]
+    [InlineData("struct V<T, S>\n    public let k: i32\n    public init(x: ref/i32, y: ref/T, s: ref/S)\n        self.k = 0\n    public init(x: ref/T, y: ref/T, s: ref/S)\n        S is Equatable\n        self.k = 1\nfunc g<U>(x: ref/(ref/i32 during w), y: ref/i32, u: ref/U) -> i32\n    let c = V.init(x, y, u)\n    return 0\nlet z = 0", false, "ConstructorSelectionChanged", "", "ConstructorSelectionChanged_Kd|Rechecking the original constructor group with V<i32, U> does not preserve the selected declaration|The original constructor group cannot be fully judged with the inferred construction Type fixed (SPEC 10.8)")]
+    public void TheFixedBindingQueryKeepsTheseRecords(string source, bool complete, string failures, string constructions, string records)
     {
-        var fast = MinimalEmissionTest.Analyze(source);
-        var reference = MinimalEmissionTest.Analyze(source);
-        reference.Binding.UseConstructorReferenceCheck = true;
-        Assert.Equal(fast.Binding.Result.IsComplete, reference.Bind().IsComplete);
-        Assert.Equal(fast.Binding.Issues.Select(x => x.Failure), reference.Binding.Issues.Select(x => x.Failure));
-        Assert.Equal(Constructions(fast), Constructions(reference));
-        fast.Binding.ReportDiagnostics();
-        reference.Binding.ReportDiagnostics();
-        Assert.Equal(TestDiagnostics.Of(fast).Select(x => (x.Code, x.Label, x.Note)), TestDiagnostics.Of(reference).Select(x => (x.Code, x.Label, x.Note)));
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.Equal(complete, c.Binding.Result.IsComplete);
+        Assert.Equal(failures, string.Join(' ', c.Binding.Issues.Select(static x => x.Failure)));
+        Assert.Equal(constructions, string.Join(' ', Constructions(c)));
+        c.Binding.ReportDiagnostics();
+        Assert.Equal(records, string.Join("\n", TestDiagnostics.Of(c).Select(static x => $"{x.Code}|{x.Label}|{x.Note}")));
 
         static string[] Constructions(Compilation compilation)
             => KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<InvocationKoto>().Where(x => x.CallOf()?.Target.Declaration is FunctionKoto { IsConstructor: true })

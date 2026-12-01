@@ -26,6 +26,7 @@ public sealed partial class Binding
             Scope = evaluation.Scope,
             Self = evaluation.Self,
             DeclaringType = declaringType,
+            FixedConstruction = evaluation.Construction is not null,
             Frame = evaluation.Frames[candidate],
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
@@ -37,10 +38,10 @@ public sealed partial class Binding
 
     // SPEC 6.5.2, 10.8.1: a Case construction's solution: the enum owns its slots and binds its Origins; it has no Self, declaring Type,
     // explicit Type argument or input Origin, and its Type is never inferred apart from its slots. A Case without payload has no call,
-    // and nothing reads it then.
+    // and its Mapping is empty, so no reader reaches it.
     private SlotSolution Solution(
         InvocationKoto? call,
-        EnumKoto declaration,
+        BoundEnumCase enumCase,
         BindingScope scope,
         SlotFrame frame,
         BoundOrigin[] origins)
@@ -48,7 +49,8 @@ public sealed partial class Binding
         {
             Binding = this,
             Call = call!,
-            Binder = declaration,
+            Binder = enumCase.Owner.Declaration,
+            Signature = new(enumCase),
             Scope = scope,
             Frame = frame,
             Origins = origins,
@@ -70,8 +72,9 @@ public sealed partial class Binding
         internal Binding Binding;
         internal InvocationKoto Call;
         internal Koto Binder;
-        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), or a property's accessor
-        // (PropertyCalls) or a value solve's function binder (ResultPremises); default for a Case and a value call's own solution.
+        // A candidate's row's view (Solution, a fixed re-check's), its inputs' one reading (ParameterOf), a Case construction's (its
+        // Case's), a property's accessor (PropertyCalls) or a value solve's function binder (ResultPremises); default for a value
+        // call's own solution.
         internal FnSig Signature;
         internal GenericsKoto? Generic;
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
@@ -81,7 +84,9 @@ public sealed partial class Binding
         internal BoundType? Self;
         internal BoundType? DeclaringType;
         internal SlotFrame Frame;
-        internal ReadOnlySpan<int> Mapping; // A candidate's call argument i maps to its parameter Mapping[i] (MapCallArguments); empty outside a named call's candidate.
+        // Call argument i maps to parameter Mapping[i]: a named call's candidate's (MapCallArguments), a Case construction's identity
+        // (SPEC 6.5.1); empty for a property update or a value call.
+        internal ReadOnlySpan<int> Mapping;
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
         internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
@@ -89,8 +94,8 @@ public sealed partial class Binding
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
         // its openings start empty there (OpenWaited), and a later run keeps them. Every solution that reaches SolveLate carries a
-        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins, or a fixed construction's re-check,
-        // which keeps the selected candidate's openings), so each evaluation's first solve clears them.
+        // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
+        // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings.
         internal bool FirstSolve;
 
         // PLAN G1078: this run's solve, begun at its first bound (BeginInference), and the candidate's state across its runs, the one
@@ -191,7 +196,7 @@ public sealed partial class Binding
         // Whether every own slot is bound.
         internal readonly bool IsComplete()
         {
-            var own = CallOwnSlots(this.Function);
+            var own = CallOwnSlots(this.Binder);
             for (var i = 0; i < own.Count; i++)
             {
                 if (own[i] is LengthParameterKoto ? this.Lengths[i] is null : this.Types[i] is null)
@@ -204,22 +209,22 @@ public sealed partial class Binding
         }
 
         // SPEC 10.5.1 (D4): whether the result holds a Type or Semantics slot that neither evidence nor a waiting callable fixes with
-        // no outer expectation (OpenWaitingSlots), as a construction's does (HoldsOpenSlot); a constructor's result holds all its slots.
-        // Origin slots are not counted.
+        // no outer expectation (OpenWaitingSlots), for a call and a Case construction alike; a construction's result holds all its
+        // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
         internal readonly bool ResultHoldsUnsolved()
         {
-            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Function));
+            var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));
             try
             {
                 this.Binding.UnsolvedSlots(this.Call, this.Signature, this.Types, this.Lengths, this.Mapping, ref unsolved);
                 var open = new OpenWaitingSlots(ref unsolved, this);
-                for (var i = 0; i < this.Call.ArgumentNodes.Count; i++)
+                for (var i = 0; i < this.Mapping.Length; i++)
                 {
                     this.Binding.TakeWaiting(this.Call.ArgumentNodes[i], this.Binding.ParameterOf(this.Signature, this.Mapping[i])!, this.SlotOwner, open);
                 }
 
                 return !unsolved.IsEmpty &&
-                    (this.Function.IsConstructor || (this.Function.BoundSymbol?.Type is { } result && MentionsSlots(result, this.SlotOwner, unsolved)));
+                    (this.Signature.ResultHoldsEverySlot || (this.Function.BoundSymbol?.Type is { } result && MentionsSlots(result, this.SlotOwner, unsolved)));
             }
             finally
             {

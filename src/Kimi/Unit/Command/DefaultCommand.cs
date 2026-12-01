@@ -4,10 +4,10 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(DefaultCommand.Name, IsDefault = true)]
+[SimpleCommand(DefaultCommand.Name)]
 public class DefaultCommand(Kimigayo kimigayo) : ISimpleCommand
 {
-    public const string Name = "Default";
+    public const string Name = ""; // The parser's default mark (SimpleCommandAttribute): the command of a line naming none.
 
     public async Task Execute(string[] args, CancellationToken cancellationToken)
     {
@@ -15,7 +15,7 @@ public class DefaultCommand(Kimigayo kimigayo) : ISimpleCommand
         {
             if (args.Length != 0)
             {
-                throw new CommandInputException($"Unknown command '{args[0]}'. Use restore, check, build, run, test, emit, toolchain verify, tatara, or lsp.");
+                throw new CommandInputException($"Unknown command '{args[0]}'. Use kimi help to list the commands.");
             }
 
             Console.WriteLine($"Kimi ({Compiler.CompilerRelease.Version}) by archi-Doc");

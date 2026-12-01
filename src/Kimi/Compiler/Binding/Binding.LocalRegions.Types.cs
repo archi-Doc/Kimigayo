@@ -237,7 +237,7 @@ public sealed partial class Binding
             }
         }
 
-        _ = this.CheckTypeUse(type, result, value, out _);
+        _ = this.CheckTypeUse(type, result, value, OriginVariance.Covariant, out _);
         return result;
 
         BoundType Open(BoundType current, OriginVariance variance)
@@ -474,10 +474,10 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var result = sources[0];
+            var result = sources[0].Origin;
             for (var i = 1; i < sources.Length; i++)
             {
-                result = this.Meet(result, sources[i]);
+                result = this.Meet(result, sources[i].Origin);
             }
 
             return result;

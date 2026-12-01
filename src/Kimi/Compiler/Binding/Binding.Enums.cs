@@ -105,29 +105,6 @@ public sealed partial class Binding
     private static bool ConstructsCase(InvocationKoto call, BindingSymbol? selected)
         => selected?.EnumCase is not null && call.Method is MemberAccessKoto or SyntaxFormKoto { Akind: KotoKind.InferredCase };
 
-    // SPEC 10.8, 10.5: the construction's slots that no evidence binds, other than an F that a waiting callable binds (`unsolved`); false
-    // when every slot is bound.
-    private static bool UnsolvedPayloadSlots(ReadOnlySpan<Koto> payload, in SlotSolution solution, ref SlotSet unsolved)
-    {
-        unsolved.Clear();
-        for (var g = 0; g < CallSlotCount(solution.Binder); g++)
-        {
-            if (solution.Types[g] is null)
-            {
-                unsolved.Add(g);
-            }
-        }
-
-        var unbound = !unsolved.IsEmpty;
-        var waiting = new WaitingSlots(ref unsolved, solution.SlotOwner);
-        for (var i = 0; i < payload.Length; i++)
-        {
-            solution.Binding.TakeWaiting(solution.Call.ArgumentNodes[i], payload[i].BoundType!, solution.SlotOwner, waiting);
-        }
-
-        return unbound;
-    }
-
     // SPEC 6.5.2 steps 2-3, 9.7: whether a construction qualifier writes its own Type-argument list (a list, parentheses or Semantics).
     private static bool WritesOwnList(Koto qualifier)
         => qualifier is ParenthesizedTypeKoto or TypeSemanticsKoto { Type: not null } or GenericsKoto ||
@@ -475,10 +452,16 @@ public sealed partial class Binding
         var adapted = this.typeScratch.Rent(count);
         var rows = this.rowScratch.Rent(count);
         var childSlice = this.indexScratch.Rent(2);
+        var mapping = this.indexScratch.Rent(count); // SPEC 6.5.1: payload i is input i (no name, default or variadic form).
         var kept = this.inferenceScratch.Rent(1);
         var childBase = this.childRows.Count;
         var positionBase = this.positionOperations.Count;
         Array.Clear(origins, 0, originCount);
+        for (var i = 0; i < count; i++)
+        {
+            mapping[i] = i;
+        }
+
         try
         {
             if (!this.FixConstructionSlots(target, inferred, expected, frame, origins))
@@ -513,9 +496,10 @@ public sealed partial class Binding
                 forms |= origins[i] is null;
             }
 
-            var solution = this.Solution(call, declaration, scope, frame, origins);
+            var solution = this.Solution(call, enumeration, scope, frame, origins);
             solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]);
             solution.Rows = rows.AsSpan(0, count);
+            solution.Mapping = mapping.AsSpan(0, count);
             solution.ChildSlice = ResetSlice(childSlice);
             solution.Kept = kept.AsSpan(0, 1);
             if (!this.SolveConstruction(use, payload, ref solution, expected, ref settled))
@@ -523,24 +507,21 @@ public sealed partial class Binding
                 return null;
             }
 
-            for (var i = 0; i < slots; i++)
+            if (!solution.IsComplete())
             {
-                if (frame.Types[i] is null)
+                // SPEC 10.8, 23.1.2: an unbound slot is the construction's own record; its waiting payloads depend on it.
+                if (call is not null)
                 {
-                    // SPEC 10.8, 23.1.2: the unbound slot is the construction's own record; its waiting payloads depend on it.
-                    if (call is not null)
-                    {
-                        this.MarkWaitingHeaders(call);
-                    }
-
-                    return this.Record(use, BindingFailure.MissingType, [], unresolved: true);
+                    this.MarkWaitingHeaders(call);
                 }
+
+                return this.Record(use, BindingFailure.MissingType, [], unresolved: true);
             }
 
             // SPEC 15.6.4 steps 1, 3, 15.3.6 (F1, DECISIONS R4-M164 U4): a construction is a call. The Origins that its expected Type leaves
             // open are solved by the call's solve, which its clauses and each Signature payload's premises bound (SolveLate).
             solution.OpenSlotVariables(); // G1128: before the rows read the slots.
-            solution.ContributePayloads(payload);
+            solution.Contribute();
             this.RetainChildRows(ref solution); // R3: the payloads' composition, before their completion.
             var slotCount = solution.OriginInference?.SlotVariableCount ?? 0; // G1128 R1.3 (e) 2, as SolveLate's.
             forms |= slotCount > 0;
@@ -555,7 +536,7 @@ public sealed partial class Binding
                 // G1128: the solve's values replace the slot variables; the root rows read them.
                 if (solution.RestoreSlotValues(slotValues.AsSpan(0, slotCount)))
                 {
-                    solution.ContributePayloads(payload);
+                    solution.Contribute();
                 }
             }
             finally
@@ -656,6 +637,7 @@ public sealed partial class Binding
         {
             this.rowScratch.Return(rows, clearArray: true);
             this.ReturnInferences(kept, 1);
+            this.indexScratch.Return(mapping);
             this.indexScratch.Return(childSlice);
             this.childRows.RemoveRange(childBase, this.childRows.Count - childBase);
             this.positionOperations.RemoveRange(positionBase, this.positionOperations.Count - positionBase);
@@ -686,9 +668,8 @@ public sealed partial class Binding
                 settled.Add(i);
                 _ = this.RecordsWaitingForm(solution.Call.ArgumentNodes[i]); // Recorded as a named call's argument is (P1), unbound.
             }
-            else if (!this.AwaitsCall(solution.Call.ArgumentNodes[i]) && !this.PrepareArgument(solution.Call.ArgumentNodes[i], solution.Scope, default, callableContext: true))
+            else if (!this.PrepareArgument(solution.Call.ArgumentNodes[i], solution.Scope, default, callableContext: true))
             {
-                // A payload a probe left awaiting its call is prepared already (design-casepath R4).
                 Complete(use, null); // The payload's own failure, on which the construction rests.
                 return false;
             }
@@ -703,14 +684,16 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (!UnsolvedPayloadSlots(payload, solution, ref unsolved))
+            if (solution.IsComplete())
             {
                 return true;
             }
 
+            this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
+
             // SPEC 10.5.1 (D4): under the argument probe a construction waits while its result, which holds all its slots, holds one
             // that neither evidence nor a waiting callable fixes, as a nested call does.
-            if (this.HoldsOpenSlot(payload, solution, unsolved) && this.DeferNestedCall(use, expected))
+            if (solution.ResultHoldsUnsolved() && this.DeferNestedCall(use, expected))
             {
                 Complete(use, null);
                 return false;
@@ -724,7 +707,7 @@ public sealed partial class Binding
                     break;
                 }
 
-                if (solution.DefaultPayloads(payload, unsolved, kind) is { } misfit)
+                if (solution.DefaultArguments(kind, out _) is { } misfit)
                 {
                     this.CompleteDependent(use, misfit); // SPEC 12.3: the literals' own records, on which the construction rests.
                     return false;
@@ -736,15 +719,19 @@ public sealed partial class Binding
                     return false;
                 }
 
-                if (!UnsolvedPayloadSlots(payload, solution, ref unsolved))
+                if (solution.IsComplete())
                 {
                     return true;
                 }
+
+                this.UnsolvedSlots(solution.Call, solution.Signature, solution.Types, solution.Lengths, solution.Mapping, ref unsolved);
             }
 
             for (var i = 0; i < payload.Length && unsolved.IsEmpty; i++)
             {
-                if (!this.TakeWaiting(solution.Call.ArgumentNodes[i], payload[i].BoundType!, solution.SlotOwner, solution))
+                var taken = this.TakeWaiting(solution.Call.ArgumentNodes[i], payload[i].BoundType!, solution.SlotOwner, solution);
+                this.PublishAwaiting(solution.Call.ArgumentNodes[i]); // The take bound parts of the payload's tree (DECISIONS R7-M189).
+                if (!taken)
                 {
                     Complete(use, null); // The callable's own failure, on which the construction rests.
                     return false;
@@ -775,32 +762,6 @@ public sealed partial class Binding
 
         // A selection's solve never fails (SolveOriginInference with `select`); the payload walk and the Type-formation check judge it.
         _ = this.SolveOriginInference(inference, solution.Origins, solution.Inputs, slotValues, select: true);
-    }
-
-    // SPEC 10.5.1: whether the construction holds a slot that no evidence binds (`unsolved`) or an F that its waiting callable does not
-    // fix with no outer expectation (OpenWaitingSlots).
-    private bool HoldsOpenSlot(ReadOnlySpan<Koto> payload, in SlotSolution solution, SlotSet unsolved)
-    {
-        if (!unsolved.IsEmpty)
-        {
-            return true;
-        }
-
-        var open = this.RentSlotSet(CallSlotCount(solution.Binder));
-        try
-        {
-            var taker = new OpenWaitingSlots(ref open, solution);
-            for (var i = 0; i < payload.Length; i++)
-            {
-                this.TakeWaiting(solution.Call.ArgumentNodes[i], payload[i].BoundType!, solution.SlotOwner, taker);
-            }
-
-            return !open.IsEmpty;
-        }
-        finally
-        {
-            this.ReturnSlotSet(open);
-        }
     }
 
     // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, the nested calls' own Types the
