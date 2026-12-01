@@ -33,6 +33,19 @@ public sealed partial class MirOriginsTest
 
     private const string Callback = "struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n";
 
+    // A reading cycle across two variables (LR-cyc's L6): a's upper bound x.s, a contravariant slot whose sole lower bound is a.
+    private const string L6Body = "    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    a = z\n";
+
+    private const string L6 = "func f(t: ref/i32, p: ref/i32) -> i32\n" + L6Body;
+
+    // n1-case: L6 under a pair binder, x.s bounded below by q only where s is ref (k's layer); d carries z and a. n1v adds g, which bounds
+    // x.s below by q in every case.
+    private const string N1Head = "func f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n" +
+        "    var a: ref/i32 = p\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n";
+
+    private const string N1Tail = "    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    a = z\n    let d = func [z, a@move] () -> ref/i32 during t => z\n" +
+        "    return 0\n";
+
     // The body of the rows s2-chain-v and s2-chain-i: r's region bounded by p and, where u is ref, z's slot; r2's by r's and, where s is
     // ref, x's slot; d carries r2's region.
     private const string S2Chain = "    s is owner or ref\n    u is owner or ref\n    var r = p\n    let c = func [r] (y2: u/U during r) -> i32 => 0\n" +
@@ -173,6 +186,8 @@ public sealed partial class MirOriginsTest
     [InlineData(EnclosingHead + EnclosingFunctionType, "ref/(ref/i32 during q) during r: in0 > in1")]
     [InlineData("func call(a: ref/i32, s: ref/(ref/i32 during b)) -> i32\n" + ValueCall, "s: b > in0")]
     [InlineData(ConstraintSet + ConstraintSetBody, "r: in2 > k")]
+    [InlineData(Callback + L6 + "    let d = func [a@move] (y: ref/i32 during t) -> ref/i32 during a => y\n    return 0\n", "y: in0 > Inference")] // l6-i: I (SPEC 15.6.5): a = (p and x.s), and no premise gives `t outlives p`
+    [InlineData(Callback + "func f(t: ref/i32, p: ref/i32) -> i32\n    origin p outlives t\n" + L6Body + "    let d = func [a@move] () -> ref/i32 during t => a\n    return 0\n", "a: Inference > in0")] // l6-n4p: I (SPEC 15.3.6, 15.6.5): a is no proven lower bound of x.s, a fixed Origin with no premise against t
     public void AChainBetweenFixedOriginsThePremisesDoNotDeriveIsUnknown(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
@@ -192,6 +207,7 @@ public sealed partial class MirOriginsTest
     [InlineData(EnclosingHead + "    origin q outlives r\n" + EnclosingClosure)]
     [InlineData(EnclosingHead + "    origin q outlives r\n" + EnclosingFunctionType)]
     [InlineData(ConstraintSet + " during k.at" + ConstraintSetBody)]
+    [InlineData(Callback + "func f(t: ref/i32, p: ref/i32) -> i32\n    origin t outlives p\n" + L6Body + "    let d = func [a@move] (y: ref/i32 during t) -> ref/i32 during a => y\n    return 0\n")] // l6-v: V (SPEC 15.6.5): a = (p and x.s), and t outlives p by the premise
     public void ARelationThePremisesDeriveHasNoUnknown(string source)
     {
         var c = MirBuildTest.Compile(source + Main);
@@ -283,6 +299,18 @@ public sealed partial class MirOriginsTest
     [InlineData(TwPairHead + "    origin b outlives h1.r\n    origin h1.r outlives a\n" + TwPair, "y: Inference > a")]
     [InlineData(TwPairHead + "    origin h1.r outlives a\n" + TwPair, "y: Inference > a")]
     public void AConditionalEntryIsJudgedUnderItsCondition(string source, params string[] expected)
+        => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
+
+    // Kept apart (PLAN G<pc>'s reproducer, not a row of LR-cyc's): SPEC 15.6.5, 15.3.6 :442, where s is owner k's `x.s outlives q` is
+    // absent and a, on the reading cycle {a, x.s}, is no proven lower bound of x.s, so x.s has no candidate and `=> z` leaves
+    // `x.s outlives t` unproven. The owner case's read answers that (RegionValue(x.s, {s}) is null by the cut), but A5's split proves the
+    // failed source by its value in case 0 (q), so the program is accepted on dev and at LR-cyc's head alike. The row fails by design, so
+    // it is Explicit until PLAN G<pc> judges the source by its value in the class's case (its expectation unchanged; M's ruling 10). Its V
+    // twin n1v runs: g bounds x.s below by q in every case, so the owner case's read, the pass over the regions of x.s's mark, gives q.
+    [Theory]
+    [InlineData(Callback + N1Head + N1Tail, "z: Inference > in2", Explicit = true)] // n1-case: I (SPEC 15.6.5, 15.3.6): in the owner case a is no proven lower bound of x.s
+    [InlineData(Callback + N1Head + "    let g: ref/i32 during q = z\n" + N1Tail)] // n1v: V (SPEC 15.2.3 :205, 15.3.6 :442, :444): in each case q, proven to outlive a, is x.s's strongest lower bound, so x.s = q outlives t
+    public void AReadingCycleUnderAPairBinderIsJudgedInEachCase(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
     // (s2) at a call's region (m-s2-cond's s3-a2, V, and s3-a2-i, I): t's region q is mk's call region, bounded by p's `static` and,
