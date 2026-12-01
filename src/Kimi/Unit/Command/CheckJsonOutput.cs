@@ -49,9 +49,9 @@ internal static class CheckJsonOutput
         }
     }
 
-    /// <summary>Checks one unit and forms its document.</summary>
+    /// <summary>Runs the check and forms its document.</summary>
     /// <param name="options">The command options; <c>Target</c> is the --Target value the project's target selection reads.</param>
-    /// <param name="args">The input.</param>
+    /// <param name="args">The inputs, selected as every command selects them (IMPL 20.3.1).</param>
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <param name="inputSource">The project's reads, or the disk by default; selection reads the disk.</param>
     /// <returns>The document; a failed selection, or a project that cannot be loaded or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>

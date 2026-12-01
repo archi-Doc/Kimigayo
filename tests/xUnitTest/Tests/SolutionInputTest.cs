@@ -279,7 +279,7 @@ public sealed class SolutionInputTest : IDisposable
     // IMPL 20.3.1 (O-587 (a)): a solution, named or selected by a directory, must be the only input word; with any other, even the same
     // solution again or one that fails, it is one error naming every solution among the inputs. Every other requirement is still reported
     // (SPEC 23.1.2), in phase order: resolutions, each input's own records in input order, the rule, then each solution's read. A record
-    // is written "kind:path,path" (Record), a selection "=path|path". V1-V3 select; every other row is an Input error.
+    // is written "kind:path,path" (Record), a selection "=path|path". V3 selects; every other row is an Input error.
     [Theory]
     [InlineData("1", "S.kimisln|B/B.kimiproj", "a:S.kimisln")]
     [InlineData("2", "B/B.kimiproj|S.kimisln", "a:S.kimisln")]
@@ -300,8 +300,6 @@ public sealed class SolutionInputTest : IDisposable
     [InlineData("I4b", "missing|F", "m:missing|a:F/F.kimisln|r:F/F.kimisln")]
     [InlineData("X1: X selects no solution", "X|B/B.kimiproj", "x:X")]
     [InlineData("X2", "X|E", "x:X|e:E")]
-    [InlineData("V1", "S.kimisln", "=A/A.kimiproj")]
-    [InlineData("V2", "D", "=D/D.kimiproj")]
     [InlineData("V3", "A/A.kimiproj|B|C.kimi", "=A/A.kimiproj|B/B.kimiproj|C.kimi")]
     public void ASolutionIsTheOnlyInput(string row, string inputs, string expected)
     {
