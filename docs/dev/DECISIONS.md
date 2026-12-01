@@ -37994,7 +37994,8 @@ Closure row of `MirCases.Branch`).
     representation); re-reading after a failure (try-then-fallback); one shared instance read setting by setting (relies on Tinyhand
     reusing it); the shorthand's rule in the walk (a second owner beside `ValidateSupply`).
   - Residual: the root's re-read of its serialized settings (`BuildTarget`, Project.cs:564; DependencyResolver.cs:394) is a load
-    too; a round trip whose text the walk rejects is the root's `InvalidConfiguration` (Blocked), not Faulted (PLAN G1605).
+    too; a round trip that `ProjectFile.Load` rejects is Blocked with one `ProjectPreparationFailed_Kd` per note, not Faulted (PLAN
+    G1605). Closed by R9-M18: the resolver takes the root's loaded configuration.
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (36 rows),
     `ASettingNameThatIsNotANameFailsTheLoad`, `DependencyResolutionTest.ADependencysConfigurationFailureFailsItsLoad` (t13) and
     `ADependencysTextThatDoesNotParseFailsItsConfiguration` (t14), `StartupBindingTest.OutputKindRoundTripsAndDefaultsToApplication`,
@@ -38073,6 +38074,22 @@ Closure row of `MirCases.Branch`).
     and L1);
     `SourceListingFailuresProduceBlockedDocuments` (was `DirectoryReadFailuresProduceBlockedDocuments`; its trigger moved to the
     project's source listing). SolutionInputTest asserts F1, F4, F6, F8 and F9 at the owner's layer.
+- **R9-M18 The resolver takes the root's loaded configuration (PLAN G1605)** (Middle, 2026-12-01; Major; under IMPL 20.2, 20.3,
+  20.5 and SPEC 23.2.3; amends R9-M15's Residual; design review ACCEPT WITH CONDITIONS)
+  - Rule: the project owns its loaded configuration (`Project.ProjectFile`, loaded once by `Project.TryCreate`).
+    `DependencyResolver.Resolve` takes it (`ProjectFile? root`) and uses it for the root's path, neither read nor parsed again;
+    `DependencyConfiguration.Validate` still runs on it as on every node. The graph's root node holds `Project.ProjectFile` itself,
+    so `Compilation.Prepare`'s identity check holds with the project, and `BuildTarget` compiles the project itself. Restore has no
+    project, so the resolver loads its root.
+  - Removed: the round trip (`TinyhandSerializer.SerializeToUtf8` in `BuildTarget`), `DependencyInput.ConfigurationBytes` (read
+    nowhere), the wrapper `Project` that `BuildTarget` built over the reload, and the identity check's "snapshot" wording.
+  - Move: a project text that does not read back as the same configuration (its round trip `ProjectFile.Load` rejects: the parse,
+    the walk or the rules) goes from Blocked (one `ProjectPreparationFailed_Kd` per note) to its own verdict. No row moves: on dev
+    every dependency row and test preparation reads back as the same configuration.
+  - Rejected: a snapshot copy of the root (the round trip's purpose without its reason; no compiler code mutates a loaded
+    `ProjectFile`); the root passed as a `DependencyInput` (restore would load its root outside the resolver, moving its failure
+    records); classifying the round trip's rejection as Faulted (the round trip is the defect).
+  - Tests: `CheckServiceTest.APreparedUnitReadsItsProjectsLoadedConfiguration` (fail-before by assertion).
 
 ## Tatara (adopted 2026-11-19)
 
