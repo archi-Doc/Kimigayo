@@ -31957,6 +31957,10 @@ Closure row of `MirCases.Branch`).
   - **Tests.** MirOriginsTest's `AnOriginPositionRelatesByItsVariance` rows B0, B1, E0, E1 and E3 carry the rule at A5.
   - **Rejected:** (b), Phantom and invariant as the old Phantom sentence read. A callable wrapper `Callback during b` could not
     then serve where `Callback during a` is wanted, although every input it receives outlives `b`.
+  - Amended by the owner's O-591 (a) (2026-12-01, verbatim 「O-591 a」; D-1507, SPEC 15.3.5; R7-P7b-3): a stored concrete Closure's
+    call signature or instantiation Origins and Type arguments count as a stored Function Type's signature, so `struct Keep {a}` with
+    `let k = func [] (y: ref/i32 during a) -> isize => 4` is contravariant in `a`. Rejected: (b), only a written Function Type (a
+    Field's variance would change when its Type is written out).
 - **R7-M122 A kept table keeps the proof limit its formation wrote; each read replays it** (Front, 2026-11-27; R7-C2c2 c2-5b2's
   perf fix; Minor; F's CC-65, CC-66; supersedes in part R7-M110's W6 bullet). SPEC 23.1.2, 8.3.3.
   - Reason R7-M110's W6 no longer holds ("a kept answer would not replay" the limit): a failure read Provisional reached W7 through
