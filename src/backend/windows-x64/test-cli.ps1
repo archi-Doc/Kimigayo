@@ -66,7 +66,7 @@ if (-not $output.Contains('Hello, world!')) { throw "Automatic toolchain resolut
 $missingRoot = Join-Path $work 'missing toolchain'
 foreach ($row in @(@('--ToolchainRoot', 'build', $project, '--ToolchainRoot', $missingRoot), @('--LlvmBin', 'check', $project, '--Format', 'json', '-llvmbin', $missingRoot))) {
     $output = Invoke-Kimi $row[1..($row.Count - 1)] 1
-    if ($childStdout.Length -ne 0 -or $utf8.GetString($childStderr).Trim() -cne "$($row[0]) was removed: Kimi carries its toolchain.") { throw "A removed option must fail the line on standard error: $output" }
+    if ($childStdout.Length -ne 0 -or ($utf8.GetString($childStderr) -replace '\e\[[0-9;]*m', '').Trim() -cne "$($row[0]) was removed: Kimi carries its toolchain.") { throw "A removed option must fail the line on standard error: $output" }
 }
 $output = Invoke-Kimi @('build', '--Manifest', (Join-Path $work 'bin/x86_64-pc-windows-msvc/Hello.link.json'))
 $output = Invoke-Kimi @('run', $project, '--no-build')
@@ -267,15 +267,15 @@ $abortProject = Join-Path $abortDirectory 'Abort.kimiproj'
 "Targets=`n  `"x86_64-pc-windows-msvc`"`nOutputKind=`"Application`"" | Set-Content -LiteralPath $abortProject -Encoding utf8
 $abortStdout = $utf8.GetBytes("before abort`n")
 $abortStderr = $utf8.GetBytes("Abort.kimi:2:1: abort KIMI_E_ABORT: cli abort`n")
-# A source or project run may print build lines first, so its stdout ends with the child's.
+# A source or project run reports its build on standard error first, so its stderr ends with the child's.
 $output = Invoke-Kimi @('run', $abortSource) 1
-if (-not (Test-KimiExpectedOutput $abortStdout ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStdout, $abortStdout.Length)))) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Source run lost child output/error: $output" }
+if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStderr, $abortStderr.Length))))) { throw "Source run lost child output/error: $output" }
 # The record names Abort.kimi, so the project's run without a build needs the project's build (IMPL 20.3.1, PLAN G1256).
 $output = Invoke-Kimi @('run', $abortProject, '--no-build') 1
 if (-not $output.Contains('The latest build record names another input:') -or -not $output.Contains('Abort.kimi.')) { throw "A project run without a build ran the source's build: $output" }
 $output = Invoke-Kimi @('build', $abortProject)
 $output = Invoke-Kimi @('run', $abortProject, '--no-build') 1
-if (-not (Test-KimiExpectedOutput $abortStdout ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStdout, $abortStdout.Length)))) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Project run lost child output/error: $output" }
+if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr ([Linq.Enumerable]::ToArray([Linq.Enumerable]::TakeLast($childStderr, $abortStderr.Length))))) { throw "Project run lost child output/error: $output" }
 $output = Invoke-Kimi @('run', (Join-Path $abortDirectory 'bin/x86_64-pc-windows-msvc/Abort.O2.exe'), '--no-build') 1
 if (-not (Test-KimiExpectedOutput $abortStdout $childStdout) -or -not (Test-KimiExpectedOutput $abortStderr $childStderr)) { throw "Executable run lost child output/error: $output" }
 # A self-targeted static supply links #LibraryImport calls with mixed scalar arguments (SPEC 20.4, 22.6).

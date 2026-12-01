@@ -19,15 +19,17 @@ public class LspCommand : ISimpleCommand<LspCommand.Options>
     }
 
     private readonly LspServer lspServer;
+    private readonly Kimigayo kimigayo;
 
-    public LspCommand(LspServer lspServer)
+    public LspCommand(LspServer lspServer, Kimigayo kimigayo)
     {
         this.lspServer = lspServer;
+        this.kimigayo = kimigayo;
     }
 
     public async Task Execute(LspCommand.Options option, string[] args, CancellationToken cancellationToken)
     {
-        if (!CommandExecution.TryReadOptions(Name, args, out _, out _))
+        if (!CommandExecution.TryReadOptions(this.kimigayo, Name, args, out _, out _))
         {
             Environment.ExitCode = 1;
             return;
@@ -53,10 +55,9 @@ public class LspCommand : ISimpleCommand<LspCommand.Options>
             }
         }
 
-        // Standard output carries only protocol frames (SPEC 23.2.2): stray console writes go to standard error.
+        // Standard output carries only protocol frames (SPEC 23.4); every report goes to the console, standard error (R9-M<n>).
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
-        Console.SetOut(Console.Error);
         Environment.ExitCode = await this.lspServer.Run(input, output, cancellationToken).ConfigureAwait(false);
     }
 }

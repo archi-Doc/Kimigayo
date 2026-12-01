@@ -19,12 +19,12 @@ internal static class CommandExecution
 {
     // The reader's errors, invalid options and inputs the synopsis does not take, are written before a command opens its inputs,
     // including the language server's protocol streams.
-    internal static bool TryReadOptions(string command, string[] arguments, out Dictionary<string, string> values, out List<string> inputs)
+    internal static bool TryReadOptions(Kimigayo kimigayo, string command, string[] arguments, out Dictionary<string, string> values, out List<string> inputs)
     {
         values = KimiOptions.Read(command, arguments, out inputs, out var errors);
         foreach (var error in errors)
         {
-            Console.Error.WriteLine(error);
+            kimigayo.WriteLine(DiagnosticSeverity.Error, error);
         }
 
         return errors.Count == 0;
@@ -32,7 +32,7 @@ internal static class CommandExecution
 
     internal static async Task<int> Execute(Kimigayo kimigayo, string command, string[] arguments, Func<KimiOptions, string[], Task<int>> action)
     {
-        if (!TryReadOptions(command, arguments, out var values, out var inputs))
+        if (!TryReadOptions(kimigayo, command, arguments, out var values, out var inputs))
         {
             return 1;
         }

@@ -6,7 +6,7 @@ public class KimiUnit : UnitBase
 {
     public static void ConfigureBase(IUnitConfigurationContext context)
     {
-        context.AddScoped<IConsoleService, ConsoleService>();
+        context.AddScoped<IConsoleService, StandardErrorConsole>();
         context.AddSingleton<Kimigayo>();
         context.AddTransient<Solution>();
         context.AddTransient<Project>();
