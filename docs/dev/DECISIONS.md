@@ -34229,6 +34229,42 @@ Closure row of `MirCases.Branch`).
   - Rejected: the arm without the gate before (N-H) (V programs newly U: R4-M244's reason, which still holds outside `tabling`);
     Rev 2f's kind and call arm in C (`rescope-read.md` §2: the open family); the arm over R4-M198's set-level tier (nbkt's CLC becomes
     U, Q13 regression 3).
+- **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
+  Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
+  - Decision: `AdmitsAt` (Binding.ArgumentOperations) is the one verdict of whether a candidate's known result is admitted at a
+    fixed expected Type before selection: it fits with no operation, or `AdaptedAt` delivers another Type. `AdaptedAt` holds 10.2's
+    converting rows in `FitTyped`'s order with no operation built: the erasure row at the root only (`ErasureSignatureFits`; a
+    Tuple holding Items is "any other value"), then the one implicit operation (`ExpectedAdaptation`'s probe). TryCandidateCore,
+    `ItemPartFails` and `ProbeValueCall` read `AdmitsAt`; `LateAdaptation` reads `AdaptedAt`, since it needs the delivered Type
+    also where the structural part fits. An erased result's environment verdict (7.7.4's second bullet) is one more position
+    (`ResultErasure`) in `ErasedArgumentsEnvironment`, which judges it as an argument's: Refuted, the candidate is inapplicable;
+    Error, the call's own limit; Unknown and Proven, judged after selection. This removes the three filter copies and
+    `LateAdaptation`'s inline erasure.
+  - Decision (the result's limit): a limited erased result is the call's own record, the located `Unsupported_Kd` with which its
+    site at the call fails at Final, and the call rests on nothing. SPEC 23.1.2 rule W's "other than the node itself" moves from `RestOnCause`
+    into `Rest`, the rest row's one writer: an input that is the node itself is no rest. It is the rule's one copy, for every rest
+    write.
+  - Consequences: it1 and its Closure and join forms are accepted; an overload whose T-result candidate the old filter hid becomes
+    ambiguous (Exact against Erasure, SPEC 10.4 step 1) or yields to fewer defaults (step 4). A T-result candidate that the erasure
+    row now admits with an Unknown environment can be selected and then fails its obligation after selection (a7:
+    UnprovenConstraint_Kd; dev accepted it by selecting the other candidate), and the result-erasure acceptance also covers every
+    fixed-Type position that gives the call its expected Type: by-value returns, fixed join sources, defaults, aggregate elements,
+    payloads and assignment sources (a2, a3, a4, t1, p1, s1), and a nested call checked at its argument's Type (n4, n5). An erased
+    result whose environment is decided only once the body is bound (PLAN G1030 (1): a `var` region with no refuting bound recorded
+    before the call) is the located `Unsupported_Kd` at the call, as at an argument (O-406 (a)). So rv-v's false
+    NoApplicableOverload_Kd becomes that limit, and rv2 and rv2v, which dev accepted by selecting the other candidate, become it too.
+    rv's NoApplicableOverload_Kd, SPEC's record by its later `r = x@ref` (8.3.3), becomes the limit: a lost independent
+    record (WORKFLOW's regression 3) that the owner accepted (O-575 (a)). G1030 (1)'s removal restores it. BU-240's split stamps are unchanged: the erasure row stamps the result part as
+    an argument part's does.
+  - Rejected: reading the verdict in `FitTyped` (disjoint rows, a different contract: it builds step 5's operation; the rows would
+    also be evaluated twice); one member returning the delivered Type (the filter would probe where the structural part fits); the
+    erasure row inside `AdaptInput` beside its `ErasedFunctionType` arm, so that every caller reads it (it changes nine callers'
+    acceptance, payloads and elements); the environment verdict read in the filter (it would decide Refuted and Error before the
+    candidate's proof, a second copy of `ErasedArgumentsEnvironment`'s order, and move `LateAdaptation`'s records); a self-cause
+    clause at the call's selection (a second copy of rule W); `RestOnCause` at the selection (it rests only on a cause already
+    Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
+    inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
+    the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
