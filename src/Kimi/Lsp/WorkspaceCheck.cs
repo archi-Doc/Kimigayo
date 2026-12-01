@@ -461,8 +461,8 @@ internal sealed class WorkspaceCheck
     }
 
     // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
-    // is not well-formed UTF-16 (IMPL 20.3; that name is no candidate), which leaves membership undetermined, so it cannot establish an
-    // implicit project.
+    // is not well-formed UTF-16 (DECISIONS R9-M12's G1624 amendment; SPEC 23.4: that name is no candidate), which leaves membership
+    // undetermined, so it cannot establish an implicit project.
     private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
     {
         var determined = true;

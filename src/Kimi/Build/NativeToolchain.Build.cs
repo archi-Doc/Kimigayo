@@ -41,15 +41,15 @@ internal static partial class NativeToolchain
 
     // build --Native <Name.link.json> <input> (IMPL 20.3.2, Fatal errors; started only by InFreshProcess): the native build of a pair
     // that its caller generated and whose record's lock its caller holds. It takes no lock and runs Build on this process's fresh
-    // Tatara, with the pair's paths named as BuildManifest names them (IMPL 20.3.2: the files of OutputPath Name.ll). Its standard
-    // output carries only its reports, each one line [severity, message] (JsonArray's text, which escapes every non-ASCII character),
-    // and on failure the last line [Failure, message]. Returns 0, or 1 after a failure.
+    // Tatara, with the pair's paths named as BuildManifest names them (IMPL 20.3.2: the files of OutputPath Name.ll); its manifest is
+    // full (BuildCommand, Solution.FullPath). Its standard output carries only its reports, each one line [severity, message]
+    // (JsonArray's text, which escapes every non-ASCII character), and on failure the last line [Failure, message]. Returns 0, or 1
+    // after a failure.
     internal static async Task<int> BuildForCaller(Project project, string manifest, CancellationToken cancellationToken)
     {
         static void Write(string kind, string message) => Console.Out.WriteLine(new JsonArray(kind, message).ToJsonString());
         try
         {
-            manifest = Path.GetFullPath(manifest);
             using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest, cancellationToken));
             var paths = ArtifactPaths.Create(ArtifactPaths.IrOf(manifest), project.ProjectFile.Optimization, ValidateManifest(document.RootElement));
             await Build(project, paths, (severity, message) => Write(severity.ToString(), message), cancellationToken);

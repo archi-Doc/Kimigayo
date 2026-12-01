@@ -370,7 +370,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
         }
 
-        // Result storage, the runner's fifth step: each part classifies its own failure where it runs. The document's writer runs
+        // Result storage, the runner's last step: each part classifies its own failure where it runs. The document's writer runs
         // outside those catches, so its fault reaches the writer's scope (an update's writer too: it runs in retention's catch block).
         void Store()
         {

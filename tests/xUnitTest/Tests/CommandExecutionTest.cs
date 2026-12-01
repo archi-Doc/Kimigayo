@@ -819,9 +819,11 @@ public sealed class CommandExecutionTest : IDisposable
         // Host text that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a); IMPL 20.3, 20.3.1, 20.6.4) fails where it
         // is read, on a host whose names hold one: a project or solution file name a selected directory lists is the selection's Input
         // error (check: Blocked, exit 1; test: its errors line, exit 2, where the test identity's normalization faulted); an existing
-        // input path is an invalid option by its position; the invocation directory is the selection's Input error; the temporary
-        // directory (TMP, TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without
-        // <D800> passes. Files ("|" between two): a .kimiproj is a library with one passing case, a .kimisln names P.kimiproj.
+        // input path is an invalid option by its position; the invocation directory is the selection's Input error, and build --Native's
+        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point); the temporary directory (TMP,
+        // TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes,
+        // except build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1). Files ("|" between two): a .kimiproj
+        // is a library with one passing case, a .kimisln names P.kimiproj.
         [Theory]
         [InlineData("check --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
         [InlineData("check --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
@@ -833,6 +835,8 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check --Format json <root>/P/P.kimiproj", "P/P.kimiproj", null, null, 0, null)]
         [InlineData("check --Format json", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
         [InlineData("check --Format json", "C/P.kimiproj", "C", null, 0, null)]
+        [InlineData("build --Native P.link.json P.kimiproj", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("build --Native P.link.json P.kimiproj", "C/P.kimiproj", "C", null, 1, "[\"Failure\",")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T<D800>", 3, "Invalid temporary directory: not well-formed UTF-16")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T", 0, null)]
         public async Task HostTextThatIsNotWellFormedFailsWhereItIsRead(string line, string files, string? current, string? temporary, int expected, string? text)
