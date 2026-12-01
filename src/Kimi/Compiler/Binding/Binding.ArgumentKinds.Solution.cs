@@ -209,8 +209,8 @@ public sealed partial class Binding
         }
 
         // SPEC 10.5.1 (D4): whether the result holds a Type or Semantics slot that neither evidence nor a waiting callable fixes with
-        // no outer expectation (OpenWaitingSlots), as a construction's does (HoldsOpenSlot); a constructor's result holds all its slots.
-        // Origin slots are not counted.
+        // no outer expectation (OpenWaitingSlots), for a call and a Case construction alike; a construction's result holds all its
+        // slots (FnSig.ResultHoldsEverySlot). Origin slots are not counted.
         internal readonly bool ResultHoldsUnsolved()
         {
             var unsolved = this.Binding.RentSlotSet(CallSlotCount(this.Binder));

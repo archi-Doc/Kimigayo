@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // one (a Tuple or array literal's element, a Dictionary literal's key or value). TakeWaiting is the one walk that finds such
 // callables, through the forms LiteralPart defines, which also decide where an anonymous function among a call's join results waits
 // for its call (CallableTarget; DECISIONS BU-43), and CallableSlotType the one test of F; they read a pattern and a slot owner only,
-// so the queries of a call (UnsolvedSlots, WaitingPartsBind) and of a Case construction (UnsolvedPayloadSlots) and the completions
+// so the queries of a call and of a Case construction (UnsolvedSlots, WaitingPartsBind) and the completions
 // over a SlotSolution share them. Whether such an F is fixed with no outer expectation, so that a nested call's or construction's
 // result is typed without one, is FixesWithoutExpectation, read through OpenWaitingSlots by both (DECISIONS BU-2, D4). The part
 // path through the same forms is here too: PartCore, down to the part a form delivers, the one key of a part's recorded kind
