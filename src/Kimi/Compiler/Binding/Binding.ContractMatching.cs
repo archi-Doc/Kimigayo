@@ -101,8 +101,9 @@ public sealed partial class Binding
         return failed;
     }
 
-    // A path keeps Proven (IsVerified) and Invalid only; Unknown and a non-Invalid Error are verified again at each read (its open
-    // obligation answers Unknown): on-demand verification, staged to C3's scheduler (DECISIONS BU-59). The conforming declaration's own check is
+    // A path keeps Proven (IsVerified) and Invalid, and a root the limit its completed Unknown rested on (Limit, which the gate reads once
+    // the clause has failed: G1585); Unknown and a non-Invalid Error are verified again at each read (its open obligation answers Unknown):
+    // on-demand verification, staged to C3's scheduler (DECISIONS BU-59). The conforming declaration's own check is
     // its published source state. The verification is the path's own judgment, whichever reader asks (its conformance check, an
     // agreement, a resolution's disjunction): its verdict is kept on the path and its records are at the path's use, so every query it
     // asks names conformance.Use (QuerySite; R7-C6 a, F's C8 ruling 22: one site source, not the first reader's). SPEC 8.3.3 Limits,
@@ -120,6 +121,7 @@ public sealed partial class Binding
         }
 
         conformance.Invalid = true;
+        conformance.Overridden();
         this.RecordNumbered(conformance.Use, BindingFailure.AnalysisLimit, [new(ProblemFactKind.Reason, this.FactSite(conformance.Use), (long)AnalysisBound.InferenceStates)]);
         return ConstraintProof.Error;
     }
@@ -157,11 +159,17 @@ public sealed partial class Binding
             {
                 this.failedCause ??= conformance; // A use rests on a conformance that rests on its specification or its proof's evidence.
             }
+            else if (conformance.RootPath.Limit is { } limit && !conformance.Identity.Invalid && !conformance.Invalid &&
+                !this.InvalidDeclarationContext(conformance.Contract.Declaration) && !this.InvalidDeclarationContext(conformance.Type.Declaration))
+            {
+                return this.JoinOrSettle(ConstraintProof.Unknown, limit, null); // SPEC 8.3.2 (E > L), 8.3.3: the clause's root rested on a limit
+            }
             else if (conformance.RootPath.Use.BindingFailure != BindingFailure.None)
             {
                 this.failedCause ??= conformance.RootPath; // The evidence: the failed root the proof read (RestsOnRecoveryOrLimit).
             }
 
+            conformance.Overridden(); // SPEC 8.3.2 (E > L): an Error reason decided the clause's verdict over its kept limit, once
             return ConstraintProof.Error;
         }
 
@@ -222,7 +230,7 @@ public sealed partial class Binding
             {
                 // SPEC 8.7.1: the judgment of `Self is K`, as a Contract clause is proven; a declared Copy is validated where it opts in.
                 var intrinsicProof = CombineProof(proof, this.RequestCapability(self, conformance.Contract, scope, conformance.Use), true);
-                conformance.IsVerified = intrinsicProof == ConstraintProof.Proven;
+                conformance.Completed(intrinsicProof, null);
                 return intrinsicProof;
             }
 
@@ -489,8 +497,9 @@ public sealed partial class Binding
                 proof = ConstraintProof.Unknown;
             }
 
+            var kept = proof == ConstraintProof.Unknown ? this.ScopeReads.Limit : null; // the verdict's limit, read before the closer pops its slot
             proof = this.EndProof(proof);
-            conformance.IsVerified = proof == ConstraintProof.Proven;
+            conformance.Completed(proof, kept);
             completed = true;
             return proof;
         }

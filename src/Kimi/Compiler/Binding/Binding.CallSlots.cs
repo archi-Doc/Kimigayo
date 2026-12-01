@@ -217,22 +217,22 @@ public sealed partial class Binding
     // fixes (SeedDeclaringSlots): a method's or a requirement's container slots after its own, always fixed, with an own slot that no
     // explicit argument supplies held as its own parameter and left open; a constructor's whole span, whose own slots are open only where
     // an inferred construction leaves them its own parameters. It marks each slot it leaves open in the frame (SlotFrame.Open).
-    private FixedSlots FixCallSlots(
-        InvocationKoto call,
-        FunctionKoto function,
-        BoundType? declaringType,
-        ReadOnlySpan<BoundType?> explicitTypes,
-        ReadOnlySpan<BoundLength?> explicitLengths,
-        SlotFrame slots,
-        bool fixedConstruction = false)
+    // It seeds solution.Frame only (a caller seeding another frame passes `solution with { Frame = ... }`) and reads the solution's
+    // function, declaring Type, explicit arguments and FixedConstruction.
+    private FixedSlots FixCallSlots(scoped in SlotSolution solution)
     {
+        var function = solution.Function;
+        var declaringType = solution.DeclaringType;
+        var explicitTypes = solution.ExplicitTypes;
+        var explicitLengths = solution.ExplicitLengths;
+        var slots = solution.Frame;
         var count = CallSlotCount(function);
         slots.ClearTypes(count);
         slots.ClearLengths(count);
         if (function.IsConstructor)
         {
             return declaringType is null ? default
-                : this.SeedDeclaringSlots(function, declaringType, 0, !fixedConstruction && this.InfersConstruction(call), slots);
+                : this.SeedDeclaringSlots(function, declaringType, 0, !solution.FixedConstruction && this.InfersConstruction(solution.Call), slots);
         }
 
         var own = function.GenericArguments.Count;

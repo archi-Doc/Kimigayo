@@ -648,7 +648,7 @@ public sealed partial class Binding
         {
             switch (node)
             {
-                case TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto:
+                case TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or CaptureKoto:
                     return;
                 case CompileTimeSwitchKoto:
                     this.unselected = true;
