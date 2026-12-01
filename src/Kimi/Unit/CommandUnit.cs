@@ -120,6 +120,12 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
             {
                 Environment.ExitCode = 1;
             }
+            else if (parser.HelpCommandName is { } command)
+            {
+                // A help request at the command word (help, -help or --help, then a command's name or none): the tables' usage, no command.
+                Console.Out.WriteLine(KimiOptions.Usage(command));
+                return;
+            }
 
             await parser.Execute(cancellationToken);
         }

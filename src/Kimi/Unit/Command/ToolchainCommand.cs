@@ -6,7 +6,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(ToolchainCommand.Name)]
+[SimpleCommand(ToolchainCommand.Name, IsCommandGroup = true)]
 public sealed class ToolchainCommand : ISimpleCommand
 {
     public const string Name = "toolchain";
@@ -17,13 +17,8 @@ public sealed class ToolchainCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, _) =>
         {
-            if (args.Length != 1 || args[0] != "verify")
-            {
-                throw new CommandInputException("Use kimi toolchain verify [--Report <path>].");
-            }
-
             if (await CommandExecution.Toolchain(this.kimigayo, () =>
             {
                 NativeToolchain.Verify(options.Report, this.kimigayo.WriteLine, cancellationToken);
