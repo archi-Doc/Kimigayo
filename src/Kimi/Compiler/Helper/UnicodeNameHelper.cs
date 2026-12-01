@@ -4,7 +4,7 @@
 // GenerateNameUnicode.ps1): NFC, and simple case folding (CaseFolding.txt's C and S mappings, never full folding: ß and ss differ).
 // Input: names as UTF-16 text. Output: whether a name is NFC (IdentifierHelper.IsNormalized, the one NFC check, over every
 // scalar's combining class, which this owner publishes), a comparer under simple case folding, and the names' order as UTF-8 byte
-// sequences (SPEC 6.2.1's logical declaration order). A lone surrogate stays its own code unit, never folded or replaced, and
+// sequences (SPEC 6.2.1's logical declaration order; Solution's retained paths, SPEC 23.2.3). A lone surrogate stays its own code unit, never folded or replaced, and
 // ill-formed text is not NFC. No allocation; no host culture or ICU data.
 
 using System.Buffers;

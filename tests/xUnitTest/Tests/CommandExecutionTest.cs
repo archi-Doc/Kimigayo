@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Arc.Unit;
 using Kimi;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
@@ -81,6 +82,22 @@ public sealed class CommandExecutionTest : IDisposable
         {
             Assert.Contains(message!, console.Text, StringComparison.Ordinal);
         }
+    }
+
+    // SPEC 23.1.2: each independent selection failure is its own Error record, one line each, then exit 1. The second failure starts its
+    // own line, so one line joining both fails on every host.
+    [Fact]
+    public async Task EachIndependentInputFailureIsItsOwnRecord()
+    {
+        var ownLine = false;
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("No solution or project files found", () => ownLine = true) };
+        var exit = await this.Execute("two input failures", new Kimigayo(console), this.Write("Hello"));
+
+        Assert.Equal(1, exit);
+        Assert.True(ownLine);
+        Assert.Equal(
+            [$"Input not found: {Path.Combine(this.directory, "missing.kimi")}", $"No solution or project files found in directory: {Path.Combine(this.directory, "empty")}"],
+            console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]
@@ -234,6 +251,9 @@ public sealed class CommandExecutionTest : IDisposable
                 break;
             case "no project":
                 await build.Execute([Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
+                break;
+            case "two input failures":
+                await build.Execute([Path.Combine(this.directory, "missing.kimi"), Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
                 break;
             case "build usage":
                 await build.Execute(["--Manifest", "app.link.json", project], token);
@@ -852,14 +872,14 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // Two selected Projects with one identity are an error (IMPL 20.6.2; 20.6.4: 2), compared as the identities are spelled, and the
-        // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI are two
-        // identities, in two folders or as one folder's two spellings (one file on a case-insensitive disk, selected twice: PLAN G1289);
-        // two A.kimi are one; b/A.kimi follows a/B.kimi.
+        // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI in two folders
+        // are two identities (one folder's two spellings: OneFoldersTwoSpellingsFollowTheHostsPathComparison); two A.kimi are one;
+        // b/A.kimi follows a/B.kimi; U+1F600 follows U+FF21, which UTF-16 order reverses (SPEC 23.2.3's Unicode scalar order, PLAN G1619).
         [Theory]
         [InlineData("a/A.kimi", "b/A.KIMI", 0, "A.kimi A.KIMI")]
         [InlineData("a/A.kimi", "b/A.kimi", 2, "A.kimi")]
-        [InlineData("a/A.kimi", "a/A.KIMI", 0, "A.KIMI A.kimi")]
         [InlineData("b/A.kimi", "a/B.kimi", 0, "B.kimi A.kimi")]
+        [InlineData("\U0001F600.kimi", "Ａ.kimi", 0, "Ａ.kimi \U0001F600.kimi")]
         public async Task SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs(string first, string second, int expected, string identities)
         {
             Assert.SkipUnless(TargetProfile.Host is not null, NoHostTarget);
@@ -876,6 +896,27 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Assert.Equal(expected, exit);
                 Assert.Equal(identities, string.Join(' ', document.RootElement.GetProperty("projects").EnumerateArray().Select(x => x.GetProperty("identity").GetString())));
+            }
+        }
+
+        // SPEC 23.2.3 (PLAN G1618, closing G1289): a solution's a/A.kimi and a/A.KIMI are one path where the host compares paths without
+        // case (SourceIdentity.PathComparer), one project under the smallest spelling, whose identity is A.KIMI (G1273); on any other host
+        // they are two files and two identities.
+        [Fact]
+        public async Task OneFoldersTwoSpellingsFollowTheHostsPathComparison()
+        {
+            Assert.SkipUnless(TargetProfile.Host is not null, NoHostTarget);
+            Directory.CreateDirectory(Path.Combine(this.directory, "a"));
+            File.WriteAllText(Path.Combine(this.directory, "a", "A.kimi"), Passes);
+            File.WriteAllText(Path.Combine(this.directory, "a", "A.KIMI"), Passes);
+            var solution = Path.Combine(this.directory, "S.kimisln");
+            File.WriteAllText(solution, "Projects = { \"a/A.kimi\", \"a/A.KIMI\" }\n");
+            var (exit, document) = await this.List(solution);
+            using (document)
+            {
+                Assert.Equal(0, exit);
+                var identities = string.Join(' ', document.RootElement.GetProperty("projects").EnumerateArray().Select(x => x.GetProperty("identity").GetString()));
+                Assert.Equal(SourceIdentity.PathComparer.Equals("a", "A") ? "A.KIMI" : "A.KIMI A.kimi", identities);
             }
         }
 
