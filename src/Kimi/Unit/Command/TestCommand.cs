@@ -60,12 +60,14 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             solution.PrepareProject(null);
             if (!solution.Loaded)
             {
-                throw new CommandInputException("Every selected project must load successfully.");
+                // A failed unit (SPEC 23.2.3; its records are rendered): the loaded projects are still prepared, and no case runs.
+                errors.Add("Every selected project must load successfully.");
+                exit = 2;
             }
 
             var identities = new HashSet<string>(StringComparer.Ordinal);
-            // The selection's order (Solution.Retain: Unicode scalar order, SPEC 23.2.3).
-            foreach (var project in solution.SolutionFile.Projects.Select(x => solution.Projects[x]))
+            // The loaded projects in the selection's order (Solution.Retain: Unicode scalar order, SPEC 23.2.3).
+            foreach (var project in solution.SolutionFile.Projects.Where(solution.Projects.ContainsKey).Select(x => solution.Projects[x]))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 project.KimiOptions = options.Compiler;

@@ -85,7 +85,7 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(await solution.Generate(TestContext.Current.CancellationToken));
         Assert.False(await solution.Check(TestContext.Current.CancellationToken));
         Assert.False(await solution.Build(TestContext.Current.CancellationToken));
-        Assert.Throws<CommandInputException>(() => solution.PrepareRun());
+        Assert.False(solution.PrepareRun()); // A failed unit, not run's selection error: the count is 1 (IMPL 20.3.1; PLAN G1621).
         Assert.False(Directory.Exists(Path.Combine(this.directory, "bin")));
     }
 
@@ -222,6 +222,55 @@ public sealed class SolutionInputTest : IDisposable
         Assert.False(solution.Loaded);
         Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
         Assert.Contains(record + this.Full(second), console.Text, StringComparison.Ordinal);
+    }
+
+    // SPEC 23.2.3 (IMPL 20.3.2; PLAN G1621): a failed unit fails check, emit and build, and every loaded unit is still checked (C1: B's
+    // syntax record), generated (C2: V's pair) or built (C3: Lib's record).
+    [Theory]
+    [InlineData("check", "B.kimi")]
+    [InlineData("emit", "V.kimi")]
+    [InlineData("build", "Lib/Lib.kimiproj")]
+    public async Task EveryCommandContinuesPastAFailedUnit(string command, string second)
+    {
+        Directory.CreateDirectory(this.Full("Lib"));
+        this.Write("B.kimi", "func f( => ()");
+        this.Write("V.kimi", "::Kimi.Console.writeLine(\"single\")");
+        this.Write("Lib/Lib.kimiproj", $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Library\"");
+        this.Write("Lib/Lib.kimi", "public group Api\n    public func value() => ()");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\" \"{second}\"}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        var token = TestContext.Current.CancellationToken;
+        Assert.False(command switch { "check" => await solution.Check(token), "emit" => await solution.Generate(token), _ => await solution.Build(token) });
+        var paths = ArtifactPaths.Create(solution.Projects[this.Full(second)], TargetProfile.Windows);
+        Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
+        Assert.Equal(command == "check", console.Text.Contains("B.kimi:1:", StringComparison.Ordinal));
+        Assert.Equal(command == "emit", File.Exists(paths.Ir) && File.Exists(paths.Manifest));
+        Assert.Equal(command == "build", File.Exists(paths.Record));
+    }
+
+    // IMPL 20.3.1 (PLAN G1621): run's one selected unit that does not load fails the run after its record, never run's selection error
+    // (R1); a selection of two, one of which does not load, is run's selection error after the line (R2).
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \"V.kimi\"")]
+    public void RunCountsTheSelectedUnitsAfterAFailedUnit(string second)
+    {
+        this.Write("V.kimi", "()");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\"{second}}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        if (second.Length == 0)
+        {
+            Assert.False(solution.PrepareRun());
+        }
+        else
+        {
+            Assert.StartsWith("Run requires exactly one selected project", Assert.Throws<CommandInputException>(() => solution.PrepareRun()).Message, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("No projects loaded", console.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Run requires", console.Text, StringComparison.Ordinal);
     }
 
     // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest

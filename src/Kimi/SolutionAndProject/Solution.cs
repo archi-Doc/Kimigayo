@@ -91,26 +91,24 @@ public class Solution
     }
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
     /// <param name="cancellationToken">Cancels the checks.</param>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public async Task<bool> Check(CancellationToken cancellationToken)
-        => this.AllProjectsLoaded() && await this.BuildCore(false, cancellationToken).ConfigureAwait(false);
+    {
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(false, cancellationToken).ConfigureAwait(false) && loaded;
+    }
 
-    /// <summary>Builds every selected project according to its OutputKind.</summary>
+    /// <summary>Builds every loaded project according to its OutputKind.</summary>
     /// <param name="cancellationToken">Cancels generation and tool execution.</param>
-    /// <returns>Whether all selected projects built successfully.</returns>
+    /// <returns>Whether all selected projects loaded and built successfully.</returns>
     public async Task<bool> Build(CancellationToken cancellationToken = default)
     {
-        if (!this.AllProjectsLoaded())
-        {
-            return false;
-        }
-
-        var success = true;
+        var success = this.AllProjectsLoaded();
         foreach (var project in this.Projects.Values)
         {
             project.KimiOptions = this.KimiOptions;
@@ -121,15 +119,21 @@ public class Solution
         return success;
     }
 
-    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one loaded
-    /// project, else a command input error, and its selected target the host's (the project's host rule, which records the selection's
-    /// failure).</summary>
-    /// <returns>Whether the project may be built and run; false after the project's record.</returns>
+    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one selected
+    /// project, else a command input error (after the line for a unit that did not load), that project loaded, and its selected target the
+    /// host's (the project's host rule, which records the selection's failure).</summary>
+    /// <returns>Whether the project may be built and run; false after the failed unit's or the project's record.</returns>
     public bool PrepareRun()
     {
-        if (!this.AllProjectsLoaded() || this.Projects.Count != 1)
+        var loaded = this.AllProjectsLoaded();
+        if (this.SolutionFile.Projects.Count != 1)
         {
-            throw new CommandInputException("Run requires exactly one loaded project or an explicit .exe path.");
+            throw new CommandInputException("Run requires exactly one selected project or an explicit .exe path.");
+        }
+
+        if (!loaded)
+        {
+            return false;
         }
 
         var project = this.Projects.Values.Single();
@@ -146,10 +150,11 @@ public class Solution
 
     /// <summary>Generates checked LLVM/manifest pairs for the loaded projects.</summary>
     /// <param name="cancellationToken">Cancels checking and generation.</param>
-    /// <returns>Whether every project published its artifacts.</returns>
+    /// <returns>Whether every selected project loaded and published its artifacts.</returns>
     public async Task<bool> Generate(CancellationToken cancellationToken = default)
     {
-        return this.AllProjectsLoaded() && await this.BuildCore(true, cancellationToken).ConfigureAwait(false);
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(true, cancellationToken).ConfigureAwait(false) && loaded;
     }
 
     /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects. Every independent selection
