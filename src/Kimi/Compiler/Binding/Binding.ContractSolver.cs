@@ -544,7 +544,7 @@ public sealed partial class Binding
         }
 
         var spoken = positive ? (negative ? ConstraintProof.Error : ConstraintProof.Proven) : ConstraintProof.Refuted;
-        return failure is not null && verdict != spoken ? this.RestOnFailure(failure) : verdict;
+        return failure is not null && verdict != spoken ? this.JoinOrSettle(ConstraintProof.Error, failure, null) : verdict;
 
         // An admitted-set premise (SemanticsPremise) on the binder of a pair layer of `type` or of one of its parts.
         static bool DecidesPairLayer(BoundConstraint premise, BoundType type)

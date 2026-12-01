@@ -36,7 +36,7 @@ namespace Kimi.Compiler;
 // RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (FailBaseRule).
 // The continuation rule (SPEC 23.1.2, R7-N6): a construct binds each part whatever an earlier part's verdict; its own checks that read
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
-// part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, RestOnFailure). A rest's problem names its
+// part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
 // part (a Cause fact), and a problem is judged by its own inputs (InputPart). Prohibited: a construct returning before its last part
 // binds.
 // This concern preserves the existing cause order and performs no diagnostic rendering.
