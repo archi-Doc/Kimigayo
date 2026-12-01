@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Arc.Unit;
 using Kimi;
 using Kimi.Command;
 using Kimi.Compiler;
@@ -648,6 +649,71 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(origin == "identity", stdout.ToString().Contains(" C.kimiproj::passes", StringComparison.Ordinal));
         }
 
+        // kimi test's result step (IMPL 20.6.4; DECISIONS R9-M12; PLAN G1012) stores the result, the runner's step (3), and then reports
+        // it; the report's fault is the command's (SPEC 23.2.2: Faulted; 2). Each independent fault adds its own CheckFaulted_Kd (SPEC
+        // 23.1.2), and the code is IMPL 20.6.4's first applicable of 130, 3, 2, 1. The host's standard output fails at its line: the
+        // listing's summary (r1); the JSON document (j1: the JSON report's own fault, 2, never storage's 3); a passing run's summary after
+        // storage, whose result keeps the run's own exit code and errors (n1); after the host's console failed at the "Project: " line, a
+        // second record (c1); a cancelled listing (t130); a results directory that names a file (t3). Each row: the exit, one record per
+        // fault in the Kimigayo console and none on standard output, and the report's own errors entry printed nowhere, while the text
+        // report prints the others (c1's first fault, t3's storage messages). No production seam: both consoles are the host's.
+        [Theory]
+        [InlineData("listing", "Selected ", 2, 1, "--list")]
+        [InlineData("document", "{", 2, 1, "--list", "--format", "json")]
+        [InlineData("run", "Selected ", 2, 1)]
+        [InlineData("Project: ", "Selected ", 2, 2, "--list")]
+        [InlineData("cancelled", "Selected ", 130, 1, "--list")]
+        [InlineData("results file", "Selected ", 3, 1)]
+        public async Task TestRecordsEachIndependentFaultOfItsResultStep(string origin, string failingLine, int expected, int faults, params string[] options)
+        {
+            Assert.SkipUnless(origin != "run" || Repository.NativeBuilds, Repository.NoNativeBuilds);
+            Assert.SkipUnless(origin != "results file" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            if (origin == "results file")
+            {
+                options = ["--results-dir", Path.Combine(this.directory, "A", "tests.kimi")];
+            }
+
+            var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = origin == "Project: " ? (origin, DiagnosticContractTest.DiagnosticConsole.Fail) : null };
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new FailingOutput { FailingLine = failingLine };
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, .. options], stdout, origin == "cancelled" ? new(true) : TestContext.Current.CancellationToken);
+
+            Assert.Equal(expected, exit);
+            Assert.Equal(faults, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+            Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), stdout.ToString(), StringComparison.Ordinal);
+            var errors = stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(faults - 1, errors.Count(x => x.StartsWith(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal)));
+            Assert.Equal(origin is "Project: " or "results file", errors.Length != 0);
+            Assert.Equal(origin is "listing" or "run" or "results file", stdout.ToString().Contains(" A.kimiproj::passes", StringComparison.Ordinal));
+            if (origin == "run")
+            {
+                Assert.StartsWith("PASS ", stdout.ToString(), StringComparison.Ordinal);
+                var run = Assert.Single(Directory.GetDirectories(Path.Combine(this.directory, "A", "bin", "test-results")));
+                using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(run, "result.json")));
+                Assert.Equal(0, document.RootElement.GetProperty("exitCode").GetInt32());
+                Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
+                Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
+                Assert.False(File.Exists(Path.Combine(run, ".active")));
+            }
+        }
+
+        // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console, ConsoleService,
+        // which writes through Console.Out (s1): the step restores Console.Out after its report, so the record never reaches standard
+        // output.
+        [Fact]
+        public async Task TheResultStepRendersItsFaultOnStandardError()
+        {
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            var kimigayo = new Kimigayo(new ConsoleService());
+            using var stdout = new FailingOutput { FailingLine = "Selected " };
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), ["--list", input], stdout, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, exit);
+            Assert.Equal(1, stderr.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+            Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), stdout.ToString(), StringComparison.Ordinal);
+        }
+
         // The Tatara plan's B7b8 (IMPL 20.6.1, 20.6.4: 2; design row 19's test half, notes D1): a test project for a target this host does
         // not run is listed (nothing runs), and its run is refused after preparation, before the run directory and any generation or
         // native build: the location-only Unsupported_Kd at the project, one errors entry naming the project, exit 2, no bin\ directory.
@@ -867,6 +933,29 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
+        // kimi test in process with the host's standard output replaced: the exit code and the standard error's text.
+        private static async Task<(int Exit, string Stderr)> Test(TestCommand command, string[] args, TextWriter stdout, CancellationToken cancellationToken)
+        {
+            var (output, error) = (Console.Out, Console.Error);
+            using var stderr = new StringWriter();
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            try
+            {
+                Environment.ExitCode = 0;
+                await command.Execute(args, cancellationToken);
+            }
+            finally
+            {
+                Console.SetOut(output);
+                Console.SetError(error);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            return (exit, stderr.ToString());
+        }
+
         // test --list --format json of the input (no native build): the exit code and the result document.
         private async Task<(int Exit, JsonDocument Document)> List(string input)
         {
@@ -887,6 +976,24 @@ public sealed class CommandExecutionTest : IDisposable
             var exit = Environment.ExitCode;
             Environment.ExitCode = 0;
             return (exit, JsonDocument.Parse(output.ToString()));
+        }
+
+        // The host's standard output failing at its line, as DiagnosticConsole.LineAction is the host's console failing at one: the first
+        // line that starts with FailingLine throws DiagnosticConsole.Fail's exception before it is written, once.
+        private sealed class FailingOutput : StringWriter
+        {
+            public string? FailingLine { get; set; }
+
+            public override void WriteLine(string? value)
+            {
+                if (this.FailingLine is { } line && value?.StartsWith(line, StringComparison.Ordinal) == true)
+                {
+                    this.FailingLine = null;
+                    DiagnosticContractTest.DiagnosticConsole.Fail();
+                }
+
+                base.WriteLine(value);
+            }
         }
     }
 }

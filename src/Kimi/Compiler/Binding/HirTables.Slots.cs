@@ -23,6 +23,7 @@
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan. ArrayLiteralKoto: Plan, its fill length.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
 // - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Flag, whether its Semantics were indexed.
+// - BaseReferenceKoto: Plan, its BoundMemberPath, the base clause its member's lookup starts at (Binding.BindBaseReference).
 
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -204,4 +205,8 @@ internal partial struct HirTables
     /// <param name="discard">The explicit discard.</param>
     /// <returns>Whether it destroys in place, transferring nothing.</returns>
     internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
+
+    internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
+
+    internal static void WriteBasePath(BaseReferenceKoto reference, BoundMemberPath? path) => PlanFor(reference, path is not null).Plan = path;
 }

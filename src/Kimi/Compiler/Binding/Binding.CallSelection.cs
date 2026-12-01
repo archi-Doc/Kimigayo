@@ -217,12 +217,12 @@ public sealed partial class Binding
 
     // A query's entry (a selection that must not publish, SPEC 10.1: nothing of a candidate that is not selected is reported): the
     // state its evaluation touches outside its own scratch, saved here and restored by EndSelectionQuery at its exit whatever the
-    // outcome: the obligations its trials add, the deferred acquisition and failed cause SelectAt clears, the requirement reference
-    // each candidate sets (null on entry: the arguments are the caller's expressions, as in BindCall), the inference counters, an
-    // enclosing trial's facts and the proofs' single-slot facts, which its trials replace (OpenTrial), the walk's open positions, and
+    // outcome: the obligations its trials add, the deferred acquisition and failed cause EvaluateCallCandidates clears, the requirement
+    // reference each candidate sets (null on entry: the arguments are the caller's expressions, as in BindCall), the inference counters,
+    // an enclosing trial's facts and the proofs' single-slot facts, which its trials replace (OpenTrial), the walk's open positions, and
     // the waiting parts the enclosing fit met (its own fits start theirs above them: waitingBase). The one owner of that set for every
-    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor; a part checked against its expected Type,
-    // SelectCallAt and FitConstructionAt).
+    // query (ProbeSelection, OpenForm, SelectOmittedBaseConstructor, the fixed-binding check (ValidateFixedConstruction, R7-M181); a part
+    // checked against its expected Type, SelectCallAt and FitConstructionAt).
     private SelectionQuery BeginSelectionQuery()
     {
         var query = new SelectionQuery(this.obligations.Count, this.acquisitionFailure, this.failedCause, this.activeRequirementContract, (this.inferenceMappings, this.inferenceComparisons, this.inferenceCandidateChecks))
@@ -375,8 +375,6 @@ public sealed partial class Binding
     // the caller acts on the outcome.
     private (CallSelection Kind, int Winner) SelectAt(ref CallEvaluation evaluation, in FunctionGroup candidates)
     {
-        this.acquisitionFailure = null;
-        this.failedCause = null;
         this.EvaluateCallCandidates(ref evaluation, candidates);
         return this.ClassifySelection(ref evaluation);
     }
@@ -416,6 +414,8 @@ public sealed partial class Binding
     // omitted Origin, and the selected one's bounds are recorded after selection (JudgeSelectedCall).
     private void EvaluateCallCandidates(ref CallEvaluation evaluation, in FunctionGroup candidates)
     {
+        this.acquisitionFailure = null;
+        this.failedCause = null;
         this.candidateTrials++;
         var selection = this.OpenFrame(); // Each trial hands its facts to the selection, which reads them per candidate (r2-6).
         try
@@ -465,7 +465,7 @@ public sealed partial class Binding
         {
             if (function.IsConstructor)
             {
-                declaringType = row.ArgumentMap.Valid ? this.ConstructorType(call, function, scope, mapping, evaluation.Expected) : null;
+                declaringType = !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.ConstructorType(call, function, scope, mapping, evaluation.Expected);
             }
 
             this.TryCandidate(this.Solution(evaluation, index, function, declaringType), evaluation.Expected, operations, ref row);
@@ -728,9 +728,9 @@ public sealed partial class Binding
     // rented once per call and never grown, replaced or returned before the selection ends; one accessor each). Only a candidate's first
     // evaluation (EvaluateCallCandidate) writes its mapping (MapCallArguments); the evaluation, the defaults' re-check, the waiting
     // re-trial and the selected call's judgments solve into the candidate's own Origin strides (Solution), and CallType marks its input
-    // Origins Static there; the fixed re-check solves into its own scratch and copies the selected candidate's back
-    // (ValidateFixedConstruction). Each candidate's Origin solve state (Inferences, SlotSolution.Kept) is its own, null until a run uses
-    // it, kept across all of these and returned clean with the evaluation (PLAN G1078).
+    // Origins Static there; the fixed-binding check is a query with its own evaluation (ValidateFixedConstruction, R7-M181). Each
+    // candidate's Origin solve state (Inferences, SlotSolution.Kept) is its own, null until a run uses it, kept across all of these and
+    // returned clean with the evaluation (PLAN G1078).
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
@@ -739,6 +739,7 @@ public sealed partial class Binding
         internal Koto? Receiver; // The call's receiver (CallReceiver), written once by RentEvaluation (DECISIONS R7-M132).
         internal BindingScope Scope;
         internal BoundType? Expected;
+        internal BoundType? Construction; // SPEC 10.8.1: the fixed-binding query's construction Type (WC's), written by its entry only.
         internal BoundType? Self;
         internal RequirementGroup? Requirements;
         internal SlotFrame[] Frames;
