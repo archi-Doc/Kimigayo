@@ -5573,6 +5573,10 @@ and migration obligations remain in force; no numeric cap changes are authorized
     Types never hold a Closure Type with Origin arguments (no Field Type names a Closure Type)" becomes: no declaration's stored Type
     holds a Closure naming its Origins, because such a Field is `Unsupported_Kd`; an inferred Field Type can hold a Closure, and the
     imaging unit makes `ClosureArgumentVariance` publish those occurrences to the producer.
+  - Superseded in part by R7-M191 (O-560 (a)): "no declaration's stored Type holds a Closure naming its Origins, because such a Field is
+    `Unsupported_Kd`", for held rows: a stored Closure's held instance can name the container's Origins (R7-P7b-2's w4), and only a
+    slot its signature names stays BU-73's `Unsupported_Kd`. Its Variance bullet is `HeldSlotVariance`'s rule; superseded fully by
+    R7-P7b-3 (no Field is Unsupported_Kd for its Closure's signature).
 - **R4-M160 A5's holder state: Placed and Shared (G342)** (2026-10-31; amends R4-M53's "a holder's state is an int"; R4-M138's Chain,
   R4-M154's W and R4-M66's gather read each distinct Shared set once) SPEC 15.6, 15.6.4; R4-M57's Bound.
   - The state: a holder's 64-bit slot holds two interned `MirLoanSets` sets (`MirBorrows.States`): Placed, what stores into the
@@ -11839,6 +11843,11 @@ its close)
     closing step closes a function-made context under any instance whose chain holds the holder (`HolderInstance`): the instance
     itself when the holder is its target (its conforming `Self`, R5-M36), else the suffix of its chain columns, which differs
     from the holder's own instance only in carrying no Origins, no Inputs and no `Self` (KD1: equal modulo Origins).
+  - Superseded in part by R7-M191 (O-560 (a)): "whose declaring Type is the instance I, erased", "It is a function of Erase(I) alone, so
+    it drops nothing a reader reads", the "Readers' view, `TyCtxt.ClosureInstance`" bullet, Rejected "Reader Origins kept in I" and
+    BU-22's clause "and `InheritedArguments` also withholds a definition held by a Container with an Origin slot". Reason: S1 found
+    no per-use opening (b-ii); the context now keeps I's Origins, keys keep Erase(I) by `EraseParts`, and no withheld view remains
+    to withhold a definition.
 
 - **BU-62 A declaration's rows through an Origin its declaration's failure left unbound are judged by R4-M118's rule, a Transitional
   copy in the declaration judge, and rest on the part that failed, `OriginDeclaration.PendingFailure`** (superseded in part by BU-69:
@@ -12440,6 +12449,13 @@ its close)
     B1); excluding only the row's own Function Type's part (a second held Function Type with the same Origin would be accepted on a
     premise no call carries); a bool walk parameter, a mode on the exclusion or a second premise environment; `EnterStored` reading
     `StoredSignature` now (rejects l1v, e1v, b1v).
+  - Superseded in part by R7-M191 (O-560 (a)): "The BU-60 gap row" (no withheld view remains) and R7-D3 D3-1's premise "a held context
+    erases Origins, BU-60" (the held row is now an Origin position the maker's call images, so `FixedAtoms`' EnclosingAnonymous
+    class crosses it). `UnimagedClosure` and its signature reach stand until R7-P7b-3.
+  - Superseded by R7-M191 (R7-P7b-3): the support reduction, UnimagedClosure and its Refusal. Reason: a Field read through an
+    instance is imaged (R7-P7b-2) and the fixed point reads the Closure's signature, so no Origin leaves the container unimaged;
+    the removal condition's "OriginArgumentVariance" reading is met through the signature walk. v1's UnprovenOriginRelation_Kd,
+    which BU-73's reduction called correct, goes (CbOnlyView is contravariant).
 - **BU-74 A recorded argument part's relation to its call is one published column, `ArgumentPart.Relation` (`CallRelation`)**
   (2026-11-01; PLAN G216 (a) Part 1 U1.6g3a and U1.6g3b; the owner's 「U1.6g3 をどうしますか？ 続ける」, 2026-10-31) The owner's rule: ArgumentKinds
   publishes a part's relation to its call as one fact, and no consumer infers that relation from BoundType or BindingState. G1b B4 (a
@@ -12770,6 +12786,7 @@ its close)
     (R).
   - Amended by R7-M75's E3b-2 line: the record carries the argument and the slot's Type parameter as related locations (roles 6 and 7,
     the latter shown as `declaration`), not the Note's sentence; `pendingJudgments` is deleted.
+  - Amended by R7-M191 (R7-P7b-2 commit 2): a fourth kind, `OriginsAlone` (the bullet there); temporary, removed with G443's unit.
 
 - **BU-84 TransferRequired is judged in Binding** (2026-11-03; superseded in part by R5-M185; R6-check H1; the owner's Q8 approval
   「Q8を承認」, R5-M23, design `draft/Sketches/R5 Step 0/Q8-package.md` §3.7 and `Q8-design-2.md` §2.7; H0's division, R5-M182; Q14's runs 1
@@ -14730,6 +14747,9 @@ its close)
     source and deletes the row; its pinning theory
     `ApplicabilityChainRegressionTest.ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443` (g586h1-h6) moves to
     `ACommonTypeFormationHasItsVerdict` with no records.
+  - Amended by R7-M191 (R7-P7b-2 commit 2): the row's record is FailJoin's (Position); a join's own conflict of Origins alone (Position
+    or Limit) records the same located `Unsupported_Kd` (FailJoin); the arm keeps `FitsStructurallyAt` (N3 there); G443's unit
+    removes both.
 - **BU-166 A raw Place's root is a Place of Binding's Place classification: `ElementAccess.IsRawRoot` (PLAN G688)** (2026-11-11;
   Front, Binding; Major, an acceptance mover; design review 1 REVISE, revision 1, design review 2 ACCEPT, implementation review
   ACCEPT; the Middle's consent C-223 (RP17); supersedes BU-146's clause "The borrow, address and place-ness sites read a separate
@@ -17583,6 +17603,13 @@ its close)
   - Amended by R7-M153 (R7-P7a phase 2, 2026-11-29): an Item whose context a function's instance made (`NestedInstance` with no
     `HeldType`) takes that context's `Declaring` and appends its chain columns after the Item's own (`SubstOfItem`); an open Item
     has no instance, and its declaring Type stays null.
+  - Superseded in part by R7-M191 (O-560 (a)): the Contract sentence "which every reader treats as withheld when the declaration's
+    identity has an Origin position", the first Located limit "a withheld instance (a held instance with an Origin position, or a
+    definition held by a Container with an Origin slot" and Rejected "Origins kept in a held instance (BU-60's rejection stands;
+    G300 opens them per use)"; also the readers' view (`TyCtxt.NestedInstance`; commit 2 deletes it, `HeldInstance` is the one
+    accessor) and R7-M153's "(`NestedInstance` with no `HeldType`)", whose meaning is unchanged: without a HeldType SubstOfItem
+    reads `item.InstanceContext`, the same value. Reason: S1 found no per-use opening (b-ii); the owner chose kept Origins, under
+    which the limit refused valid programs (e2v, w4v).
 - **BU-223 A callee variable that covariant evidence binds and a waiting argument also names is a region of the call, solved as
   `(E and ρ)`; a call's step-3 clause judge proves every Type the call instantiates, its result included** (2026-11-17; Front,
   Binding; PLAN G936 (J2) with its stated limits G942-G944; Q17 class 3; Major, an acceptance mover; the owner's O-358 (a), verbatim
@@ -18608,6 +18635,8 @@ its close)
     each waiting part's checked verdict at the Type the run formed (`FitChecked`), one judge of a waiting part; `FitCaseAt` leaves the
     temporary member list (deleted); and a failed argument of a split call is completed whole at the canonical case's parameter
     (`CompleteValueCallPart`), each part failing there its own record. BU-252 states the replaced and the added sentences.
+  - Amended by R7-M191 (R7-P7b-2 commit 2): `CallSelection.OriginsAlone`, judged before UnformedSplit (the bullet there); temporary,
+    removed with G443's unit.
 - **BU-241 A call's solve holds its representatives and publishes a failed equality** (Front, 2026-11-21; PLAN G1128 R1.3 (i),
   Q-618, its commit 2a; Major, a record and acceptance mover; F's G147 rulings 22, 23, 26, 29, 43; the Middle's word of 2026-11-21
   01:54) SPEC 15.3.6, 15.6.1, 23.1.2. Amends BU-221; closes PLAN G960's r4aL class.
@@ -33843,6 +33872,141 @@ Closure row of `MirCases.Branch`).
     - an ExpansionPlan field, a HirAcquire member or a HirOp (a mode or vocabulary entry where the verdict carries the meaning);
     - a HasFacts conjunct for the verdict (turns a writer gap into a silent Error);
     - keeping the name `AdmittedMisfit` (it names only `=`'s fit failure; ruling 18).
+- **R7-M191 A held definition's context keeps its held instance's Origins; keys stay `Erase(I)`** (the owner's O-560 (a):
+  「O-560はaにします。」; Back, 2026-12-01; R7-P7b-2 commit 2 and R7-P7b-3, Q-964; Major; designs artifacts\units\r7p7\design-b2a.md
+  §6, design-b3a.md §6 and design-b23-stop8.md d2; commits 1 and 1′ are R7-M182)
+  - Rule: `HeldContext(D', I)` interns I with its Origins, null only for I = `SelfType(D)`; `HeldInstance` is the one accessor, mapped
+    by callers through `MapHeld`; every read of a Type-held definition through an instance closes at `ClosePartCore`'s Type arm;
+    `PartsOf` lists the held row after the own row, its slot variance `ClosureArgumentVariance`'s rule (R4-M159's Variance bullet)
+    over an occurrence target (06:80, 15:387, 15:393); `SameContext` compares held instances modulo Origins. Keys: `EraseParts`
+    erases a held context to null where `Erase(I) == Erase(SelfType(D))`, so every erased Type equals the one before. FixedAtoms:
+    `EnclosingAnonymous` crosses a held part's instance, `EnclosingContainer` a Closure's call signature only (BU-73), until
+    R7-P7b-3.
+  - Rejected: (b), a split encoding; per-path readers; P7-F8's formation limit; FixedAtoms reading the held row for every class (it
+    refuses every Closure Field of a Container with an Origin slot).
+  - Supersedes in part BU-60, BU-222, BU-73 (with R7-D3 D3-1's premise) and R4-M159, and the Front's f-ruling lines :13-15 (P7-F1
+    condition 1, as P7-F7 :169 records), :125 (P7-F5 ":92 and :93 stay V") and :208 (P7-F8 "These stay accepted: :92 and :93"), as
+    P7-F9 :236-237 records.
+  - **FailJoin (BU-156 as amended; d2 §2.2).** `FailJoin(at, kind)` (Binding.ControlFlow.cs:196) is the one record of a join or a
+    waited source that forms no Type: Position or Limit (Origins alone, SPEC 15.6.1) give the located `Unsupported_Kd` until G443,
+    any other kind `TypeMismatch_Kd`. Its sites: DecideResult (:420), DecideWaiting (Binding.ResultPropagation.cs:380),
+    ReportHeldConflicts (Binding.ResultPropagation.Parts.cs:173) and BU-156's arm (Binding.ResultPropagation.cs:613, as
+    `FailJoin(source, Position)`). Removed with G443's unit.
+  - **N3 (BU-156's arm; (q) 5).** The arm reads `FitsStructurallyAt` (OriginPart.Structural), so it judges a Function component's
+    Origin contract, which SameStructure does not: at a Function contract's Origins it records `TypeMismatch_Kd` where the fold's
+    kind is Position. G443's unit removes the arm.
+  - **Only the Origins unknown (C1; d2 §2.3; P7-F14 2).** Where a place's or an adapted position's sources differ only in Origins
+    (Position or Limit), the reader takes the fold's first source (`FirstSource`, Binding.ControlFlow.cs:146) as the structural
+    evidence: PositionType's `out structure` (Binding.ResultPropagation.Parts.cs:314), PlaceType's and PlaceOwnType's
+    `ref ComparisonFailureKind conflict` (Binding.ArgumentKinds.Wholes.cs:118, :237; a structural difference, from `exact` too,
+    still refuses as Shape), InferAdaptedParts (Binding.ArgumentKinds.Evidence.cs:390). IsWholeEvidence (Wholes.cs:72) keeps dev's
+    answer (any failure is no evidence): it runs outside a trial.
+  - **SlotSolution.OriginsAlone (new representation; P7-F15 Q3; temporary).** `internal bool OriginsAlone`
+    (Binding.ArgumentKinds.Solution.cs:132): the trial bound a place or an adapted position by structure while its sources' Origins
+    differ. Writers: the trial alone (BindWholes from PlaceType's kind, InferAdaptedParts). Readers: TryCandidate's verdict and
+    InferPayloads. Removal: G443's unit, with G886 for the shared unknown write. Declined: `solution.Unknown.Add` (skips the
+    argument's whole fit: oexk's NAO 14:12 would become Uns) and BU-86's `trialPending` (PendingOnEnvironment overwrites it).
+  - **BU-86 amended: a fourth kind, `PendingJudgmentKind.OriginsAlone`** (Binding.CandidateEvaluation.cs:40), written once by
+    TryCandidate's verdict (Binding.CallSelection.Candidates.cs:49-56) for a trial with SlotSolution.OriginsAlone that is neither
+    Inapplicable nor Error (an inapplicable candidate keeps its record), judged before UnformedSplit; it never writes the unformed
+    count. Temporary, removed with G443's unit.
+  - **BU-240 amended: `CallSelection.OriginsAlone`** (Binding.CallSelection.cs:30), returned by ClassifySelection before
+    UnformedSplit where an OriginsAlone candidate can affect the selection; BindCall records one located `Unsupported_Kd` at the
+    call (Binding.Calls.cs:295); an omitted base selection reads it as Unproven (Binding.ImplicitConstructors.cs:81). Temporary,
+    removed with G443's unit.
+  - **One member for "unknown only beyond its structure" (P7-F15 Q2 (b) and its condition).**
+    `EvaluatedCandidate.UnknownBeyondStructure => PremiseUnknown || OriginsAlone` (Binding.CandidateEvaluation.cs:464; SPEC 10.1,
+    15.6.1) is read by Ranked and ClassifySelection's PremisesOnly: an OriginsAlone candidate is ranked as the applicable
+    candidate it would be, and the call records the located `Unsupported_Kd` only when it can affect the selection.
+  - **C2 (d2 §2.4).** FitsPosition's typed-part arm (Binding.ArgumentKinds.Fit.cs:304) fits a part's late Type by the one
+    pre-selection entry, `FitsStructuralPartAt`; LateFits stays for LateArrayType and LateDictionaryType.
+  - **A local's Type is opened over its held row (design-b23-stop7 §1; B's ruling (t) 3; supersedes (m) Q1's OpenPart exception).**
+    LocalBorrowType's OpenPart (Binding.LocalRegions.Types.cs:282-305) walks `PartsOf(current)`: Origins at
+    `OriginArgumentVariance` (held indexes included) and Types at `PartVariance`, rebuilt through `RebuildParts`. Its gate and
+    MarkMerged's read `RelatesOrigin` (R7-M182's A1). cva (V) is accepted (dev `Unsupported_Kd` 5:20 + `NoApplicableOverload_Kd`
+    12:12; b2 `UnprovenOriginRelation_Kd` 11:9). cvoi (I) moves b2's `UnprovenOriginRelation_Kd` from 11:9 to 12:12, the call
+    `g()` (B's ruling (u)).
+  - **An own-frame read and an Origin-only instance read (design-b2a D; B's rulings (v) 2, (w)).** They are two Types whose erasure
+    is one with a null context (TyCtxt.EraseParts): key6's self.q and w.q. design-b2a D's second example is corrected:
+    b1-selfjoin's reads are one Type under `origin a == source` (SPEC 8.2.3): SubstituteOriginEqualities
+    (Binding.OriginDeclarations.cs:648) replaces `a` by `source` in other's parameter Type, and HeldContext
+    (TyCtxt.Substitutions.cs:186) tests the instance exactly, Origins included, so other.f is read in the own frame.
+  - **PLAN open issues (P7-F15 3 and the 18:33 rule):** oexl0's literal is fitted only after selection, so it records
+    `TypeMismatch_Kd` 10:40 where `NoApplicableOverload_Kd` 10:12 is allowed; InferPayloads (Binding.Enums.cs:835) keeps
+    `TypeMismatch_Kd` for a payload join that differs only in Origins (15.6.1 wants the interim); ojvar's hidden
+    `TransferRequired_Kd`.
+  - **Acceptance moves (Q13; M's A5 consent):** vbn (named in commit 2's design), and inv and invw (I; dev
+    `Unsupported_Kd` 5:20, b2 accepted, head `UnprovenOriginRelation_Kd` 11:23 with relation 11:17; B's ruling (s)), and cva (V;
+    dev rejected, head accepted; ruling (t) 3). o2c stays accepted under (b). PropertyBindingTest's V rows O3static, O4static,
+    n2b, n1static, N4 and x3bpkstatic (design-b2a §4's V row; dev the located `Unsupported_Kd` at the definition, head accepted),
+    and C17 w13fieldItemRaw (V; design-b2a §4 "w13 by run": dev `Unsupported_Kd` at `func pk` + MIR's at `s.p()`, head accepted).
+    The twins add (T `moves-h.md`, 12-01 05:2x): a1-view-join (I; dev accepted, head `Unsupported_Kd` 7:13) and b1x-selfjoin (I; dev
+    accepted, head `Unsupported_Kd` 11:17), stop7 §2 (c′)'s FailJoin; and design-b2a §4's V twins accepted at head (ar1v, cp1v,
+    f8-bound, k1v, cov, held, heldn, w4v, wa, c1v-same-id, rev e1v, rev e2v, rev op1v, cvjw, njsame, njw, nvav, ocallh1). b3a mix is
+    I (P7-F11; B's ruling (y)): commit 2 alone accepts it, so commit 2 lands only in one window with R7-P7b-3, whose head rejects
+    it (dev `Unsupported_Kd` 2:20 -> `UnprovenOriginRelation_Kd` 10:25, counted).
+  - **Record moves on I programs (O-560 (a); design-b2a §4's I row):** PropertyBindingTest O3, O4, n2, N4b, x1pk, x3pk, x5pk and
+    x9pk, the located `Unsupported_Kd` at the definition -> `UnprovenConstraint_Kd` at the use (x9pk at `v.p()`).
+  - **Record moves on I programs (Q13; not acceptance moves):** ojms and njxw, `TypeMismatch_Kd` 9:13 -> `Unsupported_Kd` 9:13,
+    as ojm and nj (ruling (t) 2); cvoi, dev `Unsupported_Kd` 5:20 and 12:12 + `TypeMismatch_Kd` 12:12 ->
+    `UnprovenOriginRelation_Kd` 12:12, moved by the OpenPart site (ruling (u) 1). oexl keeps `NoApplicableOverload_Kd` 10:12 (its
+    label; stop8 §5's cell corrected by (t) 1).
+  - **ComponentPolarity's held arm (B's ruling (x)).** An index past a Type's own components is a held part (HeldSlotVariance
+    through PartVariance) only where the Type has a held instance (TyCtxt.HeldInstance, Binding.OriginInference.cs
+    ComponentPolarity); a formed layer's index 0 keeps dev's polarity. PairAnnotationBindingTest w08 guards it.
+  - **CarriesOriginOrSlot (representation; R7-P7b-3 commit 3a).** BoundType.CarriesOriginOrSlot summarizes a Type's parts as PartsOf
+    reads them, its held row included. TyCtxt.Intern gives the constructor a context-less Closure's or Item's own frame
+    (TyCtxt.OwnFrame, the one rule HeldInstance also reads), and a held context's instance folds that flag too. Rejected: a
+    HeldInstance test at each gate (a second copy of the rule, and it misses a wrapped Closure).
+  - R7-P7b-3 (commit 3b): the declaration fixed point reads a stored Closure part as its captures, its call signature as its value
+    reads it at StoragePosition.Signature (SPEC 15:393), and each held part no Closure signature names (an Item's always) at an
+    invariant position (no use, 03:102; F's P7-F11 at the container's own frame); the occurrence variance reads the held row at
+    HeldSlotVariance; BU-73's UnimagedClosure, BoundProperty.Refusal and FixedAtoms' EnclosingContainer class go. Rejected:
+    HeldSlotVariance inside the fixed point (pending slots); a per-definition variance table; the fixed point reading only the
+    signature (P7-F11 (B)). `PartVariance(type, index, binding, use, comparison)` is the one owner of a Type part's variance, read
+    at the caller's relation scope (`(null, default)` the declaring one); RequirementPart, ComponentPolarity, RelationWalk and
+    CollectCallRelations read it and keep no copy of the component table, and a formed layer's target polarity is the layer's own
+    question (`IsInvariantLayer`). A Function Item Type's own components are invariant (SPEC 15.3.5, D-1507 New 1; O-591 (a)).
+    Rejected: a row in one copy of the table (three walks kept their own); reading the table at the declaring scope (it narrows
+    differently from a relation's scope).
+  - **Acceptance moves of R7-P7b-3 (Q13; the Middle's A5 consent, separate from commit 2's):** rr kv, r3 wsig, b3a wlet, r3 wsig2,
+    b3a kd, kdl and kc, rev gr2, G1529's R3r and j1r, b rev3 b-view-join-v, d3 kdt and sc3, and InferredClosures' 17 V rows (L2h, L2i,
+    L2j, L2k, R2, R3, R3c, N1, N1b, N3, N3d, N3e, f4d, h2, o1, O5, v1), and the reviewer's rev3 bxc (dev and commit 2
+    `UnprovenOriginRelation_Kd` 6:37); mix jointly with commit 2 (B's ruling (z) 5). Also (B's rulings (z9) 2-3, (z10)): s7rv kvov
+    (commit 2 `UnprovenOriginRelation_Kd` 11:25 -> accepted; kv's class through `o`'s covariant result) and vp1-vp3, vp5-vp7
+    (`U\b3a\vp\`; commit 2 `UnresolvedBinding_Kd` 6:5, vp3 also 7:5 -> accepted; V by the blind labels `U\b3a\vp-labels.md`, vp1,
+    vp2 and vp7 by R4-M159), which InstanceCollectorTest.EnclosingInstances' restored view-place rows pin.
+  - **Owner question O-591 (B's ruling (z10) 3-4; `U\q-closure-signature.md`): answered (a) at 11:46** (K's board line: "O-591 a").
+    A stored Closure's (or Function Item's) call signature counts as a stored Function Type's signature in SPEC 15:393, so the rows
+    above stand as written (D-1507).
+  - **Record moves on I programs (R7-P7b-3; counted):**
+    - mix: commit 2 accepts it; against dev, `Unsupported_Kd` 2:20 -> `UnprovenOriginRelation_Kd` 10:25.
+    - **mix's joint-landing cell (B's rulings (y) 3, (z) 5):** commits 2, 3a and 3b land in one window, so the window's net cell is
+      dev `Unsupported_Kd` 2:20 -> `UnprovenOriginRelation_Kd` 10:25 (I stays rejected; counted). No landed head accepts mix; commit
+      2's acceptance exists only between commits, and 3b's body corrects commit 2's body, which listed mix among the V moves.
+    - L2g and N3c: -> `UnprovenConstraint_Kd` at the `need` call.
+    - R1: -> `UnprovenConstraint_Kd` at `view.cb`.
+    - m1, m2, f4m, f4m-mk and v2: -> `UnprovenOriginRelation_Kd` only.
+    - G1529's j1rLocal: UB 9:5 -> FailJoin's located `Unsupported_Kd` 9:13; it stays rejected (B's ruling (z) 3).
+    - InferredClosures h1 (`need(view.h)`, I by B's ruling (z11): Holder does not opt in to Copy, and a bare Non-Copy Place never
+      Moves, SPEC 15:120): the AtLiteral `Unsupported_Kd` -> `TransferRequired_Kd` at `view.h`; it stays rejected (h2,
+      `need(view@move)`, is the V form).
+    - b2a rr kvi and s7src kvi (one program; B's ruling (z9) 1): one `UnprovenOriginRelation_Kd`, same code and relation ("x
+      outlives static"), moves site from 11:25 at `x` to 11:17 at `k@move` (Keep is now contravariant in `a` through k's parameter,
+      so the failing relation is read at `k`'s argument). No test pins the site.
+    - MirPublicationTest:311's re-source.
+  - **Q17 class 1 (records added on programs dev accepts):** b3a bu (7:36) and bo (7:26), d3 pkn (9:28) and the reviewer's rev3 bxn
+    (7:36); dev and commit 2 accept each. The landing message names them (B's ruling (z) 4).
+  - **kvi against dev:** commit 2 already removed dev's 3:20 (design-b3a §4's "kvi losing 3:20" cannot occur in this commit); commit
+    3b moves its one remaining record's site (above).
+  - **Commits 3c-1 and 3c-2 (design-b3c, rulings (z12), (z15)).** 3c-1 is behaviour-preserving (PartVariance the one
+    component-variance table, read at each caller's relation scope; the walks' copies go). 3c-2 adds
+    `BoundTypeKind.FunctionItem => Invariant` (SPEC 15.3.5, D-1507 New 1). **Counted moves (Q13; (z15) 5's family, each I, labelled
+    from SPEC before its run, accepted -> rejected):** u-f2i -> `UnprovenOriginRelation_Kd` 21:29; w-fi-i -> UOR 8:29; w-fi-src ->
+    UOR 8:28; the review's r1 (`two(G.eat<.. during r>, G.eat<.. during static>)`) -> UOR 5:34; cr (a stored Closure returning
+    `G.eat<ref/i32 during a>`) -> UOR 8:29; jn (a join of two `G.mk` instantiations) -> FailJoin's located `Unsupported_Kd` 4:13 (as
+    G1529's j1rLocal, (z) 3). Unchanged: w-fi-eq, r2 (V), w08 and the Middle's other nine twins. Pinned by
+    PropertyBindingTest.AStoredFunctionItemsInstantiationIsInvariant (5 rows; w-fi-i, w-fi-src, r1 fail on 3c-1).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
