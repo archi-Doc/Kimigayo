@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
@@ -201,6 +202,35 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Throws<CommandInputException>(() => this.Load(first, Path.Combine(this.directory, "missing")));
     }
 
+    // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
+    // spelling in Unicode scalar order; a solution's entries are selected paths too (PLAN G1289: a/A.kimi and a/A.KIMI).
+    [Theory]
+    [InlineData("A.kimi", "a.kimi", "A.kimi")]
+    [InlineData("A.kimi", "A.kimi", "a.kimi")]
+    [InlineData("a/A.KIMI", "S.kimisln")]
+    public void RepeatedPathsSelectOneUnitUnderTheSmallestSpelling(string selected, params string[] inputs)
+    {
+        Assert.SkipUnless(SourceIdentity.PathComparer.Equals("a", "A"), "The host compares paths without case.");
+        this.Write("a.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"a/A.kimi\" \"a/A.KIMI\"}");
+        Assert.Equal(this.Full(selected), Assert.Single(this.Select(inputs)));
+    }
+
+    // The gate above reads the owner's published fact; pinning it on each host keeps a defect in the owner from turning those rows into a
+    // skip.
+    [Fact]
+    public void TheHostPathComparisonIsPinned()
+        => Assert.Equal(OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, SourceIdentity.PathComparison);
+
+    // SPEC 23.2.3: a solution's entry, fully qualified or not, is selected as an absolute path without '.' or '..' segments (links
+    // unresolved), so two spellings of one project select one unit.
+    [Fact]
+    public void ASolutionsEntriesAreNormalizedBeforeTheyMerge()
+    {
+        this.Write("S.kimisln", $"Projects={{\"{this.directory.Replace('\\', '/')}/sub/../A.kimiproj\" \"A.kimiproj\"}}");
+        Assert.Equal(this.Full("A.kimiproj"), Assert.Single(this.Select("S.kimisln")));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -300,5 +330,15 @@ public sealed class SolutionInputTest : IDisposable
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, paths);
         solution.PrepareProject(null);
         return solution;
+    }
+
+    private string Full(string name) => Path.GetFullPath(Path.Combine(this.directory, name));
+
+    // The selection alone (LoadForBuild): no project loads.
+    private List<string> Select(params string[] names)
+    {
+        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        solution.LoadForBuild(null, new(), [.. names.Select(this.Full)]);
+        return solution.SolutionFile.Projects;
     }
 }

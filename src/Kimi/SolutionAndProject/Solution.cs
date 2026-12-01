@@ -2,6 +2,7 @@
 
 using Kimi.Checking;
 using Kimi.Command;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 using Tinyhand.IO;
 
@@ -62,13 +63,10 @@ public class Solution
 
             var baseDirectory = Path.GetDirectoryName(path);
             if (baseDirectory is not null)
-            {// Relative path to absolute path
+            {// SPEC 23.2.3: every entry, fully qualified or not, is absolute without '.' or '..' segments (links unresolved).
                 for (var i = 0; i < file.Projects.Count; i++)
                 {
-                    if (!Path.IsPathFullyQualified(file.Projects[i]))
-                    {
-                        file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
-                    }
+                    file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
                 }
             }
 
@@ -223,16 +221,11 @@ public class Solution
             }
         }
 
-        foreach (var x in projectList)
-        {
-            if (!this.SolutionFile.Projects.Contains(x))
-            {
-                this.SolutionFile.Projects.Add(x);
-            }
-        }
+        this.SolutionFile.Projects.AddRange(projectList);
 
 SolutionLoaed:
 
+        Retain(this.SolutionFile.Projects);
         if (this.SolutionFile.Projects.Count == 0)
         {
             logger?.GetWriter(LogLevel.Warning)?.Write(Hashed.Solution.NoProject);
@@ -248,7 +241,7 @@ SolutionLoaed:
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.Projects.ContainsKey(x) || this.LoadProject(logger, x) is not { } loaded)
+            if (this.LoadProject(logger, x) is not { } loaded)
             {
                 continue;
             }
@@ -351,6 +344,27 @@ SolutionLoaed:
             throw new CommandInputException(ex.Message);
         }
     }
+
+    // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
+    // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
+    // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder). The kept text is the native spelling, which records, project
+    // names and reads use; the '/' spelling is only the key (S1015's /3 reads it for unit.project).
+    private static void Retain(List<string> paths)
+    {
+        var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
+        foreach (var path in paths)
+        {
+            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(Spelling(path), Spelling(spelling)) < 0)
+            {
+                kept[path] = path;
+            }
+        }
+
+        paths.Clear();
+        paths.AddRange(kept.Values);
+    }
+
+    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
