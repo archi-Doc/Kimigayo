@@ -265,7 +265,8 @@ SolutionLoaed:
         return;
     }
 
-    /// <summary>Loads discovered project files or creates implicit single-source projects.</summary>
+    /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
+    /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
     /// <param name="logger">The project-load logger.</param>
     public void PrepareProject(ILogger? logger)
     {
@@ -300,7 +301,8 @@ SolutionLoaed:
     }
 
     // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
-    // options), else the project file; null after the project file's load records. It writes nothing else. Readers: PrepareProject and build --Native (BuildCommand).
+    // options), else the project file; null after the unit's load records, either kind (Project.ReportLoadFailure). It writes nothing
+    // else. Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
     {
         if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
@@ -310,7 +312,8 @@ SolutionLoaed:
 
         if (!File.Exists(input))
         {
-            throw new CommandInputException("Source file not found: " + input);
+            Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
+            return null;
         }
 
         try
@@ -319,8 +322,10 @@ SolutionLoaed:
         }
         catch (PlatformNotSupportedException ex)
         {
-            // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
-            throw new CommandInputException(ex.Message);
+            // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
+            // (PLAN G<next>: one Project loader).
+            Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+            return null;
         }
     }
 

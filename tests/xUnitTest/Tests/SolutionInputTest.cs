@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Build;
 using Kimi.Checking;
@@ -147,20 +146,25 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(Path.Combine(this.directory, "bin", TargetProfile.Windows.Target, "Single.O2.exe"), paths.Executable);
     }
 
+    // IMPL 20.3.1: an implicit project takes the host's target; on a host without one (the owner's fact, which
+    // CoreModelTest.HostIsTheRowThatRunsOnThisHost pins on Windows x64) its unit cannot be established: a failed unit after the host's
+    // note, not a selection error (SPEC 23.2.3; PLAN G1621).
     [Fact]
     public void ImplicitHostDefaultDoesNotChangeExplicitProjectSettings()
     {
         var source = this.Write("Single.kimi", "()");
-        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = new Solution(new Kimigayo(console));
         solution.LoadForBuild(null, new(), [source]);
-        if (OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64)
+        solution.PrepareProject(null);
+        if (TargetProfile.Host is { } host)
         {
-            solution.PrepareProject(null);
-            Assert.Equal(TargetProfile.Windows.Target, Assert.Single(Assert.Single(solution.Projects).Value.ProjectFile.Targets));
+            Assert.Equal(host.Target, Assert.Single(Assert.Single(solution.Projects).Value.ProjectFile.Targets));
         }
         else
         {
-            Assert.Throws<CommandInputException>(() => solution.PrepareProject(null));
+            Assert.Empty(solution.Projects);
+            Assert.Contains("An implicit project takes the host's target, and this host (", console.Text, StringComparison.Ordinal);
         }
 
         var configured = this.Write("Configured.kimiproj", "Targets={\"aarch64-pc-windows-msvc\"} OutputKind=\"Library\" Optimization=\"O0\"");
@@ -201,6 +205,23 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal("O2", projects[1].ProjectFile.Optimization);
         Assert.Throws<CommandInputException>(() => solution.PrepareRun());
         Assert.Throws<CommandInputException>(() => this.Load(first, Path.Combine(this.directory, "missing")));
+    }
+
+    // SPEC 23.2.3 (IMPL 20.3.1, 20.3.2; PLAN G1621): a selected input that cannot be loaded is a failed unit, its record, and the remaining
+    // units still load: a solution's missing source before another (L1) and before a project file that does not load (L2).
+    [Theory]
+    [InlineData("Z.kimi", "Source file not found: ")]
+    [InlineData("C.kimiproj", "Invalid project configuration '")]
+    public void AFailedUnitDoesNotEndLoading(string second, string record)
+    {
+        this.Write("C.kimiproj", "OutputKind=\"Invalid\"");
+        this.Write("S.kimisln", $"Projects={{\"A.kimi\" \"{second}\"}}");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        Assert.Empty(solution.Projects);
+        Assert.False(solution.Loaded);
+        Assert.Contains("Source file not found: " + this.Full("A.kimi"), console.Text, StringComparison.Ordinal);
+        Assert.Contains(record + this.Full(second), console.Text, StringComparison.Ordinal);
     }
 
     // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
@@ -373,9 +394,11 @@ public sealed class SolutionInputTest : IDisposable
         return path;
     }
 
-    private Solution Load(params string[] paths)
+    private Solution Load(params string[] paths) => this.Load(Compilation.CreateForTest().Kimigayo, paths);
+
+    private Solution Load(Kimigayo kimigayo, params string[] paths)
     {
-        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        var solution = new Solution(kimigayo);
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, paths);
         solution.PrepareProject(null);
         return solution;
