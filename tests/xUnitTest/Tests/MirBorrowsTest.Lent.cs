@@ -51,7 +51,7 @@ public sealed partial class MirBorrowsTest
     private const string Cond = "func cond() -> bool => true\n";
 
     // A struct holding a `during self` layer that reaches itself through an owning handle (SPEC 6.2 permits it), for the store-cycle rows
-    // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw).
+    // whose cycle runs through a payload (G1301 U1d: cyo, cyov, cyw, cyoqr).
     private const string CycleNode = "struct Node\n    internal var data: raw/u8 during self\n    internal var next: obj/Node\n";
 
     // The read's Place, as the row writes it (the body's local names, `_n` for a temp), and the positions A5 publishes for every Place of
@@ -88,6 +88,29 @@ public sealed partial class MirBorrowsTest
         var function = id == "pa" ? "g" : "f";
         var source = LentShapes + declarations + "func f(fresh: raw/u8)\n" + string.Concat(lines.Split('|').Select(static x => "    " + x + "\n"));
         Assert.Equal(position, string.Join("|", LentPositions(source, function, read).Positions));
+    }
+
+    // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e C2): borrows stored from one another round a loop through
+    // an owning handle's payload keep their own spans, so y, read through q, lists q's store outside the cycle and the open candidates (p's
+    // store from the parameter, and the paths round the cycle), not the store p's own span lists, which one span shared by the cycle would
+    // add (cyoqr, V: nothing moves or writes).
+    [Fact]
+    public void ACycleOfBorrowsThroughAPayloadKeepsEachMembersOwnLenders()
+    {
+        var source = LentShapes + CycleNode + """
+            func cyoqr(c: bool, r: ref/Node, k: obj/Node)
+                var p = r
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                let y = q@follow.data
+                usep(x)
+                usep(y)
+
+            """;
+        Assert.Equal("(*k).0|none", string.Join("|", LentPositions(source, "cyoqr", "(*q).0").Positions));
     }
 
     // G1301 U1 (its design section 5): A5's keys, forks, rows and their index allocate nothing on a program it checked before: a local
