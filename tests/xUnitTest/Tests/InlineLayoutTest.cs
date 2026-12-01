@@ -179,7 +179,7 @@ public class InlineLayoutTest
     // R7-C2e2 e2-5b (design-e25b-p0.md R1.5, F's CC-44): hw is invalid by SPEC 6.2 and 8.6.2, since W stores D.(C).Item, which D inherits
     // from B<W> as W, so W stores itself; D is C holds through B<W> (forming it reads no storage of W), so the required record is the
     // cycle's at W. The row pins dev's five records as a guard: those at D (11:1, 11:12) rest on no SPEC failure, and their removal is
-    // e2-5b commit 5's named record-selection move. Stored in an Array, the binding closes no cycle (hw-v). R7-P8b (DECISIONS R7-M<n>,
+    // e2-5b commit 5's named record-selection move. Stored in an Array, the binding closes no cycle (hw-v). R7-P8b (DECISIONS R7-M194,
     // Q13): `var s` reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
     [InlineData(Heir + "struct W\n    public var s: D.(C).Item\nstruct D : B<W>\n", "InvalidInlineLayout_Kd struct | InvalidConstraint_Kd var s: D.(C).Item | InvalidConstraint_Kd D.(C).Item | InvalidTypeFormation_Kd struct | InvalidConstraint_Kd B<W>")]
     [InlineData(Heir + "struct W\n    public var s: Array<D.(C).Item>\nstruct D : B<W>\n", "")]

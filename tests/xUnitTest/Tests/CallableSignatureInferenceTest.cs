@@ -693,7 +693,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     // guard is the plan's unit that makes the row pass: the row is Explicit until that unit lands and removes the marker.
     [Theory]
     // SPEC 10.8, 10.2, 7.7.4 (PLAN G356): an explicit Type argument fixes the parameter, so an Item at it is erased, alone and through a join; its
-    // result-position form it2 waits for PLAN's SPEC reading; it1 is a guard row (DECISIONS R7-M<n>).
+    // result-position form it2 waits for PLAN's SPEC reading; it1 is a guard row (DECISIONS R7-M194).
     [InlineData("guard", "gt1", ItemDeclarations + "    return g<(i64) -> i64>(twice)\n", "")]
     [InlineData("guard", "gt2", ItemDeclarations + "    return g<(i64) -> i64>(if c1 => twice else => twice)\n", "")]
     [InlineData("I3", "gt3", ItemDeclarations + "    return g<(i64) -> i64>(if c1 => twice else if c2 => func [] (v: i64) -> i64 => v else => func [] (v: i64) -> i64 => v)\n", "", Explicit = true)]
@@ -703,7 +703,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void AnItemIsErasedAtASlotAnExplicitTypeArgumentFixes(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // SPEC 10.5.3, 10.8, 10.3, 10.2 (DECISIONS R7-M<n>): a lone non-generic Item needs no S, so it is independently typable and binds T
+    // SPEC 10.5.3, 10.8, 10.3, 10.2 (DECISIONS R7-M194): a lone non-generic Item needs no S, so it is independently typable and binds T
     // to its Function Item Type; the expected result fills no bound slot, and the declaration erases the Item Type (10.2's erasure row).
     // No existing row pins it1's form.
     [Theory]
@@ -729,7 +729,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void AnItemArgumentKeepsItsItemTypeAndTheExpectedResultErasesIt(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
-    // SPEC 10.1 step 6, 10.4 step 4 (DECISIONS R7-M<n>): the first result is admitted by its erasure, so fewer defaults select it.
+    // SPEC 10.1 step 6, 10.4 step 4 (DECISIONS R7-M194): the first result is admitted by its erasure, so fewer defaults select it.
     [Fact]
     public void AnErasedResultKeepsItsCandidateInTheRanking()
         => ScalarEmissionTest.EmitFixture("CallableSignatureErasedResult", "func twice(v: i64) -> i64 => v\nfunc thrice(v: i64) -> i64 => v + 1\nfunc sel<T>(value: T) -> T => value@move\nfunc sel<T>(value: T, tag: i32 = 0) -> (i64) -> i64 => thrice\nlet v: (i64) -> i64 = sel(twice)\nrequire v(1) == 1 else => $abort(\"selection\")", string.Empty);

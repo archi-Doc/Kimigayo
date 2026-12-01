@@ -963,7 +963,7 @@ public partial class CallableOriginForwardingTest
     // another open region does not reopen it (r1a-fill-later; r1a-fill-inv, the
     // `let` declaration having fixed it, 15.4.4, though `u@follow = g` makes that open region static). G1030 keeps a region a later write
     // can bound (r1a-inv, under `uniq`), one with a recorded bound (r1a-fill-before, pick's slot region) and a `var` region a later
-    // assignment may still refute (r1a-var-late, valid by O-406 (a) as v-late-q), at a call's erased result too (DECISIONS R7-M<n>:
+    // assignment may still refute (r1a-var-late, valid by O-406 (a) as v-late-q), at a call's erased result too (DECISIONS R7-M194:
     // rv-v and rv2 valid, rv invalid by its later assignment, O-575 (a)).
     [InlineData("r1a-ocall", R1aApply + R1aConstant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n", "UnprovenConstraint_Kd k")]
     [InlineData("r1a-ocall-ok", "func applyG<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\n" + R1aConstant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = applyG(k@ref)\n", "")]

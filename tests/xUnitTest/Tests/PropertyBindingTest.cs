@@ -743,7 +743,7 @@ public partial class PropertyBindingTest
     // Place keeps the Type its binding read (BoundMatch.SubjectType), so MIR builds the match. PLAN G1321 (Q13, F's G1321-7): the late
     // recheck judges only the root `.A(let n)`, so `.B`'s InvalidConstraint_Kd, which read E's failed clause, is gone: G1321's late form,
     // a dependent record as c1t's is (PatternBindingTest). PLAN G1278 (G1278-A, Q13; F's G1278-1 Q-B (a)): a match never judges its
-    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M<n>, Q13): `var e`
+    // Subject Type, which `w.e` carries, so the root's InvalidConstraint_Kd at `.A(let n)` goes. R7-P8b (DECISIONS R7-M194, Q13): `var e`
     // reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
     [InlineData(HiddenCaseGetter + Run + "    return match w.e\n        .A(let n) => n\n        .B => 0\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]
     [InlineData(HiddenCaseGetter + Run + "    var total = 0\n    loop\n        match w.e\n            .A(let n) => total += n\n            .B => exit\n    return total\n", "InaccessibleBinding_Kd enum; InaccessibleBinding_Kd T is Hidden; InvalidConstraint_Kd var e: E<Source> = .B; InvalidTypeFormation_Kd .B; TransferRequired_Kd storage")]

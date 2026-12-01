@@ -72,7 +72,7 @@ public class InferredPropertyAccessBindingTest
     // PLAN G375: an inferred Property's initializer demands a signature in the header loop. An Unknown there is not kept, and no Proven is kept before
     // the first ValidateConformances: a failure before the bodies (S's inline layout) turns it, so a body's read computes. PLAN G1278
     // (G1278-A, Q13): the declarations and names that carry the written `Box<S>` restate nothing (6 -> 4 UnsatisfiedConstraint_Kd).
-    // R7-P8b (DECISIONS R7-M<n>, Q13): `let a` reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on
+    // R7-P8b (DECISIONS R7-M194, Q13): `let a` reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on
     // itself (rule W, Rest).
     [Theory]
     [InlineData(EarlyUnknown, "1*DeclarationOrderWarning_Kd 2*NoApplicableOverload_Kd 4*UnsatisfiedConstraint_Kd")] // DECISIONS: G572 U2a (Q13): Refuted at Final
