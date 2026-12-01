@@ -4,12 +4,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using Arc.Unit;
 using Kimi;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.Unit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -69,7 +69,7 @@ public sealed class CommandExecutionTest : IDisposable
         Action fail = origin == "selection, unlisted" ? () => throw new FormatException("The host's console failed.") : DiagnosticContractTest.DiagnosticConsole.Fail;
         var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, fail) };
         var kimigayo = new Kimigayo(console);
-        var project = this.Write("Hello");
+        var project = Write(this.directory, "Hello");
         var exit = await this.Execute(origin, kimigayo, project);
 
         Assert.Equal(1, exit);
@@ -91,7 +91,7 @@ public sealed class CommandExecutionTest : IDisposable
     {
         var ownLine = false;
         var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("No solution or project files found", () => ownLine = true) };
-        var exit = await this.Execute("two input failures", new Kimigayo(console), this.Write("Hello"));
+        var exit = await this.Execute("two input failures", new Kimigayo(console), Write(this.directory, "Hello"));
 
         Assert.Equal(1, exit);
         Assert.True(ownLine);
@@ -107,7 +107,7 @@ public sealed class CommandExecutionTest : IDisposable
         var kimigayo = new Kimigayo(console);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        await new BuildCommand(null!, kimigayo, new Solution(kimigayo)).Execute([this.Write("Hello")], cancelled.Token);
+        await new BuildCommand(null!, kimigayo, new Solution(kimigayo)).Execute([Write(this.directory, "Hello")], cancelled.Token);
         var exit = Environment.ExitCode;
         Environment.ExitCode = 0;
         Assert.Equal(130, exit);
@@ -121,7 +121,7 @@ public sealed class CommandExecutionTest : IDisposable
         var kimigayo = new Kimigayo(new DiagnosticContractTest.DiagnosticConsole());
         var calls = 0;
         kimigayo.RunEnded = () => calls++;
-        var project = this.Write("Hello");
+        var project = Write(this.directory, "Hello");
         File.WriteAllText(Path.ChangeExtension(project, ".kimi"), "func f( => ()");
         Environment.ExitCode = 0;
         await new RunCommand(null!, kimigayo, new Solution(kimigayo)).Execute([project], TestContext.Current.CancellationToken);
@@ -238,6 +238,14 @@ public sealed class CommandExecutionTest : IDisposable
         Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
     }
 
+    private static string Write(string directory, string name)
+    {
+        var file = Path.Combine(directory, name + ".kimiproj");
+        File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/{name}.ll\"");
+        File.WriteAllText(Path.Combine(directory, name + ".kimi"), "::Kimi.Console.writeLine(\"Hello\")");
+        return file;
+    }
+
     private async Task<int> Execute(string origin, Kimigayo kimigayo, string project)
     {
         var token = TestContext.Current.CancellationToken;
@@ -262,7 +270,7 @@ public sealed class CommandExecutionTest : IDisposable
                 await build.Execute(["--Native", "app.link.json"], token);
                 break;
             case "run selection":
-                this.Write("Other");
+                Write(this.directory, "Other");
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", this.directory], token);
                 break;
             case "manifest":
@@ -341,15 +349,7 @@ public sealed class CommandExecutionTest : IDisposable
         return exit;
     }
 
-    private string Write(string name)
-    {
-        var file = Path.Combine(this.directory, name + ".kimiproj");
-        File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputPath=\"out/{name}.ll\"");
-        File.WriteAllText(Path.Combine(this.directory, name + ".kimi"), "::Kimi.Console.writeLine(\"Hello\")");
-        return file;
-    }
-
-    // kimi test runs in process and redirects the process-global Console.Out while it runs, so its rows run alone (ConsoleIsolationCollection).
+    // Its rows replace the process-global Console.Out and Console.Error, so they run alone (ConsoleIsolationCollection).
     [Collection<ConsoleIsolationCollection>]
     public sealed class ConsoleTests : IDisposable
     {
@@ -428,10 +428,10 @@ public sealed class CommandExecutionTest : IDisposable
 
         // The removed options (Tatara B6b4, decision 20; design §5.2 rows 1, 2 and 4, C4, N4-2, N4-3; C-449 B1, N1): a command other than
         // test whose arguments name --ToolchainRoot or --LlvmBin, in any spelling the reader names an option by (KimiOptions.Read),
-        // fails before its work as its input error (CommandExecution), toolchain verify included: each occurrence's text on standard
-        // error, nothing on standard output (check --Format json writes no document), no file written, exit 1. The reader reads an option
-        // word after -- (an input word: no Kimi command forwards arguments after it, run takes no program arguments, IMPL 20.3; the
-        // owner's O-526), and the parser hands on nothing after an unenclosed | (it parses the first command only).
+        // fails before its work as its input error (CommandExecution), toolchain verify included: each occurrence's text on the console
+        // (standard error), nothing on standard output (check --Format json writes no document), no file written, exit 1. The reader
+        // reads an option word after -- (an input word: no Kimi command forwards arguments after it, run takes no program arguments,
+        // IMPL 20.3; the owner's O-526), and the parser hands on nothing after an unenclosed | (it parses the first command only).
         [Theory]
         [InlineData("build <lib> --ToolchainRoot C:\\tc", "--ToolchainRoot")]
         [InlineData("toolchain verify --ToolchainRoot x", "--ToolchainRoot")]
@@ -469,12 +469,13 @@ public sealed class CommandExecutionTest : IDisposable
 
             var exit = Environment.ExitCode;
             Environment.ExitCode = 0;
-            var texts = stderr.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(x => x.Contains(" was removed: ", StringComparison.Ordinal));
+            var texts = console.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Where(x => x.Contains(" was removed: ", StringComparison.Ordinal));
             Assert.Equal(removed.Select(x => x + " was removed: Kimi carries its toolchain."), texts);
             if (removed.Length != 0)
             {
                 Assert.Equal(1, exit);
-                Assert.Equal(string.Empty, stdout.ToString() + console.Text);
+                Assert.Equal(string.Empty, stdout.ToString() + stderr);
+                Assert.DoesNotContain("Project: ", console.Text, StringComparison.Ordinal);
                 Assert.Equal(files, TataraCommandTest.Files(this.directory));
             }
         }
@@ -497,8 +498,8 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // test reports a removed option as its invalid option (Tatara B6b4, C-449 B1; IMPL 20.6.4: 2 for invalid options; 20.6.2: the
-        // result document under --Format json, read in any spelling): the removal's text where test reports its errors, on standard
-        // error or in the document, and no file written.
+        // result document under --Format json, read in any spelling): the removal's text where test reports its errors, on the console
+        // (standard error) or in the document, and no file written.
         [Theory]
         [InlineData("--LlvmBin x", false)]
         [InlineData("--format json -llvmbin x", true)]
@@ -507,7 +508,8 @@ public sealed class CommandExecutionTest : IDisposable
             var folder = Path.Combine(this.directory, "Lib");
             TataraCommandTest.WriteLibrary(folder);
             var files = TataraCommandTest.Files(this.directory);
-            var product = TataraCommandTest.Unit(new());
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
             var (output, error) = (Console.Out, Console.Error);
             using var stdout = new StringWriter();
             using var stderr = new StringWriter();
@@ -533,11 +535,12 @@ public sealed class CommandExecutionTest : IDisposable
                 using var document = JsonDocument.Parse(stdout.ToString());
                 Assert.Equal(text, Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetString());
                 Assert.Equal(2, document.RootElement.GetProperty("exitCode").GetInt32());
-                Assert.DoesNotContain(text, stderr.ToString(), StringComparison.Ordinal);
+                Assert.DoesNotContain(text, console.Text + stderr, StringComparison.Ordinal);
             }
             else
             {
-                Assert.Equal(text, stderr.ToString().Trim());
+                Assert.Equal(text, console.Text.Trim());
+                Assert.Equal(string.Empty, stderr.ToString());
             }
 
             Assert.Equal(files, TataraCommandTest.Files(this.directory));
@@ -546,12 +549,14 @@ public sealed class CommandExecutionTest : IDisposable
         // The one option table (KimiOptions; IMPL 20.3, 20.3.2, 20.5, 20.6.2; the owner's O-525, O-526 and O-527; PLAN G1236, G1237) at the
         // command line, on a Windows x64 library project with one test case: each row's exit code and a text of the stream it writes. test
         // reads the table as every command does (names in any case, with any dashes); an invalid option (unknown, outside its command's
-        // rows, repeated, without its value or with a value outside its listed set) is reported on standard error where it is read: by
-        // every other command each, before its work (1), by test its first (2); --filter takes no option word as its value; the default
-        // command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted option word is an
-        // option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a command's name is its
-        // reader's (R9-M<n>): --help is an option no command takes, help an input, which the synopsis takes or reports (IMPL 20.3, 20.3.1).
-        // On a standard error row, standard error is the row's whole text and standard output the row's output (test's summary line).
+        // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
+        // is read: by every other command each, before its work (1), by test its first (2); --filter takes no option word as its value;
+        // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
+        // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
+        // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
+        // reports (IMPL 20.3, 20.3.1).
+        // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
+        // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
         // test's document still reads --Format, nothing is stored, and check writes no document.
         [Theory]
@@ -559,38 +564,38 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("test <lib> --Format JSON --list", 0, "stdout", "\"operation\": \"list\"")]
         [InlineData("test <lib> --target <win> --list", 0, "stdout", "Lib.kimiproj::passes")]
         [InlineData("test <lib> -list", 0, "stdout", "Lib.kimiproj::passes")]
-        [InlineData("test <lib> --list true", 2, "stderr", "Test accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --Formats json --list", 2, "stderr", "Unknown option: --Formats", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --bogus", 2, "stderr", "Unknown option: --bogus", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --filter --LlvmBin --list", 2, "stderr", "Missing value: --filter", "Selected 0; exit 2.")]
-        [InlineData("check <lib> --bogus", 1, "stderr", "Unknown option: --bogus")]
-        [InlineData("check <lib> --Target=x", 1, "stderr", "Unknown option: --Target=x")]
-        [InlineData("check <lib> --Target <win> --Target <win>", 1, "stderr", "Repeated option: --Target")]
-        [InlineData("check <lib> --Debug true --debug false", 1, "stderr", "Repeated option: --Debug")]
-        [InlineData("build <lib> --Format json", 1, "stderr", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Format json", 1, "stderr", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Debug true", 1, "stderr", "Unknown option: --Debug")]
-        [InlineData("restore <lib> --locked true", 1, "stderr", "Unknown option: --locked")]
-        [InlineData("check <lib> --Target --LlvmBin", 1, "stderr", "Missing value: --Target\n--LlvmBin was removed: Kimi carries its toolchain.")]
-        [InlineData("check <lib> --Debug", 1, "stderr", "Missing value: --Debug")]
-        [InlineData("check <lib> --Debug yes", 1, "stderr", "Invalid value: --Debug yes")]
-        [InlineData("--Target x", 1, "stderr", "Unknown option: --Target")]
-        [InlineData("tatara --Target x", 1, "stderr", "Unknown option: --Target\nUnexpected input: x. Use kimi help tatara.")]
+        [InlineData("test <lib> --list true", 2, "report", "Test accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --Formats json --list", 2, "report", "Unknown option: --Formats", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --bogus", 2, "report", "Unknown option: --bogus", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --filter --LlvmBin --list", 2, "report", "Missing value: --filter", "Selected 0; exit 2.")]
+        [InlineData("check <lib> --bogus", 1, "report", "Unknown option: --bogus")]
+        [InlineData("check <lib> --Target=x", 1, "report", "Unknown option: --Target=x")]
+        [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
+        [InlineData("check <lib> --Debug true --debug false", 1, "report", "Repeated option: --Debug")]
+        [InlineData("build <lib> --Format json", 1, "report", "Unknown option: --Format")]
+        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format")]
+        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug")]
+        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked")]
+        [InlineData("check <lib> --Target --LlvmBin", 1, "report", "Missing value: --Target\n--LlvmBin was removed: Kimi carries its toolchain.")]
+        [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
+        [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
+        [InlineData("--Target x", 1, "report", "Unknown option: --Target")]
+        [InlineData("tatara --Target x", 1, "report", "Unknown option: --Target\nUnexpected input: x. Use kimi help tatara.")]
         [InlineData("run <lib> -- --no-build", 1, "console", "Input not found")]
         [InlineData("check <lib> \"--Target\" <win>", 0, "console", "")]
         [InlineData("CHECK <lib>", 0, "console", "")]
-        [InlineData("build --help", 1, "stderr", "Unknown option: --help")]
-        [InlineData("test --help", 2, "stderr", "Unknown option: --help", "Selected 0; exit 2.")]
-        [InlineData("lsp --help", 1, "stderr", "Unknown option: --help")]
-        [InlineData("toolchain help", 1, "stderr", "Unexpected input: help. Use kimi help toolchain.")]
-        [InlineData("tatara Help", 1, "stderr", "Unexpected input: Help. Use kimi help tatara.")]
-        [InlineData("lsp help", 1, "stderr", "Unexpected input: help. Use kimi help lsp.")]
+        [InlineData("build --help", 1, "report", "Unknown option: --help")]
+        [InlineData("test --help", 2, "report", "Unknown option: --help", "Selected 0; exit 2.")]
+        [InlineData("lsp --help", 1, "report", "Unknown option: --help")]
+        [InlineData("toolchain help", 1, "report", "Unexpected input: help. Use kimi help toolchain.")]
+        [InlineData("tatara Help", 1, "report", "Unexpected input: Help. Use kimi help tatara.")]
+        [InlineData("lsp help", 1, "report", "Unexpected input: help. Use kimi help lsp.")]
         [InlineData("build help", 1, "console", "Input not found")]
         [InlineData("Default", 1, "console", "Unknown command 'Default'. Use kimi help to list the commands.")]
         [InlineData("version", 0, "console", "<version>")]
         [InlineData("test <lib> --list --allow-empty --Format json --filter Arith<D800>", 2, "stdout", "\"Invalid argument 7: not well-formed UTF-16\"")]
-        [InlineData("test <lib> --list --results-dir R<D800>", 2, "stderr", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
-        [InlineData("check <lib> --Format json --Target x<D800>", 1, "stderr", "Invalid argument 5: not well-formed UTF-16")]
+        [InlineData("test <lib> --list --results-dir R<D800>", 2, "report", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
+        [InlineData("check <lib> --Format json --Target x<D800>", 1, "report", "Invalid argument 5: not well-formed UTF-16")]
         public async Task AnOptionIsReadByTheOneTable(string line, int expected, string stream, string text, string standardOutput = "")
         {
             var project = WriteTests(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), string.Empty);
@@ -617,9 +622,10 @@ public sealed class CommandExecutionTest : IDisposable
             var exit = Environment.ExitCode;
             Environment.ExitCode = 0;
             Assert.Equal(expected, exit);
-            if (stream == "stderr")
+            Assert.Equal(string.Empty, stderr.ToString());
+            if (stream == "report")
             {
-                Assert.Equal(text, stderr.ToString().ReplaceLineEndings("\n").TrimEnd());
+                Assert.Equal(text, console.Text.TrimEnd());
                 Assert.Equal(standardOutput, stdout.ToString().ReplaceLineEndings("\n").TrimEnd());
             }
             else
@@ -628,7 +634,7 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // A help request at the command word (help, -help or --help in any case, then a command's name or none; R9-M<n>, IMPL silent) is
+        // A help request at the command word (help, -help or --help in any case, then a command's name or none; R9-M20, IMPL silent) is
         // answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's for no name,
         // a name no command has or an option word; the words after the name are not read. Standard output is the usage and a line end,
         // standard error and the console are empty, no command runs and the exit code is 0.
@@ -668,6 +674,60 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(string.Empty, console.Text);
         }
 
+        // Standard output carries only a command's product, written by its owner, and every report goes to standard error through the
+        // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M25), on the CLI's own unit with its
+        // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
+        // Windows target), an unknown command (p9); test's Input error beside its summary (p10); check --Format json's document (g1);
+        // the version line (v1); a native build's protocol line (n1). Each row: the exit code, the text each stream holds (escapes
+        // surround a colored report) and absent from the other stream; an empty text, an empty stream.
+        [Theory]
+        [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
+        [InlineData("run --no-build <hello>", 1, "No built Application is available.", "")]
+        [InlineData("bulid", 1, "Unknown command 'bulid'. Use kimi help to list the commands.", "")]
+        [InlineData("test <dir>/missing.kimi", 2, "Input not found", "Selected 0; exit 2.")]
+        [InlineData("check <dir>/missing.kimi --Format json", 1, "", nameof(DiagnosticCode.ProjectLoadFailed_Kd))]
+        [InlineData("", 0, "", "Kimi (<version>) by archi-Doc")]
+        [InlineData("build --Native <dir>/missing.link.json <dir>/Hello.kimi", 1, "", "[\"Failure\",")]
+        public async Task AReportIsWrittenToStandardErrorAndAProductToStandardOutput(string line, int expected, string report, string product)
+        {
+            Assert.SkipUnless(!line.Contains("--no-build", StringComparison.Ordinal) || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var hello = Write(this.directory, "Hello");
+            var unit = (CommandUnit.Product)new CommandUnit.Builder().Build();
+            var (output, error) = (Console.Out, Console.Error);
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            try
+            {
+                Environment.ExitCode = 0;
+                line = line.Replace("<hello>", hello, StringComparison.Ordinal).Replace("<dir>", this.directory, StringComparison.Ordinal);
+                await unit.Execute(line, unit.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Console.SetOut(output);
+                Console.SetError(error);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            Assert.Equal(expected, exit);
+            product = product.Replace("<version>", CompilerRelease.Version, StringComparison.Ordinal);
+            foreach (var (text, stream, other) in new[] { (report, stderr.ToString(), stdout.ToString()), (product, stdout.ToString(), stderr.ToString()) })
+            {
+                if (text.Length == 0)
+                {
+                    Assert.Equal(string.Empty, stream);
+                }
+                else
+                {
+                    Assert.Contains(text, stream, StringComparison.Ordinal);
+                    Assert.DoesNotContain(text, other, StringComparison.Ordinal);
+                }
+            }
+        }
+
         // kimi test's selection (IMPL 20.6.4: "2: invalid options, settings or selection"): a missing input and a solution file nested
         // deeper than the configuration reader reads (the file's failure, never the runner's 3).
         [Theory]
@@ -691,7 +751,8 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // SPEC 23.2.3 (IMPL 20.6.1, 20.6.4; PLAN G1621): a selected unit that does not load is a failed unit: its record and one errors
-        // entry, exit 2, and every loaded project is still prepared (B's own entry); no case runs.
+        // entry, exit 2, and every loaded project is still prepared (B's own entry); no case runs. The text report prints the errors
+        // entries on the console (standard error) after every record, so they are its last lines, each once (R9-M25).
         [Fact]
         public async Task AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation()
         {
@@ -703,7 +764,11 @@ public sealed class CommandExecutionTest : IDisposable
             using var stdout = new StringWriter();
             var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), ["--Target", TargetProfile.Windows.Target, input], stdout, TestContext.Current.CancellationToken);
             Assert.Equal(2, exit);
-            Assert.Equal(["Every selected project must load successfully.", "Test semantic verification failed: B"], stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            string[] entries = ["Every selected project must load successfully.", "Test semantic verification failed: B"];
+            var lines = console.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(entries, lines[^2..]);
+            Assert.All(entries, entry => Assert.Single(lines, x => x == entry));
+            Assert.Equal(string.Empty, stderr);
             Assert.Contains("Source file not found: " + Path.Combine(this.directory, "A.kimi"), console.Text, StringComparison.Ordinal);
         }
 
@@ -715,7 +780,8 @@ public sealed class CommandExecutionTest : IDisposable
         // the host rule comes before the run directory (TestRefusesATargetThisHostDoesNotRunAfterListing).
         // Exit 2, the command's own fault (DIAGNOSTICS rule 9): one CheckFaulted_Kd rendered and its code and message as the result's one
         // errors entry, for the host's console throwing at the "Project: " line (F1, in text and in the document) and at the native
-        // build's "Built: " report (F2). No production seam: the console is the host's.
+        // build's "Built: " report (F2). No production seam: the console is the host's. The text report prints its entries on the
+        // console (standard error; Entries), and nothing reaches standard error past it.
         [Theory]
         [InlineData("project", 2, "No test cases match the selection.", "--list", "--filter", "zzz")]
         [InlineData("identity", 2, "B: Conflicting project identity; configure distinct TestProjectId values: Same", "--list")]
@@ -767,21 +833,21 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             Assert.Equal(expected, exit);
             using var document = options.Contains("json") ? JsonDocument.Parse(stdout.ToString()) : null;
-            var errors = document?.RootElement.GetProperty("errors").EnumerateArray().Select(x => x.GetString()!).ToArray() ??
-                stderr.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var errors = document?.RootElement.GetProperty("errors").EnumerateArray().Select(x => x.GetString()!).ToArray() ?? Entries(console.Text);
+            Assert.Equal(string.Empty, stderr.ToString());
             if (origin.EndsWith(": ", StringComparison.Ordinal))
             {
-                Assert.Equal(2, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length);
+                Assert.Equal(document is null ? 3 : 2, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length); // The record, and the text report's entry.
                 Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd) + ": " + DiagnosticFaults.MessagePrefix + DiagnosticFaults.Describe(DiagnosticFault.Exception), Assert.Single(errors));
             }
             else
             {
-                Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), console.Text + stderr, StringComparison.Ordinal);
+                Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), console.Text, StringComparison.Ordinal);
                 Assert.StartsWith(message ?? string.Empty, errors[0], StringComparison.Ordinal);
                 Assert.True(message is null || errors.Length == 1);
             }
 
-            Assert.True(message?.StartsWith("Invalid path", StringComparison.Ordinal) != true || console.Text.Length == 0, console.Text);
+            Assert.True(message?.StartsWith("Invalid path", StringComparison.Ordinal) != true || console.Text.Trim() == errors[0], console.Text);
             Assert.Equal(origin == "unreadable", console.Text.Contains("' could not be loaded: ", StringComparison.Ordinal));
             Assert.Equal(origin == "identity", stdout.ToString().Contains(" C.kimiproj::passes", StringComparison.Ordinal));
         }
@@ -793,7 +859,8 @@ public sealed class CommandExecutionTest : IDisposable
         // storage, whose result keeps the run's own exit code and errors (n1); after the host's console failed at the "Project: " line, a
         // second record (c1); a cancelled listing (t130); a results directory that names a file (t3). Each row: the exit, one record per
         // fault in the Kimigayo console and none on standard output, and the report's own errors entry printed nowhere, while the text
-        // report prints the others (c1's first fault, t3's storage messages). No production seam: both consoles are the host's.
+        // report prints the others (c1's first fault, t3's storage messages naming the results path) on the console (Entries), and
+        // nothing on standard error. No production seam: the console is the host's, and the text report prints the other entries there.
         [Theory]
         [InlineData("listing", "Selected ", 2, 1, "--list")]
         [InlineData("document", "{", 2, 1, "--list", "--format", "json")]
@@ -817,11 +884,13 @@ public sealed class CommandExecutionTest : IDisposable
             var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, .. options], stdout, origin == "cancelled" ? new(true) : TestContext.Current.CancellationToken);
 
             Assert.Equal(expected, exit);
-            Assert.Equal(faults, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+            Assert.Equal(string.Empty, stderr);
+            Assert.Equal((2 * faults) - 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1); // Each record, and each printed entry.
             Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), stdout.ToString(), StringComparison.Ordinal);
-            var errors = stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var errors = Entries(console.Text);
             Assert.Equal(faults - 1, errors.Count(x => x.StartsWith(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal)));
             Assert.Equal(origin is "Project: " or "results file", errors.Length != 0);
+            Assert.Equal(origin == "results file", console.Text.Contains(Path.Combine(this.directory, "A", "tests.kimi"), StringComparison.Ordinal));
             Assert.Equal(origin is "listing" or "run" or "results file", stdout.ToString().Contains(" A.kimiproj::passes", StringComparison.Ordinal));
             if (origin == "run")
             {
@@ -873,14 +942,13 @@ public sealed class CommandExecutionTest : IDisposable
                 (third.GetProperty("started").GetBoolean(), third.GetProperty("termination").GetString(), third.GetProperty("notStartedReason").ValueKind, third.GetProperty("managementErrors").GetArrayLength()));
         }
 
-        // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console, ConsoleService,
-        // which writes through Console.Out (s1): the step restores Console.Out after its report, so the record never reaches standard
-        // output.
+        // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console,
+        // StandardErrorConsole, which writes through Console.Error (s1; R9-M25): the console alone keeps the record off standard output.
         [Fact]
         public async Task TheResultStepRendersItsFaultOnStandardError()
         {
             var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
-            var kimigayo = new Kimigayo(new ConsoleService());
+            var kimigayo = new Kimigayo(new StandardErrorConsole());
             using var stdout = new FailingOutput { FailingLine = "Selected " };
             var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), ["--list", input], stdout, TestContext.Current.CancellationToken);
 
@@ -928,8 +996,11 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Contains("::passes", stdout.ToString(), StringComparison.Ordinal); // Listed, or reported NOT STARTED by the run.
             Assert.Equal(!list, stdout.ToString().Contains("NOT STARTED ", StringComparison.Ordinal));
             Assert.Equal(!list, console.Text.Contains(nameof(DiagnosticCode.Unsupported_Kd), StringComparison.Ordinal));
-            string[] errors = list ? [] : ["This host does not run the test target: A"]; // The result's one errors entry (C-575 N2).
-            Assert.Equal(errors, stderr.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            const string entry = "This host does not run the test target: A"; // The result's one errors entry (C-575 N2), the console's last line.
+            var lines = console.Text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(list ? 0 : 1, lines.Count(x => x == entry));
+            Assert.True(list || lines[^1] == entry, console.Text);
+            Assert.Equal(string.Empty, stderr.ToString());
             Assert.False(Directory.Exists(Path.Combine(this.directory, "A", "bin")));
         }
 
@@ -1236,6 +1307,17 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             return (exit, stderr.ToString());
         }
+
+        // The errors entries a text report prints among a test run's console lines (R9-M25; review r2 O1): every non-empty line but a
+        // status line this path writes ("Project: ", Solution; "Built: ", the native build's report), a record's line (its head ends with
+        // its code, Kimigayo.Render; its Note) and a project's load reason (Project.Load). A line of anything else, Tatara's success
+        // Warning or a record of another code, reads as an entry and fails its row.
+        private static string[] Entries(string console)
+            => console.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Where(static x => !x.StartsWith("Project: ", StringComparison.Ordinal) && !x.StartsWith("Built: ", StringComparison.Ordinal)
+                    && !x.EndsWith(" : " + nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal) && !x.StartsWith("Note: ", StringComparison.Ordinal)
+                    && !x.Contains("' could not be loaded: ", StringComparison.Ordinal))
+                .ToArray();
 
         // test --list --format json of the input (no native build): the exit code and the result document.
         private async Task<(int Exit, JsonDocument Document)> List(string input)
