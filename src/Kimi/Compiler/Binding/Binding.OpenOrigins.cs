@@ -332,7 +332,7 @@ public sealed partial class Binding
     // adds, so the nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
         => IsCallRegion(region) && region.Binder is { BoundType: { } result } && !this.HasRecordedBound(region) &&
-            this.OccurrenceVariance(result, region, this) == OriginVariance.Covariant;
+            this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
     // result Origin P8 publishes where a source was left out: a region of the calling body that only the call's result names, so with no
@@ -366,26 +366,27 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer && OpensAsSlotRegion(outer) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
                 var covariant = OriginArgumentPolarity(type, i, polarity, this) == 1;
-                origins[i] = covariant && OpensAsSlotRegion(type.OriginArguments[i])
-                    ? this.OpenSlotOrigin(type.OriginArguments[i], this.SlotRegion(call, slot, ordinal++), opened) : type.OriginArguments[i];
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = covariant && OpensAsSlotRegion(parts.Origins[i])
+                    ? this.OpenSlotOrigin(parts.Origins[i], this.SlotRegion(call, slot, ordinal++), opened) : parts.Origins[i];
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenSlotOrigins(type.Components[i], call, slot, this.SlotComponentPolarity(type, i, polarity), ref ordinal, opened);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.SlotComponentPolarity(type, i, polarity), ref ordinal, opened);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -427,24 +428,25 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source) : null;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenKnownOrigins(type.Components[i], binder, source);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.OpenKnownOrigins(parts.Types[i], binder, source);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OpenKnownOrigin(type.OriginArguments[i], binder, source);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.OpenKnownOrigin(parts.Origins[i], binder, source);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -526,24 +528,25 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer ? this.ReplaceOpenOrigin(outer, source, signature, fixedOnly) : null;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ReplaceOpenOrigins(type.Components[i], source, signature, fixedOnly);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.ReplaceOpenOrigins(parts.Types[i], source, signature, fixedOnly);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.ReplaceOpenOrigin(type.OriginArguments[i], source, signature, fixedOnly);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.ReplaceOpenOrigin(parts.Origins[i], source, signature, fixedOnly);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -591,25 +594,31 @@ public sealed partial class Binding
             return type;
         }
 
+        var (parts, otherParts) = (this.PartsOf(type), this.PartsOf(other));
+        if (parts.Types.Count != otherParts.Types.Count || parts.Origins.Count != otherParts.Origins.Count)
+        {
+            return type;
+        }
+
         var origin = Fill(type.Origin, other.Origin, takeOpen);
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.FillOpenOrigins(type.Components[i], other.Components[i], takeOpen);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.FillOpenOrigins(parts.Types[i], otherParts.Types[i], takeOpen);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = Fill(type.OriginArguments[i], other.OriginArguments[i], takeOpen)!;
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = Fill(parts.Origins[i], otherParts.Origins[i], takeOpen)!;
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {

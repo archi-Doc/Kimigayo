@@ -94,7 +94,7 @@ internal sealed partial class MirBuilder
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
-            if (target is not null && MirTypes.Agree(target, type))
+            if (target is not null && MirTypes.Agree(compilation.Types, target, type))
             {
                 break;
             }

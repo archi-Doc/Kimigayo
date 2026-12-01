@@ -114,18 +114,25 @@ public partial class Project
         failures = [];
         return true;
 
-        // Each reason once through the service (a silent one writes nothing), and the load's log line.
         bool Failed(string[] reasons, out IReadOnlyList<string> result)
         {
-            foreach (var reason in reasons)
-            {
-                kimigayo.WriteLine(DiagnosticSeverity.Error, reason);
-            }
-
-            logger?.GetWriter()?.Write(Hashed.Project.NotLoaded, path);
+            ReportLoadFailure(kimigayo, logger, path, reasons);
             result = reasons;
             return false;
         }
+    }
+
+    // The one form of a failed unit's records (SPEC 23.2.3: a project load or configuration failure produces a Blocked unit), either kind of
+    // selected input: each reason once through the service as an Error (a silent one writes nothing), then the load's log line. The unit
+    // stays absent from Solution.Projects. Writers: TryCreate and Solution.LoadProject.
+    internal static void ReportLoadFailure(Kimigayo kimigayo, ILogger? logger, string path, IReadOnlyList<string> reasons)
+    {
+        foreach (var reason in reasons)
+        {
+            kimigayo.WriteLine(DiagnosticSeverity.Error, reason);
+        }
+
+        logger?.GetWriter()?.Write(Hashed.Project.NotLoaded, path);
     }
 
     /// <summary>Creates an in-memory Application for exactly one source file without reading its contents.</summary>

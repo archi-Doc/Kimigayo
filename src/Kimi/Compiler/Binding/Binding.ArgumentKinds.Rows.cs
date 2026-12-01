@@ -13,7 +13,7 @@ namespace Kimi.Compiler;
 //   readers stay here until U5's shared relation judge. Its evidence leaves (IsEvidenceLeaf) are read by EvidenceNames and by a value
 //   call's solve (SolveValueCallOrigins, PLAN G504); the variables its rows name, by CollectPositionNames (J2, PLAN G936), and
 //   whether a candidate has a position without evidence at all (HasWaitingPosition, the same rows).
-// - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute, ContributePayloads);
+// - Inputs: the arguments, the candidate's parameter patterns, solution and contributions (SlotSolution.Contribute);
 //   the position composition (Binding.ArgumentKinds.Positions.cs) and each part's contribution (PartContribution) for child rows.
 // - Outputs: PositionRow; SlotSolution.Rows, the candidate's root rows, a slice of CallEvaluation.Rows (rowScratch); childRows, the
 //   retained child rows, each candidate's slice (SlotSolution.ChildSlice: start and count, count -1 until composed); positionRows, a

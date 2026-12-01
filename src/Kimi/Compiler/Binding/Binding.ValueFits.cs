@@ -299,10 +299,8 @@ public sealed partial class Binding
         var (failure, last, holds) = (cursor.Failure, cursor.Last, true);
         for (var i = 0; i < actualParts.Types.Count; i++)
         {
-            var position = actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count
-                ? schema.GenericSlots[i].OriginVariance : OriginVariance.Covariant;
             cursor.Failure = failure;
-            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, position), ref cursor))
+            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, this.PartVariance(actual, i, this, null, default)), ref cursor))
             {
                 continue;
             }

@@ -12,7 +12,7 @@ internal static class TestResultStore
         {
             gate = new(Path.Combine(root, ".retention.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+        catch (IOException ex) when (FileFailures.IsSharingFailure(ex))
         {
             return;
         }

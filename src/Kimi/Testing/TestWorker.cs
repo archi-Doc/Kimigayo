@@ -11,6 +11,9 @@ internal static class TestWorker
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
+    // A case's run (IMPL 20.6.3): it records the case's facts and classifies the case's own failures into outcome.Errors: launch,
+    // communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup.
+    // Any other exception propagates to the run step: the command's fault, which ends only this case (PLAN G1622).
     internal static async Task Run(string executable, string directory, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
     {
         var temporary = Path.Combine(Path.GetTempPath(), "kimi-test-" + Guid.NewGuid().ToString("N"));
@@ -127,7 +130,7 @@ internal static class TestWorker
                     await deletion.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero).ConfigureAwait(false);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is TimeoutException)
             {
                 outcome.Errors.Add("Temporary directory recovery failed: " + ex.Message);
             }
@@ -145,7 +148,7 @@ internal static class TestWorker
                     File.Delete(output);
                     File.Delete(error);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
                 {
                     outcome.Errors.Add("Log cleanup failed: " + ex.Message);
                     outcome.Stdout = File.Exists(output) ? output : null;

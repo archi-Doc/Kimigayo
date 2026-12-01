@@ -85,12 +85,12 @@ public sealed partial class Binding
         this.BindHeader(variable.BoundSymbol!);
     }
 
-    // A value's declared Type for a member step (SPEC 9.6): its declaration queried (QueryValueType); none for a Property its header
-    // refused, or whose header is re-entered before its Type is formed (its cycle, recorded at the declaration); the Type only after.
+    // A value's declared Type for a member step (SPEC 9.6): its declaration queried (QueryValueType); none for a Property whose header is
+    // re-entered before its Type is formed (its cycle, recorded at the declaration); the Type only after.
     private BoundType? DeclaredValueType(BindingSymbol symbol)
     {
         this.QueryValueType(symbol);
-        return symbol.Property?.Refusal is null ? symbol.Type : null;
+        return symbol.Type;
     }
 
     private BoundType? BindReference(Koto node, BindingSymbol symbol, BindingScope scope)
@@ -163,13 +163,6 @@ public sealed partial class Binding
             {
                 this.Consulted(this.QueryRecord(variable.BoundSymbol!, DeclQueryKind.Signature) ?? variable.TypeKoto ?? variable.InitializerKoto ?? variable);
             }
-        }
-
-        // SPEC 23.1.2 (DECISIONS BU-73): a use of a Property its header refused consults the refusal and completes without a Type.
-        if (symbol.Property?.Refusal is { } refusal)
-        {
-            this.Consulted(refusal);
-            return Complete(node, null);
         }
 
         if (symbol.Kind == BindingSymbolKind.Storage && symbol.Scope.Owner is PropertyAccessorKoto storageAccessor)

@@ -903,10 +903,11 @@ public sealed partial class Binding
             return hash;
         }
 
-        // Signature without the Origin arguments (R7-C3 R1: a family's key, SameFamily's hash).
+        // Signature without the Origin arguments (R7-C3 R1: a family's key, SameFamily's hash); a held instance by its erased form, as
+        // SameContext compares it (SPEC 8.2.3, R7-P7b-2).
         private int FamilyKey(BoundType type)
         {
-            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, type.Origin, type.InstanceContext);
+            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, type.Origin, binding.types.HeldInstance(type) is { } x ? binding.types.Erase(x) : (object?)type.InstanceContext);
             for (var i = 0; i < type.Components.Count; i++)
             {
                 hash = HashCode.Combine(hash, this.ComponentClass(type.Components[i]));

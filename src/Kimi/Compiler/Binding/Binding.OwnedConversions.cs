@@ -306,21 +306,22 @@ public sealed partial class Binding
 
     // SPEC 7.7.4's second bullet, 10.1 step 5, 10.5.1, 15.6.1: the erased arguments' environment conditions at applicability, at every
     // argument position: each argument, then the element positions each fit recorded (Positions: each element of a Tuple or array literal
-    // argument, recursively, is an argument at its position), each verdict computed once (ErasedArgumentEnvironment): a refuted one makes
+    // argument, recursively, is an argument at its position), then the known result its erasure admits at a fixed expected Type (SPEC
+    // 10.3: Owned Constraints still take part; ResultErasure), each verdict computed once (ErasedArgumentEnvironment): a refuted one makes
     // the candidate inapplicable whatever another's limit says; else a limited one is the located limit at its source
     // (LimitErasedArgument); else every verdict is judged after selection, an Unknown an obligation. A join formed part by part has one
     // source-less operation at its typed position (FitsPosition), so none of its parts' erasures is read here (SPEC 10.5.1's last
     // paragraph): the limit the file header names.
-    private ConstraintProof ErasedArgumentsEnvironment(ReadOnlySpan<BoundArgumentOperation> arguments)
+    private ConstraintProof ErasedArgumentsEnvironment(ReadOnlySpan<BoundArgumentOperation> arguments, in BoundArgumentOperation result)
     {
         var positions = CollectionsMarshal.AsSpan(this.positionOperations);
-        var count = arguments.Length;
+        var count = arguments.Length + 1;
         foreach (ref readonly var argument in arguments)
         {
             count += positions[argument.Positions].Length;
         }
 
-        var operations = this.argumentOperationScratch.Rent(count); // The arguments, then each one's element positions.
+        var operations = this.argumentOperationScratch.Rent(count); // The arguments, each one's element positions, then the result's.
         var limits = this.flagScratch.Rent(count); // Whether each position's verdict is the limit.
         try
         {
@@ -333,6 +334,7 @@ public sealed partial class Binding
                 count += elements.Length;
             }
 
+            operations[count++] = result;
             var limited = false;
             for (var i = 0; i < count; i++)
             {
@@ -416,7 +418,7 @@ public sealed partial class Binding
     // SPEC 6.1.3). Its call signature, and an enclosing function's Origin that a nested function's signature names (InheritedEnvironment),
     // are the required Function Type's to state, never a part of the proof. A callable without parts has the empty environment, Unit,
     // which no work needs to judge, also before the engine judges (an inferred Field's header, SPEC 11.6). A nested definition whose
-    // instance is withheld is its own subject: its Owned proof answers the located limit (StructuralCapability).
+    // inherited arguments are not readable is its own subject: its Owned proof answers the located limit (StructuralCapability).
     private BoundType ErasureSubject(BoundType callable)
     {
         if (callable.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || this.InheritedArguments(callable) is not { } inherited)

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Arc.Unit;
 using Kimi;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
@@ -81,6 +82,22 @@ public sealed class CommandExecutionTest : IDisposable
         {
             Assert.Contains(message!, console.Text, StringComparison.Ordinal);
         }
+    }
+
+    // SPEC 23.1.2: each independent selection failure is its own Error record, one line each, then exit 1. The second failure starts its
+    // own line, so one line joining both fails on every host.
+    [Fact]
+    public async Task EachIndependentInputFailureIsItsOwnRecord()
+    {
+        var ownLine = false;
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("No solution or project files found", () => ownLine = true) };
+        var exit = await this.Execute("two input failures", new Kimigayo(console), this.Write("Hello"));
+
+        Assert.Equal(1, exit);
+        Assert.True(ownLine);
+        Assert.Equal(
+            [$"Input not found: {Path.Combine(this.directory, "missing.kimi")}", $"No solution or project files found in directory: {Path.Combine(this.directory, "empty")}"],
+            console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]
@@ -235,6 +252,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "no project":
                 await build.Execute([Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
                 break;
+            case "two input failures":
+                await build.Execute([Path.Combine(this.directory, "missing.kimi"), Directory.CreateDirectory(Path.Combine(this.directory, "empty")).FullName], token);
+                break;
             case "build usage":
                 await build.Execute(["--Manifest", "app.link.json", project], token);
                 break;
@@ -337,6 +357,68 @@ public sealed class CommandExecutionTest : IDisposable
 
         // IMPL 20.3: an implicit project takes the host's target; a host without one (linux x64 until B8) selects no implicit project.
         private const string NoHostTarget = "An implicit project takes the host's target, and this host has none.";
+
+        // Three cases, of which `first` and `second` break their result channel through `breakChannel`, as TestProcessRecoveryTest's
+        // "frame" does: it reads the channel's handle (KIMI_TEST_PIPE, TestProcess) through the runtime's own kernel32 imports and writes a
+        // frame of length 1. `third` passes.
+        private const string BrokenChannel = """
+            group Native
+                /// Reads an environment variable into a buffer.
+                ///
+                /// - safety: `name` points to a NUL-terminated byte string and `buffer` to `size` bytes, each holding a u8, which the call
+                ///   may overwrite with the variable's NUL-terminated value; nothing is retained.
+                #LibraryImport("kernel32", "GetEnvironmentVariableA")
+                public unsafe func environment(name: raw/u8, buffer: raw/u8, size: u32) -> i32
+
+                /// Writes bytes to a file handle.
+                ///
+                /// - safety: `handle` is a handle this process may write, `data` points to `length` bytes each holding a u8, `written` to
+                ///   a u32, which the call overwrites, and `overlapped` is null; nothing is retained.
+                #LibraryImport("kernel32", "WriteFile")
+                public unsafe func write(handle: raw/u8, data: raw/u8, length: u32, written: raw/u32, overlapped: raw/u8) -> i32
+
+            func breakChannel()
+                let name = Raw.allocate<u8>(15)
+                let value = Raw.allocate<u8>(32)
+                let frame = Raw.allocate<u8>(4)
+                let written = Raw.allocate<u32>(1)
+                let text: [15 of u8] = [75, 73, 77, 73, 95, 84, 69, 83, 84, 95, 80, 73, 80, 69, 0]
+                var handle: usize = 0
+                var wrote: i32 = 0
+                unsafe
+                    var i: isize = 0
+                    while i < 15
+                        Raw.initialize(name + i, text[i])
+                        i += 1
+                    i = 0
+                    while i < 32
+                        Raw.initialize(value + i, 0)
+                        i += 1
+                    Raw.initialize(frame, 1)
+                    Raw.initialize(frame + 1, 0)
+                    Raw.initialize(frame + 2, 0)
+                    Raw.initialize(frame + 3, 0)
+                    Raw.initialize(written, 0)
+                    _ = Native.environment(name, value, 32)
+                    i = 0
+                    while value[i] != 0
+                        handle = handle * 10 + (value[i] - 48)@usize
+                        i += 1
+                    wrote = Native.write(handle@raw/u8, frame, 4, written, null)
+                $require(wrote != 0)
+
+            #Test
+            func first()
+                breakChannel()
+
+            #Test
+            func second()
+                breakChannel()
+
+            #Test
+            func third()
+                $require(1 == 1)
+            """;
 
         private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-command-" + Guid.NewGuid().ToString("N"));
 
@@ -603,6 +685,23 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(2, exit);
         }
 
+        // SPEC 23.2.3 (IMPL 20.6.1, 20.6.4; PLAN G1621): a selected unit that does not load is a failed unit: its record and one errors
+        // entry, exit 2, and every loaded project is still prepared (B's own entry); no case runs.
+        [Fact]
+        public async Task AFailedUnitDoesNotKeepTheOtherProjectsFromPreparation()
+        {
+            File.WriteAllText(Path.Combine(this.directory, "B.kimi"), "func f( => ()");
+            var input = Path.Combine(this.directory, "S.kimisln");
+            File.WriteAllText(input, "Projects={\"A.kimi\" \"B.kimi\"}");
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), ["--Target", TargetProfile.Windows.Target, input], stdout, TestContext.Current.CancellationToken);
+            Assert.Equal(2, exit);
+            Assert.Equal(["Every selected project must load successfully.", "Test semantic verification failed: B"], stderr.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            Assert.Contains("Source file not found: " + Path.Combine(this.directory, "A.kimi"), console.Text, StringComparison.Ordinal);
+        }
+
         // kimi test's failures (IMPL 20.6.4; DECISIONS R9-M12; PLAN G1012), the expected outcome first. Exit 2 with its message: an empty
         // selection (O2); two projects with one identity, the later one's line, the loop going on to the next project, whose case is
         // listed (O3); an empty --results-dir, an option error at Parse before any project is prepared, also where no run follows (O5,
@@ -731,6 +830,44 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
+        // A runner failure ends only its case (IMPL 20.6.4; the owner's O-592; DECISIONS R9-M12; PLAN G1622): `first` and `second` each
+        // break their result channel (BrokenChannel), each its own runner failure (IMPL 20.6.3: 3), and `third` still runs and passes,
+        // whatever --jobs is: exit 3, no CheckFaulted_Kd and no errors entry. When the runner reads a frame decides its case's termination,
+        // so it is not asserted. Fail-before, on every timing: the summary was (3, 0, 1) with --no-parallel and (3, 0, 2) with --jobs 2,
+        // `third` notStarted with runnerStopped. No production seam.
+        [Theory]
+        [InlineData("--no-parallel")]
+        [InlineData("--jobs", "2")]
+        public async Task ARunnerFailureEndsOnlyItsCase(params string[] options)
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            File.WriteAllText(Path.Combine(this.directory, "A", "tests.kimi"), BrokenChannel);
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, "--format", "json", .. options], stdout, TestContext.Current.CancellationToken);
+
+            Assert.Equal(3, exit);
+            Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), console.Text + stderr, StringComparison.Ordinal);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
+            var summary = document.RootElement.GetProperty("summary");
+            Assert.Equal((3, 1, 2), (summary.GetProperty("selected").GetInt32(), summary.GetProperty("passed").GetInt32(), summary.GetProperty("failed").GetInt32()));
+            var cases = document.RootElement.GetProperty("cases").EnumerateArray().ToDictionary(static x => x.GetProperty("name").GetString()!);
+            foreach (var name in new[] { "first", "second" })
+            {
+                Assert.True(cases[name].GetProperty("started").GetBoolean());
+                Assert.Contains("Invalid test frame length.", cases[name].GetProperty("managementErrors").EnumerateArray().Select(static x => x.GetString()));
+            }
+
+            var third = cases["third"];
+            Assert.Equal(
+                (true, "normal", JsonValueKind.Null, 0),
+                (third.GetProperty("started").GetBoolean(), third.GetProperty("termination").GetString(), third.GetProperty("notStartedReason").ValueKind, third.GetProperty("managementErrors").GetArrayLength()));
+        }
+
         // The result step's fault is rendered on standard error (DIAGNOSTICS §7; PLAN G1012) through the CLI's console, ConsoleService,
         // which writes through Console.Out (s1): the step restores Console.Out after its report, so the record never reaches standard
         // output.
@@ -852,14 +989,14 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // Two selected Projects with one identity are an error (IMPL 20.6.2; 20.6.4: 2), compared as the identities are spelled, and the
-        // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI are two
-        // identities, in two folders or as one folder's two spellings (one file on a case-insensitive disk, selected twice: PLAN G1289);
-        // two A.kimi are one; b/A.kimi follows a/B.kimi.
+        // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI in two folders
+        // are two identities (one folder's two spellings: OneFoldersTwoSpellingsFollowTheHostsPathComparison); two A.kimi are one;
+        // b/A.kimi follows a/B.kimi; U+1F600 follows U+FF21, which UTF-16 order reverses (SPEC 23.2.3's Unicode scalar order, PLAN G1619).
         [Theory]
         [InlineData("a/A.kimi", "b/A.KIMI", 0, "A.kimi A.KIMI")]
         [InlineData("a/A.kimi", "b/A.kimi", 2, "A.kimi")]
-        [InlineData("a/A.kimi", "a/A.KIMI", 0, "A.KIMI A.kimi")]
         [InlineData("b/A.kimi", "a/B.kimi", 0, "B.kimi A.kimi")]
+        [InlineData("\U0001F600.kimi", "Ａ.kimi", 0, "Ａ.kimi \U0001F600.kimi")]
         public async Task SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs(string first, string second, int expected, string identities)
         {
             Assert.SkipUnless(TargetProfile.Host is not null, NoHostTarget);
@@ -876,6 +1013,27 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Assert.Equal(expected, exit);
                 Assert.Equal(identities, string.Join(' ', document.RootElement.GetProperty("projects").EnumerateArray().Select(x => x.GetProperty("identity").GetString())));
+            }
+        }
+
+        // SPEC 23.2.3 (PLAN G1618, closing G1289): a solution's a/A.kimi and a/A.KIMI are one path where the host compares paths without
+        // case (SourceIdentity.PathComparer), one project under the smallest spelling, whose identity is A.KIMI (G1273); on any other host
+        // they are two files and two identities.
+        [Fact]
+        public async Task OneFoldersTwoSpellingsFollowTheHostsPathComparison()
+        {
+            Assert.SkipUnless(TargetProfile.Host is not null, NoHostTarget);
+            Directory.CreateDirectory(Path.Combine(this.directory, "a"));
+            File.WriteAllText(Path.Combine(this.directory, "a", "A.kimi"), Passes);
+            File.WriteAllText(Path.Combine(this.directory, "a", "A.KIMI"), Passes);
+            var solution = Path.Combine(this.directory, "S.kimisln");
+            File.WriteAllText(solution, "Projects = { \"a/A.kimi\", \"a/A.KIMI\" }\n");
+            var (exit, document) = await this.List(solution);
+            using (document)
+            {
+                Assert.Equal(0, exit);
+                var identities = string.Join(' ', document.RootElement.GetProperty("projects").EnumerateArray().Select(x => x.GetProperty("identity").GetString()));
+                Assert.Equal(SourceIdentity.PathComparer.Equals("a", "A") ? "A.KIMI" : "A.KIMI A.kimi", identities);
             }
         }
 

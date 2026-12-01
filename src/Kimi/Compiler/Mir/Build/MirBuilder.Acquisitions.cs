@@ -64,7 +64,7 @@ internal sealed partial class MirBuilder
                 // SPEC 8.14, 15.6.3 (DECISIONS BU-27; PLAN G254): of the Type its consumer expects where that is the stored one but
                 // for Origins (MirTypes.Agree; no identity premise, BU-72), Binding's name for the by-case Reborrow (its met slot), as
                 // Reborrowed types a stored `uniq`'s; else of the stored Type, as a Copy-only plan or a consumer without one takes it.
-                var named = expected is not null && MirTypes.Agree(expected, type) ? expected : type;
+                var named = expected is not null && MirTypes.Agree(compilation.Types, expected, type) ? expected : type;
                 if (this.ByCase(place, named, input) is not { } formed)
                 {
                     return MirOperand.Copy(place);

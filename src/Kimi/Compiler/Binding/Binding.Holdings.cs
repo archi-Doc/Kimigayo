@@ -132,6 +132,10 @@ internal readonly record struct Hold(BoundType? Part, HoldStep Step, HoldContent
     /// argument. Every other entry is a layer or an erased or abstract part, which each reader decides; the holding walks
     /// (MirTypes.HoldsLoans, Binding's hold walk) read this one row.</summary>
     internal bool PassesOn => this.Step is HoldStep.Inline or HoldStep.Loan || (this.Step == HoldStep.Own && (this.Flags & HoldFlags.Raw) == 0);
+
+    /// <summary>Gets a value indicating whether the entry is a safe reference layer (SPEC 3.3.4, 13.5.6): a shared or exclusive dereference
+    /// through no raw layer, whose Part is the referent, storage the value names by its Loans, not its own.</summary>
+    internal bool IsReference => this.Step is HoldStep.Shared or HoldStep.Exclusive && (this.Flags & HoldFlags.Raw) == 0;
 }
 
 public sealed partial class Binding
