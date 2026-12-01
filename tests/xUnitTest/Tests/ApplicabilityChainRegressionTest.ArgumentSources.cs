@@ -452,6 +452,20 @@ public partial class ApplicabilityChainRegressionTest
     public void AWholeHoldingNeverGivesNoEvidence(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
+    // SPEC 10.5.1, 10.8 (WholeEvidence; PLAN G1516): in a self-call a whole at the callee's unbound slot is still gathered and binds
+    // T' := (i32, i32) (t9-w0, V), and a slot another argument binds (T' := T) meets the whole as its other evidence, so they conflict
+    // (t9-w1, I). An explicit own `T` fixes the slot, which `(1, 2)` does not fit (t9-w2, I). A Parameter that is no slot of the call
+    // (Box's T at n's `a`, fixed by the receiver) gives the whole its expected Type, which `(1, 2)` does not fit, inferred or with n's
+    // explicit U (t9-w3, t9-w3e, I). Guards of BU-294 (b)'s gather by slot: each row unchanged from dev.
+    [Theory]
+    [InlineData("G1516", "t9-w0", "func f<T>(b: T) -> i32\n    return f((1, 2))\n", "")]
+    [InlineData("G1516", "t9-w1", "func f<T>(a: ref/T, b: T) -> i32\n    return f(a, (1, 2))\n", "NoApplicableOverload_Kd: return f(a, (1, 2))")]
+    [InlineData("G1516", "t9-w2", "func f<T>(b: T) -> i32\n    return f<T>((1, 2))\n", "NoApplicableOverload_Kd: return f<T>((1, 2))")]
+    [InlineData("G1516", "t9-w3", "struct Box<T>\n    init() => ()\n    func n<U>(self: ref/Self, a: T, u: ref/U) -> i32 => 0\n    func m(self: ref/Self, k: ref/i32) -> i32\n        return self.n((1, 2), k)\n", "NoApplicableOverload_Kd: return self.n((1, 2), k)")]
+    [InlineData("G1516", "t9-w3e", "struct Box<T>\n    init() => ()\n    func n<U>(self: ref/Self, a: T, u: ref/U) -> i32 => 0\n    func m(self: ref/Self, k: ref/i32) -> i32\n        return self.n<i32>((1, 2), k)\n", "NoApplicableOverload_Kd: return self.n<i32>((1, 2), k)")]
+    public void ASelfCallsWholeMeetsItsSlotsOtherEvidence(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
     // SPEC 10.8.1, 12.3.1 (PLAN G924 s-b1): at an expected `ref/U` the expected result of a construction or call whose result is an owner Type
     // is U, which inverts nothing: `inspectBox(Box.init(1))` takes T = i64 (10.8.1's own example), as `wrap(1)` does; an argument's
     // established Type is never changed by it (b1n: `true` binds T = bool, and Box<bool> is no Box<i64>).

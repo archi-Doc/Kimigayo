@@ -714,5 +714,15 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     public void AnItemArgumentKeepsItsItemTypeAndTheExpectedResultErasesIt(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
+    // SPEC 10.8, 10.5.2, 8.2.3 (PLAN G1516): a self-call's known call signature binds the callee's slots from the caller's own: F' := F
+    // from `ref/F` part by part, so T' := T through F's Callable Constraint (p3, V; UnboundTypeArgument_Kd before, a Q13 named class 1
+    // acceptance move). p3x (I) conflicts at T' (10.8: `ref/i32` against T): NoApplicableOverload_Kd, where dev's UnboundTypeArgument_Kd
+    // rested on F's unbound slot (counted by code).
+    [Theory]
+    [InlineData("G1516", "p3", "func f<T, F>(g: ref/F) -> i32\n    F is Callable<() -> T>\n    return f(g)\n", "")]
+    [InlineData("G1516", "p3x", "func f<T, F>(g: ref/F, t: ref/T, n: ref/i32) -> i32\n    F is Callable<() -> T>\n    return f(g, n, n)\n", "NoApplicableOverload_Kd: return f(g, n, n)")]
+    public void ASelfCallsKnownSignatureBindsItsSlotsFromTheCallers(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 }

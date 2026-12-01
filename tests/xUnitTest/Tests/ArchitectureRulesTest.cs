@@ -156,7 +156,7 @@ public class ArchitectureRulesTest
         "Binding.ArgumentKinds.Checked.cs:CheckedClass=1 unchanged",
         "Binding.ArgumentKinds.Evidence.cs:InferBoundary=1 kind",
         "Binding.ArgumentKinds.Evidence.cs:InferClosureHeader=1 kind",
-        "Binding.ArgumentKinds.Evidence.cs:InferComposite=3 unchanged",
+        "Binding.ArgumentKinds.Evidence.cs:InferComposite=1 unchanged",
         "Binding.ArgumentKinds.Evidence.cs:InferPosition=1 kind",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 formed",
         "Binding.ArgumentKinds.Fit.cs:ProbeRangeBoundary=1 kind",

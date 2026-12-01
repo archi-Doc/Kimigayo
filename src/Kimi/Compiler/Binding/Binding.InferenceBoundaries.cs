@@ -11,7 +11,8 @@ public sealed partial class Binding
     // adaptation, or as the target projection of a pair slot (the one owner of the own-slot kinds). With MentionsSlots, its input is a
     // Type of the callee's declaration (a parameter pattern, S, or a Callable Constraint's subject or required signature), never a Type
     // of the call's scope, whose caller may be the callee or share its Container's slots (G1406-68). Whether a slot is open is its
-    // seeding's mark (SlotFrame.Open), and whether it is bound is the frame's; neither is read from a binding's symbol.
+    // seeding's mark (SlotFrame.Open), and whether it is bound is the frame's; neither is read from a binding's symbol or from its
+    // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
             type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;

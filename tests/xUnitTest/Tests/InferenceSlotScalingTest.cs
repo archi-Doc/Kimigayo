@@ -297,6 +297,18 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form} [{unit}]: work {string.Join(", ", work)}");
     }
 
+    // SPEC 10.8 (PLAN G1569, DECISIONS BU-294 (b), t7-deep): a self-call whose parameter nests its slot d levels deep meets the caller's
+    // identical Type at every level, so Infer walks each level once more (MentionsSlots) and binds T' := T at the leaf, about d²/2
+    // visits bounded by the source's Type depth (V; UnboundTypeArgument_Kd before). The call's selection work is one candidate's at
+    // every depth.
+    [Fact]
+    public void ASelfCallsDeepIdenticalPatternBindsItsSlotAtEachDepth()
+    {
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static d => Work(Bound(
+            $"func f<T>(x: ref/{string.Concat(Enumerable.Repeat("Option<", d))}T{new string('>', d)}) -> i32\n    return f(x)\n")))];
+        Assert.True(work[0] > 0 && work[0] == work[1] && work[1] == work[2], $"t7-deep [G1569]: work {string.Join(", ", work)}");
+    }
+
     // R7-P1's cost rows for the own paths P3 merges into the one call pipeline (R7-P0's census §1): a chain of depth 10, 20 and 40, each
     // level one call of the form, valid (SPEC 10.1, 10.4, 10.5.1): a Function-typed value (vc), an overloaded Function Item selected at a
     // parameter's Function Type (fi), an implicit constructor whose omitted base clause selects its base's (ic, a chain of derived structs,

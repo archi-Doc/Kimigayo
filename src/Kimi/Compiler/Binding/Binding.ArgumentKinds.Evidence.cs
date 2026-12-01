@@ -586,8 +586,8 @@ public sealed partial class Binding
                 // whole; a slot they bound gives the parts their expected Type, as a fixed binding does.
                 var fixedType = FixedPattern.Of(binding, pattern, this.Fixed).Type;
                 var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
-                if (!ReferenceEquals(solved, pattern) && ReferenceEquals(fixedType, pattern) &&
-                    (solved is null || !late || this.Left.Contains(OwnSlot(pattern, this.SlotOwner))))
+                if (OwnSlot(pattern, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
+                    (solved is null || !late || this.Left.Contains(slot)))
                 {
                     for (var i = start; i < end; i++)
                     {

@@ -762,7 +762,13 @@ public sealed partial class Binding
             pattern = this.ClassForm(pattern, frame.View, out _);
         }
 
-        if (ReferenceEquals(pattern, actual))
+        // BU-294 (b): a pattern meeting the identical Type of the call's scope holds without binding only where it names no slot of the
+        // call (MentionsSlots over AllSlots); otherwise it is compared part by part, so each slot it names meets the caller's Type of the
+        // same symbol (a self-call's or an own construction's, whose Types intern to the callee's patterns). Every slot-naming kind was
+        // taken above (TargetProjection, SemanticsApplication, the Parameter slot; an adaptation has its family's children), so the leaf
+        // clauses below still meet only non-identical pairs. AllSlots covers CallSlotCount: a method's container slots are never named
+        // (OwnSlot reads its own slots only), and a constructor's enclosing slots are named and walked, each a fixed binding met above.
+        if (ReferenceEquals(pattern, actual) && !MentionsSlots(pattern, binder.SlotOwner, this.AllSlots(CallSlotCount(binder.Declaration))))
         {
             return true;
         }
@@ -900,8 +906,9 @@ public sealed partial class Binding
 
     // SPEC 10.2.2, 10.8, 10.8.1: the binder of one solve, which the unifier (Infer) is given: a candidate's function (a constructor
     // included), an enum constructing a Case, a referenced function. Its Declaration's Constraints decide a read Type
-    // (InfersReadReferent); its slots are SlotOwner's (CallSlotOwner: the structure for a constructor), formed once per solve. Made only
-    // from a function or an enum, so a slot owner (a structure) is never passed where the binder is meant.
+    // (InfersReadReferent); its slots are SlotOwner's (CallSlotOwner: the structure for a constructor). It is formed per read
+    // (SlotSolution.Solve), so it holds no slot set. Made only from a function or an enum, so a slot owner (a structure) is never
+    // passed where the binder is meant.
     private readonly struct SolveBinder
     {
         internal SolveBinder(FunctionKoto function)
