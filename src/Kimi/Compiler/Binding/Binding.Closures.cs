@@ -647,7 +647,7 @@ public sealed partial class Binding
                     // Survey independent evidence before binding, then join the return operands with the single-item body's value,
                     // which takes the surveyed Type as an if branch does, or with the indented body's structural end Unit.
                     var context = this.BeginResult(function, scope, null);
-                    this.BindNode(body, scope, function.Body is null ? context.Expected : null);
+                    this.BindNode(body, scope, function.Body is null ? context.Target : null);
                     symbol.Type = this.FinishResult(function, context);
                 }
                 else

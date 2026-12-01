@@ -247,7 +247,7 @@ public sealed partial class Binding
     private bool DecidedLater(Koto node)
         => this.PositionTarget(node, out var collecting) is { } target
             ? collecting || this.WaitsForCall(target) ||
-                (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Expected is null)
+                (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Target is null)
             : collecting;
 
     // A part that waited for its position's Type: unbound, not failed (PartFailed), and awaiting its position, holding only parts
@@ -360,33 +360,6 @@ public sealed partial class Binding
             : this.BindNode(join, this.ConstraintScope(join), null) is not null;
     }
 
-    // DECISIONS BU-87: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through the
-    // held-part walk (AddHeldParts) and a held join's waited sources.
-    private void PublishAwaiting(Koto part)
-    {
-        var start = this.AddHeldParts(part);
-        var end = this.heldParts.Count;
-        for (var i = start; i < end; i++)
-        {
-            if (this.WaitingResult(this.heldParts[i]) is not { } context)
-            {
-                continue;
-            }
-
-            for (var s = 0; s < context.Sources.Count; s++)
-            {
-                if (context.Sources[s] is null && context.SourceNodes[s] is { } source)
-                {
-                    this.PublishAwaiting(source);
-                }
-            }
-
-            context.Wait(this.SourcesAwait(context));
-        }
-
-        this.CloseHeldParts(start);
-    }
-
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records
@@ -420,7 +393,7 @@ public sealed partial class Binding
             }
         }
 
-        if ((context.Expected = ResultExpectation(node, expected)) is { } type)
+        if ((context.Target = ResultExpectation(node, expected)) is { } type)
         {
             this.BindWaitedSources(node, context, type);
         }
@@ -587,10 +560,10 @@ public sealed partial class Binding
                 // structurally is converted here for its record. A resting join's bound parts keep their records (DecideWaiting's
                 // contract, rule W: DECISIONS BU-79, G368 (1)); a Conflict join's own record stands for its sources.
                 // R7-O1: a part whose only misfit is Origin positions fits, its positions rows of the body that A5 judges once: at a
-                // Target Result Type that step 1 fixed (context.Expected: a declared or the parameter's Type) at the source's value, by
+                // Target Result Type that step 1 fixed (context.Target: a declared or the parameter's Type) at the source's value, by
                 // step 4's check of every source (DecideResult), so here by its structure alone; at step 2's common Type at the join, as
                 // the join's own fit forms them (CheckTypeUse at `node`: one row per relation).
-                fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Expected is not null
+                fits = this.TryPropagate(source, type!, node, out var failedConversion) || (!awaits && (context.Target is not null
                     ? this.FitsStructurallyAt(context.Sources[i]!, type!, node) : this.CheckTypeUse(context.Sources[i]!, type!, node, OriginVariance.Covariant, out fit)));
                 if (failedConversion is not null)
                 {

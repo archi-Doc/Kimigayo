@@ -220,7 +220,7 @@ public sealed partial class Binding
 
         // Pattern bindings must have their Subject Types before collecting result evidence.
         // Otherwise an unfitted literal arm could default to f64 before seeing an f32 binding.
-        if (resultContext.Expected is null)
+        if (resultContext.Target is null)
         {
             this.InferResultExpected(match, scope, resultContext);
         }
@@ -253,7 +253,7 @@ public sealed partial class Binding
                 plan.Invalid = true;
             }
 
-            this.BindNode(arm.Body, this.scopes[arm.Pattern], required ? resultContext.Expected : null);
+            this.BindNode(arm.Body, this.scopes[arm.Pattern], required ? resultContext.Target : null);
         }
 
         if (plan.Coverage.State == MatchCoverageState.NonExhaustive)
