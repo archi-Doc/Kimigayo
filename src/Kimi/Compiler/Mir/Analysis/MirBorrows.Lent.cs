@@ -319,14 +319,12 @@ internal sealed partial class MirBorrows
     }
 
     // A key's span (SPEC 15.6.3; 15.6 Holders: a read through the Place states the Origin of a borrow its reference may hold; 5.7 Reading
-    // a Field): a key is a Place Lender reaches with no step left, the Deref's Prefix Resolve starts from or a Place a branch reaches. Its
-    // root's stores (MirBorrows.Loans' store record) fork: one branch per store, each from the store with the key's steps (Branch); open
-    // where the root has none (an argument's), a pointer the body formed may write it (ExposedHolder; an own-step entry's OwnerExposed is
-    // not read: it exposes its owner's storage, a struct's or Case's value or a handle's payload, which no store followed here passes) or a
-    // store writes a part of it (PartStore). A key whose one branch is another key's span takes that span, so a Copy chain shares one;
-    // else its span lists its branches by reference. Keys are followed on the cycle stack (Tarjan's order): a branch to a key still on it
-    // is open and adds nothing else (Edge), and the first-entered member of a cycle of stores completes it: the members join one span,
-    // their own by reference, open (a cycle of stores lends nothing exactly), and each takes it.
+    // a Field): a key is a Place Lender reaches with no step left, the Deref's Prefix Resolve starts from or a Place a branch reaches.
+    // Its root's stores (MirBorrows.Loans' store record) fork: one branch per store, each from the store with the key's steps (Branch);
+    // open where its root is Refused. A key whose one branch is another key's span takes that span, so a Copy chain shares one; else its
+    // span lists its branches by reference. Keys are followed on the cycle stack (Tarjan's order): a branch to a key still on it is open
+    // and adds nothing else (Edge), and the first-entered member of a cycle of stores completes it: the members join one span, their own
+    // by reference, open (a cycle of stores lends nothing exactly), and each takes it.
     private int Lender(MirPlace key)
     {
         if (this.lenderOf.TryGetValue((key.Root, key.Projection), out var known))
@@ -338,7 +336,7 @@ internal sealed partial class MirBorrows
         this.lenderOf.Add((key.Root, key.Projection), Followed - index);
         this.cycle.Add((key, 0));
         this.lowest = index;
-        var refused = first < 0 || (this.named[key.Root] & (ExposedHolder | PartStore)) != 0;
+        var refused = this.Refused(key.Root);
         this.branches.Add(refused ? Open : this.Branch(key, this.referStores[2 * first]));
         for (var store = refused ? -1 : this.referStores[(2 * first) + 1]; store >= 0; store = this.referStores[(2 * store) + 1])
         {
@@ -376,6 +374,11 @@ internal sealed partial class MirBorrows
         return span;
     }
 
+    // Whether a root's stores are not followed, so a key or a branch at it is open: it has none (an argument's), a pointer the body formed
+    // may write it (ExposedHolder; an own-step entry's OwnerExposed is not read: it exposes its owner's storage, a struct's or Case's value
+    // or a handle's payload, which no store followed here passes) or a store writes a part of it (PartStore).
+    private bool Refused(int root) => root < 0 || this.referFirst[root] < 0 || (this.named[root] & (ExposedHolder | PartStore)) != 0;
+
     // The span of the branches from `start` on, taken off `branches`: the one branch's where that is another key's span, the open one
     // where it is the open candidate alone, else a new span listing its lending branches by reference, open where any is.
     private int Spanned(int start)
@@ -407,10 +410,10 @@ internal sealed partial class MirBorrows
     // Place (that Place, then the steps left), is a Ref whose steps left begin with a Deref (the Ref-Deref continuation, `*(&P)` is P:
     // the Ref's Place, then the steps after that Deref) or is a Tuple's or fixed array's aggregate (the operand at the next step's
     // position: a Tuple element, or a fixed array's constant index, MirSteps' ConstIndex reading of an Index row's Position; then the
-    // steps after it), to that Place's key span (~span) where no step is left, else to its root's one store; a runtime Index with no
-    // step after it forks, one branch per operand (15.6 Holders: every element), each a key, in a span of its own (~span). Open for any
-    // other store (a call's result, a Cast, an Adt or Fill aggregate, a constant, a terminator's), for a root with none, refused
-    // (Lender) or stored more than once, and for a runtime Index with steps after it (a fork met with steps left, B1's limit).
+    // steps after it), to that Place's key span (~span) where no step is left, else to its root's one store; a runtime Index with no step
+    // after it forks, one branch per operand (15.6 Holders: every element), each a key, in a span of its own (~span). Open for any other
+    // store (a call's result, a Cast, an Adt or Fill aggregate, a constant, a terminator's), for a Refused root or one stored more than
+    // once, and for a runtime Index with steps after it (a fork met with steps left, B1's limit).
     private int Branch(MirPlace key, int location)
     {
         var stores = this.body.Statements.Length;
@@ -483,7 +486,7 @@ internal sealed partial class MirBorrows
 
             var first = place.Root >= 0 ? this.referFirst[place.Root] : -1;
             this.Work++;
-            if (first < 0 || (this.named[place.Root] & (ExposedHolder | PartStore)) != 0 || this.referStores[(2 * first) + 1] >= 0)
+            if (this.Refused(place.Root) || this.referStores[(2 * first) + 1] >= 0)
             {
                 return Open;
             }

@@ -14,15 +14,16 @@ namespace Kimi.Compiler.Mir;
 // Origin. A Place a location uses that is a layer or a Tuple or fixed array enclosing one inline (SPEC 5.7: read element by element)
 // has one own-step row (ownAt): through no borrow or raw Deref by its own steps (R-A; Z5-R2); past one, after the walk, by its lent
 // positions, closed or open (MirBorrows.Lent: the entry of each frontier's owner Place, the body Place its owner step applies to; several
-// make a row by origin) where it has any, else (a cycle of borrows) by its own steps (Place, R-C; Z5-R1; G1276), the row a read, Copy or Move carries with its parents
-// whole (MirBorrows.Values' Layered). A non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no
-// mark: it sets the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row has no applying entry or an Unplaced one carries its parents whole, rested
-// (Values' Layered; DECISIONS R7-M129). An own-step entry makes its root borrowed, so the root's accesses are listed for its departures
-// (MirBorrows.OwnSteps), and the view a producer where an access may depart it (OwnSteps' MayDepart, D5, R4-M141); it exposes its
-// owner's storage in the root (OwnerExposed), a plain address the whole root (ExposedHolder). The pre-pass runs once per view, after the
-// Loans and before the holders. It walks the view's uses only where Loans saw a raw Ref or a projection row may be or enclose a layer (Layering's
-// Type tests: each Type once per pre-pass); elsewhere no use forms an address, a row or a mark (G246). Its Type walks visit a Type, or a
-// (Type, written Type) pair, once per walk (DECISIONS R4-M157), and each visit is a step of Work.
+// make a row by origin; Place, R-C; G1276), the row a read, Copy or Move carries with its parents whole (MirBorrows.Values' Layered). A
+// non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no mark: it sets
+// the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row has no applying entry or an Unplaced one
+// carries its parents whole, rested (Values' Layered; DECISIONS R7-M129). An own-step entry makes its root borrowed, so the root's
+// accesses are listed for its departures (MirBorrows.OwnSteps), and the view a producer where an access may depart it (OwnSteps'
+// MayDepart, D5, R4-M141); it exposes its owner's storage in the root (OwnerExposed), a plain address the whole root (ExposedHolder). The
+// pre-pass runs once per view, after the Loans and before the holders. It walks the view's uses only where Loans saw a raw Ref or a
+// projection row may be or enclose a layer (Layering's Type tests: each Type once per pre-pass); elsewhere no use forms an address, a row
+// or a mark (G246). Its Type walks visit a Type, or a (Type, written Type) pair, once per walk (DECISIONS R4-M157), and each visit is a
+// step of Work.
 // Must not issue a Loan, carry a value (MirBorrows.Values) or record a problem.
 internal sealed partial class MirBorrows
 {
@@ -142,15 +143,15 @@ internal sealed partial class MirBorrows
     // R-C (SPEC 5.7 Reading a Field through a dereference, 15.6 Addresses, 15.6 Holders): after the walk, where Exposed is final
     // (MirBorrows.Lent's precondition), each own-step row past a borrow or raw Deref is decided by one Owner check per lent position of
     // its Place (its frontier: Owner's state at its run's end, the owner Place and its node, whose representative's positions Stores
-    // reads). Over a position, an owner step gives the own-step entry of the body
-    // Place it applies to (MirBorrows.Lent's Applied, G1276): direct where that Place passes no borrow or raw Deref (a closed position's
-    // root for the first step; a later step's Prefix row from that root where it continues the previous step's Place by that step, or any
-    // step's in the first segment), else past its last Deref (the step's Prefix row from the root of the walk past whose Deref it follows:
-    // a lender's own Place, an open position's Deref, or the Place's own: the base's row); none, -1 for a closed position and Unplaced for
-    // an open one. One position is the row's entry; several make a row (rows): its open positions' entries, then its closed ones' with their origins,
-    // each (origin, entry) once, indexed by (row, origin), which Values' Layered selects by the read's parents. Every position is made
-    // before any entry, and no own-step entry, here or in the walk, refuses a lender: it exposes its owner's storage only (OwnerExposed),
-    // and no position is followed through an owner (Lender refuses a struct's and a Case's stores).
+    // reads). Over a position, an owner step gives the own-step entry of the body Place it applies to (MirBorrows.Lent's Applied, G1276):
+    // direct where that Place passes no borrow or raw Deref (a closed position's root for the first step; a later step's Prefix row from
+    // that root where it continues the previous step's Place by that step, or any step's in the first segment), else past its last Deref
+    // (the step's Prefix row from the root of the walk past whose Deref it follows: a lender's own Place, an open position's Deref, or
+    // the Place's own: the base's row); none, -1 for a closed position and Unplaced for an open one. One position is the row's entry;
+    // several make a row (rows): its open positions' entries, then its closed ones' with their origins, each (origin, entry) once,
+    // indexed by (row, origin), which Values' Layered selects by the read's parents. Every position is made before any entry, and no
+    // own-step entry, here or in the walk, refuses a lender: it exposes its owner's storage only (OwnerExposed), and no position is
+    // followed through an owner (Lender refuses a struct's and a Case's stores).
     private void Place()
     {
         for (var i = 0; i < this.placing.Count; i++)

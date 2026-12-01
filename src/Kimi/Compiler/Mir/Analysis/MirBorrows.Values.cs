@@ -414,13 +414,13 @@ internal sealed partial class MirBorrows
     // enclosing one inline (read element by element, a Copy and a Move alike), adds what `@raw` of the layer's storage carries, the
     // parents and its own-step entry; another Place's is its layer.
     // R-C (SPEC 15.6 Holders, 15.6 Addresses): the read carries its Place's own-step row (MirBorrows.Addresses: the entry of the body
-    // Place its owner step applies to at each lent position, closed or open, direct or past a dereference (G1276); else, in a cycle of
-    // borrows, the base's past a dereference; or none) with its parents whole. One position's entry applies alone; of a row of several,
-    // the open ones apply, and the closed ones whose origin is in the parents (a store that reaches the read, 15.6 Holders: a complete
-    // replacement ends the old Loans), found by walking the smaller of the closed ones and the parents, one Work per test (G1301). An
-    // Unplaced one (an open position with no owner: G1301's classes), or none applying, may be any layer the storage it reads through
-    // holds: in a view whose borrow lends a layer's or enclosing Place (`tabling`) it adds its parents whole, rested (DECISIONS R7-M129),
-    // to the entries' (the union: a decided Loan beats its rested tier); elsewhere nothing beyond its layer (G1301 D removes the gate).
+    // Place its owner step applies to at each lent position, closed or open, direct or past a dereference (G1276); or none) with its
+    // parents whole. One position's entry applies alone; of a row of several, the open ones apply, and the closed ones whose origin is in
+    // the parents (a store that reaches the read, 15.6 Holders: a complete replacement ends the old Loans), found by walking the smaller
+    // of the closed ones and the parents, one Work per test (G1301). An Unplaced one (an open position with no owner: G1301's classes),
+    // or none applying, may be any layer the storage it reads through holds: in a view whose borrow lends a layer's or enclosing Place
+    // (`tabling`) it adds its parents whole, rested (DECISIONS R7-M129), to the entries' (the union: a decided Loan beats its rested
+    // tier); elsewhere nothing beyond its layer (G1301 D removes the gate).
     private int Layered(int root, int projection, int layer, int parents)
     {
         var entry = this.OwnStepAt(root, projection);
