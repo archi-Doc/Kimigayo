@@ -301,15 +301,16 @@ public sealed partial class MirOriginsTest
     public void AConditionalEntryIsJudgedUnderItsCondition(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
-    // Kept apart (PLAN G<pc>'s reproducer, not a row of LR-cyc's): SPEC 15.6.5, 15.3.6 :442, where s is owner k's `x.s outlives q` is
+    // Kept apart (PLAN G<pc>'s reproducer, not a row of LR-cyc's): SPEC 15.6.5, 15.3.6 :445, where s is owner k's `x.s outlives q` is
     // absent and a, on the reading cycle {a, x.s}, is no proven lower bound of x.s, so x.s has no candidate and `=> z` leaves
     // `x.s outlives t` unproven. The owner case's read answers that (RegionValue(x.s, {s}) is null by the cut), but A5's split proves the
     // failed source by its value in case 0 (q), so the program is accepted on dev and at LR-cyc's head alike. The row fails by design, so
-    // it is Explicit until PLAN G<pc> judges the source by its value in the class's case (its expectation unchanged; M's ruling 10). Its V
+    // it is Explicit until PLAN G<pc> judges the source by its value in the class's case (its expectation unchanged; M's ruling 10). The
+    // expectation is derived from SPEC, never observed (dev and the head give none), so G<pc> may record it at another slot. Its V
     // twin n1v runs: g bounds x.s below by q in every case, so the owner case's read, the pass over the regions of x.s's mark, gives q.
     [Theory]
     [InlineData(Callback + N1Head + N1Tail, "z: Inference > in2", Explicit = true)] // n1-case: I (SPEC 15.6.5, 15.3.6): in the owner case a is no proven lower bound of x.s
-    [InlineData(Callback + N1Head + "    let g: ref/i32 during q = z\n" + N1Tail)] // n1v: V (SPEC 15.2.3 :205, 15.3.6 :442, :444): in each case q, proven to outlive a, is x.s's strongest lower bound, so x.s = q outlives t
+    [InlineData(Callback + N1Head + "    let g: ref/i32 during q = z\n" + N1Tail)] // n1v: V (SPEC 15.2.3 :205, 15.3.6 :443, :445): in each case q, proven to outlive a, is x.s's strongest lower bound, so x.s = q outlives t
     public void AReadingCycleUnderAPairBinderIsJudgedInEachCase(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 

@@ -23,11 +23,11 @@ namespace Kimi.Compiler;
 // readers at a use: RegionValueAtUse (an Origin; SuppliedAtUse and so OriginAtUse read through it) and RegionValuesAt (a Type),
 // RegionalAt and NamesOperand (a typed borrow's or a pointer conversion's operand
 // reading, 13.5.6, 5.4) through it. RegionValue is the
-// one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its row's candidate
-// over its recorded bounds (SPEC 15.3.6's table); a body that carries the region (CarriedRegion) reads it so (the view's row 6, the
-// body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's second reader: it gives the body's oracle the same
-// candidate as entries. Each bound and target holds the Condition of the Semantics cases it exists in (R1), and Sources each source's minimal
-// Conditions; RegionValue(origin, cases) reads the entries present in one case.
+// one reading of any local region's SPEC 15.3.6 value: a published value as published, any other `var` region's its own candidate in
+// its reading cycle (SPEC 15.3.6: its row's candidate over its recorded bounds, FixWaiting's pass); a body that carries the region
+// (CarriedRegion) reads it so (the view's row 6, the body's oracle, StaticOrigin through ValueIn). CandidateEntries is RegionValue's
+// second reader: it gives the body's oracle the same candidate as entries. Each bound and target holds the Condition of the Semantics
+// cases it exists in (R1), and Sources each source's minimal Conditions; RegionValue(origin, cases) reads the entries present in one case.
 // ValueIn reads RegionValue's result, completed in RegionValue's returns
 // (ResolveReceiver(CompletedOrigin(x))), and a deferred result slot's atom (R7-O2 O2-F) that Final has not proven as a reading with no
 // answer yet (the deferral fact). A `let` region that merges a stored part met on several of the local's paths is marked so
@@ -40,13 +40,15 @@ namespace Kimi.Compiler;
 // It adds no obligation row.
 // Invariants: a value holds no region of its own body that publishes a value (each is read through once, when published), so a read at
 // a use is one step; it may hold a `var` region of its own body that publishes none (a `let` initializer, or an equality, naming a `var`
-// local), which a use in that body reads as the region and RegionValue as its candidate, which reads each bound's region with a
-// value through it and the body's `var` regions of the region's outlives cycle (OutlivesCycles) as one variable, so each further read moves down
-// that body's definitions or one body outward and ends (DECISIONS R8-M56 (ii) fact (a), as amended); values and bounds are reset each pass
+// local), which a use in that body reads as the region and RegionValue as its value, its own candidate in its reading cycle; a value
+// names no region whose value names it back, at any case (the pass's cut, C1 and C2, RegionValue), and a case read reads its bounds'
+// values at case 0, so every in-turn read ends, a read through a carried region moving one body outward (DECISIONS R8-M56 (ii) fact
+// (a), as amended); values and bounds are reset each pass
 // (ResetLocalRegions), and so are the outlives tables with their kept prefix; an outlives-cycle run starts at BeginOutlivesRun, and
 // ReadsAtVersion is the one staleness test of ValueIn's reads and the kept prefix; a `var` region publishes no value unless its slot
 // is fixed by equality (SPEC 15.3.6): a use in its own body reads the region, and only RegionValue (where a body carries it, or its own
-// body's oracle) reads its candidate over its recorded bounds. A bound's parent is stored as its store read it at the bound's use (the owner's
+// body's oracle) reads its value, its own candidate in its reading cycle.
+// A bound's parent is stored as its store read it at the bound's use (the owner's
 // O-385 (a): a body row's ends as the row reads them, SuppliedAtUse with the row; a `let` value as published; an initializer alias as
 // its producers read it) and read as held: LocalRegionSources, LocalRegionBound and LocalRegionSourceUse apply the receiver resolution
 // alone over its completion (ResolveReceiver over CompletedOrigin; a Closure is classified after its body's bounds are stored, which
@@ -81,7 +83,7 @@ public sealed partial class Binding
     // read by index and removed, as runs nest; reused.
     private readonly List<RegionEntry> valueAtoms = new();
 
-    // The outlives cycles (SPEC 15.3.6, chapter 15 :442): OutlivesCycles' strongly connected sets over the upper bounds BoundAtoms reads of
+    // The outlives cycles (SPEC 15.3.6, chapter 15 :445): OutlivesCycles' strongly connected sets over the upper bounds BoundAtoms reads of
     // the regions read through (ReadThrough), each set one variable whose members keep their own rows. regionVariables: a region's
     // variable, an index into outlivesVariables; while the pass's visit of it is open, its outlivesStack position complemented (< 0); a
     // waiting region not yet visited, Unvisited. outlivesMembers: each variable's members, one run per variable in closing order. A run
@@ -331,9 +333,9 @@ public sealed partial class Binding
     // of that body as its published value (as its own body reads it, RegionValueAtUse), a `var` region of that body as its candidate
     // (RegionValue: once the body is bound, A2's own-body half), a region the body carries (CarriedRegion) as its candidate, itself or a
     // meet's operand, each region of that candidate read so in turn (O-466 (b)); a region a nested signature only names (SPEC 15.3.4) and
-    // a region with no value stay, and so does a region with no answer yet (RegionBounded), which sets the deferral fact
-    // (readsUnboundedRegion). Each read moves one body outward or down that body's definitions; once no body is being bound each is
-    // read once per region-graph version (valueInReads). StaticOrigin's Owned judgment reads it.
+    // a region with no value stay, and so does a region with no answer yet (NoAnswerYet), which sets the deferral fact
+    // (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so each read in turn ends; once no body
+    // is being bound each is read once per region-graph version (valueInReads). StaticOrigin's Owned judgment reads it.
     internal BoundOrigin ValueIn(BoundOrigin origin, Koto? function)
     {
         if (this.formingBody.IsBody)
@@ -372,19 +374,23 @@ public sealed partial class Binding
     // that no premise proves what the limit leaves open, until G936's late solve. A `var` region's value is its own candidate in its
     // reading cycle (SPEC 15.3.6; the owner's O-544 (b), as a `let` region's in FixWaiting). The run reads the region's outlives cycle
     // (OutlivesCycles), then the reading cycles from it by FixWaiting's pass, whose edges are the bounds UpperBound and LowerBound read,
-    // present at the read's case. Each closing set's members are read with every variable of the set waiting: a member's value is the
-    // strongest of its present lower bounds, a waiting one read as an unread atom, and none where that names a member of another variable
-    // of the set (C1: no proven lower bound); a member whose own-member lower bounds never reach a member with a value outside its
-    // variable has no value (C2: a cycle of outlives relations is one variable). A region whose variable waits in a pass, or whose reading
-    // reaches one, has no answer yet (NoAnswerYet). The outermost pass at case 0 stores each member's value for the graph version (the
-    // owner's O-426 (a)) with its set's mark (SolutionSet: the set's root where the set is cyclic). A pass at another case, inside another
-    // pass's close, or on a frozen row of the library layer, which is read, never written (contract C, PLAN G949 S1-1), stores nothing;
-    // its closed variables are ClosedInPass until RegionValue's end resets them, so the pass admits each once. A case read of a region
-    // stored with no mark is its VarCandidate at that case; of a marked one, the pass at that case over the regions of its mark, so a
-    // marked set of m members costs O(m²) per condition as ValueEdge reads each member (until PLAN G1584's per-(region, cases) memo); of
-    // one with no current mark (frozen, or not stored where the pass cannot store), the pass at that case by reach. No proof in a close
-    // reads a `var` value of the closing pass's body, so a nested pass never reaches an outer pass's open variable and no value depends
-    // on reading order. A value names no region whose value names it back, at any case, so every reader's in-turn read ends. Each result
+    // present at the read's case. Each closing set's members are read with every variable of the set waiting: a member reading its lower
+    // bounds takes the strongest present one, a waiting one read as an unread atom, and none where that names a member of another
+    // variable of the set (C1: no proven lower bound; it reads lower bounds only, so an upper bound naming a member stays a reading edge);
+    // a `var` member whose own-member lower bounds never leave its outlives variable has no value (C2: a cycle of outlives relations is
+    // one variable). A region whose variable waits in a pass, or whose reading reaches one, has no answer yet (NoAnswerYet). The outermost
+    // pass at case 0 stores each member's value for the graph version (the owner's O-426 (a)) with its set's mark (SolutionSet: the set's
+    // root where the set is cyclic). A pass at another case, inside another pass's close, or on a frozen row of the library layer, which
+    // is read, never written (contract C, PLAN G949 S1-1), stores nothing; its closed variables are ClosedInPass until RegionValue's end
+    // resets them, so the pass admits each once. A pass inside another pass's close answers only for sets that reach no open variable of
+    // the outer pass (the low link); otherwise its root has no answer yet. A case read of a region stored with no mark is its
+    // VarCandidate at that case; of a marked one, the pass at that case over the regions of its mark, SPEC's value there because every
+    // entry present at a case is present at case 0, so each reading cycle at a case lies inside one case-0 set; of one with no current
+    // mark (frozen, not stored yet, or not stored where the pass cannot store), the pass at that case by reach. A pass costs what it
+    // reaches plus K, the kept members, to which it grows the candidate list: at a case read and at each pass after binding (open,
+    // PLAN G<cl>); so a marked set of m members costs O(m·(m + K)) per condition as ValueEdge reads each member (until PLAN G1584's
+    // per-(region, cases) memo). A value names no region whose value names it back, at any case, and a case read reads its bounds' values
+    // at case 0, so every reader's in-turn read ends. Each result
     // is read as a judging reader reads it, its receivers resolved over its completion
     // (ResolveReceiver over CompletedOrigin; DECISIONS R4-M133; PLAN G922 envr R1.2), as stored values are raw: so every reader of a value,
     // the view's row 6, the oracle's and ValueIn's included, reads a classified Closure's receiver atoms by its receiver.
@@ -412,11 +418,6 @@ public sealed partial class Binding
         }
 
         var outermost = this.waitingSet.Count == 0 && region.Version != FrozenRegion; // Contract C: a frozen library row is never written.
-        if (cases != 0 && outermost && region.SolutionVersion != this.regionVersion)
-        {
-            this.RegionValue(origin); // the case-0 pass stores the root's value and mark
-        }
-
         var (body, (members, variables)) = (BodyOwner(binder), this.BeginOutlivesRun());
         var (pass, set, closed, candidates, visits) = (this.waitingPass, this.waitingSet.Count, this.waitingClosed.Count, this.waitingCandidates.Count, this.waitingVisits);
         BoundOrigin? solution = null;
@@ -757,7 +758,7 @@ public sealed partial class Binding
         return upper.Value;
     }
 
-    // The upper entries of `variable` (SPEC 15.3.6 :438): each atom BoundAtoms reads of its members' bounds, with its bound's Condition (R1;
+    // The upper entries of `variable` (SPEC 15.3.6 :441): each atom BoundAtoms reads of its members' bounds, with its bound's Condition (R1;
     // a published value read through adds 0), but a member's, which is the variable itself; appended to `into`, the caller's range.
     private void UpperEntries(int variable, Koto? body, List<RegionEntry> into)
     {
@@ -847,7 +848,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, chapter 15 :442 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): the outlives
+    // SPEC 15.3.6, chapter 15 :445 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"): the outlives
     // cycle of `root`, Tarjan's strongly connected sets over the upper bounds BoundAtoms reads, whose nodes are the regions ReadThrough
     // admits and `root`. An edge to an admitted atom not yet visited visits it; one to an open atom (on outlivesStack, so in the visit's
     // set) lowers the low link; any other atom (a fixed Origin, a region not admitted, a closed variable) marks the visit Bounded. Each
@@ -974,8 +975,8 @@ public sealed partial class Binding
     // OutlivesCycles' admission: whether a region its visit meets is read through its bounds, one variable with the regions of its cycle:
     // a `var` region of `body` with an answer (RegionBounded; a cycle of definitions, which share one solved value), or a waiting `let`
     // region not at a contravariant row (a contravariant position gives a lower bound), whose upper bounds then close an outlives cycle
-    // (SPEC 15.3.6, chapter 15 :442). Any other is read as itself, an upper bound outside the cycle. The contravariant exclusion departs
-    // from :442's text, which joins every member of a cycle and solves a variable at both positions as invariant: this reading joins only
+    // (SPEC 15.3.6, chapter 15 :445). Any other is read as itself, an upper bound outside the cycle. The contravariant exclusion departs
+    // from :445's text, which joins every member of a cycle and solves a variable at both positions as invariant: this reading joins only
     // a cycle's non-contravariant members, so a contravariant region is a variable of its own, an open gap (R7-O2 A4-L; its review's C3
     // twin, a covariant and a contravariant slot in one cycle, is accepted as before A4-L; PLAN G1504).
     private bool ReadThrough(BoundOrigin origin, Koto? body)
@@ -996,7 +997,7 @@ public sealed partial class Binding
     // outlives relations is one variable), a `let` region's other than itself (until the open row on a `let` member's own variable).
     private bool NamesWaiting(BoundOrigin origin, BoundOrigin region)
     {
-        var own = IsMutableDeclaration(region.Binder!) ? this.regionVariables[region] : -1;
+        var own = IsMutableDeclaration(region.Binder!) ? this.regionVariables[region] : Unvisited; // no entry is Unvisited at a close
         for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
         {
             var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
@@ -1243,7 +1244,7 @@ public sealed partial class Binding
         return own;
     }
 
-    // C2 (SPEC 15.3.6, chapter 15 :442: a cycle of outlives relations is one variable, its bounds followed to fixed or finite Origins) at
+    // C2 (SPEC 15.3.6, chapter 15 :445: a cycle of outlives relations is one variable, its bounds followed to fixed or finite Origins) at
     // the close of a `var` variable with two or more members, one of them reading its lower bounds: a member with no value, or whose
     // value's own-member atoms are not all exits, has no value; an exit is a member with a value whose own-member atoms are all exits. One
     // walk, each member's state in waitingExits (its outlivesMembers index while unknown, -1 open or no exit, -2 an exit), so it is linear
@@ -1373,12 +1374,12 @@ public sealed partial class Binding
         return low;
     }
 
-    // The running pass's admission of `atom` (VisitWaiting): a `var` region of `body` with an answer (ReadThrough's arm) whose variable
-    // is neither open nor closed in the pass, with no value stored for the graph version at case 0, and at another case with the root's
-    // current mark (SolutionSet; none where the root has none: by reach).
+    // The running pass's admission of `atom` (VisitWaiting): a `var` region of `body` that ReadThrough reads through (its `var` arm: one
+    // with an answer) whose variable is neither open nor closed in the pass, with no value stored for the graph version at case 0, and at
+    // another case with the root's current mark (SolutionSet; none where the root has none: by reach).
     private bool Admits(BoundOrigin atom, Koto? body)
     {
-        if (!OwnVarRegion(atom, body) || !this.RegionBounded(atom) || this.Region(atom) is not { } record
+        if (!OwnVarRegion(atom, body) || !this.ReadThrough(atom, body) || this.Region(atom) is not { } record
             || (this.regionVariables.TryGetValue(atom, out var entry) && this.outlivesVariables[entry].Visit != int.MaxValue))
         {
             return false;
