@@ -14,9 +14,9 @@ internal static class TestWorker
     // A case's run (IMPL 20.6.3): it records the case's facts and classifies the case's own failures into outcome.Errors: launch,
     // communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup.
     // Any other exception propagates to the run step: the command's fault, which ends only this case (PLAN G1622).
-    internal static async Task Run(string executable, string directory, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
+    internal static async Task Run(string executable, string directory, string temporaryRoot, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
     {
-        var temporary = Path.Combine(Path.GetTempPath(), "kimi-test-" + Guid.NewGuid().ToString("N"));
+        var temporary = Path.Combine(temporaryRoot, "kimi-test-" + Guid.NewGuid().ToString("N"));
         var environment = new SortedDictionary<string, string>(snapshot, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in settings.Environment)
         {

@@ -220,7 +220,7 @@ public class TestProcessRecoveryTest
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var executable = Path.ChangeExtension(typeof(TestProcessRecoveryTest).Assembly.Location, ".exe");
         var worker = TestWorker.Run(
-            executable, root, root, 0, settings, environment, outcome, new(TestOptions.Read([])), cancellation.Token);
+            executable, root, Path.GetTempPath(), root, 0, settings, environment, outcome, new(TestOptions.Read([])), cancellation.Token);
         try
         {
             if (mode == "cancel")

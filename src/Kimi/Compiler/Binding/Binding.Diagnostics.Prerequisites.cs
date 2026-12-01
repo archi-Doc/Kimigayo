@@ -938,7 +938,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, in their
+    // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, except
+    // `node` itself (rule W: a node's own cause is its own record, never its rest; the rule's one copy), in their
     // order, and its other rests stay, as dev's range and part columns were written: a range write (RecordRead, EndConsultation) replaces
     // the reads, a part write the part, and ClearRests takes the reads off. The row is written at the store's end, as dev's range was (the
     // store is the pass's, reused between passes, ResetPrerequisites). The caller writes the node's state as it did over dev's range and
@@ -957,7 +958,10 @@ public sealed partial class Binding
 
         foreach (var input in inputs)
         {
-            this.restStore.Add(new(input, role));
+            if (!ReferenceEquals(input, node))
+            {
+                this.restStore.Add(new(input, role));
+            }
         }
 
         this.rests[node] = (row, this.restStore.Count - row);
