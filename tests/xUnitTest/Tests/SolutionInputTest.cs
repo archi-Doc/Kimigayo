@@ -251,19 +251,27 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal(selected.Select(this.Full), this.Select(inputs));
     }
 
-    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved and per directory with
-    // neither a solution nor a project, in the selection's order.
+    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved, per solution that
+    // cannot be read (named, or a directory's one), per directory with several solutions and per directory with neither a solution nor a
+    // project, in the selection's order.
     [Theory]
     [InlineData("m1", "m2", "Input not found", "Input not found")]
     [InlineData("missing", "E", "Input not found", "No solution or project files found")]
     [InlineData("E1", "E2", "No solution or project files found", "No solution or project files found")]
+    [InlineData("missing.kimisln", "Bad.kimisln", "Input not found", "Cannot load solution")]
+    [InlineData("missing", "D1", "Input not found", "Cannot load solution")]
+    [InlineData("missing", "D", "Input not found", "More than one solution file in directory")]
     public void EachIndependentSelectionFailureIsReported(string first, string second, string firstText, string secondText)
     {
-        foreach (var name in new[] { "E", "E1", "E2" })
+        foreach (var name in new[] { "E", "E1", "E2", "D", "D1" })
         {
             Directory.CreateDirectory(this.Full(name));
         }
 
+        this.Write("Bad.kimisln", "Projects = true");
+        this.Write("D1/Bad.kimisln", "Projects = true");
+        this.Write("D/A.kimisln", "Projects = {}");
+        this.Write("D/B.kimisln", "Projects = {}");
         var failures = Assert.Throws<CommandInputException>(() => this.Select(first, second)).Messages;
         Assert.Equal(2, failures.Count);
         Assert.StartsWith(firstText, failures[0], StringComparison.Ordinal);

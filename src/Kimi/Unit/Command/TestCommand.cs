@@ -64,7 +64,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             var identities = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var project in solution.Projects.Values.OrderBy(x => x.Input, StringComparer.Ordinal))
+            // The selection's order (Solution.Retain: Unicode scalar order, SPEC 23.2.3).
+            foreach (var project in solution.SolutionFile.Projects.Select(x => solution.Projects[x]))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 project.KimiOptions = options.Compiler;

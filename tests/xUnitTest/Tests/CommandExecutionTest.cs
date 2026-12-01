@@ -841,11 +841,12 @@ public sealed class CommandExecutionTest : IDisposable
         // Two selected Projects with one identity are an error (IMPL 20.6.2; 20.6.4: 2), compared as the identities are spelled, and the
         // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI in two folders
         // are two identities (one folder's two spellings: OneFoldersTwoSpellingsFollowTheHostsPathComparison); two A.kimi are one;
-        // b/A.kimi follows a/B.kimi.
+        // b/A.kimi follows a/B.kimi; U+1F600 follows U+FF21, which UTF-16 order reverses (SPEC 23.2.3's Unicode scalar order, PLAN G1619).
         [Theory]
         [InlineData("a/A.kimi", "b/A.KIMI", 0, "A.kimi A.KIMI")]
         [InlineData("a/A.kimi", "b/A.kimi", 2, "A.kimi")]
         [InlineData("b/A.kimi", "a/B.kimi", 0, "B.kimi A.kimi")]
+        [InlineData("\U0001F600.kimi", "Ａ.kimi", 0, "Ａ.kimi \U0001F600.kimi")]
         public async Task SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs(string first, string second, int expected, string identities)
         {
             Assert.SkipUnless(TargetProfile.Host is not null, NoHostTarget);
