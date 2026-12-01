@@ -38045,6 +38045,7 @@ Closure row of `MirCases.Branch`).
     that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
   - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's fifth step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD (PLAN G1624). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables, and `Console.Out` is restored in the step's own `finally`. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
+  - Amended by R9-M21 (PLAN G1620): the Input error carries one message per independent failure, and each prints as its own record.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -38280,6 +38281,54 @@ Closure row of `MirCases.Branch`).
     text's command list; tatara's and toolchain's input checks and their usage texts.
   - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
     description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
+- **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
+  2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
+  WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
+  - Cause: `Solution.LoadForBuild`, every command's one selection, built a raw list each branch appended to, with no step owning
+    normalization, merging and order, and threw at the first failure.
+  - Rule: every selected path passes through `Solution.Retain` at the selection's one exit. Paths are absolute without `.` or `..`
+    segments, links unresolved (`TryReadFile` now normalizes fully qualified entries too). Paths the host compares equal
+    (`SourceIdentity.PathComparer`) select one unit under the smallest `/` spelling (`Spelling`) in Unicode scalar order
+    (`UnicodeNameHelper.ScalarOrder`), and the retained paths are sorted in that order. The kept text is the native spelling, which
+    records, project names and reads use; the `/` spelling is only the key, and S1015's `/3` reads `Spelling` for `unit.project`
+    rather than writing a second copy. Unit order reaches `Build` through the `Projects` dictionary's insertion order, which .NET does
+    not guarantee; a consumer that depends on it reads `SolutionFile.Projects`, as `kimi test` now does (its ordinal UTF-16 sort is
+    gone). `PrepareProject`'s `ContainsKey` is gone.
+  - Collected failures: the selection records each input's resolution failure (a failed input takes no further part), each
+    solution it cannot read, a directory with several `.kimisln` (one error naming them), each directory with neither solution nor
+    project, and each directory's listing failure (its project search then does not run), and throws them as one
+    `CommandInputException` before any project loads (SPEC 23.2.3: a selection failure has no unit results). A solution still ends
+    the selection, read or not; PLAN G1258 decides how it combines with other inputs. A repeated failing input gets one record per
+    argument (grouping is implementation-defined, SPEC 23.1.2).
+  - The failure type (amends R9-M12): `CommandInputException(params IReadOnlyList<string> messages)` publishes `Messages`, one per
+    independent failure and never empty; `Exception.Message` joins them for other readers. Renderers read `Messages`:
+    `CommandExecution` one Error line each (exit 1), `TestCommand` one `errors` entry each (exit 2), and the JSON envelope one
+    `ProjectLoadFailed_Kd` each (R9-M17's one-input limit keeps it at one).
+  - G1289's property is SPEC 23.2.3 :84's rule, under the host's string comparison: on Windows `a/A.kimi` and `a/A.KIMI` select one
+    unit under `a/A.KIMI` (G1273's spelled identity), also in a case-sensitive directory where they name two files; 8.3 short names
+    and links, which a string comparison does not see, select twice. Neither is a residual.
+  - Q13 (counted moves). Acceptance: on hosts that compare paths without case, `run a.kimi A.kimi`; (a) `check --Format json
+    S.kimisln`, S listing one project under two spellings (on Windows `a/A.kimi` and `a/A.KIMI`; on every host a fully qualified
+    entry with `..` beside its relative spelling): Blocked -> one unit; (b) `run S.kimisln` and `kimi test S.kimisln` on the same
+    lists (on Windows also `C:/w/A.kimiproj` beside `A.kimiproj`): rejected -> accepted; (c) on Windows, `A.kimi` and `a.kimi` in a
+    case-sensitive directory, or a listed spelling that names no file, merge, so only the smallest spelling is checked or built and
+    a line whose other file fails becomes accepted. A fully qualified POSIX entry with `..` moves, by reading, only the raw entry's
+    spelling in load-failure text (`Project.TryCreate` and `CreateFromSource` already apply `GetFullPath`; `File.Exists` normalizes
+    the same way, read in framework source, not probed). Added Input records (uncoded Input lines, 1 -> 2 each): `m1 m2`,
+    `missing E`, `E1 E2`, `E1 E2 D`, `missing.kimisln Bad.kimisln`, `missing D1` (D1's one `.kimisln` unreadable), `missing D` (D
+    holding two `.kimisln`). Unit results reorder into Unicode scalar order, `kimi test`'s too (its `projects`, the identity
+    conflict's owner, the run).
+  - Rejected: (i) the `/` spelling as the selected path (changes every downstream path and record; breaks `run --no-build`'s
+    match); (ii) sorting the native spelling (`\` against `/`); (iii) ordinal UTF-16 order; (iv) a second comparer in `Solution`;
+    (v) continuing past a solution's failure (decides G1258); (vi) returning failures (a new result type for six callers, where
+    R9-M12's type carries them).
+  - Tests: `SolutionInputTest.RepeatedPathsSelectOneUnitUnderTheSmallestSpelling` (gated on the owner's fact; G1289's row),
+    `TheHostPathComparisonIsPinned`, `ASolutionsEntriesAreNormalizedBeforeTheyMerge`,
+    `TheRetainedPathsAreSortedInUnicodeScalarOrder`, `EachIndependentSelectionFailureIsReported` and the one-error guard in
+    `SeveralSolutionsInADirectoryAreAnErrorAndANamedOneIsSelected`; `CommandExecutionTest.EachIndependentInputFailureIsItsOwnRecord`,
+    `CommandExecutionTest+ConsoleTests.OneFoldersTwoSpellingsFollowTheHostsPathComparison` and the U+FF21/U+1F600 row of
+    `SolutionProjectsConflictByTheirSpelledIdentitiesAndFollowTheirInputs` (`kimi test`'s order);
+    `TataraCommandNativeTest+Fatal.ALaterProjectBuilds` places its valid project under `later/` so it builds last.
 
 ## Tatara (adopted 2026-11-19)
 
