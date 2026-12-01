@@ -500,11 +500,11 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   revision 119). For units whose design starts after this entry lands; a unit in progress may follow the rules but need not
   rewrite its documents.
   - Rule 1 (short, fixed-form texts): a Major design keeps its required parts (the chain, the sites sharing the cause, the options
-    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings) in about 1,000
-    to 1,500 words of prose; it names the coverage table's test rows by section instead of copying them, and holds only its
-    current text (a revision replaces text in place; the history is git and the reviews' identified versions; the planning
-    session's rulings that change no design go in its notes). A board cell or log line states its facts in about three or four
-    lines and links files for detail.
+    with the reasons for rejecting the others, the deletions, expected size and speed, Owner, Exposure, Readings; its word count,
+    about 1,000 to 1,500 words of prose, is removed by Q25); it names the coverage table's test rows by section instead of
+    copying them, and holds only its current text (a revision replaces text in place; the history is git and the reviews'
+    identified versions; the planning session's rulings that change no design go in its notes). A board cell or log line states
+    its facts in about three or four lines and links files for detail.
   - Rule 2 (the oracle before Ready, a lighter consent, no duplicate reads): a unit that moves A5's verdicts or acceptance runs the
     combined A5 oracle (the Middle's shared runner) on its head merged with the newest dev before its Ready line, which states the
     result; a clean refresh merge with no near hunk keeps it. The Middle's RP17 consent then labels each differing program from
@@ -546,6 +546,16 @@ Entries were compacted under G420 (the owner's 「規則 A」, 2026-11-05); the 
   - Reason: W-353 failed because G1311's O2 placement effect was first seen in the window; docs drafts needed interpretation; and
     `test-cli` (165 of the harnesses' 296 seconds) passed in all 41 window runs kept (W-316 to W-355), while 9 of the last 20
     windows changed those paths.
+- **Q25 No word count for designs** (2026-12-01, the owner in K's dialog, O-601: to 「設計書の文字数制限は、必要ないんじゃないかな？」,
+  verbatim 「全体から外す」; [WORKFLOW](WORKFLOW.md) "Design" step 3; supersedes Q23 Rule 1's word count). A design, a brief and a
+  template carry no word count. Q23 Rule 1 stays otherwise: the design keeps its required parts, holds only its current text (a
+  revision replaces text in place) and names the coverage table's rows by section; a board cell or log line keeps about three
+  or four lines.
+  - Reason: the owner judged the count unnecessary. A root design needs its whole chain, the sites sharing the cause and the
+    reasons for rejecting each option; Q23's other parts already bound the review's reading (no revision or response logs, no
+    copied tables). G1466 part 2 parked after eleven drafts (G1466-38), and its root-design brief set its own count (O-600).
+  - Rejected: a larger count (the same pressure at another size); removing it for G1466 part 2's design only (the owner chose
+    all designs).
 
 ## Code rules (2026-10-12)
 
@@ -34219,6 +34229,42 @@ Closure row of `MirCases.Branch`).
   - Rejected: the arm without the gate before (N-H) (V programs newly U: R4-M244's reason, which still holds outside `tabling`);
     Rev 2f's kind and call arm in C (`rescope-read.md` §2: the open family); the arm over R4-M198's set-level tier (nbkt's CLC becomes
     U, Q13 regression 3).
+- **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
+  Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
+  - Decision: `AdmitsAt` (Binding.ArgumentOperations) is the one verdict of whether a candidate's known result is admitted at a
+    fixed expected Type before selection: it fits with no operation, or `AdaptedAt` delivers another Type. `AdaptedAt` holds 10.2's
+    converting rows in `FitTyped`'s order with no operation built: the erasure row at the root only (`ErasureSignatureFits`; a
+    Tuple holding Items is "any other value"), then the one implicit operation (`ExpectedAdaptation`'s probe). TryCandidateCore,
+    `ItemPartFails` and `ProbeValueCall` read `AdmitsAt`; `LateAdaptation` reads `AdaptedAt`, since it needs the delivered Type
+    also where the structural part fits. An erased result's environment verdict (7.7.4's second bullet) is one more position
+    (`ResultErasure`) in `ErasedArgumentsEnvironment`, which judges it as an argument's: Refuted, the candidate is inapplicable;
+    Error, the call's own limit; Unknown and Proven, judged after selection. This removes the three filter copies and
+    `LateAdaptation`'s inline erasure.
+  - Decision (the result's limit): a limited erased result is the call's own record, the located `Unsupported_Kd` with which its
+    site at the call fails at Final, and the call rests on nothing. SPEC 23.1.2 rule W's "other than the node itself" moves from `RestOnCause`
+    into `Rest`, the rest row's one writer: an input that is the node itself is no rest. It is the rule's one copy, for every rest
+    write.
+  - Consequences: it1 and its Closure and join forms are accepted; an overload whose T-result candidate the old filter hid becomes
+    ambiguous (Exact against Erasure, SPEC 10.4 step 1) or yields to fewer defaults (step 4). A T-result candidate that the erasure
+    row now admits with an Unknown environment can be selected and then fails its obligation after selection (a7:
+    UnprovenConstraint_Kd; dev accepted it by selecting the other candidate), and the result-erasure acceptance also covers every
+    fixed-Type position that gives the call its expected Type: by-value returns, fixed join sources, defaults, aggregate elements,
+    payloads and assignment sources (a2, a3, a4, t1, p1, s1), and a nested call checked at its argument's Type (n4, n5). An erased
+    result whose environment is decided only once the body is bound (PLAN G1030 (1): a `var` region with no refuting bound recorded
+    before the call) is the located `Unsupported_Kd` at the call, as at an argument (O-406 (a)). So rv-v's false
+    NoApplicableOverload_Kd becomes that limit, and rv2 and rv2v, which dev accepted by selecting the other candidate, become it too.
+    rv's NoApplicableOverload_Kd, SPEC's record by its later `r = x@ref` (8.3.3), becomes the limit: a lost independent
+    record (WORKFLOW's regression 3) that the owner accepted (O-575 (a)). G1030 (1)'s removal restores it. BU-240's split stamps are unchanged: the erasure row stamps the result part as
+    an argument part's does.
+  - Rejected: reading the verdict in `FitTyped` (disjoint rows, a different contract: it builds step 5's operation; the rows would
+    also be evaluated twice); one member returning the delivered Type (the filter would probe where the structural part fits); the
+    erasure row inside `AdaptInput` beside its `ErasedFunctionType` arm, so that every caller reads it (it changes nine callers'
+    acceptance, payloads and elements); the environment verdict read in the filter (it would decide Refuted and Error before the
+    candidate's proof, a second copy of `ErasedArgumentsEnvironment`'s order, and move `LateAdaptation`'s records); a self-cause
+    clause at the call's selection (a second copy of rule W); `RestOnCause` at the selection (it rests only on a cause already
+    Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
+    inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
+    the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
