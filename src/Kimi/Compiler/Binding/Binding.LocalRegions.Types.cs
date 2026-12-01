@@ -294,7 +294,7 @@ public sealed partial class Binding
 
                 for (var i = 0; i < parts.Types.Count; i++)
                 {
-                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this)));
+                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
                 }
 
                 return this.RebuildParts(

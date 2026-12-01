@@ -47,11 +47,13 @@ public sealed partial class Binding
     internal OriginVariance HeldSlotVariance(BoundType type, int slot)
         => this.HeldSlotOccurrence(type, slot) is var variance && variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
 
-    // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering, the one every walk over a
-    // Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity): an own component's ComponentVariance,
-    // a held Type slot's HeldSlotVariance, in design-b3a §3e's numbering (the held Origin slots first).
-    internal OriginVariance PartVariance(BoundType type, int index, Binding? binding)
-        => index < type.Components.Count ? ComponentVariance(type, index, binding)
+    // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering (a precondition), the one
+    // every walk over a Type's parts reads for a Type part (Relate, CollectCallRelations, Occurrences, PlaceCommonType, ComponentPolarity,
+    // RequirementPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
+    // numbering (the held Origin slots first). `use` and `comparison` are the reading site's relation scope, which ComponentVariance's
+    // layer arm reads (B's ruling (z14)); `null, default` is the binder's declaring scope.
+    internal OriginVariance PartVariance(BoundType type, int index, Binding? binding, Koto? use, in CallableInstance comparison)
+        => index < type.Components.Count ? ComponentVariance(type, index, binding, use, comparison)
             : this.HeldSlotVariance(type, this.types.HeldInstance(type)!.OriginArguments.Count + index - type.Components.Count);
 
     // R7-P7b-2 (B's rulings (m), (n)): the one write of every rewrite and place walk over a Type's parts, in PartsOf's numbering. `own` is
@@ -161,10 +163,11 @@ public sealed partial class Binding
     // SPEC 15.3.5: the variance of a Type's component within it, which ComposeVariance composes: a layer's target invariant where the
     // layer is (IsInvariantLayer), else covariant; a Function Type's inputs contravariant and its result covariant; a declared Type
     // argument by its slot's inferred variance; any other component covariant. A comparison without a Binding sees only the concrete
-    // layers (IsInvariantLayer).
-    private static OriginVariance ComponentVariance(BoundType type, int component, Binding? binding) => type.Kind switch
+    // layers (IsInvariantLayer). The layer arm judges the layer in the reading site's relation context (`use`, `comparison`, as
+    // IsInvariantLayer takes them; B's ruling (z14)): a narrower scope admits fewer Semantics, so its answer is the site's own.
+    private static OriginVariance ComponentVariance(BoundType type, int component, Binding? binding, Koto? use, in CallableInstance comparison) => type.Kind switch
     {
-        BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication when IsInvariantLayer(type, binding, null, default) => OriginVariance.Invariant,
+        BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication when IsInvariantLayer(type, binding, use, comparison) => OriginVariance.Invariant,
         BoundTypeKind.Function when type.Components.Count == 2 && component == 0 => OriginVariance.Contravariant,
         BoundTypeKind.Constructed when type.Symbol?.Schema is { } schema && component < schema.GenericSlots.Count => schema.GenericSlots[component].OriginVariance,
         _ => OriginVariance.Covariant,
@@ -216,7 +219,7 @@ public sealed partial class Binding
             for (var i = 0; i < parts.Types.Count; i++)
             {
                 var part = parts.Types[i];
-                var position = ComposeVariance(polarity, owner.PartVariance(type, i, binding));
+                var position = ComposeVariance(polarity, owner.PartVariance(type, i, binding, null, default));
                 seen = ReferenceEquals(part, parameter) ? JoinVariance(seen, position) : seen;
                 if (part.CarriesOriginOrSlot && owner.FirstVisit(part, query, (byte)(1 << (int)position)))
                 {

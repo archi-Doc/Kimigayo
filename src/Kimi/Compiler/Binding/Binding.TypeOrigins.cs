@@ -486,7 +486,7 @@ public sealed partial class Binding
         for (var i = 0; i < parts.Types.Count; i++)
         {
             var at = below;
-            var sign = IsInvariantLayer(type, this, null, default) ? 0 : type.Kind == BoundTypeKind.Function && i == 0 ? -polarity : polarity;
+            int sign;
             if (i >= type.Components.Count)
             {
                 if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
@@ -497,15 +497,17 @@ public sealed partial class Binding
                 sign = 0;
                 at = StoragePosition.Signature;
             }
-            else if (type.Kind == BoundTypeKind.Constructed && declared is { } target && i < target.GenericSlots.Count)
+            else
             {
-                var variance = target.GenericSlots[i].OriginVariance;
+                // SPEC 15.3.5: an own component's variance is PartVariance's at the declaring scope, the declaration's own context (B's
+                // ruling (z15) 2); a slot no position uses (Unused) contributes nothing.
+                var variance = this.PartVariance(type, i, this, null, default);
                 if (variance == OriginVariance.Unused)
                 {
                     continue;
                 }
 
-                sign = variance == OriginVariance.Invariant ? 0 : variance == OriginVariance.Contravariant ? -polarity : polarity;
+                sign = ComposePolarity(polarity, variance);
             }
 
             if (this.FirstVisit(parts.Types[i], query, (byte)(2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)))))

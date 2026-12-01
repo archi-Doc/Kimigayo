@@ -200,7 +200,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this)), site, out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), site, out failure) is not { } part)
                 {
                     return null;
                 }

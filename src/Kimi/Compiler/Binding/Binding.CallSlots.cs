@@ -601,7 +601,7 @@ public sealed partial class Binding
                     structural,
                     evidence,
                     relateLater,
-                    this.ComponentPolarity(formed, 0, polarity, default))
+                    IsInvariantLayer(formed, this, null, default) ? 0 : polarity)
                 : this.Infer(formed, actual, binder, frame, inferOrigins, lengths, commonOrigins, structural, evidence, relateLater, polarity);
             if (fits)
             {
