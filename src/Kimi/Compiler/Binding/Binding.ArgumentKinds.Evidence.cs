@@ -176,7 +176,7 @@ public sealed partial class Binding
                 var evidence = new SignatureEvidence(CalleeBinder(actual, actualSignature), source);
                 if (!binding.Infer(memberSignature, actualSignature, this.Solve, this.Frame, lengths: true, structural: true, evidence: evidence))
                 {
-                    var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed).Type;
+                    var required = this.Type(memberSignature) ?? FixedPattern.Of(binding, memberSignature, this.Fixed, default).Type;
                     operations[i] = new(source, actualSignature, required, ArgumentOperationKind.Value, ArgumentAdaptation.Exact);
                     return false;
                 }
@@ -203,9 +203,10 @@ public sealed partial class Binding
             }
 
             var trial = binding.infer.Snapshot();
+            var formedSlots = binding.RentSlotSet(CallSlotCount(this.SlotOwner)); // FittedPattern's formed layers; no FixedPattern is made here.
             try
             {
-                met = binding.FittedPattern(memberPattern, this.SlotOwner, this.Frame, literal);
+                met = binding.FittedPattern(memberPattern, this.SlotOwner, this.Frame, literal, ref formedSlots);
                 if (met is not { } formed)
                 {
                     var target = binding.LiteralInputType(memberPattern);
@@ -218,6 +219,7 @@ public sealed partial class Binding
             finally
             {
                 binding.infer.Rollback(trial);
+                binding.ReturnSlotSet(formedSlots);
             }
         }
 
@@ -329,7 +331,18 @@ public sealed partial class Binding
         // every pair layer so for a Literal, which is no evidence (SPEC 10.5.1; the owner's O-294 (b)).
         // Null where a binding forms no Type (Binding.Unformed, BU-240).
         private readonly FixedPattern? AdaptationPattern(BoundType pattern, Koto? source)
-            => this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source) is { } fitted ? FixedPattern.Of(this.Binding, fitted, this.Fixed) : null;
+        {
+            var formed = this.Binding.RentSlotSet(CallSlotCount(this.SlotOwner));
+            try
+            {
+                return this.Binding.FittedPattern(pattern, this.SlotOwner, this.Frame, source, ref formed) is { } fitted
+                    ? FixedPattern.Of(this.Binding, fitted, this.Fixed, formed) : null;
+            }
+            finally
+            {
+                this.Binding.ReturnSlotSet(formed);
+            }
+        }
 
         // SPEC 10.5.1, 14.9.2 step 2, 10.2 (DECISIONS BU-43 as amended by G729): a typed position of several parts is one control-flow
         // argument whose sources are its parts. Each typed part (those PositionType takes; a part awaiting its call has no supplied Type,
@@ -564,10 +577,10 @@ public sealed partial class Binding
                 // other wholes and evidence and bound once, at the pass's end (BindWholes); an earlier argument's binding never shapes it.
                 // SPEC 4.3.1 Places, 10.8: in the late pass only a slot that steps 3 and 4 left unbound (Left) takes its literals
                 // whole; a slot they bound gives the parts their expected Type, as a fixed binding does.
-                var fixedType = FixedPattern.Of(binding, pattern, this.Fixed).Type;
+                var fixedType = FixedPattern.Of(binding, pattern, this.Fixed, default).Type;
                 var solved = ReferenceEquals(fixedType, pattern) ? this.FrameType(pattern) : fixedType;
-                if (!ReferenceEquals(solved, pattern) && ReferenceEquals(fixedType, pattern) &&
-                    (solved is null || !late || this.Left.Contains(OwnSlot(pattern, this.SlotOwner))))
+                if (OwnSlot(pattern, this.SlotOwner) is >= 0 and var slot && !this.FixedSlot(slot) &&
+                    (solved is null || !late || this.Left.Contains(slot)))
                 {
                     for (var i = start; i < end; i++)
                     {

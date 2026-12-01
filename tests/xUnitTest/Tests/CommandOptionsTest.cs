@@ -16,7 +16,7 @@ public class CommandOptionsTest
     // (O-525); a value is never an option word, so a removed name after --filter leaves it without its value; a removed option is
     // invalid with any value and every other invalid option is reported where it is read; a repeated option is invalid in any spelling
     // (O-526 Q3); each command takes its rows (IMPL 20.3, 20.5, 20.6.2; restore's --Target, O-527); a word of dashes alone is an input,
-    // and an option after it is read (O-526 Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M<n>): a placeholder takes any,
+    // and an option after it is read (O-526 Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any,
     // tatara and lsp none, toolchain the word verify, compared exactly, and each other input or a missing word is its own error.
     [Theory]
     [InlineData("check", "T --format json", "--Format=json", "T", "")]
@@ -60,9 +60,15 @@ public class CommandOptionsTest
     [InlineData("lsp", "a b", "", "a b", "Unexpected input: a. Use kimi help lsp.|Unexpected input: b. Use kimi help lsp.")]
     [InlineData("toolchain", "Verify", "", "Verify", "Unexpected input: Verify. Use kimi help toolchain.")]
     [InlineData("lsp", "", "", "", "")]
+    [InlineData("test", "T --filter A<D800> --Format json --list", "--Format=json;--list=true", "T", "Invalid argument 3: not well-formed UTF-16")]
+    [InlineData("check", "T --x<D800>", "", "T", "Invalid argument 2: not well-formed UTF-16")]
+    [InlineData("check", "P<D800>.kimiproj --Format json", "--Format=json", "", "Invalid argument 1: not well-formed UTF-16")]
+    [InlineData("check", "T --Format yaml --Target x<D800>", "", "T", "Invalid value: --Format yaml|Invalid argument 5: not well-formed UTF-16")]
     public void AnArgumentIsReadByTheTable(string command, string line, string values, string inputs, string errors)
     {
-        var read = KimiOptions.Read(command, Words(line), out var words, out var invalid);
+        // <D800> is a lone surrogate (G1624, O-593 (a); IMPL 20.3): a word that is not well-formed UTF-16, wherever it is read, is an
+        // invalid option named by its position among the command's words, never interpreted or echoed; every other word is read as before.
+        var read = KimiOptions.Read(command, Words(line.Replace("<D800>", "\uD800", StringComparison.Ordinal)), out var words, out var invalid);
         Assert.Equal(values, string.Join(';', read.Select(x => x.Key + "=" + x.Value)));
         Assert.Equal(inputs, string.Join(' ', words));
         Assert.Equal(errors, string.Join('|', invalid));
@@ -100,7 +106,7 @@ public class CommandOptionsTest
         Assert.Equal("app.link.json", options.Native);
     }
 
-    // The usage text is the tables' (KimiOptions.Usage; R9-M<n>): the command's synopsis (IMPL 20.3), then each option row naming it, in
+    // The usage text is the tables' (KimiOptions.Usage; R9-M20): the command's synopsis (IMPL 20.3), then each option row naming it, in
     // the table's order, with its value form: a listed value's values, IMPL's spelling of a value, <value> where IMPL spells none.
     [Theory]
     [InlineData("build", "kimi build <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Manifest <file>\n  --Native <Name.link.json>")]

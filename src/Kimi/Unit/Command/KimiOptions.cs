@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text;
+using Kimi.Compiler.Helper;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
@@ -14,11 +15,12 @@ namespace Kimi.Command;
 // request at the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row
 // whose name equals it after their leading dashes, ignoring case; a word of dashes alone is an input; a value is never an option word;
 // a Boolean value is read as bool.TryParse reads it, a listed value ignoring case; --locked and --no-build alone mean true; an option
-// the command does not take, a removed one, a missing or invalid value and a repeated option are invalid; the inputs follow the
-// synopsis (Read). Invariants: each command and each option one row; a command takes the rows naming it (IMPL's, with restore's
-// --Target, the owner's O-527); each named command is a command group to the parser, so every word after its name reaches this reader;
-// consumers compare values exactly. Prohibitions: no command reads an option word itself, checks a word its synopsis states, or writes
-// its synopsis or option list, and no other copy of the rule; a new command adds a Commands row, a new option or removal a table row.
+// the command does not take, a removed one, a missing or invalid value, a repeated option and a word that is not well-formed UTF-16,
+// wherever it is read (UnicodeNameHelper.IsWellFormed; PLAN G1624), are invalid; the inputs follow the synopsis (Read). Invariants:
+// each command and each option one row; a command takes the rows naming it (IMPL's, with restore's --Target, the owner's O-527); each
+// named command is a command group to the parser, so every word after its name reaches this reader; consumers compare values exactly.
+// Prohibitions: no command reads an option word itself, checks a word its synopsis states, or writes its synopsis or option list, and
+// no other copy of the rule; a new command adds a Commands row, a new option or removal a table row.
 public class KimiOptions
 {
     // Each command Kimi registers but the default one, once, in IMPL 20.3's order: its name and the synopsis IMPL spells after it, its
@@ -112,6 +114,12 @@ public class KimiOptions
         for (var i = 0; i < args.Length; i++)
         {
             var word = args[i];
+            if (!UnicodeNameHelper.IsWellFormed(word))
+            {
+                errors.Add(IllFormed(i));
+                continue;
+            }
+
             var name = word.AsSpan().TrimStart('-');
             if (!word.AsSpan().IsOptionName() || name.IsEmpty)
             {
@@ -152,6 +160,11 @@ public class KimiOptions
 
                 value = next;
                 i++;
+                if (!UnicodeNameHelper.IsWellFormed(value))
+                {
+                    errors.Add(IllFormed(i));
+                    continue;
+                }
             }
 
             // A Boolean as bool.TryParse reads it (case and surrounding white space ignored), a listed value ignoring case (the owner's
@@ -244,4 +257,8 @@ public class KimiOptions
         var i = Array.FindIndex(Commands, x => x.Name.Equals(command, StringComparison.OrdinalIgnoreCase));
         return i < 0 ? null : Commands[i];
     }
+
+    // A word that is not well-formed UTF-16 (IMPL 20.3), read at the loop's head or as a value: named by its position among the
+    // command's words (from 1), never interpreted or echoed.
+    private static string IllFormed(int index) => $"Invalid argument {index + 1}: not well-formed UTF-16";
 }

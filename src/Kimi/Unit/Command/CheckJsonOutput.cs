@@ -20,10 +20,8 @@ internal static class CheckJsonOutput
     /// <returns>The exit code: zero when the result is accepted.</returns>
     public static int Run(KimiOptions options, string[] args, CancellationToken cancellationToken)
     {
-        var stdout = Console.Out;
-        Console.SetOut(Console.Error);
         var document = Create(options, args, cancellationToken);
-        Publish(stdout, document, cancellationToken);
+        Publish(Console.Out, document, cancellationToken);
         return document.Accepted ? 0 : 1;
     }
 

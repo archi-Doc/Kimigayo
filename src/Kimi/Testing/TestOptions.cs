@@ -70,7 +70,7 @@ internal sealed class TestOptions
             // The value is named here, an invalid one an option error before any project is prepared (IMPL 20.6.2, 20.6.4: 2).
             try
             {
-                this.ResultsDirectory = Path.GetFullPath(directory);
+                this.ResultsDirectory = Solution.FullPath(directory);
             }
             catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
             {
