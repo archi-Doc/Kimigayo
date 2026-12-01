@@ -19373,7 +19373,7 @@ its close)
   - Rule: a borrowed owner temporary's operation carries its borrow Type, `TemporaryBorrow(part, U)` (`Binding.Materialization.cs`,
     the owner of the owner temporary a value at `ref/U` is: `ref` of U at the part's own Place Origin), for a literal (`FitLiteral`),
     an aggregate and a value join (`FitComposite`) alike, so the selected call's fit (`JudgeCallFit`) relates the temporary's borrow
-    to the parameter. At a Target Result Type step 1 fixed (`context.Expected`), a join's bound sources are checked by structure in
+    to the parameter. At a Target Result Type known before the sources bind (`Target`: step 1, or step 2's choice from independent evidence), a join's bound sources are checked by structure in
     `BindWaitedSources` (a structural misfit keeps its record at the source) and judged once, at their values, by step 4's loop
     (`DecideResult`); at step 2's common Type the join's own `CheckTypeUse` stays the judge (R7-O1).
   - Moves (Q13): class 1 jo2s, jo2sv (dev `Unsupported_Kd`, 99234eb64 accepted), jt2, jt6-jt9 (accepted on dev and 99234eb64) ->
@@ -33718,6 +33718,50 @@ Closure row of `MirCases.Branch`).
     - A clause for the final round, or the guard reading BindingState (term 3) instead of the context (r4 §2): a second reader of
       one decision; the decider records it instead.
   - Corner (M's C5 (i)): the premise disjunct (ContractMatching.cs:151/:153) stays; PLAN's open row names its order dependence.
+- **R7-M189 A join's Target Result Type before its sources bind is one fact with one writer, and what a Waiting join awaits is
+  republished by each binder of its held parts (R7-I2 d1)** (Front, 2026-12-01; design `artifacts\units\r7-i2d1\design.md` r3; review
+  `review-design.md` and its recheck `review-design-r2.md`; F's I2D1-1 to I2D1-10; Major, behaviour-preserving in records) SPEC 14.9.2,
+  10.5.1, 10.5.4.
+  - **Supersedes in part BU-87:** "When a call takes ... (`DecideTaken`), `PublishAwaiting` republishes ..." and "Two windows take or
+    bind parts without republication ...; no reader of the fact was found there". The reason that no longer holds: only DecideTaken
+    called the republication. Now each binder of a Waiting join's held parts calls it right after it binds them: the call's completion
+    after its take, taken or failed (CompleteAtSelectedParameters); a Case construction's completion after its take (Enums.cs); and
+    BindWaitedSources after step 3, per waited source. No query calls it.
+  - **Supersedes in part R7-M18's "d1 from E2":** J is `ResultContext.Target`, not a Type variable in `InferCtxt`. The reason that no
+    longer holds: a store variable was planned so that a snapshot could roll a join back, and no snapshot covers a join (Snapshot and
+    Rollback serve FitsLiteralShape only; candidate trials own frames and take none, R7-M40). It also departs from design-r2's R2.5 d1
+    row (J and IntLit/FloatLit variables in InferCtxt) and R2.6's BU-87 line (Awaiting "derived from J's class"): Awaiting stays
+    BU-87's published fact. The plan revision (K, through F) covers RP2 (line 124), §5.1's I2 row (line 495) and §6's `InferCtxt` and `Awaiting` row (line 763).
+  - **Amends BU-254:** "At a Target Result Type step 1 fixed (`context.Expected`)" (DECISIONS :19376 on dev 26d91aff7) reads "At a Target Result Type known before the
+    sources bind (`Target`: step 1, or step 2's choice from independent evidence)"; SPEC 14.9.2 step 4 checks each source whichever
+    step found J.
+  - **Representation:** `JoinFormation` (`Binding.JoinFormation.cs`), a canonical component. It owns `ResultContext` and
+    `JoinOutcome` with the rows at the target (`ResultContextRows`), `RentResult` and `Clear` (a reset); `Target` (J known before the
+    sources bind; the decided J is the node's BoundType) with its one writer `SetTarget` (BeginResult, the survey's six writes,
+    DecideWaiting; Clear resets through it); `Wait`, `PublishAwaiting` and `AwaitingOf` (what the join awaits as every reader reads it:
+    AwaitsFor's result-target arm, the published fact while Waiting, else derived from its sources); `ConflictKind` moved unchanged
+    with `ResultContext` (R7-M182). The outcome's other writers (`Conflict`, `RestOn`, `DecideRest`) stay `ResultContext` members
+    called by DecideResult, AwaitsWithoutCandidate, DecideWaiting, BindWaitedSources and JudgeOwn, which stay in ControlFlow and
+    ResultPropagation. Deleted: the 8 raw writes of `Expected`, `Clear`'s and `RentResult`'s Type parameter, DecideTaken's
+    republication.
+  - **Guards:** the call's republication (site 1) is observed in records by w1_do and g1b_do
+    (`ALabeledDoArgumentWithAnAnonymousFunctionSourceKeepsItsOpenRecords`, "open: PLAN G1632"): without it both reach their SPEC
+    labels, which is G1632's suspect, not its fix (I2D1-8). A Case construction's take, taken (g1) or failing (g1f), and a root's step 3
+    (g2) have no public-layer observer: their join is decided before Bind ends, so `AwaitingOf` answers from bound sources on the head
+    and on each mutant (measured; I2D1-8 withdrew S4 (A)'s premise), and no reader reads the fact in between (G399 latent). g1b, g1f,
+    g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
+    binder and the join's decision adds the row that tells the head from the mutant at that site (candidate: R7-P3 a2-3, through
+    `AwaitsPosition`). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
+  - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
+    membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
+    literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
+    beside Target (no reader; `Inferred` records the start state); two writers (no checkable precondition separates step 1 from step
+    2 in the survey); republishing inside TakeWaiting or at each taker (five of seven takers only query); `AddResultPart` recording
+    the joins it flattens (changes a walk shared with propagation); deriving Awaiting on each read (BU-87's re-walk); a test-only view
+    of the column beside AwaitingOf for g1 and g2 (I2D1-4 (B)).
+  - **Temporary:** none. **Open:** d2 (`Supplies`, G443's formation at `SetTarget`; BU-156, whose "Removal. G443's unit (R7-I2 d)"
+    line K rewords to name O2), G394, G844 (resumes on d1's base); PLAN G1632, the labeled-`do` argument with an anonymous-function
+    source (I2D1-5 to I2D1-7: rows w1_do and g1b_do pin dev's `UnresolvedBinding_Kd` at the call and `InternalInvariant_Kd` at `do`).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
