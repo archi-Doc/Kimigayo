@@ -575,9 +575,8 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, IsAssociatedConstraint: false, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
-                container is not (StructKoto or EnumKoto or ContractKoto) || IsSelfConstraint(clause) ||
-                this.DependentConstraint(constraint, contractSelf: container is ContractKoto))
+            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
+                container is not (StructKoto or EnumKoto or ContractKoto) || !this.ClosedClause(container, clause))
             {
                 continue;
             }
