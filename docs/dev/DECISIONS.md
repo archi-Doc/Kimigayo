@@ -38035,6 +38035,7 @@ Closure row of `MirCases.Branch`).
     `TinyhandSerializer.Deserialize<ProjectFile>` with one catch (`TryRead<T>`: "{setting} has an ill-typed value.", IMPL 20.2).
     Construction reads, with no catch, exactly the named entries of the settings without a note; a failed setting reads as its
     default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
+    A settings map's entries are each read alone, and a failed entry, not its setting, is left out: R9-M19.
   - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
     (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
   - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
@@ -38141,6 +38142,31 @@ Closure row of `MirCases.Branch`).
     `ProjectFile`); the root passed as a `DependencyInput` (restore would load its root outside the resolver, moving its failure
     records); classifying the round trip's rejection as Faulted (the round trip is the defect).
   - Tests: `CheckServiceTest.APreparedUnitReadsItsProjectsLoadedConfiguration` (fail-before by assertion).
+- **R9-M19 A settings map's entries are read alone (PLAN G1606)** (Middle, 2026-12-01; Major; amends R9-M15's value read and
+  construction; under SPEC 23.1.2 and IMPL 20.2; design review REVISE, then ACCEPT)
+  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items)` (ProjectFile.cs). A leaf is an element as
+    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header
+    and each item, a node's items recursively; the file is the root list. The value read of one element is the same writer over its
+    path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by
+    `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and
+    each of their targets). A nil, a value read whole (Test, the array settings, every scalar), a NativeLibraries record array, a
+    repeated target and a header that fails are leaves.
+  - Rule: a leaf with a note fails; a node never fails. `Keep` leaves out every occurrence of a failed name, at every level: a
+    repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
+    setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
+    note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
+    ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
+    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
+    target entries must be mappings."). A note inside
+    a record array fails its target, no longer the whole NativeLibraries.
+  - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
+    for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
+    (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (its rows e1-e12, e14, n1, n2 and the
+    two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
+    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard:
+    dev's cell).
 
 ## Tatara (adopted 2026-11-19)
 
