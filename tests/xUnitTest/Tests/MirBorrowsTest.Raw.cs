@@ -1918,6 +1918,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("e1c", "UnsatisfiedOriginRelation_Kd: b.pair@ref | ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: UOR, and CLC + W at `b@move`
     [InlineData("e1d", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: at the join q may hold b.pair's Loan
     [InlineData("e1p", "ComparisonLoanConflict_Kd: b | OwnStepDeparture_Kd: b")] // I: CLC + W at `b@move`: if c, q holds b.pair's Loan
+    [InlineData("e1pv", "")] // V (SPEC 5.7, 15.6.2; design 2h item 4, E empty): e1p over Hold, whose closed store hh.plain names no layer, so the union is C
     [InlineData("pxp", "Unsupported_Kd: r@follow = Packet.init()")] // I: CLC + W at the write of *r, which x keeps through q (15.6.2, 5.2.1 (3))
     [InlineData("nbkt", "ComparisonLoanConflict_Kd: k = 2")] // I: CLC at `k = 2`, decided in x's layer beside s's rested Loan (the per-entry tier)
     [InlineData("lpx", "Unsupported_Kd: d = Packet.init()")] // I: CLC + W at the write of d; x keeps d.pair's Loan round the back edge
@@ -3041,6 +3042,22 @@ public sealed partial class MirBorrowsTest
                     q = b.pair@ref
                 let x = q@follow.0
                 let m = b@move
+                usep(x)
+            """,
+        ["e1pv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func e1pv(c: bool, r: ref/(raw/u8, i32))
+                let hh = Hold.init()
+                var q = r
+                if c
+                    q = hh.plain@ref
+                let x = q@follow.0
+                let m = hh@move
                 usep(x)
             """,
         ["pxp"] = """
