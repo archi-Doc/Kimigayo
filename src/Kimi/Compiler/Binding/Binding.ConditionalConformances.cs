@@ -211,6 +211,8 @@ public sealed partial class Binding
                 if (!same)
                 {
                     identity.Invalid = true;
+                    a.Overridden();
+                    b.Overridden();
                     this.Record(a.Declaration, BindingFailure.IncompatibleImplementation, []);
                     this.Record(b.Declaration, BindingFailure.IncompatibleImplementation, []);
                     proof = ConstraintProof.Error;
@@ -646,7 +648,7 @@ public sealed partial class Binding
     // test of whether a path can apply reads the conditions alone (ProveConformanceConditions): an Invalid path is never evidence that
     // the conformance does not apply (8.3.2 closed world).
     private ConstraintProof PathEvidence(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)
-        => (path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null) is { } failed ? this.RestOnFailure(failed)
+        => (path.Invalid ? path : path.DeclaredPath is { Invalid: true } declared ? declared : null) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
             : this.ProveConformanceConditions(path, type, scope, site);
 
     private ConstraintProof ProveConformanceConditions(BoundConformancePath path, BoundType type, BindingScope scope, QuerySite site)

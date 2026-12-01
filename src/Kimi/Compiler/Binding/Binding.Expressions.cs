@@ -592,18 +592,18 @@ public sealed partial class Binding
                 {
                     var branch = conditional.Branches[i];
                     this.RequireType(branch.Condition, scope, BoundType.Boolean);
-                    this.BindNode(branch.Body, scope, conditionalResult.Expected);
+                    this.BindNode(branch.Body, scope, conditionalResult.Target);
                 }
 
                 if (conditional.ElseBody is { } elseBody)
                 {
-                    this.BindNode(elseBody, scope, conditionalResult.Expected);
+                    this.BindNode(elseBody, scope, conditionalResult.Target);
                 }
 
                 return this.FinishResult(conditional, conditionalResult);
             case DoKoto scoped:
                 var scopedResult = this.BeginResult(scoped, scope, expected);
-                this.BindNode(scoped.Body, scope, scopedResult.Expected);
+                this.BindNode(scoped.Body, scope, scopedResult.Target);
                 return this.FinishResult(scoped, scopedResult);
             case ForKoto iteration:
                 return this.BindIteration(iteration, scope);
@@ -619,7 +619,7 @@ public sealed partial class Binding
             case JumpKoto jump:
                 var target = BindTransferTarget(jump);
                 this.resultContexts.TryGetValue(target ?? jump, out var targetResult);
-                var resultType = targetResult?.Expected;
+                var resultType = targetResult?.Target;
                 if (target is FunctionKoto f)
                 {
                     resultType = this.symbols.GetValueOrDefault(f)?.Type ?? resultType;

@@ -414,6 +414,21 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(["a.kimi", "a0.kimi", "b.kimi", "c.kimi", "\uFF21.kimi", "\U0001F600.kimi"], module.SourceDocuments.Select(module.LogicalName));
     }
 
+    // IMPL 20.2 and 20.3 (PLAN G1605): a project's settings are its file's, loaded once with the project, and the unit a command prepares
+    // reads that one configuration: dependency resolution takes it as the graph's root, so the test unit's compilation holds the project's
+    // own ProjectFile. Fail-before: BuildTarget passed the settings' serialization to the resolver, which loaded it again, and compiled a
+    // second Project over that copy, so the instances differ.
+    [Fact]
+    public void APreparedUnitReadsItsProjectsLoadedConfiguration()
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid));
+        Assert.True(
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            string.Join(", ", failures));
+        var compilation = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken));
+        Assert.Same(loaded.ProjectFile, compilation.Project.ProjectFile);
+    }
+
     // IMPL 20.1 (DECISIONS R5-M175): a name used twice in one module (an in-memory source beside the listed one) is the same failure.
     [Fact]
     public void ATwinSourceNameIsAPreparationFailure()

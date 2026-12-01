@@ -453,8 +453,9 @@ public sealed partial class Binding
     // a NoneApplicable selection through LastAcquisition.
     // A call's row is written in place, each field once: RentCandidates writes Symbol, Signature and Accessible, the evaluation
     // (EvaluateCallCandidate) ArgumentMap and the facts after the trial, the trial (TryCandidate) its verdict and facts. A
-    // continuation's trial (CheckDefaulted, the waiting re-trial, the fixed re-check) writes a local row; CheckDefaulted takes back only
-    // State and Unsolved. OriginsAlone: the trial is Pending on Origins alone (PendingJudgmentKind.OriginsAlone; P7-F14 2, until G443).
+    // continuation's trial (CheckDefaulted, the waiting re-trial) writes a local row; CheckDefaulted takes back only State and Unsolved.
+    // The fixed-binding query (ValidateFixedConstruction, R7-M181) writes the rows of its own evaluation, never the call's.
+    // OriginsAlone: the trial is Pending on Origins alone (PendingJudgmentKind.OriginsAlone; P7-F14 2, until G443).
     private record struct EvaluatedCandidate(BindingSymbol? Symbol, CandidateApplicability State, BoundType? DeclaringType, int DefaultsUsed, bool Unsolved = false, ClosureReceiverRefutation? ClosureReceiver = null, CallArgumentMap ArgumentMap = default, bool Accessible = true, bool StableConstruction = false, bool IndependentRejection = false, ReferenceConstraintFailure? ConstraintFailure = null, bool PremiseUnknown = false, bool PremiseReadsMark = false, bool OriginsAlone = false)
     {
         // SPEC 10.1, 15.6.1 (P7-F15 Q2): the candidate is unknown only beyond its structure: by an Unknown premise or by its Origins

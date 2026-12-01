@@ -51,7 +51,7 @@ public sealed partial class Binding
 
     // R7-C3 (F's C2 rulings 271 (3), 273): a clause list judged at a use reads its declaration's clauses, each a premise of that
     // declaration's environment, through the one consult (AvailableConstraintFact): a failed one is the obligation's Error resting on
-    // the declaration's record (RestOnFailure), a derived obligation of the list (DerivedObligation: `S<i32>.f(1)` over f's `U is Missing`).
+    // the declaration's record (JoinOrSettle), a derived obligation of the list (DerivedObligation: `S<i32>.f(1)` over f's `U is Missing`).
     // None at once while nothing failed (premiseFailures, the Failed state's census).
     private PremiseFailure? FailedClauseRead(IsKoto clause, BoundConstraint fact)
         => this.premiseFailures != 0 && clause.Parent is { } declaration && this.scopes.TryGetValue(declaration, out var scope) &&
@@ -100,7 +100,7 @@ public sealed partial class Binding
             var limit = this.ScopeReads.Limit;
             var error = this.ScopeReads.Error;
             this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
-            var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.RestOnFailure(failed) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
+            var proof = this.FailedClauseRead(constraint, bound) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null) : this.ProveConstraint(substituted, scope, QuerySite.Nested);
             var conformance = this.ScopeReads.Conformance;
             this.ScopeReads.Conformance = null;
             if (skipUnresolved && proof == ConstraintProof.Unknown && substituted.HasUnresolved && !bound.HasUnresolved)

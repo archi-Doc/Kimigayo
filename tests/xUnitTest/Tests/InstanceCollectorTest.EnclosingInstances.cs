@@ -61,6 +61,8 @@ public sealed partial class InstanceCollectorTest
         { "getter", $"{GetterHead} => ({Sized})()\n{Read}", 2, string.Empty },
         { "constructor", $"{Plain}({Sized})()\n{Built}", 2, string.Empty },
         { "method", $"{Plain}0\n    public func get(self: ref/Self) -> isize => ({Sized})()\n{Got}", 2, string.Empty },
+        { "specialization", $"{Plain}0\n    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize => ({Sized})()\nlet a = Box<i32>.f(5)\nlet b = Box<i64>.f(5)\n", 2, string.Empty },
+        { "specialization, an inherited Origin binder", $"{Plain}0\n    public func f<U>(x: ref/U) -> isize => 1\n    specialize func f<i32>(x: ref/i32) -> isize\n        let c = func () -> isize\n            _ = x\n            return {Capacity}\n        return c()\nlet five: i32 = 5\nlet a = Box<i32>.f(five@ref)\nlet b = Box<i64>.f(five@ref)\n", 2, string.Empty },
         { "closed struct", $"{ClosedField}{Init}let a = Box.init()\n", 1, string.Empty },
         { "no definition", $"{FieldHead}{Capacity}{Init}{Built}", 0, string.Empty },
         { "stored, read through another instance", $"struct Box<T>\n    var f = {Sized}{Init}{Cross}", 2, string.Empty },
@@ -223,8 +225,9 @@ public sealed partial class InstanceCollectorTest
     // InternalInvariant_Kd, R5's B1). An owner instance with an Origin position is no longer withheld (O-560 (a); its reads are
     // AnOwnerWithAnOriginPositionIsReadThroughItsInstance's; before: that gap, PLAN G300). A
     // function nested in such an initializer or in a generic getter holds its chain's columns, as in a method, and its call has no record
-    // (DECISIONS R7-M153; before: the EnclosingInstance gap at its call, PLAN G149). A Closure in a
-    // getter, a constructor or a method has one item per instance, a closed struct's initializer Closure is a root and an initializer
+    // (DECISIONS R7-M153; before: the EnclosingInstance gap at its call, PLAN G149). A Closure in a getter, a constructor, a method or a
+    // specialization's body (before R7-P7c: InternalInvariant_Kd; also capturing a parameter whose Origin binder the specialization
+    // inherits, SPEC 8.13.2) has one item per instance, a closed struct's initializer Closure is a root and an initializer
     // without a definition has none, each without a record. Every admitted representative closes its body: also Box<i64>'s n where Box<T>'s
     // member joins self.n and Holder<T>.g, the evidence for OneInstanceModuloOriginsHasOneClosureType's accepted row (BU-60's condition).
     [Theory]

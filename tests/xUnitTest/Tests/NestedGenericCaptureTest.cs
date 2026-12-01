@@ -52,6 +52,22 @@ public class NestedGenericCaptureTest
         ScalarEmissionTest.EmitFixture("NestedGenericChain", Source, "ok\n");
     }
 
+    // SPEC 8.13.1, 8.13.3, 6.1.3 (DECISIONS R7-M153, R7-P7c): an Item of a function declared in a selected specialization's body runs in
+    // the Container's instance the specialization runs under: two specializations each form their own Item, and each result shows the
+    // T of its own Box instance (A's tag 1, B's 2).
+    [Fact]
+    public void ItemsFormedInSpecializationsRunInTheirContainersInstance()
+    {
+        const string Source = "contract Tag\n    func tag() -> isize\nstruct A\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 1\n" +
+            "struct B\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 2\n" +
+            "struct Box<T>\n    T is Tag\n    public init() => ()\n    public func f<U>(x: U) -> isize => 0\n" +
+            "    specialize func f<i32>(x: i32) -> isize\n        func inner() -> isize => T.tag() * 10 + 1\n        let g = inner\n        return g()\n" +
+            "    specialize func f<i64>(x: i64) -> isize\n        func inner() -> isize => T.tag() * 10 + 2\n        let g = inner\n        return g()\n" +
+            "func run<T>(a: i32, w: i64) -> isize\n    T is Tag\n    return Box<T>.f(a) * 100 + Box<T>.f(w)\nlet a: i32 = 5\nlet w: i64 = 6\n" +
+            "require run<A>(a, w) == 1112 and run<B>(a, w) == 2122 else => $abort(\"spec items\")\nConsole.writeLine(\"ok\")";
+        ScalarEmissionTest.EmitFixture("NestedGenericSpecializationItems", Source, "ok\n");
+    }
+
     [Fact]
     public void NestedMovesCannotReuseANonCopyEnvironment()
     {

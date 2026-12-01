@@ -413,7 +413,7 @@ public sealed partial class Binding
                 return CandidateApplicability.Error;
             }
 
-            solution.Fixed = this.FixCallSlots(call, function, declaringType, solution.ExplicitTypes, solution.ExplicitLengths, frame, solution.FixedConstruction);
+            solution.Fixed = this.FixCallSlots(solution);
             origins.Slice(0, function.Origins.Count).Clear();
             solution.InputSpan().Clear();
 
