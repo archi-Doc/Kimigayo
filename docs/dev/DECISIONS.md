@@ -26750,7 +26750,7 @@ structure is recorded here by the unit that first implements it.
     made the write an Error and the builder one Opaque naming the target as a use: A1 lost `ReassignedLet_Kd` (G791) and reported
     dependent `UninitializedPlace_Kd`, A5 lost or added records, and the target's operands were never evaluated.
   - Rule: BindBinary's one destination check (G782: `CheckDestination`, then the Holder admission) publishes its verdict for a plain
-    write that fails after it, an admitted misfit: `Binding.AdmittedMisfit`, the write's plan row Mode, one writer `SetAdmittedMisfit`,
+    write that fails after it, an admitted misfit: `HirTables.UndecidedPlacement` (renamed by R7-M190), the write's plan row Mode, one writer `SetUndecidedPlacement`,
     reset at each binding and set at its end; a row only for such a write. A typed target reaching that point was admitted, since every
     refusal returns at once. The publisher keeps an admitted misfit as `HirOp.Assign` (`OpOf`, still under `HasFacts`) and publishes
     its value as the Error (`Rejected`, a value Binding resolved included), taken as its derived value (Temporary, None); `HirOp`'s
@@ -26784,6 +26784,9 @@ structure is recorded here by the unit that first implements it.
     verdict (an Invalid node's BoundType is what a later bind returns); A6 suppression (cannot restore the lost record).
   - Amended by R4-M232 (Z17, Q-621): its Not covered item "an Opaque site naming a whole root (site-root granularity)" is covered for
     kept and located parts (Place granularity); a rejected target's part stays PLAN G105 (2).
+  - Amended by R7-M190 (R7-P9 U5, PLAN G323): its verdict is renamed `UndecidedPlacement` and is a failure fact; its Not covered
+    item "compound assignments and updates" is covered for an update Binding admits over a typed target whose computed value it
+    did not decide; a rejected update and the other items stay.
 
 
 ## R7, R8 and R9 (adopted 2026-11-03)
@@ -28617,7 +28620,7 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **Move (Q13).** An admitted misfit (R5-M195, O-241 (a)) whose value holds a pair-layer capture as a direct operand loses the
     dependent `Unsupported_Kd` at each such operand (rule W: its own `TypeMismatch_Kd` stays); 0 in the snapshot corpus.
   - **Rows.** `ClosureReceiverClassificationTest.AUseNoConsumerTakesIsABrokenContract` (hand-built; `Unsupported_Kd` before) and
-    `.AnAdmittedMisfitsValueExplainsTheCaptureItHolds` (three rows).
+    `.AnUndecidedPlacementsValueExplainsTheCaptureItHolds` (three rows; renamed by R7-M190).
 - **R7-M59 The case branch: code whose calls differ by Semantics case** (Middle, 2026-11-20; R7 plan Z23, PLAN G147 (2) (a), D-874,
   Q-564, D-913; Major, class 1 wrong code; the owner's O-446 (a), verbatim 「O-446 a」 (2026-11-19): `MirTerminatorKind.CaseSwitch`,
   limit 6 to 7; joint head with the Front's Binding half, BU-233; the Middle's code review, REVISE, then ACCEPT on its re-check, B1-B3
@@ -33762,6 +33765,73 @@ Closure row of `MirCases.Branch`).
   - **Temporary:** none. **Open:** d2 (`Supplies`, G443's formation at `SetTarget`; BU-156, whose "Removal. G443's unit (R7-I2 d)"
     line K rewords to name O2), G394, G844 (resumes on d1's base); PLAN G1632, the labeled-`do` argument with an anonymous-function
     source (I2D1-5 to I2D1-7: rows w1_do and g1b_do pin dev's `UnresolvedBinding_Kd` at the call and `InternalInvariant_Kd` at `do`).
+- **R7-M190 A resting update over a typed target keeps its write; only its computed value is derived** (Back, 2026-12-01; PLAN G323,
+  R7-P9 U5, design d2 and its review, B's rulings 11, 17-21 and 23) SPEC 13.7.2, 13.7.1, 23.1.2. Amends R5-M195.
+  - Cause: an update Binding completed with no Type and no failure over a typed target was published `CompoundAssign` with no fact
+    for its computed value, so `MirBuilder.Update` built a route and a fit Binding never chose (R4-M88): the validator's finding
+    became InternalInvariant_Kd (`h.level += missing` beside `set(value: i64)`; `m += nope` over a user `Num`).
+  - Rule: R5-M195's verdict covers the update. It is renamed `UndecidedPlacement` (was `AdmittedMisfit`, which named only `=`'s
+    fit failure): a write BindBinary admitted over a typed target whose placed value Binding did not decide.
+    - One rule: `Binding.Undecided(BinaryKoto write)` reads only the write's own facts.
+      - `=`: its failure is not None (R5-M195).
+      - An update: its failure is None and its own Type is null.
+    - Two paths reach the update arm: BindBinary's built-in path over an operand of no Type, or an arithmetic route that gave no
+      result; and `CompleteRoutedUpdate`'s `computed is null` arm.
+    - The writer `SetUndecidedPlacement` writes the write's plan row Mode after the write is completed. The one accessor
+      `HirTables.UndecidedPlacement` applies `Undecided` to the node's final facts, so a failure recorded later makes it false.
+    - The verdict is a failure fact. `Binding.FailureFact` has its row: a node holding the verdict and not published Error. Its
+      causes are those the write rests on. HirVocabulary and the gate's producer row name it so.
+    - The publisher is unchanged: a resting update is not Rejected and keeps `CompoundAssign` under `HasFacts`. `MisfitWrite` stays
+      `=`'s: `=` places its Right, which is published as the Error. An update places its computed value, which has no node, so
+      `Update` reads the verdict.
+    - Steps 1, 2 and 4 are built as for any update: the right evaluated; the target located, reserved and its old value read
+      (standard access or `get`); the write made through the reservation or by `set`.
+    - Step 3 is the gate's derived value (a producer row in MirBuilder.Opaque.cs).
+      - It is an Opaque of the write's input Type: a setter's Evaluated input, else the storage's.
+      - Its site names as undecided uses (R4-M232) the old value and, when it is not a constant, the secured operand.
+      - The temp needs no drop, the operand is taken once, and the tail overwrites the storage.
+      - `Update`'s `derived` stays the one entry to that step. PLAN G1340's typeless stored Field adds its slot fact under the
+        same row, as a second published fact.
+  - Unchanged:
+    - an update Binding rejects is an Error (R5-M195; R4-M232's rejected "an admitted update");
+    - an update whose target designates an Error is Z27's `DerivedWrite`;
+    - the HasFacts arm (no Type conjunct).
+  - Records (Q13), by code: seven InternalInvariant_Kd and one Unsupported_Kd are removed.
+    - InternalInvariant_Kd is removed at seven forms:
+      - h3: a computed Property whose `set` takes another input Type;
+      - a user route whose value failed, over a local (h5), a stored Field (fm), an element (em), a referent (rf) or a computed
+        Property (pc), and with a failed call as the value (nc).
+    - Unsupported_Kd at the root's declaration is removed by rule W for an update of a `during self` layer whose value failed
+      (`unsafe => b.data += nope`). It was A5's Limit tier (G1301 C): the builder's own Binary carried the update's rested `&uniq`
+      Loan back into the layer, where it met the root's drop. The derived value carries no Loan, and the record it rests on (the
+      value's UnresolvedBinding_Kd) stays. The `+= 1` form, whose route Binding chose, keeps its Unsupported_Kd, so G1301 C's
+      sentence stands.
+    No Language record moves. The write's Loan conflict, a move in the target's key, an uninitialized index, the old value's
+    uninitialized read and the layer's Origin relation stay where dev reports them. No acceptance move.
+  - Not covered:
+    - a rejected update: `Undecided`'s update arm requires `failure == None`, R5-M195's staged exclusion (O-241 (a)), removed when
+      rejected updates are covered;
+    - a write whose target has no Type (PLAN G1340, G1324);
+    - a value's own parts (G121);
+    - G1114's dependent record after an uninitialized destination's update (A1, the Writeback Deref).
+  - Untested path: a selected route whose requirement call fails to bind (review N6). `ArithmeticOperators` gives no result while
+    the right resolves. The same arm covers it, but no program for it was found.
+  - Rows:
+    - HirFormsTest: `.ARestingUpdateKeepsItsWriteWithADerivedResult` (each resting row has non-null FailureCauses) and
+      `.EveryFailureFactRestsOnItsCauses` (`x += missing`);
+    - `MirBuildTest.ARestingUpdateWritesADerivedResult` (six rows);
+    - `MirInitTest.ARestingUpdateKeepsItsWrite` (two guards);
+    - PropertyBindingTest's h3 row;
+    - `RawStorageTest.ASelfLayerReachedThroughNoDereferenceIsWrittenWithNullOnly`'s `+= nope` row (rule W);
+    - `ClosureReceiverClassificationTest.AnUndecidedPlacementsValueExplainsTheCaptureItHolds` (renamed).
+  - Rejected:
+    - the update an Error (design d1: loses the write's records, ruling 11);
+    - the builder testing the update's Type (R4-M88's second decision; d1's option (B));
+    - `DerivedWrite` for it (no write);
+    - the builder deriving from the right's Error (an Error right may have a resolved route; a resting non-Error right is missed);
+    - an ExpansionPlan field, a HirAcquire member or a HirOp (a mode or vocabulary entry where the verdict carries the meaning);
+    - a HasFacts conjunct for the verdict (turns a writer gap into a silent Error);
+    - keeping the name `AdmittedMisfit` (it names only `=`'s fit failure; ruling 18).
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
