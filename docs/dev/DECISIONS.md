@@ -12850,6 +12850,9 @@ its close)
   - Removed: the re-walk of held Waiting joins and `BoundSince`'s walk over a Waiting join's waited sources (G335's "Completed").
     No removal condition: the fact is canonical. AwaitsFor's other rows (literal parts, AwaitsCall, an Unvisited literal) stay
     structural per-node answers; a column for them would be a second representation.
+  - Superseded in part by R7-M189 (R7-I2 d1): "When a call takes ... (`DecideTaken`), `PublishAwaiting` republishes ..." and
+    "Two windows take or bind parts without republication ...". The reason that no longer holds: only DecideTaken called the
+    republication; each binder of a Waiting join's held parts now calls it right after it binds them. The fact itself stays.
 
 - **BU-89 A declaration's row may name an enclosing body's Origin, a fixed Origin of it, in the declaration judge's frame**
   (2026-11-03; PLAN G409, H3b row T60; R4's consent to the R4-M101 E2 part, board C-10) SPEC 15.3.4, 15.3.6, 15.6.1, 15.6.5. Supersedes
@@ -14723,7 +14726,8 @@ its close)
     join's Type would still name one Loan, and soundness is not established. The pre-selection entry `FitsStructuralPartAt` as the
     condition: it equates a Function contract's Origins too, so the row would cover an invalid program (no program found reaching
     it, since the element's own fit records the contract first).
-  - Removal. G443's unit (R7-I2 d) forms the common Type's Origins over every source and deletes the row; its pinning theory
+  - Removal. G443's unit (R7-O2, where R7-I2 d1's design R2.3 moved it; R7-M189) forms the common Type's Origins over every
+    source and deletes the row; its pinning theory
     `ApplicabilityChainRegressionTest.ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443` (g586h1-h6) moves to
     `ACommonTypeFormationHasItsVerdict` with no records.
 - **BU-166 A raw Place's root is a Place of Binding's Place classification: `ElementAccess.IsRawRoot` (PLAN G688)** (2026-11-11;
@@ -27149,6 +27153,9 @@ R8-M* and R9-M* by the stage of the recording unit.
     instead), the store's input "the selected candidate's restore" and `CopyLengths` (deleted), and "the RP6 trial-copy row stays at
     1 until part c" (it stays at 1 until PLAN G988). The reason that no longer holds: comparison never reads the candidates' saved
     Types or lengths, so a rollback per candidate would discard the solution selection keeps until ranking.
+  - Superseded in part by R7-M189 (R7-I2 d1): part d1's "from E2" (J as a Type variable in the store). J is
+    `JoinFormation`'s `Target` with one writer. The reason that no longer holds: the store variable was planned so that a snapshot
+    could roll a join back, and no snapshot covers a join (Snapshot and Rollback serve FitsLiteralShape only; R7-M40).
 - **R7-M19 ClosureEffects' store is by the nodes met** (Middle, 2026-11-10; PLAN G622 U1b; Major, behavior-preserving; the Front's
   implementation review ACCEPT and consent C-209; the owner's O-81 (a)).
   - **Rule.** What a Classify knows of a node (its Op, its children's takes recorded, its own takes: `Facts`) is one row of one
