@@ -126,6 +126,9 @@ public sealed partial class Binding
         void Show(BoundType current, bool underBorrow)
         {
             ShowForm(current, underBorrow);
+
+            // HeldInstance's first term (design-b2a N2's one exception, B's ruling (m)): the display holds no TyCtxt, and without a context
+            // HeldInstance's fallback names no instance to show.
             if (TyCtxt.HeldType(current) is { } held)
             {
                 Emit(" in ", held);

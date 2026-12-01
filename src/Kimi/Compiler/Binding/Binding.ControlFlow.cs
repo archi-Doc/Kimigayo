@@ -141,6 +141,10 @@ public sealed partial class Binding
         _ => 3,
     };
 
+    // SPEC 14.9.2 step 2, 3.8: the fold's first source (SelectCommonType's `first`; Never fits every Type), whose structure every source
+    // shares where the fold's failure is Position or Limit (R7-P7b-2 C1).
+    private static BoundType? FirstSource(List<BoundType> types) => types.Find(static t => !ReferenceEquals(t, BoundType.Never));
+
     // SPEC 14.5.2, 14.9.1 (DECISIONS BU-101): the construct a transfer goes to (TransferTarget), which the jump binding writes
     // to the jump's target row. A null row is a jump the HIR lints record as invalid (rows 9-10): it supplies no result source and its
     // operand has no expected Type, and no transfer is built from it.
@@ -186,6 +190,11 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // DECISIONS BU-156 as amended (R7-P7b-2 commit 2): the record of a join or waited source that forms no Type, by its failure's kind
+    // (JoinFailure): Origins alone (Position, Limit) are the located Unsupported until G443, any other kind a Type mismatch.
+    private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
+        => this.Fail(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch);
 
     // SPEC 10.5.1 (DECISIONS BU-43, BU-78; PLAN G924 B2, F's ruling 46): whether a join that is no conflict is its call's argument probe
     // control flow, which its call classifies (ClassifiedByCall): a typed one holding a failed source, one with an array literal source
@@ -408,7 +417,7 @@ public sealed partial class Binding
         if (context.Outcome == JoinOutcome.Conflict)
         {
             return failed is not null && common is not null ? this.FailMismatch(node, node, failed, common, failure)
-                : this.Fail(node, BindingFailure.TypeMismatch);
+                : this.FailJoin(node, context.ConflictKind);
         }
 
         context.DecideRest();

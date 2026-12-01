@@ -790,7 +790,8 @@ public sealed partial class Binding
             return false;
         }
 
-        if (!solution.BindWholes(wholes, late))
+        // A payload join that differs only in Origins (SlotSolution.OriginsAlone) keeps the Type mismatch: PLAN open issue (P7-F15 3).
+        if (!solution.BindWholes(wholes, late) || solution.OriginsAlone)
         {
             this.Fail(use, BindingFailure.TypeMismatch);
             return false;

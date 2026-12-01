@@ -416,7 +416,7 @@ public sealed partial class Binding
     // SPEC 6.1.3). Its call signature, and an enclosing function's Origin that a nested function's signature names (InheritedEnvironment),
     // are the required Function Type's to state, never a part of the proof. A callable without parts has the empty environment, Unit,
     // which no work needs to judge, also before the engine judges (an inferred Field's header, SPEC 11.6). A nested definition whose
-    // instance is withheld is its own subject: its Owned proof answers the located limit (StructuralCapability).
+    // inherited arguments are not readable is its own subject: its Owned proof answers the located limit (StructuralCapability).
     private BoundType ErasureSubject(BoundType callable)
     {
         if (callable.Kind is not (BoundTypeKind.Closure or BoundTypeKind.FunctionItem) || this.InheritedArguments(callable) is not { } inherited)

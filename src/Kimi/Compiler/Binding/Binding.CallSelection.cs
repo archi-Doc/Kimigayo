@@ -27,6 +27,7 @@ public sealed partial class Binding
         FailedSignature,
         Unproven,
         UnformedSplit,
+        OriginsAlone, // P7-F14 2 (temporary, removed with G443's unit): a selection resting on Origins alone, one located Unsupported_Kd.
         IncompleteSignature,
         NoneApplicable,
         Ambiguous,
@@ -488,6 +489,7 @@ public sealed partial class Binding
         // rests on it (Pending; TryCandidate's verdict), as an environment result.
         var judgment = this.TakeTrialPending(call);
         evaluation.Unformed |= state == CandidateApplicability.Pending && judgment is { Kind: PendingJudgmentKind.UnformedSplit };
+        evaluation.OriginsAlone |= state == CandidateApplicability.Pending && judgment is { Kind: PendingJudgmentKind.OriginsAlone };
         evaluation.PremiseReadsSplit |= state == CandidateApplicability.Pending && this.premiseReadsSplit;
         evaluation.RefusedOnSplit |= state == CandidateApplicability.Inapplicable && this.refusedOnSplit;
         evaluation.Pending |= state == CandidateApplicability.Pending;
@@ -499,7 +501,7 @@ public sealed partial class Binding
 
             // SPEC 8.3, 15.6.1: a Callable proof that is Unknown only in its Origin part is explained by its Constraint record.
             evaluation.PendingCount++;
-            evaluation.PremisesOnly &= row.PremiseUnknown;
+            evaluation.PremisesOnly &= row.UnknownBeyondStructure;
             evaluation.CallableFailure ??= function.TypeConstraints.Count != 0 ? this.CallableOriginFailure(call, row.Signature, function, mapping) : null;
             evaluation.ConstraintFailure ??= row.ConstraintFailure;
             evaluation.PendingJudgment ??= judgment is { Kind: PendingJudgmentKind.EnvironmentResult } judged ? judged : null;
@@ -520,8 +522,11 @@ public sealed partial class Binding
     // The selection the evaluated candidates determine. A failed candidate declaration or signature leaves the selection resting on
     // that failure (SPEC 23.1.2); an Unknown premise defers it only when it can affect it (SPEC 8.3.3). A candidate unproven through an
     // unformed split (DECISIONS BU-240, temporary, PLAN G886: never premise-only, unrankable) makes the selection UnformedSplit: the call is
-    // one located Unsupported_Kd, however many are pending (FailUnformedCall). An applicable candidate that leaves the call not
-    // independently typable under the argument probe (DeferredCandidate) is never ranked, nor premised: SolveSelected defers the call.
+    // one located Unsupported_Kd, however many are pending (FailUnformedCall). A candidate Pending on Origins alone (P7-F14 2, P7-F15
+    // Q2; temporary until G443) is ranked as the applicable candidate it would be, its structure formed (SPEC 10.1, 15.6.1); where it
+    // can affect the selection, the selection is OriginsAlone, judged before UnformedSplit: the call is one located Unsupported_Kd. An
+    // applicable candidate that leaves the call not independently typable under the argument probe (DeferredCandidate) is never
+    // ranked, nor premised: SolveSelected defers the call.
     private (CallSelection Kind, int Winner) ClassifySelection(ref CallEvaluation evaluation)
     {
         var candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
@@ -534,6 +539,7 @@ public sealed partial class Binding
             (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride))))
         {
             return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature
+                : evaluation.OriginsAlone ? CallSelection.OriginsAlone
                 : evaluation.Unformed ? CallSelection.UnformedSplit : CallSelection.Unproven, -1);
         }
 
@@ -770,6 +776,7 @@ public sealed partial class Binding
         internal bool PremisesOnly;
         internal bool Error;
         internal bool Unformed; // DECISIONS BU-240: a candidate rests on a Type formed under an unrepresented split (PendingJudgmentKind.UnformedSplit).
+        internal bool OriginsAlone; // P7-F14 2 (until G443): a candidate rests on Origins alone (PendingJudgmentKind.OriginsAlone).
         internal bool PremiseReadsSplit; // DECISIONS BU-240 (G812 ruling 141, L2): a Pending candidate's Unknown premise reads the split.
         internal bool RefusedOnSplit; // DECISIONS BU-240 (G812 ruling 141, L1): a candidate refused only through the split (IsSource).
         internal CallableConstraintFact? CallableFailure;

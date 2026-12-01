@@ -254,22 +254,24 @@ internal static partial class MirTypes
     // SPEC 8.2: the one agreement under premises: Types agree as they are (Agree) or as the body's premises make them (E and S under
     // `E is S`), which the validator checks every Type by.
     internal static bool Agrees(TyCtxt types, MirBody body, BoundType? expected, BoundType? actual)
-        => Agree(expected, actual) || (expected is not null && actual is not null && Agree(Premised(types, body, expected), Premised(types, body, actual)));
+        => Agree(types, expected, actual) || (expected is not null && actual is not null && Agree(types, Premised(types, body, expected), Premised(types, body, actual)));
 
     /// <summary>Gets whether two Types agree, the one Type agreement of MIR: equal but for the Origins and Origin arguments of either Type
     /// and its components, which an assignment or a call relates instead of equating (SPEC 15.3) and the ownership analysis checks (R4).
-    /// Interned Types that carry no Origin agree only when identical; an unknown Type (null) agrees with any.</summary>
+    /// Interned Types that carry no Origin agree only when identical; an unknown Type (null) agrees with any. Closure contexts agree as
+    /// TyCtxt.SameContext compares them: a held instance modulo its Origins (R7-P7b-2).</summary>
+    /// <param name="types">The compilation's Type context.</param>
     /// <param name="left">A Type.</param>
     /// <param name="right">The other Type.</param>
     /// <returns>Whether they agree.</returns>
-    internal static bool Agree(BoundType? left, BoundType? right)
+    internal static bool Agree(TyCtxt types, BoundType? left, BoundType? right)
     {
         if (ReferenceEquals(left, right) || left is null || right is null)
         {
             return true;
         }
 
-        if (!AgreeShallow(left, right))
+        if (!AgreeShallow(types, left, right))
         {
             return false;
         }
@@ -283,7 +285,7 @@ internal static partial class MirTypes
         agreed.Clear();
         try
         {
-            return AgreeComponents(left, right, agreed);
+            return AgreeComponents(types, left, right, agreed);
         }
         finally
         {
@@ -291,21 +293,21 @@ internal static partial class MirTypes
         }
     }
 
-    private static bool AgreePart(BoundType? left, BoundType? right, HashSet<(BoundType Left, BoundType Right)> agreed)
+    private static bool AgreePart(TyCtxt types, BoundType? left, BoundType? right, HashSet<(BoundType Left, BoundType Right)> agreed)
     {
         if (ReferenceEquals(left, right) || left is null || right is null)
         {
             return true;
         }
 
-        return AgreeShallow(left, right) && (left.Components.Count == 0 || !agreed.Add((left, right)) || AgreeComponents(left, right, agreed));
+        return AgreeShallow(types, left, right) && (left.Components.Count == 0 || !agreed.Add((left, right)) || AgreeComponents(types, left, right, agreed));
     }
 
-    private static bool AgreeComponents(BoundType left, BoundType right, HashSet<(BoundType Left, BoundType Right)> agreed)
+    private static bool AgreeComponents(TyCtxt types, BoundType left, BoundType right, HashSet<(BoundType Left, BoundType Right)> agreed)
     {
         for (var i = 0; i < left.Components.Count; i++)
         {
-            if (!AgreePart(left.Components[i], right.Components[i], agreed))
+            if (!AgreePart(types, left.Components[i], right.Components[i], agreed))
             {
                 return false;
             }
@@ -315,8 +317,8 @@ internal static partial class MirTypes
     }
 
     // Agree's tests of one pair apart from its components: two distinct Types without an Origin never agree, and the Kind, Semantics,
-    // Symbol, lengths, Closure context and arity are equal.
-    private static bool AgreeShallow(BoundType left, BoundType right)
+    // Symbol, lengths and arity are equal and the Closure contexts the same (TyCtxt.SameContext: a held instance modulo its Origins).
+    private static bool AgreeShallow(TyCtxt types, BoundType left, BoundType right)
     {
         if ((!left.CarriesAnyOrigin && !right.CarriesAnyOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
             !ReferenceEquals(left.Symbol, right.Symbol))
@@ -329,7 +331,7 @@ internal static partial class MirTypes
             return false;
         }
 
-        return ReferenceEquals(left.InstanceContext, right.InstanceContext) && left.Components.Count == right.Components.Count &&
+        return types.SameContext(left, right) && left.Components.Count == right.Components.Count &&
             left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments);
     }
 

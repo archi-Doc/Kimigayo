@@ -502,24 +502,12 @@ public sealed partial class Binding
             {
                 var a = actualParts.Types[i];
                 var b = expectedParts.Types[i];
-                if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema)
-                {
-                    var variance = schema.GenericSlots[i].OriginVariance;
-                    var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
-                    if (both || variance == OriginVariance.Covariant ? !this.Fits(a, b, both, instance: instance) : !this.Fits(b, a, instance: instance))
-                    {
-                        holds = false;
-                        if (!this.Goes(instance))
-                        {
-                            this.components = this.components.Within(i);
-                            return false;
-                        }
-                    }
 
-                    continue;
-                }
-
-                if (!this.Fits(a, b, invariant || IsInvariantLayer(actual, this.binding, this.use, instance), instance: instance))
+                // SPEC 15.3.5: a part's variance is PartVariance's, the canonical table, read in this walk's relation context (`use`,
+                // `instance`); an Open mark's parts are never walked (Relate stops on it) (B's rulings (m), (z15)).
+                var variance = this.owner.PartVariance(actual, i, this.binding, this.use, instance);
+                var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
+                if (both || variance == OriginVariance.Covariant ? !this.Fits(a, b, both, instance: instance) : !this.Fits(b, a, instance: instance))
                 {
                     holds = false;
                     if (!this.Goes(instance))
