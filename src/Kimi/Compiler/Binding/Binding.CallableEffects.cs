@@ -40,7 +40,8 @@ public sealed partial class Binding
         // Type's available Callable rows whose Source is a written premise (a Contract-wide clause carries no bound list), each
         // with the union of the bounds of the clauses of its fact's Statements in its environment (ContractSolver's FirstRows;
         // ConstraintEnvironment.States: the in-place one and each recorded, as an override's inherited premise's, SPEC 6.4.2 step 3).
-        // The evidence names the clause's declaration and written premise.
+        // The evidence names the clause's declaration and written premise. A selected use's in-pass read (CallableUseAnswer) is the
+        // other reader outside every proof: in its site frame the refusal settles at once at the use (e2-7 R3.3: the open frame's node).
         var confined = false;
         var required = this.CallableContractType(signature, scope);
         var start = this.premiseRows.Count;
@@ -155,7 +156,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.11.4: the selected uses of bounded Callable clauses: each selected call, function reference and Type formation, located at
-    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass.
+    // its argument or Type argument, with its substituted subject, signature and receiver; enumerated once at the end of the Binding pass,
+    // where each use's answer is read (CheckCallableEffectUses).
     private void CollectCallableEffectUses()
     {
         this.callableEffectUses.Clear();
@@ -235,7 +237,14 @@ public sealed partial class Binding
                 }
             }
 
-            this.callableEffectUses.Add(new(at, use, clause, subject, substituted.RequiredType!, receiver));
+            var found = new CallableEffectUse(at, use, clause, subject, substituted.RequiredType!, receiver);
+            this.callableEffectUses.Add(found);
+
+            // SPEC 8.3.3: the obligation's answer (CallableUseAnswer), read while the pass records, in a site frame at the use outside
+            // every proof, so a negative answer over cut rows is refused at its use; the read decides no obligation (A4's, after the pass).
+            var frame = this.BeginConsultation(at);
+            this.CallableUseAnswer(found);
+            this.DropConsultation(frame);
         }
     }
 

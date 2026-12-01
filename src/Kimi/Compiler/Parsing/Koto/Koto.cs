@@ -366,6 +366,9 @@ public enum KotoKind : byte
     /// <summary>The lexical receiver marker of a direct base call; it has no value.</summary>
     BaseReference,
 
+    /// <summary>A capture entry of an anonymous function's capture list.</summary>
+    CaptureEntry,
+
     /// <summary>The upper-bound sentinel for node kinds.</summary>
     Omega,
 }

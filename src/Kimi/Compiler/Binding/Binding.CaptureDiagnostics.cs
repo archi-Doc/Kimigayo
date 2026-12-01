@@ -115,8 +115,9 @@ public sealed partial class Binding
             }
         }
 
-        // The written entry `named` is the capture site's (a late source's) or the node's own; an omitted list names its storage row.
-        var list = site ?? node;
+        // The written entry `named` is the capture site's (a late source's) or the node's own (an entry's record at itself, R7-M150, or a
+        // repeat's at its literal); an omitted list names its storage row.
+        var list = site ?? (node as CaptureKoto)?.Parent ?? node;
         var name = kind == CaptureProblem.Omitted ? ((FunctionKoto)node).ClosureStorage!.Storage[named].Source.Name
             : named >= 0 ? ((FunctionKoto)list).Captures![named].Name : list.ToString();
         var (requirement, code, condition) = (problem.Requirement, problem.Code, problem.Condition);

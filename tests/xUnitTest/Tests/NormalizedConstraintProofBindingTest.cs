@@ -84,9 +84,13 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (325 - 19 = 306), and the view's identity closure forms
     // one T(G) entry per view per serial (GroundsEntry: the view's facts as written and under T(G)'s keys, then its readings), 5 more
     // formations than the library's, 48 pairs and 4 readings: 306 -> 358.
+    // R7-C2 c3 K4' (k32fix; F's C2C3-42 item 1): FileClosure files a root's closure under each abstract link on its Dec members'
+    // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
+    // entries that closure's rounds formed are not formed. Only a view with a projection identity premise falls (Derived's
+    // `T.(K).X is i32`, supplied by `T is K`): 358 -> 350 (inferred from which rows move, not traced pair by pair).
     [Fact]
     public void AViewsIndexIsFormedAtEachSerialUntilComplete()
-        => Assert.Equal(358, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
+        => Assert.Equal(350, ClosureWork(Trees + Moved + Derived) - ClosureWork(Trees));
 
     // R7-C2e2 e2-3a's coverage rows (`coverage-e23.md`): a published read's Completion (W8), W6 the meet of every source read, the
     // walk's Completion admitting its rows, every kept table for one publication. Each program's records, exact (equal under dev's
@@ -172,9 +176,13 @@ public class NormalizedConstraintProofBindingTest
     // R7-C2e2 e2-7 (G1406-49 (4), G1406-50): the requests' pairs stay dev's (9, 5, 8), and f's view's identity closure forms one T(G)
     // entry per view per serial (GroundsEntry), 2 formations with or without the fact, each filing the fact on U under its subject and
     // its class key T (2 + 2), on T under T alone (1 + 1): 9, 5, 8 -> 13, 7, 12.
+    // R7-C2 c3 K4' (k32fix; F's C2C3-42 item 1): FileClosure files a root's closure under each abstract link on its Dec members'
+    // chains in T(G), and a later request at such a link reads the filed closure (identityRoots) instead of closing it again, so the
+    // entries that closure's rounds formed are not formed. Only the rows with the projection identity premise `T.(K).E is i32`
+    // (read) fall: 13, 7, 12 -> 11, 6, 12 (inferred from which rows move, not traced pair by pair).
     [Theory]
-    [InlineData("U", true, 13)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
-    [InlineData("T", true, 7)]
+    [InlineData("U", true, 11)] // 5, 3 and 4 before e2-3a's publication lifetime (with ForgetKeptTables skipped)
+    [InlineData("T", true, 6)]
     [InlineData("U", false, 12)]
     public void ACallableFactIsFiledUnderItsClassKeyOnlyInARequestsEntry(string subject, bool read, int pairs)
     {

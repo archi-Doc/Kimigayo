@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Compiler;
@@ -16,7 +15,7 @@ internal static class CheckJsonOutput
 {
     /// <summary>Runs the check and writes the document.</summary>
     /// <param name="options">The command options.</param>
-    /// <param name="args">The input: a project file, a directory holding one, or a source file; the current directory by default.</param>
+    /// <param name="args">The inputs, selected as every command selects them (IMPL 20.3.1).</param>
     /// <param name="cancellationToken">Cancels the check; a cancelled check writes nothing.</param>
     /// <returns>The exit code: zero when the result is accepted.</returns>
     public static int Run(KimiOptions options, string[] args, CancellationToken cancellationToken)
@@ -54,20 +53,43 @@ internal static class CheckJsonOutput
     /// <param name="options">The command options; <c>Target</c> is the --Target value the project's target selection reads.</param>
     /// <param name="args">The input.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    /// <param name="inputSource">The inputs, or the disk by default.</param>
-    /// <returns>The document; a project that cannot be found or loaded, or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>
+    /// <param name="inputSource">The project's reads, or the disk by default; selection reads the disk.</param>
+    /// <returns>The document; a failed selection, or a project that cannot be loaded or whose target selection fails, is Blocked (SPEC 23.2.2).</returns>
     internal static CheckDocument Create(KimiOptions options, string[] args, CancellationToken cancellationToken, CheckInputSource? inputSource = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var inputs = new HashingInputSource(inputSource ?? CheckInputSource.Disk);
         var kimigayo = Kimigayo.CreateSilent();
         var target = options.Target;
-        if (!TryResolveInput(args, inputs, out var input, out var failure))
+        var solution = new Solution(kimigayo);
+        string? failure;
+        if (args.Length > 1)
         {
-            var missing = CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, input is null ? default : SourceIdentity.FromPath(input), failure);
-            return CheckDocument.Create(missing, input ?? string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            // PLAN G1258: one input until G1258's unit decides how a solution combines with other inputs; that unit removes this limit.
+            failure = "JSON output checks one project; give one project file, directory or source file.";
+        }
+        else
+        {
+            // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
+            // project, is the unit's record while kimi.check/2 holds one unit (S1015's /3 moves it to the command).
+            try
+            {
+                solution.LoadForBuild(null, options, args);
+                var count = solution.SolutionFile.Projects.Count;
+                failure = count == 1 ? null : $"JSON output checks one project; the selection holds {count}.";
+            }
+            catch (CommandInputException ex)
+            {
+                failure = ex.Message;
+            }
         }
 
+        if (failure is not null)
+        {
+            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failure), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+        }
+
+        var input = solution.SolutionFile.Projects[0];
         Project? project;
         if (input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
         {
@@ -85,61 +107,13 @@ internal static class CheckJsonOutput
             return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
+        // IMPL 20.2.2: a project that omits LangVersion takes its solution's.
+        project!.SolutionLanguageVersion = solution.SolutionFile.Configuration.LangVersion;
+
         // SPEC 23.2.1, 23.2.3: the unit's target is the project's selection (an implicit project's one target); the unit's check records
         // its failure, and unit.target is then the --Target value or the empty string.
         target = project!.ProjectFile.SelectTarget(target).Target ?? target;
         var output = CheckService.Run(project!, target, CheckMode.Product, options.Debug, inputs, cancellationToken);
         return CheckDocument.Create(output, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
-    }
-
-    // The one input of the unit: a project file, a directory that holds exactly one, or a source file for an implicit project.
-    private static bool TryResolveInput(string[] args, CheckInputSource inputs, [NotNullWhen(true)] out string? input, out string? failure)
-    {
-        failure = null;
-        input = null;
-        if (args.Length > 1)
-        {
-            failure = "JSON output checks one project; give one project file, directory or source file.";
-            return false;
-        }
-
-        try
-        {
-            var path = Path.GetFullPath(args.Length == 0 ? Directory.GetCurrentDirectory() : args[0]);
-            input = path;
-            if (Directory.Exists(path))
-            {
-                var projects = inputs.GetFiles(path, "*" + Constants.KimiProjectExtension);
-                if (projects.Length != 1)
-                {
-                    failure = projects.Length == 0 ? $"No project file in '{path}'." : $"Several project files in '{path}'; give one.";
-                    return false;
-                }
-
-                input = Path.GetFullPath(projects[0]);
-                return true;
-            }
-
-            if (!path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) && !path.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                failure = $"'{path}' is neither a project file nor a source file.";
-                return false;
-            }
-
-            if (!File.Exists(path))
-            {
-                failure = $"'{path}' does not exist.";
-                return false;
-            }
-
-            return true;
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            // Input discovery belongs to the same Blocked outcome as a failed project read. Cancellation and
-            // internal failures still escape; neither is a claim that a user input is unreadable.
-            failure = ex.Message;
-            return false;
-        }
     }
 }

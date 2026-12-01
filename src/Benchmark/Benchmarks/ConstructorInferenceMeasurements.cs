@@ -20,8 +20,8 @@ internal static class ConstructorInferenceMeasurements
     internal static void Run()
     {
         // Cold means a new Compilation in this prepared process, not an empty OS/framework cache.
-        _ = Create("let n: i32 = 0", false).Bind();
-        var inputs = new List<(string Axis, int Size, bool Explicit, bool Reference)>();
+        _ = Create("let n: i32 = 0").Bind();
+        var inputs = new List<(string Axis, int Size, bool Explicit)>();
         foreach (var axis in new[] { "candidates", "slots", "depth", "calls" })
         {
             var sizes = axis switch
@@ -33,16 +33,14 @@ internal static class ConstructorInferenceMeasurements
             };
             foreach (var size in sizes)
             {
-                inputs.Add((axis, size, false, false));
-                inputs.Add((axis, size, true, false));
+                inputs.Add((axis, size, false));
+                inputs.Add((axis, size, true));
             }
         }
 
-        inputs.Add(("candidates", 16, false, true));
         foreach (var failure in new[] { "ambiguous", "unbound", "conflict", "correlation", "selection" })
         {
-            inputs.Add((failure, 1, false, false));
-            inputs.Add((failure, 1, false, true));
+            inputs.Add((failure, 1, false));
         }
 
         var results = new List<object>();
@@ -52,7 +50,7 @@ internal static class ConstructorInferenceMeasurements
             var expected = input.Axis is "candidates" or "slots" or "depth" or "calls";
             var coldBefore = GC.GetAllocatedBytesForCurrentThread();
             var coldStart = Stopwatch.GetTimestamp();
-            var c = Create(source, input.Reference);
+            var c = Create(source);
             if (c.Bind().IsComplete != expected)
             {
                 throw new InvalidOperationException($"Unexpected cold outcome: {input}");
@@ -88,7 +86,6 @@ internal static class ConstructorInferenceMeasurements
                 axis = input.Axis,
                 size = input.Size,
                 explicitType = input.Explicit,
-                reference = input.Reference,
                 accepted = expected,
                 sourceSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))),
                 coldMilliseconds,
@@ -123,7 +120,7 @@ internal static class ConstructorInferenceMeasurements
             new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private static Compilation Create(string source, bool reference)
+    private static Compilation Create(string source)
     {
         var c = Compilation.CreateForTest();
         if (!c.Prepare("x86_64-pc-windows-msvc"))
@@ -132,7 +129,6 @@ internal static class ConstructorInferenceMeasurements
         }
 
         c.Binding.MeasureCallInference = true;
-        c.Binding.UseConstructorReferenceCheck = reference;
         c.Kotonoha.AddSource(new SourceDocument("construction.kimi", source));
         return c;
     }

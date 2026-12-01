@@ -491,7 +491,7 @@ public sealed partial class Binding
     {
         if (this.UnprovenInputRead(type, contract, scope) is { } failed)
         {
-            return this.RestOnFailure(failed); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
+            return this.JoinOrSettle(ConstraintProof.Error, failed, null); // R7-C3 (B1'): as ProveProposition's intake; the direct callers read the failed premises too
         }
 
         type = this.MemberOf(type, scope, out _); // R7-C2c2 c2-4 (design R1.1): the Contract judge's subject is its class's Member

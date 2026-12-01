@@ -213,7 +213,7 @@ public sealed partial class Binding
                 break;
             case MatchKoto match:
                 var plan = BoundMatch.Of(this, match);
-                Subject(match.Expression, plan?.SubjectBorrow, ref uses);
+                Subject(match.Expression, plan, ref uses);
                 Bindings(plan, ref uses);
                 for (var i = 0; i < match.Arms.Count; i++)
                 {
@@ -224,7 +224,7 @@ public sealed partial class Binding
                 break;
             case ForKoto loop:
                 var iteration = BoundMatch.Of(this, loop);
-                Subject(loop.Iterable, iteration?.SubjectBorrow, ref uses);
+                Subject(loop.Iterable, iteration, ref uses);
                 Bindings(iteration, ref uses);
                 break;
             case MacroKoto { Formatting.Acquisition: { } acquisition } when this.CallOf(acquisition) is { ArgumentOperations: [var writer, ..] }:
