@@ -13,11 +13,13 @@ using SimpleCommandLine;
 namespace Kimi.Command;
 
 // kimi test's own result (IMPL 20.6.4; DECISIONS R9-M12; PLAN G1012). No exception type decides a fault here: the command's own Input
-// error (CommandInputException: options and selection) prints its message, exit 2; preparation, the host rule's refusal (a selected
+// error (CommandInputException: options and selection) prints each of its messages, exit 2; preparation, the host rule's refusal (a selected
 // project whose target this host does not run, Project.RunsOnHost; IMPL 20.6.4's unsupported host or target), generation and the native
 // build's toolchain failure are results with their own owners, exit 2, each adding one errors entry naming the project; a runner step's
-// failure (the run directory, a project's artifact directory, its startup, the run, result storage) is the runner's, exit 3, an output
-// failure (FileFailures.IsOutputFailure) printing its message.
+// failure (the run directory, a project's artifact directory, its startup, result storage) is the runner's, exit 3, an output failure
+// (FileFailures.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run classifies the
+// case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its worker and
+// rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
 // message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation returns 130.
 // The finally is the result step: it stores the result (the runner's step, 3), then reports it (a fault there is the command's, 2).
@@ -64,7 +66,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             var identities = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var project in solution.Projects.Values.OrderBy(x => x.Input, StringComparer.Ordinal))
+            // The selection's order (Solution.Retain: Unicode scalar order, SPEC 23.2.3).
+            foreach (var project in solution.SolutionFile.Projects.Select(x => solution.Projects[x]))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 project.KimiOptions = options.Compiler;
@@ -145,7 +148,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             runDirectory = Path.Combine(resultRoot, "run-" + Guid.NewGuid().ToString("N"));
 
             // The runner's steps (IMPL 20.6.4: 3) in DECISIONS R9-M12's order: the run directory with .active, each project's artifact
-            // directory, each project's startup and the run. A step's failure ends the command (RunnerFailed).
+            // directory and each project's startup, each ending the command at its failure (RunnerFailed), and the run, in which a runner
+            // failure ends only its case.
             try
             {
                 Directory.CreateDirectory(runDirectory);
@@ -220,31 +224,32 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
             var budget = new TestBudget(options);
             var selected = outcomes.Where(x => x.Selected).ToArray();
+            var faults = new Exception?[selected.Length];
             var next = -1;
-            var stopped = 0;
-            try
+            var workers = new Task[Math.Min(options.Jobs, selected.Length)];
+            for (var w = 0; w < workers.Length; w++)
             {
-                var workers = new Task[Math.Min(options.Jobs, selected.Length)];
-                for (var w = 0; w < workers.Length; w++)
-                {
-                    workers[w] = Worker();
-                }
-
-                await Task.WhenAll(workers).ConfigureAwait(false);
-                foreach (var outcome in outcomes.Where(x => x.Selected))
-                {
-                    if (!outcome.Started)
-                    {
-                        outcome.Termination = cancellationToken.IsCancellationRequested ? "cancelled" : "notStarted";
-                    }
-
-                    exit = Math.Max(exit, outcome.ExitCode);
-                }
+                workers[w] = Worker();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+
+            // A runner failure ends only its case (IMPL 20.6.4). Once every worker has ended, each fault a worker kept is the command's, one
+            // record each in the selection's order, so the report is the same for every --jobs (DECISIONS R9-M12; PLAN G1622).
+            await Task.WhenAll(workers).ConfigureAwait(false);
+            for (var i = 0; i < selected.Length; i++)
             {
-                RunnerFailed(ex, string.Empty);
-                return;
+                var outcome = selected[i];
+                if (faults[i] is { } fault)
+                {
+                    Fault(fault);
+                    exit = Math.Max(exit, 3);
+                }
+
+                if (outcome.Termination == "notStarted")
+                {
+                    outcome.Termination = cancellationToken.IsCancellationRequested ? "cancelled" : outcome.Started ? "runnerError" : "notStarted";
+                }
+
+                exit = Math.Max(exit, outcome.ExitCode);
             }
 
             if (cancellationToken.IsCancellationRequested)
@@ -252,9 +257,11 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 exit = 130;
             }
 
+            // Each worker runs cases until the selection is exhausted or the run is cancelled. Its one catch spans the case's run: an exception
+            // TestWorker.Run does not classify ends only that case and is kept for the run step; cancellation passes by its own type.
             async Task Worker()
             {
-                while (!cancellationToken.IsCancellationRequested && Volatile.Read(ref stopped) == 0)
+                while (!cancellationToken.IsCancellationRequested)
                 {
                     var index = Interlocked.Increment(ref next);
                     if (index >= selected.Length)
@@ -268,14 +275,9 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     {
                         await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        outcome.Errors.Add("Internal test worker error: " + ex.Message);
-                    }
-
-                    if (outcome.Errors.Count != 0)
-                    {
-                        Interlocked.Exchange(ref stopped, 1);
+                        faults[index] = ex;
                     }
                 }
             }
@@ -286,7 +288,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         }
         catch (CommandInputException ex)
         {
-            errors.Add(ex.Message);
+            errors.AddRange(ex.Messages);
             exit = 2;
         }
         catch (Exception ex)

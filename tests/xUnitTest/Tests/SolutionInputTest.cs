@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
@@ -118,6 +119,7 @@ public sealed class SolutionInputTest : IDisposable
         var first = this.Write("A.kimisln", "Projects={\"A.kimiproj\"}");
         var second = this.Write("B.kimisln", "Projects={\"B.kimiproj\"}");
         var exception = Assert.Throws<CommandInputException>(() => this.Load(this.directory));
+        Assert.Single(exception.Messages);
         Assert.Contains(first, exception.Message, StringComparison.Ordinal);
         Assert.Contains(second, exception.Message, StringComparison.Ordinal);
         Assert.Equal(project, Assert.Single(this.Load(second).Projects).Key);
@@ -199,6 +201,83 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Equal("O2", projects[1].ProjectFile.Optimization);
         Assert.Throws<CommandInputException>(() => solution.PrepareRun());
         Assert.Throws<CommandInputException>(() => this.Load(first, Path.Combine(this.directory, "missing")));
+    }
+
+    // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
+    // spelling in Unicode scalar order; a solution's entries are selected paths too (PLAN G1289: a/A.kimi and a/A.KIMI).
+    [Theory]
+    [InlineData("A.kimi", "a.kimi", "A.kimi")]
+    [InlineData("A.kimi", "A.kimi", "a.kimi")]
+    [InlineData("a/A.KIMI", "S.kimisln")]
+    public void RepeatedPathsSelectOneUnitUnderTheSmallestSpelling(string selected, params string[] inputs)
+    {
+        Assert.SkipUnless(SourceIdentity.PathComparer.Equals("a", "A"), "The host compares paths without case.");
+        this.Write("a.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"a/A.kimi\" \"a/A.KIMI\"}");
+        Assert.Equal(this.Full(selected), Assert.Single(this.Select(inputs)));
+    }
+
+    // The gate above reads the owner's published fact; pinning it on each host keeps a defect in the owner from turning those rows into a
+    // skip.
+    [Fact]
+    public void TheHostPathComparisonIsPinned()
+        => Assert.Equal(OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, SourceIdentity.PathComparison);
+
+    // SPEC 23.2.3: a solution's entry, fully qualified or not, is selected as an absolute path without '.' or '..' segments (links
+    // unresolved), so two spellings of one project select one unit.
+    [Fact]
+    public void ASolutionsEntriesAreNormalizedBeforeTheyMerge()
+    {
+        this.Write("S.kimisln", $"Projects={{\"{this.directory.Replace('\\', '/')}/sub/../A.kimiproj\" \"A.kimiproj\"}}");
+        Assert.Equal(this.Full("A.kimiproj"), Assert.Single(this.Select("S.kimisln")));
+    }
+
+    // SPEC 23.2.3: the retained paths are sorted in Unicode scalar order of their '/' spelling (UnicodeNameHelper.ScalarOrder): U+FF21
+    // before U+1F600, which UTF-16 order reverses; a/x before a0, which the native '\' reverses; a solution's entries too.
+    [Theory]
+    [InlineData(new[] { "B.kimi", "A.kimi" }, new[] { "A.kimi", "B.kimi" })]
+    [InlineData(new[] { "\U0001F600.kimi", "\uFF21.kimi" }, new[] { "\uFF21.kimi", "\U0001F600.kimi" })]
+    [InlineData(new[] { "a0.kimi", "a/x.kimi" }, new[] { "a/x.kimi", "a0.kimi" })]
+    [InlineData(new[] { "S.kimisln" }, new[] { "A.kimiproj", "B.kimiproj" })]
+    public void TheRetainedPathsAreSortedInUnicodeScalarOrder(string[] inputs, string[] selected)
+    {
+        Directory.CreateDirectory(this.Full("a"));
+        this.Write("S.kimisln", "Projects={\"B.kimiproj\" \"A.kimiproj\"}");
+        foreach (var input in inputs.Where(x => x.EndsWith(Constants.KimiExtension, StringComparison.Ordinal)))
+        {
+            this.Write(input, "()");
+        }
+
+        Assert.Equal(selected.Select(this.Full), this.Select(inputs));
+    }
+
+    // SPEC 23.1.2: each independent failed requirement is reported: one message per input that cannot be resolved, per solution that
+    // cannot be read (named, or a directory's one), per directory with several solutions and per directory with neither a solution nor a
+    // project, in the selection's order.
+    [Theory]
+    [InlineData("m1", "m2", "Input not found", "Input not found")]
+    [InlineData("missing", "E", "Input not found", "No solution or project files found")]
+    [InlineData("E1", "E2", "No solution or project files found", "No solution or project files found")]
+    [InlineData("missing.kimisln", "Bad.kimisln", "Input not found", "Cannot load solution")]
+    [InlineData("missing", "D1", "Input not found", "Cannot load solution")]
+    [InlineData("missing", "D", "Input not found", "More than one solution file in directory")]
+    public void EachIndependentSelectionFailureIsReported(string first, string second, string firstText, string secondText)
+    {
+        foreach (var name in new[] { "E", "E1", "E2", "D", "D1" })
+        {
+            Directory.CreateDirectory(this.Full(name));
+        }
+
+        this.Write("Bad.kimisln", "Projects = true");
+        this.Write("D1/Bad.kimisln", "Projects = true");
+        this.Write("D/A.kimisln", "Projects = {}");
+        this.Write("D/B.kimisln", "Projects = {}");
+        var failures = Assert.Throws<CommandInputException>(() => this.Select(first, second)).Messages;
+        Assert.Equal(2, failures.Count);
+        Assert.StartsWith(firstText, failures[0], StringComparison.Ordinal);
+        Assert.Contains(this.Full(first), failures[0], StringComparison.Ordinal);
+        Assert.StartsWith(secondText, failures[1], StringComparison.Ordinal);
+        Assert.Contains(this.Full(second), failures[1], StringComparison.Ordinal);
     }
 
     [Theory]
@@ -300,5 +379,15 @@ public sealed class SolutionInputTest : IDisposable
         solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target }, paths);
         solution.PrepareProject(null);
         return solution;
+    }
+
+    private string Full(string name) => Path.GetFullPath(Path.Combine(this.directory, name));
+
+    // The selection alone (LoadForBuild): no project loads.
+    private List<string> Select(params string[] names)
+    {
+        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        solution.LoadForBuild(null, new(), [.. names.Select(this.Full)]);
+        return solution.SolutionFile.Projects;
     }
 }
