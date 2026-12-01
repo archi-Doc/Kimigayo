@@ -178,7 +178,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var reference = entry.Step is HoldStep.Shared or HoldStep.Exclusive && (entry.Flags & HoldFlags.Raw) == 0;
+        var reference = entry.IsReference;
         if (Hides(declared))
         {
             return reference || this.HiddenLayer(declared, entry) ? null : declared;

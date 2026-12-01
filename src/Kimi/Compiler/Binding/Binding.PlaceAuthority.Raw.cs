@@ -174,11 +174,16 @@ public sealed partial class Binding
         BoundType? innermost = null;
         for (; BelowLayer(type) is { } below; type = below)
         {
-            innermost = type!.IsPointer || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? type : innermost;
+            innermost = this.IsDereferencedLayer(type!) ? type : innermost;
         }
 
         return innermost;
     }
+
+    // Whether a path dereferences a layer it steps through (Dereferenced, InnermostLayer): a raw, borrow or pair layer; an object handle's
+    // or another own step's is no dereference.
+    private bool IsDereferencedLayer(BoundType layer)
+        => layer.IsPointer || (layer.Kind == BoundTypeKind.Semantics && IsBorrow(layer.Semantics)) || TryPairLayer(layer, out _, out _);
 
     // SPEC 5.7 Reading a Field, Typed paths (C-189): the dereference a step past a value of `prefix` makes, the one rule PathOrigin's steps
     // and the Place keys' walk (Binding.Select, PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
@@ -186,8 +191,7 @@ public sealed partial class Binding
     private RawPath? Dereferenced(BoundType prefix)
         => prefix.Kind == BoundTypeKind.Slice ? new(true, prefix.Origin)
             : prefix is { Symbol.LibraryDeclaration: KimiDeclarationId.UniqSlice, OriginArguments: [var slice] } ? new(true, slice)
-            : TryPairLayer(prefix, out _, out _) ||
-                prefix.IsPointer || (prefix.Kind == BoundTypeKind.Semantics && IsBorrow(prefix.Semantics)) ? this.Reached(prefix) : null;
+            : this.IsDereferencedLayer(prefix) ? this.Reached(prefix) : null;
 
     // The layer a path dereferences: a raw pointer's Origin, a borrow's outer Origin, or a pair layer's slot; Dereferences is null for a
     // pair layer admitting a non-borrow case or a layer that is no borrow (U2).
