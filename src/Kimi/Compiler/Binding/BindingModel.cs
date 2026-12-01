@@ -550,7 +550,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool hasAbstractPart;
     private readonly int height;
 
-    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null)
+    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null)
     {
         this.Id = id;
         this.Name = name;
@@ -605,15 +605,20 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
         // of the Type, open when that instance is; it carries that instance's Origins (the held row, TyCtxt.HeldContext; O-560 (a)), which
-        // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `slot` and `stores` read none).
+        // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `stores` reads none). `slot` summarizes
+        // the parts as PartsOf reads them (R7-P7b-3), so it reads the held row, and also a context-less Closure's or Item's own frame
+        // (`frame`, TyCtxt.OwnFrame). No other summary reads the frame: it is the Type's own identity, not an instance it is open in.
         if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
         {
             found |= held.carriesOrigin;
             raw |= held.carriesRawOrigin;
+            slot |= held.carriesOriginOrSlot;
             parameter |= held.containsParameter;
             pair = MergeBinders(pair, held.pairLayerBinders);
             abstractPart |= held.hasAbstractPart;
         }
+
+        slot |= frame is { carriesOriginOrSlot: true };
 
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
@@ -772,7 +777,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
     internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
 
-    /// <summary>Gets a value indicating whether this subtree carries an Origin, a raw layer's included, or a Type Parameter.</summary>
+    /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
+    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, or a Type Parameter.</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 

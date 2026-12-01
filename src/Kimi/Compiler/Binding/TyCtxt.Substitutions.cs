@@ -87,9 +87,16 @@ internal sealed partial class TyCtxt
         => nested.InstanceContext is { Declaring: { } held } context && ReferenceEquals(context.Target, nested.Symbol) ? held : null;
 
     // SPEC 6.1.3 (R7-P7b-2): the instance a Type-held definition is read in, the one accessor of the held row: its held instance
-    // (HeldType), or for a Closure or an Item with no context whose declaring Type is a Type, the own frame's (SelfType); null for any
-    // other Type. Every reader that maps or reads that instance reads it here (Binding.PartsOf, SameContext, MapHeld's callers).
-    internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? (nested is { InstanceContext: null, Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, Symbol: { } symbol } && this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null);
+    // (HeldType), or its own frame (OwnFrame); null for any other Type. Every reader that maps or reads that instance reads it here
+    // (Binding.PartsOf, SameContext, MapHeld's callers).
+    internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? this.OwnFrame(nested.Kind, nested.Symbol, nested.InstanceContext);
+
+    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose declaring Type is a Type: that Type's own
+    // instance (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
+    // CarriesOriginOrSlot summarizes it) and HeldInstance reads it for PartsOf: one rule for both.
+    internal BoundType? OwnFrame(BoundTypeKind kind, BindingSymbol? symbol, Subst? context)
+        => context is null && kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && symbol is not null &&
+            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null;
 
     // SPEC 6.1.3 (R7-P7b-2, O-560 (a)): the context of a Type-held definition whose held instance a rewrite mapped to `image`
     // (HeldInstance): the context itself where the image is the held instance; else HeldContext's, so an own-frame definition mapped into
