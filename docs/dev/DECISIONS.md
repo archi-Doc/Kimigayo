@@ -25835,6 +25835,15 @@ structure is recorded here by the unit that first implements it.
     applies only around its own calls.
     - Amended by PLAN G1011 (R9 part A, Q-669, 2026-11-22): the project's own result is `Project.OwnResult` (was
       `Project.BuildTargetsAndPublish`), the product's and the test unit's (`PrepareTests`).
+  - Amended by PLAN G1623 (R9, Q-962, 2026-12-01): the output-failure predicate is `FileFailures.IsOutputFailure`
+    (`Misc/FileFailures.cs`, namespace `Kimi`), with the sharing predicate `IsSharingFailure`, both moved from `ArtifactFiles`. Misc is
+    the component both Build and Testing read (T-M12). `kimi test`'s log cleanup and temporary-directory recovery (`TestWorker`) and
+    its result store's retention lock (`TestResultStore`) call them instead of restating them, `EmissionArtifacts`' two typed
+    catches become one filter, `restore` reads no Build type, and `ArchitectureRulesTest.SourcePatternStaysAtItsSites` pins their
+    spellings. Rejected: Testing reading `ArtifactFiles` (it reverses R9-M6's rule, and the reader test admits whole files), an
+    existing type both read (`JobProcess` launches processes; Core does no file I/O), a new folder or namespace component (an owner
+    decision that adds no rule Misc lacks) and keeping the copies as an accepted exception (a second copy of a rule). The names in
+    R9-M12, T-M7 and G1012's line read `FileFailures` since, and G1012's line's TestWorker log-cleanup list is gone.
 - **R5-M170 The instance collector limits growth, not depth (G332 U1)** (2026-10-31, PLAN G332; the owner approved the departure from K
   package 4.6/KD9 together with BU-71, verbatim 「まとめて承認します」 (2026-10-31); supersedes KD9's whole limit clause and amends R5-M166's Known
   limit)
