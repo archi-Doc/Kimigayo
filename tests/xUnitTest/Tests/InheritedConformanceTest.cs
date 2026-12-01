@@ -333,6 +333,17 @@ public class InheritedConformanceTest
         Assert.Equal([nameof(DiagnosticCode.TypeMismatch_Kd), nameof(DiagnosticCode.Unsupported_Kd)], independent.Select(static x => x.Code).Order());
     }
 
+    // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on an OCC-X limit alone is that limit's one
+    // record (g-occ-v, a reader inside a check; g-occ-or-r, a disjunction whose other operand is Refuted), and an exact refutation beside it
+    // decides (g-occ-a-i, a refinement over the limited ancestor, one record at the limit's node; g-occ-i-rev, the reader declared first).
+    [Theory]
+    [InlineData("g-occ-a-i", Bumps + "struct Plain\n    let x: i32\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\ncontract C2x: Bumps\n    associate K is Copy\nstruct Leaf: Base\n    Self is C2x\n    associate C2x.K is Plain\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2x")]
+    [InlineData("g-occ-v", Bumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\ncontract C2\n    associate X is Bumps\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n()\n", "Unsupported_Kd: Self is Bumps")]
+    [InlineData("g-occ-or-r", Bumps + "contract Marker\n    associate M is Copy\nopen struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc pick<T>(x: uniq/T) -> ()\n    T is Bumps or Marker\n    ()\nvar x = Leaf.init()\npick(x@uniq)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("g-occ-i-rev", Bumps + "struct Plain\n    let x: i32\ncontract C2\n    associate X is Bumps\n    associate K is Copy\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n    associate C2.K is Plain\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2 | Unsupported_Kd: Self is Bumps")]
+    public void AnOccXLimitDecidesOnlyTheJudgmentsRestingOnIt(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
     // SPEC 23.1.2: a clause or candidate whose proof rests on a conformance limited by OCC-X is not decided whatever its other operands
     // and clauses (a refuted limit would refute it), so it is derived from that conformance's one record.
     [Theory]

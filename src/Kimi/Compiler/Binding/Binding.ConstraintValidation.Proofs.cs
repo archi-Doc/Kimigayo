@@ -83,6 +83,11 @@ public sealed partial class Binding
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
+    // Whether an answer is still combined: read inside another proof scope or the capability engine. Otherwise it is a judgment's own
+    // answer: BeginProof drops the facts the last judgment left untaken, JoinOrSettle settles what the answer rests on and RefuseProof
+    // settles its refusal at once.
+    private bool Combined => this.proofNesting != 0 || this.capabilityConsumer is not null;
+
     // The first clause at the highest rank of a clause list, or of the lists a scope holds (G351a).
     private static ClauseFact? FirstAtVerdict(ClauseFact? best, ClauseFact clause) => clause.Rank > (best?.Rank ?? 0) ? clause : best;
 
@@ -97,7 +102,7 @@ public sealed partial class Binding
     {
         if (this.proofNesting == 0)
         {
-            if (this.capabilityConsumer is null)
+            if (!this.Combined)
             {
                 this.failedUnknown = null;
                 this.failedClause = null;
@@ -113,10 +118,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): closes a proof scope with its answer and pops its slot. Inside another scope or the
-    // capability engine, the cause the answer rests on joins the enclosing proof, so L combines as P < U < L < R < E; where the answer is
-    // no longer combined, an L is Error resting on its site and an Error rests on its cause, in the channel; a check that fails on it takes
-    // it (TakeFailedCause), which publishes a site.
+    // Closes a proof scope with its answer and pops its slot; while the answer is combined its Origin and R facts join the enclosing
+    // scope, and the answer is read through JoinOrSettle.
     private ConstraintProof EndProof(ConstraintProof proof)
     {
         var cause = this.ProofCause(proof);
@@ -131,10 +134,23 @@ public sealed partial class Binding
             this.proofSite = null;
         }
 
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
+        if (this.Combined)
         {
             this.ScopeReads.Origin ??= origin;
             this.ScopeReads.Conformance ??= conformance;
+        }
+
+        return this.JoinOrSettle(proof, cause, fact);
+    }
+
+    // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): the channel's one join-or-settle of an answer and what it rests on (EndProof's, an Error
+    // resting on a failed node's record, a clause's kept limit at CheckConformance's gate). While combined, the cause joins the enclosing
+    // proof, so L combines as P < U < L < R < E; where the answer is no longer combined, an L is Error resting on its site and an Error
+    // rests on its cause, in the channel; a check that fails on it takes it (TakeFailedCause), which publishes a site.
+    private ConstraintProof JoinOrSettle(ConstraintProof proof, ICheckCause? cause, CallableUnknown? fact)
+    {
+        if (this.Combined)
+        {
             return this.ReadVerdict(proof, cause, fact);
         }
 
@@ -415,18 +431,6 @@ public sealed partial class Binding
         return own;
     }
 
-    // The one channel of an Error resting on a failed node's record (a failed premise's, a named input's: R7-C3).
-    private ConstraintProof RestOnFailure(ICheckCause cause)
-    {
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
-        {
-            return this.ReadVerdict(ConstraintProof.Error, cause, null);
-        }
-
-        this.failedCause ??= cause;
-        return ConstraintProof.Error;
-    }
-
     // R7-C3 (F's C2 ruling 255; AGENTS Diagnostics, SPEC 23.1.2): the declaration's record a judgment of `subject is contract` rests on
     // when it is a named unproven input of the view (NameUnprovenInput), as written or identical in the view: the proof reads that failed
     // input directly. The declaration's own checks (its frame) are the input's sites, never its readers; nothing else rests.
@@ -504,7 +508,7 @@ public sealed partial class Binding
         ref var row = ref HirTables.Of(owner).Families.Refusals.Ref(owner.SyntaxId);
         var refusal = (row ??= new(this, limit)).Of(limit);
         refusal.Reach(this.consultationNode ?? owner);
-        if (this.proofNesting != 0 || this.capabilityConsumer is not null)
+        if (this.Combined)
         {
             this.ReadVerdict(ConstraintProof.Unknown, refusal, null);
         }
@@ -515,6 +519,11 @@ public sealed partial class Binding
 
         return refusal.Recorded ? refusal.Use : null;
     }
+
+    // Whether the run recorded the refusal of `limit` that RefuseProof reaches for `scope` (its row, read here too): the record an
+    // after-pass answer resting on a refusal read in the pass requires (CallableUseAnswer). The library holds no row.
+    private bool RefusalRecorded(BindingScope scope, BindingFailure limit)
+        => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit).Recorded == true;
 
     private void ClearProofScopes()
     {

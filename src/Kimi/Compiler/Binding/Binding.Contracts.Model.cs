@@ -318,6 +318,15 @@ public sealed class BoundConformancePath : ICheckCause
     // is not computed (OCC-X); a check that needs this conformance rests on its location-only Unsupported_Kd at Use.
     internal bool Unsupported { get; set; }
 
+    // SPEC 8.3.2, 8.3.3 Limits (G1585): on a root path (a clause's own path), the cause its last completed verification's Unknown rested
+    // on (Completed), which a reader of the clause reads after that verification (Binding.CheckConformance's gate); null on every other
+    // path, after a Proven or Error verdict, an OCC-X one (a bare Unknown) and an override of the verdict (Overridden, the gate's Error
+    // included). ResetPass clears it; the final call's reset keeps it, since a gated root is never completed again. It needs no Current
+    // guard: every read is the RootPath's of a path the pass took from the table, and Register, run for each program clause each pass,
+    // names the root through Named, which touches it (ImplTable.Touch); a frozen library path is verified (ImplTable.UnsettledPath), so its
+    // check returns at its IsVerified before Completed.
+    internal ICheckCause? Limit { get; private set; }
+
     // A failing check rested on this limit, so Binding.Check publishes it; an inherited conformance has no declaration of its own.
     internal bool Needed { get; set; }
 
@@ -410,6 +419,22 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
+    // The completed verification's one writer (Binding.CheckConformance's two completed exits): the verdict and, on a root, the limit its
+    // Unknown rested on (Limit).
+    internal void Completed(ConstraintProof proof, ICheckCause? limit)
+    {
+        this.IsVerified = proof == ConstraintProof.Proven;
+        if (ReferenceEquals(this.RootPath, this))
+        {
+            this.Limit = limit;
+        }
+    }
+
+    // SPEC 8.3.2 (Error absorbs any result): a writer failing this path's clause after a completed verification (an access, an inference
+    // consumer's, the analysis limit's, an agreement's or a conditional identity's record) or the gate's Error answer
+    // (Binding.CheckConformance) overrides the root's kept limit, so the clause's readers read its Error.
+    internal void Overridden() => this.RootPath.Limit = null;
+
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
@@ -428,6 +453,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.PropertyWitnessStorage.Clear();
         this.PropertyWitnessMap.Clear();
         this.Unsupported = false;
+        this.Limit = null;
         this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();

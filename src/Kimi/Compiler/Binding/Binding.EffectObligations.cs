@@ -79,14 +79,7 @@ public sealed partial class Binding
 
         foreach (var use in this.callableEffectUsesView)
         {
-            for (var e = 0; e < use.Clause.EffectBounds.Count; e++)
-            {
-                var bound = use.Clause.EffectBounds[e];
-                if (this.AppliesBound(bound))
-                {
-                    this.AddCallableObligation(rows, use);
-                }
-            }
+            this.AddCallableObligation(rows, use);
         }
 
         // The rule reads no startup record: a hosted candidate and each of several owe it; a failed conformance owes nothing (its record).
@@ -139,22 +132,55 @@ public sealed partial class Binding
     // which holds none.
     internal Koto DefinitionUse(BindingSymbol? definition) => definition?.Declaration ?? this.Library.Kotonoha.RootKoto;
 
-    // SPEC 8.11.4: the obligation of a confined bound at a selected use, under the premises of the use's definition: an abstract subject
-    // by its Callable premises over the selected signature (a holding premise adds no row); any other A4 judges as a call through it.
+    // SPEC 8.11.4: the obligation of a confined bound at a selected use (CallableUseAnswer false): an abstract subject's row is decided,
+    // and A4 judges any other as a call through it.
     private void AddCallableObligation(List<EffectObligation> rows, in CallableEffectUse use)
     {
+        if (this.CallableUseAnswer(use) != false)
+        {
+            return;
+        }
+
         var type = CallableCore(use.Subject)!;
-        var definition = this.ConstraintScope(use.Use).Function?.BoundSymbol;
         var requirement = DiagnosticRequirement.Ownership(OwnershipRequirement.CallableEffectBound);
         var code = DiagnosticCode.UnsatisfiedEffectBound_Kd;
-        if (!type.IsAbstract)
-        {
-            var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
-            rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
-        }
-        else if (this.AvailableCallableEffects(type, use.Signature, use.Receiver, this.EffectPremises(definition)) != ConstraintProof.Proven)
+        if (type.IsAbstract)
         {
             rows.Add(new(SourceRef.Of(use.At), code, requirement, null, null, default, Owner: false, EffectRule.Confined));
+            return;
         }
+
+        var definition = this.ConstraintScope(use.Use).Function?.BoundSymbol;
+        var owner = use.Receiver == SemanticsKind.Owner && BoundClosure.Of(type) is { Receiver: not SemanticsKind.Owner };
+        rows.Add(new(SourceRef.Of(use.At), code, requirement, definition, type, use.Receiver, owner, EffectRule.Confined));
+    }
+
+    // SPEC 8.11.4, 8.3.3: a selected use's answer under the premises of its definition, the one gate and read of its obligation, read
+    // in the pass at the use (CheckCallableEffectUses) and by the obligation after it (AddCallableObligation): true where no bound of its
+    // clause applies or an abstract subject's Callable premises give it over the selected signature (AvailableCallableEffects Proven),
+    // false where they do not (Refuted) or the subject is concrete (A4 judges a call through it), null where the answer is Unknown over
+    // cut rows: the pass refused it at the use, and the obligation rests on that record, which the run must hold (else a broken contract).
+    private bool? CallableUseAnswer(in CallableEffectUse use)
+    {
+        var applies = false;
+        for (var e = 0; !applies && e < use.Clause.EffectBounds.Count; e++)
+        {
+            applies = this.AppliesBound(use.Clause.EffectBounds[e]);
+        }
+
+        var type = CallableCore(use.Subject)!;
+        if (!applies || !type.IsAbstract)
+        {
+            return !applies;
+        }
+
+        var premises = this.EffectPremises(this.ConstraintScope(use.Use).Function?.BoundSymbol);
+        var answer = this.AvailableCallableEffects(type, use.Signature, use.Receiver, premises);
+        if (answer == ConstraintProof.Unknown && !this.RefusalRecorded(premises, BindingFailure.AnalysisLimit))
+        {
+            throw new InvalidOperationException($"The bound of `{type}` at a selected use was refused over cut rows with no refusal recorded in the run (InternalInvariant; SPEC 8.3.3).");
+        }
+
+        return answer == ConstraintProof.Unknown ? null : answer == ConstraintProof.Proven;
     }
 }
