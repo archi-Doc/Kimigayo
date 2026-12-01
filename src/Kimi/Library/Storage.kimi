@@ -15,9 +15,10 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<ref/E during source>
 
-        /// Starts at the first of `count` elements. The caller's obligations, which the signature cannot state:
-        /// `storage` addresses them in what `source` covers, with read authority, and the function that returns this
-        /// remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` elements.
+        ///
+        /// - safety: `storage` addresses them in what `source` covers, with read authority, and the function that
+        ///   returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E during source, count: isize)
             self.storage = storage
             self.count = count
@@ -30,9 +31,10 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<uniq/E during source>
 
-        /// Transfers an exclusive borrow to `count` elements. The caller's obligations, which the signature cannot
-        /// state: `storage` addresses them in what `source` covers, with read and write authority, and the function
-        /// that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
+        /// Transfers an exclusive borrow to `count` elements.
+        ///
+        /// - safety: `storage` addresses them in what `source` covers, with read and write authority, and the function
+        ///   that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E during source, count: isize)
             self.storage = storage
             self.count = count
@@ -84,9 +86,11 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<ref/(K, V) during source>
 
-        /// Starts at the first of `count` live entries, at `link`. The caller's obligations, which the signature cannot
-        /// state: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read authority, and
-        /// the function that returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` live entries, at `link`.
+        ///
+        /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read
+        ///   authority, and the function that returns this remainder states `source` as the parent borrow it was given
+        ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8 during source, link: isize, count: isize)
             self.storage = storage
             self.link = link
@@ -101,10 +105,11 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<uniq/(K, V) during source>
 
-        /// Starts at the first of `count` live entries, at `link`. The caller's obligations, which the signature cannot
-        /// state: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
-        /// authority, and the function that returns this remainder states `source` as the parent borrow it transfers
-        /// (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` live entries, at `link`.
+        ///
+        /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
+        ///   authority, and the function that returns this remainder states `source` as the parent borrow it transfers
+        ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8 during source, link: isize, count: isize)
             self.storage = storage
             self.link = link
@@ -268,6 +273,9 @@ internal group Storage
         internal var position: isize = 0
         internal var count: isize
 
+        /// Starts at the first of the `count` elements that `value` holds, and takes their destruction responsibility.
+        ///
+        /// - safety: `value` holds `count` complete values of `E` from offset 0, and nothing else owns them.
         internal init(count: isize, value: A)
             self.count = count
             self.storage = InlineStorage<A>.init(value@move)
@@ -420,7 +428,8 @@ internal group Storage
 
     /// The words a `WriteWindow` reaches through its `state`: the Fields `Text.FixedBuffer` and `Text.HeapBuffer` both
     /// begin with, in their order (`KimiLibraryShapeTest.RuntimeLayoutsAreFixed` pins them). A window owns no bytes, so
-    /// `data` states no `self`.
+    /// `data` states no `self`. `WriteWindow` writes `length` and `validated` through these words and keeps
+    /// `0 <= validated <= length <= capacity`; the buffers' bodies rely on it.
     #Layout("C")
     internal struct BufferRepr
         internal var data: raw/u8
@@ -573,8 +582,10 @@ internal group Storage
     internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)
     /// A user Writer's reservation through the adapter's dispatch word (the ErasedReserve intrinsic): its
     /// `reserve(minimum)`, then `BufferFull` for a window with `written != 0` or `remaining < minimum`, which it drops
-    /// (SPEC 22.9.4). It records nothing and reads no writer kind. The caller's obligation, which the signature cannot
-    /// state: `writer` is a user Writer's adapter, and its caller commits or drops the window before the next reservation.
+    /// (SPEC 22.9.4). It records nothing and reads no writer kind.
+    ///
+    /// - safety: `writer` is a user Writer's adapter, and its caller commits or drops the window before the next
+    ///   reservation.
     #Intrinsic("ErasedReserve")
     internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow during writer.target, BufferFull>
     /// The code of `W`'s `reserve` implementation (the ReserveDispatch intrinsic): the word a user Writer's adapter holds

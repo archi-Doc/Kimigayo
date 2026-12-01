@@ -531,6 +531,9 @@ public struct ResolvedRange
             return self.start == self.end
 
     /// Creates the interval `[start, end)` that `resolve` or `tryResolve` validated: `0 <= start <= end`.
+    ///
+    /// The one exception: `PositionSyntax.resolvedRange` forms `(0, -1)` for a built-in selection's key. That key's
+    /// own check rejects it, so it never reaches a range consumer.
     internal init(! start: isize, end: isize)
         self.start = start
         self.end = end
