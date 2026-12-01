@@ -4,7 +4,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(BuildCommand.Name)]
+[SimpleCommand(BuildCommand.Name, IsCommandGroup = true)]
 public class BuildCommand : ISimpleCommand
 {
     public const string Name = "build";
@@ -40,7 +40,7 @@ public class BuildCommand : ISimpleCommand
             {
                 if (args.Length != 0 || generationOptions)
                 {
-                    throw new CommandInputException("Use kimi build --Manifest <path> without source, project, target, debug or lock options; generation settings come from the manifest.");
+                    throw new CommandInputException("Use kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest.");
                 }
 
                 return await CommandExecution.Toolchain(this.kimigayo, async () =>

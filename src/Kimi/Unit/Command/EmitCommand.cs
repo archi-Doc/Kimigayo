@@ -4,7 +4,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(EmitCommand.Name)]
+[SimpleCommand(EmitCommand.Name, IsCommandGroup = true)]
 public sealed class EmitCommand : ISimpleCommand
 {
     public const string Name = "emit";
