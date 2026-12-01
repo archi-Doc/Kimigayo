@@ -71,16 +71,16 @@ public sealed partial class Binding
         {
             var constraint = (IsKoto)clauses[i];
             var bound = constraint.BoundConstraint;
-            // A bound Contract reference supplies its parameters; forming it judges only a clause's reference input condition, never its
-            // implementation requirements, obligations of a conforming Self (SPEC 6.1.4, 8.4.3): an associated requirement whole, its
-            // failed or unbound clause included, any other clause by its conditions (ReferenceInputCondition).
-            if (binder is ContractKoto && (constraint.IsAssociatedConstraint || (bound is { } stated && (bound = this.ReferenceInputCondition(stated)) is null)))
-            {
-                continue;
-            }
-
-            if (binder is DeclarationContainerKoto && constraint.Left.BoundSymbol is not { IsGenericInput: true } &&
-                constraint.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection && !this.IsDependentConstraint(constraint))
+            // Forming a Contract reference or a Type occurrence judges a declaration clause's formed part (SPEC 6.1.4, 8.4.3; RolePart): a
+            // Contract's reference input conditions, never its implementation requirements, obligations of a conforming Self; a Type
+            // declaration's input conditions and specifications, never its closed conditions or conformances, its own obligations. An
+            // unbound clause, or one that failed without a subject, has no condition to read: it is judged (as Error) where its subject
+            // published a generic input or a projection, unless it is a Contract's `associate` (by its form). Removal condition: BindConstraint
+            // keeps the formed subject on those paths (an open PLAN item).
+            if (binder is DeclarationContainerKoto && (bound is null or { Kind: ConstraintKind.Error, Subject: null }
+                ? (constraint.IsAssociatedConstraint && constraint.Parent is ContractKoto) ||
+                    (constraint.Left.BoundSymbol is not { IsGenericInput: true } && constraint.Left.BoundType?.Kind != BoundTypeKind.AssociatedProjection)
+                : (bound = this.RolePart(constraint, bound!, RoleColumn.Formed)) is null))
             {
                 continue;
             }

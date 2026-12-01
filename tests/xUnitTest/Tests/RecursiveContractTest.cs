@@ -58,6 +58,9 @@ public sealed partial class RecursiveContractTest
 
     private const string Both = "contract E\ncontract D<U>\ncontract C<A>\n    A is E and D<Self>\n";
 
+    // G1418's rows: Q conforms to F<S> only.
+    private const string QIsFs = "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    public var tag: i32 = 0\n";
+
     // c2-5a's B3 rows: Src.(HasItem).Item is a completed projection identical with i32 (SPEC 8.2.3).
     private const string SrcItem = "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i32\n    public var tag: i32 = 0\n";
 
@@ -832,11 +835,46 @@ public sealed partial class RecursiveContractTest
     [InlineData("guard", "sr-alias-n", "contract R<A>\n    A is R<A>\n" + SrcItem + "func probe<T>(t: ref/T)\n    T is R<Src.(HasItem).Item>\n    ()\n", "InvalidConstraint_Kd: T is R<Src.(HasItem).Item> | ...")]
     [InlineData("guard", "gs2-alias-v", MarkTree + SrcItem + "struct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "")]
     [InlineData("guard", "gs2-alias-n", MarkTree + "contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is i64\n    public var tag: i32 = 0\nstruct S<T>\n    T is MT<Src.(HasItem).Item>\n    Self is MT<i32>\n    associate Tree.Child is T\n    public var tag: i32 = 0\n", "*: Self is MT<i32> | ...")]
-    // Closedness does not read a clause's Contract arguments (pre-existing; c2-5a's PLAN row for unit C2, review N3): `Q is F<U>` is a
-    // reference input condition judged at the declaration, and `i32 is D<Self>` (an implementation requirement) a closed obligation.
-    [InlineData("C2", "cl-v1", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
-    [InlineData("C2", "cl-n1", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "*: T is D<i32> | ...", Explicit = true)]
-    [InlineData("C2", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
+    // G1418 (SPEC 6.1.4, 8.3.1-8.3.3): a clause condition's role reads its inputs, a Contract argument's included. `Q is F<U>` in D or H
+    // is an input condition: judged where `D<X>` or `H<X>` is formed, supplied by a premise `T is D<U>` and a premise of D's or H's own
+    // definition, never a closed declaration obligation (V where it is Proven or supplied, I at the formation that refutes it or leaves
+    // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
+    // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
+    // it (cp-n). A Contract's own premise that feeds itself at a closed subject reaches the implementation limit at the Contract (ex-v,
+    // bl-cyc: 8.3.3's limit report; their PLAN row). A declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on its
+    // PLAN row.
+    [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "or-n", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "not-v", QIsFs + "contract D<U>\n    Q is not F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "")]
+    [InlineData("G1418", "not-n", QIsFs + "contract D<U>\n    Q is not F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: T is D<S> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "nest-v", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<Option<S>>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<Option<U>>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "nest-n", "contract F<W>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<Option<S>>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<Option<U>>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
+    [InlineData("G1418", "mx-v", QIsFs + "contract D<U>\n    Q is F<U> and F<S>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "mx-n", QIsFs + "contract D<U>\n    Q is F<U> and F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnsatisfiedConstraint_Kd: Q is F<U> and F<i64> | UnsatisfiedConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "mx-st-n", QIsFs + "struct H<U>\n    Q is F<U> and F<i64>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Q is F<U> and F<i64> | UnsatisfiedConstraint_Kd: struct H<U>")]
+    [InlineData("G1418", "mx-st-u", "contract F<W>\ncontract E\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    Self is E\n    Q is E\n    public var tag: i32 = 0\nstruct H<U>\n    Q is F<U> and E\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Q is E | InvalidConstraint_Kd: Q is F<U> and E | InvalidConstraint_Kd: struct H<U> | InvalidConstraint_Kd: struct Q | UnprovenConstraint_Kd: Self is E | UnprovenConstraint_Kd: Self is F<S>")]
+    [InlineData("G1418", "st-v", QIsFs + "struct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe(h: ref/H<S>)\n    ()\n", "")]
+    [InlineData("G1418", "st-n", QIsFs + "struct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe(h: ref/H<i32>)\n    ()\n", "UnsatisfiedConstraint_Kd: func probe(h: ref/H<i32>)")]
+    [InlineData("G1418", "sp-v", QIsFs + "contract D<U>\n    Q is F<U>\nstruct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T, h: ref/H<U>)\n    T is D<U>\n    ()\n", "")]
+    [InlineData("G1418", "sp-n", QIsFs + "contract D<U>\n    Q is F<U>\nstruct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\nfunc probe<T, U>(t: ref/T, h: ref/H<U>)\n    ()\n", "UnprovenConstraint_Kd: func probe<T, U>(t: ref/T, h: ref/H<U>)")]
+    [InlineData("G1418", "sp-a", "contract E\ncontract D<A>\n    A is E\nstruct H<V>\n    V is E\n    public var tag: i32 = 0\nfunc probe<T, A>(t: ref/T, h: ref/H<A>)\n    T is D<A>\n    ()\n", "")]
+    [InlineData("G1418", "as-v", QIsFs + "contract D<U>\n    associate X is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "cl-body", QIsFs + "struct H<V>\n    Q is F<V>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\n    func get(self: ref/Self) -> H<U>\n", "")]
+    [InlineData("G1418", "cl-body-n", QIsFs + "struct H<V>\n    Q is F<V>\n    public var tag: i32 = 0\ncontract D<U>\n    func get(self: ref/Self) -> H<U>\n", "UnprovenConstraint_Kd: func get(self: ref/Self) -> H<U>")]
+    [InlineData("G1418", "cp-v", QIsFs + "contract K\n    associate X\nstruct Q2\n    Self is K\n    associate K.X is i32\n    public var tag: i32 = 0\ncontract D<U>\n    Q2.(K).X is Copy\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "cp-n", QIsFs + "contract K\n    associate X\nstruct Q2\n    Self is K\n    associate K.X is i32\n    public var tag: i32 = 0\ncontract E\ncontract D<U>\n    Q2.(K).X is E\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "InvalidConstraint_Kd: func probe<T>(t: ref/T) | UnsatisfiedConstraint_Kd: Q2.(K).X is E | UnsatisfiedConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "vo-v", QIsFs + "open struct Base<T, U>\n    public virtual func f(self: objref/Self) -> i32\n        T is F<U>\n        return 0\nstruct Derived<V>: Base<Q, V>\n    override func f(self: objref/Self) -> i32\n        return 0\n", "")]
+    [InlineData("G1418", "km-h", "contract F<W>\n    associate Item\n    Self.(F<W>).Item is W\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F<S>\n    associate F<S>.Item is S\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F<U>\nstruct H<U>\n    Q is F<U>\n    public var tag: i32 = 0\n    func get<T>(self: ref/Self, t: ref/T) -> i32\n        T is D<U>\n        return 0\n", "")]
+    [InlineData("G1418", "both-u", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
+    [InlineData("G1418", "both-u-i", "contract F<W>\ncontract F2<A, B>\nstruct S\n    public var tag: i32 = 0\nstruct Q\n    Self is F2<S, S>\n    public var tag: i32 = 0\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "UnsatisfiedConstraint_Kd: Self is D<S>")]
+    [InlineData("G1418", "both-n", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nstruct W\n    Self is D<S>\n    public var tag: i32 = 0\n", "InvalidConstraint_Kd: Self is D<S> | InvalidConstraint_Kd: contract D<U>")]
+    [InlineData("G1418", "sc-v2", "contract D<U>\ncontract C\n    i32 is D<Self>\n", "", Explicit = true)]
+    [InlineData("G1418", "ex-v", QIsFs + "contract D<U>\n    Q is D<Option<U>>\n", "TypeHeightLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "bl-cyc", "contract K\n    associate A\nstruct S\n    Self is K\n    associate K.A is S\ncontract D<U>\n    U is K\n    Q is D<U.(K).A>\nstruct Q\n    Self is D<S>\n", "InvalidConstraint_Kd: Self is D<S> | TypeHeightLimit_Kd: contract D<U>")]
+    [InlineData("G1418", "st-x", QIsFs + "contract D<U>\nstruct H<U>\n    Q is D<Option<U>>\n    public var tag: i32 = 0\n", "", Explicit = true)]
+    [InlineData("G1418", "both-v", QIsFs + "contract F2<A, B>\ncontract D<U>\n    Q is F2<Self, U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "", Explicit = true)]
     public void APremiseSuppliesItsRefinementsByDemand(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 

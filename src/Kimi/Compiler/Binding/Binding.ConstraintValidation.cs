@@ -576,15 +576,15 @@ public sealed partial class Binding
             }
 
             if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
-                container is not (StructKoto or EnumKoto or ContractKoto) || !this.ClosedClause(container, clause))
+                container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
             {
                 continue;
             }
 
-            // Closed clauses are declaration obligations, never assumptions or new conformances.
+            // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4).
             var scope = this.scopes[container];
             var frame = this.BeginConsultation(clause);
-            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(constraint, scope, clause), true);
+            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
             var state = container.BindingState;
             this.RequireConstraintInFrame(clause, proof, mode, frame);
             var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.

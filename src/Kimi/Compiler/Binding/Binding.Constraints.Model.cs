@@ -27,13 +27,47 @@ public enum ConstraintKind : byte
     Callable,
 }
 
+// SPEC 6.1.4: the inputs a condition names (BoundConstraint.Dependence): Inputs, a generic input other than a Contract's Self, Contract
+// arguments included; ContractSelf, a Contract's Self.
+[Flags]
+internal enum ConstraintDependence : byte
+{
+    None = 0,
+    Inputs = 1,
+    ContractSelf = 2,
+}
+
+// SPEC 6.1.4's rows of a Contract's or Type declaration's clause condition (Binding.Role), each row's readers one RoleColumn value
+// (Binding.RoleColumns): a new role is a row, a new reader a column.
+internal enum ConstraintRole : byte
+{
+    InputCondition,
+    ImplementationRequirement,
+    ClosedCondition,
+    Conformance,
+    OptOut,
+    Specification,
+}
+
+// What a reader asks of a clause condition's role (Binding.RolePart): formed at a reference or occurrence (CheckConstraints), supplied as a
+// premise (ContractSupply, ClauseHeads, a Type declaration's own premises), judged as a closed declaration obligation (closedness).
+[Flags]
+internal enum RoleColumn : byte
+{
+    None = 0,
+    Formed = 1,
+    Supplied = 2,
+    Closed = 4,
+}
+
 /// <summary>An immutable, compilation-interned proposition. Types and symbols retain their binding identities.</summary>
 public sealed class BoundConstraint
 {
     // `projection`: whether a part of the subject, the required Type or the Contract reference's Type (its arguments) is an associated
     // projection, which Binding's walk decides (Binding.ContainsAssociatedProjection, DECISIONS BU-19): what the proof's intake
-    // interprets (NormalizeProofConstraint, SPEC 8.2.3).
-    internal BoundConstraint(ConstraintKey key, bool projection)
+    // interprets (NormalizeProofConstraint, SPEC 8.2.3). `dependence`: the inputs those Types name (Binding.TypeInputs), joined with the
+    // operands' here.
+    internal BoundConstraint(ConstraintKey key, bool projection, ConstraintDependence dependence)
     {
         this.Kind = key.Kind;
         this.Subject = key.Subject;
@@ -44,6 +78,7 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         this.HasAssociatedProjection = projection || key.Left?.HasAssociatedProjection == true || key.Right?.HasAssociatedProjection == true;
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key.Left?.HasUnresolved == true || key.Right?.HasUnresolved == true;
+        this.Dependence = dependence | (key.Left?.Dependence ?? ConstraintDependence.None) | (key.Right?.Dependence ?? ConstraintDependence.None);
     }
 
     public ConstraintKind Kind { get; }
@@ -66,6 +101,13 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     internal bool HasUnresolved { get; }
+
+    // SPEC 6.1.4: the inputs it names, published once at insertion (Binding.InternConstraint), which the role reads (Binding.Role).
+    internal ConstraintDependence Dependence { get; }
+
+    // SPEC 6.1.4: whether it reads an input other than a Contract's Self, Contract arguments included: a Type declaration's premise
+    // (BindConstraint's `input`) and an override header's kept fact (VirtualOverrides) read it, and the role's input condition.
+    internal bool ReadsInput => (this.Dependence & ConstraintDependence.Inputs) != 0;
 }
 
 // Do not recursively hash a proposition DAG; operands are compared by interned identity.
