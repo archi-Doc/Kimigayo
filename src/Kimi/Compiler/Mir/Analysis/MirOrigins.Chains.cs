@@ -12,8 +12,9 @@
 // (row 6), related by its value's operands, is never a source or a judged target: it passes on
 // what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
 // R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
-// (NestedLimit). A failed fixed source that is an enclosing body's local region is judged as its solved value's operands (Unproven; PLAN
-// G492-a (ii), O-422 (a)). A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
+// (NestedLimit). A failed fixed source that is an enclosing body's local region is judged as its value in the class's case, as the oracle
+// reads it (Split, UniversalRelations.SplitValue; PLAN G492-a (ii), O-422 (a), G1667): that value's operands, or the source itself where
+// the case has none. A Ref's own Finite atom is Inferred in a class reaching each of its Refs through a borrow layer where another
 // class does not (Promote; Z19's rule (A), staged).
 
 using System.Numerics;
@@ -313,44 +314,38 @@ internal sealed partial class MirOrigins
     // Unknown a source is an inner chain's fixed source, never an end of the in-edge's row, so an Equality row there splits it too (the
     // Middle's C-350 C2 (a): eqw is accepted like eqwp); only Direct's Equality row relates its ends themselves (Direct). The recursion
     // ends: a value names regions of enclosing bodies and `var` regions of its own body that do not reach back to the region
-    // (RegionValue), so each step moves down its body's
+    // (RegionValue, in every case), so each step moves down its body's
     // finite order of definitions or one body outward. One judgement visits each operand once (splitNodes; the owner's O-426 (a)), so
     // values that share a region (a diamond of definitions) judge it once. False when no single problem stands for the source (a limit,
     // or a split region).
     private bool Unproven(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
     {
-        if (this.slice.Atoms[source].Value is null)
+        this.splitNodes.Clear();
+        return this.Split(oracle, source, target, site, row);
+    }
+
+    // One failed source of a judgement (Unproven(oracle, ...)): with no Value, or with no value in the class's case as the oracle reads it
+    // (SplitValue), its own problem; else each operand of that value the oracle does not derive, judged once per judgement through this
+    // step in turn (PLAN G1667).
+    private bool Split(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
+    {
+        if (this.slice.Atoms[source].Value is null || oracle.SplitValue(this.slice.Atoms[source].Atom) is not { } value)
         {
             return this.Unproven(source, target, site, row);
         }
 
-        this.splitNodes.Clear();
-        this.Split(oracle, source, target, site, row);
-        return false;
-    }
-
-    // The split of a failed source with a Value into its value's operands, each judged once per judgement (Unproven(oracle, ...)).
-    private void Split(Binding.UniversalRelations oracle, int source, int target, SourceRef site, int row)
-    {
-        var operands = this.slice.Atoms[source].HeldOperands;
+        var operands = value.Kind == OriginKind.Intersection ? value.Operands.Count : 1;
         this.work += operands;
         for (var i = 0; i < operands; i++)
         {
-            var operand = this.MeetOperand(source, i, site);
-            if (!this.splitNodes.Add(operand) || oracle.Outlives(this.slice.Atoms[operand].Atom))
+            var operand = types.HeldAtom(this.key, value.Kind == OriginKind.Intersection ? value.Operands[i] : value, site);
+            if (this.splitNodes.Add(operand) && !oracle.Outlives(this.slice.Atoms[operand].Atom))
             {
-                continue;
-            }
-
-            if (this.slice.Atoms[operand].Value is null)
-            {
-                _ = this.Unproven(operand, target, site, row);
-            }
-            else
-            {
-                this.Split(oracle, operand, target, site, row);
+                _ = this.Split(oracle, operand, target, site, row);
             }
         }
+
+        return false;
     }
 
     // A fixed source the target's premises do not derive, at the last edge's site with its row (SPEC 15.6.5, 23.1.2; 2a0-D D18); false

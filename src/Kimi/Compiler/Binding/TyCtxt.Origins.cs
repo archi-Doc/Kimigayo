@@ -81,13 +81,13 @@ internal readonly record struct OriginRow(
 /// <summary>An atom of a body's table with its class there; <c>EnclosingCallRegion</c>: the atom is an enclosing body's call region still
 /// forming (Binding.FormingCallRegion), or a meet with such an operand (row 6), which A5's failing chains read (the nested-body limit);
 /// <c>Value</c>: an enclosing body's local region's solved
-/// value (row 6; PLAN G492-a (ii), DECISIONS BU-127, O-422 (a)), whose operands A5 judges where the region fails at a longer end, null for
-/// any other atom.</summary>
+/// value (row 6; PLAN G492-a (ii), DECISIONS BU-127, O-422 (a)), which marks a failed source A5 judges as the oracle reads it in the
+/// class's case (Binding.UniversalRelations.SplitValue; PLAN G1667), null for any other atom.</summary>
 internal readonly record struct OriginAtomEntry(BoundOrigin Atom, OriginAtomKind Kind, ProjectionRole Role, bool EnclosingCallRegion = false, BoundOrigin? Value = null)
 {
-    // SPEC 15.3.6: the operands of what the entry holds as a meet's operands are read (TyCtxt.MeetOperand, A5's split of a failed source;
-    // for a non-Fixed entry, MeetNode's operands too, MirOrigins.MeetOperands): a row-6 local region's solved value, else the atom; one,
-    // the held Origin itself, when it is no meet.
+    // SPEC 15.3.6: the operands of what the entry holds as a meet's operands are read (TyCtxt.MeetOperand; for a non-Fixed entry,
+    // MeetNode's operands, MirOrigins.MeetOperands): a row-6 local region's solved value, else the atom; one, the held Origin itself,
+    // when it is no meet.
     internal int HeldOperands => this.Held.Kind == OriginKind.Intersection ? this.Held.Operands.Count : 1;
 
     private BoundOrigin Held => this.Value ?? this.Atom;
@@ -107,6 +107,10 @@ internal sealed partial class TyCtxt
     // use), or of a row-6 local region's solved value (OriginAtomEntry.HeldOperand); never resolved again at the asking site, which only locates
     // a broken contract.
     internal int MeetOperand(ExecutableBody body, int meet, int index, SourceRef site) => binding.MeetOperandIn(body, meet, index, site);
+
+    // SPEC 15.3.6: the index of an Origin A5's split holds (an operand of a failed source's value in the class's case,
+    // UniversalRelations.SplitValue), interned as it is, as a meet's operand is.
+    internal int HeldAtom(ExecutableBody body, BoundOrigin held, SourceRef site) => binding.HeldAtomIn(binding.OriginRows(body), held, site);
 
     // SPEC 15.3.6: the index of the canonical meet of two atoms of a body's table (A5's meet law), interned there once; a meet of Fixed atoms
     // is Fixed, and its part is its operands' union (PartOf), as for every meet, also when their parts differ (a layer atom beside a body

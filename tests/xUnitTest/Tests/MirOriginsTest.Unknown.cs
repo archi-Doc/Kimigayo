@@ -384,6 +384,17 @@ public sealed partial class MirOriginsTest
     public void ACarriedLowerRowIsReadInEachCaseOfItsRequest(string source, params string[] expected)
         => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
 
+    // PLAN G1667 (1) (SPEC 15.3.6, 15.6.5): A5's split judges a failed carried source as the oracle reads it in the class's case
+    // (SplitValue), never by its case-free value: a row reading its upper bounds with none present under the class's borrows has no
+    // candidate (Nb), so the source itself is unproven (rt-upper, accepted before, Q17 class 1); a class with borrows splits it as its
+    // value in that case, not the case-free one (ck-i: q where s is ref, beside the owner class's w; one record, w, before). Its
+    // guards, upper-own and upper-ref, are ACarriedLowerRowIsReadInEachCaseOfItsRequest's.
+    [Theory]
+    [InlineData("struct D {s}\n    public let v: ref/i32 during s\n    public init(v: ref/i32 during s) => self.v = v\nfunc look(v: ref/(Option<D during static>)) -> i32 => 0\nfunc f<s/T>(q: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n    var h: Option<D{x}> = .None\n    let k: Option<s/(ref/i32 during q) during x.s> = .None\n    let d = func [h@move] () -> i32 => look(h@ref)\n    return 0\n", "h@ref: Inference > static")] // rt-upper: I (Nb): a covariant row with no upper entry where s is owner has no candidate
+    [InlineData(Callback + "func f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32, w: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives w\n    var h: Option<C{x}> = .None\n    let z: ref/i32 during x.s = p\n    let k: Option<s/(ref/i32 during x.s) during q> = .None\n    let k2: Option<ref/(ref/i32 during x.s) during w> = .None\n    let d = func [z, q] () -> ref/i32 during t\n        let k3: Option<s/(ref/i32 during q) during x.s> = .None\n        return z\n    return 0\n", "z: in3 > in2", "z: in1 > in2")] // ck-i: I: k3 splits d's views by s; x.s is w where s is owner and q where s is ref, and neither outlives t
+    public void AFailedCarriedSourceIsJudgedInTheClasssCase(string source, params string[] expected)
+        => Assert.Equal(expected, Unknowns(MirBuildTest.Compile(source + Main)));
+
     // PLAN G1667 (SPEC 15.2.3, 15.3.6, 15.6.5): `T is Owned` over a type naming a carried region reads its value in each borrow case,
     // so where a case has no candidate the constraint is unproven (diag-i, adv-clo-owned; accepted before); t1-owned's two records are
     // independent (SPEC 23.1.2). v-owned and t1-owned-v are V guards. Lines count main last.

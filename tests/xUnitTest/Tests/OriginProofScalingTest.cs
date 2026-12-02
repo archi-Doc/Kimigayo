@@ -201,6 +201,33 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 3 * x.First), string.Join(' ', binders));
     }
 
+    // SPEC 15.3.6, 15.6.5 (PLAN G1667): n `var` regions under one pair binder, each a Callback's contravariant slot bounded below by the
+    // one before in every case and the first by q where s is ref, read through a Closure returning the last against t (I: where s is owner
+    // the first has no lower bound, so none has a value; one record). A5's split reads each failed carried source once, in the class's
+    // case: MirOrigins.Work and the oracle's region reads grow linearly with n = 10, 20, 40 (asserted).
+    [Fact]
+    public void AFailedLowerReadingChainIsSplitOnceInTheClasssCase()
+    {
+        int[] sizes = [10, 20, 40];
+        var rows = sizes.Select(static n =>
+        {
+            var c = MirBuildTest.Compile(LowerChain(n));
+            var program = c.BuildMir();
+            Assert.Single(program.Problems.All.ToArray(), static x => !x.IsRecord && x.Subject.Module == 0 && x.Code == DiagnosticCode.UnprovenOriginRelation_Kd);
+            var (origins, metrics, work) = (new MirOrigins(c.Types, new MirCases(c.Types)), new OriginProofMetrics(), 0L);
+            c.Binding.OriginProofMetrics = metrics;
+            foreach (var body in program.Bodies.ToArray())
+            {
+                origins.Judge(body, MirCases.Count(body), new MirReport());
+                work += origins.Work;
+            }
+
+            return (Work: work, Reads: metrics.RegionReads);
+        }).ToArray();
+        output.WriteLine($"lower chain N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
+    }
+
     [Fact]
     public void AFixedReadWalksEachRegionOnce()
     {
@@ -538,6 +565,25 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
             .Append(")\n    return 0\n");
         return source.ToString();
+    }
+
+    private static string LowerChain(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n");
+        source.Append("    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\n");
+        source.Append("func f<s/T>(p: ref/i32 during static, q: ref/i32, t: ref/i32) -> i32\n    s is owner or ref\n    origin q outlives static\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{x{i}}}> = .None\n");
+        }
+
+        source.Append("    let k1: Option<s/(ref/i32 during x1.s) during q> = .None\n");
+        for (var i = 2; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let k{i}: Option<ref/(ref/i32 during x{i}.s) during x{i - 1}.s> = .None\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let z: ref/i32 during x{n}.s = p\n    let d = func [z] () -> ref/i32 during t => z\n    return 0\n").ToString();
     }
 
     private static string CarriedChain(int depth)

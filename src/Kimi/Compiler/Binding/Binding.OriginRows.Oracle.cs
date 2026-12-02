@@ -13,7 +13,8 @@
 // (CandidateEntries, behind Value), a region of the body itself and a call's open region as their sources (BU-127's each-bound reading;
 // at Final SolvedStatic asks it for a call's open region only, R7-O2 A1+A2, removed with PLAN G936's late solve): some entry present in
 // the reading's condition, each outliving the target under that condition joined with its own (SPEC 15.6.5; t4d-j3 (s2)); each
-// condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region's value edges
+// condition a reading states is closed once per Close from the target, its reached set kept at its size. A5's split reads a failed
+// carried source as that reading in the Close's case (SplitValue; PLAN G1667). A carried region's value edges
 // read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries): a row
 // reading its upper bounds (covariant) has `r outlives value(0)` in every case (its reading's longer end) and `value(~B) outlives r` under
 // B; a row reading its lower bounds (contravariant) has, under each closed B, `r outlives L_B` and `every_B outlives r` (LowerEnds' two
@@ -119,6 +120,23 @@ public sealed partial class Binding
 
         internal bool Outlives(BoundOrigin source) => this.Outlives(source, this.condition);
 
+        // A5's split (MirOrigins.Split): the Origin a failed fixed source with a solved value is judged as in the Close's case, as Outlives
+        // reads a carried region (CarriedReading; SPEC 15.3.6, 15.6.5). A source the gate does not pass: its value (row 6's). A row reading
+        // its lower bound: its value in the case. A row reading its upper bounds: value(0) where some entry is present under the condition,
+        // each entry then judged under it. Null where the case has no value: the source itself is unproven (PLAN G1667).
+        internal BoundOrigin? SplitValue(BoundOrigin source)
+        {
+            var start = this.entries.Count;
+            var value = (this.Carried(source) ? this.CarriedReading(source, this.condition) : null) switch
+            {
+                null => binding.RegionValue(source),
+                OriginVariance.Contravariant => this.entries.Count > start ? this.entries[start].Origin : null,
+                _ => this.Present(start, this.condition) ? binding.RegionValue(source) : null,
+            };
+            this.entries.RemoveRange(start, this.entries.Count - start);
+            return value;
+        }
+
         // Outlives under the condition `k`, the Close's borrows joined with the Conditions of the entries read on the way ((s2)).
         private bool Outlives(BoundOrigin source, ulong k)
         {
@@ -190,7 +208,7 @@ public sealed partial class Binding
         }
 
         // Whether some entry of a reading's range, entries[start..], is present under `k` (SPEC 15.6.5; (s2)): a reading with none has no
-        // answer (EntriesOutlive).
+        // answer (EntriesOutlive) and no value to split (SplitValue).
         private bool Present(int start, ulong k)
         {
             for (var i = start; i < this.entries.Count; i++)
@@ -209,7 +227,7 @@ public sealed partial class Binding
 
         // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
         // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
-        // (Value). The oracle's one reading of a carried region.
+        // (Value). The oracle's one reading of a carried region: Outlives' carried arm and A5's split (SplitValue) read it.
         private OriginVariance? CarriedReading(BoundOrigin source, ulong k)
             => this.Value(source) is not null ? binding.CandidateEntries(source, ~k & this.mask, this.entries).Reading : null;
 

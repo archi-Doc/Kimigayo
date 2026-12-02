@@ -22,7 +22,8 @@
 //   source); UnprovenOriginRelation_Kd (Ownership.UnprovenOrigin) where the oracle does not derive a chain or edge between fixed Origins,
 //   at its last edge's site with Reason (fixed source, fixed target, false), or (Longer, Shorter, true) for an Equality row failing both
 //   ways, and the fact Relation, where a failed fixed source with a solved value (off Direct's Equality row) is recorded as each failing
-//   operand of its value, each read once per judgement (the nested-body limit reached through such an operand too; PLAN G492-a (ii));
+//   operand of its value in the class's case (UniversalRelations.SplitValue), each read once per judgement, or as itself where that case
+//   has none (the nested-body limit reached through such an operand too; PLAN G492-a (ii), G1667);
 //   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
 //   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
 //   pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete compilation (BU-102's placeholder) or an enclosing body's

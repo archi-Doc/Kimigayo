@@ -35,15 +35,16 @@ public sealed partial class Binding
     // was resolved once, when it was interned (a row's end as the row reads it, a MIR Origin at its site), and its operands with it, so
     // an operand is interned as it is and never resolved again: a `let` region a Compared row names stays the region (PLAN G492-a (ii)).
     // The site only locates a broken contract, which the meet's classification excludes (it classed every operand when it was interned).
-    // A row-6 local region's operands are its solved value's, the value itself when it is no meet (OriginAtomEntry.HeldOperand).
+    // A row-6 local region's operands are its solved value's, the value itself when it is no meet (OriginAtomEntry.HeldOperand; read
+    // for a non-Fixed entry, MirOrigins.MeetOperands).
     internal int MeetOperandIn(ExecutableBody body, int meet, int index, SourceRef site)
     {
         var slice = this.OriginRows(body);
         return this.HeldAtomIn(slice, slice.Atoms[meet].HeldOperand(index), site);
     }
 
-    // An Origin a table atom holds (a meet's operand), interned as it is and never resolved again (the header's invariant); the site only
-    // locates a broken contract.
+    // An Origin a table atom holds (a meet's operand, or an operand of a failed source's value in the class's case, A5's split), interned
+    // as it is and never resolved again (the header's invariant); the site only locates a broken contract.
     internal int HeldAtomIn(OriginRowSet slice, BoundOrigin held, SourceRef site)
         => this.InternAtom(slice, held, this.compilation.SyntaxOf(site), PartOf(held, slice));
 

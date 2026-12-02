@@ -438,8 +438,9 @@ public sealed partial class Binding
                 return (OriginVariance.Contravariant, every);
             }
 
-            // Nb: a row whose upper entries are all absent in `cases` appends none, where SPEC 15.3.6 reads L_k; a valid program reaching
-            // it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN).
+            // Nb: a row whose upper entries are all absent in `cases` appends none. A covariant row has no candidate there (SPEC 15.3.6),
+            // so A5 records a failed source so (Oracle.SplitValue); for an invariant or unused row SPEC reads L_k, and a valid program
+            // reaching it owes the located Unsupported_Kd, not UnprovenOriginRelation_Kd (PLAN G1584's Nb).
             var (start, meet, everyCase) = (into.Count, BoundOrigin.Static, false);
             this.UpperEntries(variable, body, into);
             for (var i = start; i < into.Count; i++)
