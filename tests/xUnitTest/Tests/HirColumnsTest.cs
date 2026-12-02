@@ -357,7 +357,7 @@ public sealed class HirColumnsTest
                 var disposition = call.Kind == CalleeKind.Value ? default : call.Target.Definition;
                 if ((call.Kind == CalleeKind.Requirement && call.RequirementContract is null && disposition.Kind != DispositionKind.Shim) ||
                     (disposition.Id is IntrinsicId.Abort or IntrinsicId.Fail && !ReferenceEquals(call.ReturnType, BoundType.Never)) ||
-                    (call.Kind != CalleeKind.Value && call.Target.Declaration is FunctionKoto { Accessor.Declaration: { Body: not null } accessor } && !ReferenceEquals(call.Target, CallPlan.Accessor(binding, accessor))))
+                    (call.Kind != CalleeKind.Value && call.Target.Declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { Body: not null } accessor && !ReferenceEquals(call.Target, CallPlan.Accessor(binding, accessor))))
                 {
                     problems.Add($"{where} calls {call.Target.Name} without its Contract, as {disposition} or not as its accessor");
                 }

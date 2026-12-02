@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the published shape of a selected call and its ordered operands.
-// Input: Binding's selection, arguments and default declarations. Output: CallPlan.Of(binding, node, ordinal), read through the reader's
-// Binding.
+// Input: Binding's selection, arguments, default declarations, and a synthesized call's creator (Evaluated, Pin).
+// Output: CallPlan.Of(binding, node, ordinal), read through the reader's Binding.
 // The selected callee, acquisition and omitted defaults come from the same Binding decision.
 // Must not resolve a call again or make consumers inspect syntax to recover its meaning.
 
@@ -25,6 +25,14 @@ public enum CalleeKind : byte
 /// parameters address prepared call slots, never the caller's original variables.
 /// This plan is not a certificate of default ownership or cleanup verification.</summary>
 public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbol Parameter, BoundType ParameterType);
+
+/// <summary>A call's target as its selection reads it (DECISIONS R7-M203): the function group's head, the declaring Type its creator
+/// selected it in (a view's receiver Type, a formatting target's; null where lookup's tables decide it, Binding.CallDeclaringType), the
+/// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
+/// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
+/// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
+/// position normalization) and an object creation's factory (13.6.2, 22.1).</summary>
+internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted);
 
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
 /// default, owned by the declaration a call selects statically, never an override or a specialization. It reads each earlier parameter
@@ -131,6 +139,11 @@ public sealed class CallPlan
     // call. Binding fixes it where it creates the call, with the argument list.
     internal int Evaluated { get; init; } = -1;
 
+    // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
+    // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target
+    // is its lookup's. Selection never writes it.
+    internal CallTarget? Pin { get; set; }
+
     // Selected from source syntax, never inferred again after generic substitution.
     internal bool TupleOperator { get; set; }
 
@@ -223,7 +236,7 @@ public sealed class CallPlan
     {
         InvocationKoto invocation => ordinal == 0 && binding.CallOf(invocation) is { } call ? binding.Library.PresentedTarget(call.Target).Declaration : null,
         MemberAccessKoto or IdentifierNameKoto when node.BoundSymbol?.Property is not null =>
-            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto { Accessor.Declaration: { } accessor } ? accessor : null,
+            Of(binding, node, ordinal)?.Target.Declaration is FunctionKoto view && HirTables.Accessor(view)?.Declaration is { } accessor ? accessor : null,
         _ => null,
     };
 

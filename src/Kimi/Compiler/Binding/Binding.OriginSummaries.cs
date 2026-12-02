@@ -45,14 +45,15 @@ public sealed partial class Binding
         raw.Clear();
         AddNodes(type.Origin, nodes);
         AddNodes(type.RawOrigin, raw);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var typeParts = this.PartsOf(type);
+        for (var i = 0; i < typeParts.Origins.Count; i++)
         {
-            AddNodes(type.OriginArguments[i], nodes);
+            AddNodes(typeParts.Origins[i], nodes);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < typeParts.Types.Count; i++)
         {
-            var part = this.SummaryOf(type.Components[i]);
+            var part = this.SummaryOf(typeParts.Types[i]);
             AddAll(part.Nodes, nodes);
             AddAll(part.RawNodes, raw);
         }

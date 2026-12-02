@@ -69,7 +69,7 @@ public sealed partial class Binding
     private ResultSurvey SurveyResult(Koto target, BindingScope scope, BoundType? fit = null)
     {
         var cursor = this.resultCursor;
-        var context = this.RentResult(null);
+        var context = this.RentResult();
         context.LiteralFit = fit;
         this.resultLocalEvidence.Clear();
         this.FindResultEvidence(target, scope, context);
@@ -91,8 +91,8 @@ public sealed partial class Binding
             context.ArrayShape = shape;
             this.FindResultEvidence(target, scope, context);
             context.ArrayShape = null;
-            context.Expected = this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault);
-            if (context.Expected is null && context.ArrayFailure is null)
+            context.SetTarget(this.ArrayAnnotationExpectation(shape, scope, context.ArrayElement ?? context.ArrayDefault));
+            if (context.Target is null && context.ArrayFailure is null)
             {
                 var leaf = shape;
                 while (leaf is FixedArrayTypeKoto array)
@@ -121,36 +121,36 @@ public sealed partial class Binding
             this.FindResultEvidence(target, scope, context);
         }
 
-        context.Expected = this.SelectCommonType(context.Evidence, scope, target, out var conflict);
-        if ((context.PartialEvidence || !context.HasLiteral) && context.Expected is { CarriesAnyOrigin: true })
+        context.SetTarget(this.SelectCommonType(context.Evidence, scope, target, out var conflict));
+        if ((context.PartialEvidence || !context.HasLiteral) && context.Target is { CarriesAnyOrigin: true })
         {
             // SPEC 14.9.2, 15.6.5: a borrow result waits for every source; one fixed source's Origin is not the common Type
             // of a later body-local Borrow.
-            context.Expected = null;
+            context.SetTarget(null);
         }
 
-        if (context.Expected?.Kind == BoundTypeKind.Function)
+        if (context.Target?.Kind == BoundTypeKind.Function)
         {
             // SPEC 10.2: a common-Type search compares each source's own Type; it cannot supply the fixed
             // Function expectation that enables erasure. The ordinary source pass collects those Types below.
-            context.Expected = null;
+            context.SetTarget(null);
         }
 
         if (context.HasLiteral)
         {
-            context.Expected = this.BesideLiterals(context.Expected, scope, target);
+            context.SetTarget(this.BesideLiterals(context.Target, scope, target));
         }
 
-        if (conflict)
+        if (conflict != ComparisonFailureKind.None)
         {
-            context.Conflict();
+            context.Conflict(conflict);
         }
 
         // SPEC 10.5.1 ¶1, 4.3.1 Places (PLAN G924 B2, F's ruling 46): under a call's argument probe a join with an aggregate source takes
         // no Type from its typed sources: its call classifies it (WaitsForItsCall), and its sources meet at the parameter's places.
         if (context.HasValue && this.UnderArgumentProbe(target))
         {
-            context.Expected = null;
+            context.SetTarget(null);
         }
 
         context.HasTyped = context.Evidence.Count > 0;
@@ -404,7 +404,7 @@ public sealed partial class Binding
             return;
         }
 
-        context.HasValue |= IsAggregateArgument(expression) || expression is DictionaryLiteralKoto;
+        context.HasValue |= IsAggregateArgument(expression);
 
         var evidence = this.ResultEvidence(expression, scope, context.HasLiteral);
         if (evidence is not null && !ReferenceEquals(evidence, BoundType.Never))

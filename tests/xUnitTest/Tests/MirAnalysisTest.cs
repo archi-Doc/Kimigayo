@@ -112,13 +112,11 @@ public sealed class MirAnalysisTest
         """ + EffectBoundImplementationTest.ScreenBoard;
 
     // One problem of each recording rule Requirements lacks, the rest of DIAGNOSTICS' A6 code table's Language and Proof rows (Z21), each
-    // its family test's form, invalid by SPEC but the Warning: A1's Move of a default's prepared slot (7.2.3; MirInitTest); A5's Borrow of a target an
+    // its family test's form, invalid by SPEC: A1's Move of a default's prepared slot (7.2.3; MirInitTest); A5's Borrow of a target an
     // exclusive input reserves (15.6.7; CallReservationTest), a call's activation meeting a shared Loan (15.6.7; CallReservationTest), an
-    // update's writeback activation meeting one (13.7.2, 15.6.7; MirBorrowsTest.Updates), a Move ending an own step's stay while its
-    // pointer is used (a Warning, 5.2.1 condition 3; MirBorrowsTest.OwnSteps), an input's own part stored past it (5.2.1's retained
-    // dependencies; MirBorrowsTest.Storing), a default's exclusive Borrow of a slot and its result keeping a Reborrow of one (R26-access,
-    // R26-borrow, 7.2.3; MirBorrowsTest.Defaults); the Origin stratum's local Borrow outliving a fixed Origin (15.6.5) and a relation
-    // between fixed Origins no premise derives (15.6.5; MirOriginsTest).
+    // update's writeback activation meeting one (13.7.2, 15.6.7; MirBorrowsTest.Updates), a default's exclusive Borrow of a slot and its
+    // result keeping a Reborrow of one (R26-access, R26-borrow, 7.2.3; MirBorrowsTest.Defaults); the Origin stratum's local Borrow
+    // outliving a fixed Origin (15.6.5) and a relation between fixed Origins no premise derives (15.6.5; MirOriginsTest).
     internal const string Rules = """
         func moved(x: string, y: string = x@move) => ()
         func swapped()
@@ -136,18 +134,6 @@ public sealed class MirAnalysisTest
             let r = x@ref
             x++
             inspect(r)
-        struct Buf<T>
-            internal var data: raw/T during self
-            public init(capacity: isize)
-                unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)
-        func usep<T>(p: raw/T) => ()
-        func departed()
-            var b = Buf<i32>.init(4)
-            let p = b.data
-            let c = b@move
-            usep(p)
-        func stored(t: uniq/(uniq/(raw/u8) during a))
-            t@follow@follow = t@follow@raw@raw/u8
         func increment(x: uniq/i32) -> i32
             x@follow += 1
             return x@follow
@@ -1186,8 +1172,8 @@ public sealed class MirAnalysisTest
             var program = builder.Build(SyntaxTable.LibraryModule + 1);
             var body = program.LibraryBodies[0];
             var source = body.Blocks[0].Terminator.Source;
-            var unset = new MirPlace(body.AddLocal(new(BoundType.I32, MirLocalKind.Var, source)));
-            var into = new MirPlace(body.AddLocal(new(BoundType.I32, MirLocalKind.Var, source)));
+            var unset = new MirPlace(body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Var, source)));
+            var into = new MirPlace(body.AddLocal(c.Types, new(BoundType.I32, MirLocalKind.Var, source)));
             var block = body.AddBlock();
             body.Push(block, MirStatement.Assign(into, MirRvalue.Use(body.AddOperand(MirOperand.Copy(unset))), source));
             body.Terminate(block, body.Blocks[0].Terminator);

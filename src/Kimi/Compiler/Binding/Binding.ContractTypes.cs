@@ -6,7 +6,12 @@ namespace Kimi.Compiler;
 
 // Owns a Type's Contract environment rewrite (ContractType): a Contract's Self replaced by the conforming Type, a bound Contract
 // reference's arguments substituted, and completed associated identities normalized in a scope, without member selection, each distinct
-// part once per call (contractParts); and a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract).
+// part once per call (contractParts); a declaration's Contract reference instantiated for a conforming Type (InstantiatedContract), and a
+// declared conformance identity's reference read at a receiver by the same order (ConformanceInstance).
+// The bound reference (activeRequirementContract) has two setters: PropertyCalls' accessor window (an accessor has no own Type slot,
+// PLAN G457 (R1)(a)) and CheckSignatureTypeConstraints' bracket around a requirement candidate's signature (R7-C2 (b), PLAN G375); a
+// call's boundary (BindCall, SelectionQuery) clears and restores it; a call's requirement reference is otherwise its DeclaringType,
+// substituted through its call slots (SPEC 8.6.4, 9.7.1).
 // Reads the conformance tables and the scope's facts; publishes each answer's hops (ResolutionHops): the conformance paths a projection's
 // specification resolved it through, outermost first, each with the step it resolved, written by the run that made the image and carried
 // by the memo and the associated collection's batch, so a hit never resolves again (DECISIONS BU-76).
@@ -95,6 +100,16 @@ public sealed partial class Binding
         completion = Meet(completion, Meet(substituted, formed));
         return ReferenceEquals(image, type) ? contract : this.BoundContractReference(image);
     }
+
+    // SPEC 8.4.3, 8.6.1: a declared conformance identity's bound reference `formal` (in its Contract's and declaration's terms) as
+    // `receiver`, a Type of the declaring Type, sees it: the Self the declaration writes is the declaring Type first, then the receiver's
+    // arguments, so a Self they carry from the receiver's context stays the context's (DECISIONS R4-M166, InstantiatedContract's order).
+    // Precondition: `receiver` is a Type of the identity's declaring Type, as every reader's `ConformancesOf(receiver.Symbol)` gives (an
+    // inherited identity is read with the heir as Self, DECISIONS R4-M253's limit). A `formal` without a Contract Self is StoredType's
+    // image unchanged; so is every identity of an Array, Slice or Dictionary receiver (ResolveConformance), since no library Contract
+    // refines a Self-carrying parent and no declaration adds a conformance to a library Type (SPEC 8.6.1).
+    private BoundType? ConformanceInstance(BoundType formal, BoundType receiver)
+        => receiver.Symbol is { } owner ? this.StoredType(this.WithConformingSelf(formal, this.SelfType(owner)), receiver) : null;
 
     // `type` with each Contract's Self in it as `self` and nothing else rewritten: a declaration's Types name only its own Self and its
     // ancestors', each the conforming Type (SPEC 8.4).
@@ -232,12 +247,12 @@ public sealed partial class Binding
             }
 
             var result = changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
-            if (TyCtxt.HeldType(type) is { } held)
+            if (this.types.HeldInstance(type) is { } held)
             {
                 // DECISIONS BU-60: the Type instance a closure's context holds is normalized with the Closure Type.
                 (var image, _, var heldPart) = this.ContractTypeAnswer(held, scope, self, normalize);
                 completion = Meet(completion, heldPart);
-                result = ReferenceEquals(image, held) ? result : this.WithContext(result, this.types.HeldContext(type.Symbol!, image));
+                result = this.WithContext(result, this.types.MapHeld(type, image));
             }
 
             result = this.ContractLength(result, scope, self, normalize, out var length);

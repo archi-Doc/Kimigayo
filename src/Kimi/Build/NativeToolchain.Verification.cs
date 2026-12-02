@@ -19,7 +19,7 @@ internal static partial class NativeToolchain
     // InvalidDataException (the catalog row and facts row tests own the supplies' invariants; a mismatch means a defective build of
     // Kimi). Each statement is reported as an Information line. The report (--Report) is written first as incomplete; at the end it is
     // passed, or failed with the error for the toolchain's failure or a cancellation, and a fault (a malformed facts file among them)
-    // leaves it incomplete.
+    // leaves it incomplete. The report's path is full (its command made it so, Solution.FullPath).
     internal static void Verify(string? reportPath, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
         var timer = Stopwatch.StartNew();
@@ -30,7 +30,6 @@ internal static partial class NativeToolchain
         };
         if (reportPath is not null)
         {
-            reportPath = Path.GetFullPath(reportPath);
             Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
             WriteRecord(reportPath, record);
         }

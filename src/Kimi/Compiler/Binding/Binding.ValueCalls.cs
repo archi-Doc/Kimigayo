@@ -343,8 +343,8 @@ public sealed partial class Binding
     // Exclusive one, through the same checked projection as the explicit spelling; the payload offers no Take.
     // The checks follow SPEC 7.3's order: the operation's legality and authority (a payload offers no Take and rc/arc/objref only Read),
     // then the acquisition, whose unimplemented forms are located limits; a Shared call needs no Sealed proof, as an open View's
-    // shared receiver does not (SPEC 13.5.5). A handle Place is lent as SPEC lends it (LendsHandle), its static root failing the handle
-    // alone (LendsHandle's outcome, which AcquireValueCallee judges), the call bound on (SPEC 23.1.2).
+    // shared receiver does not (SPEC 13.5.5). A handle Place is lent as SPEC lends a receiver's (OwnedLending), its refusal failing the
+    // handle alone (the outcome AcquireValueCallee judges), the call bound on (SPEC 23.1.2).
     private CalleeOutcome FormPayloadReceiver(Koto handle, SemanticsKind receiver, BindingScope scope, out BoundArgumentOperation operation)
     {
         operation = default;
@@ -363,7 +363,7 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && !this.LendsHandle(handle, this.LendFold(handle, scope, receiver == SemanticsKind.Uniq), out _));
+        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingFailure.None);
         var adapted = (BoundType?)null;
         if (!unsupported && receiver == SemanticsKind.Ref)
         {
@@ -487,8 +487,9 @@ public sealed partial class Binding
     }
 
     [Transitional("R7", Reason = "A part's structural misfit fails the call with no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's NoApplicableCandidate from an earlier part of the same fit loop or from AcquireValueCallPart, so a Record per misfit may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, BoundType signature, SemanticsKind receiver = SemanticsKind.Ref)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver)
     {
+        var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
         // the receiver checks below read the bound callee, which a generic application never is.
         if (call.Method is GenericsKoto)
@@ -501,7 +502,7 @@ public sealed partial class Binding
         // callee's, which keeps the node's slot. The parts are then bound on their own, outside the call's consultation (CompleteUnselected),
         // none a prerequisite of either record.
         var acquired = this.AcquireValueCallee(call, scope, receiver, out var receiverOperation);
-        if (!MapValueCallArguments(call, signature).Valid)
+        if (!row.ArgumentMap.Valid)
         {
             return this.Record(call, BindingFailure.NoApplicableCandidate, []);
         }
@@ -595,7 +596,7 @@ public sealed partial class Binding
 
                 // An input's located limits (JudgeSelectedInput): a Borrow of a static root fails it, its relations waiting for P42; a
                 // Shortened Reborrow is recorded beside it, its fit judged.
-                if (!this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType) && !this.CheckTypeUse(instantiated[i], parameter, at, out var failure))
+                if (!this.JudgeSelectedInput(at, operations[i].Kind, parameter.Semantics, operations[i].SourceType, operations[i].AdaptedType) && !this.CheckTypeUse(instantiated[i], parameter, at, OriginVariance.Covariant, out var failure))
                 {
                     var erasure = instantiated[i] is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem } && parameter.Kind == BoundTypeKind.Function;
                     if (failure.Kind == ComparisonFailureKind.Shape && !erasure)
@@ -635,7 +636,7 @@ public sealed partial class Binding
 
             if (conditioned is not null)
             {
-                this.JudgeCallClauses(call, conditioned, operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
+                this.FormCallClauses(call, conditioned, new(conditioned), operations.AsSpan(0, count + 1), origins, argumentOrigins, null, solved: null);
             }
 
             // A call with a part it did not take (failed, misfitting or not acquired) rests on that part's record and forms no result.

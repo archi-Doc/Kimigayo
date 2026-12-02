@@ -9,6 +9,10 @@ namespace XunitTest;
 
 public class GenericCallFormationBindingTest
 {
+    private const string SelfCallContainers = "struct P<A, B>\n    public var n: i32 = 0\nstruct G<T>\n    public var n: i32 = 0\n";
+
+    private const string AssociatedOverloads = "contract Source\n    associate Item\n    func item(self: ref/Self) -> Item\n\nstruct C\n    Self is Source\n    associate Source.Item is i32\n    public func item(self: ref/Self) -> i32 => 1\n\nstruct W<T>\n    T is Source\n";
+
     // PLAN G464, E3e ruling 13 (SPEC 23.1.2, 15.3.4, 8.3): a use whose own syntax holds a written Type with a failed occurrence inside a
     // Function Type rests on it, as an explicit argument's call does (below): a reference's explicit Type argument (t5), a constructor's
     // (t6), a Case's (t6e) and a payload-less Case's (t10) Type-application qualifier, a member call's explicit Type argument (t7). Each
@@ -175,6 +179,59 @@ public class GenericCallFormationBindingTest
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
 
+    // SPEC 9.7.1, 10.8 (selfcall F1): a method's call slots are its own, then its container's, the container's fixed by the receiver
+    // before any evidence: in a call of put3 or put4 from its own body through `gu: ref/G<U>`, T is the caller's U and only the own U
+    // is inferred, so a parameter naming both (`p: ref/P<T, U>`) is matched under T's binding (c1-meth, c1-pair, c1-pair-sel-a/-b, c1-wait-a/-b, m_cross_ok).
+    [Theory]
+    [InlineData("    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        gu.put3(gu, n, gi, gi, n)\n")] // c1-meth
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        gu.put4(pu, gi, pii, pii, gi)\n")] // c1-pair
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        gu.put4(pu, gi, pii, pii, gi)\n    public func put4<U>(self: ref/Self, p: ref/P<U, T>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>) => ()\n")] // c1-pair-sel-a
+    [InlineData("    public func put4<U>(self: ref/Self, p: ref/P<T, U>, gu: ref/G<U>, pu: ref/P<U, i32>, pii: ref/P<i32, i32>, gi: ref/G<i32>)\n        let ready = true\n        gu.put4(if ready => pu else => pu, gi, pii, pii, gi)\n")] // c1-pair-sel-b
+    [InlineData("    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, v: U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        gu.put3(gu, n, 1, gi, gi, n)\n")] // c1-wait-a
+    [InlineData("    public func get3<U>(self: ref/Self, t: ref/G<T>) -> Option<U>\n        let gu = G<U>.init()\n        let r: Option<i32> = gu.get3(gu)\n        return .None\n")] // c1-wait-b
+    [InlineData("    public func m<U>(self: ref/Self, u: U, t: T)\n        let b: G<U> = G<U>.init()\n        b.m<i32>(1, u@move)\n")] // m_cross_ok
+    public void AMethodCallsContainerSlotsAreFixedByItsReceiver(string method)
+    {
+        var c = MinimalEmissionTest.Analyze(SelfCallContainers + method);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
+    }
+
+    // SPEC 8.2.3, 10.8 (selfcall F1): the receiver `gu` fixes T to the caller's U, which `gi: ref/G<i32>` does not meet at `t: ref/G<T>`
+    // (c1-methw), nor `gu` at `gi` (c1-methx): the one candidate is inapplicable. Where every argument fits, `u: ref/U` meets put3's
+    // own U part by part and binds U' := U (c1-methu, V; UnboundTypeArgument_Kd before BU-294 (b), a Q13 acceptance move).
+    [Theory]
+    [InlineData("gu.put3(gi, n, gi, gi, n)", "1*NoApplicableOverload_Kd")] // c1-methw
+    [InlineData("gu.put3(gu, n, gu, gi, n)", "1*NoApplicableOverload_Kd")] // c1-methx
+    [InlineData("gu.put3(gu, u, gu, gi, n)", "clean")] // c1-methu
+    public void AMethodCallsMismatchUnderItsReceiversBinding(string use, string profile)
+        => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(SelfCallContainers + "    public func put3<U>(self: ref/Self, t: ref/G<T>, u: ref/U, gu: ref/G<U>, gi: ref/G<i32>, n: ref/i32)\n        " + use + "\n"));
+
+    // SPEC 7.4.1-7.4.4, 10.1 (selfcall F1, c1-assoc-ovr and c1-assoc-ovr1): under `W<C>` the overloads `x: ref/T.(Source).Item` and
+    // `x: ref/bool` differ in shape, and each call has one applicable candidate: the receiver fixes T before the parameter is read.
+    [Fact]
+    public void AContainerSlotsProjectionSelectsUnderTheReceiversBinding()
+    {
+        var c = MinimalEmissionTest.Analyze(AssociatedOverloads + "    public func take(self: ref/Self, x: ref/T.(Source).Item) -> i32 => 1\n    public func take(self: ref/Self, x: ref/bool) -> i32 => 2\nfunc pick(w: ref/W<C>) -> i32\n    let b = true\n    let i: i32 = 1\n    return w.take(b) + w.take(i)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+    }
+
+    // SPEC 8.5.1, 10.1 step 4 (selfcall F1, S7: c1-assoc, c1-assocx): under `W<C>` the parameter `x: T.(Source).Item` is C's i32 for a
+    // typed and a literal argument; `true` is no i32, so the one candidate is inapplicable.
+    [Theory]
+    [InlineData("let i: i32 = 1\n    return w.take(i) + w.take(1)", "clean")] // c1-assoc
+    [InlineData("return w.take(true)", "1*NoApplicableOverload_Kd")] // c1-assocx
+    public void AContainerSlotsProjectionIsReadUnderTheReceiversBinding(string body, string profile)
+        => Assert.Equal(profile, DiagnosticCorpus.RecordProfile(AssociatedOverloads + "    public func take(self: ref/Self, x: T.(Source).Item) -> i32 => 1\nfunc pick(w: ref/W<C>) -> i32\n    " + body + "\n"));
+
+    // SPEC 7.4.4 step 3 (selfcall F1, c1-assoc-ovl and c1-assoc-ovl1; SF-14 item 3): `x: T.(Source).Item` and `x: bool` have one shape,
+    // so the second declaration's parameter is the one record, and neither call records one of its own (dev's set, unmoved).
+    [Theory]
+    [InlineData("w.take(true)")]
+    [InlineData("w.take(1)")]
+    public void ByValueOverloadsOverAContainerSlotsProjectionShareOneShape(string use)
+        => Assert.Equal("1*ParameterShapeMismatch_Kd", DiagnosticCorpus.RecordProfile(AssociatedOverloads + "    public func take(self: ref/Self, x: T.(Source).Item) -> i32 => 1\n    public func take(self: ref/Self, x: bool) -> i32 => 2\nfunc pick(w: ref/W<C>) -> i32\n    return " + use + "\n"));
+
     [Fact]
     public void InvalidDeclarationContextCannotSupplyArgument()
     {
@@ -205,6 +262,75 @@ public class GenericCallFormationBindingTest
         Assert.Same(plan, call.CallOf());
     }
 
+    // SPEC 10.8, 8.2.3, 8.1.3 (PLAN G1516): in a self-call the caller's Types are the callee's patterns' own instances, yet each slot a
+    // pattern names meets the caller's Type of the same symbol, part by part: T' := T at a reference (p1), inside an application (p2),
+    // at a value moved in (p0m, accepted before too), a length slot's N' := N (p5v), two arguments agreeing (t10-ok) and an
+    // Origin-carrying Type whose source is the call's own (t4-view; t4-orig, its guard, has no Type slot). p1, p2, p5v, t10-ok and
+    // t4-view, all V, were UnboundTypeArgument_Kd before (Q13 named class 1 acceptance moves). The I twins conflict at a slot (10.8):
+    // T' := T against `ref/i32` or `i32` (p1x, p2x, p0mx), N' := N against 2 (p5vx), T' := Option<T> against T' := T (t10-conf).
+    // PLAN G1569 (BU-294 (b), V, UnboundTypeArgument_Kd before, Q13 acceptance moves): a length slot under `ref/` (p5, recl's `h`: N' := N
+    // through MentionsLength), a method's own slot inside a generic container called through `Box<T>` (rec-9) and through `self`
+    // (t1-meth), the expected result's path (rece: T' := T from `Option<T>`, no argument naming T) and polymorphic recursion's growing
+    // argument (h3, PLAN G711 (H3), SPEC 8.15.3: T' := ref/T from `rx: ref/(ref/T)` against `ref/T`). Guards, unchanged: `Box<T>`
+    // fixes the container slot to the enclosing T, which `x: ref/T` meets (recc), and `Box<i64>` or an explicit `f<i64>` makes the
+    // parameter `ref/i64`, which the caller's `ref/T` does not fit (recx, recxo, SPEC 9.7.1, 8.2.3).
+    [Theory]
+    [InlineData("p5", "func f<length N>(x: ref/[N of i32]) -> i32\n    return f(x)\n", "")]
+    [InlineData("rec-9", "struct Box<T>\n    public var k: i32 = 0\n    public func g<U>(x: ref/U) -> i32\n        return Box<T>.g(x)\n", "")]
+    [InlineData("t1-meth", "struct Box<T>\n    public var k: i32 = 0\n    public func n<U>(self: ref/Self, u: ref/U) -> i32\n        return self.n(u)\n", "")]
+    [InlineData("rece", "func f<T>(n: ref/i32) -> Option<T>\n    let r: Option<T> = f(n)\n    return .None\n", "")]
+    [InlineData("h3", "func g<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g(rx, n - 1)\n", "")]
+    [InlineData("recc", "struct Box<T>\n    public var k: i32 = 0\n    public func m(x: ref/T) -> i32\n        return Box<T>.m(x)\n", "")]
+    [InlineData("recx", "struct Box<T>\n    public var k: i32 = 0\n    public func m(x: ref/T) -> i32\n        return Box<i64>.m(x)\n", "NoApplicableOverload_Kd: return Box<i64>.m(x)")]
+    [InlineData("recxo", "func f<T>(x: ref/T) -> i32\n    return f<i64>(x)\n", "NoApplicableOverload_Kd: return f<i64>(x)")]
+    [InlineData("p1", "func f<T>(x: ref/T) -> i32\n    return f(x)\n", "")]
+    [InlineData("p1x", "func f<T>(x: ref/T, y: ref/T, n: ref/i32) -> i32\n    return f(x, n, n)\n", "NoApplicableOverload_Kd: return f(x, n, n)")]
+    [InlineData("p2", "func f<T>(x: ref/Option<T>) -> i32\n    return f(x)\n", "")]
+    [InlineData("p2x", "func f<T>(x: ref/Option<T>, y: ref/T, n: ref/i32) -> i32\n    return f(x, n, n)\n", "NoApplicableOverload_Kd: return f(x, n, n)")]
+    [InlineData("p0m", "func f<T>(x: T) -> i32\n    return f(x@move)\n", "")]
+    [InlineData("p0mx", "func f<T>(x: T, y: T, n: i32) -> i32\n    return f(x@move, n, n)\n", "NoApplicableOverload_Kd: return f(x@move, n, n)")]
+    [InlineData("p5v", "func f<length N>(x: [N of i32]) -> i32\n    return f(x)\n", "")]
+    [InlineData("p5vx", "func f<length N>(x: [N of i32], y: [N of i32], z: [2 of i32]) -> i32\n    return f(x, z, z)\n", "NoApplicableOverload_Kd: return f(x, z, z)")]
+    [InlineData("t10-ok", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(x, y)\n", "")]
+    [InlineData("t10-conf", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(y, y)\n", "NoApplicableOverload_Kd: return f(y, y)")]
+    [InlineData("t4-view", "struct View<T> {source}\n    let data: ref/T during source\nfunc f<T>(x: View<T>) -> i32\n    return f(x@move)\n", "")]
+    [InlineData("t4-orig", "func f(x: ref/i32 during a) -> i32\n    return f(x)\n", "")]
+    public void ASelfCallMeetsEachSlotItsPatternNames(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + "public func main() => ()\n", records);
+
+    // SPEC 10.2, 10.2.2 item 1, 10.8, 8.15.3 (PLAN G1569, DECISIONS BU-294 (b)): a pattern naming a slot its fixed bindings leave open
+    // (FixedPattern.NamesOpenSlot) is never compared with a Type of the call's scope, so a self-call or an own construction takes its
+    // non-self twin's path. Polymorphic recursion binds T' := ref/T from `rx: ref/(ref/T)`: it conflicts with `y: ref/Option<T>`'s
+    // T' := T (mpoly, oconsp; I, accepted before), agrees with `o@ref: ref/Option<ref/T>` (mpolyv, oconspv; V) and gives the result
+    // `Option<ref/T>` (mres, V); the V rows were rejected before. A transferred reference at an open pattern is passed unadapted, its
+    // slots bound from it and the completed Type judged by the fit (mmoven, muniqn, mmovep, mmovepn; V, NoApplicableOverload_Kd before;
+    // Q13 acceptance moves). Guards, unchanged: the self-call transfers (mmove, muniq), a transfer that the completed Type does not take
+    // (gself, gnon; I, SPEC 10.2), formed pair layers (fposc, fposcs, fposi, fposin), a fixed slot whose binding is the open slot's
+    // symbol or the slot's own parameter (e6, e5) and the value-read row (mreadt).
+    [Theory]
+    [InlineData("mpoly", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g(rx, y, n - 1)\n", "NoApplicableOverload_Kd: return g(rx, y, n - 1)")]
+    [InlineData("mpolyv", "func g<T>(x: ref/T, y: ref/Option<T>, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    let o = Option.Some(x)\n    return g(rx, o@ref, n - 1)\n", "")]
+    [InlineData("mres", "func g<T>(x: ref/T, n: i32) -> Option<T>\n    if n == 0\n        return .None\n    let rx = x@ref\n    let r: Option<ref/T> = g(rx, n - 1)\n    return .None\n", "")]
+    [InlineData("oconsp", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T, w: ref/Option<T>)\n        self.k = 0\n    public func m(v: ref/T, y: ref/Option<T>) -> i32\n        let rv = v@ref\n        let b = Box.init(rv, y)\n        return b.k\n", "NoApplicableOverload_Kd: let b = Box.init(rv, y)")]
+    [InlineData("oconspv", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T, w: ref/Option<T>)\n        self.k = 0\n    public func m(v: ref/T) -> i32\n        let rv = v@ref\n        let o = Option.Some(v)\n        let b = Box.init(rv, o@ref)\n        return b.k\n", "")]
+    [InlineData("mmoven", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let r = x\n    return g(r@move, n - 1)\n", "")]
+    [InlineData("muniqn", "func g<U>(x: uniq/U, n: i32) -> i32\n    return n\nfunc f<T>(x: uniq/T, n: i32) -> i32\n    return g(x@move, n - 1)\n", "")]
+    [InlineData("mmovep", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return f(rx@move, n - 1)\n", "")]
+    [InlineData("mmovepn", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let rx = x@ref\n    return g(rx@move, n - 1)\n", "")]
+    [InlineData("mmove", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let r = x\n    return f(r@move, n - 1)\n", "")]
+    [InlineData("muniq", "func f<T>(x: uniq/T, n: i32) -> i32\n    if n == 0\n        return 0\n    return f(x@move, n - 1)\n", "")]
+    [InlineData("gself", "func f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "NoApplicableOverload_Kd: return f(u@move, n - 1)")]
+    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "NoApplicableOverload_Kd: return g(u@move, n - 1)")]
+    [InlineData("fposc", "func g<t/U>(m: t/U, y: t/FromEnd<i32>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    return g(m@move, y, n - 1)\n", "")]
+    [InlineData("fposcs", "func f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y, n - 1)\n", "")]
+    [InlineData("fposi", "func f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y@move, n - 1)\n", "")]
+    [InlineData("fposin", "func g<t/U>(m: t/U, y: t/Option<t/FromEnd<i32>>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    return g(m@move, y@move, n - 1)\n", "")]
+    [InlineData("e5", "func g<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g<T>(rx, n - 1)\n", "")]
+    [InlineData("e6", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T)\n        self.k = 0\n    public func h<U>(u: ref/U, t: ref/T) -> i32\n        let ru = u@ref\n        return Box<U>.h(t, ru)\n", "")]
+    [InlineData("mreadt", "func f<T>(x: T, n: i32) -> T\n    T is PrimitiveInteger\n    if n == 0\n        return x\n    let r = x@ref\n    return f(r, n - 1)\n", "")]
+    public void AnOpenSlotIsNeverReadAsTheCallersType(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1569]", program + "public func main() => ()\n", records);
+
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmGenericCallChecksAllocateNothing()
@@ -218,6 +344,19 @@ public class GenericCallFormationBindingTest
                 throw new InvalidOperationException("Generic call formation failed.");
             }
         }));
+    }
+
+    // design-f1 §9 (selfcall F1): a call of a generic container's method with no own slot (`list.append(1)` on `Array<i32>`) rents a
+    // frame and infers over the container's fixed slots, as a constructor does; a warm rebind allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AWarmContainerMethodCallWithNoOwnSlotAllocatesNothing()
+    {
+        var c = MinimalEmissionTest.Analyze("func fill(list: uniq/Array<i32>)\n    list.append(1)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var complete = true;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));
+        Assert.True(complete, MinimalEmissionTest.Describe(c));
     }
 
     private static InvocationKoto Call(Compilation c)

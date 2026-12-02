@@ -11,8 +11,8 @@ namespace Kimi.Compiler;
 // the obligations' uses. Invariants: an obligation with an Unstated end is never recorded (a Refuted one is a problem of its use, which
 // it leaves Resolved: RecordResolvedOrigin); each is stamped with the body Binding formed it in, but an Origin relation formed in a
 // body with an end foreign to it (ForeignEnd) is its nested signature's declaration row (R7-O3 U-O3); a local's clause is also
-// recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and judged as one
-// row after its body (JudgeLocalClause); a Definition obligation still
+// recorded as a region bound at its declaration with no obligation, stamped as one (Stamped; FixDeclaredRegions), and formed as one
+// row after its body (FormLocalClause), which A5 judges; a Definition obligation still
 // recorded at Final fails its use; an Owned obligation is judged at Final by its discharge: an erasure's Owned condition deferred while
 // a body is bound (Judgment), its failure the erasure's Language record at its use (JudgeErasedOwned), or a result slot's default
 // deferred at its last resolution (ResultDefault), its failure the slot's missing Origin (JudgeDeferredDefault); any other obligation

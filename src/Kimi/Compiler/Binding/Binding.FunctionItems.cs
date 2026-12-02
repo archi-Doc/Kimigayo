@@ -13,11 +13,12 @@ public sealed partial class Binding
     internal readonly record struct ReferenceConstraintFailure(IsKoto Clause, BoundConstraint Constraint, ConstraintProof Proof, BindingSymbol? Declaration = null, BoundConformance? Conformance = null);
 
     // The declaring Type of an Item: a generic container member's follows the bound function arguments as the last Component; the Item of
-    // a function declared in a body holds the Type instance it was formed in in its context (TyCtxt.HeldType; SPEC 3.2.1, 6.1.3, DECISIONS
-    // BU-60), as its readers see it (TyCtxt.NestedInstance: none with an Origin position, PLAN G300).
+    // a function declared in a body holds it in its context: the Type instance it was formed in, with its Origins (TyCtxt.HeldType; SPEC
+    // 3.2.1, 6.1.3, DECISIONS BU-60 under the owner's O-560 (a)), or the Container occurrence of the holder's instance a function's
+    // instance made (R7-M153); an open Item has none.
     internal static BoundType? ItemDeclaringType(BoundType item, FunctionKoto function)
         => function.IsRequirement ? null : item.Components.Count > ItemTypeArgumentCount(function) ? item.Components[^1]
-            : TyCtxt.NestedInstance(item) is not null ? TyCtxt.HeldType(item) : null;
+            : item.InstanceContext?.Declaring;
 
     // The Item layout (SPEC 7.3, 10.5; FunctionItemType and BindRequirementItem form it): an Item's first Components are its function's own
     // Type arguments, one per generic slot that is no length slot, in slot order, and a generic member's declaring Type follows them
@@ -229,9 +230,10 @@ public sealed partial class Binding
     private bool UnboundMemberReference(Koto use)
         => ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is null;
 
-    // SPEC 7.3: value.method without invocation forms no bound-method value.
-    private bool BoundMethodReference(Koto use, BindingSymbol symbol)
-        => symbol.ReceiverIndex >= 0 && ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is not null;
+    // SPEC 7.3.4, 7.3.2: value.method without invocation forms no bound-method value: a value-qualified use of a group with a receiver
+    // shape, whatever its head (FunctionGroup.ReceiverShape), whose stating candidate the record relates; else none.
+    private BindingSymbol? BoundMethodReference(Koto use, BindingSymbol symbol)
+        => ReferenceName(use) is MemberAccessKoto member && this.CallReceiver(member) is not null ? this.GroupOf(use, symbol).ReceiverShape : null;
 
     // SPEC 7.3.4: the family's one record (R7-E3 E3c-2), the method the value names as Related role 0, whose declaration shows the receiver
     // it would need; fact-less when no method is at hand. B1 none at each site: each returns at once, and BoundMethodReference fails nothing.
@@ -254,9 +256,9 @@ public sealed partial class Binding
             return this.BindRequirementItem(use, requirements, scope);
         }
 
-        if (this.BoundMethodReference(use, symbol))
+        if (this.BoundMethodReference(use, symbol) is { } method)
         {
-            return this.FailBoundMethodValue(use, symbol.Declaration);
+            return this.FailBoundMethodValue(use, method.Declaration);
         }
 
         if (KotoHelper.UnwrapParentheses(use) is GenericsKoto explicitReference)
@@ -272,7 +274,7 @@ public sealed partial class Binding
         var container = this.ReferenceContainer(use, single);
         this.failedCause = null;
         var function = (FunctionKoto)single.Declaration;
-        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use), this.ReferenceArgumentProof(function, [], scope, container, use), true);
+        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use, null), this.ReferenceArgumentProof(function, [], scope, container, use), true);
         if (proof != ConstraintProof.Proven)
         {
             this.RequireClauses(use, proof, this.capabilityMode);
@@ -398,7 +400,7 @@ public sealed partial class Binding
 
             var container = this.ReferenceContainer(use, selected);
             this.failedCause = null;
-            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
+            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use, null), this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
             if (proof != ConstraintProof.Proven)
             {
                 this.RequireClauses(use, proof, this.capabilityMode);

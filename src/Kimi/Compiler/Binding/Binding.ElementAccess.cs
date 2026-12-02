@@ -6,12 +6,13 @@ namespace Kimi.Compiler;
 
 // Element access (SPEC 3.4.3, 4.6-4.8, 13.4, 15.1.3, 15.6): what a selection is as an element or a Place read in place.
 // - Responsibility: the element-access predicates that Binding's Place classification and the HIR publisher read (a raw Place is
-//   Binding.PlaceAuthority.Raw's): shared and exclusive elements, borrowed receivers, built-in steps and user indexes, slicing, static
-//   selectors and constant indexes, the access Type of a Place read in place, and a path's owned root.
+//   Binding.PlaceAuthority.Raw's): shared and exclusive elements, borrowed receivers, built-in steps and the collection below a
+//   receiver's layers (CollectionBelowLayers), user indexes, slicing, static selectors and constant indexes, the access Type of a Place
+//   read in place, and a path's owned root.
 // - Inputs: a node, its published Type, symbol and plan (HirTables), and this Binding's facts: recorded adaptations, selected index
 //   and view-range calls, resolved slices, path and referent authority, object cases and pair-layer borrows (BorrowsInEveryCase), a
-//   node's constraint scope, an operand's terminal Type (OperandTerminal) and the Binding's TyCtxt (Types.Reference,
-//   AdtDef.FindField); never a node's own compilation (DECISIONS R8-M51).
+//   node's constraint scope, an operand's terminal Type (OperandTerminal), a Type's terminal below its safe value-reference layers
+//   (ReadTerminal) and the Binding's TyCtxt (Types.Reference, AdtDef.FindField); never a node's own compilation (DECISIONS R8-M51).
 // - Outputs: the answers, and one memo: ReachesThroughBorrow's answer for a selection (the reachedThroughBorrow family), a final fact
 //   of the selection's syntax, filled at its first query from its receiver's row and its own step, so that every later query reads it
 //   in O(1); valid while its pass's stamp stands (the pass, then the queries after it, its reports included, until the next
@@ -44,13 +45,22 @@ public sealed partial class Binding
     // borrowed receiver; no owned root holds it.
     private bool IsSharedElement(Koto source) => source is IndexKoto { Right: not RangeKoto } element &&
         (HirTables.TypeOf(element.Left)?.Kind == BoundTypeKind.Slice || this.AccessType(element.Left)?.SafeReferent is { Kind: BoundTypeKind.FixedArray } ||
-            HirTables.TypeOf(element.Left)?.SafeReferent is { Kind: BoundTypeKind.Array or BoundTypeKind.Dictionary } ||
+            (this.CollectionBelowLayers(element.Left, HirTables.TypeOf(element.Left)) is { } collection &&
+                (collection.Kind == BoundTypeKind.Slice || this.LayerAuthority(element.Left, []) is not null)) ||
             (HirTables.TypeOf(element.Left)?.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray && this.ReachesThroughBorrow(element.Left)));
+
+    // SPEC 3.4.3, 4.7.1, 4.8.2 (PLAN G179): the built-in collection (fixed array, Slice, Array or Dictionary) an index or metadata
+    // selection reaches below every safe value-reference layer of its receiver's own Type, in any order (ReadTerminal; no identity
+    // premise: MIR's Place keeps the receiver's own Type); null for a receiver without such a layer or reaching another Type. The one
+    // statement Binding's element Type (BindElement) and the Place step (NextPathStep and its readers) share.
+    private BoundType? CollectionBelowLayers(Koto receiver, BoundType? type)
+        => (type?.SafeReferent is not null || TryPairLayer(type, out _, out _)) && this.ReadTerminal(type, this.ConstraintScope(receiver)) is
+            { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary } collection ? collection : null;
 
     // SPEC 3.4.3: the referent of an exclusive array reference offers element replacement, without requiring a mutable
     // binding for the reference itself. Shared layers on its path are checked separately by Binding. An owned Array or fixed array
     // stored below exclusive references (`b.items[i]` with `b: uniq/Bank`) is an inline part of its owner's path instead (Writes'
-    // inline-part row), which its Field's own permission decides (PLAN G59).
+    // inline-part row), which its Field's own permission decides (PLAN G59); a receiver below its own layers is Writes' collection row.
     private bool IsExclusiveArrayElement(IndexKoto element, SemanticsKind receiverPath) => element.Right is not RangeKoto && !this.IsSlicing(element) &&
         this.ExclusiveAccessType(element.Left, this.ReferentAuthority(element.Left, receiverPath)) is { Semantics: SemanticsKind.Uniq } receiver &&
         receiver.SafeReferent is { Kind: BoundTypeKind.Array or BoundTypeKind.FixedArray or BoundTypeKind.Dictionary };

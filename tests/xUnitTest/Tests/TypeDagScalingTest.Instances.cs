@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Compiler.Backend;
+using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
 using Xunit;
 
@@ -47,6 +49,37 @@ public partial class TypeDagScalingTest
         }
 
         Assert.Equal(form == "enum" ? "g f" : "g f, k h, copies cp", string.Join(", ", calls));
+    }
+
+    // DECISIONS R7-M153: n generic functions, each declared in the previous one's body and called there, so level k's instance holds k
+    // columns (its own, then its chain's, TyCtxt.Chain): the collector admits one item per level, each without a record, with O(n²)
+    // columns in all (Compose's and HolderInstance's suffixes).
+    [Theory]
+    [InlineData(8)]
+    [InlineData(64)]
+    public void NestedGenericChainsAreQuadraticInTheirColumns(int size)
+    {
+        var text = new System.Text.StringBuilder();
+        for (var i = 1; i <= size; i++)
+        {
+            var indent = new string(' ', 4 * (i - 1));
+            text.Append($"{indent}func level{i}<T{i}>(x{i}: T{i}) -> T{i}\n{indent}    T{i} is Copy\n");
+        }
+
+        text.Append(new string(' ', 4 * size)).Append($"return x{size}\n");
+        for (var i = size - 1; i >= 1; i--)
+        {
+            text.Append(new string(' ', 4 * i)).Append($"return level{i + 1}(x{i})\n");
+        }
+
+        var c = MirBuildTest.Compile(text + "require level1(1) == 1 else => $abort(\"chain\")\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var program = c.BuildMir();
+        var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
+        Assert.Empty(program.Records(MirRecordClass.Collection));
+        var levels = set.Items.ToArray().Select(static x => x.Key.Body.Def.Decl?.Name).Where(static x => x?.StartsWith("level", StringComparison.Ordinal) == true).ToArray();
+        Assert.Equal(size, levels.Length);
+        Assert.Equal(size, levels.Distinct().Count());
     }
 
     // PLAN G922 U1 (the owner's O-534 (a) interim): the `ref` chain's last instance read into a `let` local, whose opening merges each

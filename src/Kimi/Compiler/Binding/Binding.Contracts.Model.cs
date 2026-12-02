@@ -35,7 +35,9 @@ public sealed class BoundContract
     /// <summary>Gets the effective associated-Type declarations and their bound declaring Contracts.</summary>
     public IReadOnlyList<BoundRequirement> AssociatedTypes => this.AssociatedStorage;
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor exposes its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape and valid once that query is Done in the pass; empty on a bound
+    /// reference, whose readers read its declaration's (Binding.EffectTable).</summary>
     public IReadOnlyList<BoundEffectBound> EffectBounds => this.EffectBoundStorage;
 
     internal List<BindingSymbol> AncestorStorage { get; } = new();
@@ -46,13 +48,12 @@ public sealed class BoundContract
 
     internal List<IsKoto> ClauseStorage { get; } = new();
 
-    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own.</summary>
+    /// <summary>Gets the effect bounds this Contract itself declares (SPEC 8.11.1); each ancestor keeps its own. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; empty on a bound reference, whose readers read EffectTable.</summary>
     internal List<BoundEffectBound> EffectBoundStorage { get; } = new();
 
-    /// <summary>Gets or sets the progress of building <see cref="EffectBoundStorage"/> in this pass: 0 unbuilt, 1 building, 2 built.</summary>
-    internal byte EffectState { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built.</summary>
+    /// <summary>Gets or sets a value indicating whether this Contract or an ancestor declares a bound, once its table is built. Built by
+    /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; false on a bound reference, whose readers read EffectTable.</summary>
     internal bool HasEffectBounds { get; set; }
 
     /// <summary>Gets or sets a value indicating whether this Contract declaration holds a Type-identity clause, its own or through its
@@ -317,6 +318,15 @@ public sealed class BoundConformancePath : ICheckCause
     // is not computed (OCC-X); a check that needs this conformance rests on its location-only Unsupported_Kd at Use.
     internal bool Unsupported { get; set; }
 
+    // SPEC 8.3.2, 8.3.3 Limits (G1585): on a root path (a clause's own path), the cause its last completed verification's Unknown rested
+    // on (Completed), which a reader of the clause reads after that verification (Binding.CheckConformance's gate); null on every other
+    // path, after a Proven or Error verdict, an OCC-X one (a bare Unknown) and an override of the verdict (Overridden, the gate's Error
+    // included). ResetPass clears it; the final call's reset keeps it, since a gated root is never completed again. It needs no Current
+    // guard: every read is the RootPath's of a path the pass took from the table, and Register, run for each program clause each pass,
+    // names the root through Named, which touches it (ImplTable.Touch); a frozen library path is verified (ImplTable.UnsettledPath), so its
+    // check returns at its IsVerified before Completed.
+    internal ICheckCause? Limit { get; private set; }
+
     // A failing check rested on this limit, so Binding.Check publishes it; an inherited conformance has no declaration of its own.
     internal bool Needed { get; set; }
 
@@ -409,6 +419,22 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
 
+    // The completed verification's one writer (Binding.CheckConformance's two completed exits): the verdict and, on a root, the limit its
+    // Unknown rested on (Limit).
+    internal void Completed(ConstraintProof proof, ICheckCause? limit)
+    {
+        this.IsVerified = proof == ConstraintProof.Proven;
+        if (ReferenceEquals(this.RootPath, this))
+        {
+            this.Limit = limit;
+        }
+    }
+
+    // SPEC 8.3.2 (Error absorbs any result): a writer failing this path's clause after a completed verification (an access, an inference
+    // consumer's, the analysis limit's, an agreement's or a conditional identity's record) or the gate's Error answer
+    // (Binding.CheckConformance) overrides the root's kept limit, so the clause's readers read its Error.
+    internal void Overridden() => this.RootPath.Limit = null;
+
     // The base store's freeze (ImplTable.Freeze): the path's state is current in every later pass.
     internal void Freeze() => this.Stamp = Binding.Frozen;
 
@@ -427,6 +453,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.PropertyWitnessStorage.Clear();
         this.PropertyWitnessMap.Clear();
         this.Unsupported = false;
+        this.Limit = null;
         this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();

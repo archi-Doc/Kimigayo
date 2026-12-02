@@ -19,6 +19,10 @@ namespace Kimi.Compiler.Mir;
 //     HirAcquire.Failed at the acquired node (DECISIONS Z16), Opaque;
 //   - a write whose target designates an Error (DerivedWrite): HirOp.Error at the Place the target designates (Z16), Derived over its
 //     target's parts (TargetUses), and its right side's undecided take, a site at its node (DECISIONS Z27), Derived;
+//   - an update's computed value whose route rests over a typed target (Update): the write's undecided placement, a failure fact
+//     (HirTables.UndecidedPlacement, its plan row's Mode; DECISIONS R5-M195, R7-M190), Derived over the old value and the secured
+//     operand, the write kept (SPEC 13.7.2 steps 1, 2 and 4); Update's `derived` stays the one entry to that step, so a typeless stored
+//     Field's update (PLAN G1340) adds its slot fact as a second published fact under this row;
 //   - a static use and a Field initializer's step (Places, Constructors): the declaration fact, not published Body (Z16), Opaque;
 //   - a jump whose published target row is null (Transfer): lint row 9 or 10 at the jump (BU-101), Opaque, its operand located (none
 //     for a constant);

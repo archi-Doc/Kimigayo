@@ -46,7 +46,8 @@ public sealed partial class Binding
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
     // `condition` (none: every case). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable
-    // relations (Binding.Retention.cs) all write through it.
+    // relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body
+    // that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition = 0)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
@@ -78,13 +79,14 @@ public sealed partial class Binding
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first. Otherwise one environment
+    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
+    // are top in `body` (AnchorsTopIn); in a body that carries it the closure decides. Otherwise one environment
     // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
-    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none).
-    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
+    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
-        if (OriginOutlives(longer, shorter))
+        if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
             return true;
         }
@@ -95,7 +97,7 @@ public sealed partial class Binding
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-        var environment = this.BeginRequest(use, comparison, shorter, longer) ??
+        var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
         bool entailed;
         try
@@ -121,7 +123,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, comparison, condition, excluded))
+                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
                 {
                     return false;
                 }
@@ -132,7 +134,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.EntailsOrigin(longer, shorter.Operands[i], use, comparison, condition, excluded))
+            if (this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded))
             {
                 return true;
             }
@@ -178,11 +180,14 @@ public sealed partial class Binding
     // The one setup of a proof request at `use` (PLAN G74, G778, G1082), its endpoints `shorter` (the closure's target) and `longer` (none
     // for the L1 lift's closure). In an open premise session at depth 0 a request reads the session's environment of its use's anchor
     // (PremiseAnchor), or in a Callable comparison of its use and comparison, built on first use and rebuilt in place after a change of
-    // Origin state; any other request rents the next nesting level's environment (null beyond MaxOriginPremiseDepth). An environment is
-    // built as its base, the premises at its use (ExtractOriginPremises, with no request's shorter end), then takes the request's
-    // endpoints and R5 over what they add (AddPlacePremises), its construction nested at depth 1 either way. EndRequest ends the request;
-    // in a comparison it restores the base, since R5 there starts from each request's own shorter end (PLAN G491's (b)).
-    private OriginPremiseEnvironment? BeginRequest(Koto use, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
+    // Origin state; reused at an unchanged one, it finds the region graph unchanged (RegionVersion), else InternalInvariant without
+    // recovery (DECISIONS R7-M120 F-1). Any other request rents the next nesting level's environment (null beyond
+    // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises, with no request's
+    // shorter end), then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at depth 1
+    // either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
+    // shorter end (PLAN G491's (b)). The graph records `body`, the body the request is made in, and a session environment built for
+    // another body is rebuilt.
+    private OriginPremiseEnvironment? BeginRequest(Koto use, ExecutableBody body, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
     {
         OriginPremiseEnvironment environment;
         bool built;
@@ -191,15 +196,20 @@ public sealed partial class Binding
             var at = InComparison(comparison) ? use : this.PremiseAnchor(use);
             environment = this.premiseSession.Environment(at, this.resultPremiseExcluded, comparison);
             this.originPremiseDepth++;
-            built = environment.Use is null || environment.Version != this.originStateVersion;
+            built = environment.Use is null || environment.Version != this.originStateVersion || environment.Closure.Body != body;
             if (built)
             {
                 environment.Clear();
                 environment.Use = at;
-                environment.Version = this.originStateVersion;
+                (environment.Version, environment.RegionVersion) = (this.originStateVersion, this.regionVersion);
+                environment.Closure.Body = body;
+            }
+            else if (environment.RegionVersion != this.regionVersion)
+            {
+                throw new InvalidOperationException("The region graph moved in an open premise session without a change of Origin state (InternalInvariant; DECISIONS R7-M120 F-1).");
             }
         }
-        else if (this.RentPremises(use) is { } rented)
+        else if (this.RentPremises(use, body) is { } rented)
         {
             (environment, built) = (rented, true);
         }
@@ -254,9 +264,10 @@ public sealed partial class Binding
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
-    // The environment of the next nesting level for a request at `use`, returned with ReturnPremises; null beyond MaxOriginPremiseDepth,
-    // where the request's construction depends on itself and the requester fails. A session request's construction starts at depth 1.
-    private OriginPremiseEnvironment? RentPremises(Koto use)
+    // The environment of the next nesting level for a request at `use` in `body`, returned with ReturnPremises; null beyond
+    // MaxOriginPremiseDepth, where the request's construction depends on itself and the requester fails. A session request's
+    // construction starts at depth 1.
+    private OriginPremiseEnvironment? RentPremises(Koto use, ExecutableBody body)
     {
         if (!this.OriginPremisesAvailable)
         {
@@ -271,6 +282,7 @@ public sealed partial class Binding
         var environment = this.originPremiseEnvironments[this.originPremiseDepth];
         this.originPremiseDepth++;
         environment.Use = use;
+        environment.Closure.Body = body;
         return environment;
     }
 
@@ -546,7 +558,7 @@ public sealed partial class Binding
     // SPEC 15.6.1, 15.8.2 (DECISIONS R4-M152, PLAN G270): R2 of a Closure's call receiver `R/Env during ρ`, input 0 of its contract
     // (R4-M148): its body may assume the receiver's Type well formed. Each environment binding's Type is (AddTypePremises), and under a
     // borrowed receiver every Origin stored in one outlives ρ; under `owner/Self` the receiver is the environment by value, with no layer.
-    // The bindings are the components EnvironmentType interns, read here because PublishClosure publishes EnvironmentType last, after
+    // The bindings are the components EnvironmentType interns, read here because PublishClosure forms EnvironmentType from them only after
     // the receiver is classified and the result published. Before classification ρ is pending (DECISIONS R4-M133), so a relation naming
     // it is a row (DECISIONS R7-M66) and no edge is needed; a Borrow of a binding, `env_i`, resolves to ρ at its use (PremiseNode).
     private void AddReceiverPremises(OriginPremiseEnvironment environment, FunctionKoto literal, BoundClosure closure)
@@ -766,6 +778,9 @@ public sealed partial class Binding
         // A session environment's Origin state (originStateVersion) when it was built.
         internal int Version { get; set; }
 
+        // The region graph (RegionVersion) when it was built: a reuse at the same Origin state finds it unchanged (DECISIONS R7-M120 F-1).
+        internal int RegionVersion { get; set; }
+
         // Whether the environment is a premise session's (OriginPremiseSession.Pool), which a request does not return.
         internal bool Shared { get; } = shared;
 
@@ -791,12 +806,13 @@ public sealed partial class Binding
     // PLAN G778, G1082: a premise session, open while a judge that makes many requests runs (the declaration judge, a well-formedness
     // enumeration, an Origin inference, a whole-contract Callable comparison: ContractFits, CompareCallableContracts): its environments by
     // key, the storage they reuse, and whether it is open. An environment lives until the session closes, never across passes, and is
-    // rebuilt when the Origin state changed; no opener's request writes the other premise inputs (scopes, bound input Types, a Closure's
-    // classification). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch rule; F's ruling 187): each found by
-    // its key, the anchor (a comparison request's use), the excluded result premise and the comparison's required signature, enclosing
-    // comparisons' required signatures and scope (identity keys, the enclosing ones level by level, scanned from the latest), taken from
-    // Pool in order and emptied at Close, which ends the session; Pool holds at most the distinct keys one session met. No Binding table
-    // holds them, in a program's module or the library's.
+    // rebuilt when the Origin state changed; a reuse checks the region graph (BeginRequest), which a Closure's classification moves
+    // (Binding.Closures.cs). No opener's request writes the other premise inputs (scopes, bound input Types, a re-binding's reset of a
+    // Closure's classification, which moves nothing). The environments are the session's own scratch (PLAN G949 S1-e's call-scratch
+    // rule; F's ruling 187): each found by its key, the anchor (a comparison request's use), the excluded result premise and the
+    // comparison's required signature, enclosing comparisons' required signatures and scope (identity keys, the enclosing ones level by
+    // level, scanned from the latest), taken from Pool in order and emptied at Close, which ends the session; Pool holds at most the
+    // distinct keys one session met. No Binding table holds them, in a program's module or the library's.
     private sealed class OriginPremiseSession
     {
         // The key of each environment the session took from Pool, in Pool's order.

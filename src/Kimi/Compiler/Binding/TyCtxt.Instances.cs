@@ -4,25 +4,24 @@
 // whether a definition's body is checked once and generated per closed substitution (Instantiates), the null rule of instance keys, the
 // declaration whose instance the code at a scope holds, which a nested definition's instance holds and whose self a direct base call uses
 // (EnclosingDeclaration), a nested definition's chain of enclosing declarations with its slots' column numbering, the one walk of that
-// chain (Chain, its step NextEnclosing, moved here from Binding.CapabilityParts; R7-M<m>), whether a function's calls dispatch
+// chain (Chain, its step NextEnclosing, moved here from Binding.CapabilityParts; R7-M153), whether a function's calls dispatch
 // (Dispatches), and the Origin-erased form of a Type and a substitution (Erase), the one identity of instance keys, descriptors, glue and
-// layouts (SPEC 3.3.1, 8.13.3), with whether that form has an Origin position (HasOriginPosition).
+// layouts (SPEC 3.3.1, 8.13.3).
 // Input: a definition's BindingSymbol (a named or anonymous function, an accessor's executing function, a property) once the pass has bound
 // its schemas, or for EnclosingDeclaration a scope; for Erase, an interned Type or substitution. Output: whether a definition instantiates
 // and its chain, kept across passes with no edit and discarded at an edit (Binding.Invalidate); an interned erased value, memoized like the
 // interning.
 // Erase: every Origin becomes static (a reference's or a Slice's, written or inferred, and every Origin argument), a substitution or closure
 // context binds no Origin (R4-M180) and a raw layer states none (DECISIONS BU-24), while Kind, Semantics, symbols, lengths, arities, Self
-// and the declaring Type are kept; idempotent; Types whose instances differ in Origins only erase to one value; it only interns, never
-// preparing storage or rewriting a value.
+// and the declaring Type are kept; idempotent; Types whose instances differ in Origins only erase to one value; a held context whose
+// instance erases to its declaration's own frame erases to null (KD1 under the owner's O-560 (a), R7-P7b-2), so every erased Type is the
+// one a context erased at its production gave; it only interns, never preparing storage or rewriting a value.
 // Invariants: true exactly when the definition or a declaration enclosing it on its scope chain has a Type, Semantics or length slot, even an
 // unused one (SPEC 6.1.3). A specialization declares no slot (SPEC 8.13.1), so one in a generic container, and every declaration nested in
 // it, is generic in the container's slots, its instance key holding the container's arguments (SPEC 8.13.3). Origin slots never count.
 // Must not: decide by syntax what a declaration's schema publishes, write any state other than its memos and the interning, or prove
-// anything on an erased value (proofs read Origins; an instance's proofs run on its representative). One exception (DECISIONS BU-60): a
-// held closure's context holds its Type's instance erased (HeldContext), so a held closure item's representative carries an erased
-// declaring Type, and a Closure reached through a held instance runs under its erased context (InstanceCollector.Callees); the collector
-// reads no Origin of either.
+// anything on an erased value (proofs read Origins; an instance's proofs run on its representative). A held closure's context holds its
+// Type's instance with its Origins (HeldContext, O-560 (a)); its key is that context erased.
 
 using Kimi.Compiler.Parsing;
 
@@ -40,27 +39,6 @@ internal sealed partial class TyCtxt
     private readonly Dictionary<BoundType, BoundType> erasedTypes = new();
     private readonly Dictionary<Subst, Subst> erasedSubsts = new();
     private BoundOrigin[] statics = []; // Every entry is BoundOrigin.Static.
-
-    // DECISIONS BU-60: whether a Type's erased form has an Origin position, a fact every Type that erases alike shares: a layer whose Origin
-    // erases (HasOwnOrigin), a raw layer (which the erased form leaves stating none) or an Origin argument, in it or a part. Erase keeps
-    // every position, so the Type itself answers.
-    internal static bool HasOriginPosition(BoundType type)
-    {
-        if (HasOwnOrigin(type) || type.IsPointer || type.OriginArguments.Count != 0)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (HasOriginPosition(type.Components[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // SPEC 6.1.3, 8.15.1: whether a body keyed by the definition is generated per closed substitution of its own and its enclosing
     // declarations' slots rather than once.
@@ -126,7 +104,7 @@ internal sealed partial class TyCtxt
         => definition.Scope.Owner is DeclarationContainerKoto && definition.Declaration is not FunctionKoto { IsAnonymous: true }
             ? null : this.EnclosingDeclaration(definition.Scope);
 
-    // SPEC 6.1.3, 9.7.3 (R7-M<m>): a definition's chain of enclosing declarations, the one walk its readers read (Binding.InheritedArguments,
+    // SPEC 6.1.3, 9.7.3 (R7-M153): a definition's chain of enclosing declarations, the one walk its readers read (Binding.InheritedArguments,
     // CallSubstitution's one pass): EnclosingDeclaration(definition), then each NextEnclosing, innermost first, up to and including the
     // first Container; empty for a member or a top-level declaration. Its numbering of columns: the definition's own slots, then each
     // function or accessor level's (Schema.GenericSlots; an accessor or a specialization adds none); a Container's slots have no column
@@ -192,7 +170,8 @@ internal sealed partial class TyCtxt
     private BindingSymbol? NextEnclosing(BindingSymbol declaration)
         => declaration.Declaration is DeclarationContainerKoto ? null : this.EnclosingDeclaration(declaration.Scope);
 
-    // A Type with its parts erased; a closure context's binder instantiates, so the context erases to its erased bindings.
+    // A Type with its parts erased; a closure context's binder instantiates, so the context erases to its erased bindings, and a held
+    // context whose instance erases to the own frame's erases to null (KD1, O-560 (a)): the erased form a context erased at production had.
     private BoundType EraseParts(BoundType type)
     {
         if (type.Components.Count + type.OriginArguments.Count == 0 && type.InstanceContext is null && !HasOwnOrigin(type))
@@ -206,7 +185,7 @@ internal sealed partial class TyCtxt
             components[i] = this.Erase(type.Components[i]);
         }
 
-        var context = type.InstanceContext is { } closing ? this.EraseBindings(closing) : null;
+        var context = type.InstanceContext is not { } closing ? null : this.HeldInstance(type) is { } held && ReferenceEquals(this.Erase(held), this.Erase(binding.SelfType(this.EnclosingDeclaration(type.Symbol!)!))) ? null : this.EraseBindings(closing);
         return this.Intern(
             type.Kind,
             type.Symbol,
@@ -254,10 +233,12 @@ internal sealed partial class TyCtxt
     }
 }
 
-/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M&lt;m&gt;).</summary>
+/// <summary>A definition's chain of enclosing declarations and its column numbering (<see cref="TyCtxt.Chain"/>; R7-M153): an instance of
+/// the definition holds its own slots, then each function or accessor level's, innermost first, <see cref="Width"/> columns in all; the
+/// Container's occurrence is its declaring Type.</summary>
 internal sealed class EnclosingChain
 {
-    /// <summary>The chain of a member or a top-level declaration: no level.</summary>
+    /// <summary>The chain of a member or a top-level declaration: no level, no holder and width 0.</summary>
     internal static readonly EnclosingChain Empty = new(0, []);
 
     private readonly BindingSymbol[] levels;
@@ -271,24 +252,43 @@ internal sealed class EnclosingChain
         this.bases = levels.Length == 0 ? [] : new int[levels.Length];
         for (var i = 0; i < levels.Length; i++)
         {
-            this.bases[i] = levels[i].Declaration is DeclarationContainerKoto ? -1 : own;
-            own += levels[i].Schema?.GenericSlots.Count ?? 0;
+            var container = levels[i].Declaration is DeclarationContainerKoto;
+            this.bases[i] = container ? -1 : own;
+            own += container ? 0 : levels[i].Schema?.GenericSlots.Count ?? 0;
         }
+
+        this.Width = levels.Length == 0 ? 0 : own;
     }
 
     /// <summary>Gets the enclosing declarations, innermost first, up to and including the first Container.</summary>
     internal ReadOnlySpan<BindingSymbol> Levels => this.levels;
 
+    /// <summary>Gets the declaration whose instance the definition's instance holds (the first level); null for no level.</summary>
+    internal BindingSymbol? Holder => this.levels.Length == 0 ? null : this.levels[0];
+
+    /// <summary>Gets the Container the chain ends at, whose occurrence an instance holds as its declaring Type; null for none.</summary>
+    internal BindingSymbol? Container => this.levels.Length != 0 && this.levels[^1].Declaration is DeclarationContainerKoto ? this.levels[^1] : null;
+
+    /// <summary>Gets the columns of an instance of the definition: its own slots and every function or accessor level's; 0 for no level.</summary>
+    internal int Width { get; }
+
+    /// <summary>Gets the column a function or accessor level's slots start at.</summary>
+    /// <param name="holder">A level's declaration.</param>
+    /// <returns>The column, or -1 for a Container or a declaration that is no level.</returns>
+    internal int Base(BindingSymbol holder) => this.BaseOf(holder.Declaration);
+
     /// <summary>Gets the column of a slot of a function or accessor level of the chain.</summary>
     /// <param name="parameter">A slot's symbol.</param>
     /// <returns>The column, or -1 for a slot no such level declares (a Container's included).</returns>
-    internal int Index(BindingSymbol parameter)
+    internal int Index(BindingSymbol parameter) => this.BaseOf(parameter.Scope.Owner) is >= 0 and var at ? at + parameter.Slot : -1;
+
+    private int BaseOf(Koto declaration)
     {
         for (var i = 0; i < this.levels.Length; i++)
         {
-            if (ReferenceEquals(this.levels[i].Declaration, parameter.Scope.Owner))
+            if (ReferenceEquals(this.levels[i].Declaration, declaration))
             {
-                return this.bases[i] < 0 ? -1 : this.bases[i] + parameter.Slot;
+                return this.bases[i];
             }
         }
 

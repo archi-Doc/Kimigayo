@@ -354,9 +354,9 @@ public partial class KimiLibraryShapeTest
     private static void PrepareModules(Compilation c, string folder)
     {
         c.Project.ProjectFile.Dependencies.Add("Geometry", new() { PackageId = "geometry", PackageVersion = "1", Project = "geometry.kimiproj" });
-        var root = new DependencyNode("root", new("root.kimiproj", c.Project.ProjectFile, [], []), -1, string.Empty);
-        var geometry = new DependencyNode("geometry@1", new("geometry.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 0, "Geometry");
-        var math = new DependencyNode("math@1", new("math.kimiproj", new() { OutputKind = OutputKind.Library }, [], []), 1, "Math");
+        var root = new DependencyNode("root", new("root.kimiproj", c.Project.ProjectFile, []), -1, string.Empty);
+        var geometry = new DependencyNode("geometry@1", new("geometry.kimiproj", new() { OutputKind = OutputKind.Library }, []), 0, "Geometry");
+        var math = new DependencyNode("math@1", new("math.kimiproj", new() { OutputKind = OutputKind.Library }, []), 1, "Math");
         root.Edges.Add("Geometry", geometry.Key);
         geometry.Edges.Add("Math", math.Key);
         Assert.True(c.Prepare(TargetProfile.Windows.Target, new([root, geometry, math])));
@@ -396,7 +396,7 @@ public partial class KimiLibraryShapeTest
             // ResetViews drops only TyCtxt's view memos, which a later read forms again, equal).
             ["Binding.instances"] = Rule.Memo, // An ADT's storage at a Type (n9): Fields and parts a function of the Type; Version the run's currency.
             ["Binding.types.instances"] = Rule.Memo, // Whether a definition instantiates: a function of its scope chain.
-            ["Binding.types.chains"] = Rule.Memo, // A definition's chain of enclosing declarations (TyCtxt.Chain, R7-M<m>): a function of its scope chain.
+            ["Binding.types.chains"] = Rule.Memo, // A definition's chain of enclosing declarations (TyCtxt.Chain, R7-M153): a function of its scope chain.
             ["Binding.types.copies"] = Rule.Memo, // A definition's Copy facts, each a function of the definition and the Type proven.
             ["Binding.types.topLevelCopies"] = Rule.Memo, // The top-level statements' Copy facts (no definition), each a function of the Type proven.
             ["Binding.types.retentions"] = Rule.Memo, // A callee's retention by callee, Subst, premise scope, region version and Closure receiver.
@@ -447,6 +447,7 @@ public partial class KimiLibraryShapeTest
             // A per-pass scratch, pool or cache both passes use (G949 S1-r1b; O9, rulings 152 and 178): the program pass's after a Bind.
             ["Binding.enumeratePool"] = Rule.Program, // Enumerate's lists of one outermost request, lent by position, all free at its end.
             ["Binding.resultPool"] = Rule.Program, // The result contexts a pass rents by its cursor, which each pass's reset sets back to 0.
+            ["Binding.requirementPool"] = Rule.Program, // The pass-local requirement groups (member lookups and pinned requirement callees), which each pass's ResetContracts rewinds.
             ["Binding.identityPool"] = Rule.Program, // The free identity tables each capability epoch's end returns (ResetIdentityClasses).
             ["Binding.inlineSummaries"] = Rule.Program, // ValidateInlineLayouts' summaries, emptied at its start in each pass.
             ["Binding.inlineSummaryPool"] = Rule.Program, // Their pool: its live prefix is inlineSummaries' values (AssertLivePrefix).

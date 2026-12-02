@@ -300,6 +300,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(conditional, BindingFailure.Access);
                         this.Fail(path.Use, BindingFailure.Access);
@@ -340,6 +341,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(path.Use, BindingFailure.Access);
                     }

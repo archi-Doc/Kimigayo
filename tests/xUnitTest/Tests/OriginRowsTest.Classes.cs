@@ -281,15 +281,20 @@ public sealed partial class OriginRowsTest
         Assert.Equal((OriginAtomKind.Finite, ProjectionRole.Receiver), (receiver.Kind, receiver.Role));
     }
 
-    // DECISIONS R4-M126 §2.5 (c), D-3: a Closure that is not classified (its capture failed, so no body was bound) has pending receiver and
-    // environment atoms, Dependent (R4-M118): never a source or a judged target. A Dependent atom is a broken contract, which throws, in
-    // a complete compilation only (BU-102), which classifies every Closure: the valid twin's ρ is Fixed (row 5) and its env_0 resolves to ρ.
+    // DECISIONS R4-M126 §2.5 (c), D-3: a Closure that is not classified (its header's parameter Type its expected signature refutes, so
+    // its plan formed but no body was bound) has pending receiver and environment atoms, Dependent (R4-M118): never a source or a judged
+    // target. The row expires with PLAN's open issue on a refuted closure header, which leaves its body unbound (BindClosure returns
+    // before BindConcreteClosure; SPEC 23.1.2). A Closure whose capture
+    // entry failed has its body bound and is classified (DECISIONS R7-M150, R5-M63), so its ρ and env_0 are Fixed, as its valid twin's
+    // are. A Dependent atom is a broken contract, which throws, in a complete compilation only (BU-102), which classifies every Closure:
+    // the valid twin's ρ is Fixed (row 5) and its env_0 resolves to ρ.
     [Theory]
-    [InlineData("text", false, "Dependent")]
-    [InlineData("text@move", true, "Fixed")]
-    public void AnUnclassifiedClosuresAtomsAreDependent(string capture, bool complete, string kind)
+    [InlineData("let f: (i32) -> i32 = func [text@move] (x: bool) -> i32 => 1", false, "Dependent")]
+    [InlineData("let f = func [text] () -> i32 => 1", false, "Fixed")]
+    [InlineData("let f = func [text@move] () -> i32 => 1", true, "Fixed")]
+    public void AnUnclassifiedClosuresAtomsAreDependent(string binding, bool complete, string kind)
     {
-        var c = MirBuildTest.Compile($"func g() -> i32\n    let text = \"a\"\n    let f = func [{capture}] () -> i32 => 1\n    return 0\n" + Main);
+        var c = MirBuildTest.Compile($"func g() -> i32\n    let text = \"a\"\n    {binding}\n    return 0\n" + Main);
         var literal = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsAnonymous);
         var body = new ExecutableBody(literal.SymbolOf());
         Assert.Equal(complete, c.Binding.Result.IsComplete);

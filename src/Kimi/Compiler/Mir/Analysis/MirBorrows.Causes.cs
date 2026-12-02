@@ -171,11 +171,18 @@ internal sealed partial class MirBorrows
 
     // An element's W index, or -1: a Loan's or a guard marker's.
     private int W(int element)
-        => element >= this.loanBase ? (element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1)
-            : element >= Markers && element < Markers + this.body.Locals.Length ? this.wOfLocal[element - Markers] : -1;
+        => element switch
+        {
+            _ when element >= this.loanBase => element - this.loanBase < this.loanCount ? this.wOfLoan[element - this.loanBase] : -1,
+            >= Markers when element < Markers + this.body.Locals.Length => this.wOfLocal[element - Markers],
+            _ => -1,
+        };
 
     // A W element's indirect marker.
     private int Mark(int w) => Markers + this.body.Locals.Length + w;
+
+    // The first element an ending may remove, the first indirect marker: the markers, then the Loans (MirBorrows.Solve's held slots).
+    private int Endable => this.Mark(0);
 
     // A set with the indirect marker of each of its W elements; the gate is inlined where the run has none (a measured cost, U3).
     private int Indirect(int set) => this.wCount == 0 || set == 0 ? set : this.Marked(set);

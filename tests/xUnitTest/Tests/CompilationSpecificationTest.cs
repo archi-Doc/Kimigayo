@@ -311,20 +311,19 @@ public class CompilationSpecificationTest
         Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
     }
 
+    // IMPL 20.2.2: Compilation's fallback order, the project's own LangVersion, else its solution's (set at the unit's load:
+    // SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings), else the current version; an unsupported one is never ignored.
     [Fact]
     public async Task LanguageVersionIsInheritedOverridableAndNeverSilentlyIgnored()
     {
-        var compilation = Compilation.CreateForTest();
-        var project = compilation.Project;
-        var solution = new Solution(compilation.Kimigayo);
-        solution.Projects.Add("test", project);
+        var project = Compilation.CreateForTest().Project;
         project.ProjectFile.OutputKind = OutputKind.Library;
-        solution.SolutionFile.Configuration.LangVersion = "future";
-        Assert.False(await solution.Check(TestContext.Current.CancellationToken));
-        Assert.Empty(project.BuildMetadata);
+        project.SolutionLanguageVersion = "future";
+        Assert.False(await project.Check(TestContext.Current.CancellationToken));
+        Assert.Null(project.BuildMetadata);
         project.ProjectFile.LangVersion = Compilation.CurrentLanguageVersion;
-        Assert.True(await solution.Check(TestContext.Current.CancellationToken));
-        Assert.Equal(Compilation.CurrentLanguageVersion, Assert.Single(project.BuildMetadata).LanguageVersion);
+        Assert.True(await project.Check(TestContext.Current.CancellationToken));
+        Assert.Equal(Compilation.CurrentLanguageVersion, project.BuildMetadata?.LanguageVersion);
     }
 
     [Fact]
@@ -411,7 +410,7 @@ public class CompilationSpecificationTest
     {
         var utf8 = System.Text.Encoding.UTF8.GetBytes(source);
         Assert.ThrowsAny<TinyhandException>(() => TinyhandSerializer.DeserializeFromUtf8<ProjectFile>(utf8));
-        Assert.ThrowsAny<TinyhandException>(() => ProjectFile.Load(utf8));
+        Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(utf8));
     }
 
     [Theory]

@@ -347,6 +347,9 @@ public class PairFollowTest
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func load(self: ref/Self) -> i32 => self.weight\n" +
         "func g(v: ref/i32) -> i32 => v + 0\nfunc both(a: ref/i32, b: uniq/i32) -> i32 => 0\n";
 
+    // SPEC 7.3.3, 15.1.6: an object receiver below a pair top layer over an owning handle (Layered's Node is a value struct).
+    private const string Dial = "struct Dial\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func poke(self: objuniq/Self) => ()\n    public func view(self: objref/Self) -> ref/i32 => self.n@ref\n";
+
     // PLAN G1122: a Meter read, viewed and updated through several layers.
     private const string Meter =
         "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() -> i32 => self.n\n        set(value: i32) -> () => self.n = value\n" +
@@ -633,6 +636,8 @@ public class PairFollowTest
 
     private const string Bump = "contract Bump\n    func bump(self: uniq/Self)\n";
 
+    private const string Mode = "enum Mode\n    A\n    B\n    public func code(self) -> i32 => 1\n";
+
     private const string Reader = "struct Reader\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32\n" +
         "    public init(value: i32) => self.value = value\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n";
 
@@ -642,11 +647,11 @@ public class PairFollowTest
     // SPEC 13.5.5, 3.4.3: a member selected through a pair layer follows it as @follow does: with owner admitted, a Field inline
     // in the operand needs it exclusively writable (a let binding or an owned parameter is not), no case offers Take, and a uniq
     // reference stored in the operand still grants Write through it. A user index selects through the layer (3.4.3, 4.7.1), as a
-    // Dictionary or UniqSlice index and a constrained Type-parameter or enum terminal do; below a pair top layer over a ref or uniq layer
-    // it is the located limit (PLAN G1137, DECISIONS R7-M136). With owner admitted, `@follow` of a newly owned temporary selects its whole
-    // Temporary Place (P itself, SPEC 3.6: exclusively writable), a valid target no lowering writes whole yet: the located limit, also
-    // parenthesized and for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case
-    // shares it. PLAN G1112 (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
+    // Dictionary or UniqSlice index and a constrained Type-parameter or enum terminal do, also below a pair top layer over a ref or uniq
+    // layer (PLAN G1137, DECISIONS R7-M207). With owner admitted, `@follow` of a newly owned temporary selects its whole Temporary Place
+    // (P itself, SPEC 3.6: exclusively writable), a valid target no lowering writes whole yet: the located limit, also parenthesized and
+    // for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case shares it. PLAN G1112
+    // (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
     // locates its receiver once below the layer, as its assignment, its `@follow` and its concrete `uniq/P` twins do: valid under
     // `s is uniq` and, with owner admitted, through a `var` local; invalid through a ref case and through a parameter slot.
     // PLAN G1122 (labels from SPEC 3.4.3, 7.3.3, 9.6.1, 13.5.5): a receiver selected through several safe layers in either order
@@ -657,7 +662,10 @@ public class PairFollowTest
     // exclusive borrow through a shared case or layer or of a parameter's owned root invalid. PLAN G147 (2) (c) (R7 plan Z22; labels
     // from SPEC 3.4.3, 7.3.3, 13.5.5, 8.15): an exclusive receiver of a Type parameter below a concrete top layer, `uniq/(uniq/U)`,
     // `uniq/(s/U)` under `s is uniq` and an element storing `uniq/(uniq/U)`, is one exclusive reference through the layers; a shared
-    // layer or case is invalid.
+    // layer or case is invalid. PLAN G1137's pair-top half (R7-M207; labels from SPEC 3.4.3, 7.3.3, 10.2, 13.5.5, 15.6.3): a receiver, an
+    // index or a fixed ref/U argument below a pair top layer over a ref or uniq layer is one reference through the layers, as its concrete
+    // twin is: valid where every case and layer grants the access; a shared case or layer is invalid for an exclusive one, an owner case
+    // of a let parameter too, and the result depends on the layers 10.2 meets (an inner ref restarts it; uniq layers keep the outer one).
     [Theory]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner or uniq\n    p@move@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/P)\n    s is owner\n    (p@move)@follow = P.init(1)", DiagnosticCode.Unsupported_Kd)]
@@ -723,7 +731,15 @@ public class PairFollowTest
     [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/(t/Collection<i32> during b))\n    s is uniq\n    t is ref or uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: uniq/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", null)]
     [InlineData("func g<s/T>(value: s/T, x: ref/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", DiagnosticCode.Unsupported_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", null)] // R7-M207, Q13: was Unsupported_Kd
+    [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is owner or uniq\n    let y = x[0]", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<Q> during b))\n    s is uniq\n    x[0].bumpW()", null)]
+    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<Q> during b))\n    s is ref or uniq\n    x[0].bumpW()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, d: s/(uniq/Dictionary<isize, i32> during b))\n    s is uniq\n    d[1] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, d: s/(ref/Dictionary<isize, i32> during b))\n    s is uniq\n    d[1] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData("func g<s/T>(value: s/T, v: s/(uniq/UniqSlice<i32> during b))\n    s is uniq\n    v[0] = 5", null)]
+    [InlineData("func g<s/T>(value: s/T, v: s/(ref/UniqSlice<i32> during b))\n    s is uniq\n    v[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/Dictionary<isize, i32>)\n    s is owner or uniq\n    let y = d[1]", null)]
     [InlineData("func g<s/T>(value: s/T, d: s/Dictionary<isize, i32>)\n    s is owner or uniq\n    let y = d[true]", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("func g<s/T>(value: s/T, v: s/UniqSlice<i32>)\n    s is uniq\n    v[0] = 5", null)]
@@ -739,7 +755,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.level = 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is uniq\n    p.bump()", null)]
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is owner or uniq\n    p.level++", null)]
-    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.level += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("func g<s/T>(value: s/T, p: uniq/(s/P during b))\n    s is ref or uniq\n    p.bump()", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.level += 1", null)]
     [InlineData("func g<s/T>(value: s/T, p: s/(uniq/P during b))\n    s is uniq\n    p.bump()", null)]
@@ -753,7 +769,7 @@ public class PairFollowTest
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is uniq\n    d.bonus = 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g(d: uniq/D)\n    d.bonus += 1", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func g<s/T>(value: s/T, d: s/D)\n    s is ref or uniq\n    d.bonus += 1", DiagnosticCode.SharedPathAccess_Kd)] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
-    [InlineData("func g<s/T>(value: s/T, d: uniq/(s/D during b))\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("func g<s/T>(value: s/T, d: uniq/(s/D during b))\n    s is ref or uniq\n    d.bumpB()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("func g<s/T>(value: s/T, t: uniq/(s/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    t.1 = 4\n    let k = r@follow", null)]
     [InlineData("func g<s/T>(value: s/T, t: s/(uniq/(i32, i32) during b))\n    s is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
     [InlineData("func g<s/T, u/U>(value: s/T, n: u/U, t: s/(u/(i32, i32) during b))\n    s is uniq\n    u is uniq\n    let r = t.0@ref\n    let k = r@follow", null)]
@@ -769,6 +785,12 @@ public class PairFollowTest
     [InlineData(Bump + "func f<s/T, U>(g: uniq/(s/U during b), m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Bump + "func f<U>(values: uniq/Array<uniq/(uniq/U during a) during b>) -> ()\n    U is Bump\n    values[0].bump()", null)]
     [InlineData(Bump + "func f<U>(values: uniq/Array<uniq/(ref/U during a) during b>) -> ()\n    U is Bump\n    values[0].bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is owner or uniq\n    U is Bump\n    g.bump()", null)]
+    [InlineData(Bump + "func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is ref or uniq\n    U is Bump\n    g.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(Bump + "func f<s/T, t/V, U>(g: s/(t/U during b), m: s/T, n: t/V) -> ()\n    s is owner\n    t is owner\n    U is Bump\n    g.bump()", DiagnosticCode.InvalidAssignment_Kd)]
+    [InlineData("func f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> i32\n    s is ref or uniq\n    U is Loaded\n    return g.load()", null)]
+    [InlineData(Mode + "func f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return g.code()", null)]
     public void SelectionsFollowPairLayers(string function, DiagnosticCode? code)
     {
         var c = MinimalEmissionTest.Analyze(Selected + function);
@@ -790,6 +812,8 @@ public class PairFollowTest
     // Rows 28-31 capture an object pair layer, an environment entry by the rule of its cases (7.7.2): a read under `objref` or
     // `objref or objuniq` is valid, a write through the objref case is invalid with its records (BU-177), and a capture of the owning
     // `obj or rc` handles is invalid, with the concrete twin's record (G254b narrowed G721's interim row (1) to families).
+    // Rows 32-34 are rows 5, 22 and an `objuniq/Self` call below a `uniq` layer, with n = 0's verdicts (3.4.3: the per-case rule reads
+    // the terminal below the layers); row 35 is row 34 at n = 0, its objref case denying the exclusive receiver (15.6.2).
     [Theory]
     [InlineData("o: obj/Node", "s is objref or objuniq", "    var p = o@move\n    let y = p@s\n    let v = y.n\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.n\n", "")]
@@ -804,11 +828,11 @@ public class PairFollowTest
     [InlineData("a: s/Node", "s is obj or objuniq", "    var y = a@move\n    y.bump()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    y.n = 1\n", nameof(DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("o: obj/Node", "s is objref or objuniq", "    var p = o@move\n    var y = p@s\n    y.n = 1\n", nameof(DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("y: s/Node", "s is objref or objuniq", "    y.bump()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
-    [InlineData("y: s/Node", "s is obj or rc", "    y.bump()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("y: s/Node", "s is objref or objuniq", "    y.bump()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData("y: s/Node", "s is obj or rc", "    y.bump()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("y: s/Node", "s is obj or rc", "    y.n = 1\n", nameof(DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("a: s/Node", "s is obj or objuniq", "    let y = a@move\n    y.n = 1\n", nameof(DiagnosticCode.InvalidAssignment_Kd))]
-    [InlineData("a: s/Node", "s is obj or objuniq", "    let y = a@move\n    y.bump()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("a: s/Node", "s is obj or objuniq", "    let y = a@move\n    y.bump()\n", nameof(DiagnosticCode.InvalidAssignment_Kd))] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.q\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("y: s/Gauge", "s is objref or objuniq", "    y.level = 3\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M151, Q13 (recode): was InvalidAssignment_Kd
     [InlineData("h: s/((i32) -> i32)", "s is objref or objuniq", "    let v = h(1)\n", "")]
@@ -822,6 +846,10 @@ public class PairFollowTest
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32\n        y.n = 1\n        return 0\n    let v = g()\n", nameof(DiagnosticCode.InvalidAssignment_Kd) + "," + nameof(DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("y: s/Node", "s is obj or rc", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", nameof(DiagnosticCode.TransferRequired_Kd))]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.get()\n", "")]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     public void AnObjectPairLayerHasItsViewTargetsMembers(string parameter, string premise, string body, string code)
     {
         var check = DiagnosticCorpus.Check(
@@ -862,7 +890,8 @@ public class PairFollowTest
         Assert.Contains(DiagnosticCode.TypeMismatch_Kd, Codes(c));
     }
 
-    // PLAN G647 (SPEC 3.4.3, 7.3, 13.5.5): a selection (a user index included: 4.7.1, PLAN G179), a `for` Subject, arithmetic and a Case Pattern follow every qualifying pair
+    // PLAN G647 (SPEC 3.4.3, 7.3, 13.5.5): a selection (a user index and a built-in sequence's element and length included: 4.7, 4.7.1,
+    // PLAN G179), a `for` Subject, arithmetic and a Case Pattern follow every qualifying pair
     // layer, past the 16 and 32 layers the walks once counted: the valid form has no record through Binding, HIR and the MIR builder,
     // and its invalid twin the record it has through 2 layers. One form goes past 64: the named Origins of 65 pair layers cost 5 to 8
     // seconds a program (the Origin proof's work, not a layer walk: PLAN G647's design section 7).
@@ -890,6 +919,10 @@ public class PairFollowTest
     [InlineData("borrow", 33)]
     [InlineData("index", 17)]
     [InlineData("index", 33)]
+    [InlineData("seq", 17)]
+    [InlineData("seq", 33)]
+    [InlineData("length", 17)]
+    [InlineData("length", 33)]
     public void EveryQualifyingPairLayerIsFollowed(string form, int layers) => TypeDagScalingTest.AssertLayeredTwins(form, true, layers);
 
     // Q20 B1 (D-827; SPEC 13.5.5, 3.6): through any number of owner-case `@follow`s of a newly owned temporary, a part of its Temporary
@@ -995,7 +1028,13 @@ public class PairFollowTest
     // Type's ref/Key), as a Non-Copy key through two concrete layers is. Below a met layer the slot of an owner- or uniq-admitting pair is
     // implied by well-formedness, so `during x` holds in every case and `during m0` only where ref alone is admitted. PLAN G1122 (labels
     // from SPEC 13.5.5, 10.2, 15.6.3): a receiver through several layers depends on the Place itself where every layer admits only owner,
-    // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does.
+    // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does. A
+    // `for` below such a pair, Shared or Exclusive, calls its entry on the Subject as the written call does, over an Array and over a
+    // user Type alike (SPEC 14.6.2; PLAN G179 (3): the Exclusive entry's receiver is acquired through every layer). PLAN G1137's
+    // pair-top half (R7-M207; SPEC 3.4.3, 7.3.3, 10.2, 15.6.3): a receiver and a fixed ref/U argument below a pair top layer over a ref
+    // or uniq layer are one reference read, as their concrete twins are: an inner ref restarts the result's dependency, an owner case
+    // adds none. Its object half (SPEC 7.3.3, 13.5.5): an object receiver below a pair top layer over an owning handle, or below a uniq
+    // layer over an object pair layer, takes the object-kind row at that terminal.
     [Theory]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    return 0")]
@@ -1024,15 +1063,30 @@ public class PairFollowTest
     [InlineData(Box + Meter + "func f<t/U>(x: uniq/Box<uniq/(t/Meter during b) during c>, k: t/U) -> i32\n    t is ref or uniq\n    return x.item.show()")]
     [InlineData(Box + Meter + "func f<s/T, t/U>(x: s/Box<uniq/(t/Meter during b) during c>, m: s/T, k: t/U) -> i32\n    s is ref or uniq\n    t is uniq\n    return x.item.level")]
     [InlineData(Box + Meter + "func f(x: ref/Box<uniq/(uniq/Meter during b) during c>) -> i32\n    return x.item.level")]
+    [InlineData("struct Numbers {source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cell\n    Self is Iterable\n    associate Iterable.IteratorType(source) is Numbers during source\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref/Self during source) -> Numbers during source => Numbers.init(self.value@ref)\nfunc f<s/T>(m: s/T, uu: ref/(s/Cell during c)) -> i32\n    s is owner or ref\n    var n = 0\n    for x in uu\n        n += x\n    return n")]
+    [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or uniq\n    for e in items\n        e@follow = 0\n    return 0")]
+    [InlineData(StorageBoundaryTest.OnceCell + "func f<s/T>(m: s/T, uu: uniq/(s/Cell during c)) -> i32\n    s is uniq\n    for v in uu => v@follow += 1\n    return 0")]
+    [InlineData("contract Bump\n    func bump(self: uniq/Self)\nstruct Cnt\n    Self is Bump\n    var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\nfunc f<s/T, U>(g: s/(uniq/U during b), m: s/T) -> ()\n    s is uniq\n    U is Bump\n    g.bump()\npublic func main()\n    var c = Cnt.init()\n    var r = c@uniq\n    var k: i32 = 0\n    f(r@uniq, k@uniq)")]
+    [InlineData("enum Mode\n    A\n    B\n    public func code(self) -> i32 => 1\nfunc f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return g.code()\npublic func main()\n    var mode = Mode.A\n    var r = mode@uniq\n    var k: i32 = 0\n    require f(r@uniq, k@uniq) == 1 else => $abort(\"code\")")]
+    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f<s/T>(g: s/(uniq/Mode during b), m: s/T) -> i32\n    s is uniq\n    return look(g)")]
+    [InlineData(Mode + "func look(v: ref/Mode) -> i32 => 1\nfunc f(g: uniq/(uniq/Mode during b) during a) -> i32\n    return look(g)")]
+    [InlineData("func f<s/T, t/V>(m: s/T, n: t/V, x: s/(t/Dictionary<i32, i32> during c) during b) -> ref/i32 during c\n    s is ref\n    t is ref\n    return x.index(1)")]
+    [InlineData("func f(x: ref/(ref/Dictionary<i32, i32> during c) during b) -> ref/i32 during c\n    return x.index(1)")]
+    [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during c)) -> ref/i32 during c\n    s is owner\n    return x.index(1)")]
+    [InlineData("func f(x: uniq/Dictionary<i32, i32> during c) -> ref/i32 during c\n    return x.index(1)")]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is uniq\n    p.poke()")]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T) -> i32\n    s is ref or uniq\n    return p.view()@follow")]
+    [InlineData("func f<t/T>(r: uniq/(t/Node during k) during b, m: t/T) -> i32\n    t is objref or objuniq\n    return r.load()")]
     public void LayeredPairReadsVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
-    // Their invalid twins report the violation itself (an Origin, a Loan, a shared path, a pair admitting raw, a wrong referent); an
-    // Exclusive `for` through such a pair is the loop's located limit (PLAN G162, G179). PLAN G1122: a receiver through owner-only layers
-    // keeps its Loan on the Place (a replacement, an exclusive call, a Move while its view is live).
+    // Their invalid twins report the violation itself (an Origin, a Loan, a shared path, a pair admitting raw, a wrong referent). PLAN
+    // G1122: a receiver through owner-only layers keeps its Loan on the Place (a replacement, an exclusive call, a Move while its view is
+    // live). PLAN G1137: a result read through two uniq layers below a pair top layer depends on the outer layer too, and an
+    // `objuniq/Self` receiver below a pair top layer admitting ref is invalid (SPEC 15.6.2).
     [Theory]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or raw\n    let r: ref/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
@@ -1042,13 +1096,14 @@ public class PairFollowTest
     [InlineData("func f<s/T>(x: uniq/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    return both(x, x@follow@follow@uniq)", DiagnosticCode.CallActivationConflict_Kd)]
     [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or ref\n    for e in items\n        e@follow = 0\n    return 0", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func f<s/T>(items: ref/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or raw\n    var total: i32 = 0\n    for x in items\n        total += x\n    return total", DiagnosticCode.UnprovenConstraint_Kd)]
-    [InlineData("func f<s/T>(items: uniq/(s/Array<i32> during m0), m: s/T) -> i32\n    s is owner or uniq\n    for e in items\n        e@follow = 0\n    return 0", DiagnosticCode.Unsupported_Kd)]
     [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or raw\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("func f<s/T>(d: ref/Dictionary<i32, i32>, k: ref/(s/i64 during m0), m: s/T) -> i32\n    s is owner or ref\n    let v = d[k]\n    return v", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData("func f(d: ref/Dictionary<string, i32>, k: ref/(ref/i32 during m0)) -> i32\n    return d[k] + 0", DiagnosticCode.TypeMismatch_Kd)]
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h = Meter.init()\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h.add(1)\n    return r.n", DiagnosticCode.CallActivationConflict_Kd)]
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    let z = p@move\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
+    [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during b) during a) -> ref/i32 during b\n    s is uniq\n    return x.index(1)", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is ref or uniq\n    p.poke()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     public void LayeredPairReadsReject(string source, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);

@@ -181,6 +181,10 @@ public partial class TypeIdentityTest
     [InlineData("guard", "ef2", HasItem + Effect + "contract Q<T>: P<T>\n    effect (P<T>).value confined\nstruct Wrapper<T>\n    T is Q<SrcI.(HasItem).Item>\n" + Run, "")]
     [InlineData("guard", "ef3", HasItem + Effect + "contract Q<A>: P<A.(HasItem).Item>\n    A is HasItem\n    effect (P<A.(HasItem).Item>).value confined\nstruct Wrapper<T>\n    T is Q<SrcI>\n" + Run, "")]
     [InlineData("guard", "ef3n", HasItem + Effect + "contract Q<A>: P<A.(HasItem).Item>\n    A is HasItem\nstruct Wrapper<T>\n    T is Q<SrcI>\n" + Run, "IncompatibleContractImplementation_Kd: Self is Safe")]
+    // SPEC 8.11.1, 8.4.3 (R7-M164): the conformance path reads an ancestor's bound through a bound reference (Q<i32>'s
+    // `(P<T>).value confined` under T := i32): W's `value` calls under `T is Q<i32>` and meets it; under `T is P<i32>` it does not.
+    [InlineData("guard", "ef4", Effect + "contract Q<T>: P<T>\n    effect (P<T>).value confined\nstruct W<T>\n    T is Q<i32>\n    Self is Q<i32>\n    let inner: T\n    public func value(self: ref/Self, x: i32) -> i32\n        return self.inner.value(x)\n", "")]
+    [InlineData("guard", "ef4n", Effect + "contract Q<T>: P<T>\n    effect (P<T>).value confined\nstruct W<T>\n    T is P<i32>\n    Self is Q<i32>\n    let inner: T\n    public func value(self: ref/Self, x: i32) -> i32\n        return self.inner.value(x)\n", "IncompatibleContractImplementation_Kd: Self is Q<i32>")]
 
     // SPEC 8.2.3, 8.6.1 (R7-C2c2 c2-5c, F's CC-35): a completed binding is a ground of identity with no premise, so a requirement reached
     // through `P<SrcI.(HasItem).Item>` and `P<i32>` is one candidate, whatever other premises the declaration has (-w: an unrelated

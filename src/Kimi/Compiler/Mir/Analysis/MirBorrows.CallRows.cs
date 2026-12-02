@@ -52,7 +52,12 @@ internal sealed partial class MirBorrows
     // A contract slot's operand position: with the call receiver input (receiver, call.Count), slot 0 is the callee operand and slot i the
     // argument i - 1 (R4-M148); without it (receiver -1), as MirCallee.Position maps a function's slots.
     private static int Position(in MirCallee callee, int receiver, int slot)
-        => receiver < 0 ? MirCallee.Position(callee.Symbol, slot) : slot == 0 ? receiver : slot - 1;
+        => (receiver, slot) switch
+        {
+            (< 0, _) => MirCallee.Position(callee.Symbol, slot),
+            (_, 0) => receiver,
+            _ => slot - 1,
+        };
 
     // A Call's records into the scratch (A3 E14): its callee's contract (Retaining), slots to positions, the result's kinds with an
     // intrinsic's Value for the operand the builder adds beyond its declaration (MirDescriptors), which ties the result unless it is a
@@ -121,8 +126,17 @@ internal sealed partial class MirBorrows
         this.covering.Clear();
         this.ownLayers.Clear();
         var item = call.Callee.Kind == MirCalleeKind.Value ? types.CalledItem(cases.TypeOf(call.Operand)) : null;
-        var (symbol, subst) = call.Callee.Kind != MirCalleeKind.Value ? (call.Callee.Symbol, call.Callee.Subst)
-            : item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
+        BindingSymbol? symbol;
+        Subst? subst;
+        if (call.Callee.Kind != MirCalleeKind.Value)
+        {
+            (symbol, subst) = (call.Callee.Symbol, call.Callee.Subst);
+        }
+        else
+        {
+            (symbol, subst) = item is not null && types.SubstOfItem(item) is { } bound ? (item.Symbol, bound) : default;
+        }
+
         if (symbol is null || this.CoverInput(symbol, subst, output) is not { } written || !types.OwnLayers(PlaceKey.Root(written), [], this.ownLayers))
         {
             return;
@@ -183,7 +197,7 @@ internal sealed partial class MirBorrows
     // case after the call's substitution, never through a cased substitution (MirCases; SPEC 7.7.3, 8.14, 15.8.2, as a destruction's
     // contract is read over its case Type): a Value call's callee and declared signature, already its instance's Types; a direct call's
     // instance inputs, result, destruction receiver and bound signatures, which Retains reads in the view's cases (MirCases.View), keyed by
-    // the view's cases of the binders its substitution mentions (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
+    // the view's cases of the binders its substitution reads (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
     // (TyCtxt.ClosureReceiverIn), and an input of a pair layer is its case's Type, by value in the owner case, so the call writes nothing
     // through it there (SPEC 15.6.4); none for another terminator, an intrinsic without a declaration or a default template's call. Its
     // Limit, a genuine limit, retains nothing the stratum follows, and a Deep contract's rows are followed beside its Deep part: the checks

@@ -114,7 +114,7 @@ public partial class TypeBindingTest
         // The mutable local owns one stable region; its initializer contributes the fixed input bound.
         Assert.True(Binding.IsLocalRegion(local.TypeOf()!.Origin!));
         Assert.NotSame(input.Origin, local.TypeOf()!.Origin);
-        Assert.Contains(input.Origin!, c.Binding.LocalRegionSources(local.TypeOf()!.Origin!).ToArray());
+        Assert.Contains(input.Origin!, c.Binding.LocalRegionSources(local.TypeOf()!.Origin!).ToArray().Select(static s => s.Origin));
         Assert.DoesNotContain(c.Binding.Obligations, x => x.Kind == BindingObligationKind.OriginInference);
         Assert.Contains(c.Binding.Obligations, x => x.Kind == BindingObligationKind.OriginOutlives &&
             ReferenceEquals(x.Longer, input.Origin) && ReferenceEquals(x.Shorter, local.TypeOf()!.Origin));
@@ -210,6 +210,91 @@ public partial class TypeBindingTest
         var a = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "A");
         Assert.Equal(new SlotRequirement(LoanRequirement.Uniq, default), a.SymbolOf()!.Schema!.Origins[0].Requirement);
     }
+
+    // PLAN G1553 (SPEC 15.3.5, 15.8.1, 3.8): `obj` is invariant in its target, as `uniq`, `objuniq` and `raw` are, at a value fit and in
+    // declaration variance, so `obj/Rh<ref/i32 during x>` fits `obj/Rh<ref/i32 during w>` only where `x == w`: an invalid row has A5's
+    // record at the fitted value; a valid one proves the equality or creates the handle at `w`. SPEC 13.6.2 (G1553-8): a creation keeps
+    // its operand's Origins, so `Rh.init(x)@obj` is `obj/Rh<ref/i32 during x>`, while an unannotated `var r = Rh.init(x)` can shorten.
+    public static TheoryData<string, string, string> ObjectTargetRows => new()
+    {
+        { "objLetBad2", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd h@move" },
+        { "objLetEqOk", ObjectTargetRh + ObjectTargetLet.Replace("{premise}", "x == w", StringComparison.Ordinal), string.Empty },
+        { "objLetSwapBad", ObjectTargetLet.Replace("{premise}", "x outlives w", StringComparison.Ordinal) + ObjectTargetRh, "UnprovenOriginRelation_Kd h@move" },
+        {
+            "objRetBad",
+            ObjectTargetRh + """
+            func view(x: ref/i32, w: ref/i32) -> obj/Rh<ref/i32 during w>
+                origin x outlives w
+                var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj
+                return h@move
+
+            """,
+            "UnprovenOriginRelation_Kd h@move"
+        },
+        { "objLocalBad", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "var h = Rh.init(x)@obj", StringComparison.Ordinal), "UnprovenOriginRelation_Kd Rh.init(x)@obj" },
+        {
+            "objLocalAnn",
+            ObjectTargetRh + """
+            func view(x: ref/i32, w: ref/i32) -> ()
+                origin x outlives w
+                var h: obj/Rh<ref/i32 during w> = Rh.init(x)@obj
+                _ = h@move
+
+            """,
+            "UnprovenOriginRelation_Kd Rh.init(x)@obj"
+        },
+        { "objViaVar", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "var r = Rh.init(x)\n    var h = r@move@obj", StringComparison.Ordinal), string.Empty },
+        { "objPreShort", ObjectTargetRh + ObjectTargetLocal.Replace("{local}", "let s: ref/i32 during w = x\n    var h = Rh.init(s)@obj", StringComparison.Ordinal), string.Empty },
+        { "declObjVarBad", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "origin x outlives w", StringComparison.Ordinal), "UnprovenOriginRelation_Kd hx@move" },
+        { "declObjVarOk", ObjectTargetRh + ObjectTargetDeclared.Replace("{premise}", "origin x outlives w\n    origin w outlives x", StringComparison.Ordinal), string.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ObjectTargetRows))]
+    public void AnObjectHandleIsInvariantInItsTarget(string row, string source, string records)
+    {
+        var found = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code} {source.Substring(x.Span!.Value.Start, x.Span!.Value.Length)}").Order(StringComparer.Ordinal).ToArray();
+        Assert.True(records.Split('|', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).SequenceEqual(found), $"{row}: {string.Join(" | ", found)}");
+    }
+
+    private const string ObjectTargetRh = """
+        struct Rh<h/V>
+            h is ref
+            public var r: h/V
+            public init(r: h/V) => self.r = r
+        public func main() => ()
+
+        """;
+
+    private const string ObjectTargetLet = """
+        func view(x: ref/i32, w: ref/i32) -> ()
+            origin {premise}
+            var h: obj/Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)@obj
+            let a: obj/Rh<ref/i32 during w> = h@move
+            _ = a@move
+
+        """;
+
+    private const string ObjectTargetLocal = """
+        func view(x: ref/i32, w: ref/i32) -> ()
+            origin x outlives w
+            {local}
+            let a: obj/Rh<ref/i32 during w> = h@move
+            _ = a@move
+
+        """;
+
+    private const string ObjectTargetDeclared = """
+        struct H {a}
+            public let o: obj/Rh<ref/i32 during a>
+            public init(o: obj/Rh<ref/i32 during a>) => self.o = o@move
+        func view(x: ref/i32, w: ref/i32) -> ()
+            {premise}
+            let hx: H during x = H.init(Rh<ref/i32 during x>.init(x)@obj)
+            let a: H during w = hx@move
+            _ = a@move
+
+        """;
 
     private static Compilation Parse(string source)
     {

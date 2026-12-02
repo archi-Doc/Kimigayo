@@ -85,12 +85,12 @@ public sealed partial class Binding
         this.BindHeader(variable.BoundSymbol!);
     }
 
-    // A value's declared Type for a member step (SPEC 9.6): its declaration queried (QueryValueType); none for a Property its header
-    // refused, or whose header is re-entered before its Type is formed (its cycle, recorded at the declaration); the Type only after.
+    // A value's declared Type for a member step (SPEC 9.6): its declaration queried (QueryValueType); none for a Property whose header is
+    // re-entered before its Type is formed (its cycle, recorded at the declaration); the Type only after.
     private BoundType? DeclaredValueType(BindingSymbol symbol)
     {
         this.QueryValueType(symbol);
-        return symbol.Property?.Refusal is null ? symbol.Type : null;
+        return symbol.Type;
     }
 
     private BoundType? BindReference(Koto node, BindingSymbol symbol, BindingScope scope)
@@ -165,13 +165,6 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 23.1.2 (DECISIONS BU-73): a use of a Property its header refused consults the refusal and completes without a Type.
-        if (symbol.Property?.Refusal is { } refusal)
-        {
-            this.Consulted(refusal);
-            return Complete(node, null);
-        }
-
         if (symbol.Kind == BindingSymbolKind.Storage && symbol.Scope.Owner is PropertyAccessorKoto storageAccessor)
         {
             this.BindStorageProjection(node, Accessor(storageAccessor));
@@ -195,24 +188,17 @@ public sealed partial class Binding
 
             var operation = write ? property.Setter : property.Getter;
             var sourceReceiver = (node as MemberAccessKoto)?.Left;
-            var storedDestination = (write || update) && DirectAccess(node, property);
-            // SPEC 7.3.3, 11.3.1 (rule D): an accessor's receiver is acquired as uniq/Self, which ExclusiveAcquisitionDenial decides, the
-            // acquired receiver related as its record relates it (AcquisitionFacts); a stored destination is CheckDestination's.
-            // Transitional (R7-P9 U4b, PLAN G331): only a receiver whose own outer layer is shared is refused here, before its call, until
-            // P3's c judges a refused receiver's call (its value fit) beside the denial.
-            if ((write || update) && !storedDestination && sourceReceiver is not null && this.SharesOwnLayer(sourceReceiver))
-            {
-                return this.RecordWrite(node, this.ExclusiveAcquisitionDenial(sourceReceiver) ?? throw new InvalidOperationException("A receiver whose own layer is shared has no exclusive-acquisition denial (InternalInvariant; R7-P9 U4)."), sourceReceiver);
-            }
-
+            // SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M151): a write's or an update's Types stand whatever its permission where its destination
+            // is stored or each accessor it calls is present, so its receiver, path, value fit and route are judged beside an access record.
+            var typesStand = (write || update) && (DirectAccess(node, property) || (operation.IsPresent && (!update || property.Setter.IsPresent)));
             // SPEC 9.4, 11.3.2: an absent or inaccessible accessor at a use: the use located, the Property related (an accessor's access
             // word is part of its Property's declaration). SPEC 13.7.1, 23.1.2 (R7-M75 E3d, R7-M151): a stored destination's Types stand
-            // whatever its permission, so its path and route are judged beside this record; an accessor use's Types wait for U4b.
+            // whatever its permission, so its path and route are judged beside this record; so do an accessor use's (typesStand).
             if (!operation.IsPresent || !this.Accessible(symbol, scope, operation.Access, sourceReceiver?.BoundType) ||
                 (update && (!property.Setter.IsPresent || !this.Accessible(symbol, scope, property.Setter.Access, sourceReceiver?.BoundType))))
             {
                 this.RecordAccess(node, symbol, null);
-                if (!storedDestination)
+                if (!typesStand)
                 {
                     return null;
                 }
@@ -224,7 +210,11 @@ public sealed partial class Binding
                     (pathSelection.Path is not null || this.ObjectCases(sourceType, scope, out _) != SemanticsMask.None) && operation.Receiver is { } declaredReceiver && this.MemberType(declaredReceiver, pathSelection.DeclaringType) is { } required)
                 {
                     // SPEC 7.3, 13.7: an accessor receiver is a Receiver Expression and is acquired implicitly.
-                    if (!this.AdaptInput(sourceReceiver, FixedPattern.Open(required), sourceType, scope, pathSelection.Path, pathSelection.DeclaringType, out var projectedReceiver, out var quality, out var kind, explicitBorrow: update, receiver: true))
+                    var enclosing = this.acquisitionFailure;
+                    this.acquisitionFailure = null;
+                    var adapts = this.AdaptInput(sourceReceiver, FixedPattern.Open(required), sourceType, scope, pathSelection.Path, pathSelection.DeclaringType, out var projectedReceiver, out var quality, out var kind, explicitBorrow: update, receiver: true, deferAcquisition: true);
+                    this.acquisitionFailure = enclosing; // A denied receiver is its call's record (BindPropertyCall).
+                    if (!adapts)
                     {
                         // SPEC 11.3: a receiver that only the accessor's wrongly shaped written receiver rejects rests on that declaration.
                         if (this.ReceiverRestsOnAccessorShape(node, operation, sourceReceiver, sourceType, pathSelection.DeclaringType, pathSelection.Path, scope, update))
@@ -232,8 +222,7 @@ public sealed partial class Binding
                             return null;
                         }
 
-                        var objectProjection = this.ObjectCases(sourceType, scope, out _) != SemanticsMask.None;
-                        return this.Fail(node, objectProjection ? BindingFailure.Unsupported : BindingFailure.TypeMismatch, objectProjection);
+                        return this.RecordLocated(node, sourceReceiver.Span, unresolved: true); // SPEC 7.3: a receiver no rule lends or denies yet.
                     }
 
                     var compatibility = kind == ArgumentOperationKind.PayloadProjection ? ConstraintProof.Proven : this.ProjectedReceiverProof(symbol, operation);
@@ -246,8 +235,9 @@ public sealed partial class Binding
                     input = this.PropertyUpdateInput(node, updateExpression);
                 }
 
-                if ((!StorageAccess(node, operation) && !this.BindPropertyCall(node, operation, scope, write ? input : null)) ||
-                    (update && !StorageAccess(node, property.Setter) && (input is null || !this.BindPropertyCall(node, property.Setter, scope, input))))
+                var called = StorageAccess(node, operation) || this.BindPropertyCall(node, operation, scope, write ? input : null);
+                var written = !update || StorageAccess(node, property.Setter) || (input is not null && this.BindPropertyCall(node, property.Setter, scope, input));
+                if (!called || !written)
                 {
                     return null;
                 }

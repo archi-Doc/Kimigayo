@@ -87,11 +87,11 @@ public sealed partial class Binding
     /// <summary>Forms the finite family of complete result Types of a short adaptation.</summary>
     /// <param name="pair">The selector's pair target Symbol.</param>
     /// <param name="source">The independently fixed input Type.</param>
-    /// <param name="origin">The Origin of a newly produced borrow.</param>
+    /// <param name="value">The operand, whose Borrow's Origin each borrow case takes (BorrowOrigin).</param>
     /// <param name="scope">The adaptation's scope, whose premises give each binder's admitted cases (SPEC 8.3.4).</param>
     /// <returns>An interned family, collapsed when every case is identical.</returns>
-    internal BoundType SemanticsAdaptation(BindingSymbol pair, BoundType source, BoundOrigin? origin, BindingScope scope)
-        => this.AdaptationFamily(pair, source, origin, scope);
+    internal BoundType SemanticsAdaptation(BindingSymbol pair, BoundType source, Koto value, BindingScope scope)
+        => this.AdaptationFamily(pair, source, value, scope);
 
     /// <summary>Gets the possible outer Semantics of a complete Type or finite result-Type family.</summary>
     /// <param name="type">The complete Type.</param>
@@ -131,44 +131,50 @@ public sealed partial class Binding
         return result;
     }
 
+    /// <summary>Gets whether a Type is possibly a raw pointer in some admitted case (SPEC 8.15.2, 13.5.5): ResultSemantics' conservative
+    /// set, in which an abstract target may add Raw, harmlessly, since no raw operation is legal on it. A reader that publishes one answer
+    /// for every case (a Closure's receiver) reads it; a reader of one case reads that case's Type.</summary>
+    /// <param name="type">The complete Type.</param>
+    /// <param name="use">Its use, whose premises give the admitted cases and where capability queries are asked from.</param>
+    /// <returns>Whether the Type is possibly a raw pointer in some admitted case.</returns>
+    internal bool IsPointerInSomeCase(BoundType type, Koto use)
+        => type.IsPointer || (TryAdaptationSelector(type, out _) && (this.ResultSemantics(type, this.ConstraintScope(use), use) & SemanticsMask.Raw) != 0);
+
     /// <summary>Forms a short adaptation's result after its selected Semantics is known.</summary>
     /// <param name="semantics">The selected Semantics.</param>
     /// <param name="source">The complete input Type.</param>
-    /// <param name="origin">The Origin of a newly produced borrow.</param>
+    /// <param name="value">The operand, whose Borrow's Origin a borrow takes (BorrowOrigin).</param>
     /// <param name="scope">The adaptation's scope, whose premises give each binder's admitted cases (SPEC 8.3.4).</param>
     /// <returns>The normalized ordinary Type or a finite family over an independent source selector.</returns>
-    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, BoundOrigin? origin, BindingScope scope)
+    internal BoundType AdaptedType(SemanticsKind semantics, BoundType source, Koto value, BindingScope scope)
     {
         if (ReferenceEquals(source, BoundType.Never) || semantics == SemanticsKind.Owner)
         {
             return source;
         }
 
+        var target = source;
         if (IsObjectSemantics(semantics))
         {
             if (TryAdaptationSelector(source, out var whole))
             {
-                return this.AdaptationFamily(whole.Symbol!, source, origin, scope, semantics);
+                return this.AdaptationFamily(whole.Symbol!, source, value, scope, semantics);
             }
 
+            // SPEC 13.5.6: a Copy of an `objref` is its operand, with the Origin BorrowOrigin gives it.
             if (semantics == SemanticsKind.ObjRef && source.Semantics == SemanticsKind.ObjRef)
             {
                 return source;
             }
 
-            if (IsBorrow(semantics) && source.IsObjectBorrow)
-            {
-                origin = source.Origin ?? origin;
-            }
-
             if (IsObjectSemantics(source.Semantics) && source.Components.Count == 1)
             {
-                source = source.Components[0];
+                target = source.Components[0];
             }
         }
 
-        // Value borrows and addresses wrap the written slot; object targets select its View Target.
-        return this.Form(semantics, source, origin);
+        // Value borrows and addresses wrap the written slot; object targets select its View Target; a Borrow takes BorrowOrigin's Origin.
+        return this.Form(semantics, target, IsBorrow(semantics) ? this.BorrowOrigin(value, source, semantics) : null);
     }
 
     private static BoundType? FamilyCase(BoundType family, SemanticsKind mode)
@@ -620,7 +626,7 @@ public sealed partial class Binding
     // admitted set at the adaptation (SPEC 8.3.4, 8.15.2: a conditional member's or block's premises included), not at its declaration,
     // within a family source's own cases. A family never reaches a scope wider than where it was formed (result and parameter Types are
     // declared, SPEC 7.1, and a nested scope only adds premises), so the cases any reader selects lie within its mask.
-    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, BoundOrigin? origin, BindingScope scope, SemanticsKind? fixedMode = null)
+    private BoundType AdaptationFamily(BindingSymbol pair, BoundType source, Koto value, BindingScope scope, SemanticsKind? fixedMode = null)
     {
         var admitted = this.AdmittedSemantics(pair.WholeType!, scope) &
             (source.Kind == BoundTypeKind.SemanticsAdaptation && ReferenceEquals(source.Symbol, pair) ? (SemanticsMask)source.Length : SemanticsMask.All);
@@ -634,7 +640,7 @@ public sealed partial class Binding
                 if (admitted.Contains(mode))
                 {
                     cases[0] = new(pair, mode);
-                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), origin, scope);
+                    children[count++] = this.AdaptedType(fixedMode ?? mode, this.CaseType(source, cases.AsSpan(0, 1)), value, scope);
                 }
             }
 

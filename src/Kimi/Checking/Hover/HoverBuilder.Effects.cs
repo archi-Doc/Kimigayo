@@ -34,11 +34,6 @@ internal sealed partial class HoverBuilder
                 evidence = [];
                 text = new();
                 var available = query.AvailableEffectBounds(requirement, call.ConformingType, query.ConstraintScope(syntax), evidence, call.RequirementContract);
-                if (available && evidence.Count == 0)
-                {
-                    return null; // Incomplete conformance evidence must not become a public guarantee.
-                }
-
                 text.Append("Call: ").AppendLine(CallSpelling(syntax));
                 text.Append(requirement.IsVirtual ? "Public slot: " : "Requirement: ").Append(this.Owner(requirement)).Append('.').AppendLine(requirement.Name);
                 WriteBounds(text, available);
@@ -76,7 +71,7 @@ internal sealed partial class HoverBuilder
                 }
 
                 text.Append(this.TypeName(valueCall.DeclaredSignature)).AppendLine(">");
-                WriteBounds(text, available);
+                WriteBounds(text, available == ConstraintProof.Proven);
             }
         }
         else

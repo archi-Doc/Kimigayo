@@ -14,13 +14,12 @@ namespace Kimi.Compiler;
 //   is written (R7-V1c, SPEC 8.6.3). Step 5's slot formation is no second judge of a slot-typed input: it is the binding's formation
 //   (10.1 step 5), whose Origin part skips call-region relations (CallRowRelation), and the positions a fit replaces are
 //   RequireInputPremises'.
-// - Inputs: the trial's solution (SlotSolution.Prove) with the Contract reference its candidate is tried under (the
-//   activeRequirementContract CallSelection sets), or the selected call's plan (CallPlan's columns, RequirementContract among them);
-//   the scope whose premises apply.
+// - Inputs: the trial's solution (SlotSolution.Prove), whose DeclaringType is a requirement candidate's Contract reference, or the
+//   selected call's plan (CallPlan's columns, DeclaringType among them); the scope whose premises apply.
 // - Outputs: the proof, combined as P < U < L < R < E; the selected call's obligation keeps its verdict's facts (the Unknown fact, the
 //   clause) for its record (RequireClauses).
 // - Invariants: the trial and the plan supply the same value and judge one conjunction, under the value's Contract reference (SPEC
-//   8.6.4), the enclosing one restored after it; InfersOwner holds only while a constructor's trial infers its owner's slots (10.8.1);
+//   8.6.4), read through its Substitution's Declaring; InfersOwner holds only while a constructor's trial infers its owner's slots (10.8.1);
 //   the declared signature stays the trial's part until C2 (b) (PLAN G375).
 // - Prohibitions: no record and no failure is written here; no second copy of the conjunction (the Final check as its own copy, BU-136);
 //   CandidateBindings holds no verdict, and no judgment but step 5's conjunction reads it.
@@ -51,7 +50,6 @@ public sealed partial class Binding
                 call.ConformingType,
                 call.DeclaringType,
                 call.DeclaringType,
-                call.RequirementContract,
                 default,
                 infersOwner: false);
             proof = this.StepFiveConjunction(bindings, scope, false, null);
@@ -113,44 +111,34 @@ public sealed partial class Binding
     // (C2 (b), PLAN G375). `incomplete` and `slotOwner` are the trial's: a waiting argument's open slots (10.5.1, 10.8).
     private ConstraintProof StepFiveConjunction(in CandidateBindings bindings, BindingScope scope, bool incomplete, Koto? slotOwner)
     {
-        // SPEC 8.6.4: a requirement's clauses read the Contract's parameters at the reference the call goes through, as its signature does.
-        var enclosing = this.activeRequirementContract;
-        this.activeRequirementContract = bindings.Reference;
-        try
+        var function = bindings.Function;
+        var open = !bindings.Unbound.IsEmpty;
+        var proof = this.CheckConstraints(CandidateClauses(function, slotOwner, 0)!, bindings.Substitution, scope, QuerySite.Nested, bindings.Self, incomplete: incomplete || open, skipUnresolved: open);
+        if (bindings.Owner is { } owner)
         {
-            var function = bindings.Function;
-            var open = !bindings.Unbound.IsEmpty;
-            var proof = this.CheckConstraints(CandidateClauses(function, slotOwner, 0)!, bindings.Substitution, scope, QuerySite.Nested, bindings.Self, incomplete: incomplete || open, skipUnresolved: open);
-            if (bindings.Owner is { } owner)
-            {
-                proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, QuerySite.Nested), true);
-            }
-            else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
-            {
-                // A constructor whose owner Type is not closed yet judges its owner's clauses over the slots inferred so far (10.8.1).
-                proof = CombineProof(
-                    proof,
-                    this.CheckConstraints(
-                        CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
-                    true);
-            }
-
-            var own = CallOwnSlots(function);
-            var lengths = bindings.Lengths;
-            for (var i = 0; i < own.Count && i < bindings.Slots.Length; i++)
-            {
-                var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
-                    : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, QuerySite.Nested)
-                    : bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
-                proof = CombineProof(proof, slot, true);
-            }
-
-            return CombineProof(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, QuerySite.Nested), true);
+            proof = CombineProof(proof, this.CheckTypeConstraints(owner, scope, QuerySite.Nested), true);
         }
-        finally
+        else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
         {
-            this.activeRequirementContract = enclosing;
+            // A constructor whose owner Type is not closed yet judges its owner's clauses over the slots inferred so far (10.8.1).
+            proof = CombineProof(
+                proof,
+                this.CheckConstraints(
+                    CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots), scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
+                true);
         }
+
+        var own = CallOwnSlots(function);
+        var lengths = bindings.Lengths;
+        for (var i = 0; i < own.Count && i < bindings.Slots.Length; i++)
+        {
+            var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
+                : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, QuerySite.Nested)
+                : bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
+            proof = CombineProof(proof, slot, true);
+        }
+
+        return CombineProof(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, QuerySite.Nested), true);
     }
 
     // SPEC 10.1 steps 3 to 5 (DECISIONS: G572 U2a): a candidate's bindings as inference leaves them and the selected call publishes
@@ -159,10 +147,10 @@ public sealed partial class Binding
     // - Invariants: Substitution is the candidate's one substitution (Binding.CallSubstitution), the value its signature is read under;
     //   Slots (its Types) holds the call's slots, the callee's own first (CallOwnSlots), a constructor's owner slots after them; a null Type
     //   slot is unsolved, and Unbound lists those 10.8 leaves unbound (none in a plan); Lengths is per slot; DeclaringType is the Type the
-    //   member is found in, Owner its closed formation (a constructor's ConstructionType), null while its slots are open; Reference is the
-    //   bound Contract reference a requirement candidate is called through (SPEC 8.6.4), null for any other candidate: in a trial the
-    //   activeRequirementContract CallSelection tries it under, in a plan CallPlan.RequirementContract; InfersOwner holds while a
-    //   constructor's trial infers its owner's slots (10.8.1), never in a plan.
+    //   member is found in (a requirement candidate's: its Contract reference's Type, SPEC 8.6.4), whose slots the Substitution's
+    //   Declaring binds; Owner the Type step 5 forms as its owner, null while its slots are open and none for a requirement candidate
+    //   (Function.IsRequirement): SPEC 10.1 step 5, 7.5, 8.4.2, 9.7.1; 8.1.3, a Contract is not a Type argument; InfersOwner holds while
+    //   a constructor's trial infers its owner's slots (10.8.1), never in a plan.
     // - Prohibitions: no judgment but step 5's conjunction reads it; it holds no verdict.
     private readonly ref struct CandidateBindings
     {
@@ -173,17 +161,15 @@ public sealed partial class Binding
             BoundType? self,
             BoundType? declaringType,
             BoundType? owner,
-            BindingSymbol? reference,
             SlotSet unbound,
             bool infersOwner)
         {
-            this.Reference = reference;
             this.Function = function;
             this.Target = target;
             this.Substitution = substitution;
             this.Self = self;
             this.DeclaringType = declaringType;
-            this.Owner = owner;
+            this.Owner = function.IsRequirement ? null : owner;
             this.Unbound = unbound;
             this.InfersOwner = infersOwner;
         }
@@ -204,8 +190,6 @@ public sealed partial class Binding
         internal BoundType? DeclaringType { get; }
 
         internal BoundType? Owner { get; }
-
-        internal BindingSymbol? Reference { get; }
 
         internal SlotSet Unbound { get; }
 

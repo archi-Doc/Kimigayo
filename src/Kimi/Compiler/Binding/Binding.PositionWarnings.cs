@@ -168,8 +168,9 @@ public sealed partial class Binding
         var owner = function.Parent;
         if (ReferenceEquals(owner, this.Library.Slice.Declaration) || ReferenceEquals(owner, this.Library.DynamicArray.Declaration) || ReferenceEquals(owner, this.Library.FixedArrayMembers) || owner is StructKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.UniqSlice })
         {
+            // SPEC 3.4.3, 4.7: the fixed array below every layer of the receiver's own Type (CollectionBelowLayers), as an element's.
             var receiver = bound.Receiver?.BoundType;
-            var core = receiver?.SafeReferent ?? receiver;
+            var core = (bound.Receiver is { } node ? this.CollectionBelowLayers(node, receiver) : null) ?? receiver;
             var fixedLength = FixedLength(core);
             var mapping = bound.ArgumentToParameter;
             for (var i = 0; i < mapping.Length && i < call.ArgumentNodes.Count; i++)

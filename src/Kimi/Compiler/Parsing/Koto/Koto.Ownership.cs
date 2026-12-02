@@ -40,7 +40,7 @@ public abstract partial class Koto
             }
 
             this.ChangeModule(value);
-            this.codeContext.CopyRecoveryTo(this, value);
+            this.ReplaceProvenance(value);
             this.codeContext = value;
         }
     }
@@ -227,11 +227,6 @@ public abstract partial class Koto
         mutable[index] = replacement;
         current.Parent = null;
         replacement.Parent = this;
-        // A rewrite invalidates facts of the owner; a later Bind rebuilds dependent facts.
-        this.BindingState = BindingState.Unvisited;
-        this.BoundMeaning = null;
-        this.BoundSymbol = null;
-        this.BindingFailure = BindingFailure.None;
         this.CodeContext.Compilation.NoteSyntaxEdit(this);
     }
 

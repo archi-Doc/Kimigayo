@@ -2,7 +2,6 @@
 
 #pragma warning disable SA1402 // The walk's visitor belongs to the Type facts.
 
-using System.Runtime.InteropServices;
 using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
 namespace Kimi.Compiler.Mir;
@@ -11,8 +10,8 @@ namespace Kimi.Compiler.Mir;
 internal interface IMirDestruction
 {
     /// <summary>Whether the walk enters a Type it meets within its depth bound: by interned identity, so a repeating recursive Type ends
-    /// where it repeats and a Type several parts share is walked once per query (DECISIONS R4-M58), or once per shallower meeting
-    /// (<see cref="MirDepths"/>).</summary>
+    /// where it repeats and a Type several parts share is walked once per shallower meeting (<see cref="MirDepths"/>; DECISIONS R4-M58,
+    /// R4-M153's revision 3).</summary>
     /// <param name="type">The Type.</param>
     /// <param name="depth">The depth the walk meets it at.</param>
     /// <returns>Whether the walk enters it.</returns>
@@ -31,22 +30,24 @@ internal interface IMirDestruction
     bool Deep(BoundType type);
 }
 
-// The destruction walk and the facts over it: whether a value may need a drop, and whether its destruction may observe what it holds;
-// and the order of a level's parts (LevelCount, LevelPart), SPEC 16.3.2's one statement.
+// The destruction walk and the facts over it: whether a value's destruction needs anything (MayNeedDrop), and whether its destruction may
+// observe what it holds; and the order of a level's parts (LevelCount, LevelPart), SPEC 16.3.2's one statement.
 internal static partial class MirTypes
 {
     /// <summary>Gets whether a value of a Type may own what its destruction releases (SPEC 16.3), the one rule by which the builder drops
-    /// an old value: whether its <see cref="Destruction"/> reports a part.</summary>
+    /// an old value: its <see cref="Destruction"/> reports a part within the bound (an abstract part too: its instance decides), or a
+    /// Type met past the bound is never entered within it (<see cref="MirDepths"/>, DECISIONS R4-M153), so what that part destroys is
+    /// undecided and the value is dropped (fail-closed).</summary>
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
     /// <param name="type">The Type.</param>
     /// <param name="cases">The view's cases, in which each entered Type is read (`[]` for a closed or stated Type).</param>
-    /// <param name="seen">Scratch for the Types walked, cleared first.</param>
+    /// <param name="entered">Scratch for the depth each Type was entered at (<see cref="MirDepths"/>), cleared first.</param>
     /// <returns>Whether drop elaboration has to consider the value.</returns>
-    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, HashSet<BoundType> seen)
+    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
     {
-        seen.Clear();
-        var any = new AnyPart(seen);
-        return Destruction(types, type, cases, ref any);
+        entered.Clear();
+        var any = new AnyPart(entered);
+        return Destruction(types, type, cases, ref any) || MirDepths.StaysPast(entered);
     }
 
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
@@ -80,8 +81,8 @@ internal static partial class MirTypes
     /// fixed array of constant length 0 has none, SPEC 4.1, so it destroys nothing whatever its element is); a Field or Case Binding
     /// did not substitute (null; <see cref="AdtDef.CaseTypes"/>) destroys nothing, a dependent of Binding's rejection. References, raw
     /// pointers, Slices, scalars and an InlineStorage, whose owner destroys its contents (<see cref="AdtDef.IsInlineStorage"/>), release
-    /// nothing. Within the bound the visitor decides whether it enters a Type (<see cref="IMirDestruction.First"/>): once per query, or
-    /// once per shallower meeting (<see cref="MirDepths"/>, at most once per depth), so the walk is linear in the distinct Types it meets,
+    /// nothing. Within the bound the visitor decides whether it enters a Type (<see cref="IMirDestruction.First"/>): once per shallower
+    /// meeting (<see cref="MirDepths"/>, at most once per depth), so the walk is linear in the distinct Types it meets,
     /// and a growing Type, new at each level, still ends at the bound.</summary>
     /// <typeparam name="TVisitor">The visitor's struct type.</typeparam>
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
@@ -157,9 +158,13 @@ internal static partial class MirTypes
     {
         // A collection's elements or a Tuple's, fixed array's or Closure's inline components, else an enum's Case payloads; a fixed array of
         // constant length 0 has none (SPEC 4.1: it destroys nothing), one of a symbolic length its element (its length may be other than 0).
-        var parts = type is { Kind: BoundTypeKind.FixedArray, LengthExpression: null, Length: 0 } ? []
-            : Collection(type) || type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
-            ? (IReadOnlyList<BoundType?>)type.Components : AdtDef.CaseTypes(types, type) ?? [];
+        var parts = type switch
+        {
+            { Kind: BoundTypeKind.FixedArray, LengthExpression: null, Length: 0 } => [],
+            _ when Collection(type) || type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
+                => (IReadOnlyList<BoundType?>)type.Components,
+            _ => AdtDef.CaseTypes(types, type) ?? [],
+        };
         for (var i = 0; i < parts.Count; i++)
         {
             if (Destruction(types, parts[i], cases, ref visitor, depth + 1))
@@ -182,14 +187,19 @@ internal static partial class MirTypes
     // An Array or a Dictionary: a collection, whose elements live in managed storage (the drop glue's DropGlueRow.Collection).
     private static bool Collection(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary;
 
-    // MayNeedDrop's visitor: any reported part, each Type once per query, past the bound too (a Type met before reports nothing).
-    private readonly struct AnyPart(HashSet<BoundType> seen) : IMirDestruction
+    // MayNeedDrop's visitor: any reported part decides, where the walk stops; a part past the bound is noted (MirDepths), Deep only where
+    // its Type is never entered within the bound.
+    private readonly struct AnyPart(Dictionary<BoundType, byte> entered) : IMirDestruction
     {
-        public bool First(BoundType type, int depth) => seen.Add(type);
+        public bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
 
         public bool Visit(BoundType type, int depth) => true;
 
-        public bool Deep(BoundType type) => seen.Add(type);
+        public bool Deep(BoundType type)
+        {
+            MirDepths.Meet(entered, type);
+            return false;
+        }
     }
 
     // Observation's visitor: the Join of the reported parts' outcomes, a part that may observe decided (the walk stops), an abstract part
@@ -201,12 +211,11 @@ internal static partial class MirTypes
     {
         private readonly ReadOnlySpan<PairCase> cases = cases; // A ref-like parameter is read through a field (CS9110).
 
-        internal readonly MirOutcome Answer => this.Outcome.Join(entered.ContainsValue(MirDepths.Past) ? MirOutcome.Deep : MirOutcome.None);
+        internal readonly MirOutcome Answer => this.Outcome.Join(MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None);
 
         private MirOutcome Outcome { get; set; }
 
-        public readonly bool First(BoundType type, int depth)
-            => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _), depth);
+        public readonly bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
 
         public bool Visit(BoundType type, int depth)
         {
@@ -227,7 +236,7 @@ internal static partial class MirTypes
 
         public readonly bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(entered, type, out _));
+            MirDepths.Meet(entered, type);
             return false;
         }
 

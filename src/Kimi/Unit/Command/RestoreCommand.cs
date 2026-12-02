@@ -1,13 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using Kimi.Build;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RestoreCommand.Name)]
+[SimpleCommand(RestoreCommand.Name, IsCommandGroup = true)]
 public sealed class RestoreCommand : ISimpleCommand
 {
     public const string Name = "restore";
@@ -38,7 +37,7 @@ public sealed class RestoreCommand : ISimpleCommand
             {
                 changed = DependencyLock.Update(lockPath, resolution, cancellationToken);
             }
-            catch (Exception ex) when (ArtifactFiles.IsOutputFailure(ex))
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
                 // The lock is restore's output: its failure fails the command with its message (IMPL 20.3).
                 this.kimigayo.WriteLine(DiagnosticSeverity.Error, ex.Message);

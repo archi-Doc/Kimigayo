@@ -20,7 +20,7 @@ namespace Kimi.Compiler;
 //   Type's slots (a call in the callee's body, a call from another member of the same Type) is kept. Declaring is an occurrence of a
 //   declaration or null (the value normalizes it). An image past the binder's slots is never read (SlotImage reads by the atom's slot),
 //   so the columns are taken as given. Its interned form after selection is Subst (TyCtxt.Substitutions), column for column.
-//   R7-M<m>: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
+//   R7-M153: a substitution Binding builds for a call or a frame holds its slot owner's own columns and the empty chain; only the
 //   builder from a Subst (SubstitutionOf(Subst)) sets Chain, the slot owner's TyCtxt.Chain, derived there and never passed in, so a
 //   slot the slot owner does not own is read in the chain's column before the declaring occurrence, and a chain column at or past the
 //   column picks none.
@@ -28,11 +28,9 @@ namespace Kimi.Compiler;
 //   value holds no verdict.
 // - Kept two-step reads (PLAN G457 (R1)), open there, no call's substitution and none of them a model for a new site:
 //   - a pattern read before the callee's slots have images, the declaring occurrence's arguments first and the solver's images after:
-//     the trial's CallMemberPattern (ArgumentKinds.Evidence, ArgumentKinds.Solution, CallSelection.Candidates, ShapeEvidence),
-//     OriginInference's Project, PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins are
-//     solved) and FunctionReferences' InferReferenceSlots and PerCallReferenceSlot's result read (a function reference's pattern; the
-//     slots they infer are rechecked by the one pass, ContractFits' Bound); they join the one pass when the declaring occurrence's
-//     arguments are bound slots of the solver's frame;
+//     OriginInference's Project and PropertyCalls' Signature (an accessor's pattern, matched by MatchInputOrigins before its Origins
+//     are solved); a call's and a function reference's frame seeds a method's container slots from the declaring occurrence for
+//     inference alone (selfcall F1: FixCallSlots, FrameSlot), and its substitutions read them from that occurrence, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
 //     the one pass, PLAN G457 (R2) its Origins), CallableContracts' Corresponding and Translate and ContractMatching's parameter read
 //     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
@@ -54,12 +52,12 @@ public sealed partial class Binding
     private static CallSubstitution SubstitutionOf(FunctionKoto function, CallPlan call)
         => SubstitutionOf(function, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
-    // R7-M<m>: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
+    // R7-M153: an interned substitution's, the one builder from a Subst (StorageInstance, InstanceLength): its target owns the slots, its
     // Origin binder (an accessor's) the Origins and inputs, and its target's chain (TyCtxt.Chain) numbers the columns past its own.
     private CallSubstitution SubstitutionOf(Subst subst)
     {
         var binder = subst.Binder;
-        return new(binder is FunctionKoto function ? function.OriginBinder : binder, subst.Types, subst.Lengths, subst.Origins)
+        return new(binder is FunctionKoto function ? OriginBinder(function) : binder, subst.Types, subst.Lengths, subst.Origins)
         {
             SlotOwner = binder,
             Images = subst.Inputs,
@@ -118,7 +116,7 @@ public sealed partial class Binding
         // The images of the binder's per-call atoms: its inputs and, at a value call of a Closure, its reserved atoms.
         internal PerCallImages Images { get; init; }
 
-        // R7-M<m>: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).
+        // R7-M153: the slot owner's chain, whose columns follow its own; set by SubstitutionOf(Subst) alone (a length term's slots copy it).
         internal EnclosingChain Chain { get; init; }
 
         // The occurrence of the Type declaring the callee, the second binder; null for a binder's own substitution and for a Type that
@@ -146,12 +144,12 @@ public sealed partial class Binding
             return this.ChainSlot(parameter, this.Types.Length);
         }
 
-        // R7-M<m>: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
+        // R7-M153: a slot's column in the slot owner's chain, picked only below the column's length `columns`; -1 for none.
         internal int ChainSlot(BindingSymbol parameter, int columns) => this.Chain.Index(parameter) is var at && (uint)at < (uint)columns ? at : -1;
 
         // The slot a Type's symbol names, the column binding it and the binder owning that column: the slot owner's own or chain column
         // (ColumnSlot), else the declaring occurrence's (the one pass over both binders), which a pair's `o` reads too (PairOuterImage;
-        // R7-M<m>). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
+        // R7-M153). A constructor's slots are its structure's: a column without them (a plan keeps the callee's own) leaves them to the
         // declaring occurrence. -1 for no symbol and for a symbol neither binder owns.
         internal int Slot(BindingSymbol? parameter, out ReadOnlySpan<BoundType?> column, out Koto owner)
         {

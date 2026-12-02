@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 using SemanticsKind = Kimi.Compiler.Parsing.SemanticsKind;
 
@@ -46,7 +45,7 @@ internal sealed partial class MirEffects
 
     // The current evaluation's classes: what it found, with Deep where its destruction walks met a part past the bound whose Type they
     // never entered within it (MirDepths: a slot left Past).
-    private byte Found => (byte)(this.found | (this.glued.ContainsValue(MirDepths.Past) ? Deep : 0));
+    private byte Found => (byte)(this.found | (MirDepths.StaysPast(this.glued) ? Deep : 0));
 
     /// <summary>Solves the summaries of the nodes <see cref="Local"/> recorded (driver step 3, a round) and judges each obligation whose
     /// subject is in the root range (the library's are the library check's, PLAN G951 E3): per view of its target an effect that fails its
@@ -72,7 +71,9 @@ internal sealed partial class MirEffects
         MirDataflow.Grow(ref this.readers, count);
         MirDataflow.Grow(ref this.dependentHeads, count);
         MirDataflow.Grow(ref this.readHeads, count);
-        var (words, slots, classWords) = (((2 * this.fieldIds.Count) + 63) >> 6, (this.fixedIds.Count + 63) >> 6, this.initIds.Count > 0 ? 1 : 0);
+        var words = ((2 * this.fieldIds.Count) + 63) >> 6;
+        var slots = (this.fixedIds.Count + 63) >> 6;
+        var classWords = this.initIds.Count > 0 ? 1 : 0;
         var row = words + slots + classWords;
         MirDataflow.Grow(ref this.keys, count * row);
         MirDataflow.Grow(ref this.keyScratch, row);
@@ -191,7 +192,8 @@ internal sealed partial class MirEffects
     private bool Evaluate(int node)
     {
         var store = this.Of(node);
-        var (facts, start) = (store[node], this.Start(store, node));
+        var facts = store[node];
+        var start = this.Start(store, node);
         var body = this.program.Body(facts.Owner);
         this.Evaluations++;
         cases.Select(body, node - this.Base(facts.Owner));
@@ -388,20 +390,18 @@ internal sealed partial class MirEffects
         {
             if (row.Runs is { } requirement)
             {
-                this.Process(this.Below(symbol, subst, row.On), Requires, requirement, TyCtxt.Contract(requirement));
+                this.Process(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement));
             }
 
-            if (row.Destroys >= 0)
+            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
             {
-                this.Process(this.Below(symbol, subst, row.Destroys), Drop);
+                this.Process(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop);
             }
 
             if (row.Calls >= 0)
             {
-                var callable = this.Below(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input, called then destroyed.
-                var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Process(signature is null ? null : callable, Shared, signature: signature);
-                this.Process(callable, Drop);
+                var signature = this.CallsSignature(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input's calls.
+                this.Process(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, signature: signature);
             }
 
             return;
@@ -456,7 +456,7 @@ internal sealed partial class MirEffects
         }
 
         var start = this.targets.Count;
-        var runs = types.Witness(requirement, contract, call ?? types.Synthesized(requirement, type, TyCtxt.Contract(requirement).Type!), this.definition);
+        var runs = types.Witness(requirement, contract, call ?? types.Synthesized(requirement, type, null), this.definition);
         switch (runs.Kind)
         {
             case RequirementTargetKind.Body:
@@ -687,7 +687,7 @@ internal sealed partial class MirEffects
     // The destruction walk's visitor: each part reached, and past the walk's depth bound a part this implementation does not follow (Deep).
     private readonly struct Glue(MirEffects owner) : IMirDestruction
     {
-        public bool First(BoundType type, int depth) => MirDepths.Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.glued, type, out _), depth);
+        public bool First(BoundType type, int depth) => MirDepths.Enter(owner.glued, type, depth);
 
         public bool Visit(BoundType type, int depth)
         {
@@ -697,7 +697,7 @@ internal sealed partial class MirEffects
 
         public bool Deep(BoundType type)
         {
-            MirDepths.Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(owner.glued, type, out _));
+            MirDepths.Meet(owner.glued, type);
             return false;
         }
     }

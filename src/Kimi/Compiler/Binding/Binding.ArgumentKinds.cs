@@ -6,11 +6,11 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Argument kinds (SPEC 10.5.1; DECISIONS BU-2, BU-43): what each argument part is to the candidates of a call.
-// - Responsibility: the kind of every argument part: a call argument and, recursively, an element of a Tuple or array literal
-//   argument, a written boundary of a mixed range and a payload of a Case construction, as one closed PartKind. Literal: an unfitted
-//   literal (SPEC 12.3), or control flow whose result sources other than Never are all such, at least one (SPEC 14.9.1). Aggregate: a
-//   Tuple or array literal or a mixed range, whose parts are classified instead. Join: a control-flow part its call completes, one
-//   whose source call the probe deferred (P3) and one whose join supplies no candidate and has Tuple or array results or results that
+// - Responsibility: the kind of every argument part: a call argument and, recursively, a part of a literal argument (LiteralPart), a
+//   written boundary of a mixed range and a payload of a Case construction, as one closed PartKind. Literal: an unfitted literal
+//   (SPEC 12.3), or control flow whose result sources other than Never are all such, at least one (SPEC 14.9.1). Aggregate: a Tuple,
+//   array or Dictionary literal or a mixed range, whose parts are classified instead. Join: a control-flow part its call completes, one
+//   whose source call the probe deferred (P3) and one whose join supplies no candidate and has aggregate results or results that
 //   hold a part awaiting its call (ClassifiedByCall; DECISIONS BU-43), whose results are classified position by position
 //   (Binding.ArgumentKinds.Positions.cs), one whose typed parts have no common Type (ConflictWaits, U1.6g), and a typed one that holds
 //   a failed source (ClassifiedByCall, G368 (1)). Function: an anonymous function. Reference: a function reference that needs S, at a
@@ -37,7 +37,7 @@ namespace Kimi.Compiler;
 //   walk to the waiting callables at an F that the call's queries and the completions share; SlotSolution
 //   (Binding.ArgumentKinds.Solution.cs), the SPEC 10.8 solve state of one candidate or one Case construction, whose evidence walk takes
 //   each part's evidence for the slots by its kind (InferArgument, Binding.ArgumentKinds.Evidence.cs) and applies the defaults
-//   (DefaultArguments, DefaultPayloads), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
+//   (DefaultArguments), and whose candidate operations substitute the solution (Type) and judge the Constraints over it
 //   (Prove); F1 (DECISIONS R4-M164), what each argument's position contributes to its selected call, one closed Contribution
 //   (Evidence, Signature): PartContribution by the part's recorded kind, and SlotSolution.Contribute, which writes each candidate's
 //   root rows (SlotSolution.Rows, PositionRow; Binding.ArgumentKinds.Rows.cs, with their child rows) after its late evidence pass, read
@@ -50,7 +50,8 @@ namespace Kimi.Compiler;
 //   (PrepareArgument) a Function, Case, Reference or Literal, P2 a Function or Case result (AwaitsCallAtResult) or a Reference one
 //   (AtArgumentPosition), P3 (DeferNestedCall) a Call and its Join, P4 (ClassifiedByCall, ConflictWaits) a Join, and the operand probe
 //   (BindIndependentOperand) a Function or Case; ClassifyPart derives Literal, Aggregate, Function, Case and Typed; KindOf alone
-//   combines the two; a deferred part (WasDeferred, a recorded Call) stays so after its
+//   combines the two, and PrepareArgument reads it before any probe, so a Join or a deferred Call is probed once per pass; a
+//   deferred part (WasDeferred, a recorded Call) stays so after its
 //   completion, so its Type is never evidence for an outer slot, and so does a callable one (WasWaitingCallable), whose completion
 //   context the fixed-binding check derives again; a Literal is evidence only through the default recorded for the
 //   selected candidate; a Never-typed part is no evidence (SPEC 10.8).
@@ -100,8 +101,8 @@ public sealed partial class Binding
     private static bool Awaits(Koto core, ArgumentPart record)
         => (record.Relation & CallRelation.Awaits) != 0 && core.BoundType is null && core.BindingFailure == BindingFailure.None;
 
-    // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple or array literal or mixed range, an anonymous function, a
-    // contextual Case, or Typed. A Join, a Call, a Reference and a Literal control-flow part are their producers' records instead
+    // SPEC 10.5.1: the kind a part's form gives it: an unfitted literal, a Tuple, array or Dictionary literal or mixed range, an anonymous
+    // function, a contextual Case, or Typed. A Join, a Call, a Reference and a Literal control-flow part are their producers' records instead
     // (RecordPart; KindOf combines the two).
     private static PartKind ClassifyPart(Koto part) => part switch
     {
@@ -112,8 +113,11 @@ public sealed partial class Binding
         _ => PartKind.Typed,
     };
 
+    // SPEC 10.5.1, 12.3.1, 12.4.3 (PLAN G924 rule A; DECISIONS G980): a literal whose parts are checked against their expected Types: a
+    // Tuple literal with elements, an array literal or fill, a Dictionary literal (`[:]` included, as `[]` is), or a mixed range.
     private static bool IsAggregateArgument(Koto source)
-        => KotoHelper.UnwrapParentheses(source) is ArrayLiteralKoto or TupleLiteralKoto { Elements.Count: > 0 } || IsMixedRange(source);
+        => KotoHelper.UnwrapParentheses(source) is ArrayLiteralKoto or DictionaryLiteralKoto or TupleLiteralKoto { Elements.Count: > 0 } ||
+            IsMixedRange(source);
 
     // SPEC 4.6.2: a range with a literal-only and a typed written boundary. Like a tuple element, each literal-only boundary
     // takes the S or E of the candidate's parameter, while a typed boundary keeps its independent Type.
@@ -193,7 +197,7 @@ public sealed partial class Binding
     private bool WasWaitingCallable(Koto node) => this.RecordedPart(node).Kind is PartKind.Function or PartKind.Reference;
 
     // SPEC 10.5.1 (PLAN G924, the owner's O-408 (a)): the order in which, after selection, the parts at positions that hold a slot still
-    // unsolved take their own Types (SlotSolution.DefaultArguments, DefaultPayloads), each step over the slots the steps before it left
+    // unsolved take their own Types (SlotSolution.DefaultArguments), each step over the slots the steps before it left
     // unsolved: the literals' defaults, then the waiting nested calls (constructions included), which do not feed each other. The late
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered).
@@ -297,7 +301,7 @@ public sealed partial class Binding
 
     // SPEC 10.5.1 (the owner, 2026-10-26: element by element; DECISIONS BU-43): whether a join that supplies no candidate, or a typed
     // one that holds a failed source (G368 (1)), is the argument probe's control flow, which its call classifies and completes at the
-    // selected candidate's Type. One of Tuple or array results (`shape`, its first aggregate part), one whose results hold a part
+    // selected candidate's Type. One of aggregate results (`shape`, its first aggregate part), one whose results hold a part
     // awaiting its call (AwaitsCall), or one its survey left unclassified (no Literal record: a failed or unknown source beside its
     // literals; U1.6h site 4; a typed one) is Join: its results are classified position by position
     // (Binding.ArgumentKinds.Positions.cs); a scalar one of literals keeps the kind its survey gave it.
@@ -308,7 +312,7 @@ public sealed partial class Binding
             return false;
         }
 
-        if (shape is TupleLiteralKoto or ArrayLiteralKoto || this.HoldsPartAwaitingCall(join) || this.RecordedPart(probe).Kind != PartKind.Literal)
+        if (shape is not null || this.HoldsPartAwaitingCall(join) || this.RecordedPart(probe).Kind != PartKind.Literal)
         {
             this.RecordPart(probe, PartKind.Join);
         }
@@ -385,7 +389,7 @@ public sealed partial class Binding
     }
 
     // SPEC 6.5.2, 10.5.1 (G812 ruling 123): prepares the payloads of each contextual Case awaiting its call that a value call on the
-    // split meets in `part` (the part, a Tuple or array literal's elements, a join's results, a Case's payloads), as a call's arguments
+    // split meets in `part` (the part, a literal's parts (LiteralPart), a join's results, a Case's payloads), as a call's arguments
     // are prepared (PrepareCallArguments), before the call's search, so that no run of it binds. A Case whose payload fails is left
     // there: it rests on that payload's record.
     private void PrepareWaitingCases(Koto part, BindingScope scope)
@@ -404,11 +408,11 @@ public sealed partial class Binding
             return;
         }
 
-        if (CallableParts(node) is { } elements)
+        if (LiteralPartCount(node) is var count and >= 0)
         {
-            for (var i = 0; i < elements.Count; i++)
+            for (var i = 0; i < count; i++)
             {
-                this.PrepareWaitingCases(elements[i], scope);
+                this.PrepareWaitingCases(LiteralPart(node, i, out _), scope);
             }
         }
         else if (this.KindOf(node) == PartKind.Join && ControlFlowExpression(node) is { } join)
@@ -441,9 +445,12 @@ public sealed partial class Binding
 
         var kind = ClassifyPart(part);
 
-        if (this.KindOf(part) == PartKind.Join)
+        // Prepared once per pass, by its probe (DECISIONS BU-2): a Join, on which the call rests when it failed, and a Call the probe
+        // deferred, bound again only by a completion that binds it (its call's or a join's, at a Type or alone); neither is probed again.
+        var recorded = this.KindOf(part);
+        if (recorded is PartKind.Join or PartKind.Call)
         {
-            return !this.PartFailed(part); // Prepared once per pass, by its probe; the call rests on a failed one.
+            return recorded == PartKind.Call || !this.PartFailed(part);
         }
 
         if (kind == PartKind.Aggregate)
@@ -694,9 +701,11 @@ public sealed partial class Binding
         return KotoHelper.UnwrapParentheses(boundary) is FromEndIndexKoto ? this.FromEndType(integer) : integer;
     }
 
-    // SPEC 10.5.1, 4.6.2, 12.3.1 (PLAN G924 rule A): an Aggregate's parts: each element of a Tuple or array literal is prepared as an
-    // argument at its position (a function reference among them waits when it needs S), the payloads of a contextual Case likewise, and
-    // the written boundaries of a mixed range too, each checked against its S or E (a nested call there waits for its call).
+    // SPEC 10.5.1, 4.6.2, 12.3.1, 12.4.3 (PLAN G924 rule A): an Aggregate's parts: each part of a Tuple, array or Dictionary literal
+    // (LiteralPart) is prepared as an argument at its position (a function reference among them waits when it needs S; at a slot that
+    // takes the literal whole an anonymous function there is a hole, WholeEvidence, SPEC 10.8), the payloads of a contextual Case
+    // likewise, and the written boundaries of a mixed range too, each checked against its S or E (a nested call there waits for its
+    // call).
     private bool PrepareComposite(Koto part, BindingScope scope)
     {
         var source = KotoHelper.UnwrapParentheses(part);
@@ -706,16 +715,21 @@ public sealed partial class Binding
                 (range.End is null || IsUnfittedLiteral(range.End) || this.PrepareArgument(range.End, scope, default, callableContext: false));
         }
 
-        var elements = source is ArrayLiteralKoto array ? array.Elements : ((TupleLiteralKoto)source).Elements;
+        var count = LiteralPartCount(source);
+        if (count < 0)
+        {
+            throw new InvalidOperationException("A composite part is a Tuple, array or Dictionary literal or a mixed range (InternalInvariant).");
+        }
+
         var valid = true;
         if (source is ArrayLiteralKoto { FillLength: { } length } fill)
         {
             valid = (fill.FillCount = this.BindLength(length, scope)) is not null;
         }
 
-        for (var i = 0; i < elements.Count; i++)
+        for (var i = 0; i < count; i++)
         {
-            valid &= this.PrepareArgument(elements[i], scope, default, callableContext: true);
+            valid &= this.PrepareArgument(LiteralPart(source, i, out _), scope, default, callableContext: true);
         }
 
         return valid;

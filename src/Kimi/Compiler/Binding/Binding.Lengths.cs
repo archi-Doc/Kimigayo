@@ -284,7 +284,7 @@ public sealed partial class Binding
         return result;
     }
 
-    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, else its chain's (R7-M<m>), and its
+    // A length under a substitution (Binding.CallSubstitution): its slot owner's length arguments, else its chain's (R7-M153), and its
     // value Types under the substitution's Type and length columns, chain and declaring occurrence.
     private BoundLength? SubstituteLength(BoundLength expression, in CallSubstitution substitution)
     {

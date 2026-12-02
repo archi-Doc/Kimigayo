@@ -236,7 +236,7 @@ public class OriginRedesignTest
         => Assert.Equal(codes, string.Join(' ', ContextualCaptureTest.PublishedRecords(RegionPrelude + declaration + "\n").Select(static x => x.Code)));
 
     // SPEC 15.3.4 (DECISIONS BU-100): an unrelated set's slot is a fixed Origin that no caller substitutes (OriginKind.ConstraintSet).
-    // A call under another set, two calls and a recursion prove nothing of it (a recursion keeps its own record, as without sets). A
+    // A call under another set and two calls prove nothing of it; a recursion names f's own fixed set and is accepted (BU-294 (b)). A
     // body row on it is judged, never the located limit: a `when` block's member, a local from it and an annotated local; a finite
     // Origin never flows into it, and an `outlives` clause is its premise, while storage still hides it. A uniq parameter over it is
     // valid; a raw layer stating it is the located Unsupported_Kd. Pins: a set inside a Constraint's Callable input stays unbound
@@ -245,7 +245,7 @@ public class OriginRedesignTest
     [Theory]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g<U>(u: ref/U) -> i32\n    U is Source\n    U.(Source).Item is (Cursor{m}).Item\n    return f(u)", "UnprovenConstraint_Kd")]
     [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return 0\nfunc g(a: ref/i32) -> i32\n    let c = Cursor.init(a)\n    let x = f(c@ref)\n    return f(c@ref)", "UnprovenConstraint_Kd UnprovenConstraint_Kd")]
-    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return f(v)", "UnboundTypeArgument_Kd")]
+    [InlineData("func f<T>(v: ref/T) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    return f(v)", "")]
     [InlineData("struct W<V> {w}\n    public let v: i32\n    Self is Marker when V is (Cursor{m}).Item\n        public func get(self: ref/Self, y: ref/i32 during m.at) -> ref/i32 during m.at => y", "")]
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    let z: ref/i32 during k.at = y\n    return 0", "UnprovenOriginRelation_Kd")]
     [InlineData("func f<T>(v: ref/T, y: ref/i32) -> i32\n    T is Source\n    T.(Source).Item is (Cursor{k}).Item\n    var a = 1\n    let z: ref/i32 during k.at = a@ref\n    return 0", "UnsatisfiedOriginRelation_Kd")]

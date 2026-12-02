@@ -32,10 +32,11 @@ public partial class KimiLibraryShapeTest
         ["BinderSet.low"] = "a word of a binder bit set, selected by its width",
         ["BindingObligation.Condition"] = "an obligation's condition mask, selected by its width",
         ["ObligationKey.Condition"] = "the obligation's condition mask in its dedup key (R7-N5 B8), selected by its width",
+        ["RegionBound.Condition"] = "a region bound's condition mask (t4d-j3 R1), selected by its width",
+        ["RegionEntry.Condition"] = "a region target's condition mask (t4d-j3 R1), selected by its width",
         ["SyntaxTable.Version"] = "n4: the module's syntax change counter, compared only with its numbering memo",
         ["SyntaxTable.numberedVersion"] = "n4: the numbering memo",
         ["BoundContract.State"] = "n5: a completion state, not a counter copy (complete in the layer's part: e3)",
-        ["BoundContract.EffectState"] = "n5: the effect bounds' completion state (complete in the layer's part: k4)",
         ["ComponentSummary.Epoch"] = "n6: a per-epoch memo of Binding's, the program's, not a library object",
         ["Binding.hirVersion"] = "n8: a per-compilation counter of Binding's, on no library object",
         ["Binding.originRowsVersion"] = "n8",
@@ -66,18 +67,17 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.ResultCompletions"] = "released at the freeze: the library pass's result checks' query memo, its working state, no reader reads after it (R7-N5 B6b)",
         ["NodeColumns.GuessedCompletions"] = "released at the freeze: the guess rule's query memo, its working state; the guess rule answers none at a frozen node (R7-N5 B6b)",
         ["NodeColumns.PublishedCompletions"] = "released at the freeze: the HIR publisher's query memo, read only at the library's publication, before the freeze (R7-N5 B6b)",
-        ["NodeColumns.LintCompletions"] = "released at the freeze: the lint walk's query memo; the library is not linted (R7-N5 B6b)",
+        ["NodeColumns.LintCompletions"] = "released at the freeze: the lint walk's query memo; the lint walk runs as the last step of every Final pass, the library pass included (R7-N5 B6b)",
         ["NodeColumns.ReachedThroughBorrow"] = "released at the freeze: a selection's ReachesThroughBorrow answer, the library pass's working state, read only by that pass's queries (D-932)",
         ["NodeColumns.FormReads"] = "released at the freeze: the HIR publisher's kept-read working state, a row of another publication absent; the library pass records no failure (one refuses it: FreezeLibrary), so it writes none (D-986)",
         ["NodeColumns.JudgedOccurrences"] = "released at the freeze: the library pass's judged written Type occurrences, its per-pass query's memo, read only by that pass's checks (R7-E3 E3e; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.DuplicateDeclarations"] = "never written: the library pass records no failure (one refuses it: FreezeLibrary), so its pairwise checks join no group (R7-N5 E)",
         ["NodeColumns.PrerequisiteVisits"] = "released at the freeze: the library pass's publication walks' visited marks, a walk's scratch, a row of another walk absent (R7-N5 E)",
-        ["NodeColumns.PartPrerequisites"] = "released at the freeze: the library pass's part prerequisites, its dependence store, read only by that pass's checks and publication (R7-N5 E)",
-        ["NodeColumns.Prerequisites"] = "released at the freeze: the library pass's consultation ranges, its dependence store, read only by that pass's checks and publication (R7-N5 E)",
+        ["NodeColumns.Prerequisites"] = "released at the freeze: the library pass's rest rows, its dependence store, read only by that pass's checks and publication (R7-N5 E; R7-E5 rest-0)",
         ["NodeColumns.ResultContexts"] = "released at the freeze: the library pass's result contexts, its working state, no reader reads after it (R7-N5 B2a-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.UniqIndexing"] = "never written: the library indexes no user Indexable and no view",
         ["NodeColumns.EarlyReads"] = "never written: the library declares no struct with a base (TheLibraryDeclaresNoStructWithABase), so no library lookup sees a clause not ready",
-        ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' working state, no reader reads after it (R7-N5 B3-2; TheFreezeReleasesTheLibrarysWorkingState)",
+        ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' and pinned requirement callees' working state, no reader reads after it (R7-N5 B3-2, R7-P11a; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvedSlices"] = "released at the freeze: the library pass's range-value slices, its working state; IsResolvedSlice refuses a library node (R7-N5 B2b-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.SynthesizedCalls"] = "released at the freeze: the library pass's synthesized calls and their consumers, its working state, read only by that pass's checks (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvingTypes"] = "released at the freeze: BindType's cycle guard, the library pass's working state, every row reset as its BindType returns (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
@@ -253,18 +253,18 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(0u, stamp.GetValue(function));
 
         var (target, row) = c.Library.Layer.Part.Regions.First(static x => x.Value.Parents.Count != 0);
-        var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Contains(x));
+        var source = c.Library.Layer.Part.Regions.Keys.First(x => !ReferenceEquals(x, target) && !row.Parents.Exists(p => ReferenceEquals(p.Origin, x)));
         var record = typeof(Binding).GetMethod("RecordRegionBound", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = record.Invoke(c.Binding, [row.Parents[0], target, row.Values[0]]);
-        Refused(() => record.Invoke(c.Binding, [source, target, node]));
-        Assert.DoesNotContain(source, row.Parents);
+        _ = record.Invoke(c.Binding, [row.Parents[0].Origin, target, row.Parents[0].Evidence, row.Parents[0].Condition]);
+        Refused(() => record.Invoke(c.Binding, [source, target, node, 0UL]));
+        Assert.DoesNotContain(row.Parents, p => ReferenceEquals(p.Origin, source));
 
         // A new solution: RecordOpening on a library row and one of its parents, so its bound is an identical re-record and only the
         // solution is written. The library opens no region (no row is keyed by the meet of a row and a parent), so the solution's row is
         // made here as the library pass would make it, frozen, and removed after the refusal.
         var regions = c.Library.Layer.Part.Regions;
         var meet = typeof(Binding).GetMethod("Meet", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var (region, bound, solution) = regions.SelectMany(static x => x.Value.Parents.Select(p => (Region: x.Key, Bound: p)))
+        var (region, bound, solution) = regions.SelectMany(static x => x.Value.Parents.Select(p => (Region: x.Key, Bound: p.Origin)))
             .Select(x => (x.Region, x.Bound, Solution: (BoundOrigin)meet.Invoke(c.Binding, [x.Bound, x.Region])!))
             .First(x => !ReferenceEquals(x.Solution, x.Region) && !regions.ContainsKey(x.Solution));
         var solved = new Binding.LocalRegion { Version = Binding.FrozenRegion };
@@ -277,7 +277,7 @@ public partial class KimiLibraryShapeTest
         // A row of frozen library atoms only: a bound on a library atom that has no row makes none, in either part.
         var atom = LibraryLayer.Families().Where(static x => x.Name == "OriginAtoms")
             .SelectMany(x => LibraryLayer.RowObjects(x.GetValue(table.Hir.Families)!, c.Binding)).OfType<BoundOrigin>().First(x => x.Binder is not null && !regions.ContainsKey(x));
-        Refused(() => record.Invoke(c.Binding, [source, atom, node]));
+        Refused(() => record.Invoke(c.Binding, [source, atom, node, 0UL]));
         var program = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.False(regions.ContainsKey(atom) || program.Regions.ContainsKey(atom));
 
@@ -384,7 +384,8 @@ public partial class KimiLibraryShapeTest
     // refuses a library with records of any kind (issues, derived issues, non-failing records: lints and warnings), so on each target
     // class the library rows cover (probe 1: pointer widths 64 with the default x86_64-pc-windows-msvc, 32 and 16; eight triples gave
     // no record and identical library MIR) the empty program's Final Bind completes with no record of any kind, warnings included, and
-    // every library header DeclQuery binds and every library struct's inherited conformances are Done and Frozen.
+    // every library header DeclQuery binds, every library struct's inherited conformances and every library Contract's effect bounds are
+    // Done and Frozen.
     [Theory]
     [InlineData("x86_64-pc-windows-msvc")]
     [InlineData("i686-unknown-linux-gnu")]
@@ -404,6 +405,8 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(library.Where(x => x.Kind is BindingSymbolKind.Function or BindingSymbolKind.Property && x.Declaration is FunctionKoto or PropertyKoto
             && x.QueryState(DeclQueryKind.Signature, pass) != DeclState.Done).Select(static x => x.Name));
         Assert.Empty(library.Where(x => x.Declaration is StructKoto && x.QueryState(DeclQueryKind.InheritedConformances, pass) != DeclState.Done).Select(static x => x.Name));
+        Assert.Contains(library, static x => x.Contract is not null);
+        Assert.Empty(library.Where(x => x.Contract is not null && x.QueryState(DeclQueryKind.EffectBounds, pass) != DeclState.Done).Select(static x => x.Name));
         // SPEC 22.1 (T's ruling 197): a `Kimi.X86` catalog entry (Entry.X86) is present exactly where `arch == "x86_64"` holds; every other
         // entry is present on each target.
         var x86 = target.StartsWith("x86_64-", StringComparison.Ordinal);
@@ -411,23 +414,20 @@ public partial class KimiLibraryShapeTest
     }
 
     // k4 (B1: E3's effect bounds, E7, R): the library pass completes the facts a later pass would otherwise form lazily on a library
-    // object, so a program pass reads them and writes none: every Contract the library declares and every bound Contract reference of the
-    // layer's part has its effect bounds (EffectState 2), every library scope, and every scope of a library path (its own, its
-    // requirements' premises, its overlaps'), denotes its current view (SerialOf would write none), and every local region of the layer's
-    // part has its sources formed. Before B1, after the empty program's Bind, 4 of 5 bound references had no effect bounds, 595 of 1,187
-    // library scopes and 123 of 171 path scopes a view SerialOf would write, and all 19 regions had no sources (Version -1); before w1 (i)
-    // the declared Contracts no node of the library pass holds (the `#Lang` markers Copy, Owned, Sealed, ObjectPayload and
-    // PrimitiveInteger) had none, which Analyze then formed.
+    // object, so a program pass reads them and writes none: every Contract the library declares has its effect bounds (the EffectBounds
+    // query Done: TheLibraryPassCompletesEveryQuery) and no bound Contract reference keeps a table, every library scope, and every scope
+    // of a library path (its own, its requirements' premises, its overlaps'), denotes its current view (SerialOf would write none), and
+    // every local region of the layer's part has its sources formed. Before B1, after the empty program's Bind, 4 of 5 bound references
+    // had no effect bounds, 595 of 1,187 library scopes and 123 of 171 path scopes a view SerialOf would write, and all 19 regions had no
+    // sources (Version -1); before w1 (i) the declared Contracts no node of the library pass holds (the `#Lang` markers Copy, Owned,
+    // Sealed, ObjectPayload and PrimitiveInteger) had none, which Analyze then formed.
     [Fact]
     public void TheLibraryPassLeavesNoLazyFactOnTheLibrary()
     {
         var c = Bound(string.Empty);
         var layer = c.Library.Layer.Part;
         Assert.NotEmpty(layer.BoundContracts);
-        Assert.Empty(layer.BoundContracts.Values.Where(static x => x.Contract!.EffectState != 2).Select(static x => x.Type!.ToString()));
-        var declared = DeclaredSymbols(c).Where(x => x.Contract is not null && ReferenceEquals(x.Declaration.CodeContext?.Kotonoha, c.Library.Kotonoha)).ToArray();
-        Assert.NotEmpty(declared);
-        Assert.Empty(declared.Where(static x => x.Contract!.EffectState != 2).Select(static x => x.Name));
+        Assert.Empty(layer.BoundContracts.Values.Where(static x => x.Contract!.EffectBounds.Count != 0 || x.Contract.HasEffectBounds).Select(static x => x.Type!.ToString()));
         Assert.Empty(UnsettledLibraryScopes(c));
         Assert.NotEmpty(layer.Regions);
         Assert.Empty(layer.Regions.Where(static x => x.Value.Version == -1).Select(static x => x.Key.ToString()));
@@ -472,12 +472,12 @@ public partial class KimiLibraryShapeTest
     // library base. The library pass writes its rows in the freeze compilation's Binding (whose pool keeps the result contexts it
     // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer and TheLibraryLayerAfterARestartIsTheEmptyPrograms
     // find the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
-    // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses), ResolvedSlices (B2b-2: its range-value
-    // slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and SynthesizedCalls (B1b-1: its synthesized calls)
-    // columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a reading compilation's first run has the
-    // library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze left at that stamp would answer the
-    // library pass's rows (and the freeze Binding's pooled contexts) there; released, no library node's row answers, a library slice's
-    // included, while the program's own `if` keeps its row.
+    // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses; R7-P11a: 36 with its pinned requirement
+    // callees'), ResolvedSlices (B2b-2: its range-value slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and
+    // SynthesizedCalls (B1b-1: its synthesized calls) columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a
+    // reading compilation's first run has the library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze
+    // left at that stamp would answer the library pass's rows (and the freeze Binding's pooled contexts) there; released, no library
+    // node's row answers, a library slice's included, while the program's own `if` keeps its row.
     // R7-N5 B1b-2's MemberSelections, InferredConstructionTargets and QualificationStops (the library pass's member accesses' sides
     // and selections, its open construction qualifiers, its lookups' provisional stops) are released alike.
     [Fact]
@@ -502,7 +502,6 @@ public partial class KimiLibraryShapeTest
         Released(families.JudgedOccurrences);
         Released(families.ResolvedSlices);
         Released(families.Prerequisites);
-        Released(families.PartPrerequisites);
         Released(families.PrerequisiteVisits);
         Released(families.ResolvingTypes);
         Released(families.SynthesizedCalls);
@@ -560,7 +559,7 @@ public partial class KimiLibraryShapeTest
     // superset with every earlier row unchanged (MemoStamps), an epoch or program store not compared, and a library scope's view serial
     // and state and a library Origin requirement work's Consumer by value (ruling 205 C2, the row below). Before S1-1 every run's
     // library pass rewrote the layer; before w1 (i) Analyze formed the effect bounds of the library's `#Lang` marker Contracts (Copy's
-    // EffectState 0 -> 2), and before ruling 199's dispositions the rows MIR's reads add to Binding's memos and scratch read as facts.
+    // among them), and before ruling 199's dispositions the rows MIR's reads add to Binding's memos and scratch read as facts.
     [Theory]
     [MemberData(nameof(ReferencePrograms))]
     public void NoLaterStepWritesTheLibraryLayer(string program) => SameLayerAfterEachStep(program);
@@ -616,7 +615,7 @@ public partial class KimiLibraryShapeTest
     }
 
     // e3 (O15; s11-design E3 and 6.3): the library's bound Contract references are the layer part's, complete when the freeze stamps the
-    // library: every entry's State 2 with its effect bounds built (EffectState 2), and every reference an entry's Contract holds (its
+    // library: every entry's State 2 (a reference keeps no effect table: R7-M164), and every reference an entry's Contract holds (its
     // ancestors, its requirements' and associated Types' declaring Contracts) a declaration's own symbol or an entry of the part. After
     // a second Bind, Analyze and an edit then a Bind of Hello they are the same objects with the same storage, never rewritten (each
     // list's mutation counter unchanged). Before S1-1 each run's library pass reset its entries (ResetContracts) and built them again.
@@ -627,7 +626,7 @@ public partial class KimiLibraryShapeTest
         var declared = new HashSet<BindingSymbol>(DeclaredSymbols(c), ReferenceEqualityComparer.Instance);
         var layer = c.Library.Layer.Part.BoundContracts;
         Assert.NotEmpty(layer);
-        Assert.Empty(layer.Values.Where(static x => x.Contract is not { State: 2, EffectState: 2 }).Select(static x => x.Type!.ToString()));
+        Assert.Empty(layer.Values.Where(static x => x.Contract is not { State: 2 }).Select(static x => x.Type!.ToString()));
         var entries = new HashSet<BindingSymbol>(layer.Values, ReferenceEqualityComparer.Instance);
         Assert.Empty(layer.Values.SelectMany(static x => x.Contract!.Ancestors.Concat(x.Contract.Requirements.Concat(x.Contract.AssociatedTypes).Select(static r => r.Contract)))
             .Where(x => !declared.Contains(x) && !entries.Contains(x)).Select(static x => x.Type?.ToString() ?? x.Name));
@@ -648,7 +647,7 @@ public partial class KimiLibraryShapeTest
             yield return key;
             yield return reference;
             yield return contract;
-            yield return (contract.State, contract.EffectState, contract.HasEffectBounds, contract.HasUnresolvedParents);
+            yield return (contract.State, contract.HasEffectBounds, contract.HasUnresolvedParents);
             // Each view is its storage List.
             foreach (var list in new[] { (IList)contract.Ancestors, (IList)contract.Requirements, (IList)contract.AssociatedTypes, contract.ClauseStorage, (IList)contract.EffectBounds })
             {
@@ -728,7 +727,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal((Binding.FrozenRegion, version), (region.Version, Mutations(region.Sources)));
         }
 
-        static int Mutations(List<BoundOrigin> list) => (int)typeof(List<BoundOrigin>).GetField("_version", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(list)!;
+        static int Mutations(List<Binding.RegionEntry> list) => (int)typeof(List<Binding.RegionEntry>).GetField("_version", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(list)!;
     }
 
     // F-2 (s11-design 3.2 N3 (1); review N4): a tripwire, true today. A library path that a program struct inherits inference from would

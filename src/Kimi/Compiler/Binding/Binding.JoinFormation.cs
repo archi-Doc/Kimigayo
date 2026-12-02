@@ -1,0 +1,255 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
+using Kimi.Compiler.Parsing;
+
+namespace Kimi.Compiler;
+
+// Join formation (SPEC 14.9.2, 10.5.1, 10.5.4; DECISIONS BU-43, BU-87, BU-220, R7-M182, R7-M189): the one owner of what a join, one
+// constraint `Join(J; S1..Sn)` at a result target, knows before it decides.
+// - Responsibility: (1) a result target's context (ResultContext) with its one outcome (JoinOutcome), rented in the pass by its cursor
+//   (RentResult) and reset (Clear), kept at the target (ResultContextRows); (2) J before the sources bind (Target, SPEC 14.9.2 steps
+//   1-2), written by its one writer SetTarget: the expectation the join begins with (BeginResult, step 1), the survey's (the declared
+//   array annotation, step 1 with 4.3.1; the common Type of independent evidence, step 2; or its withdrawal) and the one its Waiting
+//   join's position decides (DecideWaiting, step 1); (3) what a Waiting join awaits (Awaiting, DECISIONS BU-87): published with the
+//   outcome by its one writer Wait and republished, innermost first, by PublishAwaiting, which each binder of its held parts calls
+//   right after it binds them (the call's completion after its take, taken or failed; a Case construction's completion;
+//   BindWaitedSources after step 3) and no query calls; every reader reads it as AwaitsFor does (AwaitingOf).
+// - Inputs: the expectation and the survey's evidence a join begins with; its sources as they are bound (Sources, SourceNodes); the
+//   held-part walk (AddHeldParts) and each held join's sources (SourcesAwait).
+// - Outputs: the context every reader of a result target takes in its pass; Target, which readers test or bind the join's sources and
+//   bodies at, and which step 4 checks each source against (DecideResult, BindWaitedSources); the Awaiting fact, which every reader of a
+//   Waiting join reads (AwaitsFor); the outcome and its cause and conflict kind, which every enclosing join and call reads.
+// - Invariants: the decided J is the node's BoundType, never Target; a context is rented once per target in a pass and lives until the
+//   next pass's reset (Pass), a Closure's being its latest binding's; a Waiting join's Awaiting is what its sources awaited when Wait
+//   or PublishAwaiting last wrote it. The conflict kind (ConflictKind, R7-M182) is folded by Conflict (JoinFailure) and reset by Clear,
+//   Wait and DecideWaiting.
+// - Prohibitions: no join decision here: the verdict writers (Conflict, RestOn, DecideRest) are members whose callers decide
+//   (DecideResult in Binding.ControlFlow.cs; AwaitsWithoutCandidate, DecideWaiting and BindWaitedSources in
+//   Binding.ResultPropagation.cs; JudgeOwn in Binding.ResultPropagation.Parts.cs); no republication from a query walk.
+public sealed partial class Binding
+{
+    private readonly ResultContextRows resultContexts;
+
+    private readonly List<ResultContext> resultPool = new();
+    private int resultCursor;
+
+    // What a join awaits its position for, as every reader reads it (AwaitsFor's result-target arm; DECISIONS BU-87, R7-M189): the fact
+    // published while it is Waiting, else what its sources await (SourcesAwait); None without a context in this pass.
+    internal Awaiting AwaitingOf(Koto join) => this.resultContexts.TryGetValue(join, out var context)
+        ? context.Outcome == JoinOutcome.Waiting ? context.Awaiting : this.SourcesAwait(context)
+        : Awaiting.None;
+
+    // Rents a cleared context by the pass-local cursor, not by the map size: rebinding a target that is already mapped must not hand
+    // the next target a context that is still in use.
+    private ResultContext RentResult()
+    {
+        if (this.resultCursor == this.resultPool.Count)
+        {
+            this.resultPool.Add(new());
+        }
+
+        var context = this.resultPool[this.resultCursor++];
+        context.Clear();
+        return context;
+    }
+
+    // DECISIONS BU-87, R7-M189: publishes again what each Waiting join a part holds awaits (ResultContext.Wait), innermost first, through
+    // the held-part walk (AddHeldParts) and a held join's waited sources. Each binder of held parts calls it right after it binds them
+    // (CompleteAtSelectedParameters, the Case construction's take, BindWaitedSources after step 3); no query does.
+    private void PublishAwaiting(Koto part)
+    {
+        var start = this.AddHeldParts(part);
+        var end = this.heldParts.Count;
+        for (var i = start; i < end; i++)
+        {
+            if (this.WaitingResult(this.heldParts[i]) is not { } context)
+            {
+                continue;
+            }
+
+            for (var s = 0; s < context.Sources.Count; s++)
+            {
+                if (context.Sources[s] is null && context.SourceNodes[s] is { } source)
+                {
+                    this.PublishAwaiting(source);
+                }
+            }
+
+            context.Wait(this.SourcesAwait(context));
+        }
+
+        this.CloseHeldParts(start);
+    }
+
+    // A join's outcome (SPEC 14.9.2, 23.1.2; DECISIONS BU-43): undecided while it collects its sources and forms its Type; waiting for
+    // its position's Type (an outer join's, its call's); failed by a conflict it found (Conflict, its own record) or resting on a failed
+    // part or on the join it waited for (Dependent, no record, typed where a source supplied a candidate: DecideResult); or
+    // decided (bound, or pending on a source that waits for its call).
+    internal enum JoinOutcome : byte
+    {
+        Undecided,
+        Waiting,
+        Conflict,
+        Dependent,
+        Decided,
+    }
+
+    /// <summary>The `resultContexts` family's one accessor (DECISIONS BU-220): a working-state family, the context a result target's
+    /// binding rents for it (BeginResult) and every reader takes inside the same pass, kept in the target's module's NodeColumns at its
+    /// SyntaxId (null for none); the library's rows are released at its freeze (NodeColumns.Freeze), so a library node reads none after
+    /// the library pass, as each later pass's reset left it; a Closure's is its latest binding's (Remove). Its members keep the names its
+    /// readers use.</summary>
+    private readonly struct ResultContextRows(Binding binding)
+    {
+        internal ResultContext this[Koto target]
+        {
+            get => this.TryGetValue(target, out var context) ? context : throw new KeyNotFoundException($"`{target}` has no result context in this pass.");
+            set => HirTables.Of(target).Families.ResultContexts.Ref(target.SyntaxId, binding) = value;
+        }
+
+        internal bool ContainsKey(Koto target) => this.TryGetValue(target, out _);
+
+        // A Closure's rebinding drops its previous binding's context (BindClosure), so a reader takes the latest binding's or none.
+        internal void Remove(Koto target)
+        {
+            if (this.ContainsKey(target))
+            {
+                HirTables.Of(target).Families.ResultContexts.Ref(target.SyntaxId, binding) = null;
+            }
+        }
+
+        internal bool TryGetValue(Koto target, [NotNullWhen(true)] out ResultContext? context)
+            => (context = target.SyntaxOwner is { } table ? table.Hir.Families.ResultContexts.Get(target.SyntaxId, binding) : null) is not null;
+    }
+
+    internal sealed class ResultContext
+    {
+        internal Koto? ArrayShape { get; set; }
+
+        internal BoundType? ArrayElement { get; set; }
+
+        internal BoundType? ArrayDefault { get; set; }
+
+        internal Koto? ArrayFailure { get; set; }
+
+        // J known before the sources bind (SPEC 14.9.2 steps 1-2); the decided J is the node's BoundType.
+        internal BoundType? Target { get; private set; }
+
+        // Whether no declaration, construct rule or caller's expected Type fixed the result, so Binding infers it.
+        internal bool Inferred { get; set; }
+
+        internal List<BoundType?> Sources { get; } = new();
+
+        // Each source's node beside its Type: the body or transfer operand that supplies it, or null for a structural Unit.
+        internal List<Koto?> SourceNodes { get; } = new();
+
+        internal List<BoundType> Evidence { get; } = new();
+
+        internal bool Pending { get; set; }
+
+        // Whether the target collects its sources after its survey, so that a literal source waits for its Type (SPEC 14.9.2 step 3).
+        internal bool Collecting { get; set; }
+
+        // The join's one outcome (DECISIONS BU-43), written once where it becomes true and read by every enclosing join and call, and
+        // what a Dependent one rests on: its failed part, or the join it waited for.
+        internal JoinOutcome Outcome { get; set; }
+
+        // The kind of the join's own conflict (SPEC 14.9.2 step 2, 15.6.1; R7-P7b-2 STOP 8 §2.1): its comparisons' failures by one rank
+        // (JoinFailure), written with a Conflict outcome (Conflict) and None wherever the outcome leaves it (Clear, Wait, DecideWaiting).
+        internal ComparisonFailureKind ConflictKind { get; set; }
+
+        internal Koto? Cause { get; set; }
+
+        // What a Waiting join awaits its position for (SPEC 14.9.2 step 3; DECISIONS BU-87): published with the outcome (Wait) from its
+        // sources as they are then, and again by each binder of its held parts (PublishAwaiting); every reader of a Waiting join's
+        // waiting reads it (AwaitingOf).
+        internal Awaiting Awaiting { get; private set; }
+
+        internal bool HasLiteral { get; set; }
+
+        // Whether a source is an owner value of a literal form (SPEC 3.6, 14.9.2; PLAN G924 rule B): a Tuple, array, fill, mixed range or
+        // Dictionary literal, at any depth of nested control flow; an untyped literal is HasLiteral's.
+        internal bool HasValue { get; set; }
+
+        // Whether the join holds a typed part (G368 (1)): its survey found one at any depth (its evidence, ResultSurvey.Typed), kept
+        // after the survey drops its evidence and whatever Target it chose, or a collected source is one (ResultCandidates).
+        internal bool HasTyped { get; set; }
+
+        internal bool PartialEvidence { get; set; }
+
+        internal bool HasNever { get; set; }
+
+        // A survey's Type for the literal sources, whether one does not fit it, and the first literal's default.
+        internal BoundType? LiteralFit { get; set; }
+
+        internal bool LiteralMisfit { get; set; }
+
+        internal BoundType? LiteralDefault { get; set; }
+
+        internal void Clear()
+        {
+            this.HasLiteral = this.HasValue = this.HasTyped = this.PartialEvidence = this.HasNever = this.LiteralMisfit = false;
+            this.LiteralFit = this.LiteralDefault = null;
+            this.SetTarget(null);
+            this.Inferred = true;
+            this.Pending = this.Collecting = false;
+            this.Outcome = JoinOutcome.Undecided;
+            this.ConflictKind = ComparisonFailureKind.None;
+            this.Awaiting = Awaiting.None;
+            this.Cause = null;
+            this.Sources.Clear();
+            this.SourceNodes.Clear();
+            this.Evidence.Clear();
+            this.ArrayShape = null;
+            this.ArrayElement = this.ArrayDefault = null;
+            this.ArrayFailure = null;
+        }
+
+        // The one writer of Target (DECISIONS R7-M189): the expectation the join begins with, the survey's or its withdrawal, and the one
+        // its Waiting join's position decides.
+        internal void SetTarget(BoundType? target) => this.Target = target;
+
+        internal void Add(Koto? node, BoundType? type)
+        {
+            this.Sources.Add(type);
+            this.SourceNodes.Add(node);
+        }
+
+        // The one writer of Waiting (DECISIONS BU-87): the join waits for its position or its call, awaiting what its sources await
+        // (SourcesAwait), each held join's own fact already published.
+        internal void Wait(Awaiting awaiting)
+        {
+            this.Outcome = JoinOutcome.Waiting;
+            this.ConflictKind = ComparisonFailureKind.None;
+            this.Awaiting = awaiting;
+        }
+
+        // Records the join's own conflict, whose record it writes, with its kind (SPEC 14.9.2 step 2, JoinFailure); it prevails over a
+        // dependence (RestOn).
+        internal void Conflict(ComparisonFailureKind kind)
+        {
+            this.Outcome = JoinOutcome.Conflict;
+            this.ConflictKind = JoinFailure(this.ConflictKind, kind);
+        }
+
+        // Records the first failure the join did not find and will rest on (SPEC 23.1.2), unless it found a conflict. U1.6h: a failed source
+        // takes no part in its join's kind, so recording it decides nothing; the join rests on it at its verdict (DecideRest).
+        internal void RestOn(Koto cause)
+        {
+            if (this.Outcome != JoinOutcome.Conflict)
+            {
+                this.Cause ??= cause;
+            }
+        }
+
+        // U1.6h: the verdict, the one writer of Dependent: when the join decides, it rests on its recorded cause unless it found a conflict.
+        internal void DecideRest()
+        {
+            if (this.Outcome != JoinOutcome.Conflict && this.Cause is not null)
+            {
+                this.Outcome = JoinOutcome.Dependent;
+            }
+        }
+    }
+}

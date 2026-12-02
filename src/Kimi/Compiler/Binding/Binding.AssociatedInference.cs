@@ -28,9 +28,11 @@ public sealed partial class Binding
     // extraction's positions (ExtractAssociatedEvidence), an evidence's pairs (InferredEvidence) and its joins (JoinEvidence).
     internal int InferredEvidenceWork { get; private set; }
 
-    // Symbolic parameter projections are complete public Types; an unresolved projection on a nominal
-    // declaration still needs a Type value. This query never searches bodies or introduces a proof. KimiLibraryShapeTest states with it
-    // that no projection of the library's Type syntax is pending (PLAN G949 S1-r2, rule (c)).
+    // A projection whose conformance is a premise's is symbolic, a complete public Type: a parameter's, and one on a struct or enum
+    // subject that names no input while its Contract reference names one (NamesInputs, the fact Role reads; SPEC 6.1.4, 8.2.3: such a
+    // subject's declared conformances have closed references, and Contract arguments never decompose). Any other unresolved projection
+    // on a nominal declaration still needs a Type value. This query never searches bodies or introduces a proof. KimiLibraryShapeTest
+    // states with it that no projection of the library's Type syntax is pending (PLAN G949 S1-r2, rule (c)).
     internal bool PendingAssociatedType(BoundType type)
     {
         if (this.pendingAssociatedTypes.TryGetValue(type, out var pending))
@@ -38,7 +40,8 @@ public sealed partial class Binding
             return pending;
         }
 
-        pending = type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol?.Declaration is StructKoto or EnumKoto;
+        pending = type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol?.Declaration is StructKoto or EnumKoto &&
+            (this.NamesInputs(type.Components[0]) || !this.NamesInputs(type.Components.Count == 2 ? type.Components[1] : null));
         for (var i = 0; !pending && i < type.Components.Count; i++)
         {
             pending = this.PendingAssociatedType(type.Components[i]);
@@ -153,7 +156,6 @@ public sealed partial class Binding
             batch.Normalized.Clear();
             batch.Holes.Clear();
             batch.Pairs.Clear();
-            batch.CheckedTypes.Clear();
             batch.ProblemTypes.Clear();
             foreach (var evidence in batch.Evidence.Values)
             {
@@ -215,9 +217,9 @@ public sealed partial class Binding
     {
         for (var i = 0; this.specificationLinks is { } links && i < links.Count; i++)
         {
-            if (this.partPrerequisites.TryGetValue(links[i], out var part) && part is IsKoto { BindingFailure: BindingFailure.None, BindingState: not BindingState.Invalid, Right: { BindingState: not BindingState.Resolved } specified })
+            if (this.FirstRest(links[i]) is IsKoto { BindingFailure: BindingFailure.None, BindingState: not BindingState.Invalid, Right: { BindingState: not BindingState.Resolved } specified })
             {
-                this.partPrerequisites[links[i]] = specified;
+                this.Rest(links[i], RestRole.Part, specified);
             }
         }
     }
@@ -238,17 +240,24 @@ public sealed partial class Binding
         var source = batch.Source!;
         if (this.InferenceHoleOf(path, required) is { } identity)
         {
-            batch.CheckedTypes.Clear();
             if (this.PendingAssociatedType(actual))
             {
                 this.RecordInferenceProblem(path, required, InferenceProblem.Dependency, source);
                 return;
             }
 
-            if (!this.InferenceTypeInScope(actual, path.Type, batch, out var invalid))
+            var query = this.visitedParts.Begin(this.storageVersion);
+            try
             {
-                this.RecordInferenceProblem(path, required, InferenceProblem.Scope, source, invalid);
-                return;
+                if (!this.InferenceTypeInScope(actual, path.Type, query, out var invalid))
+                {
+                    this.RecordInferenceProblem(path, required, InferenceProblem.Scope, source, invalid);
+                    return;
+                }
+            }
+            finally
+            {
+                this.visitedParts.End(query);
             }
 
             if (!batch.Evidence.TryGetValue(identity.Symbol, out var evidence))
@@ -388,14 +397,10 @@ public sealed partial class Binding
             ? this.AssociatedInPath(path.RootPath, type.Components[0], type.Symbol!, type.Components.Count == 2 ? type.Components[1] : null, path.Scope, path.Use)
             : null;
 
-    private bool InferenceTypeInScope(BoundType type, BindingSymbol owner, AssociatedInference batch, out Koto? invalid)
+    // An existence walk, each distinct part once per query (DECISIONS BU-19): a part met again was in scope at its first meet.
+    private bool InferenceTypeInScope(BoundType type, BindingSymbol owner, uint query, out Koto? invalid)
     {
         invalid = null;
-        if (!batch.CheckedTypes.Add(type))
-        {
-            return true;
-        }
-
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication &&
             type.Symbol is { } parameter && !InferenceBinderInScope(parameter.Scope.Owner, owner))
         {
@@ -426,7 +431,7 @@ public sealed partial class Binding
 
         foreach (var component in (BoundType[])type.Components)
         {
-            if (!this.InferenceTypeInScope(component, owner, batch, out invalid))
+            if (this.FirstVisit(component, query) && !this.InferenceTypeInScope(component, owner, query, out invalid))
             {
                 return false;
             }
@@ -514,6 +519,7 @@ public sealed partial class Binding
                 {
                     consumer.IsVerified = false;
                     consumer.Invalid = true;
+                    consumer.Overridden();
                     this.Invalidated(); // Under its source's own use it fails no node (the rounds' change signal).
                     consumer.Identity.IsVerified = false;
                     if (!ReferenceEquals(consumer.Use, source.Use))
@@ -793,8 +799,6 @@ public sealed partial class Binding
         // The requirement whose identified implementation Source is (AssociatedEvidence.Requirement: a source is a path's requirement).
         internal BindingSymbol? Requirement { get; set; }
 
-        internal HashSet<BoundType> CheckedTypes { get; } = new(ReferenceEqualityComparer.Instance);
-
         internal HashSet<BoundType> ProblemTypes { get; } = new(ReferenceEqualityComparer.Instance);
 
         // Discovery (Binding.AssociatedInference.Discovery): the definitions the batch's written Types name, the inferring definitions it can
@@ -856,7 +860,6 @@ public sealed partial class Binding
             run.Normalized.Clear();
             run.Holes.Clear();
             run.Pairs.Clear();
-            run.CheckedTypes.Clear();
             run.ProblemTypes.Clear();
             run.Source = null;
             run.Requirement = null;

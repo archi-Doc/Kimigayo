@@ -165,7 +165,7 @@ public sealed partial class Binding
             }
 
             // SPEC 8.3.2, 8.5.2, 9.6: the Contracts the premises supply for the Type, each non-Alias row of Enumerate's rows (the use is
-            // judged); the reader (IsSelectionCandidate, NamesReference, SameConformanceType) identifies the rest.
+            // judged); the reader (SameFoundReference, SameConformanceType) identifies the rest.
             var start = this.premiseRows.Count;
             classes = this.PremiseRows(type, scope, this.premiseRows);
             for (var i = start; i < this.premiseRows.Count; i++)
@@ -208,10 +208,10 @@ public sealed partial class Binding
                         source ??= searching;
                     }
                     else if (!ReferenceEquals(found, associated) || !IsBoundContractReference(foundReference!) ||
-                        !this.IsSelectionCandidate(candidate, type, foundReference!, foundReference!.Type, scope, site))
+                        !this.SameFoundReference(candidate, foundReference!, type, scope, site))
                     {
                         // SPEC 8.5.1: paths with equal bindings count once, so a reference naming the earlier match's conformance (one
-                        // bound reference at `type` in `scope`, SelectionMembers) names the same associated Type; any other is an alternative.
+                        // bound reference at `type` in `scope`, SameFoundReference) names the same associated Type; any other is an alternative.
                         alternative ??= identity;
                         (this.ambiguousAssociatedMatches ??= new()).Add(new(found, foundReference!));
                         this.ambiguousAssociatedMatches.Add(identity);
@@ -220,6 +220,15 @@ public sealed partial class Binding
             }
         }
     }
+
+    // SPEC 8.5.1: two keyed shapes SearchAssociated found name one conformance when they are of one declaration and one key, at `type`'s
+    // arguments, is one Type with the other in `scope` (SameConformanceType; PLAN G798). Keys, not instances: a key's Contract Self stays,
+    // so an unqualified name over a refinement-implied and an explicit identity of one Contract stays ambiguous (DECISIONS R4-M253's
+    // limit). Removed when SearchAssociated's keys are instantiated on both sides.
+    private bool SameFoundReference(BindingSymbol candidate, BindingSymbol found, BoundType type, BindingScope scope, QuerySite site)
+        => ReferenceEquals(candidate.Declaration, found.Declaration) && (ReferenceEquals(candidate.Type, found.Type) ||
+            (candidate.Type is { } formal && ReferenceEquals(formal.Symbol, found.Type!.Symbol) && this.StoredType(formal, type) is { } at &&
+                this.SameConformanceType(at, found.Type, scope, site)));
 
     // SPEC 9.7.3, 8.5.2, 8.8.2: a nested Type named through a Core qualifier also resolves as an associated Type when the qualifier's
     // applied Type has one of that name with conformance evidence: a premise, or a conformance with a declared path without premises,
@@ -511,8 +520,18 @@ public sealed partial class Binding
         var associated = TypeSpelling(name!) is { } spelling ? this.FindAssociated(self, scope, spelling, qualifier, clause, out search) : null;
         var candidates = 0;
         BoundConformance? selected = null;
-        if (associated is null || (owner.Declaration is not ContractKoto &&
-            (selected = this.SelectConformance(self, search.Reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!, scope, clause, out candidates)) is null))
+
+        // SPEC 8.6.1: a key a conformance's shape supplied (search.Source; at `self`'s own arguments, so StoredType is the identity there)
+        // names its conformance by its instance (ConformanceInstance), as the selection reads every member; a qualifier's or a premise's
+        // reference is in `self`'s terms as written.
+        if (associated is not null && owner.Declaration is not ContractKoto)
+        {
+            var selector = search.Reference ?? qualifier ?? associated.Scope.Owner.BoundSymbol!;
+            var reference = !IsBoundContractReference(selector) ? null : search.Source is not null ? this.ConformanceInstance(selector.Type!, self) : selector.Type;
+            selected = this.SelectConformance(self, selector, reference, scope, clause, out candidates);
+        }
+
+        if (associated is null || (owner.Declaration is not ContractKoto && selected is null))
         {
             // SPEC 23.1.2: FindAssociated may have recorded the Name's ambiguity at this clause first (SPEC 8.5.2) and found nothing, which
             // this verdict reads: the slot's first failure keeps it derived until R7-E5's per-problem inputs (D-924; probe q1). A miss
@@ -951,21 +970,23 @@ public sealed partial class Binding
         return found;
     }
 
-    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): the members of `associated`'s conformance at a root path's Self in its scope (SelectionMembers,
-    // one conformance: one bound reference, at most one declared directly) have one associated Type, `binding`, the set's binding: each
-    // member's identity of it is keyed on the path, its own binding joining the set's for the pass (AssociatedBinding.Set). Two members
-    // declared directly are two conformances (8.9.1): none joins. The keys are the one statement of membership for every reader: a
-    // lookup counts a set once (AssociatedInPath), and a specification belongs to each root path whose keys name its identity (the
-    // Type-level collection, IsPathAssociated, SpecificationPart; 8.5.5 Completion: a root path's premises prove the clause's).
+    // SPEC 8.6.1, 8.9.2 (R7-C3 C3b-2): the members of `associated`'s conformance at a root path's Self in its scope (SelectionMembers of
+    // the key's instance there, ConformanceInstance; one conformance: one bound reference, at most one declared directly) have one
+    // associated Type, `binding`, the set's binding: each member's identity of it is keyed on the path, its own binding joining the set's
+    // for the pass (AssociatedBinding.Set). Two members declared directly are two conformances (8.9.1): none joins. The keys are the one
+    // statement of membership for every reader: a lookup counts a set once (AssociatedInPath, ResolveAssociated), and a specification
+    // belongs to each root path whose keys name its identity (the Type-level collection, IsPathAssociated, SpecificationPart; 8.5.5
+    // Completion: a root path's premises prove the clause's).
     private void JoinMembers(BoundConformancePath path, BoundRequirement associated, AssociatedBinding binding)
     {
         var self = this.SelfType(path.Type);
-        if (!IsBoundContractReference(associated.Contract) || this.SelectConformance(self, associated.Contract, path.Scope, path.Use, out var candidates) is null || candidates < 2)
+        if (!IsBoundContractReference(associated.Contract) || this.ConformanceInstance(associated.Contract.Type!, self) is not { } instance ||
+            this.SelectConformance(self, associated.Contract, instance, path.Scope, path.Use, out var candidates) is null || candidates < 2)
         {
             return;
         }
 
-        foreach (var member in new SelectionMembers(this, self, associated.Contract, associated.Contract.Type, path.Scope, path.Use))
+        foreach (var member in new SelectionMembers(this, self, associated.Contract, instance, path.Scope, path.Use))
         {
             BoundRequirement identity = new(associated.Symbol, member.Contract);
             if (this.KeyedBinding(path, identity) is not { } own)

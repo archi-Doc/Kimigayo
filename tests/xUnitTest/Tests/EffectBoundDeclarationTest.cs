@@ -74,7 +74,7 @@ public class EffectBoundDeclarationTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.Name == "use");
         var format = (FunctionKoto)c.Library.GetSymbol(KimiDeclarationId.Utf8Format)!.Contract!.OwnRequirement()!.Declaration;
-        Assert.Equal(confined, c.Binding.AvailableEffectBounds(format, use.Parameters[0].Type.TypeOf(), use));
+        Assert.Equal(confined, c.Binding.AvailableEffectBounds(format, use.Parameters[0].Type.TypeOf(), c.Binding.ConstraintScope(use)));
     }
 
     [Theory]
@@ -125,24 +125,47 @@ public class EffectBoundDeclarationTest
     // SPEC 23.1.2: a ContractSelector's reference (F.6.2) reads the selector alone, never the item's position, so a misplaced item's
     // selector is judged on its own and its fault is the item's second record, beside the misplacement (PLAN G769); a misplaced item
     // with a valid selector keeps one record (RejectsInvalidEffectItems). A syntax Error among the selector's Type arguments is the
-    // parser's record; the item's misplacement never rests on it in any position, and the selector's judgment reads it (a dependent).
+    // parser's record; the item's misplacement never rests on it in any position, and a selector that fails only in that argument is no
+    // fault of the item, which rests on it (`selector` null; DECISIONS R7-M150, rule W).
     [Theory]
     [InlineData("struct Plain\nenum E\n    A\n    effect (Plain).take confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "(Plain) names no Contract")]
     [InlineData(Override + "effect Missing.take confined\n        return 2\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "Missing names no Contract")]
     [InlineData(Generic + "struct S\n    effect (P).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "(P) is not a reference to P")]
-    [InlineData(Generic + "struct S\n    effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "(P<Error>) is not a reference to P", true)]
-    [InlineData(Generic + "enum E\n    A\n    effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "(P<Error>) is not a reference to P", true)]
-    [InlineData(Generic + "contract Q: P<i32>\n    func own(self: ref/Self) -> ()\n        effect (P<>).value confined\n", Misplaced, "(P<Error>) is not a reference to P", true)]
-    [InlineData(Generic + "contract Same\n    func same(self: ref/Self) -> bool\nstruct Box<T>\n    public var item: T\n    Self is Same when T is Copy\n        public func same(self: ref/Self) -> bool => true\n        effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", "(P<Error>) is not a reference to P", true)]
-    [InlineData(Generic + "func check<F>(f: F) -> ()\n    F is Callable<() -> i32>\n        effect (P<>).value confined\n    return\n", Misplaced, "(P<Error>) is not a reference to P", true)]
-    public void JudgesAMisplacedItemsSelectorOnItsOwn(string declarations, string position, string selector, bool syntaxError = false)
+    [InlineData(Generic + "struct S\n    effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", null, true)]
+    [InlineData(Generic + "enum E\n    A\n    effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", null, true)]
+    [InlineData(Generic + "contract Q: P<i32>\n    func own(self: ref/Self) -> ()\n        effect (P<>).value confined\n", Misplaced, null, true)]
+    [InlineData(Generic + "contract Same\n    func same(self: ref/Self) -> bool\nstruct Box<T>\n    public var item: T\n    Self is Same when T is Copy\n        public func same(self: ref/Self) -> bool => true\n        effect (P<>).value confined\n", "an effect item outside a Contract, original virtual function or Callable Constraint", null, true)]
+    [InlineData(Generic + "func check<F>(f: F) -> ()\n    F is Callable<() -> i32>\n        effect (P<>).value confined\n    return\n", Misplaced, null, true)]
+    public void JudgesAMisplacedItemsSelectorOnItsOwn(string declarations, string position, string? selector, bool syntaxError = false)
     {
         var c = MinimalEmissionTest.Analyze(Source + declarations + Main);
         c.Binding.ReportDiagnostics();
         var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error).ToArray();
-        Assert.Equal([position, selector], errors.Where(static x => x.Code == nameof(DiagnosticCode.InvalidEffectBound_Kd)).Select(static x => x.Label).ToArray());
+        string[] labels = selector is null ? [position] : [position, selector];
+        Assert.Equal(labels, errors.Where(static x => x.Code == nameof(DiagnosticCode.InvalidEffectBound_Kd)).Select(static x => x.Label).ToArray());
         string[] parser = syntaxError ? [nameof(DiagnosticCode.ExpectedSyntax_Kd)] : [];
         Assert.Equal(parser, errors.Where(static x => x.Code != nameof(DiagnosticCode.InvalidEffectBound_Kd)).Select(static x => x.Code).ToArray());
+    }
+
+    // SPEC 9.7, 8.11.1, 23.1.2 (DECISIONS R7-M150; PLAN G533): a selector's written Type arguments bind whatever its head and the item's
+    // position, each reporting its own failure. A selector that fails only in its arguments is no fault of the item, which rests on the
+    // first failed one (f03, two arguments); the arity and a head naming no Contract stay the item's own records (e01, f01, `Nope`), and
+    // a misplaced item keeps its placement record. Its twins: a valid selector, misplaced and in place.
+    [Theory]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Take<Missing>.take confined\n", new[] { "UnresolvedBinding_Kd Missing" })]
+    [InlineData("contract Take<U, V>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32, i32>\n    effect Take<Missing1, Missing2>.take confined\n", new[] { "UnresolvedBinding_Kd Missing1", "UnresolvedBinding_Kd Missing2" })]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Take<i32, Missing>.take confined\n", new[] { "InvalidEffectBound_Kd effect Take<i32, Missing>.take confined", "UnresolvedBinding_Kd Missing" })]
+    [InlineData("struct S<U>\ncontract Take\n    func take(self: ref/Self)\ncontract QuietTake: Take\n    effect S<Missing>.take confined\n", new[] { "InvalidEffectBound_Kd effect S<Missing>.take confined", "UnresolvedBinding_Kd Missing" })]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Nope<Missing>.take confined\n", new[] { "InvalidEffectBound_Kd effect Nope<Missing>.take confined", "UnresolvedBinding_Kd Missing" })]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\nstruct S\n    effect Take<Missing>.take confined\n", new[] { "InvalidEffectBound_Kd effect Take<Missing>.take confined", "UnresolvedBinding_Kd Missing" })]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\nstruct S\n    effect Take<i32>.take confined\n", new[] { "InvalidEffectBound_Kd effect Take<i32>.take confined" })]
+    [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Take<i32>.take confined\n", new string[0])]
+    public void BindsTheSelectorsTypeArgumentsOnEveryPath(string declarations, string[] records)
+    {
+        var c = MinimalEmissionTest.Analyze(Source + declarations + Main);
+        c.Binding.ReportDiagnostics();
+        var errors = TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(records, errors.Select(static x => $"{x.Code} {x.Text}").Order(StringComparer.Ordinal).ToArray());
     }
 
     // SPEC F.6.2 (PB3, F's ruling 16): a ContractSelector's group holds a ContractReference, a NamedReference, so a group or a Semantics

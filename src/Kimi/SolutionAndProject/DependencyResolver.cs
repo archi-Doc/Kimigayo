@@ -9,7 +9,7 @@ namespace Kimi;
 
 internal sealed record DependencySource(string LogicalPath, SourceContent Content);
 
-internal sealed record DependencyInput(string Path, ProjectFile Configuration, byte[] ConfigurationBytes, DependencySource[] Sources);
+internal sealed record DependencyInput(string Path, ProjectFile Configuration, DependencySource[] Sources);
 
 internal sealed class DependencyNode(string key, DependencyInput input, int parent, string referenceName)
 {
@@ -35,7 +35,7 @@ internal readonly record struct ResolutionFailure(string Code, string Message);
 
 internal sealed record DependencyResolution(DependencyPartition Product, DependencyPartition Test);
 
-/// <summary>Resolves exact Project graphs from one attempt's fixed local input bytes.</summary>
+/// <summary>Resolves exact Project graphs from one attempt's fixed local inputs; a given root is the project's loaded configuration.</summary>
 internal sealed class DependencyResolver
 {
     private readonly Dictionary<string, DependencyInput?> inputs = new(SourceIdentity.PathComparer); // null: the load failed
@@ -44,7 +44,7 @@ internal sealed class DependencyResolver
     private readonly CheckInputSource source;
     private string target;
     private string? rootPath;
-    private byte[]? rootConfiguration;
+    private ProjectFile? root;
 
     private DependencyResolver(string target, string languageVersion, CancellationToken cancellationToken, CheckInputSource source)
     {
@@ -54,13 +54,13 @@ internal sealed class DependencyResolver
         this.source = source;
     }
 
-    internal static DependencyResolution Resolve(string projectPath, string target, string languageVersion, CancellationToken cancellationToken = default, byte[]? rootConfiguration = null, bool includeTests = true, CheckInputSource? source = null)
+    internal static DependencyResolution Resolve(string projectPath, string target, string languageVersion, CancellationToken cancellationToken = default, ProjectFile? root = null, bool includeTests = true, CheckInputSource? source = null)
     {
         var resolver = new DependencyResolver(target, languageVersion, cancellationToken, source ?? CheckInputSource.Disk);
-        if (rootConfiguration is not null)
+        if (root is not null)
         {
             resolver.rootPath = Path.GetFullPath(projectPath);
-            resolver.rootConfiguration = rootConfiguration;
+            resolver.root = root;
         }
 
         var product = resolver.ResolvePartition(projectPath, false);
@@ -252,15 +252,14 @@ internal sealed class DependencyResolver
             return new([], [.. failures]);
         }
 
-        if (this.target.Length == 0)
+        // IMPL 20.3: the root's target is its selection (ProjectFile.SelectTarget), whose failure is the partition's.
+        var (target, failure) = root.Configuration.SelectTarget(this.target);
+        if (failure is not null)
         {
-            if (root.Configuration.Targets.Length != 1)
-            {
-                return new([], [new("TargetSelection", "Dependency resolution requires one configured target or an explicit --Target.")]);
-            }
-
-            this.target = root.Configuration.Targets[0];
+            return new([], [new("TargetSelection", failure)]);
         }
+
+        this.target = target!;
 
         var identities = new Dictionary<(string Id, string Version), int>();
         var paths = new HashSet<string>(this.inputs.Comparer) { root.Path };
@@ -369,7 +368,9 @@ internal sealed class DependencyResolver
     // Loads one project; each failure is recorded and the node is not created (its children depend on it). A failed load is
     // remembered, so a project that several references reach is reported once (SPEC 23.1.2). Only the load's own calls are classified,
     // each where it reads (SPEC 23.2.3, PLAN G1010): the path's naming and each read (CheckInputSource.IsReadFailure), and the
-    // configuration's parse and rules (ProjectFile.Load); any other exception is the compiler's and ends the project's own result.
+    // configuration's parse and rules (ProjectFile.Load's one type); any other exception is the compiler's and ends the project's own
+    // result. A project's root is its loaded configuration (Project.ProjectFile, given by Project.BuildTarget), neither read nor parsed
+    // again; restore's root is loaded here as every other node is. The configuration's rules below run for every node.
     private DependencyInput? Load(string path, List<ResolutionFailure> failures)
     {
         this.cancellationToken.ThrowIfCancellationRequested();
@@ -387,36 +388,34 @@ internal sealed class DependencyResolver
             return input;
         }
 
-        byte[] bytes;
-        ProjectFile? file;
-        try
-        {
-            bytes = this.rootConfiguration is not null && this.inputs.Comparer.Equals(path, this.rootPath)
-                ? this.rootConfiguration : this.source.ReadAllBytes(path);
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            return Unloaded(ex);
-        }
-
-        try
-        {
-            file = ProjectFile.Load(bytes);
-        }
-        catch (ProjectConfigurationException ex)
-        {
-            Invalid(path, ex.Failures, failures);
-            return this.inputs[path] = null;
-        }
-        catch (TinyhandException ex)
-        {
-            return Unloaded(ex);
-        }
-
+        var file = this.root is not null && this.inputs.Comparer.Equals(path, this.rootPath) ? this.root : null;
         if (file is null)
         {
-            failures.Add(new("InvalidConfiguration", $"Empty Project configuration: '{path}'."));
-            return this.inputs[path] = null;
+            byte[] bytes;
+            try
+            {
+                bytes = this.source.ReadAllBytes(path);
+            }
+            catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+            {
+                return Unloaded(ex);
+            }
+
+            try
+            {
+                file = ProjectFile.Load(bytes);
+            }
+            catch (ProjectConfigurationException ex)
+            {
+                Invalid(path, ex.Failures, failures);
+                return this.inputs[path] = null;
+            }
+
+            if (file is null)
+            {
+                failures.Add(new("InvalidConfiguration", $"Empty Project configuration: '{path}'."));
+                return this.inputs[path] = null;
+            }
         }
 
         var directory = Path.GetDirectoryName(path)!;
@@ -455,7 +454,7 @@ internal sealed class DependencyResolver
             }
         }
 
-        input = new(path, file, bytes, sources.ToArray());
+        input = new(path, file, sources.ToArray());
         this.inputs.Add(path, input);
         return input;
 

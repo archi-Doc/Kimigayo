@@ -294,6 +294,9 @@ public static partial class Parser
     /// <returns>The list, or <see langword="null"/> when it is not closed; the header is then dropped.</returns>
     private static ParameterList? ParseParameterList(ref TokenReader reader, FunctionForm form)
     {
+        // Each parameter is a delimiter region of its own, as an argument is (SPEC F.4.4), so a default's if or body lies in no
+        // enclosing body or header; the list's nesting levels are unchanged.
+        var region = reader.EnterRegion();
         List<FunctionParameterKoto>? parameters = null;
         var nameBoundary = -1;
         var afterComma = false;
@@ -389,7 +392,7 @@ public static partial class Parser
                     RecoverItem(ref reader, parameter.DefaultValue ?? parameter.Type, cause);
                 }
 
-                SkipParameter(ref reader);
+                reader.SkipListItem();
                 reader.TryConsume(TokenKind.Comma);
             }
 
@@ -399,7 +402,9 @@ public static partial class Parser
             }
         }
 
-        if (reader.ExpectCloser(TokenKind.CloseParenthesis, out var close) is not null && close == default)
+        var unclosed = reader.ExpectCloser(TokenKind.CloseParenthesis, out var close);
+        reader.RestoreRegion(region);
+        if (unclosed is not null && close == default)
         {
             return null; // The list ended without a closer, written or supplied by the tokenizer.
         }
@@ -429,7 +434,7 @@ public static partial class Parser
         parameter = null;
         if (!reader.TryReadName(out var externalName, out var externalNameSpan))
         {
-            SkipParameter(ref reader);
+            reader.SkipListItem();
             return false;
         }
 
@@ -455,7 +460,7 @@ public static partial class Parser
         var internalNameSpan = externalNameSpan;
         if (reader.TryConsume(TokenKind.EqualsGreaterThan) && !reader.TryReadName(out internalName, out internalNameSpan))
         {
-            SkipParameter(ref reader);
+            reader.SkipListItem();
             return false;
         }
 
@@ -476,7 +481,7 @@ public static partial class Parser
         {
             // The recovery Type stands for the missing annotation; the rest of the parameter is skipped (SPEC 23.1.2).
             parameterType = new ErrorKoto(ref reader, new SourceSpan(reader.PreviousSyntaxEnd, 0)) { Cause = reader.Expect(SyntaxForm.ParameterType) };
-            SkipParameter(ref reader);
+            reader.SkipListItem();
         }
 
         Koto? defaultValue = null;
@@ -501,9 +506,6 @@ public static partial class Parser
         };
         return true;
     }
-
-    private static void SkipParameter(ref TokenReader reader)
-        => reader.SkipListItem();
 
     /// <summary>Parses the result Type after a function header's arrow; a line that ends at the arrow leaves a recovery Type.</summary>
     private static Koto ParseFunctionReturnType(ref TokenReader reader, SourceSpan arrow)
