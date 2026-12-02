@@ -6,7 +6,6 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -1168,7 +1167,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.All(staged, static x => Assert.Equal(x.Sha256, ArtifactFiles.Hash(x.Path)));
-        var allow = DenyCreatingFiles(new DirectoryInfo(paths.Native));
+        var allow = TestFolder.Deny(new DirectoryInfo(paths.Native), FileSystemRights.CreateFiles);
         try
         {
             Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -1200,7 +1199,7 @@ public sealed class NativeToolchainTest : IDisposable
         var project = await this.Codec("codec", true);
         Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
         var folder = ArtifactPaths.Create(project, TargetProfile.Windows).Native;
-        var allow = DenyCreatingFiles(new DirectoryInfo(folder));
+        var allow = TestFolder.Deny(new DirectoryInfo(folder), FileSystemRights.CreateFiles);
         try
         {
             Assert.False(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -2079,23 +2078,6 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.False(File.Exists(Path.Combine(this.directory, "out", "Hello.O2.exe")));
-    }
-
-    // Denies the current user creating files in the folder, by a rule its files do not inherit, and returns the action that removes the
-    // rule again (LC3 S1's row 3 and C-508 M1).
-    [SupportedOSPlatform("windows")]
-    private static Action DenyCreatingFiles(DirectoryInfo folder)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
-        var security = folder.GetAccessControl();
-        security.AddAccessRule(rule);
-        folder.SetAccessControl(security);
-        return () =>
-        {
-            security.RemoveAccessRule(rule);
-            folder.SetAccessControl(security);
-        };
     }
 
     // The pair's IR asks LLVM to warn of every stack frame ("warn-stack-size"="0" in the functions' attribute group) and its manifest

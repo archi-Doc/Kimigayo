@@ -234,23 +234,15 @@ public sealed partial class Binding
 
     // The receiver (index == argumentCount) or argument whose adapted Type is fitted to its completed parameter Type; a selected input's
     // located limits are judged first (JudgeSelectedInput): a Borrow of a static root fails it, its relations (SPEC 11.8, a fit to static)
-    // waiting for P42, and the bare Reborrow rule's Shortened Reborrow is recorded beside it, its fit judged.
-    // An implicit exclusive Borrow (a receiver's, SPEC 7.3) of a `during self` layer's Place or an enclosing one is the allowlist's
-    // Origin relation problem (JudgeHolderPlace; SPEC 5.7, DECISIONS R4-M110), which leaves the input Resolved and its fit judged.
+    // waiting for P42, and the bare Reborrow rule's Shortened Reborrow and an implicit exclusive Borrow of an owning raw layer's Place
+    // (SPEC 5.7 J4) are recorded beside it, its fit judged.
     private void JudgeCallFit(FunctionKoto selected, in FnSig signature, ReadOnlySpan<BoundArgumentOperation> operations, int argumentCount, int index)
     {
         var operation = operations[index];
-        if (operation is { Source: { } source, ParameterType: { } mode })
+        if (operation is { Source: { } source, ParameterType: { } mode } &&
+            this.JudgeSelectedInput(source, operation.Kind, mode.Semantics, operation.SourceType, operation.AdaptedType))
         {
-            if (this.JudgeSelectedInput(source, operation.Kind, mode.Semantics, operation.SourceType, operation.AdaptedType))
-            {
-                return;
-            }
-
-            if (operation.Kind == ArgumentOperationKind.Borrow && IsExclusive(mode.Semantics))
-            {
-                this.JudgeHolderPlace(source, null, source);
-            }
+            return;
         }
 
         if (operation is not { Source: { } at, AdaptedType: { } adapted, ParameterType: { } parameter } ||

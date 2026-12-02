@@ -125,14 +125,14 @@ public sealed partial class Binding
 
         // Formation's own relation, at its use and in no comparison (default).
         var at = new UseScope(use);
-        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin && !this.ProvesOriginOutlives(origin, outer, use, condition | RequiredCondition(slot)))
+        if (this.StoredSlot(type, ref at, out var slot, default) is { } origin && !this.ProvesOriginOutlives(origin, outer, use, this.formingBody, condition | RequiredCondition(slot)))
         {
             return false;
         }
 
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            if (!this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, condition))
+            if (!this.ProvesOriginOutlives(type.OriginArguments[i], outer, use, this.formingBody, condition))
             {
                 return false;
             }
@@ -213,7 +213,7 @@ public sealed partial class Binding
         // A premise of formation at its use, in no comparison (default).
         var at = new UseScope(use);
         if (this.WellFormedLayer(premise, ref at, default) is { Condition: not ulong.MaxValue } layer && (condition & layer.Condition) == layer.Condition &&
-            StoresTypeArgument(layer.Target, type) && this.ProvesOriginOutlives(layer.Outer, outer, use, condition))
+            StoresTypeArgument(layer.Target, type) && this.ProvesOriginOutlives(layer.Outer, outer, use, this.formingBody, condition))
         {
             return true;
         }

@@ -19,14 +19,14 @@ namespace Kimi.Compiler;
 //   slot an unanswered one (CallRetention.Limit, A5's OwnershipDepthLimit_Kd at the call, R4-M153), never a silent stop; the named
 //   limits a layer's Origin's limit marks give (Marks, one reader of Binding.AtomMarks; LimitsDeclared, LimitsBinder: A5's false,
 //   retention's binder reading with no members); the Origin a `during self` layer is read with at a Place (ReadHolder); a layer's
-//   OwnedOrigins member (OwnedOrigin); the relations with an unstated end (UnstatedRelation, rulings S4); the allowlist of a `during self`
-//   layer's Place reached through no dereference (JudgeHolderPlace, OQ-R1 (a)), which with ReadHolder reads one decision, whether a
-//   constructor's or drop's receiver holds the layer (ReceiverHolds); the borrows keeping a declared slot (Keepers, D15);
+//   OwnedOrigins member (OwnedOrigin); the relations with an unstated end (UnstatedRelation, rulings S4); whether a write puts a pointer
+//   in a `during self` layer (JudgeHolderWrite, R7-M195); whether a constructor's or drop's receiver holds the layer it reads
+//   (ReceiverHolds); the borrows keeping a declared slot (Keepers, D15);
 //   and a Type with every raw layer's Origin dropped (WithoutRawOrigins): AdtDef's view of an instance's stored Types (Instance,
 //   design-final §15; its kept parts keep them, DECISIONS BU-41); the old analysis's view at its Type intake (the D5 exception, the
 //   owner's Q-O3, DECISIONS BU-24) went with that analysis at R6-check H10b.
 // - Inputs: bound Types; a declaration's schema and keepers after the requirement fixed point; a signature's input Types; PathOrigin.
-// - Outputs: raw Origins, steps, member borrows, relation verdicts and the OriginRelation failure facts of the allowlist.
+// - Outputs: raw Origins, steps, member borrows, relation verdicts and a write's HolderWrite.
 // - Invariants: Holder only in declared Field and payload Types, which every read replaces, and in an instance's kept parts, whose
 //   readers read a raw layer by its step only (TyCtxt.StoredParts, DECISIONS BU-41), never in AdtDef's stored Types; Unstated in
 //   relations and their records and, marking a layer its declaration writes without `during`, on raw layers of an instance's kept parts

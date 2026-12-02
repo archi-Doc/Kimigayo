@@ -99,7 +99,11 @@ public sealed partial class Binding
 
         if (node is BinaryKoto binary)
         {
-            binary.ComparisonActive = false;
+            if (Parser.IsComparison(binary.Akind))
+            {
+                binary.ComparisonActive = false;
+            }
+
             if (binary.ArithmeticStorage is { } arithmetic)
             {
                 arithmetic.Active = false;

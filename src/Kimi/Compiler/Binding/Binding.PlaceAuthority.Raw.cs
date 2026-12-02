@@ -9,7 +9,8 @@ namespace Kimi.Compiler;
 // classification, the conversions, the unsafe-context rule and the HIR publisher read; and what a Place's path reaches (PathOrigin),
 // in one walk over NextPathStep:
 // the Origin it is reached through, which a `during self` layer is read with (ReadHolder) and a typed path states (BindAddress), and
-// the stored Field it is or lies inline in, which the allowlist of a layer reached through no dereference judges (JudgeHolderPlace).
+// the stored Field it is or lies inline in, which a write to a layer (HolderPlace) and an exclusive borrow of one (OwningLayerBorrow, the
+// verdict of J4) read.
 // Each walks syntax only, every step to a strict descendant, so it has no bound of its own: a published tree's depth is at most
 // SyntaxNesting.Limit + 2 (IMPL A.4; G144-25: the generated function and its Body), and no count of steps or selections changes its
 // answer (D-932).
@@ -26,11 +27,11 @@ public sealed partial class Binding
     private static bool IsRawRoot(Koto source)
         => source is DereferenceKoto || (source is IndexKoto index && HirTables.TypeOf(index.Left) is { IsPointer: true });
 
-    // The stored Type of a Place selected in place from a stored Field: the Field's declared Type, or its element at `positions` (the
-    // leaf's selection first); null without a Field, or where a selection is not of a Tuple or fixed array.
-    private static BoundType? StoredPart(MemberAccessKoto? field, ReadOnlySpan<int> positions)
+    // The stored Type of a Place selected in place from a stored part `stored` (a stored Field's declared Type; a match position's, SPEC
+    // 5.7 J4): `stored` itself, or its element at `positions` (the leaf's selection first); null without one, or where a selection is not
+    // of a Tuple or fixed array.
+    private static BoundType? StoredPart(BoundType? stored, ReadOnlySpan<int> positions)
     {
-        var stored = field?.BoundSymbol?.Type;
         for (var i = positions.Length - 1; i >= 0 && stored is not null; i--)
         {
             var inline = stored.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray && positions[i] < stored.Components.Count;
@@ -136,12 +137,19 @@ public sealed partial class Binding
             {
                 // Read once at the Place (the owner's O-385 (a)): a `let` region of its body as its value (PLAN G492-a (ii)).
                 var origin = reached.Origin is { } layer ? this.RegionValueAtUse(layer, place) : null;
-                return reached with { Origin = origin, Field = field, Stored = StoredPart(field, positions[..Math.Max(selected, 0)]) };
+                return reached with { Origin = origin, Field = field, Stored = StoredPart(field?.BoundSymbol?.Type, positions[..Math.Max(selected, 0)]) };
             }
 
             source = next;
         }
     }
+
+    // SPEC 5.7 J4 (DECISIONS R7-M195): an exclusive borrow of a Place whose stored part `stored` (PathOrigin's Stored for an expression
+    // Place, a match position's for a `uniq` binding, PositionStored) is or holds an owning raw layer is OwningLayerBorrow, on every path
+    // and in an unsafe context too: the one statement of J4. Null where it holds none. It records nothing (the borrow-final sites record
+    // beside the borrow).
+    private BindingFailure? OwningLayerBorrow(BoundType? stored)
+        => stored is not null && this.HoldsHolder(stored) ? BindingFailure.OwningLayerBorrow : null;
 
     // One step of PathOrigin: what a step that ends the walk reaches, null for one the walk continues past.
     private RawPath? Dereference(PathStep step, Koto source, Koto next)
@@ -154,7 +162,7 @@ public sealed partial class Binding
                 return this.Reached(layer);
             case PathStep.UserIndex when this.IndexerCall(source, exclusive: false)?.BoundType is { } element:
                 return this.Reached(element);
-            case PathStep.SliceElement when (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0]) is { } slice:
+            case PathStep.SliceElement when (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType) is { } slice:
                 return this.Dereferenced(slice);
             case PathStep.Receiver when source.BoundSymbol is { } receiver:
                 return new(false, this.ReceiverOrigin(receiver));

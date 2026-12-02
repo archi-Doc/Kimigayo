@@ -455,6 +455,25 @@ public sealed partial class Binding
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
     }
 
+    // SPEC 5.7 J4: the one recorder of an exclusive borrow at a borrow-final site (an explicit borrow's conversion, its case row, a selected
+    // input's implicit Borrow, a `uniq` match binding): PlaceAuthority's verdict over the borrowed Place's stored part (OwningLayerBorrow),
+    // recorded beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and what holds the layer (role 1,
+    // "layer": the stored Field's name, or the Case of a payload position, which has no Field).
+    private void RecordOwningLayerBorrow(BoundType? stored, Koto place, Koto? layer, Koto at)
+    {
+        if (this.OwningLayerBorrow(stored) is { } denial)
+        {
+            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(layer!), 1)]);
+        }
+    }
+
+    // An expression Place's: its stored part in its stored Field (PathOrigin).
+    private void RecordOwningLayerBorrow(Koto place, Koto at)
+    {
+        var path = this.PathOrigin(place);
+        this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
+    }
+
     // The one recorder of a bare Place that needs its acquisition spelled (TransferRequired or ExclusiveBorrowRequired; SPEC 15.1.5),
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases
@@ -670,11 +689,11 @@ public sealed partial class Binding
     // limit, not a missing Name (DIAGNOSTICS.md rule 3): a Property requirement whose combined identities or access path are not yet
     // supported. A declaration this implementation does not support is written `#Unsupported` and never missed (UnsupportedUses).
     private BindingFailure MissingFailure(Koto name, BindingFailure missing)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
 
     // The premise rows' reading of a requirement member's miss (RequirementGroup.Read), which the miss's record reads.
     private IdentityClasses? RequirementRead(Koto name)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) ? group.Read : null;
+        => this.requirementGroups.TryGetValue(name, out var group) ? group.Read : null;
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's

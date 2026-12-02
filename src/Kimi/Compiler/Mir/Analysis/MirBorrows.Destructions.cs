@@ -39,7 +39,7 @@ internal sealed partial class MirBorrows
 {
     private const int Reborrowed = -2; // receivers: a destroyed Place past a borrow or raw Deref, whose receiver is its Reborrow (DropReceiver).
 
-    // By case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    // By case Type and the view's cases of the binders it reads (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
     private readonly List<(CallRetention Row, PlaceKey Receiver)> dropRows = []; // The composed retentions and receiver keys, dropsOf's ranges.
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
@@ -249,7 +249,7 @@ internal sealed partial class MirBorrows
         else if (AdtDef.DestructorSymbol(type) is { } destructor)
         {
             this.Work++;
-            this.dropRows.Add((types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, []), types.DestructionReceiverKey(type)));
+            this.dropRows.Add((types.Retains(destructor, types.Synthesized(destructor, type, [], []), definition, cases.View), types.DestructionReceiverKey(type)));
             return MirTypes.Parts(types, type, cases.View, ref composer, depth);
         }
 

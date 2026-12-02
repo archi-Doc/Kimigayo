@@ -28,7 +28,7 @@ public class ArchitectureRulesTest
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
         "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=4;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
+        "Binding/Binding.RawOrigins.Borrows.cs=2;Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
         "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
@@ -171,7 +171,7 @@ public class ArchitectureRulesTest
         "Binding.ArgumentOperations.cs:AdaptInput=2 kind",
         "Binding.ArgumentOperations.cs:AdaptInput=2 sufficient",
         "Binding.ArgumentOperations.cs:AdaptedAt=1 unchanged",
-        "Binding.ArgumentOperations.cs:SharedReferenceThroughLayers=1 sufficient",
+        "Binding.ArgumentOperations.cs:ReachesReferent=1 sufficient",
         "Binding.ArithmeticContracts.cs:NotString=1 kind",
         "Binding.ArithmeticOperators.cs:TryArithmetic=1 sufficient",
         "Binding.ArrayInference.cs:ArrayElementEvidence=1 kind",
@@ -725,11 +725,11 @@ public class ArchitectureRulesTest
     // declaration and its meet recursion. An Origin relation becomes a Binding record only through its entry points, counted at their
     // call sites whatever form constructs the relation (their declarations included): RecordOrigin with a relation (V5: the declaration
     // judge's JudgeDeclaredRelation and PublishCallRelations, over JudgeDeclarationPosition's callRelationScratch), RecordResolvedOrigin
-    // (V6, an Unstated end; V7, a holder place) and the Owned record's kept OriginRecord (OJ3's judged `origin outlives static`,
-    // R7-M123). A contract record (`new(null, ...)`) and the A5 adapter's facts (Compilation.Publication) are not counted. A further site
-    // fails here until its row is reviewed.
+    // (V6, an Unstated end) and the Owned record's kept OriginRecord (OJ3's judged `origin outlives static`, R7-M123); an owning layer's
+    // exclusive borrow is an access denial (OwningLayerBorrow_Kd, SPEC 5.7 J4), no Origin record. A contract record (`new(null, ...)`) and
+    // the A5 adapter's facts (Compilation.Publication) are not counted. A further site fails here until its row is reviewed.
     [InlineData("The relation judge's call sites (OJ1, OJ3, OJ4)", "src", @"\bJudgeOriginRelation\(", "Kimi/Compiler/Binding/Binding.OriginClauses.cs=2;Kimi/Compiler/Binding/Binding.OriginProof.cs=6;Kimi/Compiler/Binding/Binding.OwnedConversions.cs=1;Kimi/Compiler/Binding/Binding.TypeRelations.Walk.cs=1")]
-    [InlineData("Binding's Origin relation records (V5, V6, V7, OJ3)", "src/Kimi/Compiler", @"\bRecord(?:Resolved)?Origin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=3;Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1;Binding/Binding.RawOrigins.Holder.cs=1")]
+    [InlineData("Binding's Origin relation records (V5, V6, OJ3)", "src/Kimi/Compiler", @"\bRecord(?:Resolved)?Origin\((?![^,()]*, new\(null\b)|\bcallRelationScratch\.Add\(|\bKeep\(new OriginRecord\((?!null\b)", "Binding/Binding.CallRelations.Records.cs=3;Binding/Binding.Obligations.cs=1;Binding/Binding.OriginClauses.cs=2;Binding/Binding.OwnedConversions.cs=1")]
     // The identity limit's contract (SPEC 8.3.3; G1406-64, G1406-65; Binding.TypeIdentity's ReadIdentityLimit): only a judgment's
     // record writer refuses, over the reading its own answer read, and a judge in the proof channel; no reader or search step does,
     // except HandedSignatures' in-pass verdict over a cut walk (Retention, G1406-65 11b). RefuseProof's callers are ReadIdentityLimit

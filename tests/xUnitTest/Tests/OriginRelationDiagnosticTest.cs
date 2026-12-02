@@ -245,6 +245,15 @@ public partial class OriginRelationDiagnosticTest
     // SPEC 3.5.1, 10.1 step 1 (PLAN G757): so is one passed bare at a parameter that is no reference; the call's result carries it.
     [InlineData(Id + "func leak(p: uniq/(uniq/i32 during a) during b) -> uniq/i32 during a => id(p@follow)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(p@follow)", "requires b outlives a, which is not proven")]
     [InlineData(Id + View + "func leak(h: uniq/(H2 during a) during s) -> objuniq/P during a => id(h.o)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(h.o)", "requires s outlives a, which is not proven")]
+    // SPEC 7.3.3, 9.6.1, 15.6.3: so is a Receiver Expression's result through layers over an object handle or view, met up to and
+    // including the first shared layer: an objuniq view through ref, stored in a Field, a projected base, an exclusive result, two
+    // exclusive layers over obj, and a meet that stops at ref b.
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: ref/(objuniq/Node during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + ReferenceLayerAdaptationTest.KeptView + "func f(r: ref/(objuniq/Node during a) during b, dst: uniq/(Keep during a) during c) => dst.v = r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectBase + "func f(r: ref/(objuniq/Leaf during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(objuniq/Node during a) during b) -> uniq/i32 during a => r.slot()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.slot()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(uniq/(obj/Node) during a) during b) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq/(ref/(objuniq/Node during a) during b) during c) -> ref/i32 during a => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
     public void ABorrowThroughLayersIsContainedInEach(string body, string code, string text, string label)
     {
         var source = body + Main;

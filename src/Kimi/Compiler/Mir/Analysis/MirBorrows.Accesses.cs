@@ -14,7 +14,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // Observation's scratch.
-    // Destruction's, by case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    // Destruction's, by case Type and the view's cases of the binders it reads (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirOutcome> destructions = [];
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
     private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).

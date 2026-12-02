@@ -29,18 +29,17 @@ public class CompilerFunctionReferenceTest
     public void ExecutesRawAllocation(string name, string source)
         => ScalarEmissionTest.EmitFixture("CompilerReference" + name, source, string.Empty);
 
-    // SPEC 5.7, 15.6.4 (DECISIONS R4-M95 D6; R6-check H3b's 1r): `make`'s `raw/u8` result has no Origin, so it may retain every argument,
-    // and `p` keeps the Loan of the function reference's temporary past the temporary's end. The old analysis accepted and ran this program
-    // (ExecutesRawAllocation's former Callable row); since the MIR decides acceptance (H5, DECISIONS R5-M185) check rejects it with A5's
-    // record at the temporary and generation refuses it.
+    // SPEC 5.7, 15.6.4 (S2-h2 removes R′, the retention of every argument by a result whose raw layer states no Origin; DECISIONS R4-M95
+    // D6 and R6-check H3b's 1r read R′): `make`'s `raw/u8` result states no Origin and retains nothing, so `p` keeps no Loan of the
+    // function reference's temporary past the temporary's end. Valid from B1a (rejected with A5's record at the temporary while R′ held),
+    // as the old analysis accepted and ran it (ExecutesRawAllocation's former Callable row): check accepts it and it generates.
     [Fact]
-    public void AnOriginlessRawResultKeepsAFunctionReferenceTemporarysLoan()
+    public void AnOriginlessRawResultKeepsNoLoanOfAFunctionReferencesTemporary()
     {
         var c = MinimalEmissionTest.Analyze("func make<F>(f: ref/F) -> raw/u8\n    F is Callable<(isize) -> raw/u8>\n    return f(2)\nlet p = make(Raw.allocate<u8>)\nunsafe => Raw.release(p)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.False(c.Accepts);
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, new("Raw.allocate<u8>")));
-        Assert.False(c.Generate(TextWriter.Null));
+        Assert.True(c.Accepts, MinimalEmissionTest.Describe(c));
+        Assert.True(c.Generate(TextWriter.Null));
     }
 
     [Theory]

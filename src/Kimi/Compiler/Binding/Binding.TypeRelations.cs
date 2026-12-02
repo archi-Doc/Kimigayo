@@ -133,7 +133,7 @@ public sealed partial class Binding
             {
                 // A required per-call Origin relates to another only through the required signatures' own well-formedness; a local
                 // region at the longer end is the comparison's one decision's (LeavesBodyRows, the L1 lift), on the written ends.
-                return binding is not null && (binding.ProvesOriginOutlives(longer, shorter, use!, comparison, condition) ||
+                return binding is not null && (binding.ProvesOriginOutlives(longer, shorter, use!, binding.formingBody, comparison, condition) ||
                     binding.LeavesBodyRows(writtenLonger, writtenShorter, use!, comparison, condition, null));
             }
 
