@@ -58,7 +58,7 @@ public partial class Project
         // SPEC 23.2.3 (PLAN G1010): only the load's own calls are classified, each where it reads: the path's naming, the file's read and
         // the source listing (CheckInputSource.IsReadFailure), and the configuration text's parse and rules (ProjectFile.Load's one type,
         // ProjectConfigurationException). Any other exception is the compiler's and ends the caller's result as Faulted (the check entry's
-        // CheckService.Load).
+        // CheckService.Load and the text entry's Solution.LoadProject).
         project = default;
         string fullPath;
         byte[] bytes;
