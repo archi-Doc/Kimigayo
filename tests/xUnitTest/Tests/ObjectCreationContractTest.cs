@@ -129,7 +129,7 @@ public class ObjectCreationContractTest
     {
         var c = CompilationTestHelper.BindSuccess("func make() -> obj/i32\n    return 7@obj\n");
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>().Select(c.Binding.CreationOf).OfType<InvocationKoto>().Single();
-        Assert.IsNotType<GenericsKoto>(call.Method);
+        Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal("i32", CompilationTestHelper.PinnedTypes(call));
     }
 
