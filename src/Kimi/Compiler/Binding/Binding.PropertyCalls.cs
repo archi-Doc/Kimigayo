@@ -327,8 +327,9 @@ public sealed partial class Binding
             var function = this.AccessorFunction(accessor);
             call.Method!.BoundSymbol = function.BoundSymbol; // The accessor call's own name (above).
             Complete(call.Method!, null);
-            var operations = this.argumentOperationScratch.Rent(call.ArgumentNodes.Count + 1);
-            operations[call.ArgumentNodes.Count] = default; // Common call judgment's separate receiver slot.
+            var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
+            var operations = this.argumentOperationScratch.Rent(length + 1);
+            operations[length] = default; // Common call judgment's separate receiver slot.
             Span<int> mapping = stackalloc int[2];
             var count = 0;
             if (inputType is not null)

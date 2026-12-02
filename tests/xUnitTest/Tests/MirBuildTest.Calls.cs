@@ -59,8 +59,12 @@ public sealed partial class MirBuildTest
     [InlineData(false, 0)]
     public void APreparedOperandItsPlanDoesNotPublishIsABrokenContract(bool setter, int evaluated)
     {
-        var c = Compile("struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n" +
-            "        set(value: i32) -> () => self.stored = value\nfunc bump(counter: uniq/Counter, step: i32)\n    counter.count += step\n");
+        const string Source = "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n" +
+            "        set(value: i32) -> () => self.stored = value\nfunc bump(counter: uniq/Counter, step: i32)\n    counter.count += step\n";
+        static int Calls(MirProgram program) => program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "bump" && x.Source.Module == 0)
+            .Blocks.ToArray().Count(static x => x.Terminator.Kind == MirTerminatorKind.Call);
+        var built = Calls(Compile(Source).BuildMir());
+        var c = Compile(Source);
         var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(static x => x.ToString() == "counter.count");
         var plan = c.Binding.CallOf(c.Binding.PropertyCall(target, setter ? PropertyAccessorKind.Set : PropertyAccessorKind.Get)!)!;
         typeof(CallPlan).GetProperty(nameof(CallPlan.Evaluated), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
@@ -68,6 +72,7 @@ public sealed partial class MirBuildTest
         Assert.Empty(program.Findings);
         var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
         Assert.Equal((DiagnosticCode.InternalInvariant_Kd, SourceRef.Of(setter ? target.Parent! : target)), (record.Code, record.Subject));
+        Assert.True(Calls(program) < built); // The broken call is never built.
     }
 
     // SPEC 15.6.7: every exclusive borrow that produces an invocation's argument or receiver is reserved (TwoPhaseUniq): a written @uniq,
