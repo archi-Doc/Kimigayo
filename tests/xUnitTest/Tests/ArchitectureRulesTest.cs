@@ -581,10 +581,10 @@ public class ArchitectureRulesTest
     // read the prior state, QueryRecord the failed answer, HeaderRunningOrFailed the frame fact (G812 rulings 174, 176: TypedByHeader's).
     [InlineData("Writes of a declaration query's state", "src/Kimi/Compiler", @"\.SetQueryState\(", "Binding/Binding.DeclQuery.cs=4")]
     [InlineData("Reads of a declaration query's state", "src/Kimi/Compiler", @"\.QueryState\(", "Binding/Binding.DeclQuery.cs=10;Binding/Binding.Variables.cs=1")]
-    // R7-V1 (PLAN G375): a declared signature's walk is the row's, computed at the row and outside it, for a requirement's call and (PLAN
-    // G949 S1-r2, DECISIONS BU-120's line) a demand before the gate; the walk's declaration is the third count. All three go at R7-C2
-    // (PLAN G375). A conformance computes none (the owner's O-44).
-    [InlineData("Computes of a declared signature", "src/Kimi/Compiler", @"\bFormSignature\(", "Binding/Binding.ConstraintValidation.Formation.cs=3")]
+    // R7-V1 (PLAN G375), R7-C2 b3: a declared signature's verdict is computed at the row's one accessor, which (PLAN G949 S1-r2, DECISIONS
+    // BU-120's line) also forms a demand before the gate outside the row (removal: R7-C2e2 e2-5b); the declaration is the second count. A
+    // requirement's call reads the row as every call does. A conformance computes none (the owner's O-44).
+    [InlineData("Computes of a declared signature", "src/Kimi/Compiler", @"\bFormSignature\(", "Binding/Binding.ConstraintValidation.Formation.cs=2")]
     // AllocationMeasurement's contract: every allocation window of the tests goes through Measure, MeasureOnce for one run that cannot
     // repeat, or MeasureHops for a compile-stack hop (DECISIONS R4-M178), which retire the thread's allocation context first; a window
     // that reads the thread's counter itself can be charged a runtime pause's unused context tail (up to ~8 KB) under load. Benchmarks

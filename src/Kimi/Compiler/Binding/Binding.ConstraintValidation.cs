@@ -632,29 +632,38 @@ public sealed partial class Binding
     // decision that reads the occurrence (FailedPart, at that decision's binding) or by ValidateConstraintUses, whichever comes first.
     // SPEC 8.3.3 (held pending; E3e ruling 20): before the pass's final conformance decision (conformancesDecided) an answer that depends
     // on a judgment held pending (EndAnswer; a program path's Unknown, BodyBinding's second source) is no verdict: it is not kept, its
-    // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads the occurrence as not failed),
-    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict.
-    private void JudgeOccurrence(Koto node, BindingMode mode)
+    // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads no verdict: unsettledReads),
+    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict. Before the
+    // gate (VerdictsNotReady) an Unknown answer is held too. It returns whether its demand read no verdict (R7-C2 b3, SPEC 8.3.3): the
+    // answer was held, or the judgment still runs (a revisited obligation supplies no evidence). An occurrence of a frozen table (the
+    // library's) was judged by its own pass, which recorded nothing; it is read, never written (PLAN G949 S1-1).
+    private bool JudgeOccurrence(Koto node, BindingMode mode)
     {
-        if (this.JudgedOccurrence(node) is not { Symbol.Declaration: DeclarationContainerKoto container } type || this.judgedOccurrences.Contains(node))
+        if (node.SyntaxOwner is { Frozen: true } || this.JudgedOccurrence(node) is not { Symbol.Declaration: DeclarationContainerKoto container } type)
         {
-            return;
+            return false;
         }
 
-        this.judgedOccurrences.Set(node, true);
+        if (this.judgedOccurrences[node] is { } judged)
+        {
+            return judged.Held;
+        }
+
+        this.judgedOccurrences.Set(node, (ConstraintProof.Unknown, true));
         var written = this.OccurrenceTypeNode(node);
         var scope = this.ConstraintScope(node);
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
         var frame = this.BeginConsultation(use);
         var mark = this.BeginAnswer();
         var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, use);
-        if (this.EndAnswer(mark, result) && !this.conformancesDecided)
+        if ((this.EndAnswer(mark, result) && !this.conformancesDecided) || (result == ConstraintProof.Unknown && this.VerdictsNotReady))
         {
-            this.judgedOccurrences.Set(node, false);
+            this.judgedOccurrences.Set(node, null);
             this.DropConsultation(frame);
-            return;
+            return true;
         }
 
+        this.judgedOccurrences.Set(node, (result, false));
         this.RequireConstraintInFrame(use, result, mode, frame);
         if (result != ConstraintProof.Proven)
         {
@@ -680,6 +689,8 @@ public sealed partial class Binding
                 }
             }
         }
+
+        return false;
     }
 
     // R7-V1c (SPEC 8.3.1, 8.6.3, 23.1.2; F's V1c rulings 3-4): the Type ValidateConstraintUses judges at `node`, or null. A layer that
@@ -775,14 +786,18 @@ public sealed partial class Binding
     }
 
     // The failed node of the written Type syntax `type` heads, itself or one of its written Type components at any depth, as the part a
-    // reader rests on: the part it rests on itself, or the node.
+    // reader rests on: the part it rests on itself, or the node. A judgment that gave no verdict yet (JudgeOccurrence) or a provisional
+    // Unresolved one is a read not decided on settled verdicts (unsettledReads).
     private Koto? FailedPart(Koto type)
     {
-        this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
-        if (this.RecordedState(type) == BindingState.Invalid)
+        var held = this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
+        var state = this.RecordedState(type);
+        if (state == BindingState.Invalid)
         {
             return this.UnresolvedPart(type) ?? type;
         }
+
+        this.unsettledReads += held || state == BindingState.Unresolved ? 1 : 0;
 
         for (var i = 0; i < type.TypeComponentCount; i++)
         {
@@ -1170,14 +1185,16 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>The `judgedOccurrences` family's one accessor (DECISIONS BU-220): a working-state family, the written Type occurrences
-    /// JudgeOccurrence judged in the running pass (its per-pass query's memo), a `bool` row in the occurrence's module's NodeColumns at
-    /// its SyntaxId. A row of an earlier pass reads none, and the library's rows are released at its freeze (NodeColumns.Freeze).</summary>
+    /// <summary>The `judgedOccurrences` family's one accessor (DECISIONS BU-220; R7-V1c as R7-C2 b3 widens it): a working-state family,
+    /// JudgeOccurrence's judgment of each written Type occurrence in the running pass (its per-pass query's memo), a row in the
+    /// occurrence's module's NodeColumns at its SyntaxId: its proof and whether it has no verdict yet (Held: the judgment runs), null where
+    /// none stands (none made, or an answer held pending). JudgeOccurrence is its one writer. A row of an earlier pass reads none, and the
+    /// library's rows are released at its freeze (NodeColumns.Freeze).</summary>
     private readonly struct JudgedOccurrenceRows(Binding binding)
     {
-        internal void Set(Koto node, bool judged) => HirTables.Of(node).Families.JudgedOccurrences.Ref(node.SyntaxId, binding) = judged;
+        internal (ConstraintProof Proof, bool Held)? this[Koto node] => node.SyntaxOwner is { } table ? table.Hir.Families.JudgedOccurrences.Get(node.SyntaxId, binding) : null;
 
-        internal bool Contains(Koto node) => node.SyntaxOwner is { } table && table.Hir.Families.JudgedOccurrences.Get(node.SyntaxId, binding);
+        internal void Set(Koto node, (ConstraintProof Proof, bool Held)? judgment) => HirTables.Of(node).Families.JudgedOccurrences.Ref(node.SyntaxId, binding) = judgment;
     }
 
     // FailedWrittenType's walk over one node's children: the first written Type among them that failed or holds a failed written Type

@@ -90,7 +90,7 @@ public sealed partial class Binding
         this.permitClosureReceivers = true;
         try
         {
-            var permitted = solution.Prove(solution.Types[..CallOwnSlots(solution.Function).Count], waitingCallables);
+            var permitted = solution.Prove(solution.Types[..CallOwnSlots(solution.Function).Count], waitingCallables).Proof;
             return permitted == ConstraintProof.Proven ? mismatch : null;
         }
         finally

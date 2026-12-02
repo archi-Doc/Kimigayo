@@ -27,7 +27,6 @@ public sealed partial class Binding
         FailedSignature,
         Unproven,
         UnformedSplit,
-        IncompleteSignature,
         NoneApplicable,
         Ambiguous,
     }
@@ -203,7 +202,7 @@ public sealed partial class Binding
             }
 
             var (kind, winner) = this.SelectAt(ref evaluation, candidates);
-            int? premised = kind == CallSelection.Unproven && evaluation.FailedPendingSignature is null && evaluation.PremisesOnly
+            int? premised = kind == CallSelection.Unproven && evaluation.FailedSignature is null && evaluation.PremisesOnly
                 ? this.PremisedBest(call, evaluation.Evaluated.AsSpan(0, evaluation.Count), evaluation.Operations, evaluation.OperationStride) : null;
             var final = kind == CallSelection.Selected ? winner : premised ?? -1;
             return new(kind, winner, AppliedCandidates(in evaluation), evaluation.PremiseReadsSplit, premised, final >= 0 && this.OwnerResultAt(evaluation, final));
@@ -493,8 +492,9 @@ public sealed partial class Binding
         evaluation.Pending |= state == CandidateApplicability.Pending;
         if (state == CandidateApplicability.Pending)
         {
-            // A failed signature part or explicit Type argument leaves the selection resting on it (SPEC 23.1.2).
-            evaluation.FailedPendingSignature ??= IncompleteSignature(function) ?? this.FailedSignaturePart(function) ??
+            // A failed signature part (its verdict's FailedPart, R7-C2 b3) or explicit Type argument leaves the selection resting on it
+            // (SPEC 23.1.2).
+            evaluation.FailedSignature ??= this.SignatureVerdictOf(function, call).FailedPart ??
                 (judgment is { Kind: PendingJudgmentKind.FailedTypeArgument } failed ? failed.Part : null);
 
             // SPEC 8.3, 15.6.1: a Callable proof that is Unknown only in its Origin part is explained by its Constraint record.
@@ -509,7 +509,6 @@ public sealed partial class Binding
         evaluation.InvalidDeclaration ??= state == CandidateApplicability.Error ? this.InvalidDeclarationContextCause(function) : null;
         if (state is not (CandidateApplicability.Applicable or CandidateApplicability.Waiting))
         {
-            evaluation.IncompleteSignature ??= state == CandidateApplicability.Inapplicable ? IncompleteSignature(function) : null;
             return;
         }
 
@@ -530,10 +529,10 @@ public sealed partial class Binding
             return (CallSelection.InvalidDeclaration, -1);
         }
 
-        if (evaluation.Pending && (evaluation.FailedPendingSignature is not null || !evaluation.PremisesOnly || evaluation.Applicable == 0 ||
+        if (evaluation.Pending && (evaluation.FailedSignature is not null || !evaluation.PremisesOnly || evaluation.Applicable == 0 ||
             (DeferredCandidate(candidates) < 0 && !this.PremisesCannotAffect(evaluation.Call, candidates, evaluation.Operations, evaluation.OperationStride))))
         {
-            return (evaluation.FailedPendingSignature is not null ? CallSelection.FailedSignature
+            return (evaluation.FailedSignature is not null ? CallSelection.FailedSignature
                 : evaluation.Unformed ? CallSelection.UnformedSplit : CallSelection.Unproven, -1);
         }
 
@@ -544,7 +543,19 @@ public sealed partial class Binding
 
         if (evaluation.Applicable == 0)
         {
-            return (evaluation.IncompleteSignature is null ? CallSelection.NoneApplicable : CallSelection.IncompleteSignature, -1);
+            // SPEC 23.1.2, rule W (R7-C2 b3): every candidate is inapplicable here. The first, in order, whose signature verdict has a
+            // FailedPart cannot be judged, so the selection rests on that failure; the verdict is demanded here, since a candidate that was
+            // not tried (the arity case) read none.
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                if (this.SignatureVerdictOf((FunctionKoto)candidates[i].Symbol!.Declaration, evaluation.Call).FailedPart is { } part)
+                {
+                    evaluation.FailedSignature = part;
+                    return (CallSelection.FailedSignature, -1);
+                }
+            }
+
+            return (CallSelection.NoneApplicable, -1);
         }
 
         if (evaluation.Applicable == 1)
@@ -774,8 +785,7 @@ public sealed partial class Binding
         internal CallableConstraintFact? CallableFailure;
         internal ReferenceConstraintFailure? ConstraintFailure;
         internal PendingJudgment? PendingJudgment;
-        internal Koto? IncompleteSignature;
-        internal Koto? FailedPendingSignature;
+        internal Koto? FailedSignature; // The failed signature part the selection rests on (CallSelection.FailedSignature; R7-C2 b3).
         internal Koto? InvalidDeclaration;
 
         // Candidate `index`'s argument operations (stride OperationStride: each argument's, then the receiver's).

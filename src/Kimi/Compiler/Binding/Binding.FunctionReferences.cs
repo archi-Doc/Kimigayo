@@ -158,7 +158,7 @@ public sealed partial class Binding
                 if (state == CandidateApplicability.Error)
                 {
                     error = true;
-                    invalid ??= this.InvalidDeclarationContextCause(function) ?? this.FailedSignaturePart(function);
+                    invalid ??= this.InvalidDeclarationContextCause(function) ?? this.SignatureVerdictOf(function, use).FailedPart;
                 }
 
                 if (state == CandidateApplicability.FailedSignature)
@@ -771,8 +771,8 @@ public sealed partial class Binding
     }
 
     // A substitution must be a valid complete Type, and the Constraints hold for it, as for a call (SPEC 8.1.3, 10.1 step 5). The callee's
-    // own declared signature is a judgment of its own (CheckSignatureTypeConstraints), which each reader reads beside this proof: a
-    // reference's candidate last (FunctionReferenceApplicability), an Item first (FunctionItems).
+    // own declared signature is a judgment of its own (SignatureVerdictOf), which each reader reads after this proof: a reference's
+    // candidate (FunctionReferenceApplicability) and an Item (FunctionItemProof).
     private ConstraintProof ReferenceArgumentProof(FunctionKoto function, ReadOnlySpan<BoundType?> arguments, BindingScope scope, BoundType? container, QuerySite site, ReadOnlySpan<BoundLength?> lengths = default)
     {
         var count = function.GenericArguments.Count;
@@ -881,7 +881,7 @@ public sealed partial class Binding
             // only failure, read from the failed input: FailedSignature, never selected; an Error is the candidate's Error. A clause
             // refuted beside a failed signature fails the candidate first, so the reference keeps that clause's record, beside an Error
             // verdict too (an independent record, where a proof combining both was Error and rested).
-            if (proof == ConstraintProof.Proven && (proof = this.CheckSignatureTypeConstraints(function, use, null).Proof) == ConstraintProof.Refuted)
+            if (proof == ConstraintProof.Proven && (proof = this.SignatureVerdictOf(function, use).Proof) == ConstraintProof.Refuted)
             {
                 return CandidateApplicability.FailedSignature;
             }

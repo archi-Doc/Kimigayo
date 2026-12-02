@@ -11,12 +11,13 @@ namespace Kimi.Compiler;
 // - Outputs: the state, NotStarted, Running, Done or Error, valid in the pass that set it, two bits per kind in BindingSymbol's ushort,
 //   room for eight kinds; a ninth kind fails BindingSymbol.QueryRoom at compile time. The output stays where the kind's owner publishes
 //   it (Signature, owned by BindHeader: the symbol's and its parameters' Types). Error is a failed query's answer: its kind's rule
-//   recorded the failure at the declaration (SPEC 23.1.2), and each reader of the failed answer its row names rests on that record
-//   (QueryRecord), never on what the computation consulted (R7-D2 d2; G812 ruling 167).
+//   recorded the failure where its row names (SPEC 23.1.2: at the declaration, QueryRecord; SignatureVerdict's at its failed part), and
+//   each reader of the failed answer its row names rests on that record, never on what the computation consulted (R7-D2 d2; G812
+//   ruling 167).
 // - Invariants: a state set in an earlier pass reads NotStarted (no per-symbol reset), up to the stamp's uint copy: a state not written
 //   in any of the 2^32 - 1 passes before a read aliases one 2^32 passes old (about 4.3 * 10^9 Binds of one Binding). NotStarted
 //   becomes Running only through BeginQuery, which answers the prior state (the caller computes only on NotStarted); Running becomes
-//   Done (CompleteQuery), Error (FailQuery: the kind's rule recorded at the declaration) or NotStarted (AbandonQuery: the output waits
+//   Done (CompleteQuery), Error (FailQuery: the kind's rule recorded where its row names) or NotStarted (AbandonQuery: the output waits
 //   on a fact not yet published). Done and Error are final in the pass: CompleteQuery keeps an Error, so the computation a re-entry
 //   interrupted completes without clearing it. A demand of a Running query is a re-entry, answered by its kind's rule, never by
 //   computing again; only a kind whose row names an Error writer writes Error. A state stamped Frozen (PLAN G949
@@ -36,10 +37,12 @@ namespace Kimi.Compiler;
 //   (VerifyPropertyRequirement) and a use of a Property whose Type was formed read the Type only, not yet the record (PLAN G1181's
 //   remainder). Not ready: a header
 //   waiting on an associated Type is abandoned. Frozen: Done (the freeze verifies every library header Done). SignatureVerdict
-//   (Binding.ConstraintValidation.Formation): output, the state itself: Done means Proven in this pass. Re-entry: Unknown, no evidence
-//   (SPEC 8.3.3). Not ready: any other answer, or a demand before the first ValidateConformances (contractHeadersReady), is abandoned
-//   and computed again at each read until R7-C2 (PLAN G375). A requirement's call is outside the query, and no reader runs inside
-//   verification, so the answer is the declaration's own. A Proven stays read after a later failure. Frozen, not Done: formed at each
+//   (Binding.ConstraintValidation.Formation; R7-C2 b3): output, Done means Proven in this pass; Error, a Refuted or Error answer, keeps
+//   the verdict in NodeColumns.SignatureVerdicts (SignatureVerdictOf's keep its one writer), whose readers rest on its FailedPart, the
+//   failed part's record. Re-entry: Unknown, no evidence (SPEC 8.3.3). Not ready: an Unknown answer is abandoned and formed again at
+//   the next read; a demand before the first ValidateConformances (VerdictsNotReady) forms it outside the query. Every call reads the
+//   declaration's own answer, a requirement's included, and no reader runs inside verification. A Proven stays read after a later
+//   failure. Frozen, not Done: formed at each
 //   use in the user's scope, writing nothing: the per-use path reads a frozen verdict and never completes it (PLAN G375's per-use
 //   form, never a kept "nothing"; G949 ruling 187). DirectBase
 //   (Binding.BaseLayers): output AdtDef.DirectBase, a clean read's name or a failed clause's; a bound clause's Type answers first.
@@ -65,8 +68,8 @@ namespace Kimi.Compiler;
 //   and no state: its reads take its declaration's under its substitution (EffectTable, Bounds).
 // - Interims (removal stages): BindHeader's guard reads the variable binding's Resolving and BindVariableCore's guard reads
 //   Signature's Running state (its CyclicBinding_Kd, a variable binding re-entered, is the variable binding's) until R7-D2 d4 makes the
-//   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's not-ready path and its exclusion of a
-//   requirement's call go at R7-C2, where a failed answer is final (PLAN G375).
+//   variable binding a kind. This is the only read of a state outside this file. SignatureVerdict's demand before the gate
+//   (VerdictsNotReady) goes at R7-C2e2 e2-5b.
 // - Prohibitions: no output, record or message here; no per-symbol reset; no second pass stamp; no mode or bool parameter; no
 //   allocation in a query (the freeze's one domain set per compilation aside); no write of a state outside this file
 //   (BindingSymbol.SetQueryState, and FreezeQueries' stamp).
@@ -77,7 +80,7 @@ internal enum DeclQueryKind : byte
     /// <summary>A function's, property's or annotated variable's header (Binding.BindHeader).</summary>
     Signature,
 
-    /// <summary>A function's declared signature formed in its own scope: Done means Proven (Binding.CheckSignatureTypeConstraints).</summary>
+    /// <summary>A function's declared signature formed in its own scope: Done means Proven, Error keeps the failed verdict (Binding.SignatureVerdictOf).</summary>
     SignatureVerdict,
 
     /// <summary>A struct's base clause read as the declaration it names (Binding.BaseLayers).</summary>
@@ -147,7 +150,8 @@ public sealed partial class Binding
         }
     }
 
-    // Running to Error: the kind's rule has recorded the failure at the declaration (a re-entry its row names).
+    // Running to Error: the kind's rule has recorded the failure where its row names (a re-entry's at the declaration; SignatureVerdict's
+    // at its failed part).
     private void FailQuery(BindingSymbol symbol, DeclQueryKind kind)
     {
         Debug.Assert(this.QueryState(symbol, kind) == DeclState.Running, "Only a running query fails.");

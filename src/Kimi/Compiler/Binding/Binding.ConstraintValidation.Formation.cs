@@ -5,33 +5,31 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // A Type's formation in a scope (SPEC 8.3, 15.6.1; DECISIONS BU-19, BU-55, R4-M163, PLAN G464), a part of constraint validation.
-// - Responsibility: two walks over one per-part step. The step (BeginTypeFormation, EndTypeFormation) judges a part's declaration
-//   context, its Origin clauses and a constructed part's clauses with every enclosing container's under its arguments. The per-use
-//   walk (CheckTypeConstraints) judges an instantiated Type; the declaration walk (CheckDeclaredTypeConstraints) judges a callee's
-//   declared signature in its own scope (FormSignature; CheckSignatureTypeConstraints keeps its Proven as the declaration query
-//   SignatureVerdict). Both enter every component but a Function Type's, at any depth (SPEC 15.6.1, 15.3.4: a nested signature); they
-//   differ only in the clause fact the per-use walk hands on and the declaration walk's SignatureVerdict. An instance's evidence
-//   (InstanceFormation, SPEC 8.6.3) reads the step alone: its declaration's Constraints at its arguments; so does the question which
-//   parts of a Refuted signature failed where written (SignatureVerdict's RefutedParts, DECISIONS Q13 rule W), at each part's root.
+// - Responsibility: the per-use walk over one per-part step, and a callee's declared signature's verdict. The step (BeginTypeFormation,
+//   EndTypeFormation) judges a part's declaration context, its Origin clauses and a constructed part's clauses with every enclosing
+//   container's under its arguments. The per-use walk (CheckTypeConstraints) judges an instantiated Type, entering every component but
+//   a Function Type's, at any depth (SPEC 15.6.1, 15.3.4: a nested signature). The declared signature's verdict (FormSignature, kept by
+//   SignatureVerdictOf as the declaration query SignatureVerdict; R7-C2 b3) judges nothing of its own: it meets its written parts'
+//   occurrence judgments (JudgeOccurrence), their declaration contexts (OperandContexts) and the rows no occurrence judges yet
+//   (DeclaredRows). An instance's evidence (InstanceFormation, SPEC 8.6.3) reads the step alone: its declaration's Constraints at its
+//   arguments.
 // - Inputs: a Type and the scope whose premises apply; the declaration contexts, Origin declarations and constraint clauses bound so far.
 // - Outputs: the proof, combined as P < U < L < R < E, with the cause it rests on read into the enclosing proof scope; in the per-use
 //   walk, also the clause fact at the part's verdict, handed on as a clause list hands its own (LeaveClause; PLAN G354 (2)).
-// - Invariants: the step runs in the same order in both walks: the declaration context, the Origin clauses, the walk's components, the
-//   clauses; each walk then closes the part's proof scope; each distinct part with components is decided once per query, and each walk
-//   call begins its own query, so the two walks never share an entry; a per-use walk call made while a per-use walk of the same scope
-//   runs (a conformance's instance formation inside a part's clauses) first reads a part that walk has decided on settled verdicts
-//   alone (no dependence on an open obligation, EndAnswer, no provisional read, ProvisionalReads, and no part read that was not), which
-//   holds at the call's deeper obligation, and stores nothing in that walk's query, so the walk is linear in the distinct parts however deep its
-//   instances nest, and an answer formed while an obligation or a capability request is pending is never read past it. A cached part
-//   and a computed one leave the same facts.
+// - Invariants: the step runs in this order: the declaration context, the Origin clauses, the walk's components, the clauses; the walk
+//   then closes the part's proof scope; each distinct part with components is decided once per query; a per-use walk call made while
+//   a per-use walk of the same scope runs (a conformance's instance formation inside a part's clauses) first reads a part that walk
+//   has decided on settled verdicts alone (no dependence on an open obligation, EndAnswer, no provisional read, ProvisionalReads, and
+//   no part read that was not), which holds at the call's deeper obligation, and stores nothing in that walk's query, so the walk is
+//   linear in the distinct parts however deep its instances nest, and an answer formed while an obligation or a capability request is
+//   pending is never read past it. A cached part and a computed one leave the same facts.
 // - Prohibitions: no record and no failure is written here; a nested signature's result is judged where it is written
-//   (FormNestedResult, R4-M162) and its inputs at its calls (RequireInputPremises, R4-M137), never by either walk; the declaration walk
-//   hands no clause fact on while PLAN G375's sigref1 stays open.
+//   (FormNestedResult, R4-M162) and its inputs at its calls (RequireInputPremises, R4-M137), never by the walk or the verdict; the
+//   verdict re-judges no clause an occurrence's judgment publishes.
 public sealed partial class Binding
 {
-    // CheckTypeConstraints' and CheckDeclaredTypeConstraints' proofs of a Type's parts in one query, each with the cause it rests on
-    // (DECISIONS BU-55), the clause fact it hands on (G354 (2); none in the declaration walk) and whether its computation read only
-    // settled verdicts (a nested per-use call's condition; the declaration walk's entries are read by their own walk only): its proof
+    // CheckTypeConstraints' proofs of a Type's parts in one query, each with the cause it rests on (DECISIONS BU-55), the clause fact it
+    // hands on (G354 (2)) and whether its computation read only settled verdicts (a nested per-use call's condition): its proof
     // depends on no obligation open before it began (EndAnswer, R1.1: a decided proof holds whatever the obligation settles to), and
     // neither ProvisionalReads nor unsettledReads grew over it. Settled goes with ProvisionalReads (removal: R7-C2e2 e2-5b, the answer's
     // Completion).
@@ -46,9 +44,16 @@ public sealed partial class Binding
     // The innermost per-use walk running: its scope and query (no scope outside every per-use walk).
     private (BindingScope? Scope, uint Query) openFormation;
 
-    // The reads of a part not decided on settled verdicts: a part whose computation read one rests on a provisional verdict through it.
-    // Temporary with Settled and ProvisionalReads; removal: R7-C2e2 e2-5b (a part's Completion meets its parts').
+    // The reads of a part not decided on settled verdicts, and FailedPart's reads of an occurrence judgment with no verdict yet (held, or
+    // Unresolved): a computation that read one rests on a provisional verdict through it. Temporary with Settled and ProvisionalReads;
+    // removal: R7-C2e2 e2-5b (a part's Completion meets its parts').
     private int unsettledReads;
+
+    // SPEC 8.3.3 (DECISIONS BU-120's S1-r2 line; R7-C2 b3): before the gate (contractHeadersReady, set by ValidateConformances),
+    // ResolveConformance answers Unknown for every conformance, so no answer judged then is a verdict: a signature's is formed and not
+    // kept (SignatureVerdictOf), and an occurrence's Unknown is held (JudgeOccurrence). Temporary with unsettledReads;
+    // removal: R7-C2e2 e2-5b (a declaration state that carries its Completion).
+    private bool VerdictsNotReady => !this.contractHeadersReady;
 
     // SPEC 8.15.1 (PLAN G375, R7-C2 b3): a callee's declared signature's verdict, read through SignatureVerdictOf: its proof; the parts
     // whose own written Type is the failed occurrence (RefutedParts, as bits: its input i at bit i, its result at the parameter count;
@@ -57,6 +62,11 @@ public sealed partial class Binding
 
     // Whether part `part` is in a set RefutedSignatureParts gave; a part past bit 63 is in none, so it is compared as written.
     private static bool RefutedPart(ulong parts, int part) => (uint)part < 64 && (parts & (1UL << part)) != 0;
+
+    // The container whose clauses a constructed part's formation judges under its arguments, or null.
+    private static DeclarationContainerKoto? FormedContainer(BoundType type)
+        => type is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto container } &&
+            (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0) ? container : null;
 
     // The per-use walk over an instantiated Type. A part's proof and the cause it rests on depend on the part alone in one query (its
     // scope fixed), so each distinct part is proven once (FormedPart). A call made while a per-use walk of the same scope runs (a
@@ -109,38 +119,6 @@ public sealed partial class Binding
         return verdict;
     }
 
-    // SPEC 15.6.1, 15.3.4 (DECISIONS R4-M163): the declaration walk, over a Type written in a callee's own signature, in that callee's
-    // scope. It enters no Function Type's components at any depth: a nested signature's result is judged where it is written
-    // (BindFunctionType, R4-M162), and its inputs are that signature's premises, proven at its value calls (R4-M137).
-    private ConstraintProof CheckDeclaredTypeConstraints(BoundType type, BindingScope scope, QuerySite site)
-    {
-        var query = this.formedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.CheckDeclaredTypeConstraints(type, scope, query, site);
-        }
-        finally
-        {
-            this.formedParts.End(query);
-        }
-    }
-
-    private ConstraintProof CheckDeclaredTypeConstraints(BoundType type, BindingScope scope, uint query, QuerySite site)
-    {
-        if (this.BeginTypeFormation(type, scope, site) is not { } proof)
-        {
-            return ConstraintProof.Error;
-        }
-
-        for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
-        {
-            proof = CombineProof(proof, this.DeclaredPart(type.Components[i], scope, query), true);
-        }
-
-        // It hands no clause fact on while PLAN G375's sigref1 stays open (G354 (2)): a failed signature is computed again at each use.
-        return this.EndProof(this.EndTypeFormation(type, scope, proof));
-    }
-
     // The step's opening: a part whose declaration context failed is Error with no component entered (null); otherwise its proof scope
     // opens with its unresolved declaration context and its Origin clauses; `site` is the walk's (a part's: Nested).
     private ConstraintProof? BeginTypeFormation(BoundType type, BindingScope scope, QuerySite site)
@@ -164,14 +142,15 @@ public sealed partial class Binding
     // The step's closing judgment, after the walk's components: a constructed part's clauses and every enclosing container's under its
     // arguments; the walk then closes the part's proof scope.
     private ConstraintProof EndTypeFormation(BoundType type, BindingScope scope, ConstraintProof proof)
+        => FormedContainer(type) is { } container ? this.ContainerClauses(type, container, scope, proof) : proof;
+
+    // The clauses of `from` and of every container enclosing it, under constructed part `type`'s arguments (its container's substitution).
+    private ConstraintProof ContainerClauses(BoundType type, DeclarationContainerKoto from, BindingScope scope, ConstraintProof proof)
     {
-        if (type is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto container } &&
-            (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0))
+        var container = (DeclarationContainerKoto)type.Symbol!.Declaration;
+        for (var parent = from; parent is not null && !parent.IsRoot; parent = parent.Parent as DeclarationContainerKoto)
         {
-            for (var parent = container; parent is not null && !parent.IsRoot; parent = parent.Parent as DeclarationContainerKoto)
-            {
-                proof = CombineProof(proof, this.CheckConstraints(parent.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, QuerySite.Nested), true);
-            }
+            proof = CombineProof(proof, this.CheckConstraints(parent.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, QuerySite.Nested), true);
         }
 
         return proof;
@@ -209,64 +188,30 @@ public sealed partial class Binding
         return verdict;
     }
 
-    // A component's formation in the declaration walk (CheckDeclaredTypeConstraints), decided once per query as FormedPart's is.
-    private ConstraintProof DeclaredPart(BoundType part, BindingScope scope, uint query)
+    // SignatureVerdict's one accessor (R7-C2 b3; PLAN G375): a callee's declared signature's verdict (FormSignature), at a call's
+    // candidate evaluation and a function reference, the declaration query DeclQueryKind.SignatureVerdict, one answer in the pass. The
+    // keep, its output's one writer: Proven is Done with no row; a Refuted or Error answer fails the query, its verdict kept in
+    // NodeColumns.SignatureVerdicts at the function's SyntaxId, so a re-read returns the same verdict and its readers rest on its
+    // FailedPart; an Unknown is abandoned and formed again at the next demand. A demand before the gate (VerdictsNotReady; DECISIONS
+    // BU-120's line, PLAN G949 S1-r2) forms the signature without entering the row, so no Running state is set and no Done is read
+    // before the gate, for every subject, and it counts as a walk.
+    private SignatureVerdict SignatureVerdictOf(FunctionKoto function, QuerySite site)
     {
-        if (part.Components.Count == 0)
-        {
-            return this.CheckDeclaredTypeConstraints(part, scope, query, QuerySite.Nested);
-        }
-
-        this.BeginProof(QuerySite.Nested);
-        if (!this.formedParts.TryGet(part, query, out var known))
-        {
-            var proof = this.CheckDeclaredTypeConstraints(part, scope, query, QuerySite.Nested);
-            known = (proof, this.ProofCause(proof), this.ProofFact(proof), null, false);
-            this.formedParts.Set(part, query, known);
-        }
-
-        return this.EndProof(this.ReadVerdict(known.Proof, known.Cause, known.Fact));
-    }
-
-    // A callee's declared signature, formed in its own scope by the declaration walk, at a call's candidate evaluation and a function
-    // reference. Its Proven is a declaration query (DeclQueryKind.SignatureVerdict; PLAN G375), which leaves nothing to its reader. Any
-    // other answer depends on who asks (a cause written to the channel), so each use computes it in its own scope (PLAN G375, until R7-C2).
-    // A requirement candidate's trial (Prove, the one caller passing `requirement`, the Contract reference it is tried under, SPEC 8.6.4)
-    // forms the declared signature under that reference, outside the query; the `requirement` parameter is removed by R7-C2 (b) (PLAN
-    // G375), when the declared signature is a declaration query read under the call's substitution. A demand before the gate
-    // (contractHeadersReady; DECISIONS BU-120's line, PLAN G949 S1-r2) also forms the signature without entering the row, so no Running
-    // state is set and no Done is read before the gate, for every subject, and it counts as a walk. Its RefutedParts are none: the
-    // verdict's accessor (SignatureVerdictOf) gives them.
-    private SignatureVerdict CheckSignatureTypeConstraints(FunctionKoto function, QuerySite site, BindingSymbol? requirement)
-    {
-        if (requirement is not null || !this.contractHeadersReady)
-        {
-            var enclosing = this.activeRequirementContract;
-            if (requirement is null)
-            {
-                this.signatureWalks++; // A pre-gate demand counts its walk, as the query's did (the S1-r2 note's C4).
-            }
-            else
-            {
-                this.activeRequirementContract = requirement;
-            }
-
-            try
-            {
-                return this.FormSignature(function, site);
-            }
-            finally
-            {
-                this.activeRequirementContract = enclosing;
-            }
-        }
-
-        var symbol = function.BoundSymbol!;
-        switch (this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
+        var symbol = this.VerdictsNotReady ? null : function.BoundSymbol!;
+        switch (symbol is null ? DeclState.NotStarted : this.BeginQuery(symbol, DeclQueryKind.SignatureVerdict))
         {
             case DeclState.Done:
                 this.BeginProof(site); // A kept answer and a computed one leave the same facts: outside every scope, the frame drops untaken ones.
                 return new(this.EndProof(ConstraintProof.Proven), 0, null);
+            case DeclState.Error:
+                var kept = HirTables.Of(function).Families.SignatureVerdicts.Get(function.SyntaxId, this);
+                if (kept.Proof is not (ConstraintProof.Refuted or ConstraintProof.Error))
+                {
+                    throw new InvalidOperationException("A failed SignatureVerdict keeps its verdict while its state reads Error (InternalInvariant; R7-C2 b3).");
+                }
+
+                this.BeginProof(site); // As Done's.
+                return kept with { Proof = this.EndProof(kept.Proof) };
             case DeclState.Running:
                 return new(ConstraintProof.Unknown, 0, null); // SPEC 8.3.3: a revisited obligation supplies no evidence.
         }
@@ -275,56 +220,32 @@ public sealed partial class Binding
         // left not Done is final too, so its use forms the signature in its own scope (PLAN G375's per-use form) and completes nothing.
         this.signatureWalks++;
         var verdict = this.FormSignature(function, site);
-        if (symbol.QueriesFrozen)
+        if (symbol is null || symbol.QueriesFrozen)
         {
             return verdict;
         }
 
-        if (verdict.Proof == ConstraintProof.Proven)
+        switch (verdict.Proof)
         {
-            this.CompleteQuery(symbol, DeclQueryKind.SignatureVerdict);
-        }
-        else
-        {
-            this.AbandonQuery(symbol, DeclQueryKind.SignatureVerdict);
+            case ConstraintProof.Proven:
+                this.CompleteQuery(symbol, DeclQueryKind.SignatureVerdict);
+                break;
+            case ConstraintProof.Refuted or ConstraintProof.Error:
+                this.FailQuery(symbol, DeclQueryKind.SignatureVerdict);
+                HirTables.Of(function).Families.SignatureVerdicts.Ref(function.SyntaxId, this) = verdict;
+                break;
+            case ConstraintProof.Unknown:
+                this.AbandonQuery(symbol, DeclQueryKind.SignatureVerdict);
+                break;
         }
 
         return verdict;
     }
 
-    // SignatureVerdict's one accessor (R7-C2 b3): the query's answer, with the parts of a Refuted one whose own written Type is the
-    // failed occurrence: the step alone at the part's root (BeginTypeFormation, EndTypeFormation; no component) is Refuted. A part whose
-    // failed Type lies under its root (`Option<Box<string>>`) is none. They are asked in a scope of their own (Nested), whose reads it
-    // drops.
-    private SignatureVerdict SignatureVerdictOf(FunctionKoto function, QuerySite site)
-    {
-        var verdict = this.CheckSignatureTypeConstraints(function, site, null);
-        if (verdict.Proof != ConstraintProof.Refuted)
-        {
-            return verdict;
-        }
-
-        var parts = 0UL;
-        var scope = this.scopes[function];
-        this.BeginProof(QuerySite.Nested);
-        for (var i = 0; i <= function.Parameters.Count && i < 64; i++)
-        {
-            var written = i < function.Parameters.Count ? function.Parameters[i].Type.BoundType : function.BoundSymbol?.Type;
-            if (written is not null && this.BeginTypeFormation(written, scope, QuerySite.Nested) is { } open &&
-                this.EndProof(this.EndTypeFormation(written, scope, open)) == ConstraintProof.Refuted)
-            {
-                parts |= 1UL << i;
-            }
-        }
-
-        this.EndProof(ConstraintProof.Proven);
-        return verdict with { RefutedParts = parts };
-    }
-
     // PLAN G949 S1-e: every library function's SignatureVerdict, formed by the last declaration step, after the gate (contractHeadersReady,
     // set by ValidateConformances), each in its own proof frame as a call's trial forms it (Solution). A Proven one is kept (Done), so a
-    // program's use reads it and computes nothing; any other answer is abandoned, as at a use. The library's are all Proven in a Final pass
-    // (KimiLibraryShapeTest). An accessor's execution function, made by the step before, is no node here and is not formed.
+    // program's use reads it and computes nothing; any other answer is kept or abandoned, as at a use. The library's are all Proven in a
+    // Final pass (KimiLibraryShapeTest), so the library keeps no failed verdict. An accessor's execution function, made by the step before, is no node here and is not formed.
     private void FormLibrarySignatures()
     {
         var library = this.Library.Kotonoha;
@@ -339,23 +260,109 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.15.1 para 2 (PLAN G375, R7-C2 b3): a callee's declared signature's verdict in its own scope, the meet of its written parts
+    // (the result, then the inputs). Its FailedPart is the first failed node a part reads; its RefutedParts, a Refuted verdict's parts
+    // whose own root occurrence's judgment is Refuted.
     private SignatureVerdict FormSignature(FunctionKoto function, QuerySite site)
     {
         // The callee's own declaration check, not part of typing a header that calls it (SPEC 11.6, 15.3.5): its requests walk nothing.
         var inferring = this.inferringHeader;
         this.inferringHeader = false;
         var scope = this.scopes[function];
-        var proof = function.BoundSymbol?.Type is { } result ? this.CheckDeclaredTypeConstraints(result, scope, site) : ConstraintProof.Unknown;
-        var failed = proof == ConstraintProof.Proven ? null : function.ReturnType;
+        var verdict = this.SignaturePart(new(ConstraintProof.Proven, 0, null), function.ReturnType, function.BoundSymbol?.Type, function.Parameters.Count, scope, site);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            var part = function.Parameters[i].Type.BoundType is { } parameter ? this.CheckDeclaredTypeConstraints(parameter, scope, site) : ConstraintProof.Unknown;
-            failed ??= part == ConstraintProof.Proven ? null : function.Parameters[i].Type;
-            proof = CombineProof(proof, part, true);
+            verdict = this.SignaturePart(verdict, function.Parameters[i].Type, function.Parameters[i].Type.BoundType, i, scope, site);
         }
 
         this.inferringHeader = inferring;
-        return new(proof, 0, failed);
+        return verdict.Proof == ConstraintProof.Refuted ? verdict : verdict with { RefutedParts = 0 };
+    }
+
+    // `verdict` met with written part `written` (its Type `type`, none: Unknown; bit `part`), the meet of three rows (DECISIONS R4-M163:
+    // none enters a Function Type part, a nested signature):
+    // - R1, its written occurrences' judgments (FailedPart, its occurrence's row: FailedJudgment; the part's bit when its root's own
+    //   judgment is Refuted), a read with no verdict yet (unsettledReads) Unknown;
+    // - R2, its parts' declaration contexts (OperandContexts): a failed one Error, resting on its record (InvalidOperandContext), one not
+    //   yet resolved Unknown;
+    // - the rows no occurrence judges yet (DeclaredRows).
+    private SignatureVerdict SignaturePart(SignatureVerdict verdict, Koto? written, BoundType? type, int part, BindingScope scope, QuerySite site)
+    {
+        var (judged, failed) = (ConstraintProof.Proven, (Koto?)null);
+        if (written is not null && type is not { Kind: BoundTypeKind.Function })
+        {
+            var reads = this.unsettledReads;
+            failed = this.FailedPart(written);
+            judged = failed is not null ? this.FailedJudgment(failed, written) : this.unsettledReads != reads ? ConstraintProof.Unknown : ConstraintProof.Proven;
+        }
+
+        var formed = ConstraintProof.Unknown;
+        if (type is not null)
+        {
+            this.BeginProof(site);
+            var (invalid, unresolved) = this.OperandContexts(type);
+            failed ??= invalid ? this.InvalidOperandContext(type) : null;
+            formed = this.EndProof(invalid ? ConstraintProof.Error : CombineProof(unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven, this.DeclaredRows(type, scope), true));
+        }
+
+        var proof = CombineProof(judged, formed, true);
+        var refuted = written is not null && this.judgedOccurrences[written] is { Proof: ConstraintProof.Refuted } && (uint)part < 64 ? 1UL << part : 0;
+        return new(CombineProof(verdict.Proof, proof, true), verdict.RefutedParts | refuted, verdict.FailedPart ?? (proof == ConstraintProof.Proven ? null : failed));
+    }
+
+    // R1's Proof of a failed part (d3 Q-2): the judgment of the occurrence FailedPart failed at, the first standing row that is not Proven
+    // from its node (the occurrence's Type node or the part that node rests on) up to the part's root `written`, where the outermost
+    // layer of an occurrence holds its row (JudgedOccurrence); none, as at a node with no BoundType, is Unknown.
+    private ConstraintProof FailedJudgment(Koto failed, Koto written)
+    {
+        ConstraintProof? found = null;
+        for (Koto? node = failed; node is not null; node = node.Parent)
+        {
+            found ??= this.judgedOccurrences[node] is { Proof: not ConstraintProof.Proven and var proof } ? (ConstraintProof?)proof : null;
+            if (ReferenceEquals(node, written))
+            {
+                return found ?? ConstraintProof.Unknown;
+            }
+        }
+
+        return ConstraintProof.Unknown;
+    }
+
+    // The rows of a signature part's Type that no occurrence's judgment publishes yet, at every part but a Function Type's components
+    // (R4-M163), each distinct part once (DECISIONS BU-19): its declared Origin relations (R3, BeginTypeFormation's temporary second
+    // judge, Proven or Unknown, so it alone fails nothing; removal: R7-E5 or G491 D1's owner decision, with that judge), and the clauses
+    // of the containers enclosing a constructed part's own under its arguments (an inherited path, SPEC 9.7.1: `Derived.Node` is
+    // `Base<string>.Node`, whose qualifier `Derived` is no occurrence of `Base<string>`).
+    private ConstraintProof DeclaredRows(BoundType type, BindingScope scope)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.DeclaredRows(type, scope, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private ConstraintProof DeclaredRows(BoundType type, BindingScope scope, uint query)
+    {
+        var proof = this.CheckTypeOriginRelations(type, scope.Owner) == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown;
+        if (FormedContainer(type) is { Parent: DeclarationContainerKoto enclosing })
+        {
+            proof = this.ContainerClauses(type, enclosing, scope, proof);
+        }
+
+        for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
+        {
+            if (this.FirstVisit(type.Components[i], query))
+            {
+                proof = CombineProof(proof, this.DeclaredRows(type.Components[i], scope, query), true);
+            }
+        }
+
+        return proof;
     }
 
     // SPEC 23.1.2 (DECISIONS Q13 rule W): the parts of a callee's declared signature whose own written Type is the failed occurrence

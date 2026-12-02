@@ -80,8 +80,8 @@ public sealed partial class Binding
                 CallSelection.Ambiguous => new(OmittedBaseOutcome.Ambiguous),
                 CallSelection.Unproven or CallSelection.UnformedSplit => new(OmittedBaseOutcome.Unproven, Cause: evaluation.PendingCount != 1 ? null : evaluation.CallableFailure?.Clause ?? evaluation.ConstraintFailure?.Clause),
                 CallSelection.InvalidDeclaration => new(OmittedBaseOutcome.Dependent, Cause: evaluation.InvalidDeclaration ?? this.TakeFailedCause().Use),
-                CallSelection.FailedSignature => new(OmittedBaseOutcome.Dependent, Cause: evaluation.FailedPendingSignature),
-                _ => new(OmittedBaseOutcome.Dependent, Cause: evaluation.IncompleteSignature),
+                CallSelection.FailedSignature => new(OmittedBaseOutcome.Dependent, Cause: evaluation.FailedSignature),
+                _ => throw new InvalidOperationException($"The selection {selection} has no omitted-base row (InternalInvariant)."),
             };
         }
         finally

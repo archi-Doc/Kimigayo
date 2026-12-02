@@ -193,11 +193,12 @@ public class ConstraintBindingTest
     [InlineData(LateAssociated, "1*InvalidConstraint_Kd 2*UnsatisfiedConstraint_Kd")] // R7-C3 C3-1b (F's C2 rulings 284 (3), 287; DECISIONS Q13, dependent): the user's record reads S's failed closed clause and rests (SPEC 23.1.2)
     public void ALateFailureStaysAtItsDeclaration(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // PLAN G375: a requirement's call is proven under its reference, not as its declaration, so it neither reads nor writes the kept Proven: `P<i32>`'s
-    // call must not answer `P<string>`'s.
+    // PLAN G375 (R7-C2 b3): a requirement's call reads its declaration's signature verdict, one answer for every reference, so `P<i32>`'s
+    // proof answers no other reference's. BoundRequirementNoPremise's rest is rq1 (rule W; DECISIONS Q13, dependent; SPEC 23.1.2): via2's
+    // call reads P.read's Unknown verdict, whose UnprovenConstraint_Kd record (P's `Box<E>` with no `E is Copy`) is reported, and rests on it.
     [Theory]
     [InlineData(BoundRequirement, "clean")]
-    [InlineData(BoundRequirementNoPremise, "1*NoApplicableOverload_Kd 1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
+    [InlineData(BoundRequirementNoPremise, "1*UnprovenConstraint_Kd 2*UnsatisfiedConstraint_Kd")]
     public void ARequirementsCallIsOutsideTheKeptProven(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     // SPEC 8.6.4, 10.1 step 5 (PLAN G671): a requirement's clauses read the Contract's parameters at the reference the call goes through, as its
@@ -641,7 +642,7 @@ public class ConstraintBindingTest
     [InlineData("struct H\n    public var x: Box<S>", "UnsatisfiedConstraint_Kd 8:12 | UnsatisfiedConstraint_Kd 8:19")]
     [InlineData("func g() -> Box<S> => $abort(\"no\")", "UnsatisfiedConstraint_Kd 7:13")]
     [InlineData("func g()\n    let b: Option<Box<S>> = .None", "UnsatisfiedConstraint_Kd 8:19")]
-    [InlineData("func g() -> Box<S> => $abort(\"no\")\nfunc h() -> i32\n    let v = g()\n    return v.nope", "NoApplicableOverload_Kd 9:13 | UnsatisfiedConstraint_Kd 7:13")]
+    [InlineData("func g() -> Box<S> => $abort(\"no\")\nfunc h() -> i32\n    let v = g()\n    return v.nope", "UnsatisfiedConstraint_Kd 7:13")] // R7-C2 b3, rule W (fs1; DECISIONS Q13, dependent): the call reads g's signature verdict, whose FailedPart 7:13 carries the reported record, and rests (SPEC 23.1.2)
     [InlineData("func g(b: Box<S>) -> i32\n    return b.nope", "UnresolvedBinding_Kd 8:12 | UnsatisfiedConstraint_Kd 7:11")]
     [InlineData("func g(p: Box<S>) -> i32\n    let b: Box<S> = p@move\n    return b.nope", "UnresolvedBinding_Kd 9:12 | UnsatisfiedConstraint_Kd 7:11 | UnsatisfiedConstraint_Kd 8:12")]
     [InlineData("func g(s: S)\n    let d: Dictionary<S, i32> = [s@move: 1]", "UnsatisfiedConstraint_Kd 8:12 | UnsatisfiedConstraint_Kd 8:33")]

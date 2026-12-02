@@ -472,7 +472,7 @@ public sealed class BindingSymbol
 
     /// <summary>Gets a value indicating whether the declaration's query states are its library pass's, stamped Frozen by PLAN G949
     /// S1-1's freeze (Binding.DeclQuery's Frozen column); read only by Binding.DeclQuery and SignatureVerdict's per-use path
-    /// (Binding.CheckSignatureTypeConstraints), which never completes a frozen verdict.</summary>
+    /// (Binding.SignatureVerdictOf), which never completes a frozen verdict.</summary>
     internal bool QueriesFrozen => this.queryPass == Binding.Frozen32;
 
     /// <summary>Gets whether the declaration's query states were set in a pass, or never (PLAN G949 S1-1's freeze verifies it).</summary>

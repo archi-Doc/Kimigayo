@@ -274,14 +274,36 @@ public sealed partial class Binding
         var container = this.ReferenceContainer(use, single);
         this.failedCause = null;
         var function = (FunctionKoto)single.Declaration;
-        var proof = CombineProof(this.CheckSignatureTypeConstraints(function, use, null).Proof, this.ReferenceArgumentProof(function, [], scope, container, use), true);
+        return this.FunctionItemProof(use, function, this.ReferenceArgumentProof(function, [], scope, container, use))
+            ? this.CompleteFunctionItem(use, single, default, container) : null;
+    }
+
+    // SPEC 10.5.3, 23.1.2 (DECISIONS Q13 rule W; R7-C2 b3): a Function Item's clauses (`clauses`, ReferenceArgumentProof's) first, its
+    // callee's signature verdict last, as a reference's candidate reads them (FunctionReferenceApplicability): a failed clause is the
+    // use's record, a verdict's FailedPart a failed input the use rests on, and any other failed verdict the use's record. Whether the
+    // Item is proven.
+    private bool FunctionItemProof(Koto use, FunctionKoto function, ConstraintProof clauses)
+    {
+        var proof = clauses;
+        if (proof == ConstraintProof.Proven)
+        {
+            var verdict = this.SignatureVerdictOf(function, use);
+            if (verdict.FailedPart is { } failed)
+            {
+                this.CompleteDependent(use, failed);
+                return false;
+            }
+
+            proof = verdict.Proof;
+        }
+
         if (proof != ConstraintProof.Proven)
         {
             this.RequireClauses(use, proof, this.capabilityMode);
-            return null;
+            return false;
         }
 
-        return this.CompleteFunctionItem(use, single, default, container);
+        return true;
     }
 
     // SPEC 10.5: without a fixed expected call signature, a reference is a value only when one candidate remains and that
@@ -400,14 +422,8 @@ public sealed partial class Binding
 
             var container = this.ReferenceContainer(use, selected);
             this.failedCause = null;
-            var proof = CombineProof(this.CheckSignatureTypeConstraints(target, use, null).Proof, this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths), true);
-            if (proof != ConstraintProof.Proven)
-            {
-                this.RequireClauses(use, proof, this.capabilityMode);
-                return null;
-            }
-
-            return this.CompleteFunctionItem(use, selected, arguments.AsSpan(0, count), container, lengths.AsSpan(0, count));
+            return this.FunctionItemProof(use, target, this.ReferenceArgumentProof(target, arguments, scope, container, use, lengths))
+                ? this.CompleteFunctionItem(use, selected, arguments.AsSpan(0, count), container, lengths.AsSpan(0, count)) : null;
         }
         finally
         {

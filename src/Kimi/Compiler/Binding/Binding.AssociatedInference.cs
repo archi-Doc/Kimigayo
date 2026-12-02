@@ -635,7 +635,7 @@ public sealed partial class Binding
 
             this.BindHeader(candidate);
             var match = this.MatchesRequirement(requirement, implementation, self, path, selection, out var held);
-            if (match == ConstraintProof.Unknown && IncompleteSignature(implementation) is { } incomplete)
+            if (match == ConstraintProof.Unknown && this.UnboundSignaturePart(implementation) is { } incomplete)
             {
                 this.Consulted(incomplete); // SPEC 23.1.2: a pending match read the implementation's incomplete signature (IsDerived).
             }

@@ -30,7 +30,6 @@ public sealed partial class Binding
             Mapping = evaluation.MappingOf(candidate),
             Origins = evaluation.OriginsOf(candidate),
             Inputs = evaluation.InputsOf(candidate),
-            RequirementContract = evaluation.RequirementContractOf(candidate),
             Kept = evaluation.Inferences.AsSpan(candidate, 1),
         };
     }
@@ -84,7 +83,6 @@ public sealed partial class Binding
         internal ReadOnlySpan<int> Mapping; // A candidate's call argument i maps to its parameter Mapping[i] (MapCallArguments); empty outside a named call's candidate.
         internal Span<BoundOrigin> Origins;
         internal Span<BoundOrigin> Inputs;
-        internal BindingSymbol? RequirementContract; // A named call's candidate's (CallEvaluation.RequirementContractOf); its trial runs under it.
         internal bool FixedConstruction;
 
         // Whether this run is the candidate's first solve, the one that composes its retained rows (SolveLate; DECISIONS BU-104 R3):
@@ -238,7 +236,7 @@ public sealed partial class Binding
                 // SPEC 10.7, 10.8: first instantiate each argument's per-call input at a required input over a fixed Origin; when every
                 // Constraint then holds, that instantiation solves the slots and nothing is reported.
                 this.Types[..count].CopyTo(restored);
-                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false) == ConstraintProof.Proven)
+                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false).Proof == ConstraintProof.Proven)
                 {
                     this.Frame.CopyTypes(restored.AsSpan(0, count));
                     this.CompleteOperationTypes(marks);
@@ -247,7 +245,7 @@ public sealed partial class Binding
 
                 this.Types[..count].CopyTo(restored);
                 var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
-                if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
+                if (!marked || this.Prove(restored.AsSpan(0, count), false).Proof != ConstraintProof.Proven)
                 {
                     for (var i = 0; i < this.Call.ArgumentNodes.Count && marked; i++)
                     {
@@ -457,8 +455,9 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.8: the Constraints and premises whose judgment needs an unsolved slot are not judged.
-        internal readonly ConstraintProof Prove(ReadOnlySpan<BoundType?> slots, bool incomplete, SlotSet unbound = default)
+        // SPEC 10.8: the Constraints and premises whose judgment needs an unsolved slot are not judged. Returns the trial's proof and the
+        // callee's signature verdict it read, the trial's one demand (R7-C2 b3, PLAN G375): TryCandidate rests on its FailedPart.
+        internal readonly (ConstraintProof Proof, SignatureVerdict Signature) Prove(ReadOnlySpan<BoundType?> slots, bool incomplete, SlotSet unbound = default)
         {
             var binding = this.Binding;
             var function = this.Function;
@@ -471,8 +470,9 @@ public sealed partial class Binding
                 function, function.BoundSymbol!, this.Substitution(arguments), this.Self, this.DeclaringType, closedOwner, unbound, constructor);
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
-            // The trial's alone until R7-C2 (b) (PLAN G375); a requirement candidate's under the Contract reference it is tried under (SPEC 8.6.4).
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested, this.RequirementContract).Proof, true);
+            // The callee's declared signature's verdict (R7-C2 b3, PLAN G375), the same for every candidate's trial.
+            var signature = binding.SignatureVerdictOf(function, QuerySite.Nested);
+            proof = CombineProof(proof, signature.Proof, true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);
@@ -483,7 +483,7 @@ public sealed partial class Binding
 
             binding.trialUnknown = fact;
             binding.trialClause = clause is { } trial ? trial with { Epoch = binding.frameEpoch } : null;
-            return proof;
+            return (proof, signature);
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an

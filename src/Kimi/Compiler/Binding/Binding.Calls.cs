@@ -288,8 +288,8 @@ public sealed partial class Binding
             if (selection == CallSelection.FailedSignature)
             {
                 // A candidate whose own signature failed, such as a nested borrow without its Origin (`ref/uniq/i32`), stays
-                // pending at every call; the selection rests on that failure (SPEC 23.1.2).
-                return this.CompleteDependent(call, evaluation.FailedPendingSignature!);
+                // pending at every call, or cannot be judged where none applies; the selection rests on that failure (SPEC 23.1.2).
+                return this.CompleteDependent(call, evaluation.FailedSignature!);
             }
 
             if (selection == CallSelection.UnformedSplit)
@@ -317,12 +317,6 @@ public sealed partial class Binding
                     : evaluation.PendingCount == 1 && evaluation.ConstraintFailure is { } constraint ? this.FailPendingConstraint(call, constraint)
                     : evaluation.PendingCount == 1 && evaluation.PendingJudgment is { } judgment ? this.FailPendingJudgment(call, judgment)
                     : this.FailWaitingSelection(call, BindingFailure.UnprovenConstraint);
-            }
-
-            if (selection == CallSelection.IncompleteSignature)
-            {
-                // A candidate whose signature failed cannot be judged, so the selection rests on that failure.
-                return this.CompleteDependent(call, evaluation.IncompleteSignature!);
             }
 
             if (selection == CallSelection.NoneApplicable)

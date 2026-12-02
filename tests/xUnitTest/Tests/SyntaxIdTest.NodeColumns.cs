@@ -214,7 +214,8 @@ public partial class SyntaxIdTest
     // clause whose subject failed, which IsDerived takes in the Bind; DuplicateDeclarations, a repeated `let`; B1b-1's ResolvingTypes,
     // a written Type's BindType, whose rows are reset as it returns, so the column holds carved pages, not rows; SynthesizedCalls,
     // Milestone23's range calls; R7-O2 O2-F's DeferredDefaults, a Closure header's result default over an omitted list's own capture,
-    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass).
+    // judged at Final; R7-E3 E3e's JudgedOccurrences, a parameter's written `Box<i32>` judged once in each pass; R7-C2 b3's
+    // SignatureVerdicts, the Refuted verdict of a function referenced as a value, a failure family's program).
     // Checked after each edit (N5-5's review C1):
     // a kept family's two arenas alternate, so after an even number of edits a kept column's arena is again its first.
     [Trait("Purpose", "Allocation")]
@@ -242,6 +243,7 @@ public partial class SyntaxIdTest
     [InlineData("ArrayInferenceShapes", "let values: [_ of i32] = []\n")]
     [InlineData("ReachedThroughBorrow", "struct S1\n    internal var x: Array<i32>\nstruct S2\n    internal var x: Array<S1>\nfunc f(s: S2) -> i32 => s.x[0].x[0]\n")]
     [InlineData("JudgedOccurrences", "struct Box<T>\n    T is Copy\n    public init() => ()\nfunc f(b: Box<i32>) => ()\n")]
+    [InlineData("SignatureVerdicts", "struct Box<T>\n    T is Copy\n    public init() => ()\nfunc g(b: Box<string>) => ()\nfunc h() -> i32\n    let f = g\n    return 0\n", DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("ResultContexts", "func f(b: bool) -> i32\n    let x = if b => 1 else => 2\n    return x\n")]
     [InlineData("UniqIndexing", "let d: Dictionary<i32, i32> = [1: 2]\nlet x = d[1]\n")]
     [InlineData("RequirementGroups", "contract Reader\n    func read(self: ref/Self) -> i32\nfunc f<T>(x: ref/T) -> i32\n    T is Reader\n    return x.read()\n")]

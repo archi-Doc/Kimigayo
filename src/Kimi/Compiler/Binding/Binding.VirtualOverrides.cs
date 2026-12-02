@@ -232,19 +232,10 @@ public sealed partial class Binding
                 continue;
             }
 
-            Koto? failedInput = this.FailedSignaturePart(function);
-            for (var p = 0; failedInput is null && p < function.Parameters.Count; p++)
-            {
-                if (function.Parameters[p].Type is { BindingState: not BindingState.Resolved } input)
-                {
-                    failedInput = input;
-                }
-            }
-
-            if (failedInput is not null)
+            if (this.UnboundSignaturePart(function) is { } failedPart)
             {
                 this.CloseQuerySite(site);
-                this.CompleteDependent(function, failedInput);
+                this.CompleteDependent(function, failedPart);
                 continue;
             }
 
@@ -308,7 +299,7 @@ public sealed partial class Binding
             }
 
             OverrideEntryRows.Add(key, function);
-            if (IncompleteSignature(slot.Original) is { } prerequisite)
+            if (this.UnboundSignaturePart(slot.Original) is { } prerequisite)
             {
                 this.CompleteDependent(function, prerequisite); // The settle point skips it (SettleVirtualOverridePremises).
             }
@@ -414,7 +405,7 @@ public sealed partial class Binding
         {
             var (function, implementation) = ((FunctionKoto)rows.Node, rows.Current);
             var (slot, self) = (implementation.Slot, implementation.ImplementingType);
-            if (function.BoundSymbol?.Scope.Owner.BoundSymbol is not { } typeSymbol || IncompleteSignature(slot.Original) is not null ||
+            if (function.BoundSymbol?.Scope.Owner.BoundSymbol is not { } typeSymbol || this.UnboundSignaturePart(slot.Original) is not null ||
                 !OverrideEntryRows.TryGetValue((typeSymbol, slot.Original), out var entry) || !ReferenceEquals(entry, function))
             {
                 continue;
