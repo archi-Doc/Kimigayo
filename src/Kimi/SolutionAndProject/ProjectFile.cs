@@ -9,8 +9,8 @@ namespace Kimi;
 [TinyhandObject(ImplicitMemberNameAsKey = true)]
 public partial record class ProjectFile
 {
-    // The removed settings, each with the note its load fails with, whatever its value (IMPL 20.2): ValidateMapNames reads it for every
-    // name it does not inspect, and the file is then discarded. A later removal adds a row.
+    // The removed settings, each with the note its load fails with, whatever its value (IMPL 20.2): the walk reads it at each setting's
+    // key, before its value, and the file is then discarded. A later removal adds a row.
     private static readonly (string Name, string Note)[] Removed =
     [
         ("NativeBindings", NativeConfiguration.SupersededBindings),
@@ -129,13 +129,13 @@ public partial record class ProjectFile
 
     // The walk (PLAN G1606, G1642, G1643): every element of a container passes one sequence. Its key: a setting's or entry's name (an
     // array element has none); a repeat against the container's own name set (one per occurrence, so a repeated setting's entries are
-    // compared only with each other) adds the container's duplicate note. Its value, by the position's shape (the member's type): a
-    // name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (IsArraySetting, a NativeLibraries
-    // target's record array) whose header is an array is a node of its elements; anything else (a nil, Test, a scalar, a header of the
-    // wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read
-    // alone over its path (the value read) when its value added no note. An element fails when its key repeats or, as a leaf, its value
-    // adds a note; Keep leaves out every occurrence of a failed name and a failed element without a name alone. Returns construction's
-    // input: the kept elements, a node's items under it.
+    // compared only with each other) adds the container's duplicate note, and a removed setting its note. Its value, by the position's
+    // shape (the member's type): a name-keyed map (a map setting, a native map or its target) is a node of its entries; an array
+    // (IsArraySetting, a NativeLibraries target's record array) whose header is an array is a node of its elements; anything else (a
+    // nil, Test, a scalar, a header of the wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf
+    // the walk does not read itself is read alone over its path (the value read) when its removal or value added no note. An element
+    // fails when its key repeats or, as a leaf, its removal or value adds a note; Keep leaves out every occurrence of a failed name and a
+    // failed element without a name alone. Returns construction's input: the kept elements, a node's items under it.
     private static List<Kept> ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
     {
         var settings = new HashSet<string>(StringComparer.Ordinal);
@@ -159,6 +159,14 @@ public partial record class ProjectFile
             }
 
             var before = failures?.Count ?? 0;
+            foreach (var (name, note) in Removed)
+            {
+                if (key == name)
+                {
+                    (failures ??= []).Add(note);
+                }
+            }
+
             List<Kept>? items = null;
             var array = false;
             if (key == "Test")
@@ -235,14 +243,6 @@ public partial record class ProjectFile
             }
             else
             {
-                foreach (var (name, note) in Removed)
-                {
-                    if (key == name)
-                    {
-                        (failures ??= []).Add(note);
-                    }
-                }
-
                 reader.Skip();
             }
 
