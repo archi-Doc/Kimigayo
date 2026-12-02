@@ -1,12 +1,11 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using Kimi;
 using Xunit;
 
 namespace XunitTest;
 
 /// <summary>A5's raw Place borrows (SPEC 5.2.2, 15.6.2; DECISIONS R4-M156): the Loan of a borrow of a raw Place is its fresh anchor's, which
-/// no access of a Place not derived from it reaches, while the Places derived from the anchor and the own-step Warning stay checked.</summary>
+/// no access of a Place not derived from it reaches, while the Places derived from the anchor stay checked.</summary>
 public sealed partial class MirBorrowsTest
 {
     // The anchor shapes: a holder of a raw pointer and a reference, one whose destruction observes, one owning the Place its pointer
@@ -132,14 +131,13 @@ public sealed partial class MirBorrowsTest
     // Their counterparts: a safe borrow of a Field the moved value owns (ownPartMoved, SPEC 15.6.3), a write through the raw borrow's result
     // while a Reborrow derived from it lives (derivedWrite, under the anchor), and a write of a Place whose parent Loan a Reborrow through a
     // reference reached by a raw pointer keeps (parentThroughRaw) each conflict; where a raw Place's storage is reached through an own
-    // step, the Move of its owner is the own-step Warning alone (anchoredStore's `during self` storage, anchoredPayload's object payload;
-    // SPEC 5.2.1 condition 3), no Loan conflict.
+    // step, the Move of its owner is no Loan conflict (anchoredStore's `during self` storage, anchoredPayload's object payload; SPEC 5.2.1:
+    // a pointer formed through an own step has no Loan, raw-c A1).
     [Fact]
     public void PlacesDerivedFromTheAnchorAndSafeBorrowsStillConflict()
         => Assert.Equal(
             [
-                "ownPartMoved: h", "derivedWrite: v@follow.n = 2", "parentThroughRaw: x.n = 3", "anchoredStore: b OwnStepDeparture_Kd",
-                "anchoredPayload: h OwnStepDeparture_Kd",
+                "ownPartMoved: h", "derivedWrite: v@follow.n = 2", "parentThroughRaw: x.n = 3",
             ],
             AnchorProblems("""
                 func ownPartMoved(r0: ref/Cel)
@@ -179,10 +177,10 @@ public sealed partial class MirBorrowsTest
 
                 """));
 
-    // The Loan problems and own-step Warnings of a program over the raw, own-step and anchor shapes.
+    // The Loan problems of a program over the raw, own-step and anchor shapes.
     private static string[] AnchorProblems(string source)
     {
         var c = MirBuildTest.Compile(Prelude + RawShapes + OwnStepShapes + AnchorShapes + source);
-        return Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.OwnStepDeparture_Kd]);
+        return Problems(c, Analyze(c), LoanCodes);
     }
 }

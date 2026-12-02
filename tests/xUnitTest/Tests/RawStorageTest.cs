@@ -328,10 +328,10 @@ public class RawStorageTest
     // SPEC 5.7 (DECISIONS R4-M105, BU-24; PLAN G1119): only `self` of the layer's own holding Type is exempt, so in an outer Type's
     // constructor or drop a nested layer, at any depth, reads with no Origin, which fits no `during self` position of the outer Type;
     // in the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer does not fit.
-    // R7-O1 H (B4: the write stays Resolved, so A6 reaches the constructor): its own-step Warning beside the record (counted, Q13).
-    [InlineData(Nested + "        self.own = self.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.inner = Block.init()\n        self.own = self.inner.data | UnsatisfiedOriginRelation_Kd: self.inner.data")]
+    // R7-O1 H (B4: the write stays Resolved, so A6 reaches the constructor).
+    [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
     [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
-    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data | UnsatisfiedOriginRelation_Kd: self.mid.inner.data")]
+    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.mid.inner.data")]
     [InlineData("()\nstruct Own\n    internal var data: raw/u8 during self\n    public init(fresh: raw/u8)\n        self.data = null\n        var p = self.data\n        p = fresh\n        _ = p", "()", "UnsatisfiedOriginRelation_Kd: fresh")]
     [InlineData("()", "let w = b.pair@uniq", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
     [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (fresh, 1))", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]

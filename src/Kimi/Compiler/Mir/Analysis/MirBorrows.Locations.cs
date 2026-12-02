@@ -9,18 +9,17 @@ namespace Kimi.Compiler.Mir;
 // activates; one gather of their check sets (MirBorrows.CheckSets); each access compared with the Loans on its root by the conflicts
 // relation, its first conflict recorded by MirBorrows.Reports; then a guard candidate's EndBorrow (err(ended)) and W's undecided store
 // (MirWrites.Limit, R4-M147, MirBorrows.Calls), each a located Unsupported_Kd, a borrowed root's destruction past the destruction walk's
-// bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows), a store undecided past a walk's bound
-// (MirBorrows.Calls) and a store the storing rule refuses on a body's Deep own contract (MirBorrows.Storing), each
-// OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken) InternalInvariant_Kd, the
-// location's activations (MirBorrows.Activations), its own-step departures (MirBorrows.OwnSteps), its
-// effects (MirBorrows.Effects, whose keys select other case views), a default template's stores in E and at its Return R26-borrow.
+// bound, a call's retention Limit or Deep part (R4-M51; CallRetention.IsDeep, beside its rows) and a store undecided past a walk's bound
+// (MirBorrows.Calls), each OwnershipDepthLimit_Kd (R4-M153), a Value call whose contract is broken (G136, MirBorrows.CallRows' Broken)
+// InternalInvariant_Kd, the location's activations (MirBorrows.Activations), its effects (MirBorrows.Effects, whose keys select other
+// case views), a default template's stores in E and at its Return R26-borrow.
 // Must not decide whether an access meets a Loan (MirBorrows.Checks) or which problem a conflict becomes (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
     private MirStep[] accessSteps = [];
 
-    // The checks at a location (A3 5, E13 (1)): its accesses of borrowed roots, a guard candidate's EndBorrow, its activations, its
-    // own-step departures and its effects, on the check sets of one gather; the first conflicting Loan of each access is its problem; a
+    // The checks at a location (A3 5, E13 (1)): its accesses of borrowed roots, a guard candidate's EndBorrow, its activations and its
+    // effects, on the check sets of one gather; the first conflicting Loan of each access is its problem; a
     // default template's stores in E (R26-borrow's place); at a Return, R26-borrow on its own gather.
     private void Check(ulong[] state, int block, int index, int location)
     {
@@ -70,30 +69,12 @@ internal sealed partial class MirBorrows
         }
 
         (this.limit, this.deep) = (false, false);
-        if (this.overstored > 0)
-        {
-            // The storing rule (MirBorrows.Storing): at the store, with no fact (an Anchor reads as a Loan's; DECISIONS Q13); the depth
-            // limit where the store's one outcome rests on the bound: the body's own contract Deep, its refusal read from a lower bound,
-            // or a landing a redirect resting on the bound may have moved (Storing's resting; DECISIONS R7-M149, R7-M163).
-            if (this.overstoredPast.IsDeep)
-            {
-                this.Limit(this.Subject(at), MirOutcome.Deep);
-            }
-            else
-            {
-                this.AddProblem(DiagnosticCode.UnretainedRawStore_Kd, OwnershipRequirement.UnretainedRawStore, this.Subject(at), []);
-            }
-
-            this.overstored = 0;
-        }
-
         if (terminator && this.Broken(this.body.Blocks[block].Terminator))
         {
             this.Internal(at); // G136 (R4-M148).
         }
 
         this.Activations(state, at);
-        this.Departures(at, accessed);
         if (accessed < this.accessCount)
         {
             this.Effects(at, this.accesses[accessed].Taking);

@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 // Loan table with mode Raw after the Loans, which no Loan rule meets: one per Place `P` of a `P@raw` that passes no dereference or
 // owning handle's payload (SPEC 5.2.1 condition 1: `P@raw` reaches the storage of `P` alone), and one own-step entry per owning Place (an
 // owning handle's payload past which `@raw` forms a pointer, or a value whose `during self` layer a Place uses), direct (naming its root)
-// when the owning Place passes no borrow or raw Deref, else carried for the own-step Warning only. Each entry keeps its Place and the
+// when the owning Place passes no borrow or raw Deref, else naming none. Each entry keeps its Place and the
 // Place's steps, as a Loan does, and names its root's holder as a direct Loan does, so the readers of direct Loans read it (a part's
 // address is no whole-value reference, and a call's write past a holder takes the Reached entry of the Place's Type), and it is never
 // a conflict candidate (MirBorrows.Candidates). A raw Ref issues its entry (loanAt); `ownAt` gives a layer Place's own-step entry.
@@ -17,9 +17,8 @@ namespace Kimi.Compiler.Mir;
 // make a row by origin; Place, R-C; G1276), the row a read, Copy or Move carries with its parents whole (MirBorrows.Values' Layered). A
 // non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline issues its ordinary Loan and no mark: it sets
 // the view's `tabling` bit, the base's mark condition (Owns): in such a view a read whose row has no applying entry or an Unplaced one
-// carries its parents whole, rested (Values' Layered; DECISIONS R7-M129). An own-step entry makes its root borrowed, so the root's
-// accesses are listed for its departures (MirBorrows.OwnSteps), and the view a producer where an access may depart it (OwnSteps'
-// MayDepart, D5, R4-M141); it exposes its owner's storage in the root (OwnerExposed), a plain address the whole root (ExposedHolder). The
+// carries its parents whole, rested (Values' Layered; DECISIONS R7-M129). An own-step entry exposes its owner's storage in the root
+// (OwnerExposed), a plain address the whole root (ExposedHolder). The
 // pre-pass runs once per view, after the Loans and before the holders. It walks the view's uses only where Loans saw a raw Ref or a
 // projection row may be or enclose a layer (Layering's Type tests: each Type once per pre-pass); elsewhere no use forms an address, a row
 // or a mark (G246). Its Type walks visit a Type, or a (Type, written Type) pair, once per walk (DECISIONS R4-M157), and each visit is a
@@ -74,7 +73,7 @@ internal sealed partial class MirBorrows
     private void Addresses()
     {
         var locations = this.body.Statements.Length + this.body.Blocks.Length;
-        (this.addressCount, this.ownCount, this.ownEntries) = (0, 0, 0);
+        (this.addressCount, this.ownCount) = (0, 0);
         this.addressOf.Clear();
         this.ownAt.Clear();
         this.mayLayer.Clear();
@@ -102,7 +101,6 @@ internal sealed partial class MirBorrows
         }
 
         this.Place();
-        this.producing = this.producing || (this.ownEntries > 0 && this.MayDepart()); // An entry an access may depart, the Warning's (D5).
         this.Work += locations;
     }
 
@@ -369,12 +367,6 @@ internal sealed partial class MirBorrows
         if (direct && place.Root >= 0)
         {
             this.named[place.Root] |= (byte)(NamedHolder | (key >= 0 ? OwnerExposed : ExposedHolder)); // What the entry exposes (Exposed).
-        }
-
-        if (key >= 0)
-        {
-            this.borrowed[this.Key(place.Root)] = true; // Its root's accesses are listed for its departures (MirBorrows.OwnSteps).
-            this.ownEntries++;
         }
 
         this.addressOf.Add((place.Root, key), entry);
