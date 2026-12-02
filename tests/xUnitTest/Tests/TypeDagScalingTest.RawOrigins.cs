@@ -122,6 +122,38 @@ public partial class TypeDagScalingTest
         Assert.Equal(step, TyCtxt.WrittenAt(holder, 1, path) is null ? string.Empty : c.Types.StoredStep(holder, 1, path).ToString());
     }
 
+    // The same DAG as the argument of a declaration that stores its parameter nowhere, Marker<T> (SPEC 15.3.5; PLAN G1466): the
+    // requirement walk meets it Unstored at sign 0, one state (StoragePosition.Unstored), so each distinct part once. Marker is Copy by its
+    // own `Self is Copy` (SPEC 8), so rd's `let v = h.x` copies.
+    [Fact]
+    public void AnUnstoredProjectionDagIsWalkedOncePerPart()
+    {
+        var source = "struct Marker<T>\n    Self is Copy\n    let count: i32\n" + ProjectionChain("raw/i32 during s", 40)
+            .Replace("\n    internal var x: ", "\n    internal var x: Marker<", StringComparison.Ordinal)
+            .Replace(">.Item\nfunc pv", ">.Item>\nfunc pv", StringComparison.Ordinal);
+        var c = MirBuildTest.Compile(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var holder = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pv").Parameters[1].Type.TypeOf()!;
+        var kept = c.Types.StoredParts(holder, out _)[1]!;
+        Assert.Equal((BoundTypeKind.Constructed, BoundTypeKind.Tuple), (kept.Kind, kept.Components[0].Kind));
+    }
+
+    // The same DAG over an annotated-only pair argument's leaf, `Holder<ref/i32 during s> during s` (SPEC 8.1.1, 8.1.2; G1466b): Holder
+    // stores its original only as `p/T during a`, so each edge into the leaf meets the argument's outer Origin at OuterPosition
+    // (Unstored) and its target at Position (Stored), walking its own layer once (RequirementLayer), so each distinct part once. No
+    // written Origin layer stands over the DAG: there RetainInnerOutlives takes 2^n (PLAN G309-R). Holder is Copy by its own
+    // `Self is Copy`, so rd's `let v = h.x` copies.
+    [Fact]
+    public void APairArgumentBelowAProjectionDagIsWalkedOncePerPart()
+    {
+        var source = "struct Holder<p/T> {a}\n    p is ref\n    Self is Copy\n    let item: p/T during a\n" +
+            ProjectionChain("Holder<ref/i32 during s> during s", 40);
+        var c = MirBuildTest.Compile(source);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var slot = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single(static x => x.Name == "Holder").SymbolOf()!.Schema!.GenericSlots[0];
+        Assert.Equal((StoragePosition.Stored, StoragePosition.Unstored), (slot.Position, slot.OuterPosition));
+    }
+
     // ReplaceHolder (SPEC 5.7, Reading a Field): a read through a dereference rebuilds only the parts holding a `during self` layer; the
     // shared raw part beside the layer holds none and is its own image (PLAN G309). The layer's Tuple sits beside a DAG 40 deep: an
     // instance's Field `S<T>.h: (raw/i32 during self, T)` at the end of the chain D_i, or a projection chain beside the layer in H.

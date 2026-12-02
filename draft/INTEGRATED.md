@@ -1569,6 +1569,9 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   RP2, §5.5's I2 row and §6's `InferCtxt` row name J as `JoinFormation`'s `Target` (one writer), not an `InferCtxt` variable, and
   `Awaiting` as the published fact each binder of held parts republishes; DECISIONS R7-M189 (BU-87 and R7-M18 superseded in part,
   BU-254 amended); BU-156's Removal names O2. No SPEC or IMPL text. Nothing frozen.
+- Revision 141 (2026-12-02, plan §14; the C plan before new R7 units, O-604 (B), the owner, verbatim 「(B) F と M は新規 R7 単位を始めず、C 計画の全単位を今進める。」):
+  revision 69 (B)'s hold gains a pause: the Front and the Middle start no new R7 unit until the C plan (PLAN G1136) completes;
+  units already started land; the Back's R7 units continue; PLAN §3 item 4 and G1136. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
@@ -1995,3 +1998,7 @@ B8 は O-479 で保留のままで結構です。」 `Changes/2026-11-19 Tatara 
   landed in the window of the unit implementing it (the plan's §6.2). Nothing is integrated or frozen yet; only the status line
   was edited at intake. DECISIONS R7-M195 lands with the first implementing unit; PLAN G1136 (G1648 merged). Adoption implies no
   implementation support.
+- O-604 (B) (2026-12-02, the owner, verbatim 「(B) F と M は新規 R7 単位を始めず、C 計画の全単位を今進める。」): Q4 (a)'s order is replaced: every unit
+  runs now with window priority (S3, B2, L1, L2 and C1 no longer wait for R7's end; C1a follows the Front's order of its C
+  units), while the Front and the Middle start no new R7 unit (R7 plan revision 141). The plan's text stays as adopted; its §6.2
+  and Q4 read with this line.
