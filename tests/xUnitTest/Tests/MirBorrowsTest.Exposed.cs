@@ -2018,6 +2018,53 @@ public sealed partial class MirBorrowsTest
                 e@follow = 1
                 return x
             """,
+        ["mvHolderElem"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderElem() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].a[1]
+                v = 5
+                return x + v
+            """,
+        ["mvHolderFieldBad"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public var n: i32 = 2
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderFieldBad() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].n
+                v = 5
+                return x + v
+            """,
+        ["mvTupleElemPartBad"] = """
+            func mvTupleElemPartBad() -> i32
+                var v: i32 = 1
+                var pairs: Array<(i32, ref/i32)> = [(1, v@ref)]
+                var r = pairs@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..1]
+                let x: i32 = s[0].0
+                v = 5
+                return x + v
+            """,
+        ["mvFixedReborrowBad"] = """
+            func mvFixedReborrowBad() -> i32
+                var values: [3 of i32] = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                return x
+            """,
         ["rvDerefPlainOk"] = """
             struct KI
                 public var v: i32 = 0
@@ -4776,11 +4823,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("wrapDirect", "")] // V by O-437 (b): the same without a local, `s.wrap().r@follow`
     [InlineData("wrapMixedBad", "wrapMixedBad: a = 2")] // I (O-364 (a)): on the path through the `if`, w.r is `s.n@ref`, a reference the body forms, so w holds a value no call returned
     [InlineData("wrapHopBad", "wrapHopBad: a = 2")] // I (O-437 (b): a reference the body forms keeps O-364 (a)): q reborrows w.r
-    // The referent bound at a conformance index's element (MV1, PLAN G1694): an index expression through a stored view or Reborrow reads
-    // the referent of the reference `index` returns, the call's own result read directly (SPEC 4.7.1), so an element of a Type that holds
-    // no Loan carries none of the Loans of what that reference reaches (15.6's bound and its `v[0]` example). A Borrow the body forms of
-    // the element keeps O-364 (a); fail-before: each V row and the record lists of mvViewExclBad, mvViewThreeExclBad, mvMixedViewBad and
-    // mvDefaultArgExclBad.
+    // The referent bound at a conformance index's element (MV1, PLAN G1694): an index expression reads the referent of the reference
+    // `index` returns, the call's own result read directly (SPEC 4.7.1), so an element of a Type that holds no Loan carries none of the
+    // Loans of what that reference reaches (15.6's bound and its `v[0]` example). The start covers any root: an Array or view element of
+    // a Loan-free Type that a Loan-carrying holder holds, a plain local's (mvHolderElem) as well as one through a stored view or Reborrow.
+    // An element whose Type holds a Loan, a part of it included, and a Borrow the body forms of the element keep O-364 (a); a fixed
+    // array's element is a built-in projection (4.7.1), not a call's referent. Fail-before: each V row and the record lists of
+    // mvViewExclBad, mvViewThreeExclBad, mvMixedViewBad and mvDefaultArgExclBad.
     [InlineData("mvViewTwo", "")] // V (4.7.1, 15.6's bound): `s[0]` of a view stored through two `uniq` layers carries nothing
     [InlineData("mvReborrowElem", "")] // V (4.7.1, 15.6's bound): `a[0]` of a stored Reborrow, met before the Reborrow's Deref
     [InlineData("mvViewExcl", "")] // V: s is not used after the exclusive element borrow
@@ -4790,9 +4839,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("mvViewThree", "")] // V (4.7.1, 15.6's bound): a view through three layers, returned past values' end
     [InlineData("mvViewThreeExclBad", "mvViewThreeExclBad: (rrr@follow@follow)[2]@uniq")] // I (4.8.4, 15.6.2): mvViewExclBad through three layers
     [InlineData("mvPathDirect", "")] // V (15.6): the direct path reads through r's value, which reaches v alone
-    [InlineData("mvReborrowRetBad", "mvReborrowRetBad: var v: i32 = 1")] // I by SPEC 15.6 as written; owner question pending (MV1 ruling 1 item 4): a, a Reborrow the body forms, reaches r, which carries the uniq Loan on v
-    [InlineData("mvReborrowUseBad", "mvReborrowUseBad: v = 5")] // I by SPEC 15.6 as written; owner question pending (MV1 ruling 1 item 4): the same used after v = 5
-    [InlineData("mvReborrowThreeBad", "mvReborrowThreeBad: v = 5")] // I by SPEC 15.6 as written; owner question pending (MV1 ruling 1 item 4): the same through three layers
+    [InlineData("mvReborrowRetBad", "mvReborrowRetBad: var v: i32 = 1")] // I by SPEC 15.6 as written (the owner's O-619 (a)): a, a Reborrow the body forms, reaches r, which carries the uniq Loan on v
+    [InlineData("mvReborrowUseBad", "mvReborrowUseBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same used after v = 5
+    [InlineData("mvReborrowThreeBad", "mvReborrowThreeBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same through three layers
     [InlineData("mvFieldArray", "")] // V (4.7.1, 15.6's bound): an `Array<i32>` Field's element beside a reference Field
     [InlineData("mvFieldFixedBad", "mvFieldFixedBad: v = 5")] // I (4.7.1: a fixed array's element is a built-in projection, no call): x carries w's shared Loan on v
     [InlineData("mvRefElemsBad", "mvRefElemsBad: v = 5")] // I (15.6): an `Array<ref/i32>` element keeps its Loan, its Type holding one
@@ -4806,6 +4855,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("mvAccessorElemRefBad", "mvAccessorElemRefBad: var b = B.init()")] // I (15.6, O-364 (a)): a Borrow the body forms of the accessor result's element
     [InlineData("mvDefaultArg", "")] // V (7.2.3, 4.7.1, 15.6's bound): the default `s[0]` evaluated at the call
     [InlineData("mvDefaultArgExclBad", "mvDefaultArgExclBad: (rr@follow)[2]@uniq")] // I (15.6.2): the exclusive element borrow through rr while a is used after it
+    [InlineData("mvHolderElem", "")] // V (4.7.1, 15.6's bound): `ws[0].a[1]` of a plain local, the inner `index`'s referent an `i32` read directly
+    [InlineData("mvHolderFieldBad", "mvHolderFieldBad: v = 5")] // I (O-364 (a)): `ws[0].n`, the element W holds a Loan, so its Field carries ws's shared Loan on v
+    [InlineData("mvTupleElemPartBad", "mvTupleElemPartBad: v = 5")] // I (15.6): the element `(i32, ref/i32)` holds a Loan, so its Loan-free part `.0` keeps it; the start tests the element's Type, not the part's
+    [InlineData("mvFixedReborrowBad", "mvFixedReborrowBad: var values: [3 of i32] = [1, 2, 3]")] // I by SPEC 15.6 as written (the owner's O-619 (a); 4.7.1: a fixed array's element is a built-in projection): mvReborrowElem's fixed-array twin, x carries r's uniq Loan on values
     [InlineData("rvDerefPlainOk", "")] // V, the control: r reaches x only, which carries nothing
     [InlineData("rvCopyUseBad", "rvCopyUseBad: kk = 2")] // I, the Copy by assignment into an initialized local: d carries w0's Loans and is read after (15.6 Holders' Copy sentence)
     [InlineData("rvPutROk", "")] // V, a Scalar argument the builder spills into a temporary before a borrow argument; d is not used after

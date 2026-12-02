@@ -8,14 +8,15 @@ namespace Kimi.Compiler.Mir;
 // carries what `@raw` of its storage carries (Layered); a Case payload of a holder that holds only calls' results carries nothing where
 // the Case's payload Type holds no Loan but what a call's write source stored there, its holder's write slot's (Sources; SPEC 15.6
 // Holders' Case-payload sentence, the owner's O-383 (b); the Middle's phase-6 decision 2), and so does a read through such a holder's
-// reference, or through a conformance index's reference (SPEC 4.7.1), where the referent Type holds no Loan (the referent bound, the
-// owner's O-437 (b)), while the slot lacks Φ_B, which a
-// store of the body through a Deref puts there (Read; R4-M250). A borrow input's referent (Referent): the
-// value its last borrow or raw Deref goes through, by a Place operand's own steps or the Places its local's referring stores lend; none
-// where it passes no Deref or a store lends no Place. MirBorrows.Calls' Retained keeps what a Value-less row's reads carry less the
-// input's own Loans and addresses that the referent's read does not carry (SPEC 15.6.4, 15.6.3; D-935). Must not decide which
-// holders a set reaches or a call's store writes (MirBorrows.Reach), which locals hold only calls' results (MirBorrows.Holders) or which
-// Places a local's reference refers to (MirBorrows.Loans).
+// reference where the referent Type holds no Loan (the referent bound, the owner's O-437 (b)), while the slot lacks Φ_B, which a
+// store of the body through a Deref puts there (Read; R4-M250). A read of a conformance index's element whose Type holds no Loan, on
+// the read's own root before any reference is followed, carries nothing whatever the write slots hold: no local holds the index
+// call's reference (the referent bound's element start, SPEC 4.7.1; Sources). A borrow input's referent (Referent): the value its
+// last borrow or raw Deref goes through, by a Place operand's own steps or the Places its local's referring stores lend; none where
+// it passes no Deref or a store lends no Place. MirBorrows.Calls' Retained keeps what a Value-less row's reads carry less the input's
+// own Loans and addresses that the referent's read does not carry (SPEC 15.6.4, 15.6.3; D-935). Must not decide which holders a set
+// reaches or a call's store writes (MirBorrows.Reach), which locals hold only calls' results (MirBorrows.Holders) or which Places a
+// local's reference refers to (MirBorrows.Loans).
 internal sealed partial class MirBorrows
 {
     private const byte ReadsPlace = 1; // Sources: a Place the read reads is one no bound (the Case or the referent bound) empties.
@@ -114,11 +115,13 @@ internal sealed partial class MirBorrows
 
     // val(X) = content^k(σ(root(X))) over its k Derefs: the step walk's layer over all its steps, read as Layered reads it; where no
     // Place the read reads (Sources) is a holder's or a static's, what the write slots of the roots whose payloads it reads carry: the
-    // Case bound or the referent bound empties the others but for what a call's write source stored there (MirBorrows.Holders' WriteSlots), and a local that
-    // is no holder carries nothing at every point (MirBorrows.Holders' Flowing). The bounds hold only while those write slots lack Φ_B:
-    // once a store, direct or through a Deref, put a value that is no call's result in such a root, it no longer holds only calls'
-    // results until a whole direct store replaces it, and the read is val(X) (SPEC 15.6 Holders: writing a part or through a reference
-    // ends none of its Loans; MirBorrows.Holders' WriteStored, R4-M250), so Φ_B never enters a value.
+    // Case bound or the referent bound's Deref start empties the others but for what a call's write source stored there
+    // (MirBorrows.Holders' WriteSlots), and a local that is no holder carries nothing at every point (MirBorrows.Holders' Flowing).
+    // These bounds hold only while those write slots lack Φ_B: once a store, direct or through a Deref, put a value that is no call's
+    // result in such a root, it no longer holds only calls' results until a whole direct store replaces it, and the read is val(X)
+    // (SPEC 15.6 Holders: writing a part or through a reference ends none of its Loans; MirBorrows.Holders' WriteStored, R4-M250), so
+    // Φ_B never enters a value. The referent bound's element start (a conformance index's element of a Type that holds no Loan, SPEC
+    // 4.7.1) reads no root and no write slot, whatever they hold: no local holds the index call's reference.
     private int Read(ulong[] state, MirPlace place)
     {
         if ((this.Sources(place) & ReadsHolder) == 0)
@@ -167,10 +170,13 @@ internal sealed partial class MirBorrows
     // the referent read below the Deref included (arView's `inner[0]`, c84's `res.v`); an element that stores a reference keeps its
     // Loan (its Type holds one). It also starts at a conformance index's element (MirSteps.Called: an Array's or a view's, not a fixed
     // array's built-in projection or a raw pointer's element; SPEC 4.7.1), whose reference is the index call's own result, read
-    // directly and held by no local, so where the element Type holds no Loan the walk reads nothing (15.6's bound and its `v[0]`
-    // example): `s[0]` of a stored view, `a[0]` of a stored Reborrow, met before its Deref. It starts only on the read's own root,
-    // before any reference is followed: a read through a reference the body forms (Follows), one formed through a call's reference
-    // included (`let q = r@follow@ref`) or of an element (`(rr@follow)[0]@ref`), keeps O-364 (a). A read through a local's shared reference reads the Places it refers to (MirBorrows.Loans' Referred), one per
+    // directly and held by no local, so where the element Type holds no Loan the walk reads nothing and skips Ends, whatever the root
+    // holds (15.6's bound and its `v[0]` example): `s[0]` of a stored view, `a[0]` of a stored Reborrow, met before its Deref,
+    // `ws[0].a[1]` of a plain local. Its premise: no payload step lies after an Index in a body Place (`match` holds its Subject in a
+    // local and projects its payloads from it, MirBuilder.Match), so no payload's bound reaches the Index and the element Type decides.
+    // The bound starts only on the read's own root, before any reference is followed: a read through a reference the body forms
+    // (Follows), one formed through a call's reference included (`let q = r@follow@ref`) or of an element (`(rr@follow)[0]@ref`),
+    // keeps O-364 (a). A read through a local's shared reference reads the Places it refers to (MirBorrows.Loans' Referred), one per
     // referring store: a Ref's Place, or what the local a whole Move or Copy reads refers to; so a Copy out of the payload through a
     // shared match Subject is bounded like a Move, and one through a reference stored more than once where every Place it refers to
     // is. A Field or an element of the result or of a payload, and any other holder's parts, carry what the holder carries (O-364 (a)).
@@ -199,7 +205,7 @@ internal sealed partial class MirBorrows
                 var start = referent || element;
                 bound = (this.Payload(at) || start) && (bound || ((step.Kind == MirProjectionKind.Downcast || start) && !this.Holds(cases.TypeOf(new MirPlace(root, at)), out _)));
                 emptied = element && bound;
-                at = start && bound ? 0 : step.Prefix; // The held reference's Field and payload steps keep the bound to its root (Ends).
+                at = start && bound ? 0 : step.Prefix; // A start ends the walk: the held reference's Field and payload steps keep the bound to its root (Ends); an element's reads nothing (emptied).
             }
 
             if (hopped && first < 0)
