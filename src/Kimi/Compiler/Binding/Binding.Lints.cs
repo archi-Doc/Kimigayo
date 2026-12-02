@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the HIR lints (ARCH target pipeline P2-P5s; DECISIONS PD31, R5-M31): Binding's checks that never fail a node, one row
-// per code in the lint table below, judged once per Final pass by one walk of the source modules' evaluated syntax, the last
-// step of Bind(Final); and the one guess rule of completion checks (GuessedCompletion).
+// per code in the lint table below, judged once per Final pass by one walk of the pass's modules' evaluated syntax, the pass's last
+// step (RunPass; the library pass's records refuse its freeze); and the one guess rule of completion checks (GuessedCompletion).
 // Input: the Final pass's bound tree and facts: Types and adaptations, call plans, Copy proofs, InfersUnit, structural
 // completion (ResultStructure), FailureCauses and the parser's recoveries.
 // Output: the pass's lint records (node, row, completion root), cleared by ResetPass and published by ReportDiagnostics at a
@@ -14,7 +14,7 @@
 // LintErrorRecords lists the Error records, derived ones included, as a lasting fact whose readers are tests only (DECISIONS R5-M189).
 // Invariants: never fails a node; at one node the discard rows keep only the first (SPEC 17.5's priority); a warm rebind
 // allocates nothing (duplicates are resolved by sorting at report time, never by a Koto-keyed set).
-// Must not re-run inference or a proof to explain a record, lint the library's bodies or record from a Provisional pass.
+// Must not re-run inference or a proof to explain a record, or record from a Provisional pass.
 
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
@@ -388,7 +388,7 @@ public sealed partial class Binding
         return node is ConversionKoto conversion ? conversion.RawClaim switch { RawClaim.Claim => true, RawClaim.Unproven => null, _ => false } : false;
     }
 
-    // The last step of a Final pass: one walk of each source module (the library is not linted).
+    // The last step of a Final pass (RunPass): one walk of each module of the running pass, the library pass's included.
     private void WalkLints()
     {
         var walk = this.lintWalk ??= new(this);
@@ -396,9 +396,9 @@ public sealed partial class Binding
         var site = this.OpenBodySite(default); // PLAN G651 U2b R5: the lint walk's after-run site, its marks dropped (lints precede MIR).
         try
         {
-            foreach (var module in this.compilation.SourceModules)
+            for (var i = 0; i < this.pass.Count; i++)
             {
-                walk.Visit(module.RootKoto);
+                walk.Visit(this.pass[i].RootKoto);
             }
         }
         finally
