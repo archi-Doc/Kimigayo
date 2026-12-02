@@ -1634,6 +1634,33 @@ public sealed partial class MirBorrowsTest
             let gp = g.1
             unsafe => *gp = spare
             kk = 2
+        func rRestedOnlyNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var w: raw/u8 = null
+            var g: (u64, raw/(raw/u8)) = (0, w@raw)
+            let gp = g.1
+            unsafe => *gp = spare
+            kk = 2
+        func o60StoreSite()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var g: (u64, raw/(raw/u8)) = (0, null)
+            let tg = g@raw@raw/u16
+            unsafe => *tg = 7
+            let gp = g.1
+            unsafe => *gp = spare
+            kk = 2
+        func o60StoreSiteNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var g: (u64, raw/(raw/u8)) = (0, null)
+            let gp = g.1
+            unsafe => *gp = spare
+            kk = 2
         func rTwoHopStoreRests()
             var kk: u8 = 1
             let r = kk@uniq
@@ -1643,6 +1670,19 @@ public sealed partial class MirBorrowsTest
             var g: (u64, raw/(raw/(raw/u8))) = (0, wp@raw)
             let tg = g@raw@raw/u16
             unsafe => *tg = 7
+            let gpp = g.1
+            var p: raw/(raw/u8) = null
+            unsafe => p = *gpp
+            unsafe => *p = spare
+            kk = 2
+        func rTwoHopStoreNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var w: raw/u8 = null
+            var wp: raw/(raw/u8) = w@raw
+            var g: (u64, raw/(raw/(raw/u8))) = (0, wp@raw)
+            let tg = g@raw@raw/u16
             let gpp = g.1
             var p: raw/(raw/u8) = null
             unsafe => p = *gpp
@@ -1871,6 +1911,17 @@ public sealed partial class MirBorrowsTest
             unsafe => vU = *(*q)
             kk = 2
             usep(vU)
+        func chainPastMNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var hh: raw/u8 = spare
+            var g: (u64, raw/(raw/u8)) = (0, hh@raw)
+            let q = g.1@raw
+            var vU: raw/u8 = null
+            unsafe => vU = *(*q)
+            kk = 2
+            usep(vU)
         func rLaterWriteOk()
             var kk: u8 = 1
             let r = kk@uniq
@@ -1918,6 +1969,17 @@ public sealed partial class MirBorrowsTest
             var g: (u64, raw/(raw/u8)) = (0, w@raw)
             let tg = g@raw@raw/u16
             unsafe => *tg = 7
+            let gp = g.1
+            var vU: raw/u8 = null
+            unsafe => vU = *gp
+            kk = 2
+            usep(vU)
+        func sSeedRestedNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var w: raw/u8 = spare
+            var g: (u64, raw/(raw/u8)) = (0, w@raw)
             let gp = g.1
             var vU: raw/u8 = null
             unsafe => vU = *gp
@@ -1973,6 +2035,18 @@ public sealed partial class MirBorrowsTest
             var g: (u64, raw/(raw/u8)) = (0, hh@raw)
             let tg = g@raw@raw/u16
             unsafe => *tg = 7
+            let gp = g.1
+            var vU: raw/u8 = null
+            unsafe => vU = *gp
+            var two: (raw/u8, raw/u8) = (null, vU)
+            kk = 2
+            usep(two.1)
+        func eJoinRestOnlyNoPun()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var hh: raw/u8 = spare
+            var g: (u64, raw/(raw/u8)) = (0, hh@raw)
             let gp = g.1
             var vU: raw/u8 = null
             unsafe => vU = *gp
@@ -2113,6 +2187,33 @@ public sealed partial class MirBorrowsTest
             let x = q@follow.0
             k = 2
             usep(x)
+        """;
+
+    // A store at a C-layout first Field through a pun (ATypedStoreAtALeadingFieldReachesItsHolder), complete.
+    private const string LeadingStoreForms = """
+        #Layout("C")
+        struct S {a}
+            public var p: ref/i32 during a
+            public var n: i32
+            public init(p: ref/i32 during a, n: i32)
+                self.p = p
+                self.n = n
+        func look(x: ref/i32) => ()
+        func stop2Bad()
+            var x: i32 = 1
+            var y: i32 = 1
+            var s = S.init(p: x@ref, n: 0)
+            unsafe => *(s@raw@raw/(ref/i32)) = y@ref
+            y = 2
+            look(s.p)
+        func stop2Ok()
+            var x: i32 = 1
+            var y: i32 = 1
+            var s = S.init(p: x@ref, n: 0)
+            unsafe => *(s@raw@raw/(ref/i32)) = y@ref
+            look(s.p)
+            y = 2
+        public func main() => ()
         """;
 
     // The body read forms' declarations (ARawPointerABodyReadsPunnedReachesUnownedStorage).
@@ -3269,7 +3370,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("rLaterWriteEscBad", "rLaterWriteEscBad: kk = 2")]
     [InlineData("rLaterWriteEscOk", "")]
     [InlineData("rRestedOnlyRests", "rRestedOnlyRests: kk = 2 Unsupported_Kd")]
+    [InlineData("rRestedOnlyNoPun", "")] // V, rRestedOnlyRests' twin (raw C A4 §3.0): `*gp = spare` stores r's Loan only into w, unused after (15.6 Live); must not move
+    [InlineData("o60StoreSite", "o60StoreSite: kk = 2 Unsupported_Kd")] // raw C A4 §3.5: the store-site shape of O-60 (R4-M183), g.1 null
+    [InlineData("o60StoreSiteNoPun", "o60StoreSiteNoPun: kk = 2")] // o60StoreSite's twin: O-60's record (R4-M183), gp's empty set reaching E until A3a
     [InlineData("rTwoHopStoreRests", "rTwoHopStoreRests: kk = 2 Unsupported_Kd")]
+    [InlineData("rTwoHopStoreNoPun", "")] // V, rTwoHopStoreRests' twin (raw C A4 §3.0), as rRestedOnlyNoPun two hops; must not move
     [InlineData("rTwoHopStoreOk", "")]
     [InlineData("cutHolderFirstOk", "")]
     [InlineData("walkOrderDecidedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
@@ -3284,14 +3389,17 @@ public sealed partial class MirBorrowsTest
     [InlineData("chainPastMCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("chainPastMNoStore", "")]
     [InlineData("chainPastMRests", "chainPastMRests: kk = 2 Unsupported_Kd")]
+    [InlineData("chainPastMNoPun", "chainPastMNoPun: kk = 2")] // chainPastMRests' twin (raw C A4 §3.0): I at A4's text (`*(*q)` reads hh's content through g.1's address, 15.6 Addresses), V by S1-h18, FIRST A3a
     [InlineData("rLaterWriteOk", "")] // V under 5.5, R under G1 (pun part); PLAN G788 stays open.
     [InlineData("rLaterWriteBad", "rLaterWriteBad: kk = 2")]
     [InlineData("sSeedRestedOk", "")]
     [InlineData("sSeedRestedRests", "sSeedRestedRests: kk = 2 Unsupported_Kd")]
+    [InlineData("sSeedRestedNoPun", "sSeedRestedNoPun: kk = 2")] // sSeedRestedRests' twin (raw C A4 §3.0): I at A4's text (vU reads w's content through g.1's address, 15.6 Addresses), V by S1-h18, FIRST A3a
     [InlineData("sSeedRestedBad", "sSeedRestedBad: kk = 2")]
     [InlineData("eJoinBad", "eJoinBad: kk = 2")]
     [InlineData("eJoinOk", "")]
     [InlineData("eJoinRestOnlyRests", "eJoinRestOnlyRests: kk = 2 Unsupported_Kd")]
+    [InlineData("eJoinRestOnlyNoPun", "eJoinRestOnlyNoPun: kk = 2")] // eJoinRestOnlyRests' twin (raw C A4 §3.0): I at A4's text (vU through g.1's address of hh), V by S1-h18, FIRST A3a
     [InlineData("cycRestDecidedBad", "cycRestDecidedBad: kk = 2")]
     [InlineData("cycRestDecidedOk", "")]
     [InlineData("cycRestOnlyRests", "cycRestOnlyRests: kk = 2")] // Invalid in every layout: hold.1 uses b and so a (15.6 Live).
@@ -3436,6 +3544,14 @@ public sealed partial class MirBorrowsTest
         var problems = Problems(c, Sound(program), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal);
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", problems)}]");
     }
+
+    // Raw C A4's Stop 2 (the Middle's ruling 16; ruling 58 M3): `*(s@raw@raw/(ref/i32)) = y@ref` writes S's C-layout first Field p, so
+    // W's designation judge (Designates' leading chain, SPEC 5.2) makes s.p a typed target holding y's Loan, read by `look(s.p)` after
+    // `y = 2` (stop2Bad, 14:5); with the read first, stop2Ok is valid. stop2Bad is I at A4's text only (S1-h18 removes the raw write's
+    // target at A3a); `SameStructure` alone would accept it before then, so A4 must not move either cell.
+    [Fact]
+    public void ATypedStoreAtALeadingFieldReachesItsHolder()
+        => Assert.Equal("14:5", Cells(LeadingStoreForms));
 
     // PLAN G667c's named limit (a) on the stated-store forms (StatedForms; the Middle's Q13 rulings): a Scalar written at the whole
     // address of a struct or a Tuple that holds a raw pointer is undecided, IMPL 21.1.2 promising no offset there, so these invalid
