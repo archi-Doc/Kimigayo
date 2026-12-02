@@ -179,7 +179,9 @@ public class GenericAdaptationTest
 
     // SPEC 3.4.2, 13.5.5, 13.5.6, 8.14 (PLAN G766): a case that Reborrows an object view lends the object, as the concrete @objuniq does,
     // so a let slot storing an objuniq view lends it exclusively in each case, an upcast case (SPEC 13.6.1) included; a value borrow's
-    // case still borrows the let slot, a shared layer still denies and two live Reborrows conflict.
+    // case still borrows the let slot, a shared layer still denies and two live Reborrows conflict. A case Borrow through a field lives
+    // within the layers reaching it, the shorthand's too, through an exclusive layer as well (15.6.3, R7-M201); the typed case route's
+    // Copy of a view keeps the view's Origin, which outlives the reference reaching it (13.5.6, 15.3.4).
     [Theory]
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objuniq\n    t is objuniq", "let y = q@s\n    y.n = 1", null, null)]
     [InlineData("<s/T>(q: objuniq/Node)", "s is objuniq", "let y = q@s\n    y.bump()", null, null)]
@@ -189,10 +191,16 @@ public class GenericAdaptationTest
     [InlineData("<s/T>(r: ref/(objuniq/Node during a))", "s is objuniq", "let y = r@follow@s", nameof(DiagnosticCode.SharedPathAccess_Kd), "r@follow")]
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objuniq\n    t is objuniq", "let y = q@s\n    let z = q@s\n    y.n = 1", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q@s")]
     [InlineData("<s/T>(q: objuniq/Derived) -> i32", "s is objuniq", "let z = q@objref/Base\n    let y = q@s/Base\n    return z.n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q@s/Base")]
+    [InlineData("<s/T>(k: ref/i32, r: ref/(H during k)) -> s/Node during k", "s is objref", "let y = r.o@s/Node\n    return y", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
+    [InlineData("<s/T>(k: ref/i32, r: ref/(H during k)) -> objref/Node during k", "s is objref", "return r.o@s", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.o@s")]
+    [InlineData("<s/T>(k: ref/i32, r: ref/(H during k)) -> s/Node during r", "s is objref", "let y = r.o@s/Node\n    return y", null, null)]
+    [InlineData("<s/T>(k: ref/i32, u: uniq/(H during k)) -> objuniq/Node during k", "s is objuniq", "return u.o@s", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "u.o@s")]
+    [InlineData("<t/U>(other: t/U, k: ref/i32, r: ref/(t/Node during k)) -> objref/Node during r", "t is objref", "return r@follow@objref/Node", null, null)]
     public void ObjectReborrowCasesLendTheObject(string signature, string premises, string body, string? code, string? at)
     {
         var source = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func bump(self: uniq/Self) => self.n += 1\n" +
             "open struct Base\n    public var n: i32 = 9\nstruct Derived: Base\n    public init() => ()\n" +
+            "struct H {a}\n    public var o: objuniq/Node during a\n" +
             $"func f{signature}\n    {premises}\n    {body}\n";
         var diagnostics = DiagnosticCorpus.Check(source, "Library").Diagnostics;
         if (code is null)
@@ -216,7 +224,9 @@ public class GenericAdaptationTest
     // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad,
     // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
     // bare target V, so its slot is covariant (SPEC 15.3.5; PLAN G1466): the local's region takes the init's Origin (15.3.6), the init
-    // fits, and identOriginBad and uniqOriginBad fail at the adaptation alone.
+    // fits, and identOriginBad and uniqOriginBad fail at the adaptation alone. A safe case borrow's written target lives within the
+    // Origin the Borrow takes (SPEC 13.5.1, 13.5.6, 15.6.5; R7-M199): its escape is the relation at the return (caseBorrowEscapeBad,
+    // caseReborrowEscapeBad), and within that Origin it holds in every case (caseBorrowLocalOk, caseBorrowCasesOk).
     public static TheoryData<string, string, string> IdentityRows => new()
     {
         { "identAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
@@ -240,6 +250,14 @@ public class GenericAdaptationTest
         { "caseNonCopyOriginProven", IdentityPlace("<s/T>(z: T, ", "s is owner\n    origin x outlives w\n    ", "var", "s/Rh<ref/i32 during w>"), "TransferRequired_Kd c" },
         { "caseLendOriginBad", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref/i32 during w>"), "InvalidAssignment_Kd c|UnprovenOriginRelation_Kd c" },
         { "caseLendOriginExact", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref/i32 during x>"), "InvalidAssignment_Kd c" },
+        { "caseBorrowEscapeBad", CaseBorrow("ref", "v@follow", "ref", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseReborrowEscapeBad", CaseBorrow("uniq", "v@follow", "uniq", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseBorrowLocalOk", CaseBorrow("ref", "v@follow", "ref", "v"), string.Empty },
+        { "caseBorrowCasesOk", CaseBorrow("uniq", "v@follow", "ref or uniq", "v"), string.Empty },
+        { "caseViewEscapeBad", CaseBorrow("objref", "v", "objref", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseViewReborrowEscapeBad", CaseBorrow("objuniq", "v", "objref or objuniq", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseViewLocalOk", CaseBorrow("objref", "v", "objref", "v"), string.Empty },
+        { "caseViewCasesOk", CaseBorrow("objuniq", "v", "objref or objuniq", "v"), string.Empty },
         {
             "rawCaseOk",
             IdentityCp + "func cast<s/T>(z: T, w: ref/i32, p: raw/Cp<s/T>) -> raw/Cp<s/T during w>\n    s is owner or uniq\n    T is Copy\n" +
@@ -297,6 +315,10 @@ public class GenericAdaptationTest
     private static string IdentityHolder(string head, string premise, string target, string use)
         => IdentityRh + $"func leak{head}x: ref/i32, w: ref/i32) -> ref/i32 during x\n    {premise}origin x outlives w\n" +
             $"    var c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)\n    let a = c@{target}\n    {use}\n";
+
+    private static string CaseBorrow(string parameter, string operand, string semantics, string result)
+        => "struct Vec2\n    public var x: i32 = 0\n    public init() => ()\npublic func main() => ()\n" +
+            $"func h<s/T>(marker: s/T, k: ref/i32, v: {parameter}/Vec2) -> s/Vec2 during {result}\n    s is {semantics}\n    let w = {operand}@s/Vec2\n    return w\n";
 
     private static string IdentityPlace(string head, string premise, string local, string target)
         => IdentityRh + $"func f{head}x: ref/i32, w: ref/i32) -> ()\n    {premise}{local} c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)\n" +

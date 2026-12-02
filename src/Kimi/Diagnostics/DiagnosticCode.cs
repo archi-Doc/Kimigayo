@@ -169,8 +169,6 @@ public enum DiagnosticCode
     CallReservationConflict_Kd,
     CallActivationConflict_Kd,
     PlacementActivationConflict_Kd,
-    OwnStepDeparture_Kd,
-    UnretainedRawStore_Kd,
 
     InvalidDependencyConfiguration_Kd,
     UnresolvedDependencyGraph_Kd,
