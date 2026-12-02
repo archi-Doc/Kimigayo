@@ -355,15 +355,16 @@ public sealed partial class Binding
             return fixedExpectation || this.AcquiresBare(source, source.BoundType ?? erased, deferAcquisition);
         }
 
-        if (receiver && judged && !explicitBorrow && pattern is { Semantics: SemanticsKind.Uniq, Components: [var lentReferent] } && BelowLayer(actual) is not null &&
+        if (receiver && judged && !explicitBorrow && pattern is { Semantics: SemanticsKind.Uniq or SemanticsKind.ObjUniq, Components: [var lentReferent] } && BelowLayer(actual) is not null &&
             this.ExclusiveAcquisitionDenial(source) is { } denied)
         {
-            // SPEC 7.3.2, 7.3.3, 15.6.2, 15.1.5: a Receiver Expression (an accessor call's or a method trial's) below a layer whose path or
-            // layers deny its exclusive acquisition is denied as its written twin `p@follow@uniq` is (SharedPathAccess, or InvalidAssignment
-            // for a binding), its Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's
-            // own Place included) so its call is judged; the deferring caller records it.
-            adapted = this.types.Reference(SemanticsKind.Uniq, lentReferent, this.FollowOrigin(source, actual));
-            return this.RequireAcquisition(source, denied, false, deferAcquisition);
+            // SPEC 7.3.2, 7.3.3, 13.5.5, 15.6.2, 15.1.5: an exclusive Receiver Expression (`uniq/Self` or `objuniq/Self`; an accessor call's
+            // or a method trial's) below a layer or handle whose path or layers deny its exclusive acquisition is denied as its written twin
+            // `p@follow@uniq` or `p@follow@objuniq` (a handle's `h@objuniq`) is (SharedPathAccess, or InvalidAssignment for a binding), its
+            // Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's own Place
+            // included) so its call is judged; the deferring caller records it (PLAN G453 (c), (d)).
+            adapted = this.types.Reference(pattern.Semantics, lentReferent, this.FollowOrigin(source, actual));
+            return this.RequireAcquisition(source, denied, pattern.IsObjectBorrow, deferAcquisition);
         }
 
         if (pattern.IsObjectBorrow && this.LayersTerminal(actual, scope) is var paired && TryPairLayer(paired, out var whole, out _) &&
@@ -514,7 +515,7 @@ public sealed partial class Binding
         if (receiver && pattern.Semantics == SemanticsKind.Ref && declaringType is not null &&
             this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
             (projected || ReferenceEquals(view, declaringType)) &&
-            ((objects & SemanticsMask.Object) == 0 || this.LendsHandle(source, this.LendFold(source, scope, false), out _)))
+            ((objects & SemanticsMask.Object) == 0 || this.OwnedLending(source, scope, false, false, receiver: true, fixedExpectation: false) == BindingFailure.None))
         {
             adapted = this.types.Reference(SemanticsKind.Ref, declaringType, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;

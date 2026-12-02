@@ -812,7 +812,7 @@ public class PairFollowTest
     // `objref or objuniq` is valid, a write through the objref case is invalid with its records (BU-177), and a capture of the owning
     // `obj or rc` handles is invalid, with the concrete twin's record (G254b narrowed G721's interim row (1) to families).
     // Rows 32-34 are rows 5, 22 and an `objuniq/Self` call below a `uniq` layer, with n = 0's verdicts (3.4.3: the per-case rule reads
-    // the terminal below the layers).
+    // the terminal below the layers); row 35 is row 34 at n = 0, its objref case denying the exclusive receiver (15.6.2).
     [Theory]
     [InlineData("o: obj/Node", "s is objref or objuniq", "    var p = o@move\n    let y = p@s\n    let v = y.n\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.n\n", "")]
@@ -847,7 +847,8 @@ public class PairFollowTest
     [InlineData("y: s/Node", "s is obj or rc", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", nameof(DiagnosticCode.TransferRequired_Kd))]
     [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.get()\n", "")]
     [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.claim()\n", nameof(DiagnosticCode.SharedPathAccess_Kd))] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd
     public void AnObjectPairLayerHasItsViewTargetsMembers(string parameter, string premise, string body, string code)
     {
         var check = DiagnosticCorpus.Check(
@@ -1100,7 +1101,7 @@ public class PairFollowTest
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h.add(1)\n    return r.n", DiagnosticCode.CallActivationConflict_Kd)]
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    let z = p@move\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
     [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during b) during a) -> ref/i32 during b\n    s is uniq\n    return x.index(1)", DiagnosticCode.UnprovenOriginRelation_Kd)]
-    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is ref or uniq\n    p.poke()", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is ref or uniq\n    p.poke()", DiagnosticCode.SharedPathAccess_Kd)] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd
     public void LayeredPairReadsReject(string source, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);

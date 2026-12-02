@@ -34,7 +34,7 @@ public sealed partial class Binding
         }
 
         // A receiver's implicit Borrow is lent as SPEC lends it (BorrowablePlace).
-        if ((objects & SemanticsMask.Object) != 0 && !this.LendsHandle(source, this.LendFold(source, scope, exclusive), out _))
+        if ((objects & SemanticsMask.Object) != 0 && this.OwnedLending(source, scope, exclusive, false, receiver: true, fixedExpectation: false) != BindingFailure.None)
         {
             return false;
         }
