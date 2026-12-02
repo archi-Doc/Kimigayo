@@ -20,7 +20,7 @@ public sealed partial class TyCtxtTest
         "struct Derived: Base0\n    internal let n: i32\n" +
         "func probe<T>(x: uniq/u8 during a, tuple: (raw/u8 during a, i32), option: Option<raw/u8 during a>, field: Wrap<raw/u8 during a>,\n" +
         "    nested: Option<Outer<raw/u8 during a>>, array: Array<raw/u8 during a>, selfHeld: SelfHeld, borrow: (uniq/u8 during a, raw/u8 during static),\n" +
-        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8 during a>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8 during a>,\n" +
+        "    loan: Loan<uniq/u8 during a>, empty: Empty<raw/u8>, scalar: i32, bare: raw/u8, rc: rc/Wrap<raw/u8>,\n" +
         "    abstract: (T, raw/u8 during a), slot: Slot<raw/u8 during a>, derived: Derived, object: obj/Wrap<raw/u8 during a>,\n" +
         "    loanPair: (Loan<uniq/u8 during a>, raw/u8 during a), loanRaw: Loan<uniq/(raw/u8) during a>,\n" +
         "    loanBorrow: (Loan<uniq/u8 during a>, uniq/u8 during a), borrowLoan: (uniq/u8 during a, Loan<uniq/u8 during a>)) -> ()\n    return ()\n" +

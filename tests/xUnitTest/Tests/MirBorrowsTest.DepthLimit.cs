@@ -25,18 +25,18 @@ public sealed partial class MirBorrowsTest
             internal var data: raw/i32 during self
             internal var n: Nest<i32>
             public init()
-                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+                unsafe => self.data = Raw.allocate<i32>(1)
                 self.n = Nest<i32>.init(value: 1)
         struct ArrStore
             internal var data: raw/i32 during self
             internal var n: Array<i32> = []
             public init()
-                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+                unsafe => self.data = Raw.allocate<i32>(1)
         struct FlatStore
             internal var data: raw/i32 during self
             internal var n: i32
             public init()
-                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+                unsafe => self.data = Raw.allocate<i32>(1)
                 self.n = 1
         func shallowAtReturn(s: Store) -> raw/i32 => s.data
         func flatAtReturn(s: FlatStore) -> raw/i32 => s.data
@@ -110,7 +110,7 @@ public sealed partial class MirBorrowsTest
             internal var data: raw/i32 during self
             internal var n: Nest<i32>
             public init()
-                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+                unsafe => self.data = Raw.allocate<i32>(1)
                 self.n = Nest<i32>.init(value: 1)
         func ownLimit(b: uniq/Buf<i32>, x: ref/i32)
             let p = b.data

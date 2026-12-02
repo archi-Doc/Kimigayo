@@ -443,7 +443,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["n13ParamOk"] = """
-            func stashO1(slot: raw/(raw/u8) during o, own: uniq/(raw/u8) during o, value: raw/u8) => ()
+            func stashO1(slot: raw/(raw/u8), own: uniq/(raw/u8) during o, value: raw/u8) => ()
             func n13ParamOk()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -862,21 +862,21 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["r4MixHopBad"] = """
-            func keep2m(slot: raw/((raw/(raw/u8), raw/u8 during static)), value: raw/u8) => ()
+            func keep2m(slot: raw/((raw/(raw/u8), raw/u8)), value: raw/u8) => ()
 
             func mixHop(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/u8 = null
-                var hop: (raw/(raw/u8), raw/u8 during static) = (cell@raw, null)
+                var hop: (raw/(raw/u8), raw/u8) = (cell@raw, null)
                 keep2m(hop@raw, w@raw@raw/u8)
                 y@follow = 5
             """,
         ["r4MixHopOk"] = """
-            func keep1m(slot: raw/((raw/u8, raw/u8 during static)), value: raw/u8) => ()
+            func keep1m(slot: raw/((raw/u8, raw/u8)), value: raw/u8) => ()
 
             func mixHopOne(y: uniq/i32)
                 let w = y@follow@ref
-                var hop: (raw/u8, raw/u8 during static) = (null, null)
+                var hop: (raw/u8, raw/u8) = (null, null)
                 keep1m(hop@raw, w@raw@raw/u8)
                 y@follow = 5
             """,

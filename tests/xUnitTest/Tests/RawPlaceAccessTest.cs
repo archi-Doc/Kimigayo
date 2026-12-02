@@ -23,7 +23,7 @@ public class RawPlaceAccessTest
 
     // Lenses with a Loan-only Lens and ULens, whose `at` states no Origin (raw-c C1b-1), for the rows whose subject is another rule;
     // Lenses keeps its stated Fields for its own readers until C1b-2 removes it with the last of them.
-    private const string LoanOnlyLenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
+    internal const string LoanOnlyLenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
         "    internal init(target: ref/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct ULens<T> {source}\n    internal let loan: Loan<uniq/T during source>\n    internal let at: raw/T\n" +
@@ -494,7 +494,7 @@ public class RawPlaceAccessTest
     [Fact]
     public void APairFollowWriteAdmittingOnlyBorrowsIsAccepted()
     {
-        const string Declarations = Lenses + "func f<s/T>(x: s/B)\n    s is ref or uniq\n    unsafe => *x.data = 1";
+        const string Declarations = LoanOnlyLenses + "func f<s/T>(x: s/B)\n    s is ref or uniq\n    unsafe => *x.data = 1";
         Assert.Empty(RawPointerSyntaxTest.Records(Declarations));
         const string Main = "\nfunc g(y: uniq/B) => f<uniq/i32 during y>(y)\nfunc h(y: ref/B) => f<ref/i32 during y>(y)\npublic func main() -> ()\n" +
             "    var b = B.init()\n    g(b@uniq)\n    h(b@ref)\n" +

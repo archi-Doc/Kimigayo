@@ -13,7 +13,7 @@ namespace XunitTest;
 public sealed partial class MirBorrowsTest
 {
     private const string PunForms = """
-        func heap() -> raw/u8 during static
+        func heap() -> raw/u8
             unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
         func stash(slot: raw/(raw/u8), value: raw/u8) => ()
         func punAt(p: raw/usize, v: usize)

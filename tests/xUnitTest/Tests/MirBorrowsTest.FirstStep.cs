@@ -340,7 +340,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["pStaticViewOk"] = """
             struct PlainS
-                public var p: raw/u8 during static
+                public var p: raw/u8
                 public init() => self.p = null
             func viaRawPlainS(slot: raw/PlainS, value: raw/u8) => ()
             func pStaticViewOk()
@@ -535,7 +535,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["sConvFieldBad"] = """
-            func s() -> raw/u8 during static
+            func s() -> raw/u8
                 unsafe => return Raw.allocate<u8>(8)@(raw/u8 during static)
             func keep(slot: raw/(raw/u8), value: raw/u8) => ()
             struct PQ

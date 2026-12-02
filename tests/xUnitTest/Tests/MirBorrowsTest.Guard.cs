@@ -1185,7 +1185,7 @@ public sealed partial class MirBorrowsTest
                 public init() => self.p = PS<raw/u8>.init(null)
                 public func put<T>(self: uniq/Self, value: T) => ()
             struct HPSt
-                var p: PS<raw/u8 during static>
+                var p: PS<raw/u8>
                 public init() => self.p = PS<raw/u8>.init(null)
                 public func put<T>(self: uniq/Self, value: T) => ()
             struct PU<s/T>

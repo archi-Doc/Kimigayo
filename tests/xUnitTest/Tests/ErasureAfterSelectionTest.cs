@@ -30,7 +30,7 @@ public class ErasureAfterSelectionTest
     private const string GenericK = "func k<T>(g: (T) -> T, x: T) -> T\n    return x@move\n";
 
     // A struct whose Field n holds an i64 34 entries down, past StorageBound: a Closure taking it has a Deep call contract.
-    private const string DeepDS = "struct DS\n    public var p: raw/i32 during static\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
+    private const string DeepDS = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
 
     // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (G379 (a) Revision 3; the owner's O-404): a stored Closure holding a borrow of a body local (not
     // Owned) or with an Exclusive receiver has no erasure row, so its lone candidate is not applicable: one record at the call.
@@ -178,7 +178,7 @@ public class ErasureAfterSelectionTest
     [InlineData("e05", "func mk(p: raw/i32) -> (() -> raw/i32)\n    return func () -> raw/i32 => p\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e06", "func f(p: raw/i32) -> raw/i32?\n    let g: () -> raw/i32? = func () -> raw/i32? => .Some(p)\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e07", "func f(address: usize) -> raw/u8\n    let concrete = func [address] (offset: isize) -> raw/u8 => address@raw/u8\n    let erased: (isize) -> raw/u8 = concrete\n    return erased(0)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
-    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32 during x) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
     [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
     [InlineData("w01", "func f() -> raw/i32 during static\n    let g: () -> raw/i32 during static = func () -> raw/i32 during static => null\n    return g()\n", "")]

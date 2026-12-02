@@ -56,7 +56,7 @@ public sealed partial class MirBorrowsTest
             internal var data: raw/T during self
             internal var length: isize
             public init(capacity: isize)
-                unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)
+                unsafe => self.data = Raw.allocate<T>(capacity)
                 self.length = 0
             public func push(self: uniq/Self, value: T)
                 unsafe => Raw.initialize(self.data + self.length, value@move)
@@ -64,7 +64,7 @@ public sealed partial class MirBorrowsTest
         struct Pairs
             internal var pair: (raw/u8 during self, isize)
             public init()
-                unsafe => self.pair = (Raw.allocate<u8>(1)@(raw/u8 during self), 1)
+                unsafe => self.pair = (Raw.allocate<u8>(1), 1)
         struct Hid {a}
             public var r: ref/i32 during a
             public var p: raw/(ref/i32 during a)
@@ -94,7 +94,7 @@ public sealed partial class MirBorrowsTest
         struct Store
             internal var data: raw/i32 during self
             public init()
-                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+                unsafe => self.data = Raw.allocate<i32>(1)
             drop
                 unsafe => Raw.release(self.data)
         func takeBoth(b: uniq/Buf<i32>, p: raw/i32) => ()
@@ -2018,7 +2018,7 @@ public sealed partial class MirBorrowsTest
     // (DECISIONS BU-58).
     [Theory]
     [InlineData("i32")]
-    [InlineData("raw/i32 during static")]
+    [InlineData("raw/i32")]
     public void TheAddressWalksVisitATypeDagOncePerWalk(string leaf)
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDag(leaf, n)).Work)];
@@ -2030,7 +2030,7 @@ public sealed partial class MirBorrowsTest
     // of the two parts of the level before, keeps A5's work linear in n: a lent position is its frontier, whose node is the part's Type
     // DAG node (one per level), not the path to it.
     [Theory]
-    [InlineData("raw/i32 during static")]
+    [InlineData("raw/i32")]
     public void ATypeDagReborrowChainIsLinearInItsDepth(string leaf)
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDagReborrow(leaf, n)).Work)];
@@ -2139,7 +2139,7 @@ public sealed partial class MirBorrowsTest
                 internal var buffer: raw/u8 during self
                 public init()
                     unsafe
-                        self.buffer = Raw.allocate<u8>(4)@(raw/u8 during self)
+                        self.buffer = Raw.allocate<u8>(4)
                         Raw.initialize(self.buffer@raw/i32, 7)
                 public func at(self: ref/Self) -> ref/i32
                     unsafe => return (*(self.buffer@raw/i32))@ref
@@ -2230,7 +2230,7 @@ public sealed partial class MirBorrowsTest
                     public var buffer: raw/u8 during self
                     public init(r: ref/i32 during a)
                         self.r = r
-                        unsafe => self.buffer = Raw.allocate<u8>(8)@(raw/u8 during self)
+                        unsafe => self.buffer = Raw.allocate<u8>(8)
                 func make(x: ref/i64 during a, y: ref/i32 during a) -> HolderA during a
                     return HolderA.init(y)
                 func posUse()
@@ -2955,7 +2955,7 @@ public sealed partial class MirBorrowsTest
             internal let keep: Loan<ref/i32 during o>
             public init(k: ref/i32 during o, s: raw/T)
                 self.keep = Loan.init(k)
-                unsafe => self.slot = s@(raw/T during self)
+                unsafe => self.slot = s
             public func put(self: uniq/Self, v: ref/i32 during o) => ()
 
         """ + "func p1St2(t: uniq/((uniq/(Array<uniq/(raw/(ref/i32 during o)) during q>) during b, uniq/((uniq/i32 during k, " + P1NestType +
@@ -3520,7 +3520,7 @@ public sealed partial class MirBorrowsTest
                 let capacity: isize
 
                 public init(capacity: isize)
-                    unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)
+                    unsafe => self.data = Raw.allocate<T>(capacity)
                     self.length = 0
                     self.capacity = capacity
 
