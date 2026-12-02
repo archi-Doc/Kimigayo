@@ -14,6 +14,8 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string RefSources = "func identity<T>(v: T) -> T => v@move\nfunc one(v: i64) -> i32 => 0\nfunc fo(v: i64) -> i32 => 0\nfunc fo(v: bool) -> i32 => 1\nfunc ft(v: (i64, i32)) -> i32 => 0\nfunc ft(v: (bool, i32)) -> i32 => 1\nfunc inspect<T>(value: ref/T) -> i32 => 0\nfunc g<T>(x: T) -> i32 => 0\nfunc h2<T>(a: T, b: T) -> i32 => 0\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, s: i64) -> i32\n";
 
+    private const string ReadSources = "func id<T>(v: T) -> T => v@move\nfunc make<T>() -> T => $abort(\"make\")\nfunc one(v: i64) -> i32 => 0\nfunc bump(q: uniq/i64) -> () => ()\nfunc k(c: bool, d: bool, w: ref/i64, v: ref/i64, u: uniq/i64, x: i64, o: Option<i64>) -> i32\n";
+
     private const string FlowSources = "func identity<T>(value: T) -> T => value@move\nfunc keep<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc first<T>(value: (T, i64)) -> () => ()\nfunc takeT(value: (i64, i64)) -> () => ()\nfunc applyArg<F>(value: (F, i64)) -> ()\n    F is Callable<(i64) -> i64>\n    return ()\nfunc k(c: bool, d: bool, x: i64) -> i32\n";
 
     private const string LengthSources = "func zeros<length N>() -> [N of i64] => [N of 0]\nfunc takeN<length M>(x: [M of i64]) -> i32 => 0\nfunc g<T>(x: T) -> i32 => 0\nfunc consume<T>(x: Array<T>) -> i32 => 0\nfunc consume<length N, T>(x: [N of T]) -> i32 => 1\nfunc k(c: bool, x: i64) -> i32\n";
@@ -87,6 +89,28 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r_one", RefSources + "    return one(if c => w else => w)\n", "")]
     [InlineData("guard", "q1n", RefSources + "    return one(if c => w else => true)\n", "*: return one(if c => w else => true) | ...")]
     [InlineData("guard", "q1fl", RefSources + "    let j = if c => w else => 2.5\n    return 0\n", "*: let j = if c => w else => 2.5 | ...")]
+
+    // SPEC 14.9.2 steps 1-2, 3.5.3, 10.5.1 (DECISIONS R7-M<n>): a join that decides at step 2 with no source awaiting its position forms
+    // the common Type and each reference source is value-read at it: in a `let`, as an argument, in a Tuple element, as an anonymous
+    // function's result, in a `match`, a `loop` and a nested selection, and from a `uniq` source, which adds no borrow (r2-dl ... rv3-uql;
+    // before, the reference was lowered unread). Under a call's argument probe beside a part awaiting its call, the sources meet step 1's
+    // Type under each candidate (r2-m1 ... r2-m8); an anonymous function fits no i64 (r2-m6).
+    [InlineData("guard", "r2-dl", ReadSources + "    let y = if c => w else => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "r2-dp", ReadSources + "    return one(if c => w else => id(x))\n", "")]
+    [InlineData("guard", "r2-dt", ReadSources + "    let t = (if c => w else => id(x), 1)\n    return one(t.0)\n", "")]
+    [InlineData("guard", "r2-dr", ReadSources + "    let f = func [c, w, x] () => if c => w else => id(x)\n    return one(f())\n", "")]
+    [InlineData("guard", "rv3-mt", ReadSources + "    let y = match o\n        .Some(let n) => n\n        .None => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-lp", ReadSources + "    let y = loop\n        if c => exit w\n        exit id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-nj", ReadSources + "    let y = if c => (if d => w else => v) else => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-uql", ReadSources + "    let y = if c => u else => id(x)\n    bump(u)\n    return one(y)\n", "")]
+    [InlineData("guard", "r2-m1", ReadSources + "    return one(if c => w else if d => x else => make())\n", "")]
+    [InlineData("guard", "r2-m2", "func h(v: i64) -> bool => true\nfunc h(v: i32) -> i32 => 0\n" + ReadSources + "    let y = h(if c => w else if d => x else => make())\n    let z: bool = y\n    return 0\n", "")]
+    [InlineData("guard", "r2-m3", ReadSources + "    return one(if c => w else => (if d => x else => make()))\n", "")]
+    [InlineData("guard", "r2-m4", "func fq(p: (i64, i32)) -> i32 => 0\n" + ReadSources + "    return fq((if c => w else if d => x else => make(), 1))\n", "")]
+    [InlineData("guard", "r2-m5", "func fq(p: (i64, i32)) -> bool => true\nfunc fq(p: (i32, i32)) -> i32 => 0\n" + ReadSources + "    let y = fq((if c => w else if d => x else => make(), 1))\n    let z: bool = y\n    return 0\n", "")]
+    [InlineData("guard", "r2-m7", ReadSources + "    return one(if c => w else if d => x else => id(1))\n", "")]
+    [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
     // SPEC 14.9.2 step 2: a source holding a literal default or a waiting part supplies no candidate, so the Type is formed part by part, each part as
     // the step finds one, the sentence above included.
