@@ -120,7 +120,7 @@ public sealed partial class Binding
             // requirement), never a lookup. Binding its callee would only adapt it to a position, and a compiler-only callee's parent is
             // the source root, so it would read as a value use and form a function item the call never keeps. A written callee bound
             // before (a waiting call bound again) takes the walk below: a value callee returns its Type, a parenthesized function name
-            // is unwrapped and selected again (SPEC 12.5.2; DECISIONS R7-M<m>).
+            // is unwrapped and selected again (SPEC 12.5.2; DECISIONS R7-M203).
             group = pin.Symbol;
         }
         else
@@ -725,7 +725,7 @@ public sealed partial class Binding
     private Koto? CallReceiver(Koto callee)
         => callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
 
-    // DECISIONS R7-M<m>: the call's target, the selection's one input for its callee: its creator's pin for a synthesized call, else its
+    // DECISIONS R7-M203: the call's target, the selection's one input for its callee: its creator's pin for a synthesized call, else its
     // lookup's (the group the callee walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType).
     private CallTarget CallTargetOf(InvocationKoto call, Koto callee, BindingSymbol? group)
         => call.CallStorage?.Pin ?? new(group, null, this.CallReceiver(callee), Unrestricted: false);

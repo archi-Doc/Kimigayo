@@ -742,7 +742,7 @@ public sealed partial class Binding
         internal InvocationKoto Call;
         internal Koto Callee;
         internal GenericsKoto? Generic;
-        internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M<m>).
+        internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
         internal BindingScope Scope;
         internal BoundType? Expected;
         internal BoundType? Construction; // SPEC 10.8.1: the fixed-binding query's construction Type (WC's), written by its entry only.

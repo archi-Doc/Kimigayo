@@ -1,8 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // Owns the published shape of a selected call and its ordered operands.
-// Input: Binding's selection, arguments and default declarations. Output: CallPlan.Of(binding, node, ordinal), read through the reader's
-// Binding.
+// Input: Binding's selection, arguments, default declarations, and a synthesized call's creator (Evaluated, Pin).
+// Output: CallPlan.Of(binding, node, ordinal), read through the reader's Binding.
 // The selected callee, acquisition and omitted defaults come from the same Binding decision.
 // Must not resolve a call again or make consumers inspect syntax to recover its meaning.
 
@@ -26,7 +26,7 @@ public enum CalleeKind : byte
 /// This plan is not a certificate of default ownership or cleanup verification.</summary>
 public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbol Parameter, BoundType ParameterType);
 
-/// <summary>A call's target as its selection reads it (DECISIONS R7-M&lt;m&gt;): the function group's head, the declaring Type its creator
+/// <summary>A call's target as its selection reads it (DECISIONS R7-M203): the function group's head, the declaring Type its creator
 /// selected it in (a view's receiver Type, a formatting target's; null where lookup's tables decide it, Binding.CallDeclaringType), the
 /// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
 /// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
@@ -139,7 +139,7 @@ public sealed class CallPlan
     // call. Binding fixes it where it creates the call, with the argument list.
     internal int Evaluated { get; init; } = -1;
 
-    // DECISIONS R7-M<m>: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
+    // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
     // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target
     // is its lookup's. Selection never writes it.
     internal CallTarget? Pin { get; set; }

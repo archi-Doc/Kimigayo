@@ -43,7 +43,7 @@ public class ParenthesizedCalleeTest
     }
 
     // SPEC 10.5.1, 12.5.2: a parenthesized name's call that waits under its outer call's argument probe is bound again at the selected
-    // candidate's Type as that name's call: a member is selected again with its receiver (DECISIONS R7-M<m>).
+    // candidate's Type as that name's call: a member is selected again with its receiver (DECISIONS R7-M203).
     [Theory]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc take(v: i64) -> i64 => v\nfunc take(v: bool) -> i64 => 0\nrequire take((id)(1)) == 1 else => $abort(\"generic\")")]
     [InlineData("group H\n    public func f<T>(x: T) -> T => x@move\nfunc take(v: i64) -> i64 => v\nfunc take(v: bool) -> i64 => 0\nrequire take((H.f)(1)) == 1 else => $abort(\"qualified\")")]
