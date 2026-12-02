@@ -11,7 +11,7 @@ public class DefaultCommand(Kimigayo kimigayo) : ISimpleCommand
 
     public async Task Execute(string[] args, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, (_, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, cancellationToken, (_, _) =>
         {
             if (args.Length != 0)
             {

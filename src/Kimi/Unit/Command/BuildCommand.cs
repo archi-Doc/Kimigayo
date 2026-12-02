@@ -22,7 +22,7 @@ public class BuildCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
         {
             // A target, Debug or lock option: an error with a manifest, which carries the generation settings (IMPL 20.3, 20.3.2).
             var generationOptions = options.Target.Length != 0 || options.Debug || options.Locked;
