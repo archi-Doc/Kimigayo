@@ -16348,6 +16348,11 @@ its close)
   - Superseded in part by BU-252 (PLAN G924 AF-3b, Q-731; ArgFlow ruling 63): U1.6g2 at a call argument. A probe join that holds a
     source awaiting its call waits for its call, and the selected candidate completes its waiting sources at the step-1 Type, the
     parameter Type (SPEC 14.9.2 step 1). An anonymous function's or a reference's join keeps U1.6g2's step-2 Type (PLAN G957).
+  - Superseded in part by R7-M212 (PLAN G356 gt3, G957): an anonymous function's or a reference's join also waits for its call and
+    takes the step-1 Type; this note's last sentence and the Rejected item "binding a waiting part at the call's Type at step 3
+    (supersedes U1.6g2: accepts its invalid c1/c2 forms)" no longer hold. Reason: at a call argument SPEC 14.9.2 step 1 fixes the
+    Target Result Type for every source, 10.5.1 classifies each source as the argument would be, and 7.7.4 erases an Item and a
+    Closure there; c1 and c2 are valid.
 - **BU-204 `Infer`'s pattern is always the callee's: at a pair-target position a slot's binding is compared with evidence, never
   matched as a pattern (PLAN G854; a crash patch)** (2026-11-14; Front, Binding inference; Minor, a crash fixed at once under plan
   revision 69 (B); one review by F's reviewer, ACCEPT WITH NOTES; the Middle's C-316 consent; F's D-590 rulings 1-4) SPEC 10.8
@@ -19281,6 +19286,10 @@ its close)
     Type (`BindStepThree` binds a waiting part at the position's Target Result Type). Reason no longer holding: U1.6g2 bound the source
     at the typed sources' step-2 Type before any candidate was known; SPEC 14.9.2 step 1 fixes the Target Result Type at a call
     argument (jw1, jw1-1 accepted). The 10 U1.6g2 rows of `OriginRelationDiagnosticTest` and G729's c1/c2 keep their records.
+  - Superseded in part by R7-M212 (PLAN G356 gt3, G957): the sentence "The 10 U1.6g2 rows of `OriginRelationDiagnosticTest` and
+    G729's c1/c2 keep their records." no longer holds; those rows are accepted (14.9.2 step 1, 10.5.1, 7.7.4). BU-252 kept it for
+    D-735's widening (R7-I2 d1, U1.6g3b); with `HoldsCheckedPart`, a second copy narrowed to Call | Case, deleted and both sites
+    reading `AwaitsCall`, that reason no longer holds.
   - **Amends BU-240's "Waiting parts and the canonical case"** (v3-A commit 0b; ruling 146): "a run judges each at the Type the run
     formed (a Case by `FitCaseAt`; a Call by its own selection probed there)" becomes "a run reads each waiting part's checked verdict
     at the Type the run formed (`FitChecked`: no candidate or an ambiguity is its failure, `CheckedPartFailure`; an unproven selection,
@@ -19311,7 +19320,7 @@ its close)
     nested fills (a second store beside the owners' frames and InferCtxt's log), a synthetic Parameter (O-499 (b)), BU-240's `Open`
     (another contract, temporary), a binding mode steering the walk, an owner carried into a query (ruling 158's (a) and (b)) and a
     (part, member, E) memo key; no B1 clause (ruling 175's B1 is PLAN G1322's, rulings 176 (c), 177 C1).
-  - Open: PLAN G1345-G1350, G1239, G1270, G1322, G957 (an anonymous function's or a reference's join) and G1019 (1) (G980's rows: BU-284).
+  - Open: PLAN G1345-G1350, G1239, G1270, G1322 and G1019 (1) (G980's rows: BU-284).
 - **BU-253 An erasure's Origin and Loan contract is the conversion's alone, a Function Item's as a Closure's; before selection a
   waiting join position's part is fitted by the structural part (PLAN G924 AF-3b, G379 (b)'s Item arm)** (Front, 2026-11-24;
   Binding's argument fit and selection; Q-731, D-1213, D-1215; Major, an acceptance mover; R7-P4 T2's first part; designs
@@ -35027,6 +35036,48 @@ Closure row of `MirCases.Branch`).
 
 Anchor (dev, once): `    - Mapping StaticStorage (s3 and s4c would move).`
 Replace with:
+- **R7-M212 Under a call's argument probe every part awaiting its call takes the step-1 Type (PLAN G356 gt3, G957; R7-P8)**
+  (2026-12-03; Back; Major; design `r7p8/design-gt3.md` Revisions 1 and 2; F's ArgFlow ruling 190 and its ruling on Revision 2's
+  H5; the Middle's A5 consent <C-id>)
+  SPEC 14.9.2 steps 1 and 3, 10.5.1, 10.5.3, 10.5.4, 7.7.4. Supersedes in part BU-203 and BU-252 (their lines).
+  - Decision: Join formation owns it and reads one fact, `AwaitsCall` (BU-74's `CallRelation.Awaits`, recorded only under a call's
+    argument probe). Under the probe the Target Result Type is the call's: the survey takes no J from typed sources; a join whose
+    results hold a part awaiting its call, of any kind (a nested call, construction or Case, an anonymous function, a reference that
+    needs S), waits: the probe's own for its call (`ClassifiedByCall`), a nested one for its position (`DecidedLater`); and
+    `BindStepThree` binds every such part at the position's `target`, the selected candidate's parameter Type. Any other join forms
+    step 2's Type when it decides, by one rule (`DecideResult`, SPEC 14.9.2 step 2): `SelectCommonType`, then `BesideLiterals` beside
+    literal sources, and every bound source takes that Type by its late adaptation (`BindWaitedSources`, which now runs at every
+    step-2 Type, not only where a source awaits its position), so a reference source is value-read (3.5.3). `HoldsCheckedPart` and
+    `AwaitedKinds` are deleted; `HoldsPartAwaitingCall` is the one walk. FitChecked's candidate-time Call | Case rows
+    (`Binding.CallSelection.Candidates.cs:641`, :658; `Binding.Enums.cs:830`) are BU-252's, not that deleted copy.
+  - Consequences: gt3 (`g<(i64) -> i64>(if c1 => twice else if c2 => func … else => func …)`), the same join at a non-generic
+    `(i64) -> i64` parameter, a nested selection, a typed local or Closure local beside an anonymous function, and a reference that
+    needs S beside a Function Item (`h(if c => twice else => idg)`) are accepted; so are G957's family
+    (`OriginRelationDiagnosticTest.CallRelation.cs`, fs3 among them) and U1.6g2's c1, c2. A Closure whose header does not fit, or a
+    reference whose S does not fit, makes the call `NoApplicableOverload_Kd` (no false `TypeMismatch_Kd` at a fitting Closure). Where
+    a slot is open and no expected Type fills it (`g(if c1 => twice else => func …)`), twice's Item Type is evidence and the Closure
+    fails there (rv-open, it1b, b3r: `NoApplicableOverload_Kd` at the call, the Closure's `TypeMismatch_Kd` gone). A join whose sources differ only in safe reference layers and that decides at step 2 (`let y =
+    if c => w else => id(x)`, `w: ref/i64`; its argument, Tuple-element, anonymous-function-result, match-arm, loop-exit, nested-selection and `uniq`-source forms) no longer gives
+    `InternalInvariant_Kd` at the reference source (PLAN G1719, pre-existing on dev; closed here if it was opened), and a literal
+    beside a borrow decided at step 2 takes its read Type (`TypedBorrowConversionTest` t1n and its argument form t1n_k, accepted; PLAN G1596 closed). A literal beside
+    a typed source under the probe is checked at each candidate's Type, so a misfit there is `NoApplicableOverload_Kd` at the call
+    (r1-lit, G368 (1)'s lit_sib), not `TypeMismatch_Kd` at the literal. A typed join holding a failed source waits for its
+    position wherever that position decides later (`DecidedLater`), under a call's argument probe, so it adds no record of its own
+    beside the failed source's (r1-a1; G368 (1)'s nested_failed, two_nested and tuple_two_nested and the g192 family now give the
+    call's `NoApplicableOverload_Kd`). Outside a probe no call decides it later, so it decides alone at step 2, as on dev: as an
+    array or Dictionary literal's element beside a literal its typed source gives the element Type and the failed source's record
+    stands alone (G368 (1)'s fa1-arr, fa1-arrl, fa1-dict: `UnresolvedBinding_Kd` alone, dev's cell; F's ArgFlow ruling 192 (a));
+    `r7p8/gt3-twins/rv4-a1o` keeps `UnresolvedBinding_Kd` alone (dev: also `InternalInvariant_Kd` at `w`, the class-2 row's,
+    closed by H5); and `r7p8/gt3-twins/fa1-jc` (`let y = if c => (if d => undefinedName else => id(x)) else => id(z)`, `x: i64`,
+    `z: i32`; I) moves, counted, from `UnresolvedBinding_Kd` 3:30 with `InternalInvariant_Kd` 3:52 to `UnresolvedBinding_Kd` 3:30
+    with `TypeMismatch_Kd` 3:21 at the join (its label's two records: the i64/i32 conflict is independent of the name, 23.1.2).
+  - Rejected: adding `Function` and `Reference` to the kind list (one more case of an open family; the list has no SPEC meaning);
+    deciding an anonymous function's Type at `DecideResult` outside the call (a second copy of 10.5.4's check); `ConflictWaits`' Taken
+    test for a waiting join (stops `DecideTaken`'s re-probe); widening `ClassifiedByCall` to nested joins (changes its Join record
+    for every nested join); an allowlist of callable Types for the survey's J (an open family); keeping J beside literals or for
+    sources of differing reference layers (a second fix for the one missing step-2 fact: Revision 1 kept J
+    beside literals only, and t03 and e16, whose sources differ in reference layers, then gave `InternalInvariant_Kd`); clearing J only where a part awaits its call (`AwaitsCall` is recorded after the survey, and only where
+    J is already null); a value-read loop of its own after `SelectCommonType` (a second copy of `BindWaitedSources`' late adaptation).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case

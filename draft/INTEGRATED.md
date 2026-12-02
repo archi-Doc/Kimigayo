@@ -1584,6 +1584,8 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   §5.1's P11 row's P11d sentence drops stage 3's record carriage (`design-p11d.md` §6 step 3: the call node keeps its records) and
   splits P11d into P11d-1 (Type arguments and group to the pin), P11d-2 (the Method-less pinned call; the callee classes go) and
   P11d-3 (prepared operands); DECISIONS R7-M210. No SPEC or IMPL text. Nothing frozen.
+- Revision 145 (2026-12-03, plan §14; R7-P8c landed, Q-1003): §5.1's P8 row closes G356 gt3, G957 and G1596 (DECISIONS R7-M212); P8
+  is done. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
