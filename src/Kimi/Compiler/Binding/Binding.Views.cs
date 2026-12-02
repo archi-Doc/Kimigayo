@@ -22,11 +22,6 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.TryPairTopLimit(source, scope, out result))
-        {
-            return true;
-        }
-
         var key = this.BindPositionKey(source.Right, scope);
         if (key is null)
         {
