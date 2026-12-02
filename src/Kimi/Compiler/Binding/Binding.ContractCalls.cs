@@ -228,8 +228,8 @@ public sealed partial class Binding
     /// PropertyRequirement and Properties empty), and the pass's later readers take (FunctionGroups, MissingFailure, BindPropertyCall),
     /// kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so an edit that
     /// leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
-    /// (NodeColumns.Freeze). A pinned callee never reaches BindFunctionItem or BindFunctionReference (BindCall takes a Resolved callee's
-    /// pinned symbol and never binds it as a value), so their requirement reference is always a member access's. The groups are the
+    /// (NodeColumns.Freeze). A pinned callee never reaches BindFunctionItem or BindFunctionReference (BindCall takes the call's pin,
+    /// CallPlan.Pin, and never binds its callee as a value), so their requirement reference is always a member access's. The groups are the
     /// Binding's pool's (requirementPool), which each pass rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)
     {

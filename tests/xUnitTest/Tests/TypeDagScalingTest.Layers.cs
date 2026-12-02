@@ -30,7 +30,8 @@ public partial class TypeDagScalingTest
     // (TermWalkWork), the layers HIR publishes (HirPlace.Layers: one step of its loop each) and the MIR builder's layer walks
     // (MirProgram.LayerWalkWork: their steps and a targeted walk's agreement tests), the counted walk (the Field read, the
     // `for` Subject, the `match` Subject), the targeted walk (the receiver's lent referent, the argument's referent, the terminals `==`
-    // compares on Point) and the walk to the value (the range key, through ref layers in both rows). The sizes pass every count the walks had (8, 16, 32, 64) where the
+    // compares on Point) and the walk to the value (the range key, through ref layers in both rows), and a built-in sequence's element and
+    // length below the layers (y[0], y.length). The sizes pass every count the walks had (8, 16, 32, 64) where the
     // proof cost of the named Origins allows.
     [Theory]
     [InlineData(false, 20)]
@@ -51,7 +52,7 @@ public partial class TypeDagScalingTest
                 $"func f{(pair ? "<s/T>" : string.Empty)}(x: {layered(layers, "Node")}, y: {layered(layers, "Array<i32>")}, z: {layered(layers, "i32")}, " +
                 $"p: {layered(layers, "Point")}, o: {layered(layers, "Option<i32>")}, v: ref/Array<i32>, r: {RefLayers(layers, "Range<isize, End>")}{(pair ? ", m: s/T" : string.Empty)}) -> i32\n" +
                 (pair ? "    s is value or valueborrow\n" : string.Empty) +
-                "    var total: i32 = x.weight + x.load() + g(z) + (z + 1)\n    for e in y\n        total += e\n    let n = v[r].length\n    let less = z < z\n" +
+                "    var total: i32 = x.weight + x.load() + g(z) + (z + 1)\n    for e in y\n        total += e\n    total += y[0]\n    let n = v[r].length + y.length\n    let less = z < z\n" +
                 "    let same = p == p\n    match o\n        .Some(let w) => return w\n        .None => return if same => total else => total + 1\n" + LayerMain);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var terms = c.Binding.TermWalkWork;
@@ -258,7 +259,8 @@ public partial class TypeDagScalingTest
     // ordered, Q not Equatable); a Case Pattern (14.8.1; i32 has no Case); the shared-reference row at an argument (10.2: layers ending
     // in i32 give one ref/i32; bool does not); a string comparison through safe reference layers (13.4; i32 is no string); a member
     // Borrow below the layers (15.6.3, PLAN G813: the containment walk meets every layer, one recursion each; Q has no Field); a user
-    // index below the layers (3.4.3, 4.7.1, PLAN G179: the prelude's Cells conforms to Indexable<isize>; Q has no conformance).
+    // index below the layers (3.4.3, 4.7.1, PLAN G179: the prelude's Cells conforms to Indexable<isize>; Q has no conformance); a built-in
+    // sequence's element and length below the layers (3.4.3, 4.7, 4.7.1, PLAN G179 (1), (2); Q has neither).
     internal static string LayeredForm(string form, bool pair, int layers, bool valid)
     {
         var (good, bad, result, body) = form switch
@@ -276,6 +278,8 @@ public partial class TypeDagScalingTest
             "argval" => ("i32", "bool", "i32", "    return h(x)\n"),
             "streq" => ("string", "i32", "bool", "    return x == \"a\"\n"),
             "index" => ("Cells", "Q", "i32", "    let y = x[0]\n    return y\n"),
+            "seq" => ("Array<i32>", "Q", "i32", "    let y = x[0]\n    return y\n"),
+            "length" => ("Array<i32>", "Q", "isize", "    return x.length\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(form)),
         };
         var terminal = valid ? good : bad;
