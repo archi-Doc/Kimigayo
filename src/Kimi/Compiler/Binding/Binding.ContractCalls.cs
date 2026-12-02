@@ -16,12 +16,12 @@ public sealed partial class Binding
     private BindingSymbol? activeRequirementContract;
 
     // SPEC 8.6.4 (F's ruling N1-7 (1)): a requirement is reached through its subject Type: the requirement group a Constraint gave the
-    // use's member lookup, or a callee its creator pinned with its bound Contract. A Name that selected one without (an opened Contract's
-    // direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected candidate (the call
-    // binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to a group holding
-    // one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
-    private bool LacksRequirementSubject(Koto use, BindingSymbol selected)
-        => selected.Declaration is FunctionKoto { IsRequirement: true } && this.ReferenceRequirements(use) is null;
+    // use's member lookup, or a pinned call's (CallTarget.Requirements), as the use's group carries it. A Name that selected one without
+    // (an opened Contract's direct member at stage 5) names no Type to call it through, as `Empty.empty()` does not: read on the selected
+    // candidate (the call binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to
+    // a group holding one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
+    private static bool LacksRequirementSubject(RequirementGroup? requirements, BindingSymbol selected)
+        => selected.Declaration is FunctionKoto { IsRequirement: true } && requirements is null;
 
     private BindingSymbol? RequirementMember(MemberAccessKoto member, BindingScope scope, BoundType type)
     {
@@ -223,14 +223,12 @@ public sealed partial class Binding
     }
 
     /// <summary>The `requirementGroups` family's one accessor (DECISIONS BU-220): a working-state family, the group a member access's
-    /// lookup through requirements fills in its pass (RequirementMember), or the group a pinned requirement callee's creator writes
-    /// (BindSelectedRequirement: the requirement's chain at the bound Contract and Self, its lookup-only Seen, Read,
-    /// PropertyRequirement and Properties empty), and the pass's later readers take (FunctionGroups, MissingFailure, BindPropertyCall),
-    /// kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so an edit that
-    /// leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
-    /// (NodeColumns.Freeze). A pinned callee never reaches BindFunctionItem or BindFunctionReference (BindCall takes the call's pin,
-    /// CallPlan.Pin, and never binds its callee as a value), so their requirement reference is always a member access's. The groups are the
-    /// Binding's pool's (requirementPool), which each pass rewinds. Its members keep the names its readers use.</summary>
+    /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups, MissingFailure,
+    /// BindPropertyCall), kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so
+    /// an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
+    /// (NodeColumns.Freeze). A pinned requirement call's group is its pin's (CallTarget.Requirements, DECISIONS R7-M&lt;m1&gt;), never a row,
+    /// so every requirement reference here is a member access's. The groups are the Binding's pool's (requirementPool), which each pass
+    /// rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)
     {
         internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);

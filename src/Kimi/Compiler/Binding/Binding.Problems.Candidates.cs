@@ -221,7 +221,7 @@ public sealed partial class Binding
 
         // A synthesized formatting write spans its whole literal; its failure is located at the value it writes, so the writes of one
         // literal are distinct problems at distinct locations (SPEC 23.3, 23.1).
-        var at = node is InvocationKoto { Method: FormattingKoto or GenericsKoto { Identifier: FormattingKoto }, ArgumentNodes: [_, var value] } ? value : null;
+        var at = node is InvocationKoto { Method: FormattingKoto, ArgumentNodes: [_, var value] } ? value : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [parties], related: candidates, note: shapeNote, at: at, condition: problem.Condition);
     }
 

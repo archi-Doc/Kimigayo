@@ -16,9 +16,11 @@ public sealed partial class Binding
         }
 
         var callee = (RequirementCalleeKoto)call.Method;
-        // SPEC 8.4.1, 8.6.4: the pinned callee is a requirement reference (ReferenceRequirements): its group is the requirement's own
-        // chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self.
-        var group = this.requirementGroups.Ref(callee) ??= this.RentRequirementGroup();
+        var plan = callee.RequirementStorage ??= new();
+        // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M<m1>), is the requirement's
+        // own chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self. The plan keeps the
+        // group, so a warm pass allocates none.
+        var group = plan.Pin?.Requirements ?? new();
         group.Begin(self);
         foreach (var member in FunctionGroup.Of(requirement))
         {
@@ -35,8 +37,8 @@ public sealed partial class Binding
         this.ClearFailure(call);
         call.BoundMeaning = null;
         call.BoundSymbol = null;
-        call.CallStorage = callee.RequirementStorage ??= new();
-        call.CallStorage.Pin = new(requirement, null, callee.Receiver, Unrestricted: false); // U7's receiver: a `for` entry's input.
+        call.CallStorage = plan;
+        plan.Pin = new(requirement, null, callee.Receiver, Unrestricted: false, [], group); // U7's receiver: a `for` entry's input.
         this.BindSynthesizedCall(root, call, scope);
         if (this.CallOf(call) is not { } selected)
         {
