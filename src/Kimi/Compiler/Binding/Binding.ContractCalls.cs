@@ -33,15 +33,7 @@ public sealed partial class Binding
         }
 
         var group = this.requirementGroups.Ref(member) ??= this.RentRequirementGroup(); // One group per member access per pass.
-        group.Members.Clear();
-        group.Contracts.Clear();
-        group.Seen.Clear();
-        group.Self = type;
-        group.Active = true;
-        group.Read = null;
-        group.PropertyRequirement = false;
-        group.Properties.Clear();
-        group.PropertyContracts.Clear();
+        group.Begin(type);
         var name = TypeSpelling(member.Right);
         if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
         {
@@ -266,5 +258,19 @@ public sealed partial class Binding
 
         /// <summary>Gets or sets a value indicating whether a Property requirement matched the name.</summary>
         internal bool PropertyRequirement { get; set; }
+
+        // Starts the group's pass at a use: empty and active at `self` (RequirementMember, BindSelectedRequirement).
+        internal void Begin(BoundType self)
+        {
+            this.Members.Clear();
+            this.Contracts.Clear();
+            this.Seen.Clear();
+            this.Self = self;
+            this.Active = true;
+            this.Read = null;
+            this.PropertyRequirement = false;
+            this.Properties.Clear();
+            this.PropertyContracts.Clear();
+        }
     }
 }
