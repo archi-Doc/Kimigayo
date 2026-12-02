@@ -311,26 +311,22 @@ public sealed partial class MirBorrowsTest
         """;
 
     // SPEC 4.9.6, 15.6.4, 16.3.1 (PLAN G264 U0′ and U1; DECISIONS R4-M147, R4-M150): a `truncate` or `removeAll` call composes the
-    // destruction of the elements it removes: each Bad form errs at `y = 5` (SPEC's verdict: slot may retain q, which addresses w, which
-    // carries y's Loan), and each Ok twin errs there too, whichever argument form, a Closure, a function item (Item) or a capturing Closure
-    // (Cap, whose Bad is b's Loan), and whatever the length argument (truncateFull: the row names no count); `clear`'s twins are the
-    // comparison. Over an abstract `T` not proven Copy (Gen), the element's erased destruction (16.3.3, BU-47's `0 Content store 0`) may
-    // store y's Loan past it (an abstract part may be an exclusive reference, the owner's Q1 (a)), so Bad and Ok err at `y = 5`, as
-    // clearGen's (no longer the located Unsupported_Kd at the call).
-    // Every Ok twin's `y = 5` (removeAllDrop2Ok, truncateDrop3Ok, truncateFullOk, clearDrop2Ok, removeAllItemOk, removeAllCapOk), once
-    // R4-M143's known false errors, is a correct error under SPEC 15.6's whole-holder text (DECISIONS BU-67, R4-M143's note; the Array
-    // holding x is consumed, as consumeDrop2Ok's x). removeAllElemBad's second record, its MIR-only `y = 5` beside the activation
-    // conflict, is a correct error (SPEC 15.6, 4.9.6, 15.6.4); check reports it since H5.
+    // destruction of the elements it removes, whichever argument form, a Closure, a function item (Item) or a capturing Closure (Cap),
+    // and whatever the length argument (truncateFull: the row names no count); `clear`'s twins are the comparison. V from B1a (S2-h3: a
+    // destruction whose drop stores through a raw layer retains nothing): the Writer elements' drops store q through their raw slot and
+    // keep nothing of y, so the Drop2, Drop3, Full and Item forms, Bad and Ok, and removeAllCapOk are valid; removeAllCapBad errs at
+    // `y = 5` by b's Loan, which its Closure captures. Over an abstract `T` not proven Copy (Gen), the element's erased destruction
+    // (16.3.3, BU-47's `0 Content store 0`) may store y's Loan past it (an abstract part may be an exclusive reference, the owner's Q1
+    // (a)), so Bad and Ok err at `y = 5`, as clearGen's (no longer the located Unsupported_Kd at the call). removeAllElemBad's second
+    // record, its MIR-only `y = 5` beside the activation conflict, is a correct error (SPEC 15.6, 4.9.6, 15.6.4); check reports it since
+    // H5.
     [Fact]
     public void ATruncateOrRemoveAllComposesItsElementsDestruction()
     {
         var c = MirBuildTest.Compile(DestructionShapes + Forms);
         Assert.Equal(
             [
-                "removeAllDrop2Bad: y = 5", "removeAllDrop2Ok: y = 5", "truncateDrop3Bad: y = 5", "truncateDrop3Ok: y = 5",
-                "truncateFullBad: y = 5", "truncateFullOk: y = 5", "clearDrop2Bad: y = 5", "clearDrop2Ok: y = 5",
-                "removeAllItemBad: y = 5", "removeAllItemOk: y = 5", "removeAllCapBad: y = 5", "removeAllCapOk: y = 5",
-                "truncateGenBad: y = 5", "truncateGenOk: y = 5", "removeAllGenBad: y = 5", "removeAllGenOk: y = 5",
+                "removeAllCapBad: y = 5", "truncateGenBad: y = 5", "truncateGenOk: y = 5", "removeAllGenBad: y = 5", "removeAllGenOk: y = 5",
                 "removeAllCapPlainBad: y = 5", "removeAllCapArrBad: a.removeAll(matching: func [v](e) => v@follow.length > 0) CallActivationConflict_Kd",
                 "removeAllElemBad: a.removeAll(matching: func (v) => true) CallActivationConflict_Kd", "removeAllElemBad: y = 5",
             ],
@@ -349,18 +345,18 @@ public sealed partial class MirBorrowsTest
     // an element borrow live at the call is the activation conflict at the call (removeAllCapArrBad, removeAllElemBad: callbacks cannot
     // observe the Array); removeAllElemBad also publishes its `y = 5` since H5. Guards: each row holds today and must hold after.
     [Theory]
-    [InlineData("removeAllDrop2Bad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllDrop2Ok", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("truncateDrop3Bad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("truncateDrop3Ok", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("truncateFullBad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("truncateFullOk", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("clearDrop2Bad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("clearDrop2Ok", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllItemBad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllItemOk", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("removeAllDrop2Bad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("removeAllDrop2Ok", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("truncateDrop3Bad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("truncateDrop3Ok", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("truncateFullBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("truncateFullOk", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("clearDrop2Bad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("clearDrop2Ok", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("removeAllItemBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("removeAllItemOk", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("removeAllCapBad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("removeAllCapOk", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("removeAllCapOk", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("truncateGenBad", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("truncateGenOk", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("removeAllGenBad", "ComparisonLoanConflict_Kd y = 5")]
@@ -792,13 +788,13 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("p3QuietOk", "")]
     [InlineData("p3TypedOk", "")]
-    [InlineData("p3RemoveAllBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("p3ConvBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("p3FnValueBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("p3DirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("p3RemoveAllBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("p3ConvBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("p3FnValueBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("p3DirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("equalsConvNoWriteOk", "")]
-    [InlineData("dictKeyDropPunBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("dictKeyDropConvBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("dictKeyDropPunBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("dictKeyDropConvBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("dictKeyStoreBad", "ComparisonLoanConflict_Kd kk = 2")]
     public void ARemoveAllComposesItsMatchingsDestruction(string form, string records)
     {
@@ -813,9 +809,9 @@ public sealed partial class MirBorrowsTest
     // without a row): sortPunBad and sortConvBad are accepted.
     [Theory]
     [InlineData("sortQuietOk", "")]
-    [InlineData("sortPunBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("sortConvBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("sortDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("sortPunBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("sortConvBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("sortDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     public void ASortByComposesItsBysDestruction(string form, string records)
         => this.ARemoveAllComposesItsMatchingsDestruction(form, records);
 
@@ -830,14 +826,14 @@ public sealed partial class MirBorrowsTest
     // 4.9.6, whose own destruction composes the same drop, so no key row observes the receiver; review C3). Fail-before (commit 3):
     // p3StoreSavedBad, p3SiblingSavedBad and sortStoreSavedBad are accepted.
     [Theory]
-    [InlineData("p3StoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("p3StoreSavedBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("p3StoreSavedOk", "")]
-    [InlineData("p3SiblingSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("sortStoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("p3SiblingSavedBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("sortStoreSavedBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("sortStoreSavedOk", "")]
-    [InlineData("stashDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("stashClosureDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("dictKeyStoreSavedBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("stashDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("stashClosureDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("dictKeyStoreSavedBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("dictKeyStoreSavedOk", "")]
     public void AByValueInputsDestructionReadsItsArgumentAsAKeptDropDoes(string form, string records)
         => this.ARemoveAllComposesItsMatchingsDestruction(form, records);
@@ -1001,6 +997,17 @@ public sealed partial class MirBorrowsTest
             pair.p = q@raw@raw/usize
             _ = pair@move
             stash(q, spare)
+            kk = 2
+        func fnPairSiblingBodyBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            unsafe => *q = spare
             kk = 2
         func fnPairNoStashOk()
             var kk: u8 = 1
@@ -1561,50 +1568,53 @@ public sealed partial class MirBorrowsTest
     // p3FnValueBad and p3DirectBad are ARemoveAllComposesItsMatchingsDestruction's rows; twoHopDirectBad (I, accepted: route 1's
     // reach-on past q3) is G1575's open rest.
     [Theory]
-    [InlineData("fnDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("p3FnValueDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("sortFnValueDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("fnValueQuietDirectBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("p3FnValueDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("sortFnValueDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("fnValueQuietDirectBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("fnValueJunkOk", "")]
     [InlineData("fnValueOtherHolderOk", "")]
-    [InlineData("fnPairBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("fnPairSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnPairBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("fnPairSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    // I by the pun rule (5.2, 5.2.1 condition 1; A4's S2-h17-h19): pair's erased destruction may pun q, so the body's own store through
+    // q may place spare where storage the body does not own is reached.
+    [InlineData("fnPairSiblingBodyBad", "ComparisonLoanConflict_Kd kk = 2")]
     [InlineData("fnPairNoStashOk", "")]
     [InlineData("fnPairJunkOk", "")]
-    [InlineData("fnFieldStoreBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("fnFieldStoreSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("fnTupleBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("tupSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnFieldStoreBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("fnFieldStoreSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("fnTupleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("tupSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("tupSharedSiblingOk", "")]
-    [InlineData("deepSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("deepSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("deepOtherHolderOk", "")]
-    [InlineData("optFnSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("optFnSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("optFnSiblingJunkOk", "")]
-    [InlineData("closureEnvSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("closureEnvSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("closureEnvSiblingJunkOk", "")]
-    [InlineData("twoFnSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("twoFnSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("twoFnSiblingJunkOk", "")]
-    [InlineData("mixedDropBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("mixedDropSiblingBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("nbaseLeafBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("mixedDropBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("mixedDropSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("nbaseLeafBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("nbaseLeafJunkOk", "")]
-    [InlineData("twoHopCallBad", "ComparisonLoanConflict_Kd kk = 2")]
-    [InlineData("derefFnBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("twoHopCallBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
+    [InlineData("derefFnBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("derefFnJunkOk", "")]
-    [InlineData("derefFnSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefFnSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("derefFnSoleJunkOk", "")]
-    [InlineData("derefOuterSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefOuterSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("derefOuterSoleJunkOk", "")]
-    [InlineData("derefThroughSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("derefThroughSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("derefThroughSoleJunkOk", "")]
     [InlineData("derefNoDropSoleOk", "")]
-    [InlineData("arrFnClearBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrFnClearBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("arrFnClearJunkOk", "")]
-    [InlineData("arrLitClearSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrLitClearSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("arrLitClearSoleJunkOk", "")]
-    [InlineData("arrLitTruncateSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("arrLitTruncateSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("arrLitTruncateSoleJunkOk", "")]
-    [InlineData("replaceSoleBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("replaceSoleBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("replaceSoleJunkOk", "")]
     [InlineData("arrLitNoClearSoleOk", "")]
     public void AnErasedDestructionCarriesItsPartsAddresses(string form, string records)

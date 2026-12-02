@@ -15,14 +15,12 @@
 // receiver at input 0, though it declares no parameter (Signature numbers none), `uniq/Self` over the layer the Subst's declaring Type
 // names, without an Origin; an erased destruction, of a part whose `drop` the destruction walk cannot see (SPEC 16.3.3), retains as the
 // erased call `(uniq/P) -> ()` over the same receiver (RetainsErasedDestruction). The receiver, which cannot be stored, captured or
-// returned, publishes no Value row: it has no Origin a caller names, and rule A keeps only the written-through input's chain.
+// returned, publishes no Value row: it has no Origin a caller names.
 // Output: an immutable CallRetention, one per callee, signature or erased destruction's receiver, Type instantiation (a direct call's
 // case-free Subst with the view's cases of the binders it mentions, CasesOf), the premise scope or declaration it reads and a Closure's
-// call receiver, for the latest Binding pass and reused
-// by later passes until an edit
-// (DECISIONS R4-M154): its Result (a StorageRetention: per input the RetentionKind flags the result retains it by, and its Untie), the result read as an output
-// (ResultWrites: Own the Result, Reached the storages past the result's written layers; null where it has none; G841's H2), per output it
-// may write (Writes, ascending) an OutputRetention, and ReferentStores; an OutputRetention holds the StorageRetention of the output's root storage (Own: what the
+// call receiver, for the latest Binding pass and reused by later passes until an edit (DECISIONS R4-M154): its Result (a
+// StorageRetention: per input the RetentionKind flags the result retains it by, and its Untie), per output it may write (Writes,
+// ascending) an OutputRetention, and ReferentStores; an OutputRetention holds the StorageRetention of the output's root storage (Own: what the
 // argument's direct Loans name, the referent of a borrowed input, a raw input's pointee, or what the exclusive layers and the raw
 // layers the call may write that a by-value input holds refer to, in its Fields, payloads and elements too) and of the storage past its
 // exclusive layers (Reached: one entry per Origin-erased storage Type, joined over that Type's occurrences, an Abstract entry for what
@@ -43,7 +41,7 @@
 // where its Type can hold, Origins fitted, a value of the input's Type, of a part it holds by value, or a borrow formed through it (a
 // borrowed input's parts are its layer; its referent's parts, and those reached through its exclusive layers before a shared one, are
 // reads or borrows formed through it; a raw input has none), an abstract part taking any value whose Origin reaches it, and raw storage
-// a value holds (`during self` content, an unstated raw layer's pointee) any Type, so a borrow formed within it, punned or not, is formed
+// a value holds (`during self` content) any Type, so a borrow formed within it, punned or not, is formed
 // through its holder (SPEC 5.7, 5.2; DECISIONS BU-91); any other
 // occurrence of the input it reaches is Content. Where the fit relates two Origins of the call's Type arguments,
 // Self or declaring Type that the premises do not prove, it is the call's solved Origins' to decide (Revision 2): the storage lists the
@@ -53,36 +51,31 @@
 // a virtual or overriding function called on an abstract declaring Type), is read as its erased signature (Binding.ErasedSignature, the
 // signature with the Binder of its per-call Origins): compared under premises no view reads, it relates each fixed Origin of an input to
 // each fixed Origin of an output, an abstract carrier's hidden Origins among them (owner decision 2026-10-17, DECISIONS R4-M52, R4-M154).
-// An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): nothing is
-// written past a shared layer or a raw layer whose step is
-// Shared; a raw parameter layer without an Origin, or with `static`, lets the call write its pointee, one whose Origin steps Exclusive
-// what that Origin's borrows admit (their referents, a slot's Keepers) as that input's storage. A raw input is retained as a borrowed
-// one, its pointee as the referent: an Origin inside its pointee is Content, its own layer's Origin gives no row, and its own value is
-// a Value row only of an output that can hold it where the call may write it (a raw layer stating an Origin or `static` where one of its
-// own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none fits it only by a
-// claim, SPEC 5.7, so it is no row there, the owner's O-329 (a); or an abstract part where a callable the call may run may retain it there, DECISIONS BU-66, at or below a position of
-// the output's writable storage: a value
-// stored there brings its whole Type, every layer but a callable's, a struct's or enum's stored content included), of a result the call
-// forms within its storage (Raw.slice), or by the rules below; never of its own pointee, so a raw input may have both rows to one
-// output. A raw result layer with an Origin retains as that borrow would. A raw layer without an Origin that the call may write (SPEC
-// 15.6.4 as DECISIONS R4-M131 states it; BU-40), in the result (a nominal Type's Fields included) or in input j's writable storage
-// (each position of it, a by-value input's included, DECISIONS BU-52; a consuming callee's cleanup of the input writes only there, so
-// its drop's rows are among these, SPEC 15.6.4 "including callee cleanup"), retains every input by what any chain of reads through it
-// carries (Chain) and every input but j by its own value (Value), and unties that output (its records' Untie), as a `static` layer
-// does without these rows; one behind a borrow in the result (a Slice's or UniqSlice's elements included, and a result raw layer
-// stating a borrow's Origin, which retains as that borrow would) is lent, not written: it retains only the raw inputs, by Value and
-// Chain, and unties nothing (R′). A published operation that transfers values (an Iterator's `next`, `exchange`, `swap`, an operation
-// of SPEC 4.6 to 4.9, keyed by declaring identity in Binding.Retention.Transfers.cs) retains there a borrowed input by its Chain only,
-// `exchange`'s result only its target's Chain, and a 4.9 operation's receiver storage, of the other inputs, only its added ones
-// (KimiLibraryCatalog.Added; a member without a receiver, construction, has no receiver storage, so its result keeps every input). It
-// writes only its own outputs (TransferWrites): a 4.9 operation its result and its receiver's element storage; at another output rule
-// A forms no row and a raw layer there unties nothing (DECISIONS BU-52: an added value's
-// Fields, payloads and elements are no storage the operation writes). An operation of SPEC 4.6 to 4.9 writes the store at its
-// borrowed receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
+// An unproven absence of retention is a row. Raw layers (SPEC 5.7 Calls, 15.6.4; D6, D10, D15; DECISIONS BU-24, R4-M116): a raw layer
+// stating no Origin is no borrow (SPEC 15.6.4): in an input nothing past it gives a row, and in an output no storage past it is
+// retained; a result or storage holds a value through a raw layer only at an owning raw layer's pointee (`during self` content).
+// Nothing is written past a shared layer or a raw layer whose step is Shared; a raw parameter layer with `static` lets the call write
+// its pointee, one whose Origin steps Exclusive what that Origin's borrows admit (their referents, a slot's Keepers) as that input's
+// storage. A raw input stating an Origin is retained as a borrowed one, its pointee as the referent: an Origin inside its pointee is
+// Content, and its own layer's Origin gives no row. A raw input's own value is a Value row only of an output that can hold it where
+// the call may write it (a raw layer stating no Origin the call writes, not lent; a raw layer stating an Origin or `static` where one
+// of its own layers states an Origin that one's premise closure reaches, whatever its pointee Type: a raw layer stating none fits it
+// only by a claim, SPEC 5.7, so it is no row there, the owner's O-329 (a); or an abstract part where a callable the call may run may
+// retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
+// whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
+// storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
+// no Origin that the call may write, not lent, in the result (a nominal Type's Fields included) or in input j's writable storage
+// (each position of it, a by-value input's included, DECISIONS BU-52), unties that output (its records' Untie), as a `static` layer
+// does, lent or not; one behind a borrow in the result (a Slice's or UniqSlice's elements included) is lent, not written, and unties
+// nothing. A published operation that transfers values (`exchange`, `swap`, an operation of SPEC 4.6 to 4.9, keyed by declaring
+// identity in Binding.Retention.Transfers.cs) writes only its own outputs (TransferWrites): a 4.9 operation its result and its
+// receiver's element storage; a raw layer at another output unties nothing (DECISIONS BU-52: an added value's Fields, payloads and
+// elements are no storage the operation writes). An operation of SPEC 4.6 to 4.9 writes the store at its borrowed receiver only in
+// the storage that receiver refers to (ReferentStores; 4.9.6).
 // Content and Chain are two measures: Content what one read through the input carries (premises, step 4), Chain any chain of reads.
 // An input through which the callee's operation contract stores no value (KimiLibraryCatalog.NoStore, C-189, e.g. Raw.slice's storage;
 // SPEC 5.2 Placement, 5.6; the value `replace` and `exchange` place in their target, 15.7) is no output: the call writes no storage
-// through it, so it has no Writes entry, rule A forms no row there and nothing unties it (PLAN G780).
+// through it, so it has no Writes entry and nothing unties it (PLAN G780).
 // Keeps: whether the result or a storage the call may write may hold an input (MirValidator.ConstantRecords).
 // Files: this one (the contract and its records RetentionKind, RetentionUntie, StorageRetention, OutputRetention, CallRetention); TyCtxt.Retention.Calls.cs
 // (TyCtxt.Retains, RetainsErasedDestruction and their memo, the callables handed to a body); Binding.Retention.cs with .Atoms.cs,
@@ -111,9 +104,10 @@ internal enum RetentionKind : byte
     /// a borrowed input's referent Type or a raw input's pointee, or one whose Type no position reached holds).</summary>
     Content = 2,
 
-    /// <summary>What any chain of reads through the argument carries (SPEC 15.6.4: through a raw or borrowed layer anywhere in its value,
-    /// then in each value read): a raw layer without an Origin the call writes or lends (DECISIONS R4-M131, BU-40). A5 closes it over
-    /// every read (DECISIONS R4-M138).</summary>
+    /// <summary>What any chain of reads through the argument carries (SPEC 15.6.4: through a borrowed layer anywhere in its value, then
+    /// in each value read): a safe layer's referent, an owning raw layer's pointee, or a raw layer stating an Origin, which retains as
+    /// that borrow would; never through a raw layer stating no Origin, which is no borrow. A5 closes it over every read (DECISIONS
+    /// R4-M138).</summary>
     Chain = 4,
 }
 
@@ -218,14 +212,13 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
     internal StorageRetention All { get; } = all;
 }
 
-/// <summary>A call's retention: what its result retains (<see cref="Result"/>), the storages past the result's written layers
-/// (<see cref="ResultWrites"/>), what the storage it may write through each input retains (<see cref="Writes"/>, by ascending output),
-/// and the stores it writes only in the storage its receiver refers to (BU-42); or <see cref="Limit"/>, which has none of them. A Deep
+/// <summary>A call's retention: what its result retains (<see cref="Result"/>), what the storage it may write through each input
+/// retains (<see cref="Writes"/>, by ascending output), and the stores it writes only in the storage its receiver refers to (BU-42); or <see cref="Limit"/>, which has none of them. A Deep
 /// contract (<see cref="IsDeep"/>) has them with a part past the bound beside them: its rows are a lower bound on the exact rows, so
 /// a reader that a present row moves (a record, a Loan or a plan entry) follows them, and A5 records the Deep part at the call
 /// (R4-M153's Join: a decided part ranks over Deep); every answer from a row's absence (<see cref="Keeps"/>, a Closure's receiver
 /// independence) is conservative: it reads a Deep contract as the Limit. Immutable.</summary>
-internal sealed class CallRetention(StorageRetention? result, OutputRetention? resultWrites, OutputRetention[] writes, int[] referentStores, bool composes, bool deep)
+internal sealed class CallRetention(StorageRetention? result, OutputRetention[] writes, int[] referentStores, bool composes, bool deep)
 {
     /// <summary>The output slot of a call's result, beside its inputs' slots (0 and up).</summary>
     internal const int ResultOutput = -1;
@@ -235,10 +228,9 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention? r
     /// member walk is incomplete (a keeper cycle that changes its Type arguments), as A4's effects take it: nothing is computed, and A5
     /// records a located Unsupported_Kd at the call. Storage a Binding failure left Rejected is not a Limit (DECISIONS BU-36). Reading its
     /// Result, Writes or ReferentStores is a broken contract.</summary>
-    internal static readonly CallRetention Limit = new(null, null, [], [], composes: true, deep: false);
+    internal static readonly CallRetention Limit = new(null, [], [], composes: true, deep: false);
 
     private readonly StorageRetention? result = result;
-    private readonly OutputRetention? resultWrites = resultWrites;
     private readonly OutputRetention[] writes = writes;
     private readonly int[] referentStores = referentStores;
 
@@ -253,7 +245,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention? r
     /// writes SPEC states, ... a call's writes and reads compose within the call"; PLAN G935, F's ruling 12): false for `replace`,
     /// `exchange`, `swap`, `Raw.initialize` and the operations of SPEC 4.6 to 4.9, by declaring identity (Binding.Retention.Transfers.cs,
     /// StatesWrites over TransferKey's table), whose stated stores stay in their Reached entries. A5's
-    /// rule 4 (the call's own pointer) and H2 read it before they take any entry.</summary>
+    /// punned read and H2 read it before they take any entry.</summary>
     internal bool Composes { get; } = composes;
 
     /// <summary>Whether the call may keep an input past its end: its result or a storage it may write holds it, and the Limit, which states
@@ -280,12 +272,6 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention? r
     }
 
     internal StorageRetention Result => this.result ?? throw new InvalidOperationException("The Limit retention has no result.");
-
-    /// <summary>Gets the result read as an output (G841's H2, PLAN G935): its Own is <see cref="Result"/>, the whole result Type's record,
-    /// and its Reached entries the storages past the result's layers the call may write, each with the rows of the positions and raw
-    /// layers it holds, by the walk an input's output takes (Binding.Retention.Rows.cs); null where the result has no such storage.</summary>
-    internal OutputRetention? ResultWrites
-        => this.result is null ? throw new InvalidOperationException("The Limit retention has no ResultWrites.") : this.resultWrites;
 
     internal ReadOnlySpan<OutputRetention> Writes
         => this.result is null ? throw new InvalidOperationException("The Limit retention has no Writes.") : this.writes;

@@ -121,9 +121,9 @@ public sealed partial class Binding
     // input outlives an atom of the output, or when both name one carrier. Its Callable bounds (HandedSignatures), instantiated as its
     // inputs, are erased callables its body may call. `types`: the call's Subst (null: a Value callee's declared signature), whose Type
     // arguments, Self and declaring Type bring the Origins a fit may relate under the call's solved Origins (Instantiation). `view`: the
-    // instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under, which the transfer rule's Iterator key reads
-    // (Binding.Retention.Transfers.cs), and the view's cases. The kept reading's cases are a declared callee's own ([]: DeclareSignature's
-    // target declares its Types, R4-M246) and a Closure's the call's (target null: its declared Types are its inputs, DECISIONS BU-60).
+    // instantiated reading (TyCtxt.Retains): the scope TyCtxt read the instance under and the view's cases. The kept reading's cases are
+    // a declared callee's own ([]: DeclareSignature's target declares its Types, R4-M246) and a Closure's the call's (target null: its
+    // declared Types are its inputs, DECISIONS BU-60).
     internal CallRetention Retains(
         FunctionKoto callee,
         ReadOnlySpan<BoundType> inputs,
@@ -158,7 +158,7 @@ public sealed partial class Binding
 
             var nodes = this.RetentionNodes(environment);
             this.ExtractOriginPremises(environment, use.Parent);
-            return this.RetentionRows(environment, nodes, inputs, result, callee, view.Premises);
+            return this.RetentionRows(environment, nodes, inputs, result, callee);
         }
         finally
         {
@@ -189,7 +189,7 @@ public sealed partial class Binding
             var nodes = this.RetentionNodes(environment);
             this.AddErasedRelations(environment, 0, binder);
             this.retentionErased = true;
-            return this.RetentionRows(environment, nodes, inputs, result, null, null);
+            return this.RetentionRows(environment, nodes, inputs, result, null);
         }
         finally
         {
