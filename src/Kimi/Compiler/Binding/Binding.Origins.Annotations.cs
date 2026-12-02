@@ -149,10 +149,11 @@ public sealed partial class Binding
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
     {
-        // SPEC 15.4.2, 13.5.1: a conversion target where the declaration's row has no omission rule for a body expression (Explicit,
-        // InstanceStorage) reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), StaticStorage, Result and Parameter keep their rows.
+        // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, InstanceStorage or StaticStorage declaration row (a static initializer's
+        // target takes the operand's Origins, not static) reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep
+        // their rows.
         var row = this.DeclarationContext(syntax, scope);
-        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage && AdaptationTargetOf(syntax) is { } conversion
+        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
             ? new(TypePosition.AdaptationTarget, conversion) : row;
     }
 
@@ -647,8 +648,8 @@ public sealed partial class Binding
         if (context.Position == TypePosition.AdaptationTarget)
         {
             // SPEC 13.5.1, 15.4.2, 15.3.6, 8.14: an open stand-in of the body for an Origin the conversion supplies: the operation's, which
-            // BindCaseAdaptation selects with, or the operand's, which the typed borrow or pointer step takes (NamesOperand) and a
-            // reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203 (1)).
+            // BindCaseAdaptation selects with, or the operand's, which NamesOperand's table takes (the pointer step, the typed borrow and
+            // the general path) and a reinterpretation leaves inferred (SPEC 5.4); an object target's is not supported yet (PLAN G203 (1)).
             if (SuppliesOrigin(use, aggregateSlot, (ConversionKoto)context.Owner))
             {
                 return this.OpenOrigin(use, aggregateSlot);
