@@ -25131,6 +25131,8 @@ structure is recorded here by the unit that first implements it.
   - Superseded in part by T-M59 (OSF1a): its broken-contract item "a compiler function's Item with no single routine (unsafe and
     internal functions have no Item)" no longer covers the `Instruction` family, whose safe public members have Items: each has one
     routine, its `InstructionRows` row's. The item stays for every other row.
+  - Superseded in part by R5-M157's R7-P7d amendment (the owner's O-617 (a), 2026-12-02): the PD27 list's `EnclosingInstance` is
+    removed by P42, not R7 (G149 closed with R7-M153 and P7c), its records unchanged.
 - **R5-M147 X1's exit sweep, and an address-matched control for O2 corpus A/Bs** (owner, 2026-10-28 and 2026-10-29; extends R5-M135) X1
   (plan §4 row X1, §5.3) ran at dev `17cd554ab`: sel fails exactly the 110 decided P42 rows (R5-M144, R5-M145); the native outcomes of all
   6,089 fixtures are equal, 6 of them under decided deviations; the LLVM verifier passes both generators, and sel's `.ll` is identical to
@@ -25168,6 +25170,8 @@ structure is recorded here by the unit that first implements it.
     `StaticStorage` (P42, after R6-check, R5-M13 (b)) and `ExclusiveInheritedWitness` (OCC-X) state their conditions in their comments,
     naming no ledger stage; `WideDivision` and `WideFloatConversion` are IMPL 21.3.3's lasting rows. ARCH's Backend dependency row names
     `LegacyRuntimeHelpers.FormatKind` among `ScalarTypes`' readers.
+    - Superseded in part by R5-M157's R7-P7d amendment (the owner's O-617 (a), 2026-12-02): `EnclosingInstance` carries
+      `[Transitional("P42")]`, not R7: its stage is a PLAN item (as `Binding.sitelessHeightRefusal`'s `G651 a4` is), not a ledger stage.
   - ARCH's MIR builder row names the root Type predicate `ScalarTypes` (SPEC 3.1's Scalar) beside its pure `TyCtxt` functions: the
     builder's verification already reads it, and x3b1's `MirValidator` TestRecordValue row reads the same pure predicate (one Scalar
     definition). The row documents an existing read and the producer's validator reading the same predicate. Rejected: (b) moving it into
@@ -25484,6 +25488,12 @@ structure is recorded here by the unit that first implements it.
     Type), so another kind of enclosing declaration falls to the gap, never into an identity. A function nested in a group static's
     Closure loses its record at its call (m-groupstaticfunc's `inner()`): the Closure's body is no longer admitted, and that record
     existed only through N5's open admission.
+  - Amended by R7-P7d (2026-12-02; Back; Minor): R7-P7 closed the nested function's call and
+    Item (R7-M153, with P7c) and the held member (R7-M191), so the gap's family is the group static's Closure alone, recorded at each
+    call, until P42 keys that storage; the row's `[Transitional]` reason is `P42: group statics.`. The member stays in this row, not
+    R5-M82's `StaticStorage` row: the cause is the same (X33 (a)), but the contract differs. Its record is a request's at each call,
+    independent of the declaration's (SPEC 23.1.2), and moving it would need the group arm rejected above. The owner's O-617 (a)
+    (2026-12-02) re-staged the row from `R7` to `P42`, its records unchanged.
 - **R5-M156 The default pipeline publishes the MIR's records at check (R6-gen G2)** (2026-10-29, plan §4.9 row G2, §5.4, K-package §6
   S1–S4 and S6 as R5-M152 applies them, with the owner's 「推奨どおり」 on OI-1 to OI-3; under R5-M4 (OQ5), R5-M18 and R5-M152)
   - Core: `Compilation.Analyze` builds, validates, analyzes (the whole `MirAnalysis.Run`, its problems unpublished until H3) and
@@ -34756,6 +34766,9 @@ Closure row of `MirCases.Branch`).
     Closure, and moved by PLAN G300's opening); the Closure arm alone (the held Item would need a second copy in the Item arm);
     the holder before the signature (two Types of one definition already differ in their last ` in H`; the suffix follows
     ` during `'s precedent); no Origins in Hover's held part (a mode carried down that part's subtree).
+  - Superseded in part by R7-M191 (O-560 (a); R7-P7d): a held context keeps its instance's Origins, so the Consequence bullet's
+    premise (erased modulo Origins) no longer holds. A record shows the held instance as `Show` writes it (`in Box<ref/i32>`), and
+    Hover writes each Origin of that part as Binding completes it. The Rule and Rejected bullets stand.
 - **R7-M136 The index's terminal is published once (PLAN G179's index slice, R7-P9 U2)** (2026-11-28; Back; Major, an acceptance
   mover; design `artifacts/units/r7p9/design-u2.md`, review C1-C6, the Front's P9-F1) SPEC 3.4.3, 4.7.1, 7.3, 8.4.
   - **Rule.** BindElement decides an index's receiver terminal once (`OperandTerminal`: BU-212's `LayersTerminal` after the operand's
