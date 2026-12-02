@@ -654,13 +654,13 @@ public sealed partial class Binding
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
                     if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq)
+                        this.RequirementAt(schema.Origins[i], type) is var range && range.Strongest == LoanRequirement.Uniq)
                     {
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
                         // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
-                        this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq);
+                        this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq, range);
                         if (!ReferenceEquals(site, node))
                         {
                             this.CompleteDependent(node, site);

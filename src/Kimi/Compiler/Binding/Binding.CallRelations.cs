@@ -26,31 +26,13 @@ public sealed partial class Binding
             var operation = context.Operations[i];
             if (operation is { Source: { } source, AdaptedType: { } adapted } && !ReferenceEquals(source, context.At) &&
                 operation.ParameterIndex >= 0 && operation.ParameterIndex < context.Selected.Parameters.Count &&
-                this.ParameterOf(context.Signature, operation.ParameterIndex) is { } pattern && MentionsSlot(pattern, slot.Symbol!) && this.MentionsOrigin(adapted, value))
+                this.ParameterOf(context.Signature, operation.ParameterIndex) is { } pattern && pattern.Names(slot.Symbol!) && this.MentionsOrigin(adapted, value))
             {
                 return source;
             }
         }
 
         return null;
-
-        static bool MentionsSlot(BoundType type, BindingSymbol symbol)
-        {
-            if (type.Kind == BoundTypeKind.Parameter && ReferenceEquals(type.Symbol, symbol))
-            {
-                return true;
-            }
-
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (MentionsSlot(type.Components[i], symbol))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // SPEC 15.6.1, 15.6.5, 10.1: applicability uses only the structural part of each fit, so the Origin relations of the selected

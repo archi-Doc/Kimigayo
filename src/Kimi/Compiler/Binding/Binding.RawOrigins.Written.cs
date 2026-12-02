@@ -99,14 +99,14 @@ public sealed partial class Binding
             return true;
         }
 
-        if ((projected ?? NamedSlot(raw, out instance)) is { } slot && this.RequirementAt(slot, instance).Weakest == LoanRequirement.None)
+        if ((projected ?? NamedSlot(raw, out instance)) is { } slot && this.RequirementAt(slot, instance) is var range && range.Weakest == LoanRequirement.None)
         {
-            this.RecordFailingCase(node, slot, instance, LoanRequirement.None);
+            this.RecordFailingCase(node, slot, instance, LoanRequirement.None, range);
             return true;
         }
 
         if (raw is not { Kind: OriginKind.Input or OriginKind.Parameter, Binder: FunctionKoto or PropertyAccessorKoto or FunctionTypeKoto } ||
-            NamedSlot(raw, out _) is not null || this.HasMember(raw, raw.Binder))
+            NamedSlot(raw, out _) is not null || this.HasMember(raw, raw.Binder, node))
         {
             return false;
         }
@@ -129,8 +129,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // Whether `origin` belongs to some borrow among `binder`'s inputs (RawMembers).
-    private bool HasMember(BoundOrigin origin, Koto binder)
+    // Whether `origin` belongs to some borrow among `binder`'s inputs (RawMembers), judged at `node`.
+    private bool HasMember(BoundOrigin origin, Koto binder, Koto node)
     {
         var count = InputCount(binder);
         var inputs = this.RentTypes(count);
@@ -147,7 +147,7 @@ public sealed partial class Binding
 
             // An incomplete walk reached a slot the Origin binds, which a keeper cycle follows: it belongs to that slot's borrows.
             var start = this.rawMembers.Count;
-            var member = !this.RawMembers(origin, inputs.AsSpan(0, known), this.rawMembers) || this.rawMembers.Count > start;
+            var member = !this.RawMembers(origin, inputs.AsSpan(0, known), node, this.rawMembers) || this.rawMembers.Count > start;
             this.rawMembers.RemoveRange(start, this.rawMembers.Count - start);
             return member;
         }

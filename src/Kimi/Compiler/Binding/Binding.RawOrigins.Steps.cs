@@ -118,7 +118,7 @@ public sealed partial class Binding
 
         var first = members.Count;
         var declared = written is { IsPointer: true };
-        var complete = declared ? this.RawMembers(origin, new ReadOnlySpan<BoundType>(in holder), members) : this.AtomMembers(origin, members);
+        var complete = declared ? this.RawMembers(origin, new ReadOnlySpan<BoundType>(in holder), QuerySite.AfterPass, members) : this.AtomMembers(origin, QuerySite.AfterPass, members);
         var range = CollectionsMarshal.AsSpan(members)[first..];
         complete = complete && !(declared ? LimitsDeclared(this.Marks(origin), range) : LimitsBinder(this.Marks(origin), range));
         if (!complete)
@@ -230,7 +230,7 @@ public sealed partial class Binding
         }
 
         var start = this.binderReadingMembers.Count;
-        var complete = this.AtomMembers(origin, this.binderReadingMembers);
+        var complete = this.AtomMembers(origin, QuerySite.AfterPass, this.binderReadingMembers);
         var shared = SharedOnly(complete, CollectionsMarshal.AsSpan(this.binderReadingMembers)[start..]);
 
         // A layer the marks limit at this arm (LimitsBinder) has no members here, and steps by its kind, so retention reads it as itself
@@ -272,17 +272,17 @@ public sealed partial class Binding
     // reads it: a Type's own slot's keepers within Self (each kept referent, exclusive where the slot is `uniq` in some case), a
     // function's Origin within its declared inputs (BinderInputs); none where the slot argument is no Origin a reader reads (StepOf);
     // false for any other binder (an accessor's or a Closure's own Origin, which has no declared signature here).
-    private bool BinderMembers(BoundOrigin raw, List<RawMember> members)
+    private bool BinderMembers(BoundOrigin raw, QuerySite site, List<RawMember> members)
     {
         var origin = SlotArgument(raw)!;
         if (origin is { Kind: OriginKind.Parameter, Binder: DeclarationContainerKoto { BoundSymbol: { Schema: not null } declaration } })
         {
             var self = this.SelfType(declaration);
-            return this.RawMembers(origin, new ReadOnlySpan<BoundType>(in self), members);
+            return this.RawMembers(origin, new ReadOnlySpan<BoundType>(in self), site, members);
         }
 
         return origin is { Kind: OriginKind.Input or OriginKind.Parameter, Binder: FunctionKoto { IsDestructor: false, BoundSymbol: { } function } }
-            ? this.RawMembers(origin, this.BinderInputs(function), members) : StepOf(origin) != HoldStep.Exclusive;
+            ? this.RawMembers(origin, this.BinderInputs(function), site, members) : StepOf(origin) != HoldStep.Exclusive;
     }
 
     // A function's declared inputs (TyCtxt.Signature), read in place into retentionBinderInputs: the one reading BinderStep and BinderMembers

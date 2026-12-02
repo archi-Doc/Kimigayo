@@ -511,7 +511,7 @@ public sealed partial class Binding
         }
 
         this.fitMembers.Clear();
-        var answered = this.AtomMembers(origin, this.fitMembers) && this.fitMembers.Count > 0;
+        var answered = this.AtomMembers(origin, QuerySite.AfterPass, this.fitMembers) && this.fitMembers.Count > 0;
         if (answered || !IsLocalRegion(origin))
         {
             return !SharedOnly(answered, CollectionsMarshal.AsSpan(this.fitMembers));

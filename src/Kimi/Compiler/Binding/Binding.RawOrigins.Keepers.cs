@@ -31,9 +31,9 @@ public sealed partial class Binding
     // keepers' referents in the cases that Type selects, with the slot's Loan requirement there as the mode (SlotMembers). Each (slot,
     // owner Type, input, mode) is walked once, so the cost is linear in the keepers reached and nothing is lost: equal keys add equal
     // members. False when the walk is incomplete (KeptReferents: a keeper cycle that changes its Type arguments, or a keeper's Type that
-    // Binding's storage instantiation does not complete), which retention reads as CallRetention.Limit. Allocates nothing beyond
-    // `members` when warm.
-    internal bool RawMembers(BoundOrigin origin, ReadOnlySpan<BoundType> scope, List<RawMember> members)
+    // Binding's storage instantiation does not complete), which retention reads as CallRetention.Limit. `site` is the judgment's node in
+    // the node pass, QuerySite.AfterPass after it. Allocates nothing beyond `members` when warm.
+    internal bool RawMembers(BoundOrigin origin, ReadOnlySpan<BoundType> scope, QuerySite site, List<RawMember> members)
     {
         this.keeperVisits.Clear();
         var complete = true;
@@ -44,7 +44,7 @@ public sealed partial class Binding
                 members.Add(new(i, referent, exclusive));
             }
 
-            complete = this.SlotMembers(i, scope[i], origin, members);
+            complete = this.SlotMembers(i, scope[i], origin, site, members);
         }
 
         return complete;
@@ -53,7 +53,7 @@ public sealed partial class Binding
     // SPEC 5.2.1, 5.7's table (PLAN G338): RawMembers of the Origin a raw layer states within a contract's inputs; none for `self`, `static`
     // or an unstated layer. Reached through TyCtxt.LayerMembers.
     internal bool LayerMembers(BoundType layer, ReadOnlySpan<BoundType> inputs, List<RawMember> members)
-        => OwnedOrigin(layer) is not { Kind: not (OriginKind.Static or OriginKind.Unstated) } origin || this.RawMembers(origin, inputs, members);
+        => OwnedOrigin(layer) is not { Kind: not (OriginKind.Static or OriginKind.Unstated) } origin || this.RawMembers(origin, inputs, QuerySite.AfterPass, members);
 
     // SPEC 5.7, 15.3.5 (D15; design-final §4; DECISIONS BU-44): during the requirement fixed point's visit of a declaration's Types
     // (AccumulateRequirements), a borrow layer whose Origin is a slot of `schema` keeps that slot with its referent `kept`, a pair layer
@@ -99,14 +99,14 @@ public sealed partial class Binding
     // - a meet: its operands' members, false where any operand's is (SPEC 5.7 Origins);
     // - an Origin whose step is not Exclusive (StepOf: none, `self`, `static`): none, since no reader reads its members;
     // - any other (an Inference atom that is no local region, a ConstraintSet): false.
-    private bool AtomMembers(BoundOrigin origin, List<RawMember> members)
+    private bool AtomMembers(BoundOrigin origin, QuerySite site, List<RawMember> members)
     {
         if (origin.Kind == OriginKind.Intersection)
         {
             var complete = true;
             for (var i = 0; i < origin.Operands.Count && complete; i++)
             {
-                complete = this.AtomMembers(origin.Operands[i], members);
+                complete = this.AtomMembers(origin.Operands[i], site, members);
             }
 
             return complete;
@@ -116,8 +116,8 @@ public sealed partial class Binding
         return origin.Kind switch
         {
             OriginKind.Projection or OriginKind.Anchor => published,
-            OriginKind.Input or OriginKind.Parameter => this.BinderMembers(origin, members),
-            OriginKind.Inference when IsLocalRegion(origin) => this.RegionMembers(origin, members),
+            OriginKind.Input or OriginKind.Parameter => this.BinderMembers(origin, site, members),
+            OriginKind.Inference when IsLocalRegion(origin) => this.RegionMembers(origin, site, members),
             _ => StepOf(origin) != HoldStep.Exclusive,
         };
     }
@@ -127,7 +127,7 @@ public sealed partial class Binding
     // value the local holds has that Type; where no borrow layer, pair layer admitting only borrows or Slice has it as its outer Origin,
     // the keepers of the slot of a nominal Type there that it is the argument of (`WriterS<ρ_x>`: Z6's R5.3). False where neither states
     // it (a raw layer's region slot: a named limit, R7 plan Z6b).
-    private bool RegionMembers(BoundOrigin region, List<RawMember> members)
+    private bool RegionMembers(BoundOrigin region, QuerySite site, List<RawMember> members)
     {
         if (!(region.Binder is { } binder && this.symbols.TryGetValue(binder, out var owner) && owner.Type is { } type))
         {
@@ -141,7 +141,7 @@ public sealed partial class Binding
 
         var first = members.Count;
         this.keeperVisits.Clear();
-        return this.SlotMembers(-1, type, region, members) && members.Count > first;
+        return this.SlotMembers(-1, type, region, site, members) && members.Count > first;
     }
 
     // The first part of `type` (a Function's or Function Item's excepted: a contract keeps its own Origins) whose outer Origin is `region`,
@@ -195,12 +195,12 @@ public sealed partial class Binding
     // The member borrows of each slot of a nominal Type within `type` (scope Type `input`) that `origin` binds: the slot's keepers'
     // referents under that Type (KeptReferents), exclusive where the slot is `uniq` in some case the Type selects (RequirementAt). False
     // when a walk is incomplete.
-    private bool SlotMembers(int input, BoundType type, BoundOrigin origin, List<RawMember> members)
+    private bool SlotMembers(int input, BoundType type, BoundOrigin origin, QuerySite site, List<RawMember> members)
     {
         var complete = true;
         for (var i = 0; i < type.Components.Count && complete; i++)
         {
-            complete = this.SlotMembers(input, type.Components[i], origin, members);
+            complete = this.SlotMembers(input, type.Components[i], origin, site, members);
         }
 
         for (var i = 0; complete && type.Symbol?.Schema is { } schema && i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
@@ -208,7 +208,7 @@ public sealed partial class Binding
             if (ReferenceEquals(type.OriginArguments[i], origin))
             {
                 var exclusive = this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq;
-                complete = this.KeptReferents(schema.Origins[i], type, input, exclusive, members);
+                complete = this.KeptReferents(schema.Origins[i], type, input, exclusive, site, members);
             }
         }
 
@@ -220,7 +220,7 @@ public sealed partial class Binding
     // (its walk is done or in progress on the current chain). A slot met again on the current chain with another owner Type is a keeper
     // cycle that changes its Type arguments, whose walk need not end, and a keeper's Type that StoredType does not instantiate under
     // `owner` reaches storage Binding cannot name: either makes the walk incomplete (false), never a silent stop.
-    private bool KeptReferents(OriginParameter slot, BoundType owner, int input, bool exclusive, List<RawMember> members)
+    private bool KeptReferents(OriginParameter slot, BoundType owner, int input, bool exclusive, QuerySite site, List<RawMember> members)
     {
         if (this.keeperVisits.Contains((slot, owner, input, exclusive)))
         {
@@ -252,7 +252,7 @@ public sealed partial class Binding
             }
             else
             {
-                complete = this.KeptReferents(keeper.Via, kept, input, exclusive, members);
+                complete = this.KeptReferents(keeper.Via, kept, input, exclusive, site, members);
             }
 
             if (!complete)

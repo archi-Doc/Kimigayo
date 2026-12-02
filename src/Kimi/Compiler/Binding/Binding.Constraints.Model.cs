@@ -66,6 +66,10 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     internal bool HasUnresolved { get; }
+
+    /// <summary>Gets a value indicating whether this is a Contract fact whose Contract holds an identity clause (BoundContract.HoldsIdentity,
+    /// SPEC 8.2.3): a premise that may fix its subject's associated Types.</summary>
+    internal bool CarriesIdentity => this is { Kind: ConstraintKind.Contract, Contract.Declaration.BoundSymbol.Contract.HoldsIdentity: true };
 }
 
 // Do not recursively hash a proposition DAG; operands are compared by interned identity.
@@ -219,8 +223,7 @@ internal sealed class ConstraintEnvironment
         if (added)
         {
             this.HasAssociatedProjection |= fact.HasAssociatedProjection;
-            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } or
-                { Kind: ConstraintKind.Contract, Contract.Declaration.BoundSymbol.Contract.HoldsIdentity: true };
+            this.HasTypeIdentity |= fact is { Kind: ConstraintKind.TypeIdentity, RequiredType: not null } || fact.CarriesIdentity;
             if (fact is { Kind: ConstraintKind.TypeIdentity, Subject: not null, RequiredType: not null })
             {
                 this.IdentityFacts.Add(fact);

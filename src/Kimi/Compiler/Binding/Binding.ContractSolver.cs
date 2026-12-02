@@ -1223,6 +1223,11 @@ public sealed partial class Binding
         return true;
     }
 
+    // R7-C3 (F's C2 rulings 272-273, 282): the failure of a fact `environment` holds, as the consult reads it: its own state (IsFailed,
+    // its cause), none for a direct fact, else its failed origin clause's (DerivedFailure). A failed fact is no evidence.
+    private PremiseFailure? FactFailure(ConstraintEnvironment environment, BoundConstraint fact)
+        => environment.IsFailed(fact) ? environment.CauseOf(fact) : environment.DirectFacts.Contains(fact) ? null : this.DerivedFailure(environment, fact);
+
     // R7-C3 (F's C2 rulings 273, 282): a premise derived from a Failed premise is Failed: it is that premise, its origin clause, whose
     // state the origin's environment holds (FailedClauseRead), so its cause is the origin declaration's record. No state is copied.
     private PremiseFailure? DerivedFailure(ConstraintEnvironment environment, BoundConstraint fact)
@@ -1265,21 +1270,15 @@ public sealed partial class Binding
             return false;
         }
 
-        if (environment.IsFailed(fact))
+        if (this.FactFailure(environment, fact) is { } failure)
         {
-            this.ScopeReads.Limit ??= environment.CauseOf(fact);
+            this.ScopeReads.Limit ??= failure;
             return false;
         }
 
         if (environment.DirectFacts.Contains(fact))
         {
             return true;
-        }
-
-        if (this.DerivedFailure(environment, fact) is { } failure)
-        {
-            this.ScopeReads.Limit ??= failure;
-            return false;
         }
 
         var read = Completion.Complete;

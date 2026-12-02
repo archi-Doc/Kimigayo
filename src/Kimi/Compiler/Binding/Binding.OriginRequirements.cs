@@ -430,7 +430,8 @@ public sealed partial class Binding
     // the slot's index in that schema above bit 8; then one Reason per binder of the slot's requirement, in its order, always present:
     // that binder's cases of the failing class where the instance leaves them open (SelectedCases: a pair layer's or a family's, or the
     // declaring binder with no instance) and they are some but not all of its cases, else 0, as the concrete twin's record names none.
-    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, LoanRequirement failing)
+    // `range` is the slot's requirement range the caller judged by, never a recompute.
+    private void RecordFailingCase(Koto node, OriginParameter slot, BoundType? instance, LoanRequirement failing, (LoanRequirement Weakest, LoanRequirement Strongest) range)
     {
         var schema = ListingSchema(slot, instance);
         var index = schema.Origins.Count - 1;
@@ -456,7 +457,7 @@ public sealed partial class Binding
         }
 
         facts.Add(new(ProblemFactKind.Reason, subject, (long)failing | ((long)index << 8)));
-        var (weakest, strongest) = this.RequirementAt(slot, instance);
+        var (weakest, strongest) = range;
         var binders = slot.Requirement.Binders;
         for (var ordinal = binders.Next(0); ordinal >= 0; ordinal = binders.Next(ordinal + 1))
         {

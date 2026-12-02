@@ -986,13 +986,14 @@ public class ArchitectureRulesTest
     // a key: they read the built table (KeyOf, Representative) and intern (Rebuild). R7-C2c3 (d) α: the recording's ask (Ask), its
     // answer's recorder (RecordDeclaredIdentities) and the declaration's rows at a holder (DeclaredRows) are members; they read the
     // availability of facts and Contracts (AvailableConstraintFact, AvailableContractPremise, WalkAvailable), supply instances and
-    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf).
+    // written subjects (AssociatedIdentityMatches), and keep the asked holders in a list searched by reference (IndexOf). G1466 c1: a
+    // fact's failure as the consult reads it (FactFailure), split out of AvailableConstraintFact, is a member.
     [Fact]
     public void EnumeratesWalkCallsNoJudgment()
     {
         string[] walk =
         [
-            "Enumerate", "EnumerateLink", "EnumerateMates", "HeadDepth", "ClauseHeads", "AvailableContractPremise", "AvailableConstraintFact", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
+            "Enumerate", "EnumerateLink", "EnumerateMates", "HeadDepth", "ClauseHeads", "AvailableContractPremise", "AvailableConstraintFact", "FactFailure", "ContractSupply", "SameClass", "ClassKey", "CongruentKey",
             "RowContract", "RowAtom", "AddRow", "AddSupplyRows", "RecordLinkIdentities", "RecordIdentity", "RowJoins", "JoinRoot", "HoldsOpenLink", "RowWeight", "SupplyOf", "DropSupply",
             "Ask", "RecordDeclaredIdentities", "DeclaredRows",
         ];
@@ -1000,7 +1001,7 @@ public class ArchitectureRulesTest
         [
             "Add", "AddConjuncts", "AddRow", "AddSupplyRows", "Applied", "AppliedAssociatedContract", "AsSpan", "Ask", "AssociatedIdentityMatches", "AvailableConstraintFact",
             "AvailableContractPremise", "CauseOf", "ChecksOwnSite", "ClassKey", "ClauseHeads", "CongruentKey", "Contains", "ContractConstraint", "DeclaredRows", "DependentConstraint",
-            "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
+            "DerivedFailure", "DropSupply", "Enumerate", "EnumerateLink", "EnumerateMates", "FactFailure", "FactStates", "GetValueOrDefault", "HeadDepth", "Heads", "HoldsOpenLink",
             "IndexOf", "InstantiatedContract", "InvalidDeclarationContext", "IsContractSelf", "IsFailed", "JoinRoot", "KeyOf", "Max", "Meet", "MoveNext",
             "ProjectionMembers", "ReadSourceState", "Rebuild", "RecordDeclaredIdentities", "RecordIdentity", "RecordLinkIdentities", "ReferenceEquals", "RemoveAt", "RemoveRange", "RentTypes", "Representative", "Return",
             "RowAtom", "RowContract", "RowJoins", "RowWeight", "SameClass", "SetKey", "SubjectKey", "SupplyOf", "TryGetValue", "UnresolvedTypeDeclarationContext",

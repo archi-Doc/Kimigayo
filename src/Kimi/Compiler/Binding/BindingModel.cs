@@ -889,6 +889,33 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <returns>The spelling.</returns>
     public override string ToString() => Binding.DiagnosticTypeName(this);
 
+    /// <summary>Whether this Type or a component at any depth is the Type Parameter <paramref name="parameter"/> (SPEC 8.1.1).
+    /// <see cref="ContainsParameter"/> false is its exact negative, since a Parameter part sets it.</summary>
+    /// <param name="parameter">The Type Parameter's symbol.</param>
+    /// <returns>Whether the Type names it.</returns>
+    internal bool Names(BindingSymbol parameter)
+    {
+        if (!this.containsParameter)
+        {
+            return false;
+        }
+
+        if (this.Kind == BoundTypeKind.Parameter && ReferenceEquals(this.Symbol, parameter))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < this.Components.Count; i++)
+        {
+            if (this.Components[i].Names(parameter))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 3.1's row of a numeric Core, the one table of its category and an integer Core's width in bits; isize and usize have the
     // profile's (SPEC 22; DECISIONS BU-130). A wrapping integer Type copies its argument's row (SPEC 3.1.1).
     private static (NumericCategory Numeric, byte Width) Row(string name) => name switch

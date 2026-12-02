@@ -417,7 +417,7 @@ public sealed partial class Binding
     {
         if (!this.BoundElsewhere(written, signature))
         {
-            this.retentionLimit |= !this.RawMembers(origin, scope, this.rawMembers);
+            this.retentionLimit |= !this.RawMembers(origin, scope, QuerySite.AfterPass, this.rawMembers);
             return;
         }
 
