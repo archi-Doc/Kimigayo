@@ -96,10 +96,22 @@ public sealed partial class Binding
 
     // SPEC 13.5.1, 15.4.2: an omitted Origin the operand supplies, bound inside the target `conversion.Right`: AdaptationTarget's open
     // stand-in or a Local row's variable (R4-M112), which the local's declaration resolves where NamesOperand takes none. A written Origin
-    // is not one, nor the target's own outer Origin (Slot < 0), the operation's: a typed borrow's new Loan (13.5.6) or each case's (8.14).
+    // is not one, nor the operation's (IsOperationOrigin).
     private static bool IsTargetOmission(BoundOrigin? origin, ConversionKoto conversion)
         => origin is { Kind: OriginKind.Inference, Binder: { } binder } && IsWithin(binder, conversion.Right) &&
-            !(origin.Slot < 0 && ReferenceEquals(binder, ConversionTargetSyntax(conversion)));
+            !IsOperationOrigin(binder, origin.Slot, conversion);
+
+    // SPEC 13.5.1, 13.5.6, 8.14: the target's own outer Origin (Slot < 0 at the target's syntax) is the operation's, never the operand's: a
+    // typed borrow's new Loan or each case's, which BindCaseAdaptation selects with.
+    private static bool IsOperationOrigin(Koto binder, int slot, ConversionKoto conversion)
+        => slot < 0 && ReferenceEquals(binder, ConversionTargetSyntax(conversion));
+
+    // SPEC 15.4.2, 8.1.2 (DECISIONS R7-M198): whether `conversion` completes the omitted Origin that `use` leaves in its target, a pair
+    // layer's included (the AdaptationTarget row; CompleteOrigins routes by it): the operation's, or the operand's where
+    // TakesOperandOrigins holds. Until every target takes the operand's (PLAN G203 (1)), another omission is the row's located
+    // Unsupported_Kd and another pair layer's stays with the definition proof.
+    private static bool SuppliesOrigin(Koto use, int slot, ConversionKoto conversion)
+        => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
     // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
     // local input's included, is not one. The pointer step's domain, the case-selecting routes' guard and the result survey's.
@@ -418,7 +430,7 @@ public sealed partial class Binding
 
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
-                var origin = pattern.SafeReferent is not null ? this.SlotOrigin(conversion.Left) : this.PlaceOrigin(conversion.Left);
+                var origin = this.BorrowOrigin(conversion.Left, actual, pattern.Semantics);
                 var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? origin);
                 return HoldsTargetOmission(borrowed, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }

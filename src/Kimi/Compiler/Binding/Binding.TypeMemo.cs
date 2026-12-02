@@ -44,7 +44,7 @@ public sealed partial class Binding
     private readonly TypeMemo<(BoundType Declared, int Depth), BoundType?> viewedParts = new();
 
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
-    // ContainsAssociatedProjection, DependentType, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole
+    // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole
     // and InferenceTypeInScope, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
     // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalBorrowType's MarkMerged (one query per opening, begun at its first
     // part met again), and AccumulateRequirements (a bit per polarity and StoragePosition) and ClosureArgumentVariance's Occurrences (a bit

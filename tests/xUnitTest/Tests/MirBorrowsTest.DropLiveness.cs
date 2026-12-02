@@ -46,55 +46,26 @@ public sealed partial class MirBorrowsTest
             => $"    match packet\n        .Data(let d) if (label g: do\n            {Write(depth)}\n            exit to g true\n        ) => ()\n        _ => ()\n";
     }
 
-    // SPEC 5.2.1 condition 3, 23.1.1 (R4-M153's revision 1, implementation review 1's B1): an own-step departure that only a drop-live
-    // holder's Drop past the bound keeps open keeps its Warning beside the depth limit at the holder: d keeps the
-    // pointer p formed through b's own step, and `b@follow = …` replaces b's owning value. Whether d's destruction uses p (owndtor: a
-    // Reader whose drop releases it) or not (ownpast: a Tuple of the pointer) the walk cannot see past the bound. At depth 10 the walk
-    // decides: owndtor's destruction uses p (the Warning alone) and ownpast's does not (nothing), as on dev. p enters the Reader by a body
-    // write: Reader states its raw Field without an Origin, so `Reader.init(p: p)` may store p's own value through its own pointer there,
-    // where it may be used after every point, which decides the departure without drop-liveness (SPEC 5.7 Calls, 15.6.4; G841c; the
-    // owner's O-528 (a); R4-M153's revision 2).
+    // SPEC 5.2.1, 23.1.1 (raw-c A1, M3): a view whose only input is an own-step entry holds no Loan, so a holder past the bound keeping
+    // its pointer is no drop-live holder of a Loan, and a write replacing the owner records nothing: d, 40 deep, keeps the pointer p
+    // formed through b's own step, and `b@follow = …` replaces b's owning value, whether d's destruction uses p (owndtor: a Reader whose
+    // drop releases it, p entering it by a body write) or not (ownpast: a Tuple of the pointer).
     [Theory]
-    [InlineData("owndtor", 40, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd|{d} OwnershipDepthLimit_Kd")]
-    [InlineData("ownpast", 40, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd|{d} OwnershipDepthLimit_Kd")]
-    [InlineData("owndtor", 10, "b@follow = Buf<i32>.init(1) OwnStepDeparture_Kd")]
-    [InlineData("ownpast", 10, "")]
-    public void AnOwnStepDepartureOnlyDropLivenessKeepsOpenKeepsItsWarning(string form, int depth, string expected)
+    [InlineData("owndtor", "")]
+    [InlineData("ownpast", "")]
+    public void AnOwnStepOnlyViewsDropPastTheBoundGivesNoRecord(string form, string expected)
     {
         const string Reader = "struct Reader\n    internal var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n    drop\n" +
             "        unsafe => Raw.release(self.p)\n";
         var (declarations, setup, declaration) = form switch
         {
-            "owndtor" => (Reader, "    var rd = Reader.init(p: null)\n    rd.p = p\n", $"let d = {Nested("rd@move", depth)}"),
-            "ownpast" => (string.Empty, string.Empty, $"let d = {Nested("p", depth)}"),
+            "owndtor" => (Reader, "    var rd = Reader.init(p: null)\n    rd.p = p\n", $"let d = {Nested("rd@move", 40)}"),
+            "ownpast" => (string.Empty, string.Empty, $"let d = {Nested("p", 40)}"),
             _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
         };
         var c = CompileDepthForm(Prelude + RawShapes + OwnStepShapes + declarations +
             $"func f(b: uniq/Buf<i32>)\n    let p = b.data\n{setup}    {declaration}\n    b@follow = Buf<i32>.init(1)\n    return\n");
-        Assert.Equal(
-            Rows(expected.Replace("{d}", declaration, StringComparison.Ordinal)),
-            DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
-    }
-
-    // SPEC 5.2.1 condition 3, 23.1.2 (R4-M153's revision 2, implementation review 2's N-b): a location records the departure a counted pass
-    // gives before one only the drop tier gives, whatever the order its entries were found in: `t@follow = …` departs t.y's pointer, which
-    // the live s keeps (its Warning, which carries no fact, G673), and t.x's, which only the deep d keeps, so only the first is recorded,
-    // with no depth limit, which the drop tier's would add, in both orders of the declarations; at depth 10 d's Drop is no use.
-    [Theory]
-    [InlineData("y first", 40)]
-    [InlineData("x first", 40)]
-    [InlineData("y first", 10)]
-    public void ALocationsDepartureIsTheCountedOneBeforeTheDropTiers(string order, int depth)
-    {
-        const string Owners = "struct BB\n    public var x: Buf<i32>\n    public var y: Buf<i32>\n    public init()\n" +
-            "        self.x = Buf<i32>.init(1)\n        self.y = Buf<i32>.init(1)\n";
-        const string Y = "    let q = t.y.data\n    let s = (q, 1)\n";
-        var x = $"    let p = t.x.data\n    let d = {Nested("p", depth)}\n";
-        var c = CompileDepthForm(Prelude + RawShapes + OwnStepShapes + Owners + "func h(t: uniq/BB)\n" + (order == "y first" ? Y + x : x + Y) +
-            "    t@follow = BB.init()\n    let e = s\n    return\n");
-        var program = Analyze(c);
-        Assert.Equal(["t@follow = BB.init() OwnStepDeparture_Kd"], DepthRecords(c, program, "h").Select(static x => $"{x.Line} {x.Code}"));
-        Assert.Empty(FactsOf(c, program, "h"));
+        Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
     }
 
     // SPEC 23.1.1, 23.1.2 (R4-M153's revision 2, implementation review 2's B2): where an unsupported part and a part past the bound meet at

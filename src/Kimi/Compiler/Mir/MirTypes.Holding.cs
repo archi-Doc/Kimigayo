@@ -64,8 +64,7 @@ internal readonly record struct MirHoldingKey(BoundType Type, bool Stored, Bound
 /// 15.3.5); and whether its own storage holds storage its Type does not state.</summary>
 /// <param name="Loan">Whether a value may hold a Loan, the walks' one answer (<see cref="MirOutcome"/> over <see cref="MirDepths"/>):
 /// decided where a part within the walk's bound may hold one, Deep where none does and a part past the bound has a key the walk never
-/// enters within it, else none; not none is the yes A5's tracking reads (DECISIONS R4-M153), and A5's storing rule reads the outcome
-/// itself: a redirect whose answer is Deep rests on the bound (MirBorrows.Storing, DECISIONS R7-M163).</param>
+/// enters within it, else none; not none is the yes A5's tracking reads (DECISIONS R4-M153).</param>
 /// <param name="Writes">What a call may write past it (None where it holds no Loan).</param>
 /// <param name="Writable">Whether it reaches storage past its own writable.</param>
 /// <param name="Unstated">Whether its own storage, within the walk's bound, holds storage its Type does not state (Past's arms that
