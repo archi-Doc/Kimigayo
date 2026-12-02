@@ -138,9 +138,11 @@ public sealed class CallPlan
     /// default where <see cref="CaseDecider"/> is null.</summary>
     public BoundArgumentOperation SharedReceiver { get; private set; }
 
-    // The position in ArgumentOperations of the argument that stands for an operand its expansion already evaluated (ExpansionPlan's
-    // Evaluated): a key resolution's length of the receiver the selection evaluated, an update setter's computed value; -1 for any other
-    // call. Binding fixes it where it creates the call, with the argument list.
+    // The prepared position: the position in ArgumentOperations of the argument that stands for an operand its expansion already
+    // evaluated, which MIR's call builder takes from the expansion by this position (MirBuilder.Call's `prepared`) and HasFacts does not
+    // require to have a Source: a key resolution's length of the receiver the selection evaluated, an update setter's computed value, whose
+    // operation has no Source (it has no syntax, SPEC 13.7.1), an owning interpolation's heap, adapter and writes (0, its storage operand);
+    // -1 for any other call. Binding fixes it where it creates the call, with the argument list.
     internal int Evaluated { get; init; } = -1;
 
     // DECISIONS R7-M203: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
