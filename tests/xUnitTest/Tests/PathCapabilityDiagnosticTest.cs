@@ -669,39 +669,56 @@ public class PathCapabilityDiagnosticTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified && generated, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 13.5.5, 13.5.6, 15.4.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176): a conversion whose operand's pair layer selects a case
-    // keeps its target's omitted Origin, in a local's initializer too, which only NamesOperand completes, so the case-selecting route is
-    // the located Unsupported_Kd at the target, valid (pc1o: under `owner` v stores `ref/i32 during b`; pc1tl, the case-selecting
-    // Identity to a read Type, 13.5.2; pr2p, whose V's pair layer holds the omission) or not (pc1, pc1l: under `ref` v stores
-    // `ref/(ref/i32 during b)`, and a written V must be exactly the stored Type, 13.5.6); a case target whose Core holds the omission is
-    // the same (d3o3), while its own outer Origin is the operation's (13.5.1, 8.14: d3o4 is accepted); rc3-tbg, pr2p's borrow of the
-    // parameter itself, whose V's omission NamesOperand takes, is accepted; a V the slot's pair layer governs takes its omissions where
-    // NamesOperand decides, so a decided difference is the case route's TypeMismatch_Kd (d4ps), while a V without that layer is judged
-    // per case (d4oo) and keeps an omission below it Unsupported_Kd (d4own). Outside a local the conversion supplies the same Origins
-    // (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk keeps its TypeMismatch_Kd, aL its uniq case's
-    // InvalidAssignment_Kd, and pr2op is pr2p's located Unsupported_Kd (PLAN G203 (4)).
+    // SPEC 13.5.5, 13.5.6, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176, R7-M211): a conversion target's omitted Origin is
+    // the operand's, in a local's initializer too (NamesOperand's table), a case target `s/U` comparing U (8.14) and an operand's
+    // selector layer the target does not mirror comparing its agreeing case (AgreeingCase), so the case route judges each complete case:
+    // a valid program is accepted (pc1o and d4own: under `owner` v stores `ref/i32 during b`; d3o3, a case target whose Core holds the
+    // omission; d4oo, pc1rv, n2, n2b), and an invalid one is the case route's TypeMismatch_Kd at the conversion (pc1, pc1l, pc1r1: under
+    // `ref` v stores `ref/(ref/i32 during b)`, and a written V must be exactly the stored Type, 13.5.6; pc1r, whose V names only the ref
+    // case; pc1tl: `Option<ref/i32>` is no read Type, 3.5.3, so the ref case has no Identity, 13.5.3; mcti; c3, whose owner case borrows
+    // with the omission open before its ref case fails). A case target's own outer Origin is the operation's (13.5.1, 8.14: d3o4 is
+    // accepted); rc3-tbg, pr2p's borrow of the parameter itself, whose V's omission NamesOperand takes, is accepted; a decided difference
+    // is the case route's TypeMismatch_Kd (d4ps). An omission no rule takes stays the located Unsupported_Kd at the target only where it
+    // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)), an omission below a one-sided pair layer under a non-selector
+    // layer whose every case agrees (npr, npt: G1725), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd,
+    // and a case target whose pair binder admits one Semantics, whose head (8.2.3) no Type represents yet (mct, valid: PLAN G1696,
+    // G1008; its acceptance is withdrawn by B's ruling on U8's ctv fix).
+    // Outside a local the conversion supplies the same Origins (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk
+    // keeps its TypeMismatch_Kd and aL its uniq case's InvalidAssignment_Kd.
     [Theory]
-    [InlineData("    s is owner\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1o
-    [InlineData("    s is owner or ref\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1
-    [InlineData("    s is owner or ref\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "Unsupported_Kd: ref/(ref/i32)")] // pc1l
-    [InlineData("    s is owner or ref\n", "    let w = o@Option<ref/i32>\n    takeO(b, w)", "Unsupported_Kd: Option<ref/i32>")] // pc1tl
-    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32>\n    _ = w", "Unsupported_Kd: s/Option<ref/i32>")] // d3o3
+    [InlineData("    s is owner\n", "    take2(b, v@ref/(ref/i32))")] // pc1o
+    [InlineData("    s is owner or ref\n", "    take2(b, v@ref/(ref/i32))", "TypeMismatch_Kd: v@ref/(ref/i32)")] // pc1
+    [InlineData("    s is owner or ref\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "TypeMismatch_Kd: v@ref/(ref/i32)")] // pc1l
+    [InlineData("    s is owner or ref\n", "    let w = o@Option<ref/i32>\n    takeO(b, w)", "TypeMismatch_Kd: o@Option<ref/i32>")] // pc1tl
+    [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32>\n    _ = w")] // d3o3
     [InlineData("    s is owner or ref\n", "    let w = p@s/Option<ref/i32 during b>\n    _ = w")] // d3o4
     [InlineData("    s is owner or ref\n", "    var v2 = o\n    let w = v2@ref/(s/(Option<ref/i32 during b>))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2p
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32 during b>)\n    _ = w")] // rc3-tbg
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i64>)\n    _ = w", "TypeMismatch_Kd: o@ref/(s/Option<ref/i64>)")] // d4ps
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32>)\n    _ = w")] // d4pso
-    [InlineData("    s is owner\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "Unsupported_Kd: ref/(ref/i32)")] // d4own
+    [InlineData("    s is owner\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)")] // d4own
     [InlineData("    s is owner\n", "    let w = o@ref/Option<ref/i32 during b>\n    _ = w")] // d4oo
     [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref/i32 during b>)))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2op
     [InlineData("    s is ref or uniq\n", "    var a = 1\n    keep(a@s/i32)")] // d3o2
     [InlineData("    s is ref or uniq\n", "    let a = 1\n    keep(a@s/i32)", "InvalidAssignment_Kd: a")] // aL
     [InlineData("    s is owner or ref\n", "    keep(o@ref/(s/Option<ref/i32>))")] // d4psok
     [InlineData("    s is owner or ref\n", "    keep(o@ref/(s/Option<ref/i64>))", "TypeMismatch_Kd: o@ref/(s/Option<ref/i64>)")] // d4psk
-    public void ACaseSelectingOperandOfAnOmittedTargetIsUnsupported(string premise, string statement, params string[] records)
+    [InlineData("    s is owner or ref\n", "    keep(v@ref/(ref/(ref/i32)))", "TypeMismatch_Kd: v@ref/(ref/(ref/i32))")] // pc1r
+    [InlineData("    s is ref\n", "    keep(v@ref/(ref/(ref/i32)))")] // pc1rv
+    [InlineData("    s is ref\n", "    keep(v@ref/(ref/i32))", "TypeMismatch_Kd: v@ref/(ref/i32)")] // pc1r1
+    [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)", "Unsupported_Kd: Option<ref/i32>")] // npr
+    [InlineData("    s is owner or ref\n", "    keep(n@Option<ref/i32>)", "TypeMismatch_Kd: n@Option<ref/i32>")] // npo
+    [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)", "Unsupported_Kd: Option<s/i32>")] // npt
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // mct
+    [InlineData("    s is owner or ref\n", "    keep(o@s/Option<ref/i32>)", "TypeMismatch_Kd: o@s/Option<ref/i32>")] // mcti
+    [InlineData("    s is owner\n", "    keep(x@s/Option<s/i32>)")] // n2
+    [InlineData("    s is owner\n", "    keep(x@Option<s/i32>)")] // n2b
+    [InlineData("    s is owner or ref\n", "    keep(o@ref/(Option<s/(ref/i32)>))", "TypeMismatch_Kd: o@ref/(Option<s/(ref/i32)>)")] // c3
+    public void AConversionTargetsOmissionIsTheOperandsPerCase(string premise, string statement, params string[] records)
     {
         var declarations = "func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc takeO(b: ref/i32, o: Option<ref/i32 during b>) => ()\nfunc keep<T>(x: T) => ()\n" +
-            "func g<s/T>(b: ref/i32, v: s/(ref/i32 during b), o: s/Option<ref/i32 during b>, p: Option<ref/i32 during b>, m: s/T)\n" + premise + statement;
+            "func g<s/T>(b: ref/i32, v: s/(ref/i32 during b), o: s/Option<ref/i32 during b>, p: Option<ref/i32 during b>, n: Option<s/i32 during b>, " +
+            "x: s/Option<s/i32 during b>, m: s/T)\n" + premise + statement;
         Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
     }
 
