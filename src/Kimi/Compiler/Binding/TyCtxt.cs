@@ -110,7 +110,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // PairBinder.Target): the original `s/T`, an application `s/U` and an adaptation family `p@s` (Binding.TryAdaptationSelector); null for
     // any other Type. MIR's one binder fact: the Semantics-case views (MirCases.Binder, so a family's call input reserves, A3 E13 (4)),
     // the validator's PairAcquire and PairLayer checks (MirBody.ProjectedType), MirTypes.IsReference (an EndBorrow ends a family's
-    // borrow; A5's Borrows and Storing rows count it). Layer's PairLayer is the original's and an application's, whose one direct
+    // borrow; A5's Borrows rows count it). Layer's PairLayer is the original's and an application's, whose one direct
     // target a follow selects.
     internal static BindingSymbol? PairBinder(BoundType? type) => type is not null && Binding.TryAdaptationSelector(type, out _) ? type.Symbol : null;
 

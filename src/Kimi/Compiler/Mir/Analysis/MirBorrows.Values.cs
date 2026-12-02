@@ -75,7 +75,7 @@ internal sealed partial class MirBorrows
     };
 
     // Whether an rvalue's value is its first operand's (val, A3 5): a Use, an Adapt, a value-keeping Cast (Erasure, Upcast, between raw
-    // pointer Types, 5.4) or a raw pointer's displacement (5.3); the may-set (ValueOperands) and the must-set (MirBorrows.Storing) read it.
+    // pointer Types, 5.4) or a raw pointer's displacement (5.3); the may-set (ValueOperands) reads it.
     // An operand of no Type, a derived temp's read (PLAN G1073, MirCases.KnownTypeOf), is no raw pointer (rule W). Each kind has its
     // row; a kind without one is an InternalInvariant.
     private bool Keeps(in MirRvalue rvalue) => rvalue.Kind switch

@@ -1161,9 +1161,9 @@ public sealed partial class Binding
         var depth = 0;
         for (var i = 0; i < declaration.ClauseStorage.Count; i++)
         {
-            if (declaration.ClauseStorage[i].BoundConstraint is { } constraint && this.DependentConstraint(constraint, contractSelf: true))
+            if (declaration.ClauseStorage[i] is { BoundConstraint: { } constraint } clause && this.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
             {
-                depth = Math.Max(depth, Heads(constraint));
+                depth = Math.Max(depth, Heads(supplied));
             }
         }
 
@@ -1388,7 +1388,7 @@ public sealed partial class Binding
     // AddContractPremises adds it: the Contract, then each ancestor of its declaration (Ancestor: -1, then the ancestor's index there) as
     // `self` and the shape make it (InstantiatedContract: the declaration's Self is `self`, the shape's arguments keep theirs; G180), each
     // first as itself (Premise null: its own facts, an ancestor's `self is A` and the arithmetic premises, AddContractPremises'), then each
-    // of its clause constraints that is not closed (DependentConstraint with the Contract's Self) as `self`, `scope` and that reference
+    // of its clause constraints' supplied part (RolePart: its input conditions and implementation requirements) as `self`, `scope` and that reference
     // make it (ContractConstraint, not normalized), evaluated when reached. Read by AddContractPremises, Enumerate's walk (SupplyOf)
     // and SPEC 8.3.3's expanding recursion (CheckExpandingRecursion, Binding.Contracts.Expansion).
     private ref struct ContractSupply(Binding binding, BoundContract shape, BoundType self, BindingScope scope)
@@ -1423,10 +1423,10 @@ public sealed partial class Binding
                 var declaration = this.Current.Declaration;
                 for (; this.next <= declaration.ClauseStorage.Count; this.next++)
                 {
-                    if (declaration.ClauseStorage[this.next - 1].BoundConstraint is { } constraint &&
-                        binding.DependentConstraint(constraint, contractSelf: true))
+                    if (declaration.ClauseStorage[this.next - 1] is { BoundConstraint: { } constraint } clause &&
+                        binding.RolePart(clause, constraint, RoleColumn.Supplied) is { } supplied)
                     {
-                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(constraint, scope, self, false, declaration.Symbol, ref this.completion), declaration.ClauseStorage[this.next - 1]);
+                        this.Current = (this.ancestor, declaration, binding.ContractConstraint(supplied, scope, self, false, declaration.Symbol, ref this.completion), clause);
                         this.next++;
                         return true;
                     }

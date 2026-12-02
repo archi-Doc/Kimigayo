@@ -269,6 +269,25 @@ public class RawStorageTest
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
 
+    // SPEC 5.6 (raw-c plan I12-I15, A1): the `during self` storage is part of the Buffer, so an inserted value keeps its Loans while the
+    // Buffer, or the value it moved to, lives: a write of the lender before the last use is a Loan conflict, and after the Buffer's
+    // destruction it is valid (I12, I13). A raw element borrows nothing of its target (I14). A result taken or borrowed from the Buffer
+    // keeps its shared Loan, so `push` before its last use is a conflict and after it is valid (I15).
+    [Theory]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    x = 2\n    inspect(b.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    inspect(b.get(index: 0))\n    _ = b@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    x = 2\n    inspect(c.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    inspect(c.get(index: 0))\n    _ = c@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<raw/i32>.init(capacity: 1)\n    b.push(x@raw)\n    x = 2\n    require b.get(index: 0)@follow == x@raw else => $abort(\"moved\")", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    b.push(2)\n    inspect(s)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    inspect(s)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    public void ABufferKeepsTheLoansOfWhatItHoldsAndLends(string body, string? record)
+        => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + "func inspect<T>(value: T) => ()\nfunc f()\n" + body));
+
     // SPEC 5.7 Writing a Field, E14 (h31, h47; DECISIONS R7-M195): a constructor's write of a pointer to its owning layer needs an unsafe
     // context and no claim, its source fitting the layer's raw/T; outside one it is UnsafeBlockRequired_Kd at the write (class 4: the
     // Origin relation record at the source went with the rule that reported it). The write stays Resolved, so A1 records nothing.
@@ -354,10 +373,10 @@ public class RawStorageTest
     [InlineData("()\nenum Shell\n    One(Cell)\n    Pair((Cell, i32))\nfunc wrap(q: raw/u8)\n    let a = Shell.One(Cell.Some(q))\n    let b = Shell.Pair((Cell.Some(q), 1))\n    let c = Shell.One(Cell.Some(null))", "()", "UnsafeBlockRequired_Kd: Cell.Some(q) | UnsafeBlockRequired_Kd: Cell.Some(q)")]
     // SPEC 5.7 (DECISIONS R4-M105, BU-24; PLAN G1119): a nested layer, at any depth, read in an outer Type's constructor or drop states
     // no Origin; the write of it to the outer Type's own layer needs an unsafe context. R7-O1 H (B4: the write stays Resolved, so A6
-    // reaches the constructor): its own-step Warning beside the record (counted, Q13).
-    [InlineData(Nested + "        self.own = self.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.inner = Block.init()\n        self.own = self.inner.data | UnsafeBlockRequired_Kd: self.own = self.inner.data")]
+    // reaches the constructor).
+    [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
     [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
-    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data | UnsafeBlockRequired_Kd: self.own = self.mid.inner.data")]
+    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.mid.inner.data")]
     // In the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer written to the local does not fit.
     [InlineData("()\nstruct Own\n    internal var data: raw/u8 during self\n    public init(fresh: raw/u8)\n        self.data = null\n        var p = self.data\n        p = fresh\n        _ = p", "()", "UnsatisfiedOriginRelation_Kd: fresh")]
     [InlineData("()", "let w = b.pair@uniq", "OwningLayerBorrow_Kd: b.pair@uniq")]
@@ -414,7 +433,7 @@ public class RawStorageTest
     // A write or Case construction resting on a failed part has no verdict, so whether it needs an unsafe context is unknown
     // (RequiresUnsafe's null, as for any unresolved operation): only the part's own record stands.
     [InlineData("()", "b.arr = [nope, shared]", "UnresolvedBinding_Kd: nope")]
-    // Q13 rule W (DECISIONS R7-M<m>, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
+    // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
     [InlineData("()", "unsafe => b.data += nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two((fresh, nope))", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two((nope, 1))", "UnresolvedBinding_Kd: nope")]

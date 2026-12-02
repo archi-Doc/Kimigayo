@@ -188,7 +188,6 @@ public sealed partial class Binding
             return null;
         }
 
-        var named = source; // The binding the entry names; `held` may be an enclosing omitted list's environment binding of it.
         source = held;
 
         // SPEC 23.1.2: no environment holds a binding whose Type failed; a use of the source itself rests on its declaration.
@@ -223,12 +222,13 @@ public sealed partial class Binding
             return null;
         }
 
-        // SPEC 7.7.2, 15.1.5: `x@uniq` borrows the named binding's slot exclusively, which a let binding's slot does not grant. As
-        // `let x = x@uniq`, whose refused borrow forms no Type, no environment holds it: CaptureEntries declares the entry's binding
-        // without a Type, on which a value use rests (TypeSource).
-        if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(named))
+        // SPEC 7.7.2, 15.1.5: `x@uniq` borrows the slot of the binding the environment holds exclusively (an inner entry's: the
+        // enclosing environment binding, Nested Closures), which a let binding's slot does not grant. As `let x = x@uniq`, whose
+        // refused borrow forms no Type, no environment holds it: CaptureEntries declares the entry's binding without a Type, on which
+        // a value use rests (TypeSource).
+        if (entry is { Operation: Constants.UniqKeyword } && !Reassignable(source))
         {
-            this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), named);
+            this.CaptureFacts(entry, CaptureProblem.Entry, entry.Span, Array.IndexOf(function.Captures!, entry), source);
             this.RecordCapture(entry, BindingFailure.InvalidAssignment);
             return null;
         }

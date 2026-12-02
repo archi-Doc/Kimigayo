@@ -2,8 +2,7 @@
 
 // Owns interned immutable Loan sets: Add (an element or an ascending run), Union (of two or of any number), Remove, Range; the only Loan-set
 // form in Mir (design A3 §6.1; DECISIONS R4-M53), and each element's tier, decided or rested (DECISIONS R4-M252, PLAN G599 (b)).
-// Input: the elements, the Loan and marker ids A5 numbers, each below 2^30, and in a second namespace the storing rule's must-set elements (Own,
-// Past; MirBorrows.Storing), whose sets are never joined with the first's. Output: each set as a node id, 0 the empty set; Add, Union and Remove
+// Input: the elements, the Loan and marker ids A5 numbers, each below 2^30. Output: each set as a node id, 0 the empty set; Add, Union and Remove
 // (a \ b) of sets, a set with an ascending run added (interned in one pass, R4-M132, G263) and the set of a Range of consecutive elements as
 // node ids, a set's Rest (every element rested, memoized at its first call) and At (the set at an entry's tier), Contains, Count and a
 // set's tiered elements in ascending order; Bytes, the element bytes of the nodes made (A3 §6.2's ν), and

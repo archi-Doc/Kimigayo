@@ -228,7 +228,8 @@ group DictionaryStorage
     ///
     /// - safety: `handle` addresses a live Dictionary, readable and writable, whose slots have `stride` bytes each;
     ///   `memory` starts an unreleased allocation apart from that storage, of at least `length * stride` bytes, that
-    ///   holds no value, is readable and writable, and is accepted by `Raw.release` (SPEC 5.6).
+    ///   holds no value, is readable and writable, and is accepted by `Raw.release` (SPEC 5.6), and no other value
+    ///   owns `memory`: the call gives it to the Dictionary.
     #Lang("DictionaryStorageCompact")
     unsafe func compact(handle: raw/Handle, memory: raw/u8, stride: isize) -> raw/u8
         unsafe

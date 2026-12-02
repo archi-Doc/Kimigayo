@@ -785,7 +785,7 @@ public sealed partial class RetentionTest
     public void CallsOverBorrowPairLayersAreBorrowedInputs()
     {
         var c = Bind("func inner<s/T>(a: s/T, b: i32) -> ()\n    s is ref or uniq\n    return\nfunc peek<T>(x: ref/T) -> i32 => 1\n" +
-            "func use<s/T>(p: s/T, item: T) -> ()\n    s is ref or uniq\n    var x = item@move\n    inner(x@(s/T), peek(x@ref))\n" +
+            "func use<s/T>(p: s/T, item: T) -> ()\n    s is ref or uniq\n    var x = item@move\n    inner(x@s, peek(x@ref))\n" +
             "func apply<s/T>(g: (s/Option<T>) -> (), x: s/Option<T>) -> ()\n    s is ref or uniq\n    g(x)\n");
         Assert.Equal(["store 0: own {0 Content}, reached {}"], Calls(c, "inner"));
         Assert.Equal(["store 0: own {0 Content}, reached {0 Content}"], ValueCalls(c));
@@ -1024,12 +1024,12 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 8.2.3 ("All Type checking in the scope treats identical Types as one Type"; the meaning does not depend on the spelling of
-    // premises), 15.6.4 (PLAN G986; a class 1 with MIR's storing gate): a function's declared record, the contract MirBorrows.BeginStoring
-    // reads, takes its own Types as its premises make them, so it is the record of the twin spelling the identified Types alike: y kept
-    // under `T is V` (P1), by a handed `mk: (E) -> U` (Rb) and a writer `set: (uniq/U, E)` (K9's) under `T is U`, inside a nested Type,
-    // through a premise giving a nested form and a second premise, and under a method's `V is T`, its own Type identified with its
-    // enclosing Type's (the scope chain); under `T is raw/u8` the raw layer t's referent holds (MirBorrowsTest.Storing's `direct` form:
-    // untied). The identity an associated Type's requirement supplies (`associate Item is V`) and a premise on a projection keep y alike.
+    // premises), 15.6.4 (PLAN G986): a function's declared record takes its own Types as its premises make them, so it is the record of
+    // the twin spelling the identified Types alike: y kept under `T is V` (P1), by a handed `mk: (E) -> U` (Rb) and a writer
+    // `set: (uniq/U, E)` (K9's) under `T is U`, inside a nested Type, through a premise giving a nested form and a second premise, and
+    // under a method's `V is T`, its own Type identified with its enclosing Type's (the scope chain); under `T is raw/u8` the raw layer
+    // t's referent holds (untied). The identity an associated Type's requirement supplies (`associate Item is V`) and a premise on a
+    // projection keep y alike.
     // Fail-before on 7c258a4f50: each premised record but the associated Type's kept only `0 Content` (the method's `0 Content, 1 Content`,
     // the raw row `own {0 Content}, reached {0 Content}`).
     [Theory]
@@ -1730,7 +1730,7 @@ public sealed partial class RetentionTest
 
     // Q2's condition 4 (F's G935 rulings 73 C3, 76 D1; the reviewer's irvC3GrowWriterBad, labelled I first): a handed writer's parameter
     // whose storage is at Binding's Limit (N<T> grows through its raw Field from its first level) leaves the write test undecided, so f's
-    // declared retention (no substitution: Instance checks no limit; A5's BeginStoring reads it for f's own body) is the Limit, never a
+    // declared retention (no substitution: Instance checks no limit) is the Limit, never a
     // record that drops the write (before: store 0 kept nothing of y).
     [Fact]
     public void AWriteTestAtBindingsLimitIsTheLimit()
