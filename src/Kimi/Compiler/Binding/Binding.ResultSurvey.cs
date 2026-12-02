@@ -146,9 +146,11 @@ public sealed partial class Binding
             context.Conflict(conflict);
         }
 
-        // SPEC 10.5.1 ¶1, 4.3.1 Places (PLAN G924 B2, F's ruling 46): under a call's argument probe a join with an aggregate source takes
-        // no Type from its typed sources: its call classifies it (WaitsForItsCall), and its sources meet at the parameter's places.
-        if (context.HasValue && this.UnderArgumentProbe(target))
+        // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M212): under a call's argument probe the Target
+        // Result Type is the call's, so a join takes none from its typed sources before they are classified: a part awaiting its call is
+        // checked at the parameter Type (WaitsForItsCall), an aggregate source's parts meet at the parameter's places, and any other join
+        // forms step 2's Type when it decides (DecideResult), literals of its read Type and value reads included.
+        if (this.UnderArgumentProbe(target))
         {
             context.SetTarget(null);
         }
