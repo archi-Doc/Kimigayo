@@ -39170,7 +39170,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: (a) fixing the copy in the envelope by adding the `.kimisln` and candidate branches (a third copy); (b) restructuring
     first, moving the solution's settings into `PrepareProject` (not behaviour-preserving: CompilationSpecificationTest,
     DependencyConfigurationTest and NativeToolchainTest seed `Solution.Projects` directly and rely on `Build`/`BuildCore`'s
-    assignment); (c) no limit, where several inputs take `Solution`'s present answer and newly accept an open owner question's
+    assignment; taken as a behavior change by R9-M26); (c) no limit, where several inputs take `Solution`'s present answer and
+    newly accept an open owner question's
     forms with an input silently dropped.
   - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` (F2, F3, F3', F5, F10, and guards F11 and the empty selection;
     R9-M23 replaced L1 with G1 and added R13 and A2);
@@ -39414,6 +39415,41 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     stream; the rule the removal needs, standard output holding only the product, is guarded by the JSON rows and
     `LspProcessTest.AssertOnlyFrames`.
   - Rejected: a severity split; a swap in `Main` or at the command entry; a writer choice in Arc.Unit's `ConsoleService`.
+- **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
+  20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review <impl verdict>)
+  - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,
+    `PrepareRun` and `BuildCore`; `TestCommand`; `CheckJsonOutput.Create`'s LangVersion), and `Project.CreateFromSource` copied the
+    options once more. Five copies of one rule, all equal on dev.
+  - Rule (IMPL 20.2.2: the solution's `LangVersion` applies where a project omits its own; IMPL 20.3: `--Target` and `--Debug`
+    hold in every selected project): `Solution.Configure(Project)` sets a unit's `KimiOptions` (the command's options; a solution
+    `LoadForBuild` did not fill, as under `build --Native`, holds the defaults, which nothing reads there) and
+    `SolutionLanguageVersion` (the solution's LangVersion) once, when the unit is loaded for the selection. Callers: `LoadProject`,
+    either kind (so `PrepareProject` and `build --Native`), and the check entry's own load (`CheckJsonOutput.Create`, until PLAN
+    G1653's one loader). Readers (`Compilation`'s fallback and Debug, `BuildTarget`'s resolution, the project's target selection,
+    `TestCatalog`) and every command's step set neither. An implicit unit a solution lists takes its LangVersion too: it omits one
+    (dev's reading, kept). `BuildTarget`'s resolution repeats Compilation's fallback order (PLAN G1701).
+  - Separate: `CheckService.Run` sets a check unit's own target and Debug (SPEC 23.2.1; the server's units too), a fresh
+    `{Target, Debug}` whose effect equals the command's for the envelope's unit. That is another contract, and it stays.
+  - Removed: the assignments in `Build`, `PrepareRun`, `BuildCore` and `TestCommand`, `CheckJsonOutput`'s assignment (now the
+    call), and `CreateFromSource`'s `KimiOptions` initializer (its options are read for the target only).
+  - Move (`Solution`'s API; no command's result moves): a project put into `Solution.Projects` by hand keeps its own settings, since
+    `Build`, `Check`, `Generate` and `PrepareRun` no longer copy them. R9-M17 rejected this move as G1259's restructuring commit,
+    because it is not behavior-preserving at this API. That reason still holds: here the move is not a restructuring but its own
+    behavior change, with a fail-first row. Of the three tests R9-M17 named, only
+    `CompilationSpecificationTest.LanguageVersionIsInheritedOverridableAndNeverSilentlyIgnored` relied on the copy. It now sets the
+    unit's `SolutionLanguageVersion` and checks the project, keeping every assertion. The other two carry settings whose effect
+    equals the solution's defaults.
+  - `Solution.ListFiles`' read-failure catch stays. A selected directory passes `Resolve` and `Directory.Exists` by its attributes,
+    and listing it can still fail (a denied listing, or the directory removed in between). IMPL 20.3.1 makes that the selection's
+    Input error. Its trigger is a Windows access rule (`TestFolder.Deny`, NativeToolchainTest's former `DenyCreatingFiles`), so
+    there is no product seam (R9-M17: selection reads the disk).
+  - Rejected: (a) setting them at `PrepareProject`'s `Projects[x] =`, which the envelope's load does not pass, so its copy would
+    stay; (b) a read-only `Projects`, which rebuilds three tests' in-memory projects on disk for no rule, since product code has one
+    writer; (c) the settings as parameters of `Project`'s loaders, whose signature reaches the server's `CheckService.Load` (G1653
+    decides the loader); (d) a `Project`-to-`Solution` reference, which the server's and tests' projects lack.
+  - Tests: `SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings` (fail-first: a project file's and an implicit unit's
+    settings right after `PrepareProject`); `SolutionInputTest.ADirectoryThatCannotBeListedIsOneInputError` (the catch's trigger,
+    a guard, with its listable counterpart); `CheckJsonOutputTest` F3' guards the envelope's call.
 
 ## Tatara (adopted 2026-11-19)
 
