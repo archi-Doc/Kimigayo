@@ -17350,6 +17350,12 @@ its close)
     current in every reading compilation's first run and in the freeze compilation's program pass: the alias); a Binding-owned
     working-state store keyed by `(module, SyntaxId)` (a second node-column representation beside `NodeColumns`, which the one key
     rule excludes).
+    - Amended by R7-P11a (2026-12-02, Back; f048b5fe4c):
+      the family is keyed by any node; its second writer is `BindSelectedRequirement`, which writes a pinned requirement callee's group
+      (the requirement's chain at the bound Contract and Self; the lookup-only fields stay empty), so `ReferenceRequirements` is the one
+      decision that a use is a requirement reference for a member access and for a pinned callee alike; the library pass's groups released at the freeze are 36 with its pinned callees' (30 above). A pinned callee never reaches
+      BindFunctionItem or BindFunctionReference. Reason: one representation of a requirement reference (R5-M9). Rejected: the callee's
+      own `Self` and `Contract` (syntax-owned semantic storage, R5-M9); a plan-row slot of the callee class (P11d deletes the class; P11c merged into it).
     - **`EnsurePassNode` stays for good** (B's B2a-2 ruling 5 and B2b ruling 8, the Front's C1 and C2 on C-403): its staged
       removal (ruling O3, B's ruling 2 of 2026-11-19, PLAN G1070, now closed) is withdrawn, since the frozen base never holds its
       five readers' families' library rows. By class: for a **released** family (`receiverOperations`:
@@ -21577,6 +21583,9 @@ structure is recorded here by the unit that first implements it.
   inline writes and CallPlan pipeline redo these sites. Rejected: R6-check (for the synthetic Kotos, pulling that CallPlan
   entry in, at difficulty 4).
   - Extended by R5-M190 (2026-11-05, the owner): `BaseReferenceKoto.BasePath` is the postponement's 38th member.
+  - R7-P11a (2026-12-02, f048b5fe4c): `RequirementCalleeKoto.Self` and `.Contract` deleted
+    (BU-220's amendment); U7's `Receiver` goes with P11b (P11-D stage 1), the class with its `RequirementStorage` with P11d (stages 2
+    and 3, P11c merged into it; R7 plan revision 142, `design-p11d.md`).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
