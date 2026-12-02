@@ -78,7 +78,7 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
 
     public class Product : UnitProduct
     {// Unit class for customizing behaviors.
-        public record Param(string Args);
+        public record Param(string[] Args);
 
         public Product(UnitContext context)
             : base(context)
@@ -99,7 +99,40 @@ public class CommandUnit : UnitBase, IUnitPreparable, IUnitExecutable
             await this.Context.SendTerminateAsync();
         }
 
-        /// <summary>Parses a command line (the text after <c>kimi </c>) and executes its command.</summary>
+        /// <summary>Executes a command line's words, the words after <c>kimi</c>: the process's own.</summary>
+        /// <param name="words">The words.</param>
+        /// <param name="serviceProvider">The provider the command is resolved from.</param>
+        /// <param name="cancellationToken">The command's cancellation.</param>
+        /// <returns>A task that completes when the command has run.</returns>
+        internal async Task Execute(string[] words, IServiceProvider serviceProvider, CancellationToken cancellationToken)
+        {
+            var parserOptions = SimpleParserOptions.Standard with
+            {
+                ServiceProvider = serviceProvider,
+                RequireCommandName = false,
+                RejectUnknownOptionNames = false,
+                SuppressConsoleOutput = Program.SuppressConsoleOutput,
+            };
+
+            // Every command, test included, receives its words from this parser, each unchanged (the array form; PLAN G1214, G1603). A
+            // word that is only '|' is a word like any other (O-627 (a)); the parser still ends the words at it until PLAN G1706.
+            var parser = this.Context.CreateSimpleParser(parserOptions);
+            if (!parser.Parse(words))
+            {
+                Environment.ExitCode = 1;
+            }
+            else if (parser.HelpCommandName is { } command)
+            {
+                // A help request at the command word (help, -help or --help, then a command's name or none): the tables' usage, no command.
+                Console.Out.WriteLine(KimiOptions.Usage(command));
+                return;
+            }
+
+            await parser.Execute(cancellationToken);
+        }
+
+        /// <summary>Parses a command line (the text after <c>kimi </c>) and executes its command: a kimi tatara line's and the tests'
+        /// lines until their words are read by one reader (PLAN G1603's next commit removes this form).</summary>
         /// <param name="commandLine">The command line.</param>
         /// <param name="serviceProvider">The provider the command is resolved from.</param>
         /// <param name="cancellationToken">The command's cancellation.</param>

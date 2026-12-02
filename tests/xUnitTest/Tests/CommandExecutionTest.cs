@@ -238,6 +238,60 @@ public sealed class CommandExecutionTest : IDisposable
         Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
     }
 
+    // The process's own words reach their command unchanged (IMPL 20.3, 20.3.1, 20.3.2; PLAN G1603): Kimi.exe started with the row's
+    // words as its argument list reads each as delivered, never joined into a text and split again, so a word holding ',', a brace, an
+    // apostrophe, a backslash before a quote or an apostrophe, or '|' is one word: a path the selection resolves, --Target's value, the
+    // native build's pair and input (its failure on standard output by its protocol). <dir> is the test folder; a word ending in
+    // Lib.kimiproj names a library in its folder, one ending in .kimi a source in its folder. Each row: the exit code and a text of the
+    // process's output.
+    [Theory]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/lib/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/p,1/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/a{b/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/it's/Lib.kimiproj")]
+    [InlineData(0, "Project: Lib (Lib.kimiproj)", "check", "<dir>/x\\'q/Lib.kimiproj")]
+    [InlineData(1, "Target: a\\\"b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a\\\"b")]
+    [InlineData(1, "Target: a|b", "check", "<dir>/lib/Lib.kimiproj", "--Target", "a|b")]
+    [InlineData(1, "[\"Failure\",", "build", "--Native", "<dir>/n,1/missing.link.json", "<dir>/n,1/Hello.kimi")]
+    public async Task TheProcesssWordsReachTheirCommandUnchanged(int exit, string text, params string[] words)
+    {
+        words = [.. words.Select(x => x.Replace("<dir>", this.directory, StringComparison.Ordinal))];
+        foreach (var word in words)
+        {
+            if (word.EndsWith("Lib.kimiproj", StringComparison.Ordinal))
+            {
+                TataraCommandTest.WriteLibrary(Path.GetDirectoryName(word)!);
+            }
+            else if (word.EndsWith(".kimi", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(word)!);
+                File.WriteAllText(word, "::Kimi.Console.writeLine(\"Hello\")");
+            }
+        }
+
+        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Kimi.exe" : "Kimi"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = this.directory,
+        };
+
+        foreach (var word in words)
+        {
+            start.ArgumentList.Add(word);
+        }
+
+        using var process = Process.Start(start)!;
+        var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var stderr = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var output = await stdout + stderr;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(exit == process.ExitCode, output);
+        Assert.Contains(text, output, StringComparison.Ordinal);
+    }
+
     private static string Write(string directory, string name)
     {
         var file = Path.Combine(directory, name + ".kimiproj");

@@ -8,8 +8,8 @@ namespace Kimi.Command;
 
 // The command line's commands and options (IMPL 20.3, 20.3.1, 20.3.2, 20.5, 20.6.2; PLAN G1236, G1237, G1367): two tables, a row per
 // command Kimi registers (Commands: its name and IMPL 20.3's synopsis, its inputs) and a row per option; one reader for every command,
-// after lsp's debugger option has been read; and the usage text. Inputs: a command's name (its class's Name) and its arguments as the
-// parser split them. Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the
+// after lsp's debugger option has been read; and the usage text. Inputs: a command's name (its class's Name) and its words, each
+// unchanged. Outputs: the values by row name, a Boolean or a listed value in the table's spelling; the inputs, in order; the
 // invalid options and the inputs the synopsis does not take, in order, each one text, which CommandExecution prints each of (exit 1)
 // and TestOptions raises the first of (exit 2); a command's or every command's usage (Usage), which CommandUnit writes for a help
 // request at the command word. The rule (the owner's O-525 and O-526): an option word (SimpleParserHelper.IsOptionName) names the row
@@ -101,7 +101,7 @@ public class KimiOptions
 
     /// <summary>Reads a command's arguments by the table (the rule at the top of this file).</summary>
     /// <param name="command">The command's name.</param>
-    /// <param name="args">The arguments, as the parser split them.</param>
+    /// <param name="args">The words, as the parser hands them.</param>
     /// <param name="inputs">The inputs, in order.</param>
     /// <param name="errors">The invalid options' and the inputs' errors, in order.</param>
     /// <returns>The values by row name; a flag's value is <c>true</c>.</returns>
@@ -252,7 +252,7 @@ public class KimiOptions
 
     // The Commands row a command name names, ignoring case as the parser compares command names; none for the empty name (the default
     // command's, and the parser's help request for every command).
-    private static (string Name, string Synopsis)? CommandRow(string command)
+    internal static (string Name, string Synopsis)? CommandRow(string command)
     {
         var i = Array.FindIndex(Commands, x => x.Name.Equals(command, StringComparison.OrdinalIgnoreCase));
         return i < 0 ? null : Commands[i];
