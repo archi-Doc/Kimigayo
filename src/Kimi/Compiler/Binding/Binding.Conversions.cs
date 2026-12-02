@@ -393,11 +393,6 @@ public sealed partial class Binding
                 return Complete(conversion, null);
             }
 
-            if (IsExclusive(pattern.Semantics))
-            {
-                this.JudgeHolderPlace(conversion.Left, conversion);
-            }
-
             if (this.IsNeverValue(conversion.Left, actual))
             {
                 conversion.ConversionBinding = ConversionBinding.Abrupt;
@@ -421,6 +416,12 @@ public sealed partial class Binding
                 var origin = pattern.SafeReferent is not null ? this.SlotOrigin(conversion.Left) : this.PlaceOrigin(conversion.Left);
                 var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? origin);
                 return HoldsTargetOmission(borrowed, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
+            }
+
+            // SPEC 5.7 J4: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
+            if (IsExclusive(pattern.Semantics))
+            {
+                this.RecordOwningLayerBorrow(conversion.Left, conversion);
             }
 
             if (pattern.Semantics == SemanticsKind.ObjUniq && actual.HandleMode is { PayloadAuthority: LoanRequirement.Ref })
@@ -520,7 +521,7 @@ public sealed partial class Binding
 
             if (IsExclusive(semantics))
             {
-                this.JudgeHolderPlace(conversion.Left, conversion);
+                this.RecordOwningLayerBorrow(conversion.Left, conversion); // SPEC 5.7 J4: final here, before each branch below.
             }
 
             // SPEC 14.9.3: an object creation of a Never operand and a borrow of a Never value only pass it on (IsNeverValue).

@@ -9,8 +9,8 @@ namespace Kimi.Compiler;
 // classification, the conversions, the unsafe-context rule and the HIR publisher read; and what a Place's path reaches (PathOrigin),
 // in one walk over NextPathStep:
 // the Origin it is reached through, which a `during self` layer is read with (ReadHolder) and a typed path states (BindAddress), and
-// the stored Field it is or lies inline in, which a write to a layer (HolderPlace) and an exclusive borrow of one reached through no
-// dereference (JudgeHolderPlace) read.
+// the stored Field it is or lies inline in, which a write to a layer (HolderPlace) and an exclusive borrow of one (OwningLayerBorrow, the
+// verdict of J4) read.
 // Each walks syntax only, every step to a strict descendant, so it has no bound of its own: a published tree's depth is at most
 // SyntaxNesting.Limit + 2 (IMPL A.4; G144-25: the generated function and its Body), and no count of steps or selections changes its
 // answer (D-932).
@@ -143,6 +143,12 @@ public sealed partial class Binding
             source = next;
         }
     }
+
+    // SPEC 5.7 J4 (DECISIONS R7-M195): an exclusive borrow of a Place whose stored part `stored` (PathOrigin's Stored for an expression
+    // Place, a match position's for a `uniq` binding) is or holds an owning raw layer is OwningLayerBorrow, on every path and in an unsafe
+    // context too: the one statement of J4. Null where it holds none. It records nothing (the borrow-final sites record beside the borrow).
+    private BindingFailure? OwningLayerBorrow(BoundType? stored)
+        => stored is not null && this.HoldsHolder(stored) ? BindingFailure.OwningLayerBorrow : null;
 
     // One step of PathOrigin: what a step that ends the walk reaches, null for one the walk continues past.
     private RawPath? Dereference(PathStep step, Koto source, Koto next)

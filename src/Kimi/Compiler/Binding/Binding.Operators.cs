@@ -152,8 +152,12 @@ public sealed partial class Binding
 
     private BoundType? BindBinary(BinaryKoto binary, BindingScope scope, BoundType? expected)
     {
-        binary.ComparisonActive = false;
         var kind = binary.Akind;
+        if (Parser.IsComparison(kind))
+        {
+            binary.ComparisonActive = false;
+        }
+
         var assignment = kind is >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals;
         SetUndecidedPlacement(binary, undecided: false);
         if (kind == KotoKind.Equals)

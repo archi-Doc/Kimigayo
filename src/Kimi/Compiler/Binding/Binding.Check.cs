@@ -13,8 +13,8 @@ namespace Kimi.Compiler;
 //   collection of the issues, which ends the pass's failure production (producing: a refusal after it fails no node, Binding.RefuseProof).
 // - Inputs: the bound nodes, the obligations, the needed sites and paths, the facts the pass recorded.
 // - Outputs: every failure the pass decides; the published HIR columns of a Final pass; the pass summary, issues and derived issues: in a
-//   Final pass a node without a failure publishes its problems that set no slot but Origin records (a located limit, a Defect), and is
-//   counted limited (BindingResult.LimitedCount), so the Bind is not complete.
+//   Final pass a node without a failure publishes its problems that set no slot but Origin records and owning-layer borrows (a located
+//   limit, a Defect), and is counted limited (BindingResult.LimitedCount), so the Bind is not complete.
 // - Invariants: every step that decides a failure runs before the publication, so the published columns describe the pass's final
 //   facts; PublishHir() after a Final pass returns its version without work. CheckBound runs the same three steps again.
 // - Prohibitions: the counting decides no failure and writes no fact the publisher reads.
@@ -225,8 +225,8 @@ public sealed partial class Binding
     }
 
     // A failed node's issue of a Final pass, or its derived issue, with its problems; a node without a failure publishes its problems that
-    // set no slot (a located limit, RecordLocatedLimit, or a report's Defect; its Origin records are ReportOutsideIssues'). True
-    // when such a node published one: a rejected part, so the Bind is not complete (BindingResult.LimitedCount).
+    // set no slot (a located limit, RecordBeside, or a report's Defect; its Origin records and owning-layer borrows are
+    // ReportOutsideIssues'). True when such a node published one: a rejected part, so the Bind is not complete (BindingResult.LimitedCount).
     private bool CollectIssue(Koto node, BindingMode mode)
     {
         var failure = mode == BindingMode.Final && this.RecordedState(node) != BindingState.Resolved ? this.RecordedFailure(node) : BindingFailure.None;

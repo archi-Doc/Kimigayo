@@ -455,6 +455,19 @@ public sealed partial class Binding
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
     }
 
+    // SPEC 5.7 J4: the one recorder of an exclusive borrow of an expression Place, at a borrow-final site (an explicit borrow's conversion,
+    // its case row, a selected input's implicit Borrow): PlaceAuthority's verdict over the Place's stored part (OwningLayerBorrow), recorded
+    // beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and the name of the stored Field holding
+    // the layer (role 1, "layer").
+    private void RecordOwningLayerBorrow(Koto place, Koto at)
+    {
+        var path = this.PathOrigin(place);
+        if (this.OwningLayerBorrow(path.Stored) is { } denial)
+        {
+            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(path.Field!.Accessor), 1)]);
+        }
+    }
+
     // The one recorder of a bare Place that needs its acquisition spelled (TransferRequired or ExclusiveBorrowRequired; SPEC 15.1.5),
     // numbered: the Place as `Related` role 0, "place"; a Reason: bit 0 whether an exclusive borrow is of an object handle, above it a
     // transfer's Take judgment (O-A1); and, for a transfer of a Place whose Type has a pair layer, a second Reason: the mask of the cases

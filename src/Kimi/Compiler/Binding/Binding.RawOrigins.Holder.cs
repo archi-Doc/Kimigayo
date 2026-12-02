@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 // Raw Origins, owning raw layers (`during self`; SPEC 5.7 Reading and Writing a Field; DECISIONS BU-24, R4-M105, R7-M195; contract in
 // Binding.RawOrigins.cs): a Type holding one in inline storage (HoldsHolder), the layer a Place's stored part holds (HolderPlace), whether
 // a constructor's or drop's receiver holds a layer a path reaches (ReceiverHolds), the layer read at a Place with the Origin its path is
-// reached through (ReadHolder, ReplaceHolder), whether a write puts a pointer in a layer (JudgeHolderWrite), and an exclusive borrow of
-// its Place reached through no dereference (JudgeHolderPlace).
+// reached through (ReadHolder, ReplaceHolder), and whether a write puts a pointer in a layer (JudgeHolderWrite). An exclusive borrow of
+// its Place is PlaceAuthority's verdict (OwningLayerBorrow, SPEC 5.7 J4), never an access verdict here.
 public sealed partial class Binding
 {
     // Whether a Type holds a `during self` layer in its inline storage: the layer, or a Tuple or fixed array with a component holding one
@@ -24,9 +24,9 @@ public sealed partial class Binding
     // self` layer "through `self` in the constructors and drop of the struct or enum whose inline storage holds the layer": the stored
     // Field holding the layer (Field, a Tuple or fixed-array selection below it included: Stored) is selected directly from a special
     // receiver (Receiver), which then is the layer's holding value ("`self` names the holding value"). There the layer reads with the
-    // receiver's Origin (ReadHolder) and its exclusive borrow is not judged (JudgeHolderPlace): the one decision both read. Below another
-    // stored Field (`self.inner.data`, at any depth) the holding value is that Field's, which no Origin expression names (15.2.1), so the
-    // layer reads with no Origin and its borrow is judged: construction rights cover the receiver's own Fields only (6.3.4, 15.1.2).
+    // receiver's Origin (ReadHolder). Below another stored Field (`self.inner.data`, at any depth) the holding value is that Field's,
+    // which no Origin expression names (15.2.1), so the layer reads with no Origin: construction rights cover the receiver's own Fields
+    // only (6.3.4, 15.1.2).
     private bool ReceiverHolds(in RawPath path) => Receiver(path.Field?.Left) is not null && path.Stored is { } stored && this.HoldsHolder(stored);
 
     // SPEC 5.1, 5.7 (R4-M105, OQ-R1 (a)): what a write of `source` puts in a `during self` layer that `stored` is or holds inline, other
@@ -126,20 +126,5 @@ public sealed partial class Binding
         var write = this.NonNullAtLayers(stored, source) is not null;
         HirTables.WriteHolderWrite(at, write);
         return write;
-    }
-
-    // SPEC 5.7 (DECISIONS R4-M105, OQ-R1 (a); R4-M110; R4-M117 item 6): an exclusive borrow, written or a receiver's implicit one
-    // (JudgeCallFit), of a `during self` layer's Place or an enclosing Tuple or fixed-array Place reached through no dereference, except
-    // through `self` in the constructors and drop of the Type whose inline storage holds the layer (ReceiverHolds), is an Origin relation
-    // problem of `at` that forms no relation and leaves `at` Resolved (R7-O1 B4; SPEC 15.6.1: a failed relation adds no constraint, so the
-    // access's Loans reach MIR; 23.1.2): the holder's storage, which no Origin expression names, outlives the Unstated Origin of the
-    // Place's read Type, which the borrow admits. C1a's J4 (an exclusive borrow is an error on every path, R7-M195) replaces it.
-    private void JudgeHolderPlace(Koto place, Koto at)
-    {
-        if (this.PathOrigin(place) is { Dereferences: false, Stored: { } stored } path && this.HoldsHolder(stored) && !this.ReceiverHolds(path))
-        {
-            var relation = new OriginRelationFact(at, BoundOrigin.Unstated, this.SuppliedAtUse(BoundOrigin.Unstated, at), BoundOrigin.Holder, Equality: false, stored, Refuted: true);
-            this.RecordResolvedOrigin(at, relation);
-        }
     }
 }

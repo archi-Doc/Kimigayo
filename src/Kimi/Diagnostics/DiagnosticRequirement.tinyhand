@@ -555,6 +555,9 @@
   + Name="Binding.ExclusivePathTake"
     Description="the path grants Take"
 
+  + Name="Binding.OwningLayerBorrow"
+    Description="no exclusive borrow names an owning raw layer's Place"
+
   + Name="Binding.ReceiverShapeMismatch"
     Description="the functions of one Name share a receiver shape"
 

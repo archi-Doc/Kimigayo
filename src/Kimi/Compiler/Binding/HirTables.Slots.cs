@@ -91,9 +91,11 @@ internal partial struct HirTables
 
     internal static void WriteComparisonStorage(BinaryKoto comparison, InvocationKoto? call) => PlanFor(comparison, call is not null).Second = call;
 
-    internal static bool ComparisonActive(BinaryKoto comparison) => PlanOf(comparison).Flag;
+    internal static bool ComparisonActive(BinaryKoto comparison) => Parser.IsComparison(comparison.Akind) && PlanOf(comparison).Flag;
 
-    internal static void WriteComparisonActive(BinaryKoto comparison, bool active) => PlanFor(comparison, active).Flag = active;
+    // The writer takes its reader's class guard: ComparisonActive on another operator's Flag (an `=`'s HolderWrite) is a broken contract.
+    internal static void WriteComparisonActive(BinaryKoto comparison, bool active)
+        => PlanFor(Parser.IsComparison(comparison.Akind) ? comparison : throw new InvalidOperationException($"`{comparison}` is no comparison (InternalInvariant; R7-M195)."), active).Flag = active;
 
     internal static bool IsDirectStorage(MemberAccessKoto access) => PlanOf(access).Mode != 0;
 
