@@ -139,7 +139,7 @@ public partial record class ProjectFile
         HashSet<string>? tests = null;
         HashSet<(string Target, string Name)>? requirements = null;
         HashSet<(string Target, string Name)>? supplies = null;
-        var entries = new List<(string Name, Kept Item, bool Failed)>();
+        var entries = new List<(string? Name, Kept Item, bool Failed)>();
         var testSettingsSeen = false;
         var requirementsSeen = false;
         var suppliesSeen = false;
@@ -220,7 +220,7 @@ public partial record class ProjectFile
                 if (!reader.TryReadNil() && ReadSettingMap(ref reader, key, ref failures) is var settingCount && (failures?.Count ?? 0) == before)
                 {
                     ref var seen = ref (map == 1 ? ref names : ref (map == 2 ? ref dependencies : ref tests));
-                    var elements = new List<(string Name, Kept Item, bool Failed)>(settingCount);
+                    var elements = new List<(string? Name, Kept Item, bool Failed)>(settingCount);
                     for (var j = 0; j < settingCount; j++)
                     {
                         var begin = reader.Consumed;
@@ -238,8 +238,8 @@ public partial record class ProjectFile
                         }
 
                         reader.Skip();
-                        var leaf = new Kept(new(begin, reader.Consumed), null);
-                        if (!TryRead<ProjectFile>(Frame(bytes, [new(new(start, at), [leaf])]), out _))
+                        var leaf = new Kept(new(begin, reader.Consumed), null, false);
+                        if (!TryRead<ProjectFile>(Frame(bytes, [new(new(start, at), [leaf], false)]), out _))
                         {
                             (failures ??= []).Add(IllTyped($"{key} entry '{name}'"));
                         }
@@ -251,7 +251,7 @@ public partial record class ProjectFile
                 }
             }
 
-            var element = new Kept(new(start, items is null ? reader.Consumed : at), items);
+            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, false);
             if (items is null && (failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [element]), out _))
             {
                 (failures ??= []).Add(IllTyped(key));
@@ -263,12 +263,12 @@ public partial record class ProjectFile
         return Keep(entries);
     }
 
-    // A map's elements as read, in order, without the failed ones: a failed element's name has no one value (IMPL 20.2), so every
-    // occurrence of it is left out and no rule reads it.
-    private static List<Kept> Keep(List<(string Name, Kept Item, bool Failed)> entries)
+    // A container's elements as read, in order, without the failed ones: a failed element's name has no one value (IMPL 20.2), so every
+    // occurrence of it is left out and no rule reads it; a failed element without a name (an array's) is left out alone.
+    private static List<Kept> Keep(List<(string? Name, Kept Item, bool Failed)> entries)
     {
-        var failed = entries.Where(static x => x.Failed).Select(static x => x.Name).ToHashSet(StringComparer.Ordinal);
-        return [.. entries.Where(x => !failed.Contains(x.Name)).Select(static x => x.Item)];
+        var failed = entries.Where(static x => x.Failed && x.Name is not null).Select(static x => x.Name!).ToHashSet(StringComparer.Ordinal);
+        return [.. entries.Where(x => !x.Failed && (x.Name is null || !failed.Contains(x.Name))).Select(static x => x.Item)];
     }
 
     // A native map's targets (the walk's node), or null when the setting is a nil or its header fails (a leaf). A target is a node of its
@@ -285,7 +285,7 @@ public partial record class ProjectFile
         }
 
         var records = WalkReadsValue(map);
-        var elements = new List<(string Name, Kept Item, bool Failed)>(targets);
+        var elements = new List<(string? Name, Kept Item, bool Failed)>(targets);
         for (var i = 0; i < targets; i++)
         {
             var start = reader.Consumed;
@@ -326,7 +326,7 @@ public partial record class ProjectFile
             }
             else if (!reader.TryReadNil() && ReadSettingMap(ref reader, position, ref failures) is var entries && (failures?.Count ?? 0) == before)
             {
-                var entryElements = new List<(string Name, Kept Item, bool Failed)>(entries);
+                var entryElements = new List<(string? Name, Kept Item, bool Failed)>(entries);
                 for (var j = 0; j < entries; j++)
                 {
                     var begin = reader.Consumed;
@@ -343,9 +343,9 @@ public partial record class ProjectFile
                     }
 
                     var value = reader.ReadRaw();
-                    var leaf = new Kept(new(begin, reader.Consumed), null);
+                    var leaf = new Kept(new(begin, reader.Consumed), null, false);
                     if (records ? !TryRead<NativeLibraryInput>(value, out _) :
-                        !TryRead<ProjectFile>(Frame(bytes, [new(head, [new(new(start, at), [leaf])])]), out _))
+                        !TryRead<ProjectFile>(Frame(bytes, [new(head, [new(new(start, at), [leaf], false)], false)]), out _))
                     {
                         (failures ??= []).Add(IllTyped($"{position} entry '{name}'"));
                     }
@@ -356,7 +356,7 @@ public partial record class ProjectFile
                 items = Keep(entryElements);
             }
 
-            var element = new Kept(new(start, items is null ? reader.Consumed : at), items);
+            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, false);
             elements.Add((target, element, items is null && (failures?.Count ?? 0) != before));
         }
 
@@ -465,16 +465,18 @@ public partial record class ProjectFile
     // map's entry.
     private static string IllTyped(string position) => $"{position} has an ill-typed value.";
 
-    // An element of construction's input as read: a leaf (no Items) is its key and value, read whole; a node is its key and the items
-    // of its map that read alone.
-    private readonly record struct Kept(Range Raw, List<Kept>? Items);
+    // An element of construction's input as read: a leaf (no Items) is its key and value, read whole, an array item its value; a node
+    // is its key and the items of its map or array (Array, the position's shape, never the header as read) that read alone.
+    private readonly record struct Kept(Range Raw, List<Kept>? Items, bool Array);
 
-    // Writes elements as one settings map, a node's items as its map under its key: the frame of the value read and of construction.
+    // Writes elements as one settings map, a node's items under its key with the node's header: the frame of the value read and of
+    // construction.
     private static byte[] Frame(byte[] bytes, List<Kept> elements)
     {
         var writer = TinyhandWriter.CreateFromBytePool();
         try
         {
+            writer.WriteMapHeader(elements.Count);
             Write(ref writer, bytes, elements);
             return writer.FlushAndGetArray();
         }
@@ -485,14 +487,24 @@ public partial record class ProjectFile
 
         static void Write(ref TinyhandWriter writer, byte[] bytes, List<Kept> elements)
         {
-            writer.WriteMapHeader(elements.Count);
-            foreach (var (raw, items) in elements)
+            foreach (var (raw, items, array) in elements)
             {
                 writer.WriteRaw(bytes.AsSpan(raw));
-                if (items is not null)
+                if (items is null)
                 {
-                    Write(ref writer, bytes, items);
+                    continue;
                 }
+
+                if (array)
+                {
+                    writer.WriteArrayHeader(items.Count);
+                }
+                else
+                {
+                    writer.WriteMapHeader(items.Count);
+                }
+
+                Write(ref writer, bytes, items);
             }
         }
     }
