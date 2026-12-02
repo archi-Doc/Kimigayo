@@ -28241,8 +28241,11 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **No record kept by reads (R4.3).** The evidence image is formed in the reading answer and never stored; `FormBinding` runs once
     per binding per pass under no held obligation; what a read sees is a function of the obligations open and held at it.
   - **R2.5.** `InstanceFormation` reads the declaration's Constraints at the instance's arguments (the formation step alone), not the
-    arguments' own formation (their written site's), for every reader: the projection route, ResolveConformance's instance, the
-    capability engine's instance, the component summaries' stored instances (deepv, deepc, deepr V; deepcn I).
+  arguments' own formation (their written site's), for every reader: the projection route, ResolveConformance's instance, the
+  capability engine's instance, the component summaries' stored instances (deepv, deepc, deepr V; deepcn I). **Amended by R7-C2e2
+  e2-5b 5 (PLAN G629, 0aaaea4dc8; SPEC 8.6.2, 8.1.3, 8.3.3):** an inherited path's verification forms its heir's base clause (the
+  arguments' written site) while the path is open (`VerifyInheritedConformance`, after the sources' early verdict, in the heir's
+  scope), so a base whose arguments need the conformance reads it open (ih-x0, ih-kc, ih-q I; ih-x, ih-k, ih-r, ih-qv V).
   - **Owner.** `Binding.ConditionalConformances.cs`: `openObligations`, `dependence` and `heldObligations`, and every member that
     writes them (`OpenObligation`, `BeginAnswer`/`EndAnswer`, `BeginEvidence`/`EndEvidence`, `BeginVerification`/`EndVerification`,
     `BeginFormation`/`EndFormation`; `ResetContracts` resets them); `HeldPending` the one question (`FormationRead`,
