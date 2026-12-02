@@ -60,8 +60,8 @@ public class IndexableContractTest
     private const string FirstUniq =
         "func firstUniq<S>(items: uniq/S) -> uniq/S.Element during items\n    S is UniqIndexable<isize>\n    return items[0]@uniq\n";
 
-    // SPEC 3.4.3, 4.7.1 (PLAN G179): an Array through two reference layers is a concrete sequence, indexed by position, which Binding does
-    // not reach yet: the located limit for every key, never Array's Indexable conformance (G715's review B1).
+    // SPEC 3.4.3, 4.7.1 (PLAN G179 (1)): an Array through two reference layers is a concrete sequence, indexed by position through both
+    // layers for every key, never through Array's Indexable conformance (G715's review B1); below shared layers its element is read only.
     private const string ThroughTwoLayers = "var values: Array<i32> = [1, 2]\nlet r = values@ref\nlet rr = r@ref\n";
 
     // A Point whose part an element storing a reference to it reaches (SPEC 3.4.3, 10.2; PLAN G147 (2b)).
@@ -106,9 +106,9 @@ public class IndexableContractTest
     [InlineData("struct Bare\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value", DiagnosticCode.ExclusiveBorrowRequired_Kd)]
     [InlineData("struct Two\n    Self is UniqIndexable<isize>\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i64 during self => $abort(\"two\")", DiagnosticCode.AssociatedTypeInferenceFailed_Kd)]
     [InlineData(Pair + "var pair = Pair<i32>.init(1, 2)\nlet n: i32 = 7\npair.indexUniq(0) = n", DiagnosticCode.InvalidAssignment_Kd)]
-    [InlineData(ThroughTwoLayers + "let x: i32 = rr[0]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData(ThroughTwoLayers + "let k: i32 = 1\nlet x: i32 = rr[k]", DiagnosticCode.Unsupported_Kd)]
-    [InlineData(ThroughTwoLayers + "let x: i32 = rr[^1]", DiagnosticCode.Unsupported_Kd)]
+    [InlineData(ThroughTwoLayers + "rr[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(ThroughTwoLayers + "let k: i32 = 1\nrr[k] = 5", DiagnosticCode.SharedPathAccess_Kd)]
+    [InlineData(ThroughTwoLayers + "rr[^1] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Stored + "func f(entries: ref/Dictionary<i32, uniq/Point during a>) -> ref/Inner during a\n    return entries[1].inner@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(Stored + "func f(entries: ref/Dictionary<i32, uniq/Point during a>) -> ref/Inner during a\n    return entries[1]@follow.inner@ref", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(Stored + "func f(entries: uniq/Dictionary<i32, uniq/Point during a>) -> uniq/Inner during a\n    return entries[1].inner@uniq", DiagnosticCode.UnprovenOriginRelation_Kd)]
@@ -118,6 +118,17 @@ public class IndexableContractTest
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c)); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         Assert.Contains(CompilationTestHelper.PublishedErrors(c), x => x.Code == code.ToString());
+    }
+
+    // The valid twins of ThroughTwoLayers' writes: every key reads the element (Unsupported_Kd before R7-P9 U6: class 3).
+    [Theory]
+    [InlineData("let x: i32 = rr[0]")]
+    [InlineData("let k: i32 = 1\nlet x: i32 = rr[k]")]
+    [InlineData("let x: i32 = rr[^1]")]
+    public void ASequenceThroughTwoLayersIsReadByEveryKey(string use)
+    {
+        var c = MinimalEmissionTest.Analyze(ThroughTwoLayers + use);
+        Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
     // SPEC 4.7.1, 8.5.2 (PLAN G715): Array conforms to UniqIndexable<isize>, so a projection through it or its parent names the element
