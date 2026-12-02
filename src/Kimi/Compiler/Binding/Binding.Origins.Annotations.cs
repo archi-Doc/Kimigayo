@@ -150,8 +150,8 @@ public sealed partial class Binding
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
     {
         // SPEC 15.4.2, 13.5.1: a conversion target in an Explicit, InstanceStorage or StaticStorage declaration row (a static initializer's
-        // target takes the operand's Origins, not static) reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep
-        // their rows.
+        // target takes the operand's Origins, but an object target's omission, which is the row's located limit (PLAN G203)) reads
+        // AdaptationTarget; Local (R4-M112, SPEC 15.4.4), Result and Parameter keep their rows.
         var row = this.DeclarationContext(syntax, scope);
         return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage or TypePosition.StaticStorage && AdaptationTargetOf(syntax) is { } conversion
             ? new(TypePosition.AdaptationTarget, conversion) : row;

@@ -102,11 +102,13 @@ public class AdaptationTargetBindingTest
     // (whose `during c` names takeO's fresh region, which meets b as `Option` is covariant, 15.6.4, 15.3.6), nbb, nest, and escn, esc3
     // and esc4 with their v twins (a callee's `during c` is its fresh region) are accepted, and a relation the operand's Origin breaks is
     // that relation's record (esc1, escr, esc3r: UnprovenOriginRelation_Kd at the returned conversion). A static initializer's target is
-    // an AdaptationTarget too, so s3, s4c and sb keep their records. Per case (8.15.2), a case without an operation is the case route's
-    // TypeMismatch_Kd at the conversion, and the definition proof owes no MissingOriginBinding_Kd for the target's omission, which 15.4.2
-    // completes From the operand (n2r, n2ro, n2r2, n2mr). A target that keeps a pair layer of the selector's own binder below its
-    // compared U, so that AgreeingCase finds no agreeing case while every case has an operation, is the located Unsupported_Kd at the
-    // target (n2m V, n2mi I: G203 (1)'s residue, removed when AgreeingCase compares the case-mapped target with the case-mapped operand).
+    // an AdaptationTarget too, so s3, s4c and sb keep their records, and an object target's omission there is the row's located
+    // Unsupported_Kd, as in every other context (sobj V; sobjw writes the Origin and is accepted; G203 (1)'s object row). Per case
+    // (8.15.2), a case without an operation is the case route's TypeMismatch_Kd at the conversion, and the definition proof owes no
+    // MissingOriginBinding_Kd for the target's omission, which 15.4.2 completes From the operand (n2r, n2ro, n2r2, n2mr). A target that
+    // keeps a pair layer of the selector's own binder below its compared U, so that AgreeingCase finds no agreeing case while every case
+    // has an operation, is the located Unsupported_Kd at the target (n2m V, n2mi I: G203 (1)'s residue, removed when AgreeingCase
+    // compares the case-mapped target with the case-mapped operand).
     [Theory]
     [InlineData("func takeO(c: ref/i32, o: Option<ref/i32 during c>) => ()\nfunc f(b: ref/i32, o: Option<ref/i32 during b>)\n    takeO(b, o@Option<ref/i32>)")] // rev7v
     [InlineData("func takeO(c: ref/i32, o: Option<ref/i32 during c>) => ()\nfunc f(b: ref/i32, c: ref/i32, o: Option<ref/i32 during b>)\n    takeO(c, o@Option<ref/i32>)")] // rev7
@@ -116,6 +118,8 @@ public class AdaptationTargetBindingTest
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s3
     [InlineData("group Values\n    public func ignoreO(o: Option<ref/i32 during static>) -> i32 => 0\n    public let n: i32 = ignoreO(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s4c
     [InlineData("group Values\n    public let o: Option<ref/i32> = .None\n    public func readO(r: ref/Option<ref/i32 during static>) -> i32 => 0\n    public let n: i32 = readO(o@ref/Option<ref/i32>)", "Unsupported_Kd: let o: Option<ref/i32> = .None", "DeclarationOrderWarning_Kd: let", "Unsupported_Kd: o@ref/Option<ref/i32>")] // sb
+    [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref/i32>)", "DeclarationOrderWarning_Kd: let", "Unsupported_Kd: ref/i32")] // sobj
+    [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@rc/Option<ref/i32 during static>)", "DeclarationOrderWarning_Kd: let")] // sobjw
     [InlineData("func keepC(c: ref/i32, x: Option<ref/i32 during c>) => ()\nfunc g(b: ref/i32, c: ref/i32, o: Option<ref/i32 during b>)\n    keepC(c, o@Option<ref/i32>)")] // escn
     [InlineData("func keepC(c: ref/i32, x: Option<ref/i32 during c>) => ()\nfunc g(b: ref/i32, c: ref/i32, o: Option<ref/i32 during b>)\n    keepC(b, o@Option<ref/i32>)")] // escnv
     [InlineData("func keep<T>(x: T) => ()\nfunc keepS<s/T>(c: ref/i32, x: Option<s/i32 during c>, m: s/T)\n    s is owner or ref\n    keep(c)\nfunc g<s/T>(b: ref/i32, c: ref/i32, o: Option<s/i32 during b>, m: s/T)\n    s is owner or ref\n    keepS(c, o@Option<s/i32>, m@move)")] // esc3

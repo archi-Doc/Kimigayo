@@ -7,8 +7,8 @@ namespace Kimi.Compiler;
 
 /// <summary>Semantics cases of pair binders (SPEC 8.15): the outer Origin <c>o</c> of a pair's whole Type (SPEC 8.1.1; a raw
 /// argument's binding states none, <c>TyCtxt.PairBinding</c>), the complete Type every pair layer takes in one admitted case, the
-/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body and the one renumbering of a Condition to a body's
-/// binders (<c>BodyCaseMask</c>).</summary>
+/// bare-acquisition plan per case (SPEC 8.14), the binders in scope of a body, the one enumeration of a node's case assignments
+/// (<c>Cases</c>, <c>ResolvedCases</c>) and the one renumbering of a Condition to a body's binders (<c>BodyCaseMask</c>).</summary>
 public sealed partial class Binding
 {
     /// <summary>The Semantics in <see cref="SemanticsMask"/> bit order, the enumeration order of Semantics cases (SPEC 8.15).</summary>
