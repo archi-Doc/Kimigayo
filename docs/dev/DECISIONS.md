@@ -29314,6 +29314,11 @@ Closure row of `MirCases.Branch`).
     prepared branch's value-terminal use and `TryPairReceiver`'s walk below its first layer go.
     Amended by R7-M136: `TryPairTopLimit` (`Binding.Indexers.cs`), an index below a pair top layer over a ref or uniq layer as the
     located `Unsupported_Kd`, goes in this removal stage too.
+    Amended by R7-M207 (R7-P9 U10a): the row is reached through `LayerBelow(actual, scope)` for any top layer, so TryPairReceiver's
+    walk and inner-ref arm and `TryPairTopLimit` are gone, and (C2) has two sites: the prepared branch (struct, Tuple and `objref`
+    terminals, projected or not) and this row (any other terminal, any top layer). `PairTerminalOf` stays, superseding this line for
+    it (R7-M207: HIR `Layers` reads it for PairSubject's Subjects); the prepared branch's value-terminal use is settled by G1137's
+    object half (U10b).
   - Amends BU-212's temporary structure ("such an exclusive receiver has no adaptation yet (PLAN G162's remainder)" and "The receiver
     half adapts for struct and Tuple terminals since PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`; other terminals are PLAN
     G1137)"): below a concrete top layer every terminal adapts; PLAN G1137 keeps a pair top layer and the `objuniq` terminal; the
@@ -34519,6 +34524,39 @@ Closure row of `MirCases.Branch`).
     - (b) `OperandTerminal`. Its identity premises give a terminal that MIR's Place does not have (`MirViolation.Len` on a Parameter Place). That sequence stays the located `Unsupported_Kd` (Elements.cs's limit; PLAN G1700).
     - (c) A per-arm walk. R7-M72 and R7-M136 already reject it.
   - **MIR:** unchanged. HIR `Layers` counts every layer of a projected receiver, and Element and Metadata follow them (FollowLayers).
+- **R7-M207 A receiver below any top layer takes the through-layers row** (Back, 2026-12-02; PLAN G1137's pair-top half, G179 (4);
+  R7-P9 U10a; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10a.md`, review C1-C2, the Front's F-B1) SPEC 3.4.3,
+  7.3.3, 8.2.3, 10.2, 13.5.5. Completes R7-M72's Left (C2) stage for a pair top layer; removes R7-M136's Temporary.
+  - **Rule.** AdaptInput's through-layers row is reached through `LayerBelow(actual, scope)` for any top layer (ref, uniq or a
+    qualifying pair layer, 3.4.3 "in any order"). Its Origin is `FollowOrigin`, as ReceiverThroughLayers' read. At a pair top, it
+    publishes the layer's admitted set (`ImplicitPairAdmitted`), as TryPairReceiver does. Its exclusive mode is denied only by the
+    receiver denial arm (R7-M171). TryPairReceiver keeps one pair layer: its Borrow at a fitting target and its BaseBorrow. The
+    index and view calls acquire their receiver through the same row.
+  - **Removed:**
+    - `TryPairTopLimit` (`Binding.Indexers.cs`) and its calls (Indexers, Elements, Views);
+    - TryPairReceiver's walk below its first layer and its inner-ref arm;
+    - `PairTerminal`'s `exclusive` parameter;
+    - the row's `actual.SafeReferent` guard and its `?? shared.Origin` fallback.
+  - **Kept, departing from G1137's end state:**
+    - `PairTerminalOf`: a published fact with a permanent reader. HIR `Layers` reads it for every `ImplicitPairAdmitted` node, and
+      PairSubject still follows a bare Subject through further pair layers. Supersedes R7-M72's Left line for it: the premise that
+      it served receivers alone no longer holds.
+    - The prepared branch's value-terminal use: a projected receiver (9.6.1) below several layers and `objref` terminals (U10b)
+      read only through it. It is settled under G1137's object half.
+  - **F-B1.** A terminal that is one Type with the declared receiver only through a Type-identity Constraint (`V is P`, two layers
+    `s/(t/V)` in both modes, one layer, a concrete top) is accepted before and after: selection substitutes `Self` with the selected
+    Place's Type, so the row's identity test holds. No receiver-fit relation is shared.
+  - **Moves** (Q13, Q17 class 3; against `claude/b-u6`@57aabce561, dev 9f63e36c9 + U6; cells `artifacts/units/r7p9/u10a-cells.md`):
+    acceptance (the Middle's A5 consent): n2code, t2, advv1, advv4, fr and oo from `NoApplicableOverload_Kd`; g4v, j5, v1, dictv,
+    dictr, usv and mix from `Unsupported_Kd`; oc from `UnprovenOriginRelation_Kd` (an inner ref restarts the dependency, 10.2).
+    Counted records:
+    - g4i, dicti, usi and mixi: `SharedPathAccess_Kd` at the index (from `Unsupported_Kd`);
+    - advi3: `UnprovenOriginRelation_Kd` at the return (from `NoApplicableOverload_Kd`).
+
+    Representation only (RP17): advv3, the nested pair receivers and ReachedThroughPairMembersVerify's `let v: ref/Node = x`.
+    Probes `artifacts/units/r7p9/u10a-twins/`, `u10a-review-twins/`; consent twins `u10a-consent/`.
+  - **Rejected:** a pair-top clause in TryPairReceiver; extending ReceiverThroughLayers' terminal set to Array or Dictionary (it
+    masks F1, design-u6.md (c)); a capability check in the row (the denial arm decides exclusive acquisition once).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -34709,7 +34747,8 @@ Closure row of `MirCases.Branch`).
     view after its UniqSlice test), so a core without Indexable keeps `NotIndexable_Kd`. Conservative: the shared read over a `ref`
     layer, which `TryPairReceiver` accepts, is inside it, and for a struct terminal the written calls bind where the operator is the
     limit (`x.index(0)` over `s/(ref/Pair)` and `s/(uniq/Pair)` (v7, v8) and `x.indexUniq(0)@follow = 5` (v10) bind; `x[0]` (v1) and
-    `x[0] = 5` (j5) are the limit). Removal: PLAN G1137 (R7-M72's Left (C2) stage).
+    `x[0] = 5` (j5) are the limit). Removal: PLAN G1137 (R7-M72's Left (C2) stage). Removed by R7-M207 (R7-P9 U10a): the
+    index's synthesized calls reach the through-layers row below a pair top layer.
   - **Moves** (Q13, Q17 class 3; against dev 7485fc1fae): acceptance (`Unsupported_Kd` to none; the Middle's A5 consent) i1, i2,
     j1, j2, j3, j6, v9i and U2-1's u21r, u21w, u21w5, u2e (`s/U`, `s/Bag`); counted records i3 (`InvalidAssignment_Kd`), j1x, j2x,
     v2, v4, v9x (`SharedPathAccess_Kd` at the index), j3x and j4 (`TypeMismatch_Kd` at the key, from `Unsupported_Kd` and
