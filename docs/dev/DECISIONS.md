@@ -29383,6 +29383,9 @@ Closure row of `MirCases.Branch`).
     terminals, projected or not) and this row (any other terminal, any top layer). `PairTerminalOf` stays, superseding this line for
     it (R7-M207: HIR `Layers` reads it for PairSubject's Subjects); the prepared branch's value-terminal use is settled by G1137's
     object half (U10b).
+    Amended by R7-M209 (R7-P9 U10b): closed. The prepared branch is removed; a receiver whose terminal below the layers is an
+    object kind takes the object-kind row there (AdaptInput's object-terminal arm), every other terminal the row. Left (C2) has
+    one site.
   - Amends BU-212's temporary structure ("such an exclusive receiver has no adaptation yet (PLAN G162's remainder)" and "The receiver
     half adapts for struct and Tuple terminals since PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`; other terminals are PLAN
     G1137)"): below a concrete top layer every terminal adapts; PLAN G1137 keeps a pair top layer and the `objuniq` terminal; the
@@ -30891,6 +30894,20 @@ Closure row of `MirCases.Branch`).
     (R7-M119's "Departs" line).
   - **E4e** (Q-820, 2026-11-27): R7-M123, the Owned conversion and Callable Origin-only records through `RecordConstraint`; the
     ratchet reaches Binding 1 → 0 (R7-N5's exit).
+  - **R7-P9 U10b commit 2** (D-1573, 2026-12-0x; PLAN G453 (remainder) (c), (d); F's P9-F8). E4a-4's rule holds for object
+    receivers: the receiver denial arm takes `objuniq/Self` too and records the written twin's denial through `RequireAcquisition`
+    alone (`h: rc/Meter`, `h.poke()`, and `r: ref/(obj/Meter)`, `r.poke()`: `SharedPathAccess_Kd` at the Place, from
+    `NoApplicableOverload_Kd` at the receiver; rows k3o, hs1, x1). The other refuser is already gone (R7-M209).
+    - Folded: `LendsHandle` at AdaptInput's object receiver arm, TryPayloadProjection and FormPayloadReceiver
+      (`Binding.ValueCalls.cs`, whose outcome AcquireValueCallee judges) becomes `OwnedLending(receiver: true,
+      fixedExpectation: false) == None`, its receiver rule; equal by code in both modes.
+    - Kept: LendsHandle's three fold steps in `PlaceAuthority` (a step reading its owner prefix's PathLend and publishing the
+      static root).
+    - Moves (Q13): k3o, hs1 and x1; pt2 and pgi (an `objuniq/Self` receiver through a pair layer whose weakest case is shared:
+      `SharedPathAccess_Kd` at the receiver); and the n = 0 rows G0 found moved, n2i2 (`r: objref/Node`, `r.poke()`) and pg0i
+      (`r: t/Node`, `t is objref or objuniq`), as counted records. `let h` over `obj/` (n2i1) keeps `InvalidAssignment_Kd`.
+      Measured on commit 2 (G0 `u10b-cells.md`): exactly these 7; no acceptance move. Q5: src +13 -12 (net +1), tests +36 -20
+      (net +16), total net +17.
 - **R7-M96 A nested signature's per-call relation is that signature's declaration row (R7-O3 O3-B c1, PLAN G216 (b)'s U-O3)**
   (Front, 2026-11-23; Major, an acceptance mover; Q-727, D-1206; design `front\notes\restart10\o3\design-o3.md` §6.2, §7.1, §8, §10
   (O3-B), the independent design review `o3\review-o3.md` ACCEPT WITH CONDITIONS (C1-C4, C7), F's rulings O3-1, O3-2 and O3-6 to O3-9;
@@ -34572,7 +34589,7 @@ Closure row of `MirCases.Branch`).
     - an object Borrow: FollowOrigin. A Copy of an `objref` keeps the view's Origin; a Reborrow of a view is contained in the
       view and the layers reaching it, an exclusive layer and a field included; a handle lends its object from its Place;
     - the typed case route's object Borrow of a pair Place: that Place's (PlaceOrigin), which every case's view outlives (15.3.4).
-  - Readers: AdaptedType's cases (the shorthand's family), the typed case route, AdaptObjectBorrow (its non-receiver arms), and
+  - Readers: AdaptedType's cases (the shorthand's family), the typed case route, AdaptObjectBorrow (every arm since R7-M209, which removed its receiver arm), and
     FitsResult's outer fit, the only reader for a written case target (`q@s/Node`). FitsResult's fit (R7-M199) now covers value
     and object Borrows alike. The shorthand's value application keeps SlotOrigin, because its cases are value Borrows.
   - Rejected:
@@ -34770,6 +34787,72 @@ Closure row of `MirCases.Branch`).
     cross-view sharing); a `Kind == Closure` arm (nested Items' inherited arguments are read the same way, and BU-222's summary
     covers both); for A5's stored raw layer, waiting for A3a (it delays plainEndOk's wrong-code fix by at least three windows plus
     B1b) and gating on WrittenAt (a symptom fix).
+```
+- **R7-M209 A receiver whose terminal below safe layers is an object kind takes the object-kind row there** (Back, 2026-12-02;
+  PLAN G1137's object half, G179 (5); R7-P9 U10b; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10b.md`) SPEC
+  7.3.3, 3.4.3, 13.5.5, 15.6.3. Closes R7-M72's Left (C2).
+  - **Rule.** Selection through a Receiver Expression's safe value-reference layers stops at an object handle or view (3.4.3).
+    For a receiver Type of 7.3.3's table (`ref`, `uniq`, `objref`, `objuniq` of the selected Type), AdaptInput's object-terminal
+    arm (`Binding.ArgumentOperations.cs`) reads the through-layers row's walk (`LayerBelow`, `LayersTerminal`). At an object
+    terminal that is not the receiver's own referent:
+    - it forms the object borrow the layers reach, `objuniq` where `ExclusivelyAcquirable` grants it and `objref` otherwise (a
+      denied exclusive receiver is the denial arm's, R7-M171), with Origin `FollowOrigin` through the walk's layers (15.6.3);
+    - it adapts that borrow by the existing object column, as a stored view (the object receiver arm, TryPayloadProjection,
+      AdaptObjectBorrow's view arm);
+    - it records the result as the read through the layers (`ReferenceRead`; `BaseBorrow` for a projected member) with that
+      Origin;
+    - under a followed pair top layer it publishes the layer's admitted set through the row's one write (`RecordLayersFollow`),
+      and the walk's end is the row's one end relation (`ReachesReferent`).
+    The per-case object pair arm (PLAN G762) reads the same walk's terminal: an object pair below the layers is adapted to an
+    object-borrow receiver case by case on the complete Type (`CaseType`), each case's concrete terminal by this arm, so every
+    n has n = 0's verdict (where every case adapts, G762's located `Unsupported_Kd`); a `ref/Self` or `uniq/Self` receiver at a
+    pair terminal takes this arm with the pair's weakest case, as at n = 0.
+    `BindPropertyCall`'s object-receiver limit (a non-`ref` accessor receiver) reads the same walk's terminal, so a setter or
+    update through layers over an object is the limit its one-layer twin is (`Unsupported_Kd`).
+  - **Removed:**
+    - AdaptInput's prepared-receiver branch. Its struct and Tuple readers take U10a's row; projected ones take the final block
+      (BaseBorrow, as before); `objref` terminals take this arm.
+    - `AdaptObjectBorrow`'s receiver arm: its slot Borrow with Origin `PlaceOrigin`, and its exclusive refusal, which
+      `ExclusivelyAcquirable`'s mode and the view arm replace. This answers U9b's N1: the receiver's Borrow reads BorrowOrigin's
+      object row (`FollowOrigin`).
+  - **Kept:** `ReceiverThroughLayers`, selection's in-place read (fields, HIR). Only AdaptInput's reading of it goes.
+  - **Fix f1** (M's A5 phase 2; SPEC 7.3.3's base row, 9.6.1, 12.7): AdaptInput's object receiver row (shared on dev) projects an
+    object input's receiver to the base declaring a `uniq/Self` member exclusively too (`uniq/B` BaseBorrow, the original
+    permission), the object lent as a payload is (`LendsObjectReceiver`, TryPayloadProjection's rule as one member). The call then
+    meets PLAN G1117's post-selection proof, its located `Unsupported_Kd`, as a value input does. Moves: f1v, f1x1, f1xo
+    (`NoApplicableOverload_Kd` on the object-terminal arm's head) back to G1117's limit; f1x0, f1x0o (n = 0 `var x = L.init()@obj`,
+    `x: objuniq/L`) from the pre-existing `NoApplicableOverload_Kd` to G1117's limit; the same pre-existing conservative errors on
+    other object inputs, to G1117's limit at the same place (`NoApplicableOverload_Kd`: an obj Field below an `objuniq` view,
+    `w.inner.bump()`, and a temporary obj handle, `(L.init()@obj).bump()`; `InvalidAssignment_Kd`: a base custom Property's
+    compound update through a `var` of obj, `x.computed += 1`; twins `artifacts/units/r7p9/u10b-fix-twins/rv-owx`, `rv-tmp`,
+    `rv-upd0`); a base `uniq/Self` setter through a `var`
+    of obj keeps G1117's limit, its location moving from the receiver (R7-M171's catch-all) to the access. An exclusive receiver
+    of an open payload's own member stays `NoApplicableOverload_Kd` (G1722).
+  - **Moves** (Q13, Q17 class 3; against `claude/b-u10a`@9bf3aef81b, dev 9f63e36c9 + U6 + U7a + U10a; probes `artifacts/units/r7p9/u10b-twins/`):
+    - Acceptance (the Middle's A5 consent), from `NoApplicableOverload_Kd`: s7, c11, c11l, c11op, c11g, wrg, hb, hp2, hk2, vk
+      and y2; pt1 and pt3 (an object receiver below a followed pair top layer); x3cv (a shared read through a shared Array path);
+      v1-v9 (object-kind receivers through layers, results within the met Origin); pg1 (a `ref/Self` receiver through `uniq` to
+      an object pair).
+    - Acceptance, from `TypeMismatch_Kd`: s5 and ag.
+    - Records: `as` and y1 (valid; a setter or update through `uniq/(obj/Meter)`) from `TypeMismatch_Kd` to `Unsupported_Kd`;
+      pg1v (valid; an `objref/Self` receiver through `uniq` to an object pair) from `NoApplicableOverload_Kd` to G762's
+      `Unsupported_Kd`, as its n = 0 twin.
+    - Records, invalid programs: i1-i9 from `NoApplicableOverload_Kd` to `UnprovenOriginRelation_Kd` (a result through layers
+      contained in each up to the first shared one); d2b from `NoApplicableOverload_Kd` to `ComparisonLoanConflict_Kd` (the
+      result keeps the layers' Loan on the owner).
+    - Origin only (no census record moves): a projected object receiver or an `objref` terminal through layers, and a handle
+      below one layer at `objref/Self` or `objuniq/Self`.
+    - Measured on commit 1 (403ec6b125; G0 `artifacts/units/r7p9/u10b-cells.md`): exactly the moves above, 39 programs; ruling
+      2's twins `uniq/(t/Node during k)` at `objref/Node` and `objuniq/Node` are I and keep `NoApplicableOverload_Kd` (C-a); the
+      diagnostic snapshot on 26fe0e005 has 0 differences. Q5: src +63 -32 (net +31), tests +71 -7 (net +64), total net +95.
+  - **Rejected:**
+    - an object case inside the through-layers row (a second copy of the object column);
+    - widening `ReceiverThroughLayers` to elements (R7-M72's Rejected);
+    - the n = 0 object arms reading `LendFold(source)` below a dereference (judges the slot, not the handle Place);
+    - publishing an object-terminal fact on the operation for `BindPropertyCall` (a new column for one limit);
+    - the object-terminal arm handing a pair terminal to the recursion as the pair it is (a second input form beside the reached
+      object borrow; a concrete terminal handed as it is loses the path's mode and lends from the slot);
+    - leaving pair terminals below layers rejected by the Reborrow's `ref/(t/T)` (a class 3 the per-case arm's guard removes).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
