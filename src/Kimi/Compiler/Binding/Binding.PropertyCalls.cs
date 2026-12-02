@@ -327,7 +327,7 @@ public sealed partial class Binding
                     this.Fail(node, proof == ConstraintProof.Unknown ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, proof == ConstraintProof.Unknown);
                     return false;
                 }
-                else if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
+                else if (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                     return false;
