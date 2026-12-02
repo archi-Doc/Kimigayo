@@ -34502,7 +34502,7 @@ Closure row of `MirCases.Branch`).
     - An original `s/T` target carries the binder's `o` (BU-27), so a Borrow of a local at it is Refuted
       (`inner(x@(s/T), 2)`: `UnsatisfiedOriginRelation_Kd`; the valid form is the shorthand `x@s`).
     - A target with no outer Origin yet has none to fit: a typed borrow's pattern (SuppressOuter).
-  - Object Borrow rows keep the target's Origin (PLAN G1692, U9b).
+  - Amended by R7-M201 (PLAN G1692): the outer Origin is BorrowOrigin's for value and object Borrows alike; SlotOrigin is its value arm.
   - Rejected:
     - identity for the written target (R7-M176's rejection);
     - one covariant walk of the whole borrow (it relaxes 13.5.6's exact referent);
@@ -34540,6 +34540,23 @@ Closure row of `MirCases.Branch`).
     - a `receiver` bool or optional receiver on `BindSelectedRequirement` (a steering parameter);
     - marking the Subject in `AcquireSubject` (not a call's property);
     - keeping `crossed` for the member entry alone (a clause for one form).
+- **R7-M201 One owner of the Origin an adaptation's Borrow takes: BorrowOrigin** (2026-12-02; Back, Binding; R7-P9 U9b, PLAN
+  G1692; Major, an acceptance mover, the Middle's A5 consent; design `artifacts\units\r7p9\design-u9b.md`) SPEC 13.5.6, 15.3.4,
+  15.6.3, 15.6.5.
+  - Rule: `BorrowOrigin(value, operand, semantics)` in Binding.PlaceOrigins.cs gives the Origin of an adaptation's Borrow of
+    `value`, whose Type in the case judged is `operand`. It reads the existing primitives:
+    - a value Borrow: the borrowed slot's (SlotOrigin);
+    - an object Borrow: FollowOrigin. A Copy of an `objref` keeps the view's Origin; a Reborrow of a view is contained in the
+      view and the layers reaching it, an exclusive layer and a field included; a handle lends its object from its Place;
+    - the typed case route's object Borrow of a pair Place: that Place's (PlaceOrigin), which every case's view outlives (15.3.4).
+  - Readers: AdaptedType's cases (the shorthand's family), the typed case route, AdaptObjectBorrow (its non-receiver arms), and
+    FitsResult's outer fit, the only reader for a written case target (`q@s/Node`). FitsResult's fit (R7-M199) now covers value
+    and object Borrows alike. The shorthand's value application keeps SlotOrigin, because its cases are value Borrows.
+  - Rejected:
+    - one walk over a pair operand (FollowedSlot takes an `obj` case as a dereferenced shared case, so `obj or objref` would get
+      the pair's Origin; FollowedSlot is read only where a path crosses a pair layer, as on dev, and U9b adds no such reader);
+    - an Origin computed once by the caller (a view's case Origin depends on whether that case is shared or exclusive);
+    - keeping `source.Origin` for a view (it drops the layers reaching the view, so the class 1 fld-objs stays).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
