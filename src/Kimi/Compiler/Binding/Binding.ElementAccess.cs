@@ -45,7 +45,8 @@ public sealed partial class Binding
     // borrowed receiver; no owned root holds it.
     private bool IsSharedElement(Koto source) => source is IndexKoto { Right: not RangeKoto } element &&
         (HirTables.TypeOf(element.Left)?.Kind == BoundTypeKind.Slice || this.AccessType(element.Left)?.SafeReferent is { Kind: BoundTypeKind.FixedArray } ||
-            HirTables.TypeOf(element.Left)?.SafeReferent is { Kind: BoundTypeKind.Array or BoundTypeKind.Dictionary } ||
+            (this.CollectionBelowLayers(element.Left, HirTables.TypeOf(element.Left)) is { } collection &&
+                (collection.Kind == BoundTypeKind.Slice || this.LayerAuthority(element.Left, []) is not null)) ||
             (HirTables.TypeOf(element.Left)?.Kind is BoundTypeKind.Array or BoundTypeKind.FixedArray && this.ReachesThroughBorrow(element.Left)));
 
     // SPEC 3.4.3, 4.7.1, 4.8.2 (PLAN G179): the built-in collection (fixed array, Slice, Array or Dictionary) an index or metadata

@@ -59,14 +59,10 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through every safe value-reference layer to the sequence (ReadTerminal, as an
+        // element's CollectionBelowLayers); a raw pointer or an object handle is not followed.
         var receiver = this.BindNode(source.Left, scope);
-        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through safe value references to the sequence; a raw pointer or
-        // an object handle is not followed.
-        var layers = 0;
-        for (; receiver?.SafeReferent is { } referent; layers++)
-        {
-            receiver = referent;
-        }
+        receiver = this.ReadTerminal(receiver, scope) ?? receiver;
 
         var utf8 = receiver?.Symbol?.LibraryDeclaration == KimiDeclarationId.Utf8Slice;
         if (!utf8 && receiver?.Kind is not (BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary))
@@ -83,10 +79,9 @@ public sealed partial class Binding
             BuiltinForm.Capacity => receiver!.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary,
             _ => true,
         };
-        if (!valid || layers > 1)
+        if (!valid)
         {
-            // Metadata through more than one reference layer is not implemented.
-            result = this.Fail(source, valid ? BindingFailure.Unsupported : BindingFailure.MissingName, valid);
+            result = this.Fail(source, BindingFailure.MissingName, false);
             return true;
         }
 

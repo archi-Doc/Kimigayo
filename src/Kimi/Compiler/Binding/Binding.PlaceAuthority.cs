@@ -596,7 +596,7 @@ public sealed partial class Binding
             // SPEC 4.7.1: a user index publishes a Place, whatever its key; a range selection of a sequence is a value (SPEC 4.8.2).
             IndexKoto index => this.IsUserIndex(index) || (!this.IsSlicing(index) &&
                 (index.Left.BoundType?.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary ||
-                index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary })),
+                this.CollectionBelowLayers(index.Left, index.Left.BoundType) is not null)),
             _ => false,
         };
     }
@@ -757,9 +757,11 @@ public sealed partial class Binding
             return !exclusive;
         }
 
-        if (node is IndexKoto index && index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary })
+        if (node is IndexKoto index && this.CollectionBelowLayers(index.Left, index.Left.BoundType) is { } collection)
         {
-            return !exclusive || index.Left.BoundType!.Semantics == SemanticsKind.Uniq;
+            // SPEC 3.4.3, 4.8.2, 13.5.5: lent past every layer of its receiver's own Type, as a stored Field (LendsPart); a Slice's
+            // element shared.
+            return collection.Kind == BoundTypeKind.Slice ? !exclusive : this.LendsPart(index.Left, owner, scope, exclusive, out staticRoot);
         }
 
         if (node is MemberAccessKoto element && this.TryBorrowedTupleElement(element, out _, out _))
@@ -833,11 +835,11 @@ public sealed partial class Binding
         return lent.Lends || this.WritableTemporary(owner);
     }
 
-    // SPEC 3.4.3, 13.5.5: whether a stored Field or a Tuple element is lent in a mode past every layer of its receiver's own Type (one
-    // or several, as selection reached it; PLAN G1122): past an exclusive layer, a pair layer admitting only uniq included, in either
-    // mode; past another reference, view or raw pointer shared; an owned receiver, also past a pair layer admitting owner, as the
-    // receiver Place lends it (owner, the receiver's prefix in the lending fold: LentOwner). A shared layer on the path above the
-    // receiver is the fold's (Lends).
+    // SPEC 3.4.3, 13.5.5: whether a stored Field, a Tuple element or an element of the collection below them (Lends) is lent in a mode
+    // past every layer of its receiver's own Type (one or several, as selection reached it; PLAN G1122): past an exclusive layer, a pair
+    // layer admitting only uniq included, in either mode; past another reference, view or raw pointer shared; an owned receiver, also
+    // past a pair layer admitting owner, as the receiver Place lends it (owner, the receiver's prefix in the lending fold: LentOwner). A
+    // shared layer on the path above the receiver is the fold's (Lends).
     private bool LendsPart(Koto receiver, PathLend? owner, BindingScope scope, bool exclusive, out Koto? staticRoot)
     {
         staticRoot = null;

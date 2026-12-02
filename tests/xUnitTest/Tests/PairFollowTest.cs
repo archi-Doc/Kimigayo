@@ -862,7 +862,8 @@ public class PairFollowTest
         Assert.Contains(DiagnosticCode.TypeMismatch_Kd, Codes(c));
     }
 
-    // PLAN G647 (SPEC 3.4.3, 7.3, 13.5.5): a selection (a user index included: 4.7.1, PLAN G179), a `for` Subject, arithmetic and a Case Pattern follow every qualifying pair
+    // PLAN G647 (SPEC 3.4.3, 7.3, 13.5.5): a selection (a user index and a built-in sequence's element and length included: 4.7, 4.7.1,
+    // PLAN G179), a `for` Subject, arithmetic and a Case Pattern follow every qualifying pair
     // layer, past the 16 and 32 layers the walks once counted: the valid form has no record through Binding, HIR and the MIR builder,
     // and its invalid twin the record it has through 2 layers. One form goes past 64: the named Origins of 65 pair layers cost 5 to 8
     // seconds a program (the Origin proof's work, not a layer walk: PLAN G647's design section 7).
@@ -890,6 +891,10 @@ public class PairFollowTest
     [InlineData("borrow", 33)]
     [InlineData("index", 17)]
     [InlineData("index", 33)]
+    [InlineData("seq", 17)]
+    [InlineData("seq", 33)]
+    [InlineData("length", 17)]
+    [InlineData("length", 33)]
     public void EveryQualifyingPairLayerIsFollowed(string form, int layers) => TypeDagScalingTest.AssertLayeredTwins(form, true, layers);
 
     // Q20 B1 (D-827; SPEC 13.5.5, 3.6): through any number of owner-case `@follow`s of a newly owned temporary, a part of its Temporary
