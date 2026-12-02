@@ -447,6 +447,7 @@ public partial class KimiLibraryShapeTest
             // A per-pass scratch, pool or cache both passes use (G949 S1-r1b; O9, rulings 152 and 178): the program pass's after a Bind.
             ["Binding.enumeratePool"] = Rule.Program, // Enumerate's lists of one outermost request, lent by position, all free at its end.
             ["Binding.resultPool"] = Rule.Program, // The result contexts a pass rents by its cursor, which each pass's reset sets back to 0.
+            ["Binding.requirementPool"] = Rule.Program, // The pass-local requirement groups (member lookups and pinned requirement callees), which each pass's ResetContracts rewinds.
             ["Binding.identityPool"] = Rule.Program, // The free identity tables each capability epoch's end returns (ResetIdentityClasses).
             ["Binding.inlineSummaries"] = Rule.Program, // ValidateInlineLayouts' summaries, emptied at its start in each pass.
             ["Binding.inlineSummaryPool"] = Rule.Program, // Their pool: its live prefix is inlineSummaries' values (AssertLivePrefix).

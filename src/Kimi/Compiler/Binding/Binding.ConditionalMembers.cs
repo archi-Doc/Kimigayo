@@ -23,14 +23,13 @@ public sealed partial class Binding
     // owning inverse: a bound reference's Type, a declaration's SelfType); otherwise the callee's published declaring Type, an import's
     // environment or the owner's own Type; null where none. It is an image of the call, so it is decided in normal form in the caller's
     // scope (ContractType, selfcall SF-18): the frame's seeded container slots and every Declaring read meet one normal value.
-    private BoundType? CallDeclaringType(Koto callee, BindingSymbol member, BindingSymbol? contract, BindingScope scope)
-        => (contract is { } requirementContract ? this.ContractReferenceType(requirementContract)
-            : callee is FormattingKoto { DeclaringType: { } formattingType } ? formattingType
-            : callee is SyntheticKoto { DeclaringType: { } syntheticType } ? syntheticType
-            : callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
-            : this.ImportedEnvironment(callee) is { } environment ? environment
+    private BoundType? CallDeclaringType(in CallEvaluation evaluation, BindingSymbol member, int index)
+        => (evaluation.RequirementContractOf(index) is { } requirementContract ? this.ContractReferenceType(requirementContract)
+            : evaluation.Target.DeclaringType is { } pinnedType ? pinnedType
+            : evaluation.Callee is MemberAccessKoto access && this.memberSelections.TryGetValue(access, out var selection) ? selection.DeclaringType
+            : this.ImportedEnvironment(evaluation.Callee) is { } environment ? environment
             : this.HoldingType(member) is { } holder && (holder.Declaration is StructKoto or EnumKoto || holder.Schema is { GenericSlots.Count: > 0 }) ? this.SelfType(holder) : null)
-            is { } declaringType ? this.ContractType(declaringType, scope) : null;
+            is { } declaringType ? this.ContractType(declaringType, evaluation.Scope) : null;
 
     // SPEC 6.1.3 (DECISIONS R7-M153, BU-182): the declaration whose occurrence a callee's substitution holds as its declaring Type: a
     // member's scope's owner; for a function declared in a body, its chain's Container (none at a module's root), the enclosing

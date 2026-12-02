@@ -61,8 +61,9 @@ public sealed partial class Binding
         }
 
         var generic = (GenericsKoto)call.Method;
-        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source, null);
+        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null);
+        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source);
+        (call.CallStorage ??= new()).Pin = new(factory, null, null, Unrestricted: true);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;
         this.ResetSynthetic(generic);
         this.ResetSynthetic(call);
