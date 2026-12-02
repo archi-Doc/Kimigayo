@@ -818,12 +818,13 @@ public sealed partial class Binding
     // occurrences' judgments read declaration verdicts decided after the bodies, so ValidateConstraintUses demands them first.
     private Koto? FailedWrittenType(Koto node)
     {
-        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto)
+        // A call's written Types are its written callee's; a pinned call has none (DECISIONS R7-M210).
+        if (this.RecordedState(node) == BindingState.Invalid || IsWrittenType(node) || node is DeclarationKoto and not PropertyKoto ||
+            (node is InvocationKoto invocation ? invocation.Method : node) is not { } syntax)
         {
             return null;
         }
 
-        var syntax = node is InvocationKoto invocation ? invocation.Method : node;
         if (IsWrittenType(syntax))
         {
             return this.FailedPart(syntax);

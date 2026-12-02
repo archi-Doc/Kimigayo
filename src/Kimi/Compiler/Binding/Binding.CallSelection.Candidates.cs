@@ -444,13 +444,13 @@ public sealed partial class Binding
             }
 
             var receiver = solution.Receiver;
-            if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method)) is not (MemberAccessKoto or RequirementCalleeKoto or FormattingKoto { Operation: FormattingOperation.Callee } or SyntheticKoto))
+            if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method!)) is not (MemberAccessKoto or RequirementCalleeKoto or FormattingKoto { Operation: FormattingOperation.Callee } or SyntheticKoto))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
             var receiverSlot = receiver is null ? -1 : function.BoundSymbol!.ReceiverIndex;
-            var receiverPath = receiver is not null && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method)) is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
+            var receiverPath = receiver is not null && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method!)) is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
             if (receiver is not null)
             {
                 if (receiverSlot < 0 || receiver.BoundType is not { } receiverType)

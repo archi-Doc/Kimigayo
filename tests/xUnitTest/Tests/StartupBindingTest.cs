@@ -329,7 +329,7 @@ public class StartupBindingTest
         var main = GetMain(c);
         var bodyCall = Assert.IsType<InvocationKoto>(main.ExpressionBody);
         Assert.Equal("A", Assert.IsType<GroupKoto>(bodyCall.CallOf()!.Target.Declaration.Parent).Name);
-        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method.ToString() == "main");
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method!.ToString() == "main");
         Assert.Same(main.SymbolOf(), call.CallOf()!.Target);
         Assert.Same(c.Kotonoha.SourceDocuments[0], main.CodeContext.SourceDocument);
     }
@@ -617,7 +617,7 @@ public class StartupBindingTest
             Assert.NotEqual(HirCompletion.Unset, HirTables.CompletionOf(argument));
         }
 
-        Assert.Equal(HirCompletion.Unset, HirTables.CompletionOf(call.Method));
+        Assert.Equal(HirCompletion.Unset, HirTables.CompletionOf(call.Method!));
     }
 
     [Theory]

@@ -46,8 +46,8 @@ public sealed partial class Binding
     internal static string TransferDestination(Koto place)
         => Destination(place) switch
         {
-            InvocationKoto call when ReferenceEquals(KotoHelper.UnwrapParentheses(call.Method), KotoHelper.UnwrapParentheses(place)) => "its call",
-            InvocationKoto call => call.Method is MemberAccessKoto member ? member.Right.ToString() : call.Method.ToString(),
+            InvocationKoto { Method: { } method } when ReferenceEquals(KotoHelper.UnwrapParentheses(method), KotoHelper.UnwrapParentheses(place)) => "its call",
+            InvocationKoto { Method: { } method } => method is MemberAccessKoto member ? member.Right.ToString() : method.ToString(), // A pinned call names none.
             VariableKoto variable => $"the binding {variable.NameKoto.IdentifierName}",
             ReturnKoto => "the result",
             ArrayLiteralKoto or TupleLiteralKoto or DictionaryLiteralKoto => "the element",

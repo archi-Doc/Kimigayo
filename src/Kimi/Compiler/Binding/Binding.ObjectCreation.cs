@@ -60,7 +60,7 @@ public sealed partial class Binding
             conversion.CreationStorage = call;
         }
 
-        ((SyntheticKoto)call.Method).Resolve(factory);
+        ((SyntheticKoto)call.Method!).Resolve(factory);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(factory, null, null, Unrestricted: true, plan.PinnedTypes([source]), null);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;

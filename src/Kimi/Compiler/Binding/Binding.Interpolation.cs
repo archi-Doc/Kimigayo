@@ -79,7 +79,7 @@ internal sealed class BoundFormatting(Koto root)
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var callee = (FormattingKoto)call.Method;
+        var callee = (FormattingKoto)call.Method!;
         callee.BoundSymbol = target;
         callee.BoundMeaning = null;
         binding.ClearFailure(callee);
@@ -169,7 +169,7 @@ public sealed partial class Binding
         }
 
         plan.Outcome = this.FormattingCall(syntax, KimiDeclarationId.WriterStatus, [plan.Writer], scope, writerType);
-        Complete(source.Method, BoundType.Unit);
+        Complete(source.Method!, BoundType.Unit); // The written $tryWrite.
         Complete(source, plan.Outcome.BoundType);
         return Complete(syntax, valid ? plan.Outcome.BoundType : null);
     }

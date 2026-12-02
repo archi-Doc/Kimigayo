@@ -104,7 +104,7 @@ public sealed partial class Binding
             return this.SelectFromGroup(call, null, null, pin, pinned, !this.PrepareCallArguments(call, scope, pinned), scope, expected);
         }
 
-        var callee = call.Method;
+        var callee = call.Method!; // A call with no pin has its written callee (InvocationKoto's contract).
         var generic = callee as GenericsKoto;
         if (generic is not null)
         {
@@ -503,7 +503,7 @@ public sealed partial class Binding
                 return Complete(call, null);
             }
 
-            Complete(((MemberAccessKoto)call.Method).Left, selectedType);
+            Complete(((MemberAccessKoto)call.Method!).Left, selectedType);
         }
 
         // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its

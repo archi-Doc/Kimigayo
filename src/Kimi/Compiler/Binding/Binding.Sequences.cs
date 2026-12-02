@@ -304,7 +304,7 @@ public sealed partial class Binding
         else
         {
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
+            this.ResetSynthetic(written);
             this.ResetSynthetic(name);
         }
 
@@ -410,8 +410,9 @@ public sealed partial class Binding
         Complete(plan.Iterator, iterator);
         Complete(plan.Receiver, iterator);
         this.ResetSynthetic(plan.Next);
-        this.ResetSynthetic(plan.Next.Method);
-        this.ResetSynthetic(((MemberAccessKoto)plan.Next.Method).Right);
+        var step = (MemberAccessKoto)plan.Next.Method!; // BoundIteration's member callee.
+        this.ResetSynthetic(step);
+        this.ResetSynthetic(step.Right);
         return this.BindSynthesizedCall(source, plan.Next, plan.Scope);
     }
 

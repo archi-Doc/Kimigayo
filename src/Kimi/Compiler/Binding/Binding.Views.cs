@@ -76,7 +76,7 @@ public sealed partial class Binding
 
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        ((SyntheticKoto)call.Method).Resolve(member);
+        ((SyntheticKoto)call.Method!).Resolve(member);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(member, receiver, source.Left, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);

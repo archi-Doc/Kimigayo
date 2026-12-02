@@ -110,7 +110,7 @@ public sealed partial class Binding
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
     {
-        var inner = KotoHelper.UnwrapParentheses(call.Method);
+        var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
     }

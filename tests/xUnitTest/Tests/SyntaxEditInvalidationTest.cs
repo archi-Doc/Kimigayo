@@ -120,7 +120,7 @@ public class SyntaxEditInvalidationTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
         var call = Call(c);
         var current = call.ArgumentNodes[0];
-        var replacement = self ? current : call.Method;
+        var replacement = self ? current : call.Method!;
         var version = c.Kotonoha.Syntax.Version;
         Assert.Throws<InvalidOperationException>(() => KotoHelper.Replace(call, current, replacement));
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);

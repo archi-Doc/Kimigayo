@@ -120,7 +120,7 @@ public class InheritedReceiverBindingTest
         Assert.NotNull(plan.BasePath!.Parent);
         Assert.Equal("Base", plan.BasePath.Type.Symbol!.Name);
         Assert.Equal("i32", plan.BasePath.Type.Components[0].Name);
-        Assert.Same(((MemberAccessKoto)call.Method).Left, plan.Source);
+        Assert.Same(((MemberAccessKoto)call.Method!).Left, plan.Source);
         Assert.Same(plan.SourceType!.Origin, plan.ParameterType!.Origin);
         Assert.Equal(expected != "ref", c.Binding.Issues.Any(x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.Unsupported_Kd));
         Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.UnprovenConstraint_Kd);
@@ -370,7 +370,7 @@ public class InheritedReceiverBindingTest
         Assert.True(c.Bind().IsComplete, Describe(c));
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Single(x => x.Method is MemberAccessKoto);
         var plan = call.CallOf()!;
-        Assert.Same(((MemberAccessKoto)call.Method).Left, plan.ReceiverOperation.Source);
+        Assert.Same(((MemberAccessKoto)call.Method!).Left, plan.ReceiverOperation.Source);
         Assert.IsType<InvocationKoto>(plan.ReceiverOperation.Source);
         Assert.Same(call.ArgumentNodes[0], plan.ArgumentOperations[0].Source);
         Assert.Equal(1, plan.ReceiverOperation.ParameterIndex);

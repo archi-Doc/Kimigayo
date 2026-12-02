@@ -296,7 +296,7 @@ public sealed partial class Binding
 
         var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
-        ((SyntheticKoto)call.Method).Resolve(target);
+        ((SyntheticKoto)call.Method!).Resolve(target);
 
         // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
         call.CallStorage!.Pin = new(target, null, null, Unrestricted: true, call.CallStorage.PinnedTypes([key]), null);
@@ -540,7 +540,7 @@ public sealed partial class Binding
         }
 
         var target = this.PositionSyntaxMember(name);
-        ((SyntheticKoto)call.Method).Resolve(target);
+        ((SyntheticKoto)call.Method!).Resolve(target);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes(firstType is null ? secondType is null ? [] : [secondType] : secondType is null ? [firstType] : [firstType, secondType]), null);
 
