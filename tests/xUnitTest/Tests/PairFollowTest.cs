@@ -648,7 +648,7 @@ public class PairFollowTest
     // in the operand needs it exclusively writable (a let binding or an owned parameter is not), no case offers Take, and a uniq
     // reference stored in the operand still grants Write through it. A user index selects through the layer (3.4.3, 4.7.1), as a
     // Dictionary or UniqSlice index and a constrained Type-parameter or enum terminal do, also below a pair top layer over a ref or uniq
-    // layer (PLAN G1137, DECISIONS R7-M<m>). With owner admitted, `@follow` of a newly owned temporary selects its whole Temporary Place
+    // layer (PLAN G1137, DECISIONS R7-M207). With owner admitted, `@follow` of a newly owned temporary selects its whole Temporary Place
     // (P itself, SPEC 3.6: exclusively writable), a valid target no lowering writes whole yet: the located limit, also parenthesized and
     // for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case shares it. PLAN G1112
     // (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
@@ -662,7 +662,7 @@ public class PairFollowTest
     // exclusive borrow through a shared case or layer or of a parameter's owned root invalid. PLAN G147 (2) (c) (R7 plan Z22; labels
     // from SPEC 3.4.3, 7.3.3, 13.5.5, 8.15): an exclusive receiver of a Type parameter below a concrete top layer, `uniq/(uniq/U)`,
     // `uniq/(s/U)` under `s is uniq` and an element storing `uniq/(uniq/U)`, is one exclusive reference through the layers; a shared
-    // layer or case is invalid. PLAN G1137's pair-top half (R7-M<m>; labels from SPEC 3.4.3, 7.3.3, 10.2, 13.5.5, 15.6.3): a receiver, an
+    // layer or case is invalid. PLAN G1137's pair-top half (R7-M207; labels from SPEC 3.4.3, 7.3.3, 10.2, 13.5.5, 15.6.3): a receiver, an
     // index or a fixed ref/U argument below a pair top layer over a ref or uniq layer is one reference through the layers, as its concrete
     // twin is: valid where every case and layer grants the access; a shared case or layer is invalid for an exclusive one, an owner case
     // of a let parameter too, and the result depends on the layers 10.2 meets (an inner ref restarts it; uniq layers keep the outer one).
@@ -731,7 +731,7 @@ public class PairFollowTest
     [InlineData("func g<s/T, t/U>(value: s/T, other: t/U, x: s/(t/Collection<i32> during b))\n    s is uniq\n    t is ref or uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: uniq/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", null)]
     [InlineData("func g<s/T>(value: s/T, x: ref/(s/(uniq/Collection<i32> during b) during c))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
-    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", null)] // R7-M<m>, Q13: was Unsupported_Kd
+    [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", null)] // R7-M207, Q13: was Unsupported_Kd
     [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is uniq\n    x[0] = 5", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData("func g<s/T>(value: s/T, x: s/(ref/Collection<i32> during b))\n    s is owner or uniq\n    let y = x[0]", null)]
     [InlineData("func g<s/T>(value: s/T, x: s/(uniq/Collection<Q> during b))\n    s is uniq\n    x[0].bumpW()", null)]
@@ -1031,7 +1031,7 @@ public class PairFollowTest
     // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does. A
     // `for` below such a pair, Shared or Exclusive, calls its entry on the Subject as the written call does, over an Array and over a
     // user Type alike (SPEC 14.6.2; PLAN G179 (3): the Exclusive entry's receiver is acquired through every layer). PLAN G1137's
-    // pair-top half (R7-M<m>; SPEC 3.4.3, 7.3.3, 10.2, 15.6.3): a receiver and a fixed ref/U argument below a pair top layer over a ref
+    // pair-top half (R7-M207; SPEC 3.4.3, 7.3.3, 10.2, 15.6.3): a receiver and a fixed ref/U argument below a pair top layer over a ref
     // or uniq layer are one reference read, as their concrete twins are: an inner ref restarts the result's dependency, an owner case
     // adds none. Its object half (SPEC 7.3.3, 13.5.5): an object receiver below a pair top layer over an owning handle, or below a uniq
     // layer over an object pair layer, takes the object-kind row at that terminal.
