@@ -57,7 +57,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [InlineData("arc", "Item", "Item")] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
     [InlineData("rc", "Item<T>", "Item<i32>")] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
     [InlineData("arc", "Item<T>", "Item<i32>")] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
-    public void ExclusiveReceiversRetainTheirRequiredType(string mode, string declaration, string receiver)
+    public void ACountedPayloadDeniesAnExclusiveObjectReceiverAtItsHandle(string mode, string declaration, string receiver)
     {
         var text = $"struct {declaration}\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: {mode}/{receiver}) => value.edit()";
         var result = Report(text);
@@ -102,7 +102,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
 
     // SPEC 7.3.3, 13.5.5, 15.6.2 (PLAN G453 (d)): an `objuniq/Self` receiver reached through a shared layer or an objref view is denied
     // at its receiver Place as its written twin `r@follow@objuniq` is (R7-M<m>, Q13 (recode): the implicit forms were
-    // NoApplicableOverload_Kd at the call). The rc handle's form is ExclusiveReceiversRetainTheirRequiredType's.
+    // NoApplicableOverload_Kd at the call). The rc handle's form is ACountedPayloadDeniesAnExclusiveObjectReceiverAtItsHandle's.
     [Theory]
     [InlineData("r: ref/(obj/Item)", "r.edit()", "r")]
     [InlineData("r: ref/(obj/Item)", "r@follow@objuniq.edit()", "r@follow")]

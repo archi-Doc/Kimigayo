@@ -11,7 +11,8 @@ namespace XunitTest;
 public class ReferenceLayerAdaptationTest
 {
     // SPEC 7.3.3, 9.6.1: a struct with a receiver of each object-kind row (ref/Self, uniq/Self, objuniq/Self, objref/Self, results within
-    // them), a Base whose objref/Self member a Leaf projects, and a struct storing a reference (OriginRelationDiagnosticTest reads them).
+    // them), a Base whose objref/Self member a Leaf projects, and a struct storing a reference (OriginRelationDiagnosticTest and
+    // SharedObjectOwnershipTest read them).
     internal const string ObjectNode = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n    public func bump(self: uniq/Self) => self.n += 1\n    public func poke(self: objuniq/Self) => ()\n    public func view(self: objref/Self) -> ref/i32 => self.n@ref\n    public func cell(self: ref/Self) -> ref/i32 => self.n@ref\n    public func slot(self: objuniq/Self) -> uniq/i32 => self.n@uniq\n";
     internal const string ObjectBase = "open struct Base\n    public var value: i32 = 7\n    public init() => ()\n    public func view(self: objref/Self) -> ref/i32 => self.value@ref\nstruct Leaf : Base\n    public init() : base() => ()\n";
     internal const string KeptView = "struct Keep {a}\n    public var v: ref/i32 during a\n";
