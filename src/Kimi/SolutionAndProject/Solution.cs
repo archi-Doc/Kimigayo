@@ -111,8 +111,6 @@ public class Solution
         var success = this.AllProjectsLoaded();
         foreach (var project in this.Projects.Values)
         {
-            project.KimiOptions = this.KimiOptions;
-            project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
             success &= await project.Build(cancellationToken).ConfigureAwait(false);
         }
 
@@ -136,10 +134,7 @@ public class Solution
             return false;
         }
 
-        var project = this.Projects.Values.Single();
-        project.KimiOptions = this.KimiOptions;
-        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
-        return project.RunsOnHost();
+        return this.Projects.Values.Single().RunsOnHost();
     }
 
     /// <summary>Runs the one project <see cref="PrepareRun"/> accepted without building it.</summary>
@@ -311,19 +306,19 @@ public class Solution
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 
-    // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
-    // options), else the project file; null after the unit's load records, either kind (Project.ReportLoadFailure). It writes nothing
-    // else. An internal failure in the load, any exception (no token is observed here), is a Faulted unit (SPEC 23.2.3; PLAN G1654): one
-    // CheckFaulted_Kd at the input, a violated contract its own fault, as CheckService.Load states for the check entry's project files
-    // (one owner waits for PLAN G1653's one Project loader), then the log's not-loaded line and null, so the remaining units load.
-    // Readers: PrepareProject and build --Native (BuildCommand).
+    // One project input (IMPL 20.3.1), loaded as a build selects it and configured with this selection's settings (Configure): a .kimi
+    // file's implicit single-source project (its target from this solution's options), else the project file; null after the unit's
+    // load records, either kind (Project.ReportLoadFailure). It writes nothing else. An internal failure in the load, any exception (no
+    // token is observed here), is a Faulted unit (SPEC 23.2.3; PLAN G1654): one CheckFaulted_Kd at the input, a violated contract its
+    // own fault, as CheckService.Load states for the check entry's project files (one owner waits for PLAN G1653's one Project loader),
+    // then the log's not-loaded line and null, so the remaining units load. Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
     {
         try
         {
             if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
             {
-                return Project.TryCreate(this.kimigayo, logger, input, out var project) ? project : null;
+                return Project.TryCreate(this.kimigayo, logger, input, out var project) ? this.Configure(project) : null;
             }
 
             if (!File.Exists(input))
@@ -334,7 +329,7 @@ public class Solution
 
             try
             {
-                return Project.CreateFromSource(this.kimigayo, input, this.KimiOptions);
+                return this.Configure(Project.CreateFromSource(this.kimigayo, input, this.KimiOptions));
             }
             catch (PlatformNotSupportedException ex)
             {
@@ -350,6 +345,18 @@ public class Solution
             Project.ReportLoadFailure(this.kimigayo, logger, input, []);
             return null;
         }
+    }
+
+    // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
+    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
+    // applies where the project omits its own. Callers: LoadProject, either kind, and the check entry's own load (CheckJsonOutput; PLAN
+    // G1653's one loader). Readers (Compilation, BuildTarget's resolution, the project's target selection, TestCatalog) and every
+    // command's step set neither; CheckService.Run sets a check unit's own target and Debug (SPEC 23.2.1).
+    internal Project Configure(Project project)
+    {
+        project.KimiOptions = this.KimiOptions;
+        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
+        return project;
     }
 
     private static string Resolve(string input)
@@ -461,8 +468,6 @@ public class Solution
         var success = true;
         foreach (var x in this.Projects.Values)
         {
-            x.KimiOptions = this.KimiOptions;
-            x.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
             success &= emit ? await x.Generate(cancellationToken) : await x.Check(cancellationToken);
         }
 

@@ -60,14 +60,10 @@ public sealed partial class Binding
             return false;
         }
 
+        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through every safe value-reference layer to the sequence (ReadTerminal, as an
+        // element's CollectionBelowLayers); a raw pointer or an object handle is not followed.
         var receiver = this.BindNode(source.Left, scope);
-        // SPEC 3.4.3, 4.7, 12.5.1: metadata shares access through safe value references to the sequence; a raw pointer or
-        // an object handle is not followed.
-        var layers = 0;
-        for (; receiver?.SafeReferent is { } referent; layers++)
-        {
-            receiver = referent;
-        }
+        receiver = this.ReadTerminal(receiver, scope) ?? receiver;
 
         var utf8 = receiver?.Symbol?.LibraryDeclaration == KimiDeclarationId.Utf8Slice;
         if (!utf8 && receiver?.Kind is not (BoundTypeKind.FixedArray or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary))
@@ -84,10 +80,9 @@ public sealed partial class Binding
             BuiltinForm.Capacity => receiver!.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary,
             _ => true,
         };
-        if (!valid || layers > 1)
+        if (!valid)
         {
-            // Metadata through more than one reference layer is not implemented.
-            result = this.Fail(source, valid ? BindingFailure.Unsupported : BindingFailure.MissingName, valid);
+            result = this.Fail(source, BindingFailure.MissingName, false);
             return true;
         }
 
@@ -282,10 +277,10 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 22.1: a built-in Type's entry conformance (a witness-table row) adds no member, so its entry is the requirement call at
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
-    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (CallReceiver), which
-    // AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments. The
-    // callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a call by its span and
-    // argument count alone, so it would keep a stale member entry or Receiver.
+    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver,
+    // CallTargetOf), which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands
+    // stay arguments. The callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a
+    // call by its span and argument count alone, so it would keep a stale member entry or Receiver.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
         if (source.EntryCall is not { Method: RequirementCalleeKoto { Receiver: { } receiver } } || !ReferenceEquals(receiver, operand))

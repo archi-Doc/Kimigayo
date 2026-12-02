@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using Kimi;
 using Kimi.Build;
 using Kimi.Checking;
@@ -288,6 +290,51 @@ public sealed class SolutionInputTest : IDisposable
         }
 
         Assert.Contains("No projects loaded", console.Text, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.2.2, 20.3 (PLAN G1631): a unit loaded for a selection carries the selection's settings from its load (Solution.Configure),
+    // a project file's and an implicit one alike: the command's options and the solution's LangVersion, which applies where the
+    // project omits its own. Fail-before: each command's step copied them, so after the load A held its own options and neither unit
+    // the solution's LangVersion.
+    [Fact]
+    public void ALoadedUnitCarriesItsSelectionsSettings()
+    {
+        this.Write("A.kimiproj", $"Targets={{\"{TargetProfile.Windows.Target}\"}} OutputKind=\"Application\"");
+        this.Write("B.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"A.kimiproj\" \"B.kimi\"} Configuration={LangVersion=\"9.9.9\"}");
+        var solution = new Solution(Compilation.CreateForTest().Kimigayo);
+        solution.LoadForBuild(null, new() { Target = TargetProfile.Windows.Target, Debug = true }, [this.Full("S.kimisln")]);
+        solution.PrepareProject(null);
+        Assert.Equal(2, solution.Projects.Count);
+        foreach (var project in solution.Projects.Values)
+        {
+            Assert.Same(solution.KimiOptions, project.KimiOptions);
+            Assert.Equal("9.9.9", project.SolutionLanguageVersion);
+        }
+    }
+
+    // IMPL 20.3.1 (PLAN G1631): a selected directory whose listing is denied passes Resolve and Directory.Exists by its attributes;
+    // its listing's failure (ListFiles' catch) is one Input error naming it, so its project search did not run. With the rule removed
+    // the same directory selects its project, so the error was the denial's. A guard: without the catch the UnauthorizedAccessException
+    // escapes the selection.
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void ADirectoryThatCannotBeListedIsOneInputError()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Access rules are Windows'.");
+        Directory.CreateDirectory(this.Full("D"));
+        this.Write("D/A.kimiproj", "{}");
+        var allow = TestFolder.Deny(new DirectoryInfo(this.Full("D")), FileSystemRights.ListDirectory);
+        try
+        {
+            Assert.Contains(this.Full("D"), Assert.Single(Assert.Throws<CommandInputException>(() => this.Select("D")).Messages), StringComparison.Ordinal);
+        }
+        finally
+        {
+            allow();
+        }
+
+        Assert.Equal(this.Full("D/A.kimiproj"), Assert.Single(this.Select("D")));
     }
 
     // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest

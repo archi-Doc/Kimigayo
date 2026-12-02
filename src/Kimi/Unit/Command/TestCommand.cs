@@ -76,8 +76,6 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             foreach (var project in solution.SolutionFile.Projects.Where(solution.Projects.ContainsKey).Select(x => solution.Projects[x]))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                project.KimiOptions = options.Compiler;
-                project.SolutionLanguageVersion = solution.SolutionFile.Configuration.LangVersion;
                 if (project.PrepareTests(cancellationToken) is not { } compilation)
                 {
                     errors.Add("Test semantic verification failed: " + project.Name);

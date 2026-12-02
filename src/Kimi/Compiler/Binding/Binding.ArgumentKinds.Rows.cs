@@ -173,7 +173,7 @@ public sealed partial class Binding
         }
 
         if (solution.Binder is FunctionKoto { BoundSymbol.ReceiverIndex: >= 0 and var index } &&
-            this.CallReceiver(solution.Generic?.Identifier ?? KotoHelper.UnwrapParentheses(solution.Call.Method)) is { } receiver &&
+            solution.Receiver is { } receiver &&
             this.ParameterOf(solution.Signature, index) is { } parameter && solution.Pattern(parameter) is { } receiverPattern)
         {
             var receiverType = solution.FrameType(receiverPattern);
