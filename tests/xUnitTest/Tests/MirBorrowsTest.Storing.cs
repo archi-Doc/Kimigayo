@@ -324,10 +324,10 @@ public sealed partial class MirBorrowsTest
     // five records): st's store of t's own part past t is invalid, as "direct"; its input d holds an i64 34 entries down, past
     // StorageBound, and t's written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17). d is by
     // value, so it is dropped at st's exit; its need lies past the bound (MirTypes.Need: Deep), so Redirects does not apply its redirect
-    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M149, PLAN G1471). st's raw layer states no
-    // Origin and st writes it, so by SPEC 15.6.4 each call retains every argument, d included, and d's first component borrows x within
-    // the bound: x's Loan lives in t's referent past x, `var x = 1`'s ComparisonLoanConflict_Kd, a decided row's record beside the call's
-    // Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's at h's call. Each caller's records stand.
+    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M149, PLAN G1471). Each call's Deep
+    // contract is the depth limit at the call, its record. V from B1a (S2-h3: a raw argument retains nothing): st's raw layer states no
+    // Origin, so its write retains no argument and x's Loan does not live in t's referent past x; `var x = 1` and `var y = 2` are valid,
+    // and only the depth-limit records stand.
     [Fact]
     public void ABodyWhoseByValueInputPassesTheBoundRecordsTheLimitAtItsStoreAndEachCallerRecords()
     {
@@ -340,8 +340,7 @@ public sealed partial class MirBorrowsTest
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
         Assert.Equal(
             "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8; " +
-            "ComparisonLoanConflict_Kd var x = 1; OwnershipDepthLimit_Kd st(t, make(x@ref)); " +
-            "ComparisonLoanConflict_Kd var y = 2; OwnershipDepthLimit_Kd st(u, make(y@ref))",
+            "OwnershipDepthLimit_Kd st(t, make(x@ref)); OwnershipDepthLimit_Kd st(u, make(y@ref))",
             Records(source));
     }
 

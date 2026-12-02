@@ -840,37 +840,37 @@ public sealed partial class MirBorrowsTest
     [InlineData("replacedNullOk", "")]
     [InlineData("displacedNullOk", "")]
     [InlineData("sharedNullOk", "")]
-    [InlineData("addressAfterNullFalseError", "addressAfterNullFalseError: var spare: raw/u8 = null")]
-    [InlineData("copyBeforePunFalseError", "copyBeforePunFalseError: var spare: raw/u8 = null")]
-    [InlineData("punnedBad", "punnedBad: kk = 2; punnedBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("joinedHeapBad", "joinedHeapBad: kk = 2; joinedHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("storedOverBad", "storedOverBad: kk = 2; storedOverBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("loopHeapBad", "loopHeapBad: kk = 2; loopHeapBad: spare@uniq; loopHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tupleHeapBad", "tupleHeapBad: kk = 2; tupleHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("copiedPunBad", "copiedPunBad: kk = 2; copiedPunBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("calledBad", "calledBad: kk = 2; calledBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("allocatedBad", "allocatedBad: kk = 2; allocatedBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("readBad", "readBad: usep(spare)")]
-    [InlineData("constructorReadBad", "constructorReadBad: usep(spare)")]
-    [InlineData("unrelatedReadBad", "unrelatedReadBad: kk = 1; unrelatedReadBad: usep(spare)")]
-    [InlineData("secondHolderBad", "secondHolderBad: kk = 1; secondHolderBad: usep(other)")]
-    [InlineData("parameterBad", "parameterBad: var kk: u8 = 0")]
-    [InlineData("keeperBad", "keeperBad: kk = 1; keeperBad: usep(slot); keeperBad: var slot: raw/u8 = null; keeperBad: var spare: raw/u8 = null; keeperBad: var w = Keeper.init(slot@uniq)")]
+    [InlineData("addressAfterNullFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("copyBeforePunFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("punnedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("joinedHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("storedOverBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("loopHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("copiedPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("calledBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("allocatedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("readBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("constructorReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("unrelatedReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("secondHolderBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("parameterBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("keeperBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("itemOk", "")]
-    [InlineData("itemReadBad", "itemReadBad: usep(spare)")]
+    [InlineData("itemReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("genericItemOk", "")]
-    [InlineData("genericItemReadBad", "genericItemReadBad: usep(spare)")]
+    [InlineData("genericItemReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("methodItemOk", "")]
-    [InlineData("methodItemReadBad", "methodItemReadBad: usep(spare)")]
+    [InlineData("methodItemReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("ownItemOk", "")]
-    [InlineData("ownItemReadBad", "ownItemReadBad: usep(spare)")]
-    [InlineData("optionHeapBad", "optionHeapBad: kk = 2; optionHeapBad: var spare: raw/u8 = r@follow@raw")]
+    [InlineData("ownItemReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("optionHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("optionStaticOk", "")]
-    [InlineData("fieldHeapBad", "fieldHeapBad: kk = 2; fieldHeapBad: var spare: raw/u8 = r@follow@raw")]
+    [InlineData("fieldHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fieldHiddenOk", "")]
-    [InlineData("nestedHeapBad", "nestedHeapBad: kk = 2; nestedHeapBad: var spare: raw/u8 = r@follow@raw")]
+    [InlineData("nestedHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("nestedStaticOk", "")]
-    [InlineData("declaredFieldBad", "declaredFieldBad: kk = 2; declaredFieldBad: var other: u8 = 0; declaredFieldBad: var spare: raw/u8 = r@follow@raw")]
+    [InlineData("declaredFieldBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("declaredRefOk", "")]
     [InlineData("tupleNullOk", "")]
     [InlineData("tupleHeldNullOk", "")]
@@ -891,18 +891,18 @@ public sealed partial class MirBorrowsTest
     [InlineData("arrayNullOk", "")]
     [InlineData("optionNullOk", "")]
     [InlineData("optionElementNullOk", "")]
-    [InlineData("fieldCallFalseError", "fieldCallFalseError: var spare: raw/u8 = null")]
-    [InlineData("tupleUnstatedFalseError", "tupleUnstatedFalseError: var spare: raw/u8 = null")]
-    [InlineData("tupleSharedFalseError", "tupleSharedFalseError: var kk: u8 = 0; tupleSharedFalseError: var spare: raw/u8 = null")]
-    [InlineData("tupleReadBad", "tupleReadBad: usep(spare)")]
-    [InlineData("nestedTupleHeapBad", "nestedTupleHeapBad: kk = 2; nestedTupleHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("twoLayerHeapBad", "twoLayerHeapBad: kk = 2; twoLayerHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("fixedArrayHeapBad", "fixedArrayHeapBad: kk = 2; fixedArrayHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tupleUnstatedHeapBad", "tupleUnstatedHeapBad: kk = 2; tupleUnstatedHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tuplePartHeapBad", "tuplePartHeapBad: kk = 2; tuplePartHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tupleJoinedHeapBad", "tupleJoinedHeapBad: kk = 2; tupleJoinedHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tupleLoopHeapBad", "tupleLoopHeapBad: kk = 2; tupleLoopHeapBad: spare@uniq; tupleLoopHeapBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tupleCalledBad", "tupleCalledBad: kk = 2; tupleCalledBad: var spare: raw/u8 = r@follow@raw")]
+    [InlineData("fieldCallFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleUnstatedFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleSharedFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("nestedTupleHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("twoLayerHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fixedArrayHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleUnstatedHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tuplePartHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleJoinedHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleLoopHeapBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleCalledBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AStoreThroughAStatedLayerWritesWhatItsOriginCovers(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + StatedForms[..StatedForms.IndexOf("func endOk(", StringComparison.Ordinal)] + Form(StatedForms, form));
@@ -924,18 +924,18 @@ public sealed partial class MirBorrowsTest
     [InlineData("tRecBorrowOk", "")]
     [InlineData("tRecBorrowBad", "tRecBorrowBad: kk = 2")]
     [InlineData("tRecTypedOk", "")]
-    [InlineData("tRecTypedBad", "tRecTypedBad: kk = 2")]
+    [InlineData("tRecTypedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zRecMixOk", "")]
     [InlineData("dNoA", "")]
     [InlineData("pRootOk", "")]
-    [InlineData("pRootBad", "pRootBad: kk = 2")]
+    [InlineData("pRootBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uRecOk", "")]
     [InlineData("uRecBad", "uRecBad: kk = 2")]
     [InlineData("sRecOk", "")]
     [InlineData("sRecBad", "sRecBad: kk = 2")]
     [InlineData("mMixBad", "mMixBad: kk = 2")]
     [InlineData("mMixOk", "")]
-    [InlineData("kDirectBad", "kDirectBad: kk = 2")]
+    [InlineData("kDirectBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("sAdmitBad", "sAdmitBad: kk = 2")]
     [InlineData("sUnstOk", "")]
     [InlineData("clauseBad", "clauseBad: kk = 2")]
@@ -947,7 +947,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tRecPassOk", "")]
     [InlineData("tRecPassBad", "tRecPassBad: kk = 2")]
     [InlineData("bndLoansOk", "")]
-    [InlineData("bndLoansBad", "bndLoansBad: kk = 2")] // I (`kk = 2`); the Q13-added `var x` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
+    [InlineData("bndLoansBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AStatedRawLayerRetainsWhatItsOriginAdmits(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + ReachedForms[..ReachedForms.IndexOf("func tRecBorrowOk(", StringComparison.Ordinal)] + Form(ReachedForms, form));

@@ -428,11 +428,11 @@ public sealed partial class MirBorrowsTest
     [InlineData("nestedTupOk", "")] // V, T bound to (U, u8) inside midT (8.15.1); accepted on dev too
     [InlineData("optResultOk", "")] // V, the result Option<u8> retains no read through value (15.6.4); a move
     [InlineData("optResultRawBad", "optResultRaw: y@follow = 5")] // I, T = raw/u8: the payload is a raw layer the call writes in its result (15.6.4)
-    [InlineData("optResultRefBad", "optResultRef: y@follow = 5")] // I, T = ref/i32: an Origin inside value's pointee (15.6.4)
+    [InlineData("optResultRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("itemResultOk", "")] // V, T a Function Item Type: a Function Item value carries no Loan (15.6); a move
     [InlineData("closureOwnedResultOk", "")] // V, T a Closure capturing an owned i32: its captures hold no borrow (owner C-527 Q2 (b); 3.2.1, 15.8.2); a move
     [InlineData("closureEmptyResultOk", "")] // V, a Closure capturing nothing, the same; a move
-    [InlineData("closureResultBad", "closureResult: y@follow = 5")] // I, a Closure capturing k@ref: its Type holds k's Origin (15.8.2), so the result keeps the read, pair's Loans
+    [InlineData("closureResultBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("closureRawCapBad", "closureRawCap: y@follow = 5")] // I, a Closure capturing an owned raw/u8 carries what its captures hold, an address (Q2 (b)): the raw layer the call writes in its result keeps the read (15.6.4)
     [InlineData("closureTupleCapOk", "")] // V, a Closure capturing an owned (i32, i32) carries nothing (Q2 (b); 3.2.1, 15.8.2); a move
     [InlineData("closureValueResultBad", "closureValueResult: y@follow = 5")] // I, the Value row stays: a T by value read from pair carries its Loans, and Option<C> holds a C (15.6.4 argument sentence; O-360 (a)'s first half)

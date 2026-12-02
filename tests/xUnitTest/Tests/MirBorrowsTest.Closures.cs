@@ -269,19 +269,20 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.8.2, 15.6.4: a Closure call's result follows its contract's rows: a parameter's (resultArgumentOk, where the dev MIR's
     // temporary rule carried the whole environment into the result and erred at `n = 5`), the receiver's content for a capture's Origin
-    // (localBad, byRefBad, fixedBad, the raw forms, which the temporary rule alone rejected), and a fixed signature Origin through the
+    // (localBad, byRefBad, fixedBad, which the temporary rule alone rejected), and a fixed signature Origin through the
     // argument (signatureResultBad) or a capture the Origin or a premise relates to it (signatureCaptureBad, signaturePremiseBad): the
     // receiver's atoms are its environment's parts, and a Loan a fixed signature Origin carries reaches the result through those rows
     // (DECISIONS R4-M148; the Closure Type's fixed signature Origins, SPEC 15.2.3, are F1's); a Closure captured into another, from a `var`
     // local whose Type names its initializer's inferred Origins, is read as its body sees it (nestedVarResultBad, which the dev MIR's
     // temporary rule rejected and 5c5d47ff2 accepted, BU's review B1), also through a Consuming receiver, by value (nestedConsumingBad,
-    // likewise). A Function value keeps C8's contract, with no receiver input (functionBad, functionOk).
+    // likewise). A Function value keeps C8's contract, with no receiver input (functionBad, functionOk). V from B1a (S2-h2: a raw layer is
+    // no borrow in what may retain it): rawBad's and rawTupleBad's results hold nothing through p's raw layer, so `y = 5` is valid.
     [Fact]
     public void AClosureCallsResultFollowsItsRows()
         => Assert.Equal(
-            ["localBad: n = 5", "byRefBad: n = 5", "fixedBad: x@follow = 5", "rawBad: y = 5", "rawTupleBad: y = 5",
-                "signatureResultBad: z@follow = 42", "signatureCaptureBad: z@follow = 42", "signaturePremiseBad: z@follow = 42",
-                "functionBad: n = 5", "nestedVarResultBad: z@follow = 42", "nestedConsumingBad: z@follow = 42"],
+            ["localBad: n = 5", "byRefBad: n = 5", "fixedBad: x@follow = 5", "signatureResultBad: z@follow = 42",
+                "signatureCaptureBad: z@follow = 42", "signaturePremiseBad: z@follow = 42", "functionBad: n = 5",
+                "nestedVarResultBad: z@follow = 42", "nestedConsumingBad: z@follow = 42"],
             Problems("""
                 func usep2<T>(p: raw/T) => ()
                 func resultArgumentOk() -> i32
