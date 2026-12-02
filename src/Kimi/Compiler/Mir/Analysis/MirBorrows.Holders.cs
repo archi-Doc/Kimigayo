@@ -514,7 +514,7 @@ internal sealed partial class MirBorrows
     // that local's write slot (nothing without one); the body's own value or a value of a local that is not returned Φ_B, which makes a
     // read the bounds empty read whole from that point on (MirBorrows.Values' Read) until a whole direct store replaces the slot (Store).
     // At a returning Call, Puts reruns KeepsSourced, which clears and refills `sourceSlots`: Store is the Call's last reader of that list
-    // (MirBorrows.Calls' Call, after Keep, KeepResult and Destroying's Deliver), so no later step may read it after WriteStored.
+    // (MirBorrows.Calls' Call, after Keep and Destroying's Deliver), so no later step may read it after WriteStored.
     private int WriteStored(ulong[] state, bool part)
     {
         var from = this.Puts(this.planLocation, part);

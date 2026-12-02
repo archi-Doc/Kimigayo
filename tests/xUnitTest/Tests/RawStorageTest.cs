@@ -405,9 +405,10 @@ public class RawStorageTest
     [InlineData("()", "var c = Cell.Two((null, 1))\n    match c@uniq\n        Cell.Two(let t) => t@follow.1 = 2\n        Cell.Some(_) => ()\n        Cell.None => ()", "OwningLayerBorrow_Kd: let t")]
     [InlineData("()", "match b.pair@uniq\n        (let p, _) => p@follow = null", "OwningLayerBorrow_Kd: b.pair@uniq | OwningLayerBorrow_Kd: let p")]
     [InlineData("()", "match b.pair@uniq\n        (_, let n) => n@follow = 1", "OwningLayerBorrow_Kd: b.pair@uniq")]
-    // A Loan conflict at `var b` beside the borrow's record (as above), which the failed borrow's node hid (added on a rejected program,
-    // counted: DECISIONS Q13).
-    [InlineData("()", "for _ in b.arr@uniq => _ = 0", "ComparisonLoanConflict_Kd: var b = Block.init() | OwningLayerBorrow_Kd: b.arr@uniq")]
+    // The borrow's own record (J4, as above). S2-h2/h3: the `raw/u8` element states no Origin, and a raw layer stating no Origin
+    // retains nothing, so b's drop meets no live Loan; the former conflict at `var b` is a record removed on a program that stays
+    // rejected (counted: DECISIONS Q13).
+    [InlineData("()", "for _ in b.arr@uniq => _ = 0", "OwningLayerBorrow_Kd: b.arr@uniq")]
     [InlineData("()", "let w = b.data@move\n    b.data = fresh", "UnsafeBlockRequired_Kd: b.data = fresh")]
     // A Move of an enclosing Place (Z5; Z5-R2: it carries its owner's own-step entry, with no mark): each program's own A1 or A5
     // record, which Binding's former located Unsupported_Kd at the Move hid (SPEC 23.1.2): Block's drop needs the whole Place restored
