@@ -45,7 +45,8 @@ public sealed partial class Binding
     private (BindingScope? Scope, uint Query) openFormation;
 
     // The reads of a part not decided on settled verdicts, and FailedPart's reads of an occurrence judgment with no verdict yet (held, or
-    // Unresolved): a computation that read one rests on a provisional verdict through it. Temporary with Settled and ProvisionalReads;
+    // Unresolved): a computation that read one rests on a provisional verdict through it. A FailedPart read inside a per-use walk also
+    // leaves that walk's part unsettled, which only forms it again (conservative). Temporary with Settled and ProvisionalReads;
     // removal: R7-C2e2 e2-5b (a part's Completion meets its parts').
     private int unsettledReads;
 
@@ -272,7 +273,11 @@ public sealed partial class Binding
         var verdict = this.SignaturePart(new(ConstraintProof.Proven, 0, null), function.ReturnType, function.BoundSymbol?.Type, function.Parameters.Count, scope, site);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            verdict = this.SignaturePart(verdict, function.Parameters[i].Type, function.Parameters[i].Type.BoundType, i, scope, site);
+            // A parameter that parse recovery left with no Type (FunctionKoto) forms no part: its syntax record stands alone.
+            if (function.Parameters[i].Type is { } written)
+            {
+                verdict = this.SignaturePart(verdict, written, written.BoundType, i, scope, site);
+            }
         }
 
         this.inferringHeader = inferring;
@@ -281,33 +286,59 @@ public sealed partial class Binding
 
     // `verdict` met with written part `written` (its Type `type`, none: Unknown; bit `part`), the meet of three rows (DECISIONS R4-M163:
     // none enters a Function Type part, a nested signature):
-    // - R1, its written occurrences' judgments (FailedPart, its occurrence's row: FailedJudgment; the part's bit when its root's own
-    //   judgment is Refuted), a read with no verdict yet (unsettledReads) Unknown;
+    // - R1, its written occurrences' judgments (FailedDeclaredPart, its occurrence's row: FailedJudgment; the part's bit when its root's
+    //   own judgment is Refuted), a read with no verdict yet (unsettledReads) Unknown;
     // - R2, its parts' declaration contexts (OperandContexts): a failed one Error, resting on its record (InvalidOperandContext), one not
     //   yet resolved Unknown;
     // - the rows no occurrence judges yet (DeclaredRows).
     private SignatureVerdict SignaturePart(SignatureVerdict verdict, Koto? written, BoundType? type, int part, BindingScope scope, QuerySite site)
     {
         var (judged, failed) = (ConstraintProof.Proven, (Koto?)null);
-        if (written is not null && type is not { Kind: BoundTypeKind.Function })
+        if (written is not null)
         {
             var reads = this.unsettledReads;
-            failed = this.FailedPart(written);
+            failed = this.FailedDeclaredPart(written);
             judged = failed is not null ? this.FailedJudgment(failed, written) : this.unsettledReads != reads ? ConstraintProof.Unknown : ConstraintProof.Proven;
         }
 
-        var formed = ConstraintProof.Unknown;
+        var (formed, inherited) = (ConstraintProof.Unknown, ConstraintProof.Proven);
         if (type is not null)
         {
             this.BeginProof(site);
             var (invalid, unresolved) = this.OperandContexts(type);
             failed ??= invalid ? this.InvalidOperandContext(type) : null;
-            formed = this.EndProof(invalid ? ConstraintProof.Error : CombineProof(unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven, this.DeclaredRows(type, scope), true));
+            (var rows, inherited) = this.DeclaredRows(type, scope);
+            formed = this.EndProof(invalid ? ConstraintProof.Error : CombineProof(unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven, rows, true));
         }
 
         var proof = CombineProof(judged, formed, true);
-        var refuted = written is not null && this.judgedOccurrences[written] is { Proof: ConstraintProof.Refuted } && (uint)part < 64 ? 1UL << part : 0;
+        var refuted = written is not null && (this.judgedOccurrences[written] is { Proof: ConstraintProof.Refuted } || inherited == ConstraintProof.Refuted) && (uint)part < 64 ? 1UL << part : 0;
         return new(CombineProof(verdict.Proof, proof, true), verdict.RefutedParts | refuted, verdict.FailedPart ?? (proof == ConstraintProof.Proven ? null : failed));
+    }
+
+    // R1's walk over written part `type` (DECISIONS R4-M163): FailedPart's walk (FailedNode at each written Type node), entering no
+    // Function Type at any depth, the root included.
+    private Koto? FailedDeclaredPart(Koto type)
+    {
+        if (type.BoundType is { Kind: BoundTypeKind.Function })
+        {
+            return null;
+        }
+
+        if (this.FailedNode(type) is { } own)
+        {
+            return own;
+        }
+
+        for (var i = 0; i < type.TypeComponentCount; i++)
+        {
+            if (type.TypeComponent(i) is var component && IsWrittenType(component) && this.FailedDeclaredPart(component) is { } failed)
+            {
+                return failed;
+            }
+        }
+
+        return null;
     }
 
     // R1's Proof of a failed part (d3 Q-2): the judgment of the occurrence FailedPart failed at, the first standing row that is not Proven
@@ -332,13 +363,14 @@ public sealed partial class Binding
     // (R4-M163), each distinct part once (DECISIONS BU-19): its declared Origin relations (R3, BeginTypeFormation's temporary second
     // judge, Proven or Unknown, so it alone fails nothing; removal: R7-E5 or G491 D1's owner decision, with that judge), and the clauses
     // of the containers enclosing a constructed part's own under its arguments (an inherited path, SPEC 9.7.1: `Derived.Node` is
-    // `Base<string>.Node`, whose qualifier `Derived` is no occurrence of `Base<string>`).
-    private ConstraintProof DeclaredRows(BoundType type, BindingScope scope)
+    // `Base<string>.Node`, whose qualifier `Derived` is no occurrence of `Base<string>`). Its Inherited is the root's own container row,
+    // a row of the part's own written Type (RefutedParts).
+    private (ConstraintProof Proof, ConstraintProof Inherited) DeclaredRows(BoundType type, BindingScope scope)
     {
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
-            return this.DeclaredRows(type, scope, query);
+            return (this.DeclaredRows(type, scope, query, out var inherited), inherited);
         }
         finally
         {
@@ -346,19 +378,16 @@ public sealed partial class Binding
         }
     }
 
-    private ConstraintProof DeclaredRows(BoundType type, BindingScope scope, uint query)
+    private ConstraintProof DeclaredRows(BoundType type, BindingScope scope, uint query, out ConstraintProof inherited)
     {
         var proof = this.CheckTypeOriginRelations(type, scope.Owner) == ConstraintProof.Proven ? ConstraintProof.Proven : ConstraintProof.Unknown;
-        if (FormedContainer(type) is { Parent: DeclarationContainerKoto enclosing })
-        {
-            proof = this.ContainerClauses(type, enclosing, scope, proof);
-        }
-
+        inherited = FormedContainer(type) is { Parent: DeclarationContainerKoto enclosing } ? this.ContainerClauses(type, enclosing, scope, ConstraintProof.Proven) : ConstraintProof.Proven;
+        proof = CombineProof(proof, inherited, true);
         for (var i = 0; type.Kind != BoundTypeKind.Function && i < type.Components.Count; i++)
         {
             if (this.FirstVisit(type.Components[i], query))
             {
-                proof = CombineProof(proof, this.DeclaredRows(type.Components[i], scope, query), true);
+                proof = CombineProof(proof, this.DeclaredRows(type.Components[i], scope, query, out _), true);
             }
         }
 

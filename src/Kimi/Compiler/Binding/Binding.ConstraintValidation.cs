@@ -786,18 +786,13 @@ public sealed partial class Binding
     }
 
     // The failed node of the written Type syntax `type` heads, itself or one of its written Type components at any depth, as the part a
-    // reader rests on: the part it rests on itself, or the node. A judgment that gave no verdict yet (JudgeOccurrence) or a provisional
-    // Unresolved one is a read not decided on settled verdicts (unsettledReads).
+    // reader rests on: the part it rests on itself, or the node (FailedNode at each).
     private Koto? FailedPart(Koto type)
     {
-        var held = this.JudgeOccurrence(type, this.capabilityMode); // The occurrence's one judgment, demanded by its first reader.
-        var state = this.RecordedState(type);
-        if (state == BindingState.Invalid)
+        if (this.FailedNode(type) is { } own)
         {
-            return this.UnresolvedPart(type) ?? type;
+            return own;
         }
-
-        this.unsettledReads += held || state == BindingState.Unresolved ? 1 : 0;
 
         for (var i = 0; i < type.TypeComponentCount; i++)
         {
@@ -807,6 +802,22 @@ public sealed partial class Binding
             }
         }
 
+        return null;
+    }
+
+    // FailedPart's step at one written Type node `type`: its occurrence's judgment, demanded by its first reader, and the part it rests on
+    // when it failed (itself, or the part it rests on), else null. A judgment that gave no verdict yet (JudgeOccurrence) or a provisional
+    // Unresolved one is a read not decided on settled verdicts (unsettledReads).
+    private Koto? FailedNode(Koto type)
+    {
+        var held = this.JudgeOccurrence(type, this.capabilityMode);
+        var state = this.RecordedState(type);
+        if (state == BindingState.Invalid)
+        {
+            return this.UnresolvedPart(type) ?? type;
+        }
+
+        this.unsettledReads += held || state == BindingState.Unresolved ? 1 : 0;
         return null;
     }
 

@@ -86,6 +86,28 @@ public sealed partial class Binding
         return false;
     }
 
+    private static Koto? IncompleteSignature(FunctionKoto function)
+    {
+        if (IncompletePart(function.ReturnType) is { } result)
+        {
+            return result;
+        }
+
+        for (var i = 0; i < function.Parameters.Count; i++)
+        {
+            if (IncompletePart(function.Parameters[i].Type) is { } type)
+            {
+                return type;
+            }
+        }
+
+        return null;
+    }
+
+    // A written signature part whose binding is not Resolved (SPEC 23.1.2: it failed to bind), read per call before any judgment, or null;
+    // IncompleteSignature's and UnboundPart's one root test.
+    private static Koto? IncompletePart(Koto? written) => written is { BindingState: not BindingState.Resolved } ? written : null;
+
     // A function definition: its signature (header, receiver, generic arguments, Constraints, effect bounds, parameter and result
     // Types), bound as its declaration's (SPEC 15.6.1; DECISIONS R4-M101 E3), then its parts (BindFunctionParts).
     private BoundType? BindFunction(FunctionKoto function, BindingScope scope)
@@ -261,15 +283,19 @@ public sealed partial class Binding
     }
 
     // SPEC 6.4, 23.1.2 (R7-C2 b3, C-c): the first written part of `function`'s signature (the result, then the inputs) whose root
-    // is not Resolved, else the first Invalid node inside it. Its readers match written Types (an override's slot before the gate, its
-    // settle, a requirement's implementation, DECISIONS BU-124) and rest on it; it reads no signature verdict, and no verdict reads it.
+    // is not Resolved, else the first Invalid node inside it. Its readers match written Types (an override's settle, a requirement's
+    // implementation, DECISIONS BU-124) or rest a pending call on it (CallSelection); it reads no signature verdict, and no verdict
+    // reads it.
     private Koto? UnboundSignaturePart(FunctionKoto function)
+        => this.UnboundPart(function.ReturnType) ?? this.UnboundInputPart(function);
+
+    // SPEC 6.4.2: UnboundSignaturePart's inputs alone, which an override's target selection reads before the gate (a result never
+    // disambiguates a target).
+    private Koto? UnboundInputPart(FunctionKoto function)
     {
-        var visitor = this.failedSignaturePartVisitor ??= new();
-        for (var i = -1; i < function.Parameters.Count; i++)
+        for (var i = 0; i < function.Parameters.Count; i++)
         {
-            if ((i < 0 ? function.ReturnType : function.Parameters[i].Type) is { } written &&
-                (written.BindingState != BindingState.Resolved ? written : visitor.Find(written, invalidState: true)) is { } part)
+            if (this.UnboundPart(function.Parameters[i].Type) is { } part)
             {
                 return part;
             }
@@ -277,4 +303,8 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // A written part not Resolved (IncompletePart), else its first Invalid node.
+    private Koto? UnboundPart(Koto? written)
+        => IncompletePart(written) ?? (written is null ? null : (this.failedSignaturePartVisitor ??= new()).Find(written, invalidState: true));
 }

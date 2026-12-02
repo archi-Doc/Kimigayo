@@ -232,7 +232,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.UnboundSignaturePart(function) is { } failedPart)
+            if (this.UnboundInputPart(function) is { } failedPart)
             {
                 this.CloseQuerySite(site);
                 this.CompleteDependent(function, failedPart);

@@ -96,9 +96,10 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     // SPEC 23.1.2 (rule W), 7.7.4, 10.7: a callee whose own declared signature failed where it is written (8.3: `Box<string>`, with
     // `T is i32` refuted) is a failed input of a reference that needs a Function Type: the reference rests on that record and adds none,
     // never an internal error (triage row 9: InternalInvariant_Kd at an annotated `let`), whatever the states of its written Types when
-    // the reference binds. Each published error as Code@line:column, in source order. A reference erased at a call argument and a call of
-    // the failed callee rest the same way: the call's trial reads the callee's one verdict (R7-C2 b3: Error, resting on its failed part),
-    // so it adds no record (7:17; 7:12 with an overload that fails on arity). With an
+    // the reference binds. Each published error as Code@line:column, in source order. A reference erased at a call argument rests the
+    // same way: the call's trial reads the callee's one verdict (R7-C2 b3: Error, resting on its failed part), so it adds no record
+    // (7:17). A call whose candidates all fail before their trials (an argument, an overload's arity) keeps its record (7:12): it rests
+    // only on a written root not bound when it is selected (IncompleteSignature; PLAN G382). With an
     // overload the selection runs first, as a call's does (10.1): a valid candidate that wins keeps its own records (7.6: an unsafe one
     // taken as a value, 9:30), and only when none applies does the reference rest on the failed one. It rests only on a candidate whose
     // own check read that signature: one that fails step 1 (written Type arguments: no candidate, 10.5.3) or the arity check reads
@@ -119,7 +120,7 @@ public class FunctionReferenceConditionTest(ITestOutputHelper output)
     [InlineData("() -> Box<string>", "", "    let f = g\n    return 0", "UnsatisfiedConstraint_Kd@4:13")]
     [InlineData("(x: Box<string>) -> i32", "/// - safety: none.\nunsafe func g(x: string) -> i32 => 0\n", "    let f: (string) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:11 | DirectCallFunctionValue_Kd@9:30")]
     [InlineData("(x: Box<string>) -> i32", "func g(x: bool, y: bool) -> i32 => 0\n", "    let f: (i32) -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:11")]
-    [InlineData("(x: Box<string>) -> i32", "func g(x: bool, y: bool) -> i32 => 0", "    return g(1)", "UnsatisfiedConstraint_Kd@4:11")]
+    [InlineData("(x: Box<string>) -> i32", "func g(x: bool, y: bool) -> i32 => 0", "    return g(1)", "UnsatisfiedConstraint_Kd@4:11 | NoApplicableOverload_Kd@7:12")]
     [InlineData("(x: Box<string>) -> i32", "func g(x: i32) -> i32 => 0", "    let f: (i32) -> i32 = g\n    return g(1) + f(2)", "UnsatisfiedConstraint_Kd@4:11")]
     [InlineData("(x: Box<string>) -> i32", "func g<U>(x: U) -> i32 => 0\n", "    let f: (i32) -> i32 = g<bool>\n    return 0", "UnsatisfiedConstraint_Kd@4:11 | NoApplicableOverload_Kd@8:27")]
     [InlineData("(x: Box<string>) -> i32", "", "    let f: () -> i32 = g\n    return 0", "UnsatisfiedConstraint_Kd@4:11 | TypeMismatch_Kd@7:24")]

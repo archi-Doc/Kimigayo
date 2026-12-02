@@ -30,7 +30,7 @@ public sealed partial class Binding
         var ownTypesMark = this.ownTypes.Count;
         try
         {
-            var state = this.TryCandidateCore(ref solution, expected, operations, ref row, out var verdict);
+            var state = this.TryCandidateCore(ref solution, expected, operations, ref row);
 
             // Only a candidate whose other inputs, result and Constraints fit can explain the absent spelling (LastAcquisition).
             row.Acquisition = state == CandidateApplicability.Applicable ? this.acquisitionFailure : null;
@@ -39,8 +39,8 @@ public sealed partial class Binding
                 state = CandidateApplicability.Inapplicable;
             }
 
-            // Rule W at the candidate's own verdict (DECISIONS BU-79; SPEC 23.1.2; PLAN G206): a failed part of its signature (the
-            // verdict's FailedPart, R7-C2 b3) is a wildcard in every fit, so only a candidate that would apply rests on it instead. The same
+            // Rule W at the candidate's own verdict (DECISIONS BU-79; SPEC 23.1.2; PLAN G206): a parameter or result Type that failed to
+            // bind is a wildcard in every fit, so only a candidate that would apply rests on it (IncompleteSignature) instead. The same
             // verdict over an unformed split (BU-240, PLAN G886; SPEC 10.1's unproven candidate): a trial that formed a Type no binding
             // represents rests on it (Pending, UnformedSplit) only where every check reading no unformed Type passed; an inapplicable
             // candidate is judged without it, its writes dropped. A proof's Error without one stays (InvalidDeclarationContext).
@@ -64,7 +64,7 @@ public sealed partial class Binding
             }
 
             this.unformedWrites = unformedMark;
-            row.State = state is CandidateApplicability.Applicable or CandidateApplicability.Waiting && verdict.FailedPart is not null
+            row.State = state is CandidateApplicability.Applicable or CandidateApplicability.Waiting && IncompleteSignature(solution.Function) is not null
                 ? CandidateApplicability.Pending : state;
         }
         finally
@@ -373,10 +373,8 @@ public sealed partial class Binding
         return structure;
     }
 
-    // `verdict` is the signature verdict Prove returned (R7-C2 b3), the trial's one demand: every Applicable or Waiting return follows Prove.
-    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row, out SignatureVerdict verdict)
+    private CandidateApplicability TryCandidateCore(ref SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
     {
-        verdict = default;
         var argumentMap = row.ArgumentMap;
         var call = solution.Call;
         var function = solution.Function;
@@ -848,7 +846,7 @@ public sealed partial class Binding
 
             var proofMark = this.unformedWrites;
             var slots = frame.Types[..CallOwnSlots(function).Count];
-            (var proof, verdict) = solution.Prove(slots, waitingCallables, unsolvedSlots);
+            var proof = solution.Prove(slots, waitingCallables, unsolvedSlots);
             var splitDecided = this.ReadsSplitDecided(proofMark, slots);
             if (proof is ConstraintProof.Refuted or ConstraintProof.Error && splitDecided)
             {

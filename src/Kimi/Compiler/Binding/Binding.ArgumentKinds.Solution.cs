@@ -247,7 +247,7 @@ public sealed partial class Binding
                 // SPEC 10.7, 10.8: first instantiate each argument's per-call input at a required input over a fixed Origin; when every
                 // Constraint then holds, that instantiation solves the slots and nothing is reported.
                 this.Types[..count].CopyTo(restored);
-                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false).Proof == ConstraintProof.Proven)
+                if (this.StandIns(restored.AsSpan(0, count), marks, true) && this.Prove(restored.AsSpan(0, count), false) == ConstraintProof.Proven)
                 {
                     this.Frame.CopyTypes(restored.AsSpan(0, count));
                     this.CompleteOperationTypes(marks);
@@ -256,7 +256,7 @@ public sealed partial class Binding
 
                 this.Types[..count].CopyTo(restored);
                 var marked = this.StandIns(restored.AsSpan(0, count), marks, false);
-                if (!marked || this.Prove(restored.AsSpan(0, count), false).Proof != ConstraintProof.Proven)
+                if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
                     for (var i = 0; i < this.Call.ArgumentNodes.Count && marked; i++)
                     {
@@ -466,9 +466,8 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.8: the Constraints and premises whose judgment needs an unsolved slot are not judged. Returns the trial's proof and the
-        // callee's signature verdict it read, the trial's one demand (R7-C2 b3, PLAN G375): TryCandidate rests on its FailedPart.
-        internal readonly (ConstraintProof Proof, SignatureVerdict Signature) Prove(ReadOnlySpan<BoundType?> slots, bool incomplete, SlotSet unbound = default)
+        // SPEC 10.8: the Constraints and premises whose judgment needs an unsolved slot are not judged.
+        internal readonly ConstraintProof Prove(ReadOnlySpan<BoundType?> slots, bool incomplete, SlotSet unbound = default)
         {
             var binding = this.Binding;
             var function = this.Function;
@@ -482,8 +481,7 @@ public sealed partial class Binding
             var proof = binding.StepFiveConjunction(bindings, this.Scope, incomplete, this.SlotOwner);
 
             // The callee's declared signature's verdict (R7-C2 b3, PLAN G375), the same for every candidate's trial.
-            var signature = binding.SignatureVerdictOf(function, QuerySite.Nested);
-            proof = CombineProof(proof, signature.Proof, true);
+            proof = CombineProof(proof, binding.SignatureVerdictOf(function, QuerySite.Nested).Proof, true);
             var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);
@@ -494,7 +492,7 @@ public sealed partial class Binding
 
             binding.trialUnknown = fact;
             binding.trialClause = clause is { } trial ? trial with { Epoch = binding.frameEpoch } : null;
-            return (proof, signature);
+            return proof;
         }
 
         // SPEC 7.7.4, 10.7, 10.8, 15.3.6: whether `argument` is decided by its per-call stand-in (FitPerCall), a fact of the solve: an
