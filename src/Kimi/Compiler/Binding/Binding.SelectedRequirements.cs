@@ -35,7 +35,8 @@ public sealed partial class Binding
         this.ClearFailure(call);
         call.BoundMeaning = null;
         call.BoundSymbol = null;
-        call.CallStorage = callee.RequirementStorage;
+        call.CallStorage = callee.RequirementStorage ??= new();
+        call.CallStorage.Pin = new(requirement, null, callee.Receiver, Unrestricted: false); // U7's receiver: a `for` entry's input.
         this.BindSynthesizedCall(root, call, scope);
         if (this.CallOf(call) is not { } selected)
         {

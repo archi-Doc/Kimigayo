@@ -18,11 +18,8 @@ namespace Kimi.Compiler.Mir;
 // at a reading key (Keyed, ReadAt, ReadPart; SPEC 15.6 Holders: every element with every layer of the key the holder was reached at): there each element is typed, punned or
 // read nothing at each layer, and a holder it writes takes the record of that layer's storage and is read on at the key past it, at that
 // Type's guard; a call input's key is the called function's parameter key (InputKey), so a layer its own Type parameters' bindings hide
-// adds no reach; a holder that may afterwards hold the call's own pointer at a raw layer without an Origin the call may write (never one
-// Binding marks OwnLayer.Let), at a reading key, at one
-// that keeps the declared step and at the call's result key alike (MirBorrows.Calls' KeepResult), reaches storage the body does not own,
-// with that layer's record (OwnPointer; SPEC 15.6.4's composition), and a key with a part that is no layer the walked Type expression
-// writes keeps the declared step for the holder beside the reading of its other layers (PunKey.Declared; SPEC 5.7 Calls). At the first
+// adds no reach; and a key with a part that is no layer the walked Type expression writes keeps the declared step for the holder beside
+// the reading of its other layers (PunKey.Declared; SPEC 5.7 Calls). At the first
 // step the reading path's Type is the pointee or referent of each layer of the input's key, one an argument holds by value included (SPEC
 // 15.6 Holders, 5.7 Calls, 15.6.4): a holder whose Place it does not designate (MirBorrows.PunTypes' Designates) is read punned (SPEC 5.2),
 // its state read as well at the guard of that Type's raw pointer raw Places, each a layer read at its own key (Reading; never
@@ -48,15 +45,13 @@ internal sealed partial class MirBorrows
 
     // How a W walk reached a holder (writingVia, DECISIONS R4-M154): at its first step (ViaRoot) (the argument's direct Loans or addresses name it, or
     // E there), past another holder, or both; whether at the first step by an element the reading Type does not designate (ViaPun); and
-    // whether a step of it at a reading key was left out, its guard Deep (ViaDeep; ReadAt); and whether it was read on at a reading key, a
-    // node of the walk (ViaKey; Node), which the declared step's kept clause reads (DeclaredUnowned); and whether a decided entry reached
+    // whether a step of it at a reading key was left out, its guard Deep (ViaDeep; ReadAt); and whether a decided entry reached
     // it (ViaDecided, DECISIONS R4-M252): the tier of its receipt (MirBorrows.Calls' Deliver), at which the walk reads on past it. A step's
-    // `via` carries its tier the same way: the first step and an entry-less route of a declared or Type fact are decided (KeepResult).
+    // `via` carries its tier the same way: the first step and an entry-less route of a declared or Type fact are decided.
     private const byte ViaRoot = 1;
     private const byte ViaPast = 2;
     private const byte ViaPun = 4;
     private const byte ViaDeep = 8;
-    private const byte ViaKey = 16;
     private const byte ViaDecided = 32;
 
     // refs(S) (Refs): each holder with its root local (-1 for E) and the mode of the Loan or address naming it, none for E where S carries
@@ -75,7 +70,7 @@ internal sealed partial class MirBorrows
     // reads (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirHolding> holding = new(HoldingCapacity);
     // W's reading nodes: a holder (with its root local) read on at a reading Type's key, and the way past it at Through's read tier of
-    // the entry that reached it (ViaPast, ViaDecided; DECISIONS R4-M252), which its read-on and the call's own pointer take (OwnPointer).
+    // the entry that reached it (ViaPast, ViaDecided; DECISIONS R4-M252), which its read-on takes.
     private readonly List<(int Slot, int Root, BoundType Type, int Key, byte Via)> nodes = [];
     // The walk's nodes by (slot, key) and its state parts read at a key by (part, key), each read once per tier with steppedBy's cover
     // (Reads): a decided read covers a rested one.
@@ -104,7 +99,7 @@ internal sealed partial class MirBorrows
     private long walks; // The W walks made; never reset, so a long: W's read-once mark is the ordered level 2 · walks (an int wraps at 2^31 walks).
     // Whether the W walk's call composes (SPEC 15.6.4: every call but those whose writes SPEC states): CallRetention.Composes of the plan
     // whose output the walk stores through, a Call's or a drop row's (Keep), or the Call's own (CarriedInput), set where the walk begins;
-    // read by the call's own pointer (OwnPointer, HiddenCarried), the punned read (Unowned) and route 1 at a None guard (ReadAt).
+    // read by HiddenCarried, the punned read (Unowned), route 1 at a None guard (ReadAt) and the declared step (ReadDeclared).
     private bool walkComposes;
     private ulong holdingVersion; // The program version whose case Types the holding memo answers (0: none).
 
@@ -508,9 +503,8 @@ internal sealed partial class MirBorrows
     // never one that only a shared Loan names (SPEC 15.6.4 item 1): past its first step, which Referents put there first, from each
     // holder h ≠ E of W whose root Type passes the guard (MirWrites.Through, or Named: an abstract part, SPEC 15.6.4's provenance list),
     // the holder each direct Loan not shared or address of σ(h) names, and E where σ(h) carries Φ_W, at either guard (item 1; DECISIONS
-    // R4-M249), but where σ(h) carries Φ_E past a holder whose Type holds storage it does not state (ReadDeclared) and at a declared-step
-    // target the walk cannot place whose own raw layer its Type expression writes (DeclaredUnowned). One walk: each holder it reaches is
-    // asked its guard once and read on at its tier, and each part of its state is a node read once per walk and tier at that reading
+    // R4-M249), but where σ(h) carries Φ_E past a holder whose Type holds storage it does not state (ReadDeclared). One walk: each holder
+    // it reaches is asked its guard once and read on at its tier, and each part of its state is a node read once per walk and tier at that reading
     // (Read); a holder the first step reads punned is read at its rows' guard too (Punned, Reading), whose Limit and Deep count as its
     // own guard's. The two facts that leave the store undecided, which the call's location records (MirBorrows.Calls, .Locations):
     // whether W reached a holder the guard leaves undecided (MirWrites.Limit, R4-M147), and whether, at W's fixed point, the step from a
@@ -557,7 +551,6 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.DeclaredUnowned(state, output);
         var deep = false;
         for (var i = 0; deeps && i < this.targets.Count && !deep; i++)
         {
@@ -586,7 +579,7 @@ internal sealed partial class MirBorrows
         var guard = MirWrites.None;
         for (var j = 0; j < facts.PastCount; j++)
         {
-            var at = this.punPastLayers[facts.PastStart + j].Class;
+            var at = this.punPastLayers[facts.PastStart + j];
             var reading = this.punViewTypes[facts.FirstStart + j];
             var rows = at is PastLayer.Its or PastLayer.Stated || (at == PastLayer.Borrow && types.Punnable(reading))
                 ? this.Reading(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases) : default;
@@ -708,7 +701,7 @@ internal sealed partial class MirBorrows
         var on = !this.OffGrid(set);
         for (var j = 0; j < facts.PastCount; j++)
         {
-            var at = this.punPastLayers[facts.PastStart + j].Class;
+            var at = this.punPastLayers[facts.PastStart + j];
             var past = this.punPastKeys[facts.PastStart + j];
             var reading = this.punViewTypes[facts.FirstStart + j];
             if (at is not (PastLayer.Its or PastLayer.Borrow))
@@ -771,7 +764,6 @@ internal sealed partial class MirBorrows
         if (Reads(this.nodeSeen, (slot, key), via))
         {
             this.nodes.Add((slot, root, type, key, via));
-            this.writingVia[slot] |= ViaKey; // Written reached it first in this walk, so its reset keeps the bit.
             // The Φ_E rule's site 2: a holder read at a key wholly in a kept output's binding is read by ReadAt alone (HiddenCarried), not
             // by the declared step at its root Type's guard.
             var hidden = this.KeptKey(this.punKeys[key], output);
@@ -782,11 +774,9 @@ internal sealed partial class MirBorrows
     // A holder's state read on at its reading Type's key (SPEC 15.6 Holders: every element with every layer of the key the holder was
     // reached at), at that Type's guard (MirTypes.HoldsLoans; U3b's reading of a punned holder): at each raw layer and exclusive borrow
     // layer the key's Type holds at its own address (the key table, TyCtxt.OwnLayers; a hidden layer has none), each part of the state
-    // once per (part, layer key); and E where the holder may afterwards hold the call's own pointer at a raw layer (OwnPointer: the read-on
-    // through that layer, with its pointee's record; SPEC 15.6.4's composition). A key with a part that is no layer the walked Type
-    // expression writes (a declaration's own layer, a layer stating an Origin, an own step, an abstract or unknown part: PunKey.Declared;
-    // SPEC 5.7 Calls) reads the holder by the declared step at its own root Type's guard, as the walk's targets do, and the call's own
-    // pointer at its raw layers without an Origin as at any other key (OwnPointer). The guard, whose Limit counts as the walk's (Writes);
+    // once per (part, layer key). A key with a part that is no layer the walked Type expression writes (a declaration's own layer, a layer
+    // stating an Origin, an own step, an abstract or unknown part: PunKey.Declared; SPEC 5.7 Calls) reads the holder by the declared step
+    // at its own root Type's guard, as the walk's targets do. The guard, whose Limit counts as the walk's (Writes);
     // where it, or the holder's own root Type's, is Deep the step is left out, as the declared walk's (R4-M153: the targets' Changes
     // decides whether that is undecided, ViaDeep).
     private MirWrites ReadAt(ulong[] state, (int Slot, int Root, BoundType Type, int Key, byte Via) node, OutputRetention output)
@@ -836,8 +826,7 @@ internal sealed partial class MirBorrows
 
     // A node's read-on at the guard of its key's Type (ReadAt): each state part at each layer of the key the walked Type expression writes,
     // a raw layer without an Origin or an exclusive borrow (ReadPart; at a key that keeps the declared step too, beside that step: the two
-    // meet a part idempotently, Written and nodeParts), and the call's own pointer at its raw layers without an Origin (OwnPointer), each
-    // at the node's tier (limit (a): the call's own pointer takes it, not each entry's; DECISIONS R4-M252).
+    // meet a part idempotently, Written and nodeParts).
     private void ReadLayers(ulong[] state, (int Slot, int Root, BoundType Type, int Key, byte Via) node, MirWrites guard, bool readOn, OutputRetention output)
     {
         if (guard is not (MirWrites.Through or MirWrites.Named))
@@ -849,59 +838,12 @@ internal sealed partial class MirBorrows
         var pointerHoldsMaybe = this.Holds(state[node.Slot], Maybe);
         for (var j = 0; j < facts.PastCount; j++)
         {
-            if (this.punPastLayers[facts.PastStart + j].Class is PastLayer.Its or PastLayer.Borrow)
+            if (this.punPastLayers[facts.PastStart + j] is PastLayer.Its or PastLayer.Borrow)
             {
                 this.ReadPart(Placed(state[node.Slot]), node, pointerHoldsMaybe, j, readOn, output);
                 this.ReadPart(Shared(state[node.Slot]), node, pointerHoldsMaybe, j, readOn, output);
             }
         }
-
-        if (guard == MirWrites.Through && this.walkComposes)
-        {
-            this.OwnPointer(node.Key, output, node.Via);
-        }
-    }
-
-    // The declared step's kept clause, a temporary structure (SPEC 15.6.4's composition and item 1; DECISIONS R4-M249): at a W target that
-    // no layer read makes a node (no ViaKey), whose declared step reads it at Through (DeclaredGuard) and whose root Type holds at its
-    // own address a raw layer without an Origin that its Type expression writes (RawOwn), the call may write its own pointer there, at a
-    // part A5 cannot place: a holder's state carries no positions, so the declared step reads it whole (ReadPart's Position note). There
-    // E stays written where the target's state carries Φ_E, as before R4-M249; a layer a declaration writes is the declared step's own
-    // (ReadDeclared). Removal condition: a holder's state carries positions (U5); the clause then becomes the call's own pointer at the
-    // key of the Place the reaching Loan names (writingPlace).
-    private void DeclaredUnowned(ulong[] state, OutputRetention output)
-    {
-        for (var i = 0; i < this.targets.Count; i++)
-        {
-            var slot = this.targets[i];
-            if (slot != Escaped && (this.writingVia[slot] & ViaKey) == 0 && this.DeclaredGuard(i, output) == MirWrites.Through &&
-                this.RawOwn(this.targetRoots[i]) && this.EscapedWay(state[slot], (byte)(ViaPast | (this.writingVia[slot] & ViaDecided))) is var way and not 0)
-            {
-                this.Written(Escaped, -1, way, null);
-            }
-        }
-    }
-
-    // Whether a holder's root Type holds at its own address a raw layer without an Origin that its Type expression writes (PastLayer.Its)
-    // at its root key (RecordSteps'), where a call may write its own pointer (DeclaredUnowned); a declaration's layer (Any) is
-    // ReadDeclared's (MirHolding.Unstated).
-    private bool RawOwn(int root)
-    {
-        if (root < 0)
-        {
-            return false;
-        }
-
-        var facts = this.punKeys[this.Key(PlaceKey.Root(cases.Type(this.body.Locals[root].Type!)), 0, cases.View)];
-        for (var j = 0; j < facts.PastCount; j++)
-        {
-            if (this.punPastLayers[facts.PastStart + j].Class == PastLayer.Its)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // The guard the declared step reads target i at (Writes): its root Type's, Through where that does not step but the record does
@@ -1065,7 +1007,7 @@ internal sealed partial class MirBorrows
     {
         var facts = this.punKeys[node.Key];
         var type = this.punViewTypes[facts.FirstStart + layer];
-        var raw = this.punPastLayers[facts.PastStart + layer].Class != PastLayer.Borrow;
+        var raw = this.punPastLayers[facts.PastStart + layer] != PastLayer.Borrow;
         var past = this.punPastKeys[facts.PastStart + layer];
         var fold = facts.Fold;
         var key = part == 0 ? -1 : this.Key(past, fold, facts.Cases);
@@ -1119,30 +1061,6 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Storage the body does not own that the call's own pointer reaches (SPEC 15.6.4's composition, example twoLayers; 5.7 Calls; rule 4,
-    // DECISIONS R4-M241): where storage a composing call writes, read at `key`, holds at its own address a raw layer without an Origin (PastLayer
-    // Its or Any; never a layer stating an Origin, `static` included, nor a hidden one, which has no past entry), the call may write its own
-    // pointer at that layer, also as a Tuple element or a declaration's or an environment's layer, which may address that storage, and
-    // store through it at the next one; at the first step and past a holder alike, at a key read layer by layer and at one that keeps the
-    // declared step (ReadAt), and at the result's key (MirBorrows.Calls' KeepResult: ResultWrites' entries). Rule L (PLAN G941; the
-    // owner's O-254 Q1 D, DECISIONS R4-M219): never at a layer the call does not write, one Binding marks OwnLayer.Let (a `let` environment
-    // binding of the call receiver's referent, SPEC 15.8.2); the mark is no class, so the layer is still read past by its class. A5 judges
-    // no Type there: what the call stores takes the layer's record (the A5 value redesign's rule 5), Binding's entry being the bound: at an
-    // Its layer the Reached entry of its pointee (Written's place, Received; a kept pointee's kept entry), at an Any layer the output's All
-    // (Written with no place). E is reached at the tier `via` carries: its node's (ReadLayers; limit (a)), KeepResult's decided one
-    // (DECISIONS R4-M252).
-    private void OwnPointer(int key, OutputRetention output, byte via)
-    {
-        var facts = this.punKeys[key];
-        for (var j = 0; j < facts.PastCount; j++)
-        {
-            if (this.punPastLayers[facts.PastStart + j] is (var at and (PastLayer.Its or PastLayer.Any), false))
-            {
-                this.Written(Escaped, -1, via, at == PastLayer.Its ? this.EntryName(this.punPastKeys[facts.PastStart + j], output) : null);
-            }
-        }
-    }
-
     // A reached holder's state read at one guard: its two parts, each a node of the walk, where the guard steps (Through, Named), at the
     // holder's tier (`via`).
     private void ReadHolder(ulong held, MirWrites guard, byte via)
@@ -1155,12 +1073,12 @@ internal sealed partial class MirBorrows
     }
 
     // The declared step from a reached holder (Writes' targets, ReadAt's declared keys): its state read at its root Type's guard
-    // (ReadHolder), and, where the call's writes compose (CallRetention.Composes, as rule 4 and H2 read it), E where the root Type's own
-    // storage holds storage its Type does not state (MirHolding.Unstated, whose write fact makes that guard Through) and the state
-    // carries Φ_E (SPEC 15.6.4, 5.7 Calls; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225, R4-M249). Such a content holds values the
-    // state does not list, any value of the holder's Origins or storage no Type states: its own mode lets the call write through it,
-    // and Φ_E, the holder's provenance, says that what it reaches may be storage the body does not own; Φ_W is the mode of what the
-    // body stored there. At the holder's tier (`via`), E at its Φ_E entry's (EscapedWay).
+    // (ReadHolder), and, where the call's writes compose (CallRetention.Composes, as the punned read and H2 read it), E where the root
+    // Type's own storage holds storage its Type does not state (MirHolding.Unstated, whose write fact makes that guard Through) and the
+    // state carries Φ_E (SPEC 15.6.4, 5.7 Calls; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225, R4-M249). Such a content holds values
+    // the state does not list, any value of the holder's Origins or storage no Type states: its own mode lets the call write through it,
+    // and Φ_E, the holder's provenance, says that what it reaches may be storage the body does not own; Φ_W is the mode of what the body
+    // stored there. At the holder's tier (`via`), E at its Φ_E entry's (EscapedWay).
     private void ReadDeclared(ulong held, int root, MirWrites guard, byte via)
     {
         this.ReadHolder(held, guard, via);
@@ -1171,7 +1089,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The way a step past a holder reaches E through its state's Φ_E (ReadDeclared, DeclaredUnowned): the step's (`via`), at that
+    // The way a step past a holder reaches E through its state's Φ_E (ReadDeclared): the step's (`via`), at that
     // entry's tier (MirBorrows.States' ElementsOf, the parts' joined tier; Φ_E is the least element); 0 where the state carries none.
     private byte EscapedWay(ulong held, byte via)
     {
@@ -1222,7 +1140,7 @@ internal sealed partial class MirBorrows
             (this.writingPlace[loan.Named] is (var known, false) && !ReferenceEquals(known, this.PlaceType(loan)));
 
     // Changes' answer for E, which the step reaches with Reached.All: where W does not reach it, or reaches it only with a layer's record
-    // (a punned reading's layers, Punned and Unowned; the call's own pointer's layer, OwnPointer; Written).
+    // (a punned reading's layers, Punned and Unowned; Written).
     private bool ChangesUnowned() => this.writing[Escaped] != this.walks || !this.writingPlace[Escaped].Several;
 
     // A step of W from a set (Writes), at its first step (ViaRoot) or past a holder (ViaPast) at either guard: the holder each direct Loan
@@ -1253,8 +1171,8 @@ internal sealed partial class MirBorrows
 
     // A holder W reaches, with its root local (E: -1), whose Type the walk reads its state at, and how it was reached (past a holder, with
     // the erased case Type of the Place the Loan names, `place`, the storage the call writes there; DECISIONS R4-M154, Revision 8). E
-    // takes Reached.All by every way but a layer's own, whose record `place` names (a punned reading's layers, Punned and Unowned; the
-    // call's own pointer's layer, OwnPointer): a reach of E with no `place` counts as several, so All stands beside any record.
+    // takes Reached.All by every way but a layer's own, whose record `place` names (a punned reading's layers, Punned and Unowned): a
+    // reach of E with no `place` counts as several, so All stands beside any record.
     private void Written(int slot, int root, byte via, BoundType? place)
     {
         if (this.writing[slot] != this.walks)

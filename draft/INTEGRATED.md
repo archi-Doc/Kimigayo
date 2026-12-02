@@ -2010,3 +2010,7 @@ B8 は O-479 で保留のままで結構です。」 `Changes/2026-11-19 Tatara 
   runs now with window priority (S3, B2, L1, L2 and C1 no longer wait for R7's end; C1a follows the Front's order of its C
   units), while the Front and the Middle start no new R7 unit (R7 plan revision 141). The plan's text stays as adopted; its §6.2
   and Q4 read with this line.
+- O-626 (2026-12-03, the owner, verbatim 「所有層の記法は、raw{own}/T です。」): after the brace notation
+  (`2026-11-29 Origin Brace Notation.md`) the owning mark is written `raw{own}/T`, not `raw{self}/T`; the plan's §3 table,
+  §4.4 and §10 Q5 notes read with this line. `own` is a keyword inside braces, so no Origin slot is named `own`, and `ref{own}/T`
+  is an error. Until the brace notation lands, the SPEC spelling stays `raw/T during self`.

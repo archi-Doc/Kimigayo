@@ -229,10 +229,9 @@ public sealed partial class MirBorrowsTest
     // call's and the write's records (the holders' own drop-tier and borrow records are other rules'). An address names its Place as a
     // Loan does (SPEC 5.2.1 condition 1, DECISIONS R4-M154 Revision 8; PLAN G667a): t holds r.0@raw and d holds r.1@raw (Raw), so
     // otherPlaceRaw records the limit where samePlaceRaw, whose two Places share a Type, does not. Fails on dev by design: otherPlaceRaw
-    // at 40 gave no record at the call (both addresses named r). The Raw forms' write conflicts at every depth (A5 value redesign U3c):
-    // t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage st writes, so st may write its own pointer there and
-    // store v through it in storage the body does not own, which is used after every point (SPEC 15.6.4's composition, example
-    // twoLayers; 5.7 Calls: also as a Tuple element); dev accepted the write.
+    // at 40 gave no record at the call (both addresses named r). The Raw forms' write conflicts with nothing: t.0, a
+    // `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage st writes, which retains nothing st stores through it
+    // (S2-h2/h3; V, FIRST B1a).
     [Theory]
     [InlineData("first", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("firstBad", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
@@ -248,9 +247,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("samePlaceBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("samePlace", 10, "")]
     [InlineData("samePlaceRef", 40, "")]
-    [InlineData("otherPlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
-    [InlineData("otherPlaceRaw", 10, "value = 99 ComparisonLoanConflict_Kd")]
-    [InlineData("samePlaceRaw", 40, "value = 99 ComparisonLoanConflict_Kd")]
+    [InlineData("otherPlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // The call's limit stays; `value = 99` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
+    [InlineData("otherPlaceRaw", 10, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
+    [InlineData("samePlaceRaw", 40, "")] // V from B1a (S2-h3: a raw argument retains nothing, however many raw layers it has).
     [InlineData("escaped", 40, "")]
     [InlineData("escaped", 10, "")]
     [InlineData("escapedUniq", 40, "st(t@uniq) OwnershipDepthLimit_Kd")]
@@ -303,11 +302,11 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // SPEC 15.6.4 rule A (the Middle's G408-B A5 ruling C5, twin (d)): st's input d holds an i64 34 entries down, past StorageBound, and
-    // st's raw layer states no Origin and st writes it, so st's own contract is Deep (G408B-17) and by SPEC 15.6.4 each call retains every
-    // argument, d included; d's first component borrows x within the bound: x's Loan lives in t's referent past x, `var x = 1`'s
-    // ComparisonLoanConflict_Kd, a decided row's record beside the call's Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's
-    // at h's call. st's own store records nothing (raw-c A1, M1: SPEC 5.2.1 has no storing rule).
+    // SPEC 15.6.4 (the Middle's G408-B A5 ruling C5, twin (d)): st's input d holds an i64 34 entries down, past StorageBound, and t's
+    // written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17); each call's Deep contract is
+    // the depth limit at the call, its record. V from B1a (S2-h3: a raw argument retains nothing): st's raw layer states no Origin, so
+    // its write retains no argument and x's Loan does not live in t's referent past x; `var x = 1` and `var y = 2` are valid. st's own
+    // store records nothing (raw-c A1, M1: SPEC 5.2.1 has no storing rule).
     [Fact]
     public void ACallOfABodyWhoseByValueInputPassesTheBoundRecordsAtEachCaller()
     {
@@ -319,8 +318,7 @@ public sealed partial class MirBorrowsTest
             "public func main() => ()\n";
         Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
         Assert.Equal(
-            "ComparisonLoanConflict_Kd var x = 1; OwnershipDepthLimit_Kd st(t, make(x@ref)); " +
-            "ComparisonLoanConflict_Kd var y = 2; OwnershipDepthLimit_Kd st(u, make(y@ref))",
+            "OwnershipDepthLimit_Kd st(t, make(x@ref)); OwnershipDepthLimit_Kd st(u, make(y@ref))",
             Records(source));
     }
 

@@ -1207,9 +1207,8 @@ public sealed partial class MirBorrowsTest
     // (a5v-r3ref-state.md): past a holder through a borrow layer, a punned read over a reference's or an `owner` Scalar's bytes reaches
     // storage the body does not own. PLAN G941's rows (artifacts/units/g941 labels.md, from SPEC 5.7 Calls, 15.6.4, 15.8.2 and the
     // owner's O-254 Q1 D): a `let` environment binding of the call receiver's referent, at any depth by value, is never written by the
-    // call, so no own pointer of the call is stored there (rule L; cloLetRefPtrOk, rejected before); a `var` binding, a binding past
-    // another exclusive layer and a Closure's result keep rule 4. Its rows of the storage such a layer addresses wait for PLAN G941's
-    // Binding half.
+    // call, so no own pointer of the call is stored there (rule L; cloLetRefPtrOk, rejected before); S2-h3 removes that store at a
+    // `var` binding, a binding past another exclusive layer and a Closure's result too (the rows FIRST A2 below).
     [Theory]
     [InlineData("zPairLayerBad", "zPairLayer: y = 5")] // I
     [InlineData("zPairLayerOk", "")] // V
@@ -1221,83 +1220,83 @@ public sealed partial class MirBorrowsTest
     [InlineData("zAddrPairNoneOk", "zAddrPairNone: y = 5")] // I
     [InlineData("oriRefLeafOk", "")] // V
     [InlineData("d4UniqRefLetOk", "")] // V
-    [InlineData("d4NestVarBad", "d4NestVarBad: kk = 2; d4NestVarBad: var x: u8 = 0")] // I: the `var` binding inner may hold the call's own pointer
+    [InlineData("d4NestVarBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("d4NestLetOk", "")] // V
     [InlineData("d4AggGenOk", "")] // V
-    [InlineData("d4AggGenUseOk", "d4AggGenUseOk: kk = 2")] // I by the owner's O-312 (a): the carried addresses are reached, hidden or not, so touchT may write w
-    [InlineData("aggGenShownBad", "aggGenShownBad: kk = 2")] // I: a raw layer shown beside the hidden part may hold the call's own pointer
+    [InlineData("d4AggGenUseOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("aggGenShownBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("letRefLeafOk", "")] // V
-    [InlineData("dDeepOk", "f: value = 99; f: var d = (r.0@raw@raw/u32, n2@uniq); f: var n2 = ((((((((((((((((((((((((((((((((((((((((0, 0), 1), 2), 3), 4), 5), 6), 7), 8), 9), 10), 11), 12), 13), 14), 15), 16), 17), 18), 19), 20), 21), 22), 23), 24), 25), 26), 27), 28), 29), 30), 31), 32), 33), 34), 35), 36), 37), 38), 39); f: var n1 = ((((((((((((((((((((((((((((((((((((((((0, 0), 1), 2), 3), 4), 5), 6), 7), 8), 9), 10), 11), 12), 13), 14), 15), 16), 17), 18), 19), 20), 21), 22), 23), 24), 25), 26), 27), 28), 29), 30), 31), 32), 33), 34), 35), 36), 37), 38), 39); f: var x = 1")] // V by SPEC; records beside the depth limit: E's record by the reading layer (R3d.5) is not in this unit
-    [InlineData("uUniqBytesYBad", "g: kk = 2; g: usei(y); g: var y: i32 = 5")] // I, PLAN G785: E keeps w's uniq Loan on y (15.6.4, reading (a))
-    [InlineData("rAliasBorrowBad", "g: kk = 2")] // I
-    [InlineData("rAliasBorrowU64Bad", "g: kk = 2")] // I
-    [InlineData("rAliasBorrowNoEntryBad", "g: kk = 2")] // V by SPEC; rejected as on dev (valid by O-230); not reached by this unit
+    [InlineData("dDeepOk", "f: var d = (r.0@raw@raw/u32, n2@uniq); f: var n1 = ((((((((((((((((((((((((((((((((((((((((0, 0), 1), 2), 3), 4), 5), 6), 7), 8), 9), 10), 11), 12), 13), 14), 15), 16), 17), 18), 19), 20), 21), 22), 23), 24), 25), 26), 27), 28), 29), 30), 31), 32), 33), 34), 35), 36), 37), 38), 39)")] // V by SPEC; records beside the depth limit: E's record by the reading layer (R3d.5) is not in this unit
+    [InlineData("uUniqBytesYBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("rAliasBorrowBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("rAliasBorrowU64Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("rAliasBorrowNoEntryBad", "")] // V by SPEC; rejected as on dev (valid by O-230); not reached by this unit
     [InlineData("rAliasBorrowNoCallOk", "")] // V
     [InlineData("rAliasCleanOk", "")] // V
     [InlineData("rAliasCleanBad", "")] // V
     [InlineData("rAliasCleanNoEntryBad", "")] // V
     [InlineData("rAliasCleanNoCallOk", "")] // V
     [InlineData("hPunWriteOk", "")] // V
-    [InlineData("n13ParamBad", "n13ParamBad: kk = 2; n13ParamBad: var hop2: raw/(raw/u8) = null")] // I: hop2 may hold the call's own pointer
+    [InlineData("n13ParamBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("n13ParamOk", "")] // V
-    [InlineData("n13LensBad", "n13LensBad: kk = 2; n13LensBad: var hop2: raw/(raw/u8) = null")] // I
+    [InlineData("n13LensBad", "n13LensBad: kk = 2")] // I
     [InlineData("n13LensSharedOk", "")] // V
     [InlineData("uNarrowTwoBad", "uNarrowTwo: y = 5; uNarrowTwo: y2 = 6")] // I
-    [InlineData("zIntMixBad", "zIntMixBad: kk = 2")] // I
+    [InlineData("zIntMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zIntMixOk", "")] // V
-    [InlineData("lBorrowRefBad", "lBorrowRefBad: kk = 2; lBorrowRefBad: var y: i32 = 5")] // I, past a holder through a borrow layer, over a reference's bytes
-    [InlineData("lBorrowScalarPartBad", "lBorrowScalarPartBad: kk = 2; lBorrowScalarPartBad: var y: i32 = 5")] // I, the same over an owner Scalar's bytes (the first clause)
+    [InlineData("lBorrowRefBad", "lBorrowRefBad: kk = 2")] // I, past a holder through a borrow layer, over a reference's bytes
+    [InlineData("lBorrowScalarPartBad", "lBorrowScalarPartBad: kk = 2")] // I, the same over an owner Scalar's bytes (the first clause)
     [InlineData("lBorrowRefOk", "")] // V, only a u8 is stored through the row
     [InlineData("kPastRawRefOk", "")] // V, p retains spare, not used after; h is not reached
     [InlineData("otherOriginNullOk", "")] // V by SPEC: the call's own pointer at c2's layer stores a ref/i32 during a, which v is not; accepted: stO's entry for that storage (G935's rule R, which rule 4 reads) no longer retains v
-    [InlineData("otherOriginNullBad", "otherOriginNullBad: y = 5")] // I: v fits that layer's pointee
-    [InlineData("otherOriginOwnPtrOk", "otherOriginOwnPtrOk: var x: i32 = 1")] // I: storage the body does not own keeps a read through t, cell's Loan on x; the false `y = 5` (that entry's, as otherOriginNullOk) is gone
-    [InlineData("otherOriginChainBad", "otherOriginChainBad: x = 5")] // I, the same; the false `var y` (that entry's) is gone
+    [InlineData("otherOriginNullBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("otherOriginOwnPtrOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("otherOriginChainBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("keepHalfOk", "")] // V, the owner's O-353 (a): hop's layer raw/T is shown, its pointee T's binding adds no reach
-    [InlineData("keepShownBad", "twoLayersShown: y@follow = 5")] // I: both layers above T are the parameter's own (twoLayers)
+    [InlineData("keepShownBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("gHidOwnPtrOk", "")] // V, as keepHalfOk
-    [InlineData("gShownOwnPtrBad", "gShownOwnPtrBad: kk = 2")] // I, as keepShownBad
-    [InlineData("keepTHopUsedOk", "twoLayersTHopUsed: y@follow = 5")] // V by the owner's O-353 (a); rejected: hop takes keepT<raw/(raw/u8)>'s instantiated Own record at the first step (Binding's, DECISIONS R4-M241)
-    [InlineData("twoLayersBad", "twoLayers: y@follow = 5")] // I, SPEC 15.6.4's example twoLayers with its error line
+    [InlineData("gShownOwnPtrBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
+    [InlineData("keepTHopUsedOk", "")] // V by the owner's O-353 (a); accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, which gave hop keepT<raw/(raw/u8)>'s instantiated Own record at the first step)
+    [InlineData("twoLayersBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("zUniqPastEnumHOk", "")] // V: through a borrow layer a non-punnable referent designates nothing at h
     [InlineData("zUniqPastRefHOk", "")] // V, the same
-    [InlineData("zUniqPastTupBad", "zUniqPastTupBad: kk = 2")] // I: a punnable referent is read punned over h.0's bytes
-    [InlineData("cloVarPtrU8Bad", "cloVarPtrU8Bad: kk = 2")] // I, DECISIONS R4-M241's rule 4: the Exclusive call may write its own pointer at var m, a raw layer without an Origin of its environment, and store spare through it in storage the body does not own (5.7 Calls, 15.6.4, 15.8.2; O-373 (a)); c is not used after kk = 2
-    [InlineData("cloVarPtrU8CellBad", "cloVarPtrU8CellBad: kk = 2")] // I, the same with m addressing a local
-    [InlineData("cloVarPtrU8NullWriteBad", "cloVarPtrU8NullWriteBad: kk = 2")] // I, the same: the contract, not the body, decides (15.6.4)
-    [InlineData("cloVarPtrU8OtherVarBad", "cloVarPtrU8OtherVarBad: kk = 2")] // I, the same through another var binding: the call may write var m (15.8.2)
-    [InlineData("cloVarTupPtrU8Bad", "cloVarTupPtrU8Bad: kk = 2")] // I, the same at a Tuple binding's raw element
+    [InlineData("zUniqPastTupBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("cloVarPtrU8Bad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloVarPtrU8CellBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloVarPtrU8NullWriteBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloVarPtrU8OtherVarBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloVarTupPtrU8Bad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("cloVarPtrU8SharedOk", "")] // V, a Shared call writes nothing past ref/Self
     [InlineData("cloVarI32Ok", "")] // V, an environment with no raw layer
     [InlineData("cloVarPtrU8NullArgOk", "")] // V, nothing carries r's Loan into the call
     [InlineData("tupParamPtrU8Ok", "")] // V, a parameter's own Tuple layer: past it only a u8 (15.6.4 oneLayer; Binding's entry is the bound)
-    [InlineData("enumPayloadPtrU8Bad", "enumPayloadPtrU8Bad: kk = 2")] // I, rule 4 (4) at a Case payload's layer a declaration states (5.7 Calls; O-373 (a))
+    [InlineData("enumPayloadPtrU8Bad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("enumPayloadPtrU8Ok", "")] // V, a parameter's own layer (15.6.4 oneLayer)
-    [InlineData("r4MixHopBad", "mixHop: y@follow = 5")] // I, rule 4 (4) at a key that keeps the declared step: hop.0, a layer without an Origin beside a stated one (5.7 Calls decides per layer)
+    [InlineData("r4MixHopBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r4MixHopOk", "")] // V, its twin: past hop.0 only a u8
-    [InlineData("xMixDeclBad", "xMixDeclBad: kk = 2")] // I, rule 4 (4) at a mixed key: t.0 a layer the parameter's Type expression writes, t.1's payload one Slot states; through the payload the call may write its own pointer and store spare (5.7 Calls; R-G841-5; O-373 (a))
+    [InlineData("xMixDeclBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("xMixDeclOtherOk", "")] // V, its control: the argument addresses `other`
     [InlineData("xMixRawOk", "")] // V, the key of one kind: both layers the parameter's own, pointees u8 (oneLayer)
-    [InlineData("xRawDeclBad", "xRawDeclBad: kk = 2")] // I, rule 4 (4) at a layer Slot states past a raw parameter layer (5.7 Calls; O-373 (a))
+    [InlineData("xRawDeclBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("xSharedDeclOk", "")] // V, the same past a shared borrow: no write authority past ref (5.2.1 condition 3)
     [InlineData("letRefLeafVarOtherOk", "")] // V, G941: another `var` binding beside the `let` q changes nothing
     [InlineData("letRefLeafXUseOk", "")] // V, x is only read through w
     [InlineData("cloLetU64NoUseOk", "")] // V, z past q's `let` layer is not used after
     [InlineData("cloLetPtrU8ThroughU", "")] // V, the same through a raw/u8 binding m
     [InlineData("cloLetRefMkSharedOk", "")] // V, a Shared call writes nothing (7.7.3)
-    [InlineData("cloLetTupPtrBad", "cloLetTupPtrBad: kk = 2; cloLetTupPtrBad: var x: u8 = 0")] // I, past q the call may write its own pointer at pr.1 (rule 4 at an unmarked key)
+    [InlineData("cloLetTupPtrBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("cloLetTupU64Ok", "")] // V, past q only a u64 beside the reference
-    [InlineData("cloLetUniqPtrBad", "cloLetUniqPtrBad: kk = 2; cloLetUniqPtrBad: var hop: raw/u8 = null")] // I, the same at hop past q and w2's exclusive layer
+    [InlineData("cloLetUniqPtrBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("cloLetRefPtrOk", "")] // V, rule L: q is no layer the call writes, and past w2's shared layer it writes nothing (rejected before: var hop, kk = 2)
-    [InlineData("cloVarRefBad", "cloVarRefBad: kk = 2; cloVarRefBad: var x: u8 = 0")] // I, a `var` binding keeps rule 4 (15.8.2)
-    [InlineData("cloLetVarSameTypeBad", "cloLetVarSameTypeBad: kk = 2; cloLetVarSameTypeBad: var x: u8 = 0")] // I, a `let` binding of the same Type beside `var q2` leaves q2 unmarked
-    [InlineData("nestUniqLetBad", "nestUniqLetBad: kk = 2; nestUniqLetBad: var c = func [q](v: raw/u8); nestUniqLetBad: var x: u8 = 0")] // I, d's call may write c whole through cu (7.7.3, S7): c's `let q` past cu is unmarked
-    [InlineData("cloLetPtrPtrU8ThroughBad", "cloLetPtrPtrU8ThroughBad: kk = 2")] // I, past m the call may write its own pointer at hop
+    [InlineData("cloVarRefBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloLetVarSameTypeBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("nestUniqLetBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloLetPtrPtrU8ThroughBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("d4NestLetInnerVarOk", "")] // V, outer cannot call its `let inner` Exclusively, so inner's `var q` is not written
     [InlineData("letU64ParamSharedOk", "")] // V, a Shared call
     [InlineData("letTupEnvOk", "")] // V, t.0 in a `let` Tuple binding; w not used after
-    [InlineData("cloResultLetBad", "cloResultLetBad: let mk = func []()")] // I, mk's storage end: rule 4 at mk()'s result key (R4-M245); c's `kk = 2` waits for PLAN G941's Binding half
-    [InlineData("cloResultLetSharedBad", "cloResultLetSharedBad: let mk = func []()")] // I, mk's storage end only (S11 at mk()'s result key)
+    [InlineData("cloResultLetBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("cloResultLetSharedBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     public void TheReadingKeyPastAHolderReadsEveryLayer(string form, string expected)
     {
         var c = MirBuildTest.Compile(PastHolderForms[form] + "\npublic func main() => ()\n");
