@@ -37588,6 +37588,14 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     "every stamp the run made current on a library object or base store turns Frozen") names the release (Binding.Passes.cs).
     R8-M55 is unchanged: the release runs inside the freeze (`Families.Freeze`), before the seal, so "a frozen one is read, never
     bound again" and "after the seal no compilation writes a frozen library object" hold as written.
+  - Amended by PLAN G1684 (b-freeze, 99f86d0056; B's freeze diagnosis, `artifacts/units/raw-c/freeze-diagnosis.md`): "`FreezeLibrary`'s
+    clause alone decides it" holds, but the clause counts no list: `FreezeLibrary` runs the per-record steps on every library pass
+    while its tables stand (`ReportFailures`, which runs `ReportOutsideIssues`, then `ReportNonFailingRecords`), takes what they
+    published (`DiagnosticOwner.TakeLocated`) and is refused exactly when that or the library module's syntax list
+    (`HasSyntaxRecords`) holds a record. The enumerated clause (issues, derived issues, non-failing records, the siteless refusal)
+    was a second copy of "which records a pass left" and missed SPEC 5.7's Origin records at a Resolved node (R7-O1 H,
+    `5230ca5793`), which only `ReportOutsideIssues` publishes (Q17 class 1, latent). The Rejected "second test of "the library has
+    records"" holds as written.
 - **R8-M54 The interners' two levels (R8-L1 U4; PLAN G949 Stage 2)** (Back, 2026-11-19; Major, identity in Stage 1; U4's design
   `back\notes\l1-s2\u4-design.md` §4, 5.7 and 7b.3, its review ACCEPT WITH CONDITIONS (`review-u4.md`), the implementation review
   ACCEPT WITH NOTES (`review-u4-impl.md`), B's rulings `rulings-u4.md`; the Front's consent on C-380 (23:27); C-380 F3 (a)-(c), F4;
