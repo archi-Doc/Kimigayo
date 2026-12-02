@@ -299,8 +299,11 @@ public sealed class DependencyResolutionTest : IDisposable
         var folder = Path.Combine(this.directory, name);
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, name + ".kimiproj");
-        File.WriteAllText(path, $"OutputKind=\"Library\" PackageId=\"{id}\" PackageVersion=\"{version}\" Targets={{\"{TargetProfile.Windows.Target}\"}} Dependencies={{{dependencies}}} {settings}");
+        File.WriteAllText(path, $"{Default("OutputKind", "\"Library\"")}PackageId=\"{id}\" PackageVersion=\"{version}\" {Default("Targets", $"{{\"{TargetProfile.Windows.Target}\"}}")}Dependencies={{{dependencies}}} {settings}");
         File.WriteAllText(Path.Combine(folder, "main.kimi"), source);
         return path;
+
+        // A row's setting replaces the helper's default (IMPL 20.2: a setting written twice is an error).
+        string Default(string key, string value) => settings.Contains(key + "=", StringComparison.Ordinal) ? string.Empty : $"{key}={value} ";
     }
 }

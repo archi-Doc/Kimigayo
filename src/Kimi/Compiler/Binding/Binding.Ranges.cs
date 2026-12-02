@@ -153,16 +153,6 @@ public sealed partial class Binding
             this.ResetSynthetic(projection!);
         }
 
-        foreach (var storage in this.propertyUpdateStorage.Values.In(this.pass))
-        {
-            this.ResetSynthetic(storage!);
-        }
-
-        foreach (var input in this.propertyUpdateInputs.Values.In(this.pass))
-        {
-            this.ResetSynthetic(input!);
-        }
-
         this.positionWarnings.Clear();
     }
 

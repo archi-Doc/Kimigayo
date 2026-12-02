@@ -6,6 +6,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Mir;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -46,6 +47,33 @@ public sealed partial class MirBuildTest
         func keys(d: ref/Dictionary<i32, Noisy>) => ()
 
         """;
+
+    // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Evaluated) is given by its expansion exactly where
+    // Binding published its position, within the call's arguments, so a plan whose published position disagrees with its expansion's giver
+    // (an update's setter given its value at -1 or out of range, its getter given none at 0) is a broken contract, recorded once as
+    // InternalInvariant_Kd at the call's node and never built. Evaluated is its creator's init-only fact; the test writes it as a broken
+    // creator would.
+    [Theory]
+    [InlineData(true, -1)]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public void APreparedOperandItsPlanDoesNotPublishIsABrokenContract(bool setter, int evaluated)
+    {
+        const string Source = "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n" +
+            "        set(value: i32) -> () => self.stored = value\nfunc bump(counter: uniq/Counter, step: i32)\n    counter.count += step\n";
+        static int Calls(MirProgram program) => program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "bump" && x.Source.Module == 0)
+            .Blocks.ToArray().Count(static x => x.Terminator.Kind == MirTerminatorKind.Call);
+        var built = Calls(Compile(Source).BuildMir());
+        var c = Compile(Source);
+        var target = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(static x => x.ToString() == "counter.count");
+        var plan = c.Binding.CallOf(c.Binding.PropertyCall(target, setter ? PropertyAccessorKind.Set : PropertyAccessorKind.Get)!)!;
+        typeof(CallPlan).GetProperty(nameof(CallPlan.Evaluated), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plan, evaluated);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var record = Assert.Single(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
+        Assert.Equal((DiagnosticCode.InternalInvariant_Kd, SourceRef.Of(setter ? target.Parent! : target)), (record.Code, record.Subject));
+        Assert.True(Calls(program) < built); // The broken call is never built.
+    }
 
     // SPEC 15.6.7: every exclusive borrow that produces an invocation's argument or receiver is reserved (TwoPhaseUniq): a written @uniq,
     // also in parentheses, the Reborrow of a stored uniq at a uniq parameter and a synthesized receiver (a Dictionary literal's entry

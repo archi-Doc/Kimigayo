@@ -114,7 +114,7 @@ public sealed partial class Binding
                     TupleLiteralKoto => HirTables.Meaning(node) is not null,
                     ArrayLiteralKoto array => HirTables.TypeOf(node)?.Kind is BoundTypeKind.FixedArray ||
                         (array.FillLength is null && HirTables.TypeOf(node)?.Kind is BoundTypeKind.Array),
-                    _ => BoundEnumConstruction.Of(this, node) is { } construction && Sourced(construction.PayloadOperations),
+                    _ => BoundEnumConstruction.Of(this, node) is { } construction && Sourced(construction.PayloadOperations, -1),
                 };
             case HirOp.PrimitiveOp when node is MemberAccessKoto member: // A sequence's metadata, by its published form.
                 return SequenceMember(member) != BuiltinForm.None;
@@ -131,11 +131,12 @@ public sealed partial class Binding
                 return true;
         }
 
-        // A call the builder builds: each argument from its Source, a direct base call of the implementation its selection names.
+        // A call the builder builds: each argument from its Source but the prepared one its creator publishes (CallPlan.Evaluated), which
+        // its expansion gives; a direct base call of the implementation its selection names.
         static bool Complete(CallPlan call)
         {
             var direct = call.Kind == CalleeKind.Virtual && call.VirtualIsDirect;
-            return Sourced(call.ArgumentOperations) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
+            return Sourced(call.ArgumentOperations, call.Evaluated) && (!direct || (call.VirtualImplementation is { } body && HirTables.Symbol(body) is not null));
         }
 
         // SPEC 7.7.3 (PLAN G13): a by-case value call (CallPlan.CaseDecider) acquires its callee exclusively, its Closure being Shared
@@ -145,11 +146,11 @@ public sealed partial class Binding
             : call is { Kind: CalleeKind.Value, ReceiverKind: SemanticsKind.Uniq } && BoundClosure.Of(decider) is { CaseFreeReceiver: SemanticsKind.Ref, Receiver: SemanticsKind.Uniq } &&
                 ReferenceEquals(call.SharedReceiver.Source, call.ReceiverOperation.Source) && ReferenceEquals(call.SharedReceiver.AdaptedType?.Origin, call.ReceiverOperation.AdaptedType?.Origin);
 
-        static bool Sourced(ReadOnlySpan<BoundArgumentOperation> operations)
+        static bool Sourced(ReadOnlySpan<BoundArgumentOperation> operations, int prepared)
         {
-            foreach (ref readonly var operation in operations)
+            for (var i = 0; i < operations.Length; i++)
             {
-                if (operation.Source is null)
+                if (operations[i].Source is null && i != prepared)
                 {
                     return false;
                 }
