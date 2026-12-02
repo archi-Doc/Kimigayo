@@ -125,8 +125,8 @@ internal enum RetentionUntie : byte
 
 /// <summary>What a call may retain in one storage (DECISIONS R4-M154): per input its kinds (<see cref="Kinds"/>, by the input slots
 /// <see cref="TyCtxt.Signature"/> numbers, the receiver at its written slot, a Callable signature's input positions, or a destruction's
-/// input 0), whether it may receive a pointer tied to no input and with which authority (<see cref="Untie"/>, <see cref="Untied"/> where
-/// it is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `during self` storage,
+/// input 0), whether it may receive a pointer tied to no input and with which authority (<see cref="Untie"/>, where it
+/// is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `during self` storage,
 /// design A3's Φ_E), and the conditions under which an input not
 /// Value in <see cref="Kinds"/> is Value (<see cref="Pairs"/>: conjunctions, each of an input and the pairs of two Origins of the call's
 /// Type arguments, Self or declaring Type whose relations `Longer outlives Shorter` the fit needs and the premises do not prove, one per
@@ -143,8 +143,6 @@ internal sealed class StorageRetention(RetentionKind[] kinds, (int Input, BoundO
     internal ReadOnlySpan<(int Input, BoundOrigin Longer, BoundOrigin Shorter, bool Joined)> Pairs => this.pairs;
 
     internal RetentionUntie Untie { get; } = untie;
-
-    internal bool Untied => this.Untie != RetentionUntie.None;
 
     /// <summary>Whether this storage may hold an input, by any kind or under a condition.</summary>
     /// <param name="input">The input slot.</param>

@@ -41,6 +41,10 @@ internal sealed partial class MirBorrows
         Borrow,
     }
 
+    // Whether a past entry's layer is a raw layer stating no Origin (Its, Any: the published HoldStep.Address, as Key reads the step),
+    // where Binding's retention walk stops, so no storage past it is retained (SPEC 15.6.4, S2-h2; raw C plan B1a's Address stop).
+    private static bool Address(PastLayer at) => at is PastLayer.Its or PastLayer.Any;
+
     // Whether a fold's list holds `kept`: OwnLayer.Kept and OutputRetention.Handed name a kept Type by the one interned
     // erased Type (TyCtxt.Erase), compared by identity.
     private static bool Lists(ReadOnlySpan<BoundType> list, BoundType kept)

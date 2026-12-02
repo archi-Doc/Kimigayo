@@ -2585,7 +2585,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("adv4", "")] // V (S2-h2; B1d review B5 (i)): no sentence retains a raw value past a borrow, and raw/u8 states no Origin. A2: 9:5, 10:5.
     [InlineData("adv4D2", "")] // V (S2-h2; B5 (i)): adv4 at depth 2. A2: 10:5, 11:5.
     [InlineData("rcRawRef", "")] // V (S2-h2): p is a raw argument whose layer states no Origin, so out's referent keeps nothing through it, the Origin inside its pointee included. A2: 10:5.
-    [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.    [InlineData("rcStatedU", "1:51 UnsatisfiedOriginRelation_Kd")] // V (S2-h2): neither src's stated nor dst's unstated raw layer is a borrow, so b keeps nothing from take; 1:51 is mk's body (C1a's), which stays. A2: 1:51 UnsatisfiedOriginRelation_Kd, 11:5.
+    [InlineData("rcRawFit", "")] // V (S2-h2): s, a (raw/u8, i32), cannot hold a ref/i32, and its raw element holds a value only at an owning raw layer's pointee. A2: 8:5.
+    [InlineData("rcAll1", "")] // V (S2-h2, h4): stS retains nothing through t.0's raw layer stating no Origin, and c2 cannot hold v; r, which may hold v through t.1, is unused after y = 5. Before B1b's A5 reader fix 12:5 (PastEntry's All fallback past the Address layer, M's raw-c ruling 57 item 4).
+    [InlineData("rcStatedU", "1:51 UnsatisfiedOriginRelation_Kd")] // V (S2-h2): neither src's stated nor dst's unstated raw layer is a borrow, so b keeps nothing from take; 1:51 is mk's body (C1a's), which stays. A2: 1:51 UnsatisfiedOriginRelation_Kd, 11:5.
     [InlineData("i5V", "9:5; 9:13")] // V, a defect row outside the C plan (RC-F27 item 3): zs retains the iterator's own uniq Loan past next() over Array<ref/i32>; open issue, owner Middle (provisional, M 13:55).
     [InlineData("i2Raw", "4:5")] // I at 4:5 (I2; 15.6.4): ArrayUniqIterator's UniqRemainder keeps zs's Loan by its Loan Field, never by a raw layer, and it is used after the append.
     [InlineData("i12", "33:5")] // I at 33:5 (S1-h11, h14; 15.3.5): Buffer's owning layer's pointee is stored content holding x's Loan, used after x = 2.
@@ -3454,6 +3456,23 @@ public sealed partial class MirBorrowsTest
                 inspect(s)
 
             public func main() => f()
+            """,
+        ["rcAll1"] = """
+            func stS(t: uniq/((raw/(ref/i64 during c), uniq/(ref/i32 during a) during o)), v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func allFallback()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var r: ref/i32 = z@ref
+                var c2: ref/i64 = q@ref
+                var t: (raw/(ref/i64), uniq/(ref/i32)) = (c2@raw, r@uniq)
+                stS(t@uniq, y@ref)
+                y = 5
+                inspect(c2)
+
+            public func main() => allFallback()
             """,
         ["rcStatedU"] = """
             func mk(x: ref/u8 during a) -> raw/u8 during a => x@raw@raw/u8

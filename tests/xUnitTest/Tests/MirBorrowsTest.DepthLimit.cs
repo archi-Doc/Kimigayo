@@ -227,11 +227,12 @@ public sealed partial class MirBorrowsTest
     // R4-M177): first, otherPlace and samePlace holding g.1@ref and r.1@ref (Ref) record no limit. The write after the call conflicts
     // where a holder the store reached is read after it (Bad), with the record beside it; at depth 10 no guard is Deep. The rows read the
     // call's and the write's records (the holders' own drop-tier and borrow records are other rules'). An address names its Place as a
-    // Loan does (SPEC 5.2.1 condition 1, DECISIONS R4-M154 Revision 8; PLAN G667a): t holds r.0@raw and d holds r.1@raw (Raw), so
-    // otherPlaceRaw records the limit where samePlaceRaw, whose two Places share a Type, does not. Fails on dev by design: otherPlaceRaw
-    // at 40 gave no record at the call (both addresses named r). The Raw forms' write conflicts with nothing: t.0, a
-    // `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage st writes, which retains nothing st stores through it
-    // (S2-h2/h3; V, FIRST B1a).
+    // Loan does (SPEC 5.2.1 condition 1, DECISIONS R4-M154 Revision 8; PLAN G667a): t holds r.0@raw and d holds r.1@raw (Raw). The Raw
+    // forms' write conflicts with nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage st writes, which
+    // retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b neither Raw form records the limit: W's step past t.0
+    // and the left-out step past d's innermost raw layer, which states no Origin either, read the same Address stop and give r no record,
+    // so past the stop nothing is retained at any depth (M's raw-c ruling 63 item 1), whatever the Places' Types (otherPlaceRaw's limit,
+    // recorded from G667a to B1a because its two Places differ in Type, goes).
     [Theory]
     [InlineData("first", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("firstBad", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
@@ -247,7 +248,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("samePlaceBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("samePlace", 10, "")]
     [InlineData("samePlaceRef", 40, "")]
-    [InlineData("otherPlaceRaw", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // The call's limit stays; `value = 99` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
+    [InlineData("otherPlaceRaw", 40, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it): `value = 99` went at B1a; the call's limit goes with B1b's A5 reader fix (the left-out step past d reads the Address stop, M's raw-c ruling 63 item 1).
     [InlineData("otherPlaceRaw", 10, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
     [InlineData("samePlaceRaw", 40, "")] // V from B1a (S2-h3: a raw argument retains nothing, however many raw layers it has).
     [InlineData("escaped", 40, "")]
