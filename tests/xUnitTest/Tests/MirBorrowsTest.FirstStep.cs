@@ -1516,24 +1516,24 @@ public sealed partial class MirBorrowsTest
     // layer stating an Origin included, so it reads twoLayers' and punnedRef's layers there too; S2-h3 removes the call's
     // store through a pointer of its own at such a layer (the rows FIRST A2 below).
     [Theory]
-    [InlineData("fMixedPunChainBad", "fMixedPunChainBad: kk = 2; fMixedPunChainBad: var z: u8 = 5")] // I, PLAN G784
-    [InlineData("qIntChainMixedBad", "qIntChainMixedBad: kk = 2")] // I, PLAN G784
-    [InlineData("qPartPunBad", "qPartPunBad: kk = 2")] // I, PLAN G784
-    [InlineData("sSpanBad", "sSpanBad: kk = 2")] // I, PLAN G784
-    [InlineData("sHBufBad", "sHBufBad: kk = 2")] // I, PLAN G784
-    [InlineData("sHPairBad", "sHPairBad: kk = 2")] // I, PLAN G784
-    [InlineData("sHTupElemBad", "sHTupElemBad: kk = 2")] // I, PLAN G784
-    [InlineData("sHArrElemBad", "sHArrElemBad: kk = 2")] // I, PLAN G784
-    [InlineData("lChainH2Bad", "lChainH2Bad: kk = 2")] // I, PLAN G784
-    [InlineData("lTupLeafBad", "lTupLeafBad: kk = 2")] // I, PLAN G784
-    [InlineData("lArrLeafBad", "lArrLeafBad: kk = 2")] // I, PLAN G784
-    [InlineData("xParamBad", "xParamBad: kk = 2")] // I, PLAN G784
-    [InlineData("pPlainViewBad", "pPlainViewBad: kk = 2")] // I, a declaration's own layer (5.7 Calls, throughField)
-    [InlineData("pPlainFirstBad", "pPlainFirstBad: kk = 2")] // I, a declaration's own layer (5.7 Calls, throughField)
-    [InlineData("fPastLoanFreeBad", "fPastLoanFreeBad: kk = 2")] // I, F2 unit B
-    [InlineData("qPastHopRawBad", "qPastHopRawBad: kk = 2")] // I, F2 unit B
+    [InlineData("fMixedPunChainBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("qIntChainMixedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("qPartPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sSpanBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sHBufBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sHPairBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sHTupElemBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sHArrElemBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lChainH2Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lTupLeafBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lArrLeafBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("xParamBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pPlainViewBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pPlainFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fPastLoanFreeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("qPastHopRawBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("kLoanHoldConvBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
-    [InlineData("xParamUntrackedBad", "xParamUntrackedBad: kk = 2")] // I, F2 unit B
+    [InlineData("xParamUntrackedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fPastLoanFreeOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("kLoanHoldConvOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("xParamOk", "")] // V, must stay accepted
@@ -1550,18 +1550,18 @@ public sealed partial class MirBorrowsTest
     [InlineData("zLeafViewOk", "")] // V, must stay accepted
     [InlineData("zBorrowAloneOk", "")] // V, must stay accepted
     [InlineData("zBorrowMixBad", "zBorrowMixBad: kk = 2")] // I (`kk = 2`, design review 1's B1); `var x3` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("zPunReadBad", "zPunReadBad: kk = 2")] // I, design review 1's B1
-    [InlineData("zRawMixBad", "zRawMixBad: kk = 2")] // I, design review 1's B1
-    [InlineData("gPunReadPtrBad", "gPunReadPtrBad: kk = 2")] // I, G667a's (R)
-    [InlineData("gCallStoreConvBad", "gCallStoreConvBad: kk = 2")] // I, G667a's (R)
-    [InlineData("sTupleSideOk", "sTupleSideOk: kk = 2")] // I, G667a's (R)
-    [InlineData("sConvFieldBad", "sConvFieldBad: kk = 2")] // I, G667a's (R)
-    [InlineData("zEnumTypedBad", "zEnumTypedBad: kk = 2")] // I, typed: as dev
-    [InlineData("pWrapViewBad", "pWrapViewBad: kk = 2")] // I, typed: as dev
-    [InlineData("pPlainViewDeclBad", "pPlainViewDeclBad: kk = 2")] // I, typed: as dev
-    [InlineData("pPlainDeclBad", "pPlainDeclBad: kk = 2")] // I, typed: as dev
-    [InlineData("pPlainDeclOk", "pPlainDeclOk: kk = 2")] // I, typed: as dev
-    [InlineData("lChainH3Bad", "lChainH3Bad: kk = 2")] // I, past a holder: rejected from U3c (MirBorrowsTest.PastHolder)
+    [InlineData("zPunReadBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("zRawMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("gPunReadPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("gCallStoreConvBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sTupleSideOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sConvFieldBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("zEnumTypedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pWrapViewBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pPlainViewDeclBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pPlainDeclBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pPlainDeclOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lChainH3Bad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("qTwoHopBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("pPlainPastBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("zEnumTupPtrOk", "")] // V, review F1: an Option part is no raw Place; the row raw/u8 stores only a u8
@@ -1569,56 +1569,56 @@ public sealed partial class MirBorrowsTest
     [InlineData("zEnumTupMixOk", "")] // V, review F1: no storage the body does not own through the row raw/u8
     [InlineData("zFnTupMixOk", "")] // V, review F1
     [InlineData("zTupPtrOnlyOk", "")] // V, review F1's control: no part but raw Places
-    [InlineData("zEnumTupPtrBad", "zEnumTupPtrBad: kk = 2")] // I, review F1: the first step's own write, h used after
-    [InlineData("zEnumTupMixBad", "zEnumTupMixBad: kk = 2")] // I, review F1: the first step's own write, w used after
-    [InlineData("zEnumTupScalarBad", "zEnumTupScalarBad: kk = 2")] // I, review F1: the first step's own write, x used after
-    [InlineData("zRecMixBad", "zRecMixBad: kk = 2")] // I, a row whose pointee admits the argument: storage the body does not own keeps it
-    [InlineData("kStatedPtrOk", "kStatedPtrOk: kk = 2; kStatedPtrOk: var cell: raw/u8 = null")] // I, a row stating an Origin over Scalar bytes (15.6 Holders)
-    [InlineData("kStatedVOk", "kStatedVOk: kk = 2; kStatedVOk: var cell: raw/u8 = null")] // I, as kStatedPtrOk, v used after
-    [InlineData("kStatedPtrBad", "kStatedPtrBad: kk = 2; kStatedPtrBad: usep(cell); kStatedPtrBad: var cell: raw/u8 = null")] // I, cell used after
+    [InlineData("zEnumTupPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("zEnumTupMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("zEnumTupScalarBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("zRecMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kStatedPtrOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kStatedVOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kStatedPtrBad", "kStatedPtrBad: kk = 2")] // I, cell used after
     [InlineData("fObjPtrOk", "")] // V, review F2: a safe reference beside a raw pointer; the row raw/u8 stores only a u8
-    [InlineData("fObjPtrBad", "fObjPtrBad: kk = 2")] // I, review F2: the first step's own write, h used after
+    [InlineData("fObjPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fRcPtrOk", "")] // V, review F2: a handle beside a raw pointer; its destruction observes nothing (15.6.6)
-    [InlineData("fRcPtrBad", "fRcPtrBad: kk = 2")] // I, review F2: the first step's own write, h used after
-    [InlineData("fObjPtrStoreBad", "fObjPtrStoreBad: kk = 2; fObjPtrStoreBad: var item = Cel.init()@obj")] // I, a stepping row over h's pointer bytes: the call's own pointer (15.6.4's composition); item's Loan is kept there too
+    [InlineData("fRcPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fObjPtrStoreBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fObjUniqOnlyOk", "")] // V, review F2: a row raw/u8 over a reference's bytes stores only a u8
-    [InlineData("fObjUniqOnlyBad", "fObjUniqOnlyBad: kk = 2; fObjUniqOnlyBad: var item = Cel.init()@obj")] // I, 15.6 Holders (example punnedRef): a row stepping over a reference's bytes reaches storage the body does not own (PLAN G785); E keeps h's Loan on item (15.6.4, reading (a))
-    [InlineData("fObjRefOnlyBad", "fObjRefOnlyBad: kk = 2; fObjRefOnlyBad: var item = Cel.init()@obj")] // I, as fObjUniqOnlyBad
-    [InlineData("fRefOnlyBad", "fRefOnlyBad: kk = 2; fRefOnlyBad: var y: i32 = 5")] // I, 15.6's example punnedRef itself (PLAN G785)
-    [InlineData("fRcOnlyBad", "fRcOnlyBad: kk = 2")] // I, a handle's bytes: rejected as on dev
-    [InlineData("aUniqBad", "aUniqBad: kk = 2; aUniqBad: var y: i32 = 5")] // I, PLAN G785: a `uniq` reference's bytes
-    [InlineData("aObjBad", "aObjBad: kk = 2")] // I, an `obj` handle's bytes
-    [InlineData("aArcBad", "aArcBad: kk = 2")] // I, an `arc` handle's bytes
+    [InlineData("fObjUniqOnlyBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fObjRefOnlyBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fRefOnlyBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("fRcOnlyBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("aUniqBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("aObjBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("aArcBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("bRefOk", "")] // V, the row raw/u8 stores only a u8 (5.7 Calls)
     [InlineData("bUniqOk", "")] // V, as bRefOk
     [InlineData("bObjRefOk", "")] // V, as bRefOk
-    [InlineData("cRefNoLoanOk", "cRefNoLoanOk: var y: i32 = 5")] // I, E keeps what the chain of reads through slot carries, h's Loan on y (15.6.4, reading (a)); value is an address only
-    [InlineData("dRefYBad", "dRefYBad: kk = 2; dRefYBad: var y: i32 = 5")] // I, y read after: a shared Loan does not conflict with the read
+    [InlineData("cRefNoLoanOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("dRefYBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("dUniqYOk", "")] // V, nothing stored through the row raw/u8; h is dead at the read of y
-    [InlineData("eTupRowRefBad", "eTupRowRefBad: kk = 2; eTupRowRefBad: var y: i32 = 5")] // I, a Tuple's stepping row over a reference's bytes
+    [InlineData("eTupRowRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("hZeroRefOk", "")] // V, an array of no element has no byte (5.2: a punned Place is positive-sized)
-    [InlineData("hOneRefBad", "hOneRefBad: kk = 2; hOneRefBad: var y: i32 = 5")] // I, an array of one reference
+    [InlineData("hOneRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("hZeroPairOk", "")] // V, no byte: an array of no element holds no owner Scalar's byte either (5.2)
-    [InlineData("hOnePairBad", "hOnePairBad: kk = 2")] // I, an owner Scalar's bytes (the first clause)
+    [InlineData("hOnePairBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("hUnitOk", "")] // V, Unit has no byte (IMPL 21.1: size 0; the planning session's reading 2; the owner's O-356 (a))
     [InlineData("hUnitPairOk", "")] // V, ((), [0 of ref/i32]) has no byte
-    [InlineData("hUnitPairOneBad", "hUnitPairOneBad: kk = 2; hUnitPairOneBad: var y: i32 = 5")] // I, a reference's bytes beside Unit
+    [InlineData("hUnitPairOneBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("hFnItemOk", "")] // V, a Function Item value has no byte (IMPL 21.1: size 0)
     [InlineData("hFnItemPairOk", "")] // V, (Function Item, [0 of ref/i32]) has no byte
-    [InlineData("hFnItemRefBad", "hFnItemRefBad: kk = 2; hFnItemRefBad: var y: i32 = 5")] // I, a reference's bytes beside a Function Item
-    [InlineData("iEnumRefBad", "iEnumRefBad: kk = 2; iEnumRefBad: var y: i32 = 5")] // I, an enum: its own bytes and its payload's reference bytes
-    [InlineData("iStructRefBad", "iStructRefBad: kk = 2; iStructRefBad: var y: i32 = 5")] // I, a struct Field of a reference Type
+    [InlineData("hFnItemRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("iEnumRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("iStructRefBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("jHidRefOk", "")] // V, a layer hidden in the callee's Type parameter's binding adds no reach (15.6.4)
     [InlineData("jHidPartScalarOk", "")] // V, as jHidRefOk over a holder with owner Scalar bytes
     [InlineData("jHidPartRefOk", "")] // V, as jHidRefOk over two references
     [InlineData("jHidWholeRefOk", "")] // V, the whole parameter Type hidden
     [InlineData("jHidWholeScalarOk", "")] // V, as jHidWholeRefOk over owner Scalar bytes
-    [InlineData("jGenCalleeBad", "jGenCalleeBad: kk = 2; jGenCalleeBad: var y: i32 = 5")] // I, a generic callee whose stepping row is shown
-    [InlineData("jShowPartScalarBad", "jShowPartScalarBad: kk = 2")] // I, the stepping layers shown above the hidden one (its dependent `var y` record went with the A5 landing: DECISIONS Q13)
+    [InlineData("jGenCalleeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("jShowPartScalarBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("twoTupleSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("twoTupleSlotOk", "")] // V, its oneLayer twin (the next layer u8)
     [InlineData("twoTupleTwoBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
-    [InlineData("twoTuplePunBad", "twoTuplePun: y@follow = 5; twoTuplePun: let z: i32 = 0")] // I, punnedRef with the slot pointer as a Tuple element (its records as punnedRef's)
+    [InlineData("twoTuplePunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("h1OptSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1OptSlotOk", "")] // V
     [InlineData("h1TupUniqSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.

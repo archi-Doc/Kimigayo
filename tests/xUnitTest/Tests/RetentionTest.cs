@@ -123,7 +123,7 @@ public sealed partial class RetentionTest
 
     // The row of `f(target: uniq/(raw/u8) during a, q: …)` where q holds a layer stating `a` by value: through it, target's referent (PLAN G583).
     private const string HeldLayerRow =
-        "store 0: own {0 Chain, 1 Value Chain}, reached {} untied, store 1: own {0 Value Chain, 1 Chain}, reached {} untied";
+        "store 0: own {}, reached {} untied, store 1: own {}, reached {} untied";
 
     // A holder whose slot an exclusive Loan Field keeps (PLAN G148 (1)'s review B-1: its raw layers stating `s` are exclusive).
     private const string SlotKept = "struct HS {s}\n    let loan: Loan<uniq/(raw/u8) during s>\n";
@@ -309,19 +309,19 @@ public sealed partial class RetentionTest
     public void ReceiversRetainByTheirLayer(string method, string expected)
         => Assert.Equal(expected, Declared(Bind(View), method));
 
-    // SPEC 15.6.4, 5.7, 5.2 (PLAN G415; DECISIONS BU-91): storage a value holds through a raw layer (`during self` content, or the pointee
-    // of a layer stating no Origin) holds any Type, so a borrow formed within it, punned to another Type than the pointee's, is a borrow
-    // formed through the receiver's layer: `at` keeps the receiver by Value, as the `raw/i32` twin does. Fails on dev a788e14d5: the
-    // punned forms keep `{0 Content}` only.
+    // SPEC 15.6.4 (S2-h2), 5.7, 5.2 (PLAN G415; DECISIONS BU-91 as R7-M195 narrows it): storage a value holds through an owning raw layer
+    // (`during self` content) holds any Type, so a borrow formed within it, punned to another Type than the pointee's, is a borrow formed
+    // through the receiver's layer: `at` keeps the receiver by Value. The pointee of a layer stating no Origin is no storage of the
+    // receiver (raw-c B1a), so `at` keeps only a read through `self` there (Content), punned or not.
     [Theory]
-    [InlineData("raw/u8 during self")]
-    [InlineData("raw/u8")]
-    [InlineData("raw/i32")]
-    public void ABorrowFormedInRawStorageRetainsTheReceiver(string layer)
+    [InlineData("raw/u8 during self", "result {0 Value}")]
+    [InlineData("raw/u8", "result {0 Content}")]
+    [InlineData("raw/i32", "result {0 Content}")]
+    public void ABorrowFormedInRawStorageRetainsTheReceiverOnlyAtAnOwningLayer(string layer, string expected)
     {
         var c = Bind($"struct P\n    internal var buffer: {layer}\n    public func at(self: ref/Self) -> ref/i32\n" +
             "        unsafe => return (*(self.buffer@raw/i32))@ref\n");
-        Assert.Equal("result {0 Value}", Declared(c, "at"));
+        Assert.Equal(expected, Declared(c, "at"));
     }
 
     // The same rule at a position (SPEC 5.7 Calls: through `during self` a call may store what the holder's Type admits, an Origin bound):
@@ -351,7 +351,7 @@ public sealed partial class RetentionTest
     [InlineData("func f(dst: uniq/i32, v: ref/i32) => dst@follow = v@follow", "")]
     [InlineData("func f(dst: ref/(ref/i32 during q), v: ref/i32 during q) -> i32 => v@follow", "")]
     [InlineData("func f<T>(dst: uniq/T, value: T) => dst@follow = value@move", "store 0: own {0 Content, 1 Value}, reached {}")]
-    [InlineData("func f<T>(storage: raw/T, value: T) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
+    [InlineData("func f<T>(storage: raw/T, value: T) => ()", "")]
     [InlineData("func f(storage: ref/(raw/(ref/i32 during q)), v: ref/i32 during q) => ()", "")]
     [InlineData(Cell + "func f(dst: Cell<ref/i32 during q>, v: ref/i32 during q) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData(Cell + "func f(dst: ref/Cell<ref/i32 during q>, v: ref/i32 during q) => ()", "")]
@@ -552,10 +552,10 @@ public sealed partial class RetentionTest
             form + "public func main() => ()\n"));
 
     // SPEC 5.2.1, 15.6.4 (G416 review B1): a raw layer's pointee is walked with no key of the layer, so a slot's cap steps only the layer its
-    // declaration states there, and a raw pointee below it stays stated by the Type: rule A keeps what a stored value brings (BU-1), and the
-    // twin's write conflicts while h lives.
+    // declaration states there, and a raw pointee below it stays stated by the Type: it holds v's own value, a `raw/u8`, never w (SPEC 15's
+    // S2-h2, raw-c B1a; before, rule A kept w too), so the twin's write is free.
     [Theory]
-    [InlineData(CappedRaw + "func f(h: uniq/HS, v: raw/u8, w: ref/i32) => ()", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied read-only")]
+    [InlineData(CappedRaw + "func f(h: uniq/HS, v: raw/u8, w: ref/i32) => ()", "store 0: own {0 Content, 1 Value}, reached {} untied read-only")]
     [InlineData(
         "struct HS {s}\n    let loan: Loan<ref/u8 during s>\n    let b: raw/(raw/u8 during static) during s\n    public func f(self: uniq/Self, v: raw/u8) => ()",
         "store 0: own {0 Content}, reached {} untied read-only")]
@@ -563,16 +563,17 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     [Fact]
-    public void ACappedHoldersPointeeKeepsWhatARuleAStoreBrings()
+    public void ACappedHoldersUnstatedPointeeKeepsNoStoredValue()
     {
         const string Init = "    public init(l: ref/u8 during s)\n        self.loan = Loan.init(l)\n        self.b = null\n";
         const string Form = "func put(h: uniq/HS, v: raw/u8, w: ref/i32) => ()\nfunc g()\n    var x = 1\n    var y: u8 = 2\n    var h = HS.init(y@ref)\n" +
             "    put(h@uniq, null, x@ref)\n    x = 3\n    let k = h@ref\n";
-        Assert.Equal("ComparisonLoanConflict_Kd x = 3", MirBorrowsTest.Records(CappedRaw + Init + Form + "public func main() => ()\n"));
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(CappedRaw + Init + Form + "public func main() => ()\n"));
         var result = Bind(CappedRaw + "func f(h: uniq/HS, v: raw/u8, w: ref/i32) -> HS => $abort(\"x\")\n");
         // D-933: h's referent's raw Field b is a raw source by its chain (SPEC 15.6.4 "a Field"), which the result's b, stating the same s,
-        // keeps (BU-66's stated fit; before `0 Value`).
-        Assert.StartsWith("result {0 Value Chain, 1 Value Chain, 2 Content}", Declared(result, "f"), StringComparison.Ordinal);
+        // keeps (BU-66's stated fit; before `0 Value`). The raw argument v keeps nothing (SPEC 15's S2-h3, raw-c B1a; before, rule A's
+        // `1 Value Chain`).
+        Assert.StartsWith("result {0 Value Chain, 2 Content}", Declared(result, "f"), StringComparison.Ordinal);
     }
 
     // SPEC 15.3.5, 15.2.3, 15.6.4 (G416 D'): a Field-less generic stores no T, its Type argument a dependency that implies no Loan, so a
@@ -821,8 +822,9 @@ public sealed partial class RetentionTest
     // `during self` content unties nothing (O-529 (a)), nor does a phantom Type argument (15.3.5) or a nominal's Origin argument; a
     // by-value position, a callable's occurrence (15.6.4 route 5) and a Type met again Writable after a ReadOnly visit do. A Type argument
     // stating `during static` at the occurrence is static there. rcPastWriteBad (the `rc/Hold<raw/(ref/i32)>` row: z's borrow initialized
-    // through the raw layer past the rc payload, then `z = 3`) is I by 5.2.1 condition 3; its result is `untied read-only`, which A5 reads
-    // as dev's `untied`, so its record is dev's (pinned so that a reader of `read-only` cannot move it silently).
+    // through the raw layer past the rc payload, then `z = 3`) is V from B1a (S2-h2, S1-h12): `Raw.initialize` holds no owning raw layer,
+    // so it keeps `z@ref` nowhere, and `z = 3` after it is undefined behavior by 5.2.1 condition 3, not an error. Its result is still
+    // `untied read-only`, pinned so that a reader of `read-only` cannot move it silently.
     [Theory]
     [InlineData("PunCell<ref/i32>.init()", "init", "")]
     [InlineData("Outer<ref/i32>.init()", "init", "")]
@@ -1069,13 +1071,12 @@ public sealed partial class RetentionTest
     // parameters' Types (`p`, `q`) and a `u64` (`n`), as the call with a caller's own X does. The declared record's `0 Content` is dst's
     // own content at T's carrier, which a binding naming no Origin has no row for. Fail-before on prototype 16: `own {}, reached
     // {1 Value}` for `k`, `own {1 Value}, reached {1 Value}` for `p, q`, and no row at all for `n` (fcd6a5381 too: the invalid
-    // mkConcWnBad was accepted with an empty record). Since c3-5 the holder that a raw Field of W addresses has its own entry past the
-    // Field, with rule A's rows (a raw layer without an Origin the call may write: `0 Chain, 1 Value Chain`, untied; the owner's
-    // O-312 (a)), while dst's own storage keeps the declared rows only (`own {1 Value}`: rule A's rows are not joined into storage of
-    // the kept Type).
+    // mkConcWnBad was accepted with an empty record). Since raw-c B1a (SPEC 15's S2-h2) the holder that a raw Field of W addresses
+    // past a layer stating no Origin has no row (before, rule A's `0 Chain, 1 Value Chain`, untied), and dst's own storage keeps the
+    // declared rows only (`own {1 Value}`).
     [Theory]
-    [InlineData("", "    public var k: raw/(raw/(raw/u8))\n    public init() => self.k = null\n", "reached {}", "reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("", "    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n", "reached {}", "reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("", "    public var k: raw/(raw/(raw/u8))\n    public init() => self.k = null\n", "reached {}", "reached {}")]
+    [InlineData("", "    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n", "reached {}", "reached {}")]
     [InlineData("", "    public var n: u64\n    public init() => self.n = 0\n", "reached {}", "reached {}")]
     [InlineData("    func setQ(self: uniq/Self, q: raw/u8)\n", "    public var n: u64\n    public init() => self.n = 0\n    public func setQ(self: uniq/Self, q: raw/u8) => ()\n", "reached {0 Content, 1 Value}", "reached {1 Value}")]
     public void EveryBindingOfTheKeptTypeGetsTheDeclaredRows(string requirement, string members, string declared, string bound)
@@ -1103,15 +1104,14 @@ public sealed partial class RetentionTest
         Assert.Equal(kept, reached.Contains("1 Value", StringComparison.Ordinal));
     }
 
-    // SPEC 15.6.4 (route 1), 5.7 Calls ("a Type argument's ... included"), the owner's O-312 (a) (PLAN G935 c3-5; class 1): the holder
-    // that a raw layer of the callee's kept binding addresses is reached and has its own entry, read as the input writes it. F's
-    // `raw/(raw/u8)` addresses a `raw/u8` holder, which admits the `raw/u8` input (fail-before on 4b788f544: `reached {}`, the holder
-    // read as storage of F); F's `raw/u8` addresses a `u8`, which admits no pointer. So is the holder an exclusive reference of the
-    // binding refers to, also through another (SPEC 15.6.4: "a safe reference the binding holds is no such layer, and the routes above
-    // apply to it"; PLAN G935 B2; fail-before on 768d6899d: `reached {}`, the referent read as storage of F), never one only a shared
-    // Loan names (route 1), and a `u8` referent admits no pointer.
+    // SPEC 15.6.4 (route 1; S2-h2), 5.7 Calls ("a Type argument's ... included"), the owner's O-312 (a) (PLAN G935 c3-5; class 1): a
+    // holder that a raw layer of the callee's kept binding addresses holds nothing (raw-c B1a: before, F's `raw/(raw/u8)` holder kept the
+    // `raw/u8` input); F's `raw/u8` addresses a `u8`, which admits no pointer. The holder an exclusive reference of the binding refers
+    // to is reached and has its own entry, read as the input writes it, also through another (SPEC 15.6.4: "a safe reference the binding
+    // holds is no such layer, and the routes above apply to it"; PLAN G935 B2; fail-before on 768d6899d: `reached {}`, the referent read as
+    // storage of F), never one only a shared Loan names (route 1), and a `u8` referent admits no pointer.
     [Theory]
-    [InlineData("var w: raw/u8 = null\n    var t = (w@raw@raw/(raw/u8), z8)", true)]
+    [InlineData("var w: raw/u8 = null\n    var t = (w@raw@raw/(raw/u8), z8)", false)]
     [InlineData("var b: u8 = 0\n    var t = (b@raw, z8)", false)]
     [InlineData("var w: raw/u8 = null\n    var t = (w@uniq, z8)", true)]
     [InlineData("var w: raw/u8 = null\n    var w2 = w@uniq\n    var t = (w2@uniq, z8)", true)]
@@ -1123,28 +1123,24 @@ public sealed partial class RetentionTest
         Assert.Equal(kept, Calls(c, "f").Single().Split("reached")[1].Contains("1 Value", StringComparison.Ordinal));
     }
 
-    // SPEC 5.7 Calls' last sentence, 15.6.4 (S3; "A destruction retains as a call of each drop it runs"; a handed callable "by this
-    // section applied to that callable's signature") (PLAN G964; F's rulings 4 and 7): past the holder that a raw layer of the callee's
-    // kept binding addresses, a generic body writes only by the routes, so no declaration's statement (BU-46's Holds Any) reaches the
-    // storage past that holder, the holder's own Type's included (`reached {}`; rule A's rows stay at the holder, `own`). A holder of an
-    // Origin-less raw layer of its own composes (guDeep's `raw/(raw/u8)`), and a declaration shown to the call keeps its statement
-    // (`f(x: P8, ..)`). The declaring code's own actions keep it too: a `drop` of a struct of the kept binding (an enclosing one, or
-    // the kept Type's own with f's write from another argument) and a callable the callee's declaration hands its body that writes
-    // the kept Type, a Function value (row 8) or a requirement of the callee's premise (row 9, `T is SetQ`: G964's review I5); a generic
-    // container's `drop` is a generic body. Fail-before on 18b027449: rows 1, 2 and 7 kept rule A's rows past the holder. Each exception
-    // row fails without its condition: rows 5 and 6 without Dropped, row 7 with Dropped under any struct, rows 8 and 9 without HandWrites.
+    // SPEC 15's S2-h3 (raw-c B1a; PLAN G964): a raw argument retains nothing, however many raw layers it has, and neither does a
+    // destruction whose `drop` stores through a raw layer. So no code acts past the holder that a raw layer of the callee's kept binding
+    // addresses, and the call has no row: not a generic body, a holder of an Origin-less raw layer of its own (guDeep's `raw/(raw/u8)`),
+    // a declaration shown to the call (`f(x: P8, ..)`), a `drop` of a struct of the kept binding (an enclosing one, the kept Type's own,
+    // or a generic container's), a Function value the callee's declaration hands its body (row 8), nor a requirement of the callee's
+    // premise (row 9, `T is SetQ`). Before B1a each row kept an untie, and rows 3 to 6, 8 and 9 rule A's rows past the holder.
     [Theory]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "reached {} untied")]
-    [InlineData(Box + "struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(B.init(item: x@move), q)\n", "reached {} untied")]
-    [InlineData(Box + "struct Pl3\n    public var p: raw/(raw/(raw/u8))\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot2: raw/(raw/u8) = null\n    var x = Pl3.init()\n    x.p = slot2@raw\n    f(B.init(item: x@move), q)\n", "reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f(x: P8, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(x@move, q)\n", "reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct Outer\n    public var w: Pl\n    public var q: raw/u8\n    public init(w: Pl)\n        self.w = w@move\n        self.q = null\n    drop\n        unsafe => *((*self.w.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: Outer.init(w: pl@move)), q)\n", "reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Box + "struct Wr\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n    drop\n        unsafe => *((*self.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Wr.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct BD<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    drop => ()\nfunc f<T>(x: BD<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(BD.init(item: x@move), q)\n", "reached {} untied")]
-    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc put(x: Pl, q: raw/u8)\n    unsafe => *((*x.p)@raw/(raw/u8)) = q\nfunc f<T, E>(x: B<T>, q: E, set: (T, E) -> ()) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: pl@move), q, put)\n", "reached {0 Chain, 1 Value Chain, 2 Value Chain} untied")]
-    [InlineData(Box + "contract SetQ\n    func setQ(self: uniq/Self, q: raw/u8)\nstruct PlR\n    Self is SetQ\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\n    public func setQ(self: uniq/Self, q: raw/u8)\n        unsafe => *((*self.p)@raw/(raw/u8)) = q\nfunc f<T>(x: B<T>, q: raw/u8) -> ()\n    T is SetQ\n    return\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = PlR.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "reached {0 Chain, 1 Value Chain} untied")]
-    public void PastTheHolderOfAHiddenLayerOnlyTheDeclaringCodeActsByItsStatement(string source, string reached)
-        => Assert.Equal(reached, Calls(Bind(source), "f").Single().Split(", reached")[1].Insert(0, "reached"));
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Pl3\n    public var p: raw/(raw/(raw/u8))\n    public init() => self.p = null\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot2: raw/(raw/u8) = null\n    var x = Pl3.init()\n    x.p = slot2@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData("struct Hd\n    public var r: raw/u8\n    public init() => self.r = null\nstruct P8\n    public var p: raw/Hd\n    public init() => self.p = null\nfunc f(x: P8, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var h = Hd.init()\n    var x = P8.init()\n    x.p = h@raw\n    f(x@move, q)\n", "")]
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct Outer\n    public var w: Pl\n    public var q: raw/u8\n    public init(w: Pl)\n        self.w = w@move\n        self.q = null\n    drop\n        unsafe => *((*self.w.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: Outer.init(w: pl@move)), q)\n", "")]
+    [InlineData(Box + "struct Wr\n    public var p: raw/(raw/u8)\n    public var q: raw/u8\n    public init()\n        self.p = null\n        self.q = null\n    drop\n        unsafe => *((*self.p)@raw/(raw/u8)) = self.q\nfunc f<T>(x: B<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Wr.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    [InlineData("struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nstruct BD<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n    drop => ()\nfunc f<T>(x: BD<T>, q: raw/u8) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = Pl.init()\n    x.p = slot@raw\n    f(BD.init(item: x@move), q)\n", "")]
+    [InlineData(Box + "struct Pl\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\nfunc put(x: Pl, q: raw/u8)\n    unsafe => *((*x.p)@raw/(raw/u8)) = q\nfunc f<T, E>(x: B<T>, q: E, set: (T, E) -> ()) => ()\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var pl = Pl.init()\n    pl.p = slot@raw\n    f(B.init(item: pl@move), q, put)\n", "")]
+    [InlineData(Box + "contract SetQ\n    func setQ(self: uniq/Self, q: raw/u8)\nstruct PlR\n    Self is SetQ\n    public var p: raw/(raw/u8)\n    public init() => self.p = null\n    public func setQ(self: uniq/Self, q: raw/u8)\n        unsafe => *((*self.p)@raw/(raw/u8)) = q\nfunc f<T>(x: B<T>, q: raw/u8) -> ()\n    T is SetQ\n    return\nfunc g(q: raw/u8)\n    var slot: raw/u8 = null\n    var x = PlR.init()\n    x.p = slot@raw\n    f(B.init(item: x@move), q)\n", "")]
+    public void NoCodeRetainsPastAHiddenRawLayer(string source, string expected)
+        => Assert.Equal([expected], Calls(Bind(source), "f"));
 
     // Review r3's B3: an erased callable's carrier output is a fixed Origin its fixed inputs reach, so `mk`'s result `a` retains the
     // View borrowing `*q` (under `v.source == c`, `use`'s result retains `q`), and a generic caller passing its own carriers to `map`
@@ -1181,23 +1177,24 @@ public sealed partial class RetentionTest
 
     // SPEC 15.6.4, 5.7 ("A raw layer retains as §5.7 states: with an Origin, as the borrow that Origin belongs to would"; G147 ruling 39):
     // a raw layer an input holds stating an Origin retains as its borrow twin (`ref/i32` for `raw/i32`) does, never by its raw kind; one
-    // stating none by what a chain of reads through the input carries. nextOf's handed `next` may fill its abstract `I.Item` (Iterator's
-    // `associate LendingIterator.LentItem(step) is Item`, a proven identity), so a raw layer `it` holds in a Field or a Type argument is
-    // kept there by that classification (labels F\G147\d933\labels-r39.tsv): the stated Field and Type argument as their borrow twins (the
-    // Type argument was `result {0 Chain}` on dev c17bd1792: the component path's stated raw source), the unstated Field (D-933's Field
-    // raw source) and Type argument by the chain. A `during self` Field layer past `it`'s borrow reads with that borrow's Origin (SPEC 5.7,
-    // "Reading a Field"; G147 rulings 44 and 47): stated, it gives no result row, as its holder without the layer does, while its unstated
-    // twin keeps `result {0 Chain}` (fail-before: e0a190260 gave the `during self` row `result {0 Chain}` too; labels-r44.tsv). Both keep
-    // `reached {0 Content}`: the call may store through the layer (the delta read's O1, a pre-existing loan-conflict cause, rests on it).
+    // stating none retains nothing (SPEC 15's S2-h2, raw-c B1a; before, by what a chain of reads through the input carried). nextOf's
+    // handed `next` may fill its abstract `I.Item` (Iterator's `associate LendingIterator.LentItem(step) is Item`, a proven identity), so a
+    // raw layer `it` holds in a Field or a Type argument is kept there by that classification (labels F\G147\d933\labels-r39.tsv): the
+    // stated Field and Type argument as their borrow twins (the Type argument was `result {0 Chain}` on dev c17bd1792: the component path's
+    // stated raw source), the unstated Field and Type argument not at all (B1a: no raw source past a borrow; before, by the chain). A
+    // `during self` Field layer past `it`'s borrow reads with that borrow's Origin (SPEC 5.7, "Reading a Field"; G147 rulings 44 and 47):
+    // stated, it gives no result row, as its holder without the layer does, as does its unstated twin since B1a (fail-before: e0a190260
+    // gave the `during self` row `result {0 Chain}` too; labels-r44.tsv). The stated one keeps `reached {0 Content}`: the call may store
+    // through the layer (the delta read's O1, a pre-existing loan-conflict cause, rests on it); past the unstated one nothing is reached.
     [Theory]
     [InlineData("struct It {source}\n" + LentIterator + "    var p: raw/i32 during source\n    public init(keep: ref/i32 during source, p: raw/i32 during source)\n        self.keep = keep\n        self.p = p\n" + LentNext + NextOf + LentUse, "result {0 Content}, store 0: own {0 Content}, reached {}")]
     [InlineData("struct It {source}\n" + LentIterator + "    var p: ref/i32 during source\n    public init(keep: ref/i32 during source, p: ref/i32 during source)\n        self.keep = keep\n        self.p = p\n" + LentNext + NextOf + LentUse, "result {0 Content}, store 0: own {0 Content}, reached {}")]
-    [InlineData("struct It\n" + IntIterator + "    var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n" + IntNext + NextOf + "func use(it: uniq/It) -> Option<i32> => nextOf(it)\n", "result {0 Chain}")]
+    [InlineData("struct It\n" + IntIterator + "    var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n" + IntNext + NextOf + "func use(it: uniq/It) -> Option<i32> => nextOf(it)\n", "")]
     [InlineData("struct It<P>\n" + IntIterator + PField + IntNext + NextOf + "func use(w: ref/i32, it: uniq/It<raw/i32 during w>) -> Option<i32> => nextOf(it)\n", "store 0: own {0 Content}, reached {}")]
     [InlineData("struct It<P>\n" + IntIterator + PField + IntNext + NextOf + "func use(w: ref/i32, it: uniq/It<ref/i32 during w>) -> Option<i32> => nextOf(it)\n", "store 0: own {0 Content}, reached {}")]
-    [InlineData("struct It<P>\n" + IntIterator + PField + IntNext + NextOf + "func use(it: uniq/It<raw/i32>) -> Option<i32> => nextOf(it)\n", "result {0 Chain}")]
+    [InlineData("struct It<P>\n" + IntIterator + PField + IntNext + NextOf + "func use(it: uniq/It<raw/i32>) -> Option<i32> => nextOf(it)\n", "")]
     [InlineData("struct It {inner}\n" + IntIterator + KeepIn + "    var p: raw/(ref/i32 during inner) during self\n" + KeepNull + IntNext + NextOf + UseInner, "store 0: own {0 Content}, reached {0 Content}")]
-    [InlineData("struct It {inner}\n" + IntIterator + KeepIn + "    var p: raw/(ref/i32 during inner)\n" + KeepNull + IntNext + NextOf + UseInner, "result {0 Chain}, store 0: own {0 Content}, reached {0 Content}")]
+    [InlineData("struct It {inner}\n" + IntIterator + KeepIn + "    var p: raw/(ref/i32 during inner)\n" + KeepNull + IntNext + NextOf + UseInner, "store 0: own {0 Content}, reached {}")]
     [InlineData("struct It {inner}\n" + IntIterator + KeepIn + "    public init(keepIn: ref/i32 during inner) => self.keepIn = keepIn\n" + IntNext + NextOf + UseInner, "store 0: own {0 Content}, reached {}")]
     public void ARawLayerWithAnOriginRetainsThroughItsOrigin(string source, string expected)
         => Assert.Equal([expected], Calls(Bind(source), "nextOf"));
@@ -1250,11 +1247,11 @@ public sealed partial class RetentionTest
     // rows (put, get) is a known conservative reading, not the rule's label: SPEC 15.6.4 makes it read-only too, but HeldRun passes no
     // signature, so BU-113's cap does not reach the hold walk (an open issue, PLAN G1520).
     [Theory]
-    [InlineData(ViewRef + "    public func put(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) => ()\n" + ViewCall, "put", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied read-only, store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
-    [InlineData(ViewUniq + "    public func put(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) => ()\n" + ViewUniqCall, "put", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {0 Chain, 1 Value Chain, 2 Value Chain} untied, store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {0 Value Chain, 1 Chain, 2 Value Chain} untied")]
-    [InlineData(ViewRef + "    public func get(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) -> raw/(raw/u8) during source => null\n" + ViewGet, "get", "result {0 Content, 1 Chain, 2 Value Chain}, store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied read-only, store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
+    [InlineData(ViewRef + "    public func put(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) => ()\n" + ViewCall, "put", "store 0: own {0 Content, 1 Content, 2 Value}, reached {} untied read-only, store 1: own {0 Content, 1 Content, 2 Value}, reached {} untied")]
+    [InlineData(ViewUniq + "    public func put(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) => ()\n" + ViewUniqCall, "put", "store 0: own {0 Content, 1 Content, 2 Value}, reached {2 Value} untied, store 1: own {0 Content, 1 Content, 2 Value}, reached {2 Value} untied")]
+    [InlineData(ViewRef + "    public func get(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) -> raw/(raw/u8) during source => null\n" + ViewGet, "get", "result {0 Content, 1 Chain}, store 0: own {0 Content, 1 Content, 2 Value}, reached {} untied read-only, store 1: own {0 Content, 1 Content, 2 Value}, reached {} untied")]
     [InlineData(ViewRef + ViewRelay, "keep", "store 0: own {0 Content}, reached {}")]
-    [InlineData(ViewUniq + ViewRelay, "keep", "store 0: own {0 Content}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData(ViewUniq + ViewRelay, "keep", "store 0: own {0 Content}, reached {1 Value} untied")]
     [InlineData(
         PairAnnotationBindingTest.HolderRefUniq + "    public func put(self: uniq/Self, p: raw/(ref/i32 during q) during a, v: ref/i32 during q) => ()\n" +
         "func g(r: ref/(ref/i32 during q), h: uniq/(Holder<ref/(ref/i32 during q) during r> during o), p: raw/(ref/i32 during q) during o, v: ref/i32 during q) => h.put(p, v)\n",
@@ -1269,8 +1266,8 @@ public sealed partial class RetentionTest
     // rule's label: SPEC 15.6.4 makes it read-only too, but HeldRun passes no signature, so BU-113's cap does not reach the hold walk
     // (an open issue, PLAN G1520).
     [Theory]
-    [InlineData(ViewRef + ViewRelay, "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied read-only, store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
-    [InlineData(ViewUniq + ViewRelay, "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {0 Chain, 1 Value Chain, 2 Value Chain} untied, store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {0 Value Chain, 1 Chain, 2 Value Chain} untied")]
+    [InlineData(ViewRef + ViewRelay, "store 0: own {0 Content, 1 Content, 2 Value}, reached {} untied read-only, store 1: own {0 Content, 1 Content, 2 Value}, reached {} untied")]
+    [InlineData(ViewUniq + ViewRelay, "store 0: own {0 Content, 1 Content, 2 Value}, reached {2 Value} untied, store 1: own {0 Content, 1 Content, 2 Value}, reached {2 Value} untied")]
     public void ATypeArgumentsLayerAMethodWritesIsReadByItsSlotsLoan(string source, string expected)
         => Assert.Equal(expected, Declared(Bind(source), "relay"));
 
@@ -1288,26 +1285,26 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 5.7 Calls, 15.6.4 (D6, D15; design-final §6): a raw result layer with an Origin retains as that borrow would; one without
-    // retains every input with its chain and is untied (DECISIONS R4-M131, BU-40: rule A). A raw parameter layer without an Origin, or with
-    // `static`, lets the call write its pointee; one with another Origin lets it write what each borrow that Origin belongs to admits (an
-    // input's referent, the keepers of a slot), as the raw input's storage, unless only shared input borrows of the signature state that
-    // Origin (SPEC 5.2.1 condition 3, the owner's 「シグネチャ版も入れる (推奨)」; each statement a `ref` input's outer Origin or the argument of a slot
-    // whose Loan requirement is `ref` in every case its Type selects, as `W`'s alone and a conditional slot's of a `ref` instance, not of a
-    // `uniq` one, SPEC 15.3.5, DECISIONS BU-44; never a borrow the body forms): then a pointer read from the layer has read
-    // authority only and the call writes nothing through it; a universal stated by a `ref` and a `uniq` input, an Option's `uniq` borrow
-    // and a projection a `uniq` input states are no such Origin. A raw input's pointee and its Origin's members are Content, and its own
-    // layer's Origin gives no row (SPEC 15.6.4 as DECISIONS R4-M116 revised it, R-B3). An Option or a Holder holding a `uniq` borrow by
-    // value stores what a read through it carries into that borrow's referent (`1 Content store 1`, DECISIONS BU-49), and only that
-    // into the storage the raw layer addresses, whose `ref/i32` members cannot hold its value (`1 Content` at store 2; DECISIONS R4-M154).
-    // A layer a Type argument supplies (`Wrap<raw/… during b>`) is judged by the same inputs (DECISIONS BU-108): with `b` a `ref` input
-    // the call writes nothing past it (`reached {}`), with a `uniq` one, or a `ref` and a `uniq` one, its referent; and a holder's method
-    // reads a layer stating its slot `s`, which an exclusive Loan Field keeps, as exclusive, declared (`b: raw/…`) or supplied
-    // (`b: Box2<raw/…>`), so it may store `v` past it (the review's B-1). A stated layer an input holds by value writes its members'
-    // referents wherever it lies, as a Tuple's does (SPEC 15.6.4 "a Tuple element, an Option payload, a Field or a Type argument
-    // included"; PLAN G583): an Option payload, a Field of `T`, a Tuple inside an Option.
+    // keeps only a value its layer can hold (SPEC 15's S2-h2, raw-c B1a; before, rule A) and is untied (ST-1 until B1b). A raw parameter
+    // layer without an Origin, or with `static`, lets the call write its pointee; one with another Origin lets it write what each borrow
+    // that Origin belongs to admits (an input's referent, the keepers of a slot), as the raw input's storage, unless only shared input
+    // borrows of the signature state that Origin (SPEC 5.2.1 condition 3, the owner's 「シグネチャ版も入れる (推奨)」; each statement a `ref` input's
+    // outer Origin or the argument of a slot whose Loan requirement is `ref` in every case its Type selects, as `W`'s alone and a
+    // conditional slot's of a `ref` instance, not of a `uniq` one, SPEC 15.3.5, DECISIONS BU-44; never a borrow the body forms): then a
+    // pointer read from the layer has read authority only and the call writes nothing through it; a universal stated by a `ref` and a
+    // `uniq` input, an Option's `uniq` borrow and a projection a `uniq` input states are no such Origin. A raw input's pointee and its
+    // Origin's members are Content, and its own layer's Origin gives no row (SPEC 15.6.4 as DECISIONS R4-M116 revised it, R-B3). An Option
+    // or a Holder holding a `uniq` borrow by value stores what a read through it carries into that borrow's referent (`1 Content store 1`,
+    // DECISIONS BU-49), and only that into the storage the raw layer addresses, whose `ref/i32` members cannot hold its value (`1 Content`
+    // at store 2; DECISIONS R4-M154). A layer a Type argument supplies (`Wrap<raw/… during b>`) is judged by the same inputs (DECISIONS
+    // BU-108): with `b` a `ref` input the call writes nothing past it (`reached {}`), with a `uniq` one, or a `ref` and a `uniq` one, its
+    // referent; and a holder's method reads a layer stating its slot `s`, which an exclusive Loan Field keeps, as exclusive, declared (`b:
+    // raw/…`) or supplied (`b: Box2<raw/…>`), so it may store `v` past it (the review's B-1). A stated layer an input holds by value writes
+    // its members' referents wherever it lies, as a Tuple's does (SPEC 15.6.4 "a Tuple element, an Option payload, a Field or a Type
+    // argument included"; PLAN G583): an Option payload, a Field of `T`, a Tuple inside an Option.
     [Theory]
-    [InlineData("func f(x: ref/i32, n: i32) -> raw/i32 => null", "result {0 Value Chain, 1 Value Chain}, untied")]
-    [InlineData("func f(x: ref/i32, n: isize) -> (raw/u8, isize) => (null, n)", "result {0 Value Chain, 1 Value Chain}, untied")]
+    [InlineData("func f(x: ref/i32, n: i32) -> raw/i32 => null", "untied")]
+    [InlineData("func f(x: ref/i32, n: isize) -> (raw/u8, isize) => (null, n)", "result {1 Value}, untied")]
     [InlineData("func f(b: ref/i32, c: ref/i32, p: raw/i32 during b) -> raw/i32 during b => p", "result {0 Value, 2 Value}")]
     [InlineData("func f(p: raw/(ref/i32 during q) during static, v: ref/i32 during q) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f(b: uniq/(ref/i32 during q), p: raw/(ref/i32 during q) during b, v: ref/i32 during q) => ()", "store 0: own {0 Content, 1 Content, 2 Value}, reached {}, store 1: own {0 Content, 1 Content, 2 Value}, reached {}")]
@@ -1336,26 +1333,26 @@ public sealed partial class RetentionTest
     [InlineData(
         Wrap + "func f(b: uniq/(ref/i32 during q), w: uniq/Wrap<raw/(ref/i32 during q) during b>, v: ref/i32 during q) => ()",
         "store 0: own {0 Content, 1 Content, 2 Value}, reached {}, store 1: own {0 Value, 1 Content, 2 Content}, reached {0 Content, 1 Content, 2 Value}")]
-    [InlineData(Wrap + "func f(b: ref/(raw/u8), w: uniq/Wrap<raw/(raw/u8) during b>, v: raw/u8) => ()", "store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
+    [InlineData(Wrap + "func f(b: ref/(raw/u8), w: uniq/Wrap<raw/(raw/u8) during b>, v: raw/u8) => ()", "store 1: own {0 Value, 1 Content, 2 Value}, reached {} untied")]
     [InlineData(
         Wrap + "func f(b: ref/(ref/i32 during q) during o, u: uniq/(ref/i32 during q) during o, w: uniq/Wrap<raw/(ref/i32 during q) during o>, v: ref/i32 during q) => ()",
         "store 1: own {0 Content, 1 Content, 2 Content, 3 Value}, reached {}, store 2: own {0 Value, 1 Value, 2 Content, 3 Content}, reached {0 Content, 1 Content, 2 Content, 3 Value}")]
-    [InlineData(SlotKept + "    let b: raw/(raw/u8) during s\n    public func f(self: uniq/Self, v: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("struct Box2<E>\n    public var value: E\n" + SlotKept + "    var b: Box2<raw/(raw/u8) during s>\n    public func f(self: uniq/Self, v: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData(SlotKept + "    let b: raw/(raw/u8) during s\n    public func f(self: uniq/Self, v: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {1 Value} untied")]
+    [InlineData("struct Box2<E>\n    public var value: E\n" + SlotKept + "    var b: Box2<raw/(raw/u8) during s>\n    public func f(self: uniq/Self, v: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {1 Value} untied")]
     [InlineData("func f(target: uniq/(raw/u8) during a, q: (raw/u8 during a, i32)) => ()", HeldLayerRow)]
     [InlineData("func f(target: uniq/(raw/u8) during a, q: Option<raw/u8 during a>) => ()", HeldLayerRow)]
     [InlineData(Wrap + "func f(target: uniq/(raw/u8) during a, q: Wrap<raw/u8 during a>) => ()", HeldLayerRow)]
     [InlineData("func f(target: uniq/(raw/u8) during a, q: Option<(raw/u8 during a, i32)>) => ()", HeldLayerRow)]
-    [InlineData("func f(target: uniq/(raw/u8) during a, q: Option<raw/u8 during static>) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
+    [InlineData("func f(target: uniq/(raw/u8) during a, q: Option<raw/u8 during static>) => ()", "store 0: own {}, reached {} untied")]
     [InlineData("func f(slot: uniq/((raw/u8 during a, u64)), a: ref/u8, value: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f(slot: uniq/((raw/u8 during a, u64)), a: ref/u8, value: raw/i32 during a) => ()", "store 0: own {0 Content, 1 Value, 2 Value}, reached {}")]
     [InlineData("func f(slot: uniq/((raw/u8 during a, u64)), a: ref/u8, b: ref/u8, value: raw/u8 during b) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f(slot: uniq/((raw/u8 during a, u64)), a: ref/u8, b: ref/u8, value: raw/u8 during b)\n    origin b outlives a\n    return", "store 0: own {0 Content, 1 Value, 2 Value, 3 Value}, reached {}")]
     [InlineData("func f(slot: uniq/((raw/u8 during a, u64)), a: uniq/u8, value: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f(slot: uniq/((raw/u8 during static, u64)), value: raw/u8) => ()", "store 0: own {0 Content}, reached {} untied")]
-    [InlineData("func f(slot: raw/(raw/((raw/u8 during a, u64))), a: ref/u8, value: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {0 Content, 1 Value} untied")]
-    [InlineData("func f(slot: raw/(raw/((raw/u8, u64))), a: ref/u8, value: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {0 Chain, 1 Value Chain, 2 Value Chain} untied")]
-    [InlineData("func f(slot: uniq/((raw/u8 during a, raw/u8)), a: ref/u8, value: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied")]
+    [InlineData("func f(slot: raw/(raw/((raw/u8 during a, u64))), a: ref/u8, value: raw/u8) => ()", "")]
+    [InlineData("func f(slot: raw/(raw/((raw/u8, u64))), a: ref/u8, value: raw/u8) => ()", "")]
+    [InlineData("func f(slot: uniq/((raw/u8 during a, raw/u8)), a: ref/u8, value: raw/u8) => ()", "store 0: own {0 Content, 1 Value, 2 Value}, reached {} untied")]
     public void RawLayersRetainByTheirOrigins(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
@@ -1369,69 +1366,71 @@ public sealed partial class RetentionTest
     [InlineData("struct S\n    public var n: i32\n    public var m: u8\n    public init() => ()\nfunc f(s: uniq/S, v: ref/i32, p: raw/u8) => ()", "")]
     [InlineData("struct S2 {a}\n    public var r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\nfunc f(s: uniq/(S2 during b), v: ref/i32 during b, p: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f(a: uniq/[4 of u8], p: raw/u8) => ()", "")]
-    [InlineData("func f(a: uniq/[2 of raw/u8], p: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
-    [InlineData("func f(slot: uniq/(raw/u8), p: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
-    [InlineData("struct H {s}\n    var data: raw/u8\n    var q: uniq/u64 during s\n    public init(q: uniq/u64 during s)\n        self.data = null\n        self.q = q\nfunc f(h: uniq/(H during t), p: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("struct H {s}\n    var data: raw/u8\n    var q: uniq/(ref/i32 during s) during s\n    public init(q: uniq/(ref/i32 during s) during s)\n        self.data = null\n        self.q = q\nfunc f(h: uniq/(H during t), p: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("func f(a: uniq/[2 of raw/u8], p: raw/u8) => ()", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("func f(slot: uniq/(raw/u8), p: raw/u8) => ()", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("struct H {s}\n    var data: raw/u8\n    var q: uniq/u64 during s\n    public init(q: uniq/u64 during s)\n        self.data = null\n        self.q = q\nfunc f(h: uniq/(H during t), p: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {} untied")]
+    [InlineData("struct H {s}\n    var data: raw/u8\n    var q: uniq/(ref/i32 during s) during s\n    public init(q: uniq/(ref/i32 during s) during s)\n        self.data = null\n        self.q = q\nfunc f(h: uniq/(H during t), p: raw/u8) => ()", "store 0: own {0 Content, 1 Value}, reached {0 Content} untied")]
     public void AStorageThatHoldsNoLoanRetainsNothing(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // C-352's C3 (SPEC 5.7 Calls: a parameter's raw layer without an Origin "bounds what the call stores through it to what its pointee
     // Type admits"; 15.6.4: what the call stores there, "also as a part of a value of that layer's pointee Type", is retained "as above"):
-    // past t's layer the `ref/i32 during a` storage takes rule A's rows only for the inputs its Origins admit (Holding's Chained): not v of
-    // an unrelated Origin and Type, even two layers deep, nor q whose chain of reads gives a `ref/i32 during c`; v fitting `a`, q whose
-    // referent names `a` and a `T` the abstract part admits keep theirs; past a layer stating no Origin (the control) rule A keeps v. The
+    // since raw-c B1a (SPEC 15's S2-h2) t's raw layer stores no row past it, so t's store keeps only what its Origins admit: v fitting `a`
+    // and q whose referent names `a` their Content, a `T` the abstract part admits its Value; not v of an unrelated Origin and Type, even
+    // two layers deep, nor q whose chain of reads gives a `ref/i32 during c`, nor v past a second layer stating no Origin (the control).
+    // Before B1a each kept rule A's rows (Holding's Chained). The
     // re-check's C9 twins: q's chain admitted by `origin c outlives a`, a chain through a Field (`Hd during a` admitted, `during c` not),
     // and an Option payload position (v of another Origin and Type not admitted, v fitting `a` kept by its Value).
     [Theory]
-    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), v: ref/i64 during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), v: ref/i32 during a) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/((u64, (u8, ref/i32 during a)))), v: ref/i64 during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during a) during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during c) during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied")]
-    [InlineData("func f<T>(t: uniq/(raw/((T, u64))), v: T) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(raw/i32)), v: ref/i64 during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during c) during b)\n    origin c outlives a\n    return", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Chain} untied")]
-    [InlineData(ChainHolder + "func f(t: uniq/(raw/(ref/i32 during a)), h: ref/(Hd during a) during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Chain} untied")]
-    [InlineData(ChainHolder + "func f(t: uniq/(raw/(ref/i32 during a)), h: ref/(Hd during c) during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(Option<ref/i32 during a>)), v: ref/i64 during b) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied")]
-    [InlineData("func f(t: uniq/(raw/(Option<ref/i32 during a>)), v: ref/i32 during a) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), v: ref/i64 during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), v: ref/i32 during a) => ()", "store 0: own {1 Content}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/((u64, (u8, ref/i32 during a)))), v: ref/i64 during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during a) during b) => ()", "store 0: own {1 Content}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during c) during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f<T>(t: uniq/(raw/((T, u64))), v: T) => ()", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(raw/i32)), v: ref/i64 during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(ref/i32 during a)), q: ref/(ref/i32 during c) during b)\n    origin c outlives a\n    return", "store 0: own {1 Content}, reached {} untied")]
+    [InlineData(ChainHolder + "func f(t: uniq/(raw/(ref/i32 during a)), h: ref/(Hd during a) during b) => ()", "store 0: own {1 Content}, reached {} untied")]
+    [InlineData(ChainHolder + "func f(t: uniq/(raw/(ref/i32 during a)), h: ref/(Hd during c) during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(Option<ref/i32 during a>)), v: ref/i64 during b) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData("func f(t: uniq/(raw/(Option<ref/i32 during a>)), v: ref/i32 during a) => ()", "store 0: own {1 Content}, reached {} untied")]
     public void ALoanHoldingStoragePastABoundingLayerKeepsWhatItsOriginsAdmit(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
-    // C-352's C3 (the review's N1; SPEC 23.1.2): a Rejected part past a bounding layer may be any Type (Holding.Any), so no Origin bounds
-    // that storage and it keeps rule A's rows whole, failing closed, where the repaired program's storage admits only t's chain: a
-    // departure from DECISIONS BU-36's "a part that does not substitute holds nothing", which leaves only dependent records apart.
+    // C-352's C3 (the review's N1; SPEC 23.1.2) since raw-c B1a (SPEC 15's S2-h2): a Rejected part past a raw layer stating no Origin
+    // holds nothing, as the repaired program's part does and as DECISIONS BU-36 says ("a part that does not substitute holds nothing").
+    // Before B1a, Holding.Any kept rule A's rows whole there, failing closed.
     [Fact]
-    public void ARejectedPartPastABoundingLayerKeepsRuleAWhole()
+    public void ARejectedPartPastARawLayerHoldsNothing()
     {
         var source = "struct Bad\n    public var m: MISSING\n" +
             "func f(t: uniq/(raw/((ref/i32 during a, Bad))), v: ref/i64 during b) => ()\n" +
             "func g(t: uniq/(raw/((ref/i32 during a, Bad))), v: ref/i64) => f(t, v)\n";
         var rejected = MinimalEmissionTest.Analyze(source.Replace("MISSING", "Missing", StringComparison.Ordinal));
         Assert.False(rejected.Binding.Result.IsComplete);
-        Assert.Equal(["store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied"], Calls(rejected, "f"));
-        Assert.Equal(["store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain} untied"], Calls(Bind(source.Replace("MISSING", "i32", StringComparison.Ordinal)), "f"));
+        Assert.Equal(["store 0: own {}, reached {} untied"], Calls(rejected, "f"));
+        Assert.Equal(["store 0: own {}, reached {} untied"], Calls(Bind(source.Replace("MISSING", "i32", StringComparison.Ordinal)), "f"));
     }
 
-    // C-352's C3 (the review's N2; DECISIONS R4-M154, Revision 10): a Chained storage admits an input whose fit to its position only the
-    // call's solved Origins decide (a conjunction, retentionPairs) by its chain, the pair kept for its own value: y's `q > a` past x's
-    // bounding layer (without the conjunction arm y's chain would be lost there, an unsound narrowing).
+    // C-352's C3 (the review's N2) since raw-c B1a (SPEC 15's S2-h2): past x's raw layer stating no Origin no input is kept, so y, whose
+    // fit there only the call's solved Origins decide (`q > a`), has no row and no pair (before, a Chained storage kept y's chain under the
+    // conjunction, DECISIONS R4-M154 Revision 10).
     [Fact]
-    public void AChainedStorageKeepsTheChainOfAnInputItsPairsMayFit()
+    public void PastARawLayerNoPairKeepsAnInput()
     {
         var c = Bind("func f<T, E>(x: T, y: E) => ()\nfunc g(x: uniq/(raw/(ref/i32 during a)) during p, y: ref/i32 during q) => f(x, y)\n");
-        Assert.Equal(["store 0: own {0 Chain, 1 Value Chain} if {0 Value: p > a}, reached {0 Chain, 1 Chain} if {0 Value: p > a, 1 Value: q > a} untied"], Calls(c, "f"));
+        Assert.Equal(["store 0: own {}, reached {} untied"], Calls(c, "f"));
     }
 
     // C-352's C10 (SPEC 5.7 Calls: "a raw layer without an Origin in an environment binding's Type is one the Closure states in its own
     // Fields, as a declaration does, never one a parameter's Type expression writes"; through it the call may store what a raw layer it
     // writes retains): the storage a call writes past such a layer is storage no Type states (RawReach's hold of no Type in a Closure's
-    // environment, `Captured`), which keeps rule A's rows whole: v is kept past q from a `var` binding (the chain's varRefLeafBad), where
-    // a bounding reading kept only the receiver's chain, and past a `var` raw binding of the Closure's own (cloVarPtrU8Bad).
+    // environment, `Captured`), which keeps v's own value (the Address join since raw-c B1a): v is kept past q from a `var` binding (the
+    // chain's varRefLeafBad), where a bounding reading kept only the receiver's chain, and past a `var` raw binding of the Closure's own
+    // (cloVarPtrU8Bad).
     [Theory]
-    [InlineData("var c = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("let m: raw/u8 = null\n    var c = func [var m] (v: raw/u8)\n        m = v\n", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("var c = func [n, var q] (v: raw/u8)\n        unsafe => *q = *q\n", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("let m: raw/u8 = null\n    var c = func [var m] (v: raw/u8)\n        m = v\n", "store 0: own {1 Value}, reached {} untied")]
     public void AClosureStatesTheRawLayersOfItsEnvironment(string closure, string expected)
     {
         var c = Bind("func h(spare: raw/u8)\n    var x: u8 = 0\n    var w: ref/u8 = x@ref\n    let n: u64 = 3\n    let q: raw/(ref/u8) = w@raw\n    " +
@@ -1534,17 +1533,17 @@ public sealed partial class RetentionTest
     // Utf8Writer.init stores, with the chain read through the destination's raw Field (HeapBuffer's, a raw source since D-933: SPEC
     // 15.6.4 "a Field"; before, `result {0 Value}, untied`); Raw.slice's result, a fresh anchor, is untied unless its pointee's Origins tie it, and lies within its
     // storage, which it retains (D14, R4-M116 item 4) with a read through it; Raw.allocate's, a raw pointer without an Origin, retains
-    // every argument with its chain and is untied (SPEC 15.6.4's rule A, DECISIONS BU-40). Raw.initialize<T>(storage: raw/T, value: T)
+    // nothing and is untied (raw-c B1a; the untie is ST-1's until B1b). Raw.initialize<T>(storage: raw/T, value: T)
     // is read in its own terms (PLAN G935, the owner's O-360 (a)): `*storage` is storage of its own T, which holds `value` (Value: the
     // stored value's Loans and addresses), and T's binding's raw layer adds no reach, so a `raw/i32` stored there keeps no Chain rows and
-    // unties nothing. A Reading: SPEC 5.2.1 "Retained dependencies" names Raw.initialize under rule A's words; the record keeps that
-    // sentence's conclusion (the stored value's Loans and addresses), not its Chain rows (RG1 applied to a library intrinsic's own Type
-    // parameter; Raw.initialize is on 15.6.4's list of operations whose writes do not compose). A raw input's pointee is its own
-    // writable storage, which retains it as a read through it, except where the operation contract stores no value through the input
-    // (SPEC 5.2 Placement, 5.6; KimiLibraryCatalog.NoStore, PLAN G780), e.g. Raw.slice's storage: no writable storage there, an unstated
-    // layer included (fail-before: rule A's untied store 0 and store 1). D-933 (SPEC 15.7, 15.6.4): `replace` and `exchange` write only
-    // their target and place `with`'s value there, so `with` is no output: its raw Field `p` is no layer the call writes, and rule A
-    // keeps no target's own value there (fail-before for `replace`: `store 1: own {0 Value Chain, 1 Chain}, ...` with the target's Loans
+    // unties nothing. A Reading: SPEC 5.2.1 "Retained dependencies" named Raw.initialize under rule A's words (removed by raw-c B1a); the
+    // record keeps that sentence's conclusion (the stored value's Loans and addresses), not its Chain rows (RG1 applied to a library
+    // intrinsic's own Type parameter; Raw.initialize is on 15.6.4's list of operations whose writes do not compose). A raw input's pointee
+    // is its own writable storage, which retains it as a read through it, except where the operation contract stores no value through the
+    // input (SPEC 5.2 Placement, 5.6; KimiLibraryCatalog.NoStore, PLAN G780), e.g. Raw.slice's storage: no writable storage there, an
+    // unstated layer included (fail-before: rule A's untied store 0 and store 1). D-933 (SPEC 15.7, 15.6.4): `replace` and `exchange` write
+    // only their target and place `with`'s value there, so `with` is no output: its raw Field `p` is no layer the call writes, and no
+    // target's own value is kept there (fail-before for `replace`: `store 1: own {0 Value Chain, 1 Chain}, ...` with the target's Loans
     // stored through `with`'s raw layer); the target, storage of `replace`'s own T read in its own terms as Raw.initialize's (O-360 (a)),
     // holds the placed value (store 0: Value, the Field raw source of D-933's c1).
     [Theory]
@@ -1552,64 +1551,63 @@ public sealed partial class RetentionTest
     [InlineData(Lent + "let h = Kimi.Intrinsics.makeRc(Lent.init(r: x@ref))\n", "makeRc", "result {0 Value}")]
     [InlineData(Lent + "let h = Kimi.Intrinsics.makeArc(Lent.init(r: x@ref))\n", "makeArc", "result {0 Value}")]
     [InlineData(Lent + "let h = Kimi.Intrinsics.makeRc(Lent.init(r: x@ref))\nlet c = Kimi.Intrinsics.clone(h@ref)\n", "clone", "result {0 Content}")]
-    [InlineData("var x = 1\nlet p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.initialize(p, x@ref)\n", "initialize", "store 0: own {0 Content, 1 Value}, reached {}")]
-    [InlineData("let slot: raw/(raw/i32) = Raw.allocate(1)\nlet p: raw/i32 = Raw.allocate(1)\nunsafe => Raw.initialize(slot, p)\n", "initialize", "store 0: own {1 Value}, reached {}")]
+    [InlineData("var x = 1\nlet p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.initialize(p, x@ref)\n", "initialize", "")]
+    [InlineData("let slot: raw/(raw/i32) = Raw.allocate(1)\nlet p: raw/i32 = Raw.allocate(1)\nunsafe => Raw.initialize(slot, p)\n", "initialize", "")]
     [InlineData("let p: raw/i32 = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value}, untied read-only")]
-    [InlineData("let p: raw/(ref/i32) = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value Content}")]
-    [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value Chain}, untied read-only")]
-    [InlineData("let slot: raw/(raw/(raw/i32)) = Raw.allocate(1)\nlet p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.initialize(slot, p)\n", "initialize", "store 0: own {1 Value}, reached {}")]
-    [InlineData(Pp + "let s: raw/Pp = Raw.allocate(1)\nunsafe => Raw.initialize(s, Pp.init(p: null))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933: a Field's raw layer is a raw source (SPEC 15.6.4 "a Field"; fail-before: no row).
-    [InlineData("enum Ep\n    A(raw/u8)\n    B\nlet s: raw/Ep = Raw.allocate(1)\nunsafe => Raw.initialize(s, .A(null))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933: a Case payload's (fail-before: no row).
-    [InlineData(Iq + "struct Vh\n    public var f: Iq\n    public init(f: Iq) => self.f = f@move\nlet s: raw/Vh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Vh.init(f: Iq.init(q: n)))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: a Field's Field held by value is a raw source.
-    [InlineData(Iq + "struct Rh\n    public var f: rc/Iq\n    public init(f: rc/Iq) => self.f = f@move\nlet s: raw/Rh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Rh.init(f: Kimi.Intrinsics.makeRc(Iq.init(q: n))))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: past an rc, a shared layer (SPEC 15.6), none.
-    [InlineData(Iq + "let s: raw/(rc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeRc(Iq.init(q: n)), 1))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: the Tuple twin.
-    [InlineData(Iq + "struct Ah\n    public var f: arc/Iq\n    public init(f: arc/Iq) => self.f = f@move\nlet s: raw/Ah = Raw.allocate(1)\nunsafe => Raw.initialize(s, Ah.init(f: Kimi.Intrinsics.makeArc(Iq.init(q: n))))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: past an arc.
-    [InlineData(Iq + "let s: raw/(arc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeArc(Iq.init(q: n)), 1))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: the Tuple twin.
-    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nstruct Og\n    public var g: Gr<raw/u8>\n    public init(g: Gr<raw/u8>) => self.g = g@move\nlet s: raw/Og = Raw.allocate(1)\nunsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n)))))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: a Field's Type argument held past an rc.
-    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nlet s: raw/(Gr<raw/u8>, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n))), 1))\n", "initialize", "store 0: own {1 Value}, reached {}")] // D-933 C1: the Tuple twin.
+    [InlineData("let p: raw/(ref/i32) = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value}, untied read-only")] // Interim untie (ST-1): B1b removes it.
+    [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe\n    let s = Raw.slice(p, 1)\n", "slice", "result {0 Value}, untied read-only")]
+    [InlineData("let slot: raw/(raw/(raw/i32)) = Raw.allocate(1)\nlet p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.initialize(slot, p)\n", "initialize", "")]
+    [InlineData(Pp + "let s: raw/Pp = Raw.allocate(1)\nunsafe => Raw.initialize(s, Pp.init(p: null))\n", "initialize", "")] // D-933: a Field's raw layer is a raw source (SPEC 15.6.4 "a Field"; fail-before: no row).
+    [InlineData("enum Ep\n    A(raw/u8)\n    B\nlet s: raw/Ep = Raw.allocate(1)\nunsafe => Raw.initialize(s, .A(null))\n", "initialize", "")] // D-933: a Case payload's (fail-before: no row).
+    [InlineData(Iq + "struct Vh\n    public var f: Iq\n    public init(f: Iq) => self.f = f@move\nlet s: raw/Vh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Vh.init(f: Iq.init(q: n)))\n", "initialize", "")] // D-933 C1: a Field's Field held by value is a raw source.
+    [InlineData(Iq + "struct Rh\n    public var f: rc/Iq\n    public init(f: rc/Iq) => self.f = f@move\nlet s: raw/Rh = Raw.allocate(1)\nunsafe => Raw.initialize(s, Rh.init(f: Kimi.Intrinsics.makeRc(Iq.init(q: n))))\n", "initialize", "")] // D-933 C1: past an rc, a shared layer (SPEC 15.6), none.
+    [InlineData(Iq + "let s: raw/(rc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeRc(Iq.init(q: n)), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
+    [InlineData(Iq + "struct Ah\n    public var f: arc/Iq\n    public init(f: arc/Iq) => self.f = f@move\nlet s: raw/Ah = Raw.allocate(1)\nunsafe => Raw.initialize(s, Ah.init(f: Kimi.Intrinsics.makeArc(Iq.init(q: n))))\n", "initialize", "")] // D-933 C1: past an arc.
+    [InlineData(Iq + "let s: raw/(arc/Iq, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Kimi.Intrinsics.makeArc(Iq.init(q: n)), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
+    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nstruct Og\n    public var g: Gr<raw/u8>\n    public init(g: Gr<raw/u8>) => self.g = g@move\nlet s: raw/Og = Raw.allocate(1)\nunsafe => Raw.initialize(s, Og.init(g: Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n)))))\n", "initialize", "")] // D-933 C1: a Field's Type argument held past an rc.
+    [InlineData(Iq + "struct Bx<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nstruct Gr<T>\n    public var f: rc/Bx<T>\n    public init(f: rc/Bx<T>) => self.f = f@move\nlet s: raw/(Gr<raw/u8>, i32) = Raw.allocate(1)\nunsafe => Raw.initialize(s, (Gr<raw/u8>.init(f: Kimi.Intrinsics.makeRc(Bx<raw/u8>.init(v: n))), 1))\n", "initialize", "")] // D-933 C1: the Tuple twin.
     [InlineData("var b = Text.heap(8)\nlet w = Text.writer(b@uniq)\n", "writer", "result {0 Value Chain}, untied")]
-    [InlineData("let p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "allocate", "result {0 Value Chain}, untied")]
+    [InlineData("let p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "allocate", "untied")]
     [InlineData("let p: raw/(ref/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "release", "")]
     [InlineData("let p: raw/(raw/i32) = Raw.allocate(1)\nunsafe => Raw.release(p)\n", "release", "")]
     [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => _ = Raw.readVolatile(p)\n", "readVolatile", "")] // The owner's C-527 Q1 (a): T is PrimitiveInteger, which can carry no Loan or address, so the result keeps no read through p (it kept "result {0 Content}").
-    [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => Raw.writeVolatile(p, 1)\n", "writeVolatile", "store 0: own {1 Value}, reached {}")]
+    [InlineData("let p: raw/u64 = Raw.allocate(1)\nunsafe => Raw.writeVolatile(p, 1)\n", "writeVolatile", "")]
     [InlineData(Pp + "var x = Pp.init(p: null)\nKimi.Intrinsics.replace(x@uniq, with: Pp.init(p: null))\n", "replace", "store 0: own {1 Value}, reached {}")]
-    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Chain}, untied, store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData(Pp + "var x = Pp.init(p: null)\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: Pp.init(p: null))\n", "exchange", "result {0 Chain}, untied, store 0: own {1 Value}, reached {} untied")] // SPEC 15.7's identity rule: the result is the target's old value (Chain); `with`'s goes to the target. Untie interim (ST-1).
     public void IntrinsicsRetainAsTheirDeclarationsSay(string source, string name, string expected)
         => Assert.Equal([expected], Calls(Bind(source), name));
 
     // G147 (1), G160-3 (SPEC 5.7, 15.6.4, 4.9.6): DictionaryStorage.placeEntry takes the Dictionary's exclusive borrow, so the call stores
     // its key and value in the Dictionary it borrows, and the borrow as a read through it, never its own value (DECISIONS R4-M116): an
     // insertion's published effect. A raw result that states no
-    // Origin retains its input as a value and by its chain (rule A, DECISIONS BU-40) is `allocate`'s row above.
+    // Origin retains nothing past its layer (raw-c B1a), as `allocate`'s row above shows.
     // DictionaryStorage.grow writes the Handle its `raw/Handle` addresses, whose `buffer` states `self`: through it a call stores what
     // the Handle's Type admits, nothing here, so the handle is no untied store (SPEC 5.7 Calls).
     [Theory]
     [InlineData("DictionaryStorage.placeEntry", "store 0: own {0 Content, 1 Value, 2 Value}, reached {}")]
-    [InlineData("DictionaryStorage.grow", "store 0: own {1 Value, 2 Value}, reached {}")] // PLAN G935 (R, O-359 (a)): the storage's isize counts hold the isize arguments.
+    [InlineData("DictionaryStorage.grow", "")] // PLAN G935 (R, O-359 (a)): the storage's isize counts hold the isize arguments.
     public void StorageOperationsRetainTheirRawArguments(string path, string expected)
     {
         var c = Bind(string.Empty);
         Assert.Equal(expected, Show(c.Types.Retains(LibrarySource.Symbol(c.Library, path), null, null, [])));
     }
 
-    // SPEC 15.6.4 (OQ-3, DECISIONS R4-M116; G160-2c): a raw argument is retained as a borrowed one, its pointee as the referent. An Origin
-    // inside its pointee is Content: the result keeps what a read through `p` carries (a Value row lost it once the addressed holder was
-    // replaced: `snap`), and its own layer's Origin gives no row (R-B3: a `ref/i32 during b` result cannot hold the pointer). Its own
-    // value is a Value row only of an output that can hold a value of its Type: a raw layer agreeing with it with Origins fitted (R-B4),
-    // or an abstract part where the premises or an erased callable make it one (DECISIONS BU-66: no premise makes Array's `T` a
-    // `raw/i32`, so SPEC 15.6.4 gives `p` no row there); never its own pointee (no `head` row into `head`). An unstated layer the call
-    // writes, at a position (`slot`'s pointee, which it unties) or in a struct's stored content (Node's `next`, both ways), retains every
-    // argument with its chain and every other argument's own value (rule A, DECISIONS R4-M131, BU-40).
+    // SPEC 15's S2-h2 (raw-c B1a; before, OQ-3 and DECISIONS R4-M116: a raw argument retained as a borrowed one): a raw layer is no
+    // borrow here, in an argument or in what may retain it, so a raw argument's pointee is no referent and gives no row (`*p`'s result
+    // keeps nothing of p), and its own layer's Origin gives none either (R-B3: a `ref/i32 during b` result cannot hold the pointer). Its
+    // own value is a Value row only of an output that can hold a value of its Type (R-B4), or of an abstract part where the premises or an
+    // erased callable make it one (DECISIONS BU-66: no premise makes Array's `T` a `raw/i32`, so `p` has no row there); never its own
+    // pointee (no `head` row into `head`). An unstated layer the call writes, at a position (`slot`'s pointee) or in a struct's stored
+    // content (Node's `next`), retains no argument (before, rule A).
     [Theory]
-    [InlineData("func f(p: raw/(ref/i32 during a)) -> ref/i32 during a\n    unsafe => return *p", "result {0 Content}, store 0: own {0 Content}, reached {}")]
+    [InlineData("func f(p: raw/(ref/i32 during a)) -> ref/i32 during a\n    unsafe => return *p", "untied read-only")] // Interim untie (ST-1): B1b removes it.
     [InlineData("func f(b: ref/i32, p: raw/i32 during b) -> ref/i32 during b => b", "result {0 Value}")]
-    [InlineData("func f(slot: raw/(raw/i32), b: ref/i32, p: raw/i32 during b) => ()", "store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied")]
+    [InlineData("func f(slot: raw/(raw/i32), b: ref/i32, p: raw/i32 during b) => ()", "")]
     [InlineData(
         "struct Node\n    public var next: raw/Node\n    public init(next: raw/Node) => self.next = next\nfunc f(head: raw/Node, n: raw/Node) => ()",
-        "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied, store 1: own {0 Value Chain, 1 Chain}, reached {0 Value Chain, 1 Chain} untied")]
+        "")]
     [InlineData("func f<T>(dst: uniq/Array<T>, p: raw/i32) => ()", "store 0: own {0 Content}, reached {}")]
-    public void RawArgumentsRetainAsBorrowedOnes(string function, string expected)
+    public void ARawArgumentIsNoBorrow(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // SPEC 15.6.4's abstract-Type sentence (DECISIONS BU-66, R4-M154 rules 2 and 3): an abstract part holds a raw argument's own value
@@ -1622,8 +1620,8 @@ public sealed partial class RetentionTest
     // routes, its `later`), so its reached storage keeps `p` (fail-before on the unit's prototype 15: `reached {0 Content}`);
     // a requirement on an abstract Self is such a callee itself (the owner, 2026-10-30: 「(a) 今の文面に含まれると読み、今の動作のまま進
     // める」), so `T.make`'s result keeps both. A pair layer admitting `raw` is, in that case, a raw layer without an Origin the call
-    // writes (rule A); one admitting only owner and uniq holds what its target `T` holds. `putRaw<s/T>`'s `value` keeps no handle
-    // (PLAN G297; fails before: `store 1: own {0 Value, 1 Content}`).
+    // writes, which retains nothing past it (raw-c B1a; before, rule A); one admitting only owner and uniq holds what its target `T` holds.
+    // `putRaw<s/T>`'s `value` keeps no handle (PLAN G297; fails before: `store 1: own {0 Value, 1 Content}`).
     [Theory]
     [InlineData("func f<T>(dst: uniq/T, p: raw/u8)\n    T is MakeW\n    return", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f<T>(dst: uniq/T, p: raw/i32)\n    T is MakeW\n    return", "store 0: own {0 Content, 1 Value}, reached {}")]
@@ -1666,7 +1664,7 @@ public sealed partial class RetentionTest
             "func f<s/T>(x: s/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var b: i32 = 0\n    let r = b@uniq\n    unsafe => putRaw(r@follow@raw, x)\n" +
             "func g<T>() -> ()\n    T is MakeW\n    var slot: raw/u8 = null\n    let t = T.make(p: slot@raw, q: slot)\n");
         Assert.Equal(["store 1: own {1 Content}, reached {}"], Calls(c, "putRaw"));
-        Assert.Equal(["result {0 Value, 1 Value}, untied, store 0: own {0 Chain, 1 Value Chain}, reached {} untied"], Calls(c, "make"));
+        Assert.Equal(["result {0 Value, 1 Value}, untied"], Calls(c, "make"));
     }
 
     // PLAN G963 (SPEC 15.6.4: the abstract-Type sentence, route 2; 5.7 Calls; DECISIONS R4-M154 as amended by G963): what a part hides is
@@ -1723,7 +1721,7 @@ public sealed partial class RetentionTest
     [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(ref/T during a) during u, E) -> ())", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value, 4 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: uniq/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content, 1 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
     [InlineData("contract PutRc<E>\n    Self is ObjectPayload\n    func put(slot: ref/(rc/Self), r: E) -> ()\nfunc f<T, E>(x: uniq/T, y: E)\n    T is PutRc<E>", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value}")]
-    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 1 Value, 2 Value, 3 Value}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value}")]
+    [InlineData("func f<T, E>(x: uniq/T, y: E, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content, 3 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value}")]
     [InlineData("func f<T, E>(x: uniq/T, y: E, ka: ref/i32 during a, ku: ref/i32 during u, set: (uniq/(rc/Bx<raw/T during a>) during u, E) -> ())\n    T is ObjectPayload", "store 0: own {0 Content}, reached {}, store 1: own {}, reached {0 Content, 1 Value, 2 Value, 3 Value, 4 Value}")]
     public void AWriterOfAFreshValueOfTheTypeWritesItsStorage(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(HiddenWritableShapes + function + "\n    return\n"), "f"));
@@ -1742,11 +1740,11 @@ public sealed partial class RetentionTest
 
     // SPEC 15.6.4 (the owner's O-435 (a); F's G935 rulings 78, 81; labels first in `...\front\notes\G935\r78\labels.txt`): an argument whose
     // Type states an Origin is retained only by a result or storage that as a whole may retain one of its Origins, a raw layer without an
-    // Origin included (q's raw/u8 result, rule A: kept); pr's i32 result may retain none, so it keeps nothing of p; an Origin-free input
-    // keeps its CanHold-alone row (O-364 (a) (2): f's result keeps v).
+    // Origin included (q's raw/u8 result, kept by Value at its own layer since raw-c B1a; before, rule A); pr's i32 result may retain none,
+    // so it keeps nothing of p; an Origin-free input keeps its CanHold-alone row (O-364 (a) (2): f's result keeps v).
     [Theory]
     [InlineData("func pr(p: (ref/i32 during a, i32)) -> i32 => p.1", "pr", "")]
-    [InlineData("func q(p: (ref/i32 during a, raw/u8)) -> raw/u8 => p.1", "q", "result {0 Value Chain}, untied")]
+    [InlineData("func q(p: (ref/i32 during a, raw/u8)) -> raw/u8 => p.1", "q", "result {0 Value}, untied")]
     [InlineData("func f(v: i32) -> i32 => v", "f", "result {0 Value}")]
     public void AnOriginFreeResultKeepsNoArgumentWhoseTypeStatesAnOrigin(string function, string name, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), name));
@@ -1842,13 +1840,13 @@ public sealed partial class RetentionTest
     // The rule above at the raw source (DECISIONS BU-66, the owner's Q11 ruling of 2026-11-04): a raw layer an argument holds by value
     // without passing a shared layer, a Tuple element, a Type argument (an Option's payload) or one past an exclusive layer, is retained as
     // a raw argument is, by the argument's own value (R4-M154's grain), so `T.make`'s abstract result keeps it (fails before: no row; the
-    // result stays untied until PLAN G264's S0); past an exclusive borrow, by its chain, never the borrow's own Loan (A2: `0 Chain`, before
-    // `0 Value`); past a shared layer it is not (SPEC 5.2.1). A concrete nominal's stored Field is BU-66's part B (PLAN).
+    // result stays untied until PLAN G264's S0); past an exclusive borrow, not at all (raw-c B1a: no raw source past a borrow; A2's
+    // `0 Chain`, before `0 Value`); past a shared layer it is not (SPEC 5.2.1). A concrete nominal's stored Field is BU-66's part B (PLAN).
     [Theory]
     [InlineData("Option<raw/u8>", "v", "result {0 Value}, untied")]
     [InlineData("(raw/u8, i32)", "v", "result {0 Value}, untied")]
     [InlineData("Array<raw/u8>", "v@move", "result {0 Value}, untied")]
-    [InlineData("uniq/Option<raw/u8>", "v", "result {0 Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
+    [InlineData("uniq/Option<raw/u8>", "v", "untied, store 0: own {}, reached {} untied")]
     [InlineData("ref/(raw/u8)", "v", "untied")]
     public void AnAbstractResultHoldsARawLayerItsArgumentHoldsByValue(string type, string argument, string expected)
         => Assert.Equal([expected], Calls(Bind($"contract MakeO\n    func make(v: {type}) -> Self\nfunc g<T>(v: {type}) -> ()\n    T is MakeO\n    let t = T.make(v: {argument})\n"), "make"));
@@ -1856,8 +1854,8 @@ public sealed partial class RetentionTest
     // The raw sources through the hold walk's other arms (DECISIONS BU-66 at the raw source), each a sound over-approximation of the
     // wrapped pointer by the argument's own value: the generic wrapper whose handed `make` takes one (rule 3, Fills; its reached storage
     // keeps nothing, since MakeO hands no requirement with a Self receiver: SPEC 15.6.4, the owner's O-360 (a), PLAN G935), a pair layer
-    // admitting `raw` and a result raw layer stating an Origin. A lent one keeps only the raw arguments (R′, SPEC's "the raw arguments"),
-    // never a wrapped source (BU's ruling on part A: fails with R′ over the raw sources, `0 Value Chain`).
+    // admitting `raw` and a result raw layer stating an Origin. A lent one keeps no raw argument (raw-c B1a removed R′,
+    // which kept the raw arguments) and never a wrapped source (BU's ruling on part A).
     [Theory]
     [InlineData("func f<T>(dst: uniq/T, p: raw/u8)\n    T is MakeO\n    return", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData("func f<s/T>(dst: uniq/(s/T), t: (raw/i32, i32))\n    s is raw or owner\n    return", "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Value}")]
@@ -1870,9 +1868,9 @@ public sealed partial class RetentionTest
     // SPEC 5.7 Calls, 15.6 (the design review's S2 and R-B2; DECISIONS R4-M116 item 5): a raw pointer in an unstated or `static` Field or
     // Case payload is stated by the Type's Fields alone, so a call that forms it ties it to no argument: a result that stores one, at any
     // depth of its stored content, is untied (`make`, `Hid.init`, an enum's payload, a Tuple element of an Option's struct) and retains
-    // every input with its chain (rule A, DECISIONS BU-40), and so is an input whose writable storage stores one (`fill`'s `h`, untied
-    // store 0, its own chain), where the call may write such a pointer
-    // (`h.p = Raw.allocate(1)`) through which a later `Raw.initialize(h.p, y@ref)` stores. A Field stating a slot is tied by it (`Lens`),
+    // only the values its layers can hold (raw-c B1a; before, rule A), and so is an input whose writable storage stores one (`fill`'s `h`,
+    // untied store 0), where the call may write such a pointer (`h.p = Raw.allocate(1)`). A later `Raw.initialize(h.p, y@ref)` stores
+    // through that unstated layer and retains nothing (SPEC 15's S2-h3; before, rule A). A Field stating a slot is tied by it (`Lens`),
     // and a shared input's referent is no writable storage (`look`).
     [Fact]
     public void AStoredUnstatedRawLayerIsUntied()
@@ -1885,11 +1883,11 @@ public sealed partial class RetentionTest
             "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T during source\n" +
             "    internal init(target: ref/T during source)\n        self.at = target@follow@raw\n        self.loan = Loan.init(target)\n" +
             "func lens(x: ref/i32) -> Lens<i32> during x => Lens<i32>.init(target: x)\n");
-        Assert.Equal("result {0 Value Chain}, untied", Declared(c, "make"));
-        Assert.Contains("result {0 Value Chain, 1 Value Chain}, untied, store 1: own {0 Value, 1 Content}, reached {}", Calls(c, "init"));
-        Assert.Equal("store 0: own {0 Chain}, reached {0 Chain} untied", Declared(c, "fill"));
-        Assert.Equal(["store 0: own {0 Chain}, reached {0 Chain} untied"], Calls(c, "fill"));
-        Assert.Equal(["store 0: own {0 Content, 1 Value}, reached {}"], Calls(c, "initialize"));
+        Assert.Equal("result {0 Value}, untied", Declared(c, "make"));
+        Assert.Contains("result {0 Value, 1 Value}, untied", Calls(c, "init"));
+        Assert.Equal("store 0: own {0 Content}, reached {} untied", Declared(c, "fill"));
+        Assert.Equal(["store 0: own {0 Content}, reached {} untied"], Calls(c, "fill"));
+        Assert.Equal([string.Empty], Calls(c, "initialize"));
         Assert.Equal(string.Empty, Declared(c, "look"));
         Assert.Equal("untied", Declared(c, "one"));
         Assert.Equal("untied", Declared(c, "wrapped"));
@@ -1899,7 +1897,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 5.7 Calls: a raw layer behind a borrow in the result is lent, not written, also where a Type argument supplies it,
     // and a Type argument has no Places of its own (SPEC 15.3.5; G416's D'), so the instantiated constructors plan as the concrete ones:
     // KG<raw/u8>.init's result as K.init's, WriterG<raw/u8>.init's as WriterS.init's, neither untied (the Middle's keeperGenericOk and
-    // statedGenericNoUseOk). A Type argument a Field holds by value is written (PG<raw/u8>.init: untied, rule A).
+    // statedGenericNoUseOk). A Type argument a Field holds by value is written (PG<raw/u8>.init: untied, keeping `p`'s own value).
     [Fact]
     public void ATypeArgumentAddsNoLayerTheResultHolds()
     {
@@ -1913,45 +1911,45 @@ public sealed partial class RetentionTest
             "func make()\n    var a: raw/u8 = null\n    var b: raw/u8 = null\n    var c: raw/u8 = null\n    var d: raw/u8 = null\n" +
             "    let k = K.init(r: a@uniq)\n    let kg = KG.init(r: b@uniq)\n    let ws = WriterS.init(target: c@uniq)\n    let wg = WriterG.init(target: d@uniq)\n" +
             "    let pg = PG.init(p: a)\n");
-        const string Lent = "result {0 Value}, store 0: own {0 Chain}, reached {} untied";
-        const string Stated = "result {0 Value Chain}, store 0: own {0 Chain}, reached {} untied";
-        Assert.Equal([Lent, Lent, Stated, Stated, "result {0 Value Chain}, untied"], Calls(c, "init")[2..]); // Past the two Loan.init calls.
+        const string Lent = "result {0 Value}, store 0: own {}, reached {} untied";
+        const string Stated = "result {0 Value Chain}, store 0: own {}, reached {} untied";
+        Assert.Equal([Lent, Lent, Stated, Stated, "result {0 Value}, untied"], Calls(c, "init")[2..]); // Past the two Loan.init calls.
     }
 
     // SPEC 15.6.4, 5.7 (DECISIONS R4-M116 items 2 and 5, R-B2, BU-30; the G160-2c reviews' B1, R2, R4's F1 and B2): a value a call stores
     // at a writable position brings its whole Type (BU-1), so one walk reaches every layer below a hold, in a held struct's stored content
     // as at a position: an exclusive borrow (`S.r`, written as `s.r@follow = p`), a raw layer stepping Unstated or Static (`R.q`, written
     // by `Raw.initialize(r.q, p)`, formed by `f -> R`) or Exclusive (`Cell.at`, kept by a Loan), a shared one (`Sh.r`), an rc or arc
-    // handle the call forms (`S.x`, alone or in an Option). A raw layer there stepping Unstated retains every argument with its chain
-    // and every argument but the one written through by its own value (rule A, DECISIONS R4-M131, BU-40), and one stepping Unstated or
-    // Static unties the output: a direct referent (`uniq/(raw/i32)`, `static` alike) as an Option's payload, an
-    // allocated pointer in an rc's payload, a regular recursive Type's own Field. One Type at two positions steps by each (BU-35): H's
-    // `at`, written with a `ref` slot, is Shared; the same `raw/i32 during static` its `a` holds through T steps Static and unties. A base
-    // is walked as the instance's substitution keeps it (DECISIONS BU-41): a raw layer its Type argument supplies there steps by its Origin
-    // as at a Field, Exclusive under a local's (no rule A) and Static under `static`, and an unstated one by rule A.
+    // handle the call forms (`S.x`, alone or in an Option). A raw layer there stepping Unstated keeps only a value it can hold, nothing
+    // past it (raw-c B1a; before, rule A), and one stepping Unstated or Static unties the output: a direct referent (`uniq/(raw/i32)`,
+    // `static` alike) as an Option's payload, an allocated pointer in an rc's payload, a regular recursive Type's own Field. One Type at
+    // two positions steps by each (BU-35): H's `at`, written with a `ref` slot, is Shared; the same `raw/i32 during static` its `a` holds
+    // through T steps Static and unties. A base is walked as the instance's substitution keeps it (DECISIONS BU-41): a raw layer its Type
+    // argument supplies there steps by its Origin as at a Field: Exclusive under a local's, Static under `static`, and Unstated where it
+    // states none.
     [Theory]
-    [InlineData("struct S {a}\n    public var r: uniq/(raw/i32) during a\nfunc f(s: uniq/S, p: raw/i32)\n    s.r@follow = p", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("struct R\n    public var q: raw/(raw/i32)\nfunc f(r: uniq/R, p: raw/i32)\n    unsafe => Raw.initialize(r.q, p)", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("struct S {a}\n    public var r: uniq/(raw/i32) during a\nfunc f(s: uniq/S, p: raw/i32)\n    s.r@follow = p", "store 0: own {0 Content, 1 Value}, reached {1 Value} untied")]
+    [InlineData("struct R\n    public var q: raw/(raw/i32)\nfunc f(r: uniq/R, p: raw/i32)\n    unsafe => Raw.initialize(r.q, p)", "store 0: own {1 Value}, reached {} untied")]
     [InlineData(
         "struct R\n    public var q: raw/(raw/i32)\n    public init(q: raw/(raw/i32)) => self.q = q\nfunc f(p: raw/i32) -> R\n    let cell: raw/(raw/i32) = Raw.allocate(1)\n    return R.init(q: cell)",
-        "result {0 Value Chain}, untied")]
-    [InlineData("struct Sh {a}\n    public var r: ref/(raw/i32) during a\nfunc f(s: uniq/Sh, p: raw/i32) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied read-only")]
+        "result {0 Value}, untied")]
+    [InlineData("struct Sh {a}\n    public var r: ref/(raw/i32) during a\nfunc f(s: uniq/Sh, p: raw/i32) => ()", "store 0: own {0 Content, 1 Value}, reached {} untied read-only")]
     [InlineData(
         "struct Cell {a}\n    public var keep: Loan<uniq/(raw/i32) during a>\n    public var at: raw/(raw/i32) during a\nfunc f(c: uniq/Cell, p: raw/i32)\n    unsafe => Raw.initialize(c.at, p)",
-        "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Shared + "struct S\n    public var x: rc/Bx\nfunc f(s: uniq/S, p: raw/i32)\n    s.x = Bx.init(v: p)@rc", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied read-only")]
-    [InlineData(Shared + "struct S\n    public var x: rc/Bx\nfunc f(s: uniq/S)\n    let q: raw/i32 = Raw.allocate(1)\n    s.x = Bx.init(v: q)@rc", "store 0: own {0 Chain}, reached {} untied read-only")]
-    [InlineData(Shared + "struct S\n    public var x: rc/Bx\n    public init(x: rc/Bx) => self.x = x@move\nfunc f(p: raw/i32) -> S\n    return S.init(x: Bx.init(v: p)@rc)", "result {0 Value Chain}, untied read-only")]
+        "store 0: own {0 Content, 1 Value}, reached {1 Value} untied")]
+    [InlineData(Shared + "struct S\n    public var x: rc/Bx\nfunc f(s: uniq/S, p: raw/i32)\n    s.x = Bx.init(v: p)@rc", "store 0: own {1 Value}, reached {} untied read-only")]
+    [InlineData(Shared + "struct S\n    public var x: rc/Bx\nfunc f(s: uniq/S)\n    let q: raw/i32 = Raw.allocate(1)\n    s.x = Bx.init(v: q)@rc", "store 0: own {}, reached {} untied read-only")]
+    [InlineData(Shared + "struct S\n    public var x: rc/Bx\n    public init(x: rc/Bx) => self.x = x@move\nfunc f(p: raw/i32) -> S\n    return S.init(x: Bx.init(v: p)@rc)", "result {0 Value}, untied read-only")]
     [InlineData(
         Shared + "struct S\n    public var x: rc/Bx\n    public init(x: rc/Bx) => self.x = x@move\nfunc f() -> S\n    let q: raw/i32 = Raw.allocate(1)\n    return S.init(x: Bx.init(v: q)@rc)",
         "untied read-only")]
-    [InlineData(Shared + "struct S\n    public var x: arc/Bx\nfunc f(s: uniq/S, p: raw/i32)\n    s.x = Bx.init(v: p)@arc", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied read-only")]
-    [InlineData(Shared + "struct S\n    public var x: Option<rc/Bx>\nfunc f(s: uniq/S, p: raw/i32) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied read-only")]
-    [InlineData("struct G<T>\n    public var v: T\n    public var next: raw/G<T>\nfunc f(g: uniq/G<raw/i32>, p: raw/i32) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("func f(p: uniq/(raw/i32))\n    p@follow = Raw.allocate(1)", "store 0: own {0 Chain}, reached {} untied")]
+    [InlineData(Shared + "struct S\n    public var x: arc/Bx\nfunc f(s: uniq/S, p: raw/i32)\n    s.x = Bx.init(v: p)@arc", "store 0: own {1 Value}, reached {} untied read-only")]
+    [InlineData(Shared + "struct S\n    public var x: Option<rc/Bx>\nfunc f(s: uniq/S, p: raw/i32) => ()", "store 0: own {1 Value}, reached {} untied read-only")]
+    [InlineData("struct G<T>\n    public var v: T\n    public var next: raw/G<T>\nfunc f(g: uniq/G<raw/i32>, p: raw/i32) => ()", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("func f(p: uniq/(raw/i32))\n    p@follow = Raw.allocate(1)", "store 0: own {}, reached {} untied")]
     [InlineData("func f(p: uniq/(raw/i32 during static)) => ()", "store 0: own {0 Content}, reached {} untied")]
-    [InlineData("func f(p: uniq/Option<raw/i32>) => ()", "store 0: own {0 Chain}, reached {} untied")]
-    [InlineData(RawPointerSyntaxTest.PairHolder + "func f(x: uniq/i32, h: uniq/Holder<raw/i32 during x>, p: raw/i32) => ()", "store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
+    [InlineData("func f(p: uniq/Option<raw/i32>) => ()", "store 0: own {}, reached {} untied")]
+    [InlineData(RawPointerSyntaxTest.PairHolder + "func f(x: uniq/i32, h: uniq/Holder<raw/i32 during x>, p: raw/i32) => ()", "store 1: own {2 Value}, reached {} untied")]
     [InlineData(
         "struct H<T> {s}\n    internal let loan: Loan<ref/i32 during s>\n    internal var at: raw/i32 during s\n    internal var a: T\n" +
         "func f(y: ref/i32, h: uniq/(H<raw/i32 during static> during static), p: raw/i32) => ()",
@@ -1960,13 +1958,14 @@ public sealed partial class RetentionTest
     [InlineData(Derived + "func f(x: uniq/i32, d: uniq/Der<raw/i32 during static>, p: raw/i32) => ()", "store 1: own {1 Content}, reached {} untied")]
     [InlineData(
         Derived + "func f(x: uniq/i32, d: uniq/Der<raw/i32>, p: raw/i32) => ()",
-        "store 1: own {0 Value Chain, 1 Chain, 2 Value Chain}, reached {} untied")]
+        "store 1: own {2 Value}, reached {} untied")]
     public void OneWalkReachesWhatACallMayWrite(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // SPEC 15.6.4, 5.7, 8.1.1 (DECISIONS BU-34, BU-30, BU-40): a raw layer a pair slot supplies states no Origin, so it is an unstated
-    // layer, which retains every argument with its chain (rule A) and which its holder's hold walk unties, as `Holder<raw/i32>`'s: a result instance written with the dropped Origin, a call whose
-    // result the pair's original `s/T` gives and a call storing through it. A Type slot keeps the argument's Origin and its row.
+    // layer, which keeps only a value it can hold (raw-c B1a; before, rule A) and which its holder's hold walk unties, as
+    // `Holder<raw/i32>`'s: a result instance written with the dropped Origin, a call whose result the pair's original `s/T` gives and a
+    // call storing through it. A Type slot keeps the argument's Origin and its row.
     [Fact]
     public void APairSuppliedRawLayerIsUnstated()
     {
@@ -1975,142 +1974,160 @@ public sealed partial class RetentionTest
             "func make(x: uniq/i32, p: raw/i32 during x) -> Holder<raw/i32 during x> => Holder<raw/i32 during x>.init(v: p)\n" +
             "func pass(x: ref/i32, p: raw/i32 during x) -> raw/i32 => id(p)\nfunc keep(x: ref/i32, p: raw/i32 during x) -> raw/i32 during x => idt(p)\n" +
             "func store(x: uniq/i32, q: raw/i32)\n    var h = Holder<raw/i32 during x>.init(v: x@follow@raw)\n    fill(h@uniq, q)\n");
-        Assert.Equal("result {0 Value Chain, 1 Value Chain}, untied", Declared(c, "make"));
-        Assert.Equal(["result {0 Value Chain}, untied"], Calls(c, "id"));
+        Assert.Equal("result {1 Value}, untied", Declared(c, "make"));
+        Assert.Equal(["result {0 Value}, untied"], Calls(c, "id"));
         Assert.Equal(["result {0 Value}"], Calls(c, "idt"));
-        Assert.Equal(["store 0: own {0 Chain, 1 Value Chain}, reached {} untied"], Calls(c, "fill"));
+        Assert.Equal(["store 0: own {1 Value}, reached {} untied"], Calls(c, "fill"));
     }
 
-    // SPEC 15.6.4, 5.7 Calls (DECISIONS R4-M131, BU-40): a raw layer without an Origin that the call may write, in its result (a nominal
-    // Type's Fields included) or in storage it writes through argument j, retains every argument with what any chain of reads through it
-    // carries (Chain), and every argument but j by its own value: a Tuple's, an Option's or a struct's raw layer is read through once by
-    // the result (fail-before: a Value row only, which keeps no read, or none), as a raw-of-raw and a ref-of-raw argument are, and the
-    // pointee of each, a raw layer without an Origin, is storage the call writes through the by-value argument (store 0; the struct's
-    // fail-before: none, DECISIONS BU-52); j keeps its chain without its own value. A `static` layer unties without these rows.
+    // SPEC 15's S2-h2 (raw-c B1a; before, rule A: DECISIONS R4-M131, BU-40): a raw layer without an Origin that the call may write, in
+    // its result (a nominal Type's Fields included) or in storage it writes through an argument, holds only the raw sources an argument
+    // holds by value, each by Value (a Tuple's, an Option's, a struct's and a raw-of-raw argument's pointer, read through once), never one
+    // past a borrow (`r`) or a value past an argument's raw layer (`slot`'s pointee). Before B1a it kept every argument with its chain and
+    // every argument but the one written through by its own value. A `static` layer unties without these rows.
     [Theory]
-    [InlineData("func f(t: (raw/(raw/u8), i32)) -> raw/u8\n    unsafe => return *t.0", "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
-    [InlineData("func f(o: Option<raw/(raw/u8)>) -> raw/u8 => null", "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
-    [InlineData(Pp + "func f(s: Pp) -> raw/u8\n    unsafe => return *s.p", "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {0 Chain} untied")]
-    [InlineData(Pp + "func f(x: ref/i32, n: i32) -> Pp => Pp.init(p: null)", "result {0 Value Chain, 1 Value Chain}, untied")]
-    [InlineData("func f(pp: raw/(raw/u8)) -> raw/u8\n    unsafe => return *pp", "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
-    [InlineData("func f(r: ref/(raw/(raw/u8))) -> raw/u8\n    unsafe => return *r@follow", "result {0 Value Chain}, untied")]
-    [InlineData("func f(slot: raw/(raw/u8), p: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
+    [InlineData("func f(t: (raw/(raw/u8), i32)) -> raw/u8\n    unsafe => return *t.0", "result {0 Value}, untied")]
+    [InlineData("func f(o: Option<raw/(raw/u8)>) -> raw/u8 => null", "result {0 Value}, untied")]
+    [InlineData(Pp + "func f(s: Pp) -> raw/u8\n    unsafe => return *s.p", "result {0 Value}, untied")]
+    [InlineData(Pp + "func f(x: ref/i32, n: i32) -> Pp => Pp.init(p: null)", "untied")]
+    [InlineData("func f(pp: raw/(raw/u8)) -> raw/u8\n    unsafe => return *pp", "result {0 Value}, untied")]
+    [InlineData("func f(r: ref/(raw/(raw/u8))) -> raw/u8\n    unsafe => return *r@follow", "untied")]
+    [InlineData("func f(slot: raw/(raw/u8), p: raw/u8) => ()", "")]
     [InlineData(
         "func f(r: ref/i32, k: i32, slot: uniq/(raw/i32)) => ()",
-        "store 2: own {0 Value Chain, 1 Value Chain, 2 Chain}, reached {1 Value} untied")] // PLAN G935 (R; SPEC 5.7 Calls, 15.6.4's composition): the i32 past slot's raw layer admits k, also through the call's own pointer there.
+        "store 2: own {}, reached {} untied")] // PLAN G935 (R; SPEC 5.7 Calls, 15.6.4's composition): the i32 past slot's raw layer admits k, also through the call's own pointer there.
     [InlineData("func f(r: ref/i32, slot: uniq/(raw/u8 during static)) => ()", "store 1: own {1 Content}, reached {} untied")]
-    public void AnUnstatedLayerACallWritesRetainsEveryArgument(string function, string expected)
+    public void AnUnstatedLayerACallWritesHoldsOnlyWhatItCanHold(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // SPEC 15.6.4 (DECISIONS BU-52): the storage a call writes through a by-value argument is what the exclusive layers and the raw layers
     // without an Origin it holds refer to, wherever the argument holds them: in a struct's Field, an enum's payload, an Array's element,
-    // a Type argument's Field at the instance, or behind a `uniq` Field; a raw layer without an Origin there retains as rule A states
-    // (the argument written through by its chain, every other by its own value and chain, untied; fail-before: no row). Past a shared
+    // a Type argument's Field at the instance, or behind a `uniq` Field; a raw layer without an Origin there retains
+    // nothing past it (raw-c B1a; before, rule A's rows, untied). Past a shared
     // layer the call writes nothing (SPEC 5.2.1), so a `ref/(raw/u8)` Field gives no row.
     [Theory]
-    [InlineData(Pp + "func f(s: Pp, q: raw/u8)\n    unsafe => *s.p = q", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Pp + "func f(o: Option<Pp>, q: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Pp + "func f(a: Array<Pp>, q: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData(Box + Pp + "func f(b: B<Pp>, q: raw/u8) => ()", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData(Pp + "func f(s: Pp, q: raw/u8)\n    unsafe => *s.p = q", "")]
+    [InlineData(Pp + "func f(o: Option<Pp>, q: raw/u8) => ()", "")]
+    [InlineData(Pp + "func f(a: Array<Pp>, q: raw/u8) => ()", "")]
+    [InlineData(Box + Pp + "func f(b: B<Pp>, q: raw/u8) => ()", "")]
     [InlineData(
         "struct WU {a}\n    public var r: uniq/(raw/u8) during a\nfunc f(x: WU during a, q: raw/u8) => x.r@follow = q",
-        "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+        "store 0: own {1 Value}, reached {} untied")]
     [InlineData("struct RU {a}\n    public var r: ref/(raw/u8) during a\nfunc f(x: RU during a, q: raw/u8) => ()", "")]
     public void AByValueArgumentsLayersAreStorageTheCallWrites(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // SPEC 15.6.4 ("including callee cleanup"), 16.3.1 (DECISIONS BU-52, BU-47): a callee that destroys a by-value argument runs its drop
-    // over that argument, which writes only into the storage the call writes through it, so the call's rows include the drop's: a consuming
-    // call of a Writer, concrete and generic, retains as Writer's drop over its receiver at input 0 (fail-before: no row).
+    // over that argument, which writes only into the storage the call writes through it, so the call's rows include the drop's. Writer's
+    // drop stores through its unstated raw Field, which a by-value argument's call writes no storage through, so a consuming call of a
+    // Writer, concrete and generic, retains nothing (SPEC 15's S2-h3, raw-c B1a; before, rule A gave it the drop's `0 Chain` row).
     [Fact]
     public void AConsumingCallRetainsItsArgumentsCleanup()
     {
         var c = Bind(Writer + "func consumeW(x: Writer) => ()\nfunc consume<T>(x: T) => ()\nfunc at(w: Writer, v: Writer)\n    consumeW(w@move)\n    consume(v@move)\n");
         var drop = Show(c.Types.Retains(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor).SymbolOf()!, null, null, []));
-        Assert.Equal("store 0: own {0 Chain}, reached {0 Chain} untied", drop);
-        Assert.Equal([drop, drop], [.. Calls(c, "consumeW"), .. Calls(c, "consume")]);
+        Assert.Equal("store 0: own {}, reached {} untied", drop);
+        Assert.Equal([string.Empty, string.Empty], [.. Calls(c, "consumeW"), .. Calls(c, "consume")]);
     }
 
-    // SPEC 15.6.4 (R′; DECISIONS R4-M131, BU-40): a raw layer without an Origin behind a borrow in the result, a Slice's elements included,
-    // is lent, not written: it retains only the raw arguments, each by its own value and its chain, and unties nothing (fail-before: every
-    // argument, untied). `lend`'s store 0 is written: rule A. `x`, whose value the result `ref/(raw/u8)` cannot hold, keeps its Content
-    // there (DECISIONS R4-M154).
+    // SPEC 15's S2-h2 (raw-c B1a removed R′, which kept the raw arguments; DECISIONS R4-M131, BU-40): a raw layer without an Origin
+    // behind a borrow in the result, a Slice's elements included, is lent, not written: it keeps no raw argument and unties nothing. `x`,
+    // whose value the result `ref/(raw/u8)` cannot hold, keeps its Content there (DECISIONS R4-M154); a borrowed `t` its Value.
     [Theory]
     [InlineData(
         "func f(p: raw/(raw/u8), x: ref/i32) -> ref/(raw/u8) during x\n    unsafe => return (*p)@ref",
-        "result {0 Value Chain, 1 Content}, store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
+        "result {1 Content}")]
     [InlineData("func f(t: ref/(raw/u8, i32)) -> ref/(raw/u8) during t => t.0@ref", "result {0 Value}")]
-    [InlineData("func f(p: raw/u8, t: ref/(raw/u8, i32)) -> Option<ref/(raw/u8) during t> => .None", "result {0 Value Chain, 1 Value}")]
-    public void ALentLayerRetainsTheRawArguments(string function, string expected)
+    [InlineData("func f(p: raw/u8, t: ref/(raw/u8, i32)) -> Option<ref/(raw/u8) during t> => .None", "result {1 Value}")]
+    public void ALentLayerKeepsNoRawArgument(string function, string expected)
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
-    // PLAN G255's C1 (SPEC 5.7 Calls, 15.6.4's R′, 5.2.1; DECISIONS BU-40): a result raw layer stating an input borrow's Origin retains
+    // PLAN G255's C1 (SPEC 5.7 Calls, 15.6.4, 5.2.1; DECISIONS BU-40): a result raw layer stating an input borrow's Origin retains
     // as that borrow would, so what it addresses is that borrow's storage and the unstated layers there are lent, not written by the
     // result: a function returning a handle over a Dictionary whose V holds one is not untied (fail-before: untied); the input's own
-    // storage stays an untied store, written by rule A. The input holds raw layers past its exclusive borrow, a raw source whose chain the
-    // stated layer keeps (DECISIONS BU-66, A2; before `0 Value`).
+    // storage stays an untied store with no row (raw-c B1a; the untie is ST-1's until B1b). The input holds raw layers past its exclusive
+    // borrow, a raw source whose chain the stated layer keeps (DECISIONS BU-66, A2; before `0 Value`).
     [Theory]
     [InlineData("raw/u8")]
     [InlineData("(raw/u8, i32)")]
     public void AStatedResultLayerLendsWhatItAddresses(string value)
     {
         var c = Bind($"func f(value: uniq/Dictionary<i32, {value}>) -> (raw/Dictionary<i32, {value}> during value, isize) => (null, 0)\n");
-        Assert.Equal("result {0 Value Chain}, store 0: own {0 Chain}, reached {} untied", Declared(c, "f"));
+        Assert.Equal("result {0 Value Chain}, store 0: own {}, reached {} untied", Declared(c, "f"));
     }
 
-    // SPEC 15.6.4, 22.2.3, 15.7, 4.9.6 (DECISIONS R4-M131, BU-40): a published operation that transfers values retains a borrowed argument
-    // at a raw layer without an Origin only by its chain, never its own value: an Iterator's `next` (a user Iterator, the library's owning
-    // adapter under its conditional conformance), `swap`, Array's `pop`, Dictionary's `remove`; `exchange`'s result only its target's
-    // chain. A 4.9 operation's element storage keeps, of its arguments other than the receiver, only the added ones (`insert`'s value,
-    // `appendAll`'s Array, `appendCopies`' Slice by its chain), no index, key or predicate; construction has no receiver storage, so its
-    // result keeps every argument, `repeating` and `count`, by its own value and its chain (fail-before: only `untied`). The keys are
-    // declaring identities: a LendingIterator-only `next`, a user `pop` and a user `swap` keep every argument (A's cost, R4-M131 Open), and
-    // `exchange` over a borrow keeps its rows. A 4.9 operation forms no row and unties nothing at an output it does not write (SPEC
-    // 4.9.6's complete published effect; PLAN G255's C4; DECISIONS BU-52): an added `raw/(raw/u8)`'s pointee, a struct's Field and an
-    // enum's payload added by value (`append`, `insertOrReplace`) (fail-before: `store 1: own {}, reached {} untied`, an untied pointer for
-    // what the added value addresses; before C4, `0 Chain store 1`); `exchange`'s `with` is no output at all (KimiLibraryCatalog.NoStore,
-    // SPEC 15.7; IntrinsicsRetainAsTheirDeclarationsSay).
-    // A 4.9 operation writes its receiver's store only in the storage the receiver refers to (`referent store 0`, DECISIONS BU-42);
-    // construction, `exchange`, `swap`, an Iterator's `next` and a user `trade` or `pop` have no such store. `trade<T>(a: uniq/T, b:
-    // uniq/T)`, a user twin of `swap`, follows its declared signature (PLAN G935, the owner's O-360 (a); SPEC states rows only for the
-    // published operation): a's referent, storage of trade's own T, keeps what a read through b gives, a T (Content); b's own value, a
-    // `uniq/T`, is no T, and T's binding's raw layer adds no reach, so no Chain row and no untied store (relabelled from rule A's rows).
+    // SPEC 15's S2-h2 and S2-h3 (raw-c B1a removed the transfer narrowing with rule A), 22.2.3, 15.7, 4.9.6: a published operation that
+    // transfers values keeps nothing past a raw layer without an Origin, and at such a layer of its own output only a value the layer
+    // can hold: an Iterator's `next` (a user Iterator, a LendingIterator-only one, the library's owning adapter), Array's `pop`,
+    // Dictionary's `remove` and a user `pop` keep no argument; by SPEC 15.7's identity rule (a target's old value moves, keeping what a
+    // read through the target carries), `exchange`'s result keeps its target's Chain and its target `with`'s own value, and each `swap`
+    // target keeps the other's Chain; a 4.9 operation's element storage keeps, of its arguments other than the receiver, only the added
+    // values (`insert`'s value, `appendAll`'s Array), no index, key, predicate or Slice of copies; construction keeps `repeating`'s own
+    // value. `exchange` over a borrow keeps its rows unchanged, not read against 15.7 here: its result's `1 Value` is a pre-existing open
+    // issue (RC-F33 item 5). A 4.9
+    // operation forms no row and unties nothing at an output it does not write (SPEC 4.9.6's complete published effect; PLAN G255's C4;
+    // DECISIONS BU-52): an added `raw/(raw/u8)`'s pointee, a struct's Field and an enum's payload added by value (`append`,
+    // `insertOrReplace`) (fail-before: `store 1: own {}, reached {} untied`, an untied pointer for what the added value addresses; before
+    // C4, `0 Chain store 1`); `exchange`'s `with` is no output at all (KimiLibraryCatalog.NoStore, SPEC 15.7;
+    // IntrinsicsRetainAsTheirDeclarationsSay). A 4.9 operation writes its receiver's store only in the storage the receiver refers to
+    // (`referent store 0`, DECISIONS BU-42); construction, `exchange`, `swap`, an Iterator's `next` and a user `trade` or `pop` have no
+    // such store. `trade<T>(a: uniq/T, b: uniq/T)`, a user twin of `swap`, follows its declared signature (PLAN G935, the owner's O-360
+    // (a); SPEC states rows only for the published operation): a's referent, storage of trade's own T, keeps what a read through b gives, a
+    // T (Content); b's own value, a `uniq/T`, is no T, and T's binding's raw layer adds no reach, so no Chain row and no untied store
+    // (relabelled from rule A's rows).
     [Theory]
-    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "store 0: own {0 Chain, 1 Chain}, reached {} untied, store 1: own {0 Chain, 1 Chain}, reached {} untied")]
+    [InlineData("var x: raw/u8 = null\nvar y: raw/u8 = null\nKimi.Intrinsics.swap(x@uniq, y@uniq)\n", "swap", "store 0: own {1 Chain}, reached {} untied, store 1: own {0 Chain}, reached {} untied")] // SPEC 15.7's identity rule: each target takes the other's old value (Chain).
     [InlineData(
         "func trade<T>(a: uniq/T, b: uniq/T) => ()\nvar x: raw/u8 = null\nvar y: raw/u8 = null\ntrade(x@uniq, y@uniq)\n",
         "trade",
         "store 0: own {1 Content}, reached {}, store 1: own {0 Content}, reached {}")]
-    [InlineData("var x: raw/u8 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Chain}, untied, store 0: own {0 Chain, 1 Value Chain}, reached {} untied")]
+    [InlineData("var x: raw/u8 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Chain}, untied, store 0: own {1 Value}, reached {} untied")] // SPEC 15.7's identity rule: the result is the target's old value (Chain). Untie interim (ST-1).
+    [InlineData("var x: raw/i32 = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n", "exchange", "result {0 Chain}, untied, store 0: own {1 Value}, reached {} untied")] // SPEC 15.7's identity rule, over `raw/i32`. Untie interim (ST-1).
     [InlineData("var a = 1\nvar b = 2\nvar x = a@ref\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: b@ref)\n", "exchange", "result {0 Content, 1 Value}, store 0: own {0 Content, 1 Value}, reached {}")]
-    [InlineData("var a: Array<raw/u8> = [null]\nlet x = a.pop()\n", "pop", "result {0 Chain}, untied, store 0: own {0 Chain}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/u8> = [null]\nlet x = a.pop()\n", "pop", "untied, store 0: own {}, reached {} untied, referent store 0")]
     [InlineData(
         RawStack + "var s = RawStack.init(items: [null])\nlet x = s.pop()\n",
         "pop",
-        "result {0 Chain}, untied, store 0: own {0 Chain}, reached {} untied, referent store 0 | result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {0 Chain} untied")]
-    [InlineData("var d: Dictionary<i32, raw/u8> = [:]\nlet k = 1\nlet x = d.remove(k@ref)\n", "remove", "result {0 Chain, 1 Chain}, untied, store 0: own {0 Chain}, reached {} untied, referent store 0")]
-    [InlineData("var a: Array<raw/u8> = []\na.insert(0, null)\n", "insert", "store 0: own {0 Chain, 2 Value Chain}, reached {} untied, referent store 0")]
-    [InlineData("var a: Array<raw/(raw/u8)> = []\nvar h: raw/u8 = null\na.append(h@raw)\n", "append", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied, referent store 0")]
-    [InlineData(Pp + "var a: Array<Pp> = []\na.append(Pp.init(p: null))\n", "append", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied, referent store 0")]
+        "untied, store 0: own {}, reached {} untied, referent store 0 | untied, store 0: own {}, reached {} untied")]
+    [InlineData("var d: Dictionary<i32, raw/u8> = [:]\nlet k = 1\nlet x = d.remove(k@ref)\n", "remove", "untied, store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/u8> = []\na.insert(0, null)\n", "insert", "store 0: own {2 Value}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/(raw/u8)> = []\nvar h: raw/u8 = null\na.append(h@raw)\n", "append", "store 0: own {1 Value}, reached {} untied, referent store 0")]
+    [InlineData(Pp + "var a: Array<Pp> = []\na.append(Pp.init(p: null))\n", "append", "store 0: own {1 Value}, reached {} untied, referent store 0")]
     [InlineData(
         "enum E\n    A(raw/(raw/u8))\n    B\nvar d: Dictionary<i32, E> = [:]\nlet old = d.insertOrReplace(1, .A(null))\n",
         "insertOrReplace",
-        "result {0 Chain, 1 Value Chain, 2 Value Chain}, untied, store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {0 Chain, 1 Value Chain, 2 Value Chain} untied, referent store 0")]
+        "result {2 Value}, untied, store 0: own {1 Value, 2 Value}, reached {} untied, referent store 0")]
     [InlineData(
         "var x: raw/(raw/u8) = null\nlet old = Kimi.Intrinsics.exchange(x@uniq, with: null)\n",
         "exchange",
-        "result {0 Chain}, untied, store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("var a: Array<raw/u8> = []\nvar b: Array<raw/u8> = [null]\na.appendAll(b@move)\n", "appendAll", "store 0: own {0 Chain, 1 Value Chain}, reached {} untied, referent store 0")]
-    [InlineData("var a: Array<raw/u8> = []\nlet b: Array<raw/u8> = [null]\na.appendCopies(b.slice())\n", "appendCopies", "store 0: own {0 Chain, 1 Chain}, reached {} untied, referent store 0")]
-    [InlineData("var a: Array<raw/u8> = [null]\nvar bias = 1\nlet b = bias@ref\na.sort(by: func (x, y) => b@follow)\n", "sort", "store 0: own {0 Chain}, reached {} untied, referent store 0")]
-    [InlineData("let a = Array<raw/u8>.init(repeating: null, count: 2)\n", "initRepeating", "result {0 Value Chain, 1 Value Chain}, untied")]
-    [InlineData("let a = Array<(raw/u8, i32)>.init(repeating: (null, 1), count: 2)\n", "initRepeating", "result {0 Value Chain, 1 Value Chain}, untied")]
-    [InlineData("let a = Array<raw/u8>.init(capacity: 2)\n", "initCapacity", "result {0 Value Chain}, untied")]
-    [InlineData(RawIt + "var it = RawIt.init(items: [null])\nlet x = it.next()\n", "next", "result {0 Chain}, untied, store 0: own {0 Chain}, reached {0 Chain} untied")]
-    [InlineData(RawLend + "var it = RawLend.init(items: [null])\nlet x = it.next()\n", "next", "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {0 Chain} untied")]
-    [InlineData("let a: Array<raw/u8> = [null]\nvar it = Iteration.owning(a@move.intoIterator())\nlet x = it.next()\n", "next", "result {0 Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
-    [InlineData("let a: Array<raw/u8> = [null]\nvar it = a.iterate()\nlet x = it.next()\n", "next", "result {0 Content}, store 0: own {0 Chain}, reached {} untied read-only")]
-    public void TransferOperationsRetainBorrowedArgumentsByTheirChains(string source, string callee, string expected)
+        "result {0 Chain}, untied, store 0: own {1 Value}, reached {} untied")] // SPEC 15.7's identity rule: the result is the target's old value (Chain). Untie interim (ST-1).
+    [InlineData("var a: Array<raw/u8> = []\nvar b: Array<raw/u8> = [null]\na.appendAll(b@move)\n", "appendAll", "store 0: own {1 Value}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/u8> = []\nlet b: Array<raw/u8> = [null]\na.appendCopies(b.slice())\n", "appendCopies", "store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/u8> = [null]\nvar bias = 1\nlet b = bias@ref\na.sort(by: func (x, y) => b@follow)\n", "sort", "store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData("let a = Array<raw/u8>.init(repeating: null, count: 2)\n", "initRepeating", "result {0 Value}, untied")]
+    [InlineData("let a = Array<(raw/u8, i32)>.init(repeating: (null, 1), count: 2)\n", "initRepeating", "result {0 Value}, untied")]
+    [InlineData("let a = Array<raw/u8>.init(capacity: 2)\n", "initCapacity", "untied")]
+    [InlineData(RawIt + "var it = RawIt.init(items: [null])\nlet x = it.next()\n", "next", "untied, store 0: own {}, reached {} untied")]
+    [InlineData(RawLend + "var it = RawLend.init(items: [null])\nlet x = it.next()\n", "next", "untied, store 0: own {}, reached {} untied")]
+    [InlineData("let a: Array<raw/u8> = [null]\nvar it = Iteration.owning(a@move.intoIterator())\nlet x = it.next()\n", "next", "untied, store 0: own {}, reached {} untied")]
+    [InlineData("let a: Array<raw/u8> = [null]\nvar it = a.iterate()\nlet x = it.next()\n", "next", "result {0 Content}, store 0: own {0 Content}, reached {} untied read-only")]
+    public void TransferOperationsKeepNothingPastARawLayer(string source, string callee, string expected)
+        => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
+
+    // SPEC 15's S2-h2 and S2-h3 (raw-c B1a): a raw layer stating no Origin is no borrow, in an argument or in what may retain it, so a
+    // call publishes no row from one; a result or storage holds a value through a raw layer only at an owning raw layer's pointee. The
+    // first two rows fail until B1a, and their targets are B1d §5's claims written as cells (P1b confirms the exact cells); the other
+    // rows hold on A2's head and after B1a. A2-head cells: `next` over raw/u64 "result {0 Content}, store 0: own {0 Chain}, reached
+    // {0 Chain} untied"; `take` "store 0: own {0 Chain, 1 Value Chain}, reached {} untied, store 1: own {0 Value Chain, 1 Chain},
+    // reached {} untied".
+    [Theory]
+    [InlineData("var zs: Array<raw/u64> = [null]\nvar it = zs.iterateUniq()\nlet o = it.next()\n", "next", "result {0 Content}, store 0: own {0 Content}, reached {} untied")] // V: no rule-A row for the receiver; the untie stays until B1b (ST-1).
+    [InlineData("func take(src: uniq/(raw/u8), dst: uniq/(raw/u8)) => ()\nfunc f(y: uniq/i32)\n    let w = y@follow@ref\n    var a: raw/u8 = w@raw@raw/u8\n    var b: raw/u8 = null\n    take(a@uniq, b@uniq)\n", "take", "store 0: own {}, reached {} untied, store 1: own {}, reached {} untied")] // V (adv4): no row for src; no sentence retains a raw value past a borrow.
+    [InlineData("var zs: Array<u64> = [0]\nvar it = zs.iterateUniq()\nlet o = it.next()\n", "next", "result {0 Content}, store 0: own {0 Content}, reached {}")] // The control: no raw layer.
+    [InlineData("func store(slot: uniq/(raw/u8), value: raw/u8) => ()\nfunc f(y: uniq/i32)\n    let w = y@follow@ref\n    var s: raw/u8 = null\n    store(s@uniq, w@raw@raw/u8)\n", "store", "store 0: own {1 Value}, reached {} untied")] // adv2, I until A3a: Value at slot's referent (B1d §5); rule A's Chains go.
+    [InlineData("func get(h: (raw/u8, i32), r: ref/(raw/u8) during a) -> ref/(raw/u8) during a => r\nfunc f(y: uniq/i32)\n    let w = y@follow@ref\n    var cell: raw/u8 = null\n    let res = get((w@raw@raw/u8, 0), cell@ref)\n", "get", "result {1 Value}")] // rc-lent, V: no row for h.
+    [InlineData("func pick<T>(p: ref/(ref/T during b)) -> T\n    T is Copy\n    return p@follow@follow@copy\nfunc g()\n    var z: Array<i32> = [1]\n    let a = z@ref\n    let b = a@ref\n    let r = pick<ref/Array<i32>>(p: b@ref)\n", "pick", "result {0 Chain}")] // pick, I: a Chain for p (input 0).
+    public void ARawLayerStatingNoOriginPublishesNoRow(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
 
     // SPEC 15.6.4's abstract-storage sentence (PLAN G935 c3-4; the Middle's C-370): an output states whether it was read in the callee's
@@ -2214,49 +2231,50 @@ public sealed partial class RetentionTest
         "var a: Array<uniq/(ref/i32)> = []\nvar x = 1\nvar r = x@ref\na.append(r@uniq)\n",
         "append",
         "store 0: own {0 Content, 1 Value}, reached {0 Content, 1 Content}, store 1: own {0 Content, 1 Content}, reached {}, referent store 0")]
-    [InlineData(Writer + "var a: Array<Writer> = []\na.clear()\n", "clear", "store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0")]
-    [InlineData(Writer + "var a: Array<raw/Writer> = []\na.clear()\n", "clear", "store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0")]
-    [InlineData("var a: Array<raw/u8> = [null]\na.swap(0, 0)\n", "swap", "store 0: own {0 Chain}, reached {} untied, referent store 0")]
+    [InlineData(Writer + "var a: Array<Writer> = []\na.clear()\n", "clear", "store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData(Writer + "var a: Array<raw/Writer> = []\na.clear()\n", "clear", "store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData("var a: Array<raw/u8> = [null]\na.swap(0, 0)\n", "swap", "store 0: own {}, reached {} untied, referent store 0")]
     [InlineData(
         "let a: Array<raw/u8> = [null]\nvar s = a.slice()\nlet it = s.iterateUniq()\n",
         "iterateUniq",
-        "result {0 Content}, store 0: own {0 Chain}, reached {} untied read-only, referent store 0")]
+        "result {0 Content}, store 0: own {0 Content}, reached {} untied read-only, referent store 0")]
     [InlineData(
         "var a: Array<raw/u8> = [null]\nvar s = a.sliceUniq()\nlet t = s.sliceUniq()\n",
         "sliceUniq",
-        "result {0 Value Chain}, store 0: own {0 Chain}, reached {} untied, referent store 0 | result {0 Value Chain}, store 0: own {0 Chain}, reached {0 Chain} untied, referent store 0")]
+        "result {0 Value Chain}, store 0: own {}, reached {} untied, referent store 0 | result {0 Value Chain}, store 0: own {0 Content}, reached {} untied, referent store 0")]
     [InlineData(
         "var a: Array<raw/u8> = [null]\nvar s = a.sliceUniq()\nlet t = s.indexUniq(0)\n",
         "indexUniq",
-        "result {0 Value}, store 0: own {0 Chain, 1 Chain}, reached {0 Chain, 1 Chain} untied, referent store 0")]
+        "result {0 Value}, store 0: own {0 Content}, reached {} untied, referent store 0")]
     [InlineData("var r = (0..2).resolve(5)\nlet it = r.iterateUniq()\n", "iterateUniq", "referent store 0")]
-    [InlineData("var f: [2 of raw/u8] = [null, null]\nlet s = f.sliceUniq()\n", "sliceUniq", "result {0 Value Chain}, store 0: own {0 Chain}, reached {} untied, referent store 0")]
+    [InlineData("var f: [2 of raw/u8] = [null, null]\nlet s = f.sliceUniq()\n", "sliceUniq", "result {0 Value Chain}, store 0: own {}, reached {} untied, referent store 0")]
     [InlineData(
         "var f: [2 of raw/u8] = [null, null]\nfor _ in f@uniq => _ = 0\n",
         "iterateUniq",
-        "result {0 Value Chain}, store 0: own {0 Chain}, reached {} untied, referent store 0")]
+        "result {0 Value Chain}, store 0: own {}, reached {} untied, referent store 0")]
     [InlineData(
         "var f: [2 of raw/u8] = [null, null]\nlet p = f.tryGetPairUniq(first: 0, second: 1)\n",
         "tryGetPairUniq",
-        "result {0 Value}, store 0: own {0 Chain, 1 Value Chain, 2 Value Chain}, reached {} untied, referent store 0")]
+        "result {0 Value}, store 0: own {}, reached {} untied, referent store 0")]
     [InlineData("let a: Array<raw/u8> = [null]\nlet s = a.slice()\n", "slice", "result {0 Value}")]
     [InlineData(
         "let a: Array<raw/(raw/u8)> = [null]\nlet it = a@move.intoIterator()\n",
         "intoIterator",
-        "result {0 Value Chain}, untied, store 0: own {0 Chain}, reached {} untied")]
-    [InlineData("let a: Array<raw/u8> = [null]\nvar it = a.slice().iterate()\nlet x = it.next()\n", "next", "result {0 Content}, store 0: own {0 Chain}, reached {} untied read-only")]
+        "result {0 Value}, untied")]
+    [InlineData("let a: Array<raw/u8> = [null]\nvar it = a.slice().iterate()\nlet x = it.next()\n", "next", "result {0 Content}, store 0: own {0 Content}, reached {} untied read-only")]
     public void AnOperationWritesItsBorrowedReceiversStoreOnlyInItsReferent(string source, string callee, string expected)
         => Assert.Equal(expected, string.Join(" | ", Calls(Bind(source), callee)));
 
     // SPEC 15.6.4, 16.3.1 (DECISIONS BU-47; PLAN G264's U0): a destruction retains as a call of each `drop` it runs, whose `self` is a
     // `uniq/Self` receiver referring to the destroyed layer, so a drop's contract has that receiver at input 0, though it declares no
     // parameter, and retains as its twin, a method over `self: uniq/Self` with the same body, declared and at an instance (the twin's call
-    // there): Writer's write through its unstated raw Fields (rule A: its chain, untied store 0), HRD's through a borrow Field (Content), and
-    // the generic `Holder<T>` declared and at `i32`. The receiver has no Value row: no caller names its Origin. Fail-before: no row.
+    // there): Writer's write through its unstated raw Fields (untied store 0, no row past them: raw-c B1a), HRD's through a borrow Field
+    // (Content), and the generic `Holder<T>` declared (the receiver's Content, which its T may hold) and at `i32` (none). The receiver has
+    // no Value row: no caller names its Origin. Fail-before: no row.
     [Theory]
-    [InlineData(Writer + Flush + "func at(h: uniq/Writer) => h.flush()\n", "store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Chain}, reached {0 Chain} untied")]
+    [InlineData(Writer + Flush + "func at(h: uniq/Writer) => h.flush()\n", "store 0: own {}, reached {} untied", "store 0: own {}, reached {} untied")]
     [InlineData(Hrd + "func at(h: uniq/HRD) => h.flush()\n", "store 0: own {0 Content}, reached {0 Content}", "store 0: own {0 Content}, reached {0 Content}")]
-    [InlineData(Holder + "func at(h: uniq/Holder<i32>) => h.flush()\n", "store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Chain}, reached {0 Chain} untied")]
+    [InlineData(Holder + "func at(h: uniq/Holder<i32>) => h.flush()\n", "store 0: own {0 Content}, reached {} untied", "store 0: own {}, reached {} untied")]
     public void ADropRetainsAsACallOverItsDestructionReceiver(string source, string declared, string instance)
     {
         var c = Bind(source);
@@ -2283,14 +2301,14 @@ public sealed partial class RetentionTest
 
     // SPEC 16.3.3, 15.6.4 (DECISIONS BU-47, R4-M52): an erased destruction, of a part whose `drop` the destruction walk cannot see, retains
     // as the erased call `(uniq/P) -> ()` over its destruction receiver, as its twin does, a Callable-bounded value of that signature called
-    // on the part: an open struct and an object handle of it through their unstated raw Fields (rule A), an abstract part in its generic
-    // body by its carrier (Content), a Function value's environment and a Field-less open struct by nothing (R4-M131's open item), each
-    // composed at its destruction, memoized per part and scope.
+    // on the part: an open struct and an object handle of it through their unstated raw Fields (untied, no row past them: raw-c B1a), an
+    // abstract part in its generic body by its carrier (Content), a Function value's environment and a Field-less open struct by nothing
+    // (R4-M131's open item), each composed at its destruction, memoized per part and scope.
     [Fact]
     public void AnErasedDestructionRetainsAsTheErasedCall()
     {
         var c = Bind(ErasedParts);
-        string[] expected = ["store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Chain}, reached {0 Chain} untied", "store 0: own {0 Content}, reached {0 Content}", string.Empty, string.Empty];
+        string[] expected = ["store 0: own {}, reached {} untied", "store 0: own {}, reached {} untied", "store 0: own {0 Content}, reached {0 Content}", string.Empty, string.Empty];
         Assert.Equal(expected, ValueCalls(c));
         var parts = new[] { "callWB", "callOWB", "callT", "callFn", "callNB" }.Select(x => Function(c, x).SymbolOf()!)
             .Select(x => (Part: c.Types.Signature(x, null, 0, out _)!.Components[0], Definition: x)).ToArray();
@@ -2342,11 +2360,11 @@ public sealed partial class RetentionTest
     [InlineData(Handle, "Missing", "i32", "f", "")]
     [InlineData(Bad + "func f(b: uniq/Bad, p: raw/i32) => ()\nfunc g(b: uniq/Bad) => f(b, null)\n", "Missing", "i32", "f", "")]
     [InlineData("enum E\n    A(MISSING)\n    C\nfunc f(e: uniq/E, p: raw/i32) => ()\nfunc g(e: uniq/E) => f(e, null)\n", "Missing", "i32", "f", "")]
-    [InlineData("enum E\n    A(MISSING)\n    B(raw/i32)\nfunc f(e: uniq/E, p: raw/i32) => ()\nfunc g(e: uniq/E) => f(e, null)\n", "Missing", "i32", "f", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
-    [InlineData("enum E\n    A(MISSING)\n    B(raw/i32)\nstruct H\n    public var e: E\nfunc f(h: uniq/H, p: raw/i32) => ()\nfunc g(h: uniq/H) => f(h, null)\n", "Missing", "i32", "f", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("enum E\n    A(MISSING)\n    B(raw/i32)\nfunc f(e: uniq/E, p: raw/i32) => ()\nfunc g(e: uniq/E) => f(e, null)\n", "Missing", "i32", "f", "store 0: own {1 Value}, reached {} untied")]
+    [InlineData("enum E\n    A(MISSING)\n    B(raw/i32)\nstruct H\n    public var e: E\nfunc f(h: uniq/H, p: raw/i32) => ()\nfunc g(h: uniq/H) => f(h, null)\n", "Missing", "i32", "f", "store 0: own {1 Value}, reached {} untied")]
     [InlineData("struct Bad<T>\n    public var v: T\n    public var m: MISSING\nfunc f<T>(b: uniq/Bad<T>, p: raw/i32) => ()\nfunc g(b: uniq/Bad<i32>) => f(b, null)\n", "Missing", "i32", "f", "")]
     [InlineData("struct Bad<T>\n    public var v: T\n    public var m: MISSING\nfunc id<T>(x: ref/T) -> ref/T during x => x\nfunc g(b: Bad<i32>)\n    let r = id(b@ref)\n", "Missing", "i32", "id", "result {0 Value}")]
-    [InlineData("struct Sx\n    public var m: MISSING\n    public var p: raw/i32\nfunc f(s: uniq/Sx, q: raw/i32) => ()\nfunc g(s: uniq/Sx) => f(s, null)\n", "Missing", "i32", "f", "store 0: own {0 Chain, 1 Value Chain}, reached {0 Chain, 1 Value Chain} untied")]
+    [InlineData("struct Sx\n    public var m: MISSING\n    public var p: raw/i32\nfunc f(s: uniq/Sx, q: raw/i32) => ()\nfunc g(s: uniq/Sx) => f(s, null)\n", "Missing", "i32", "f", "store 0: own {1 Value}, reached {} untied")]
     [InlineData(Keep2, "Missing", "i32", "keep2", "result {0 Value}")]
     [InlineData(Stash, "Missing", "i32", "stash", "store 0: own {0 Content, 1 Value}, reached {}")]
     [InlineData(Selection, "missing", "source", "choose", "result {0 Content}")]
@@ -2404,8 +2422,8 @@ public sealed partial class RetentionTest
     [InlineData("struct", 11, "")]
     [InlineData("array", 11, "")]
     [InlineData("enum", 11, "")]
-    [InlineData("raw", 10, "store 0: own {0 Chain, 1 Value Chain}, reached {} untied read-only")]
-    [InlineData("lent", 10, "result {0 Value Chain, 1 Value Chain}, untied read-only")]
+    [InlineData("raw", 10, "store 0: own {1 Value}, reached {} untied read-only")]
+    [InlineData("lent", 10, "result {0 Value, 1 Value}, untied read-only")]
     public async Task AHoldWalkVisitsEachPositionOnce(string form, int n, string expected)
     {
         var c = Bind(Chain(form, n));

@@ -255,7 +255,7 @@ public class DictionaryLibraryTest
     }
 
     // The Closure's result states `static` (a claim, SPEC 5.7), so it does not depend on the receiver and erases (7.7.4, the owner's
-    // O-28 (a)); the unstated form is ErasureAfterSelectionTest's e07.
+    // O-28 (a)); the unstated form, ErasureAfterSelectionTest's e07, erases too (S1-h12: a raw layer stating no Origin retains nothing).
     [Fact]
     public void PointerReturningCallbacksUseOrdinaryCallAbi()
     {
