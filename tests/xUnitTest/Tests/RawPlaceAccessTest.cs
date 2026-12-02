@@ -21,6 +21,15 @@ public class RawPlaceAccessTest
         "    internal init(target: uniq/T during source, at: raw/T during source)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
         "struct B\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
 
+    // Lenses with a Loan-only Lens and ULens, whose `at` states no Origin (raw-c C1b-1), for the rows whose subject is another rule;
+    // Lenses keeps its stated Fields for its own readers until C1b-2 removes it with the last of them.
+    private const string LoanOnlyLenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
+        "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
+        "    internal init(target: ref/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct ULens<T> {source}\n    internal let loan: Loan<uniq/T during source>\n    internal let at: raw/T\n" +
+        "    internal init(target: uniq/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +
+        "struct B\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
+
     private const string Resource = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => Console.writeLine(\"drop\")\n";
     private const string View = "struct View {source}\n    public let item: ref/Resource during source\n    public init(item: ref/Resource during source) => self.item = item\n";
 
@@ -425,9 +434,9 @@ public class RawPlaceAccessTest
 
     // SPEC 5.7 (Authority; DECISIONS BU-24, the owner's 「静的な権限判定をやめる (推奨)」): no access through a raw pointer is a
     // compile-time error for the Origin it states. A write, Take, in-place destruction or exclusive borrow through a pointer whose Origin
-    // keeps only shared Loans (Lens.source, a `ref` input's Origin, `choose`'s meet, a typed path through a shared borrow, a pair follow
-    // admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an error; reads, shared borrows and exclusive Origins
-    // stay valid as before.
+    // keeps only shared Loans (a Lens's `at` beside its shared Loan, a `ref` input's Origin, `choose`'s meet, a typed path through a
+    // shared borrow, a pair follow admitting `ref`) is undefined behavior by condition 3 of SPEC 5.2.1, not an error; reads, shared
+    // borrows and exclusive Origins stay valid as before.
     [Theory]
     [InlineData("func f(lens: uniq/Lens<i32>)\n    unsafe => *lens.at = 0")]
     [InlineData("func f(lens: uniq/Lens<i32>)\n    unsafe => *lens.at += 1")]
@@ -435,7 +444,7 @@ public class RawPlaceAccessTest
     [InlineData("func f(lens: uniq/Lens<P>)\n    unsafe => _ = (*lens.at)@move")]
     [InlineData("func f(lens: uniq/Lens<P>) -> uniq/P during lens\n    unsafe => return (*lens.at)@uniq")]
     [InlineData("func f(lens: uniq/Lens<obj/P>)\n    unsafe => _ = (*lens.at)@objuniq")]
-    [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 during b => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
+    [InlineData("func dataOf(b: ref/Lens<i32>) -> raw/i32 => b.at\nfunc f(y: uniq/Lens<i32>)\n    unsafe => *dataOf(y) = 1")]
     [InlineData("func choose(c: bool, a: ref/B, b: ref/B) -> ref/B => if c => a else => b\nfunc f(c: bool, x: ref/B, y: ref/B)\n    unsafe => *choose(c, x, y).data = 1")]
     [InlineData("func f(x: ref/i32)\n    unsafe => *(x@follow@raw) = 1")]
     [InlineData("func f(y: uniq/i32)\n    let r = y@follow@ref\n    unsafe => *(r@follow@raw) = 3")]
@@ -454,7 +463,7 @@ public class RawPlaceAccessTest
     [InlineData("func f<s/T>(x: s/i32)\n    s is uniq\n    let p = x@follow@raw\n    unsafe => *p = 1")]
     [InlineData("func f<s/T>(x: s/i32) -> i32\n    s is ref or uniq\n    let p = x@follow@raw\n    unsafe => return *p")]
     public void NoRawOriginDeniesAnAccess(string declarations)
-        => Assert.Empty(RawPointerSyntaxTest.Records(Lenses + declarations));
+        => Assert.Empty(RawPointerSyntaxTest.Records(LoanOnlyLenses + declarations));
 
     // SPEC 5.7's example: `clear`'s write is undefined behavior, no compile-time error.
     [Fact]

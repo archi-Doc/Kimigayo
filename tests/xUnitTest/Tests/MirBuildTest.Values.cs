@@ -256,7 +256,7 @@ public sealed partial class MirBuildTest
     [InlineData("func f(p: raw/u64) -> raw/u64\n    return p@raw/u64\n", "Identity", "")] // sameType
     [InlineData("func f(p: raw/u64 during static) -> raw/u64 during static\n    return p@raw/u64\n", "Identity", "")] // keptOrigin
     [InlineData("func f(p: raw/(ref/i32 during a)) -> raw/(ref/i32 during a)\n    return p@raw/ref/i32\n", "Identity", "")] // standInCopy
-    [InlineData("func f() -> raw/i32 during static\n    return null@(raw/i32 during static)\n", "Identity", "")] // typedNull
+    [InlineData("func f() -> raw/i32\n    return null@raw/i32\n", "Identity", "")] // typedNull
     [InlineData("func f(p: raw/u64) -> raw/u32\n    return p@raw/u32\n", "Pointer", "Pointer")] // reinterp
     [InlineData("func f(a: usize) -> raw/u64\n    return a@raw/u64\n", "Pointer", "IntToPointer")] // usizeBoth
     public void APointerCopyIsAUseAndAPointerConversionAProvenCast(string declarations, string operation, string casts)

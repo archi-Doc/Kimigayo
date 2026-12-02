@@ -128,7 +128,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void AnUnstoredProjectionDagIsWalkedOncePerPart()
     {
-        var source = "struct Marker<T>\n    Self is Copy\n    let count: i32\n" + ProjectionChain("raw/i32 during s", 40)
+        var source = "struct Marker<T>\n    Self is Copy\n    let count: i32\n" + ProjectionChain("raw/i32", 40)
             .Replace("\n    internal var x: ", "\n    internal var x: Marker<", StringComparison.Ordinal)
             .Replace(">.Item\nfunc pv", ">.Item>\nfunc pv", StringComparison.Ordinal);
         var c = MirBuildTest.Compile(source);
