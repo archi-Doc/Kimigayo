@@ -10,15 +10,12 @@ namespace Kimi.Compiler.Mir;
 // a destruction's own hold, R3), an activation's reservation, the static Field an effect met and, inside an inline default copy, the
 // default's operation (Evaluated) with the outermost omitting call as subject (D13); the limit records, through the one recorder Limit
 // (R4-M153): a located Unsupported_Kd where the stratum classifies nothing, and OwnershipDepthLimit_Kd where a check's verdict rests on
-// a part past a walk's bound, a conflict only the drop tier gives at its drop-live holder's declaration (Report, Ended), as beside an
-// own-step Warning only the drop tier gives (DroppedDeparture); one per failure, recorded where its check fails (one check's facts met
-// at its one verdict are joined first, MirOutcome.Join), so independent checks at one subject keep their own records (SPEC 23.1.2);
-// InternalInvariant_Kd at a Value call whose declared signature does not number its operands (G136) and where E holds what a check found
-// but no store of the body put it there (Found). Every rejection but a limit record is recorded through
-// AddProblem(code, requirement, subject, facts): a Loan conflict through Found(code, found, via, at, reservation, effect), keyed by what
-// the check found, A5-F9's template rules (MirBorrows.Defaults) with their parameter. The own-step Warning (OwnStepDeparture_Kd,
-// MirBorrows.OwnSteps), which is no Loan problem and rejects nothing, is recorded through Departure under its own requirement
-// (R4-M116 PQ-8), with no Loan fact (G673).
+// a part past a walk's bound, a conflict only the drop tier gives at its drop-live holder's declaration (Report, Ended); one per failure,
+// recorded where its check fails (one check's facts met at its one verdict are joined first, MirOutcome.Join), so independent checks at
+// one subject keep their own records (SPEC 23.1.2); InternalInvariant_Kd at a Value call whose declared signature does not number its
+// operands (G136) and where E holds what a check found but no store of the body put it there (Found). Every rejection but a limit record
+// is recorded through AddProblem(code, requirement, subject, facts): a Loan conflict through Found(code, found, via, at, reservation,
+// effect), keyed by what the check found, A5-F9's template rules (MirBorrows.Defaults) with their parameter.
 // Must not decide a conflict (MirBorrows.Checks), derive a requirement from a code, or apply a derived-problem rule (MirReport's).
 internal sealed partial class MirBorrows
 {
@@ -55,23 +52,6 @@ internal sealed partial class MirBorrows
         }
 
         this.AddProblem(code, OwnershipRequirement.ComparisonLoanConflict, subject, this.CauseFacts(count));
-    }
-
-    // The own-step Warning at a location (SPEC 5.2.1 condition 3, MirBorrows.OwnSteps), under its own requirement (PQ-8): its subject
-    // and, inside an inline default copy, the default's operation (MirBorrows.Witnesses' Evaluated); no Anchor or witness, which name a
-    // Loan, since a pointer formed through an own step creates none (SPEC 5.4; G673).
-    private void Departure(MirLocation at)
-    {
-        var (subject, count) = this.Evaluated(at, 0);
-        this.AddProblem(DiagnosticCode.OwnStepDeparture_Kd, OwnershipRequirement.OwnStepDeparture, subject, this.facts.AsSpan(0, count));
-    }
-
-    // An own-step departure only the drop tier gives (R4-M153), which rests on a Drop past the destruction walk's bound: the Warning and the
-    // depth limit at the drop-live holder's declaration.
-    private void DroppedDeparture(int holder, MirLocation at)
-    {
-        this.Departure(at);
-        this.Limit(this.Declaration(holder), MirOutcome.Deep);
     }
 
     // A problem with its facts in the body's views (D7, R4-M98).
