@@ -106,7 +106,7 @@ public sealed partial class Binding
     private static bool IsOperationOrigin(Koto binder, int slot, ConversionKoto conversion)
         => slot < 0 && ReferenceEquals(binder, ConversionTargetSyntax(conversion));
 
-    // SPEC 15.4.2, 8.1.2 (DECISIONS R7-M<m>): whether `conversion` completes the omitted Origin that `use` leaves in its target, a pair
+    // SPEC 15.4.2, 8.1.2 (DECISIONS R7-M198): whether `conversion` completes the omitted Origin that `use` leaves in its target, a pair
     // layer's included (the AdaptationTarget row; CompleteOrigins routes by it): the operation's, or the operand's where
     // TakesOperandOrigins holds. Until every target takes the operand's (PLAN G203 (1)), another omission is the row's located
     // Unsupported_Kd and another pair layer's stays with the definition proof.

@@ -370,7 +370,7 @@ public sealed partial class Binding
     // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
     // outlives by well-formedness (15.3.4). A written case target's omission (a Local row's variable, an open stand-in) gets the row.
     // That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged (SPEC
-    // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M<m>, R7-M<m'>).
+    // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M199, R7-M<m'>).
     private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
     {
         failure = default;
