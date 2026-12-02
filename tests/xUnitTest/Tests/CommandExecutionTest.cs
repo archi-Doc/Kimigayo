@@ -1149,6 +1149,24 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
+        // IMPL 20.6.2 (DECISIONS R9-M27): a project identity is TestProjectId's text as given, so U+00E9 and e U+0301, which differ only
+        // by normalization, are two identities, each case listed under its own. Fail-before: both were normalized to U+00E9 with the
+        // host's data, and the later project conflicted (exit 2).
+        [Fact]
+        public async Task ProjectIdentitiesCompareAsGiven()
+        {
+            WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), "TestProjectId = \"é\"\n");
+            WriteTests(Path.Combine(this.directory, "B", "B.kimiproj"), "TestProjectId = \"é\"\n");
+            var solution = Path.Combine(this.directory, "S.kimisln");
+            File.WriteAllText(solution, "Projects = { \"A/A.kimiproj\", \"B/B.kimiproj\" }\n");
+            var (exit, document) = await this.List(solution);
+            using (document)
+            {
+                Assert.Equal(0, exit);
+                Assert.Equal(["é", "é"], document.RootElement.GetProperty("cases").EnumerateArray().Select(static x => x.GetProperty("projectId").GetString()).Order(StringComparer.Ordinal));
+            }
+        }
+
         // Two selected Projects with one identity are an error (IMPL 20.6.2; 20.6.4: 2), compared as the identities are spelled, and the
         // result document lists the projects in their inputs' order (PLAN G1273): a solution's implicit A.kimi and A.KIMI in two folders
         // are two identities (one folder's two spellings: OneFoldersTwoSpellingsFollowTheHostsPathComparison); two A.kimi are one;

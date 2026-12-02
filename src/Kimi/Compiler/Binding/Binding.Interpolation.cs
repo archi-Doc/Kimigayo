@@ -83,7 +83,7 @@ internal sealed class BoundFormatting(Koto root)
         callee.BoundSymbol = target;
         callee.BoundMeaning = null;
         binding.ClearFailure(callee);
-        callee.DeclaringType = declaringType;
+        (call.CallStorage ??= new()).Pin = new(target, declaringType, null, Unrestricted: false);
         callee.BindingState = BindingState.Resolved;
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
