@@ -55,6 +55,7 @@ public sealed partial class InstanceCollectorTest
         { "nested Type", $"{NestedHead}({Sized})()\n        public init() => ()\n{Inner}", 2, string.Empty },
         { "naming no slot", $"{FieldHead}({Four})(){Init}{Built}", 2, string.Empty },
         { "function in the initializer", $"{FieldHead}({Sizer}\n    )(){Init}{Built}", 2, string.Empty },
+        { "function in the initializer, an owner with an Origin position", $"{BoxHead}p = {Sizer}{BoxInit}func use(x: ref/i32) -> isize\n    let b = Box<ref/i32>.init(v: x)\n    let g = b.p\n    return g()\n{Ok}", 1, string.Empty },
         { "function in a getter", $"{GetterHead}{Make}{Read}", 0, string.Empty },
         { "item of a function in the initializer", $"{ItemBox}let a = Box<i32>.init().p()\nlet b = Box<i64>.init().p()\nlet n = a() + b()\n", 2, string.Empty },
         { "item of a function in the initializer, erased", $"{ItemBox}let e: () -> isize = Box<i32>.init().p()\nlet n = e()\n", 1, string.Empty },

@@ -5,7 +5,7 @@ namespace Kimi.Compiler.Mir;
 // A5's holder liveness (A3 5, Liveness): the holders each location uses and kills, solved backward over the dataflow's chains, and in its
 // replay each location's live-after bit of the holders it touches, from which the checks replay rebuilds every location's live holders.
 // After a Return local 0's holder is live, as the caller uses the value it delivers (the exit's fact, R4-M156), so every reader of a live
-// holder counts the delivered value: the Loan check, the own-step departures and rule W's escape holder. A kept Drop past the destruction
+// holder counts the delivered value: the Loan check and rule W's escape holder. A kept Drop past the destruction
 // walk's bound, whose class is unknown, uses its root's drop slot instead of the root, and every kill of the root kills that slot too, so
 // the slot is live where such a Drop may come before the holder's next kill (drop-liveness, DECISIONS R4-M153); the check sets read it
 // where the holder itself is not live (MirBorrows.CheckSets).

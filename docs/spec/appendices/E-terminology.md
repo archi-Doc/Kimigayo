@@ -124,7 +124,7 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Temporary Value / Place | An expression's temporary result / the storage materializing it. | [§3.6](../03-types-and-values.md#36-temporaries) |
 | Type | A complete type: Semantics, target and all Origins. | [§3](../03-types-and-values.md#3-types-and-values) |
 | Type identity | The relation that makes two Types one in a scope: its grounds, closed under replacement and the decomposition of constructed Types with one head. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |
-| Undefined behavior | The result of breaking an unsafe promise. | [§1.3](../01-overview.md#13-normative-status-and-wording), [§5](../05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory) |
+| Undefined behavior | The result of breaking an unsafe promise, or of safe code in an access domain breaking a fact that the domain's code answers for. | [§1.3](../01-overview.md#13-normative-status-and-wording), [§5](../05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory), [§5.2.1](../05-raw-pointers-and-unsafe-memory.md#521-access-conditions) |
 | UniqSlice | A non-Copy exclusive contiguous view. | [§4.8.4](../04-arrays-indexing-and-slices.md#484-views-and-uniqslice) |
 | Unsafe context / Unsafe Block | Permission for unsafe operations / `unsafe`, which grants it lexically. | [§5](../05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory), [§14.3](../14-control-flow.md#143-do-and-unsafe) |
 | User provider Type | A struct or enum with outer `owner` Semantics that is not a built-in numeric Type. | [§13.3.3](../13-operators-and-assignment.md#1333-arithmetic-contracts) |

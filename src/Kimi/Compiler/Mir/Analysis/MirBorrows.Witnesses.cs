@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Mir;
 // conflict, else the check's), a location's subject and source (its statement's or terminator's), a Loan's anchor (its issuing location's
 // subject, D14), a holder's declaration, a witness holder's next use in its chain, E's store of what a check found in E (EStore, along
 // the edges the forward solve carried, MirDataflow.Carries), a Loan problem's subject and facts built from them
-// (Facts), and a problem's subject with, inside an inline default copy, its Evaluated fact (Evaluated), which Facts ends with and the
-// own-step Warning's record is alone (G673); MirBorrows.Reports records them.
+// (Facts), and a problem's subject with, inside an inline default copy, its Evaluated fact (Evaluated), which Facts ends with;
+// MirBorrows.Reports records them.
 // Must not record a problem or decide which problem a conflict becomes (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {

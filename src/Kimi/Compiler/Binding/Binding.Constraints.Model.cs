@@ -27,13 +27,47 @@ public enum ConstraintKind : byte
     Callable,
 }
 
+// SPEC 6.1.4: the inputs a condition names (BoundConstraint.Dependence): Inputs, a generic input other than a Contract's Self, Contract
+// arguments included; ContractSelf, a Contract's Self.
+[Flags]
+internal enum ConstraintDependence : byte
+{
+    None = 0,
+    Inputs = 1,
+    ContractSelf = 2,
+}
+
+// SPEC 6.1.4's rows of a Contract's or Type declaration's clause condition (Binding.Role), each row's readers one RoleColumn value
+// (Binding.RoleColumns): a new role is a row, a new reader a column.
+internal enum ConstraintRole : byte
+{
+    InputCondition,
+    ImplementationRequirement,
+    ClosedCondition,
+    Conformance,
+    OptOut,
+    Specification,
+}
+
+// What a reader asks of a clause condition's role (Binding.RolePart): formed at a reference or occurrence (CheckConstraints), supplied as a
+// premise (ContractSupply, ClauseHeads, a Type declaration's own premises), judged as a closed declaration obligation (closedness).
+[Flags]
+internal enum RoleColumn : byte
+{
+    None = 0,
+    Formed = 1,
+    Supplied = 2,
+    Closed = 4,
+}
+
 /// <summary>An immutable, compilation-interned proposition. Types and symbols retain their binding identities.</summary>
 public sealed class BoundConstraint
 {
     // `projection`: whether a part of the subject, the required Type or the Contract reference's Type (its arguments) is an associated
     // projection, which Binding's walk decides (Binding.ContainsAssociatedProjection, DECISIONS BU-19): what the proof's intake
-    // interprets (NormalizeProofConstraint, SPEC 8.2.3).
-    internal BoundConstraint(ConstraintKey key, bool projection)
+    // interprets (NormalizeProofConstraint, SPEC 8.2.3). `dependence`: the inputs those Types name (Binding.TypeInputs), joined with the
+    // operands' here.
+    internal BoundConstraint(ConstraintKey key, bool projection, ConstraintDependence dependence)
     {
         this.Kind = key.Kind;
         this.Subject = key.Subject;
@@ -44,6 +78,7 @@ public sealed class BoundConstraint
         this.Right = key.Right;
         this.HasAssociatedProjection = projection || key.Left?.HasAssociatedProjection == true || key.Right?.HasAssociatedProjection == true;
         this.HasUnresolved = key.Kind == ConstraintKind.Unresolved || key.Left?.HasUnresolved == true || key.Right?.HasUnresolved == true;
+        this.Dependence = dependence | (key.Left?.Dependence ?? ConstraintDependence.None) | (key.Right?.Dependence ?? ConstraintDependence.None);
     }
 
     public ConstraintKind Kind { get; }
@@ -66,6 +101,13 @@ public sealed class BoundConstraint
     internal bool HasAssociatedProjection { get; }
 
     internal bool HasUnresolved { get; }
+
+    // SPEC 6.1.4: the inputs it names, published once at insertion (Binding.InternConstraint), which the role reads (Binding.Role).
+    internal ConstraintDependence Dependence { get; }
+
+    // SPEC 6.1.4: whether it reads an input other than a Contract's Self, Contract arguments included: a Type declaration's premise
+    // (BindConstraint's `input`) and an override header's kept fact (VirtualOverrides) read it, and the role's input condition.
+    internal bool ReadsInput => (this.Dependence & ConstraintDependence.Inputs) != 0;
 }
 
 // Do not recursively hash a proposition DAG; operands are compared by interned identity.
@@ -145,7 +187,7 @@ internal sealed class ConstraintEnvironment
     // failure whose clause stays Resolved, so it names no record; F's ruling 351 C1). Keyed by the fact in this environment (Facts is
     // a reference set, so an interned Error shared by two failed clauses is one entry: the first origin is kept, and every failed clause
     // has its own record). Allocated at the first entry (rejected programs only); Reset clears it and keeps its capacity.
-    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348).")]
+    [Transitional("R7", Reason = "The per-fact origin E5 c's later design starts from; removed in its unit if that design does not use it (F's ruling 348), with ClauseOf's bound arm, its reader since G1418 r7.")]
     private List<(BoundConstraint Fact, IsKoto Origin)>? origins;
 
     // SPEC 6.4.2 step 3, 8.11.4: the Statements recorded for direct facts, a set: the declaration stating a premise this environment
@@ -347,6 +389,28 @@ internal sealed class ConstraintEnvironment
         var made = new PremiseFailure(failure.Use, origin);
         this.originCauses.Add(made);
         return made;
+    }
+
+    /// <summary>The clause `fact` is the condition of (SPEC 23.1.2, G1418 r7): the clause whose binding failed it (origins), else the
+    /// clause its first derived entry instantiates (DerivedFacts' Origin: a Contract's supply of its clause); null for neither.</summary>
+    /// <param name="fact">A fact of this environment.</param>
+    /// <returns>The clause, or null.</returns>
+    internal IsKoto? ClauseOf(BoundConstraint fact)
+    {
+        if (this.OriginOf(fact) is { } origin)
+        {
+            return origin;
+        }
+
+        foreach (var (derived, _, clause) in this.DerivedFacts)
+        {
+            if (ReferenceEquals(derived, fact))
+            {
+                return clause;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Gets or sets a value indicating whether the grounds can hold an identity (SPEC 8.2.3; G1406-17, e2-7 R3.5 form (ii)): a

@@ -1572,6 +1572,14 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
 - Revision 141 (2026-12-02, plan §14; the C plan before new R7 units, O-604 (B), the owner, verbatim 「(B) F と M は新規 R7 単位を始めず、C 計画の全単位を今進める。」):
   revision 69 (B)'s hold gains a pause: the Front and the Middle start no new R7 unit until the C plan (PLAN G1136) completes;
   units already started land; the Back's R7 units continue; PLAN §3 item 4 and G1136. No SPEC or IMPL text. Nothing frozen.
+- Revision 142 (2026-12-02, plan §14; R7-P11's census and re-cut, `artifacts/units/r7p11/census.md`, `design-recut.md`): §5.1's P11
+  row is re-cut into P11a (a pinned requirement callee's group), P11b (the call's target as a pipeline input), P11d (the synthesized
+  call and its classes go) and P11e (TryKoto's arms), with P11-D's E2 staged (`design-p11d.md`); its Prereq cell orders them after the
+  C plan's C1a, C1b and B1a where they share files, and it carries U7's sentence on one receiver column. No SPEC or IMPL text. Nothing
+  frozen.
+- Revision 143 (2026-12-02, plan §14; R7-T3 c closed by a read, `artifacts/units/r7t3/t3c-read.md`): §5.0's and §5.1's T3 rows mark
+  c closed with nothing to remove; PLAN10's mutable caches on `BoundType` went with R2a U9b (fb5903f300) before the plan. No SPEC or
+  IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
