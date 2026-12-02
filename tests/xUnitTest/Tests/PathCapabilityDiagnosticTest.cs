@@ -677,8 +677,9 @@ public class PathCapabilityDiagnosticTest
     // the same (d3o3), while its own outer Origin is the operation's (13.5.1, 8.14: d3o4 is accepted); rc3-tbg, pr2p's borrow of the
     // parameter itself, whose V's omission NamesOperand takes, is accepted; a V the slot's pair layer governs takes its omissions where
     // NamesOperand decides, so a decided difference is the case route's TypeMismatch_Kd (d4ps), while a V without that layer is judged
-    // per case (d4oo) and keeps an omission below it Unsupported_Kd (d4own). pr2op, pr2p's borrow outside a local, keeps its records (a
-    // PLAN open issue: its pair layer's Origin comes from the operand, 8.1.2, 15.4.2).
+    // per case (d4oo) and keeps an omission below it Unsupported_Kd (d4own). Outside a local the conversion supplies the same Origins
+    // (8.1.2, 15.4.2; DECISIONS R7-M<m>): d3o2 and d4psok are accepted, d4psk keeps its TypeMismatch_Kd, aL its uniq case's
+    // InvalidAssignment_Kd, and pr2op is pr2p's located Unsupported_Kd (PLAN G203 (4)).
     [Theory]
     [InlineData("    s is owner\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1o
     [InlineData("    s is owner or ref\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1
@@ -692,7 +693,11 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is owner or ref\n", "    let w = o@ref/(s/Option<ref/i32>)\n    _ = w")] // d4pso
     [InlineData("    s is owner\n", "    let w = v@ref/(ref/i32)\n    take2(b, w)", "Unsupported_Kd: ref/(ref/i32)")] // d4own
     [InlineData("    s is owner\n", "    let w = o@ref/Option<ref/i32 during b>\n    _ = w")] // d4oo
-    [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref/i32 during b>)))", "TypeMismatch_Kd: v2@ref/(s/(Option<ref/i32 during b>))", "MissingOriginBinding_Kd: s/(Option<ref/i32 during b>)")] // pr2op
+    [InlineData("    s is owner or ref\n", "    var v2 = o\n    keep(v2@ref/(s/(Option<ref/i32 during b>)))", "Unsupported_Kd: ref/(s/(Option<ref/i32 during b>))")] // pr2op
+    [InlineData("    s is ref or uniq\n", "    var a = 1\n    keep(a@s/i32)")] // d3o2
+    [InlineData("    s is ref or uniq\n", "    let a = 1\n    keep(a@s/i32)", "InvalidAssignment_Kd: a")] // aL
+    [InlineData("    s is owner or ref\n", "    keep(o@ref/(s/Option<ref/i32>))")] // d4psok
+    [InlineData("    s is owner or ref\n", "    keep(o@ref/(s/Option<ref/i64>))", "TypeMismatch_Kd: o@ref/(s/Option<ref/i64>)")] // d4psk
     public void ACaseSelectingOperandOfAnOmittedTargetIsUnsupported(string premise, string statement, params string[] records)
     {
         var declarations = "func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc takeO(b: ref/i32, o: Option<ref/i32 during b>) => ()\nfunc keep<T>(x: T) => ()\n" +
