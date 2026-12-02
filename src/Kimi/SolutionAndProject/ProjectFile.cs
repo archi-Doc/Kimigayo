@@ -76,10 +76,10 @@ public partial record class ProjectFile
     // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text's
     // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
-    // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other element alone, a setting
-    // or a settings map's entry; construction reads the kept tree (Kept), with no catch, so a failed element reads as absent (a setting
-    // as its default) and the configuration's rules still report. Prohibited: compiler code in a member's read (a custom formatter, a
-    // rule in a setter) outside the walk, since the value read's catch would hide its defect.
+    // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other element alone, a setting,
+    // a settings map's entry or an array's element; construction reads the kept tree (Kept), with no catch, so a failed element reads
+    // as absent (a setting as its default) and the configuration's rules still report. Prohibited: compiler code in a member's read (a
+    // custom formatter, a rule in a setter) outside the walk, since the value read's catch would hide its defect.
     internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
     {
         byte[] bytes;
@@ -127,28 +127,23 @@ public partial record class ProjectFile
             this.Targets.Contains(selected, StringComparer.Ordinal) ? (selected, null) :
             (null, "The selected target is not configured in this project.");
 
-    // The walk (PLAN G1606): each top-level entry's name, then its value by setting. A value the walk reads as a name-keyed map (a map
-    // setting, a native map or its target) is a node, which never fails: each of its entries is an element of its own. Every other
-    // element is a leaf read whole (a nil, Test, a record array, a scalar); it fails when it adds a note (a repeated name, a map header
-    // that fails, its own rule or an ill-typed value), and Keep leaves out every occurrence of its name. A leaf the walk does not read
-    // itself is read alone (the value read). Returns construction's input: the kept elements, a node's items under it.
+    // The walk (PLAN G1606, G1642, G1643): every element of a container passes one sequence. Its key: a setting's or entry's name (an
+    // array element has none); a repeat against the container's own name set (one per occurrence, so a repeated setting's entries are
+    // compared only with each other) adds the container's duplicate note. Its value, by the position's shape (the member's type): a
+    // name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (IsArraySetting, a NativeLibraries
+    // target's record array) whose header is an array is a node of its elements; anything else (a nil, Test, a scalar, a header of the
+    // wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read
+    // alone over its path (the value read) when its value added no note. An element fails when its key repeats or, as a leaf, its value
+    // adds a note; Keep leaves out every occurrence of a failed name and a failed element without a name alone. Returns construction's
+    // input: the kept elements, a node's items under it.
     private static List<Kept> ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
     {
-        HashSet<string>? names = null;
-        HashSet<string>? dependencies = null;
-        HashSet<string>? tests = null;
-        HashSet<(string Target, string Name)>? requirements = null;
-        HashSet<(string Target, string Name)>? supplies = null;
+        var settings = new HashSet<string>(StringComparer.Ordinal);
         var entries = new List<(string? Name, Kept Item, bool Failed)>();
-        var testSettingsSeen = false;
-        var requirementsSeen = false;
-        var suppliesSeen = false;
-        var mapsSeen = 0;
         var count = ReadSettingMap(ref reader, "The project file", ref failures);
         for (var i = 0; i < count; i++)
         {
             var start = reader.Consumed;
-            var before = failures?.Count ?? 0;
             var key = ReadSettingName(ref reader, "the project file", ref failures);
             if (key is null)
             {
@@ -156,36 +151,23 @@ public partial record class ProjectFile
             }
 
             var at = reader.Consumed;
+            var repeated = !settings.Add(key);
+            if (repeated)
+            {
+                // IMPL 20.2: a setting written twice has no one value.
+                (failures ??= []).Add($"Duplicate {key} setting.");
+            }
+
+            var before = failures?.Count ?? 0;
             List<Kept>? items = null;
-            var map = key == "CompileTimeSettings" ? 1 : key == "Dependencies" ? 2 : key == "TestDependencies" ? 3 : 0;
+            var array = false;
             if (key == "Test")
             {
-                if (testSettingsSeen)
-                {
-                    (failures ??= []).Add("Repeated Test settings record.");
-                    reader.Skip();
-                }
-                else
-                {
-                    testSettingsSeen = true;
-                    ValidateTestMap(ref reader, ref failures);
-                }
+                ValidateTestMap(ref reader, ref failures);
             }
             else if (key is "NativeRequirements" or "NativeLibraries")
             {
-                // A repeated key would replace the whole earlier map, even when its targets differ.
-                var isRequirements = key == "NativeRequirements";
-                ref var keySeen = ref isRequirements ? ref requirementsSeen : ref suppliesSeen;
-                if (keySeen)
-                {
-                    (failures ??= []).Add($"Duplicate {key} setting.");
-                    reader.Skip();
-                }
-                else
-                {
-                    keySeen = true;
-                    items = ValidateNativeMap(bytes, new(start, at), ref reader, ref isRequirements ? ref requirements : ref supplies, key, ref failures);
-                }
+                items = ValidateNativeMap(bytes, new(start, at), ref reader, key, ref failures);
             }
             else if (key == "OutputKind")
             {
@@ -196,30 +178,11 @@ public partial record class ProjectFile
                     (failures ??= []).Add("OutputKind must be Application or Library.");
                 }
             }
-            else if (map == 0)
+            else if (key is "CompileTimeSettings" or "Dependencies" or "TestDependencies")
             {
-                foreach (var (name, note) in Removed)
-                {
-                    if (key == name)
-                    {
-                        (failures ??= []).Add(note);
-                    }
-                }
-
-                reader.Skip();
-            }
-            else if ((mapsSeen & (1 << map)) != 0)
-            {
-                // As for the native maps, a repeated key would replace the whole earlier map.
-                (failures ??= []).Add($"Duplicate {key} setting.");
-                reader.Skip();
-            }
-            else
-            {
-                mapsSeen |= 1 << map;
                 if (!reader.TryReadNil() && ReadSettingMap(ref reader, key, ref failures) is var settingCount && (failures?.Count ?? 0) == before)
                 {
-                    ref var seen = ref (map == 1 ? ref names : ref (map == 2 ? ref dependencies : ref tests));
+                    var names = new HashSet<string>(StringComparer.Ordinal);
                     var elements = new List<(string? Name, Kept Item, bool Failed)>(settingCount);
                     for (var j = 0; j < settingCount; j++)
                     {
@@ -231,10 +194,9 @@ public partial record class ProjectFile
                             continue;
                         }
 
-                        seen ??= new(StringComparer.Ordinal);
-                        if (!seen.Add(name))
+                        if (!names.Add(name))
                         {
-                            (failures ??= []).Add($"Duplicate {(map == 1 ? "compile-time setting" : "dependency reference")} name: {name}");
+                            (failures ??= []).Add($"Duplicate {(key == "CompileTimeSettings" ? "compile-time setting" : "dependency reference")} name: {name}");
                         }
 
                         reader.Skip();
@@ -250,14 +212,47 @@ public partial record class ProjectFile
                     items = Keep(elements);
                 }
             }
+            else if (IsArraySetting(key) && reader.NextMessagePackType == MessagePackType.Array)
+            {
+                array = true;
+                var length = reader.ReadArrayHeader();
+                var elements = new List<(string? Name, Kept Item, bool Failed)>(length);
+                for (var j = 0; j < length; j++)
+                {
+                    var begin = reader.Consumed;
+                    reader.Skip();
+                    var leaf = new Kept(new(begin, reader.Consumed), null, false);
+                    var failed = !TryRead<ProjectFile>(Frame(bytes, [new(new(start, at), [leaf], true)]), out _);
+                    if (failed)
+                    {
+                        (failures ??= []).Add(IllTyped($"{key} element {j + 1}"));
+                    }
 
-            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, false);
+                    elements.Add((null, leaf, failed));
+                }
+
+                items = Keep(elements);
+            }
+            else
+            {
+                foreach (var (name, note) in Removed)
+                {
+                    if (key == name)
+                    {
+                        (failures ??= []).Add(note);
+                    }
+                }
+
+                reader.Skip();
+            }
+
+            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, array);
             if (items is null && (failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [element]), out _))
             {
                 (failures ??= []).Add(IllTyped(key));
             }
 
-            entries.Add((key, element, items is null && (failures?.Count ?? 0) != before));
+            entries.Add((key, element, repeated || (items is null && (failures?.Count ?? 0) != before)));
         }
 
         return Keep(entries);
@@ -272,11 +267,11 @@ public partial record class ProjectFile
     }
 
     // A native map's targets (the walk's node), or null when the setting is a nil or its header fails (a leaf). A target is a node of its
-    // entries, each read alone, or a leaf: a nil, a repeated target, a header that fails or a NativeLibraries record array. A repeated
-    // target/name would be silently overwritten by the dictionary formatter. NativeLibraries' records are read here with a self-targeted
-    // array record's rules; a shorthand record's rules are ValidateSupply's (its reader keeps it as read), so a shorthand record is only
-    // read.
-    private static List<Kept>? ValidateNativeMap(byte[] bytes, Range head, ref TinyhandReader reader, ref HashSet<(string Target, string Name)>? seen, string map, ref List<string>? failures)
+    // entries, each read alone, or of its NativeLibraries records, each read alone with a self-targeted record's rules, its name its
+    // Name (the key its target's dictionary reads), or a leaf: a nil or a header that fails. One target set per setting occurrence and
+    // one name set per target occurrence: a repeated target or name would be silently overwritten by the dictionary formatter. A
+    // shorthand record's rules are ValidateSupply's (its reader keeps it as read), so a shorthand record is only read.
+    private static List<Kept>? ValidateNativeMap(byte[] bytes, Range head, ref TinyhandReader reader, string map, ref List<string>? failures)
     {
         var before = failures?.Count ?? 0;
         if (reader.TryReadNil() || (ReadSettingMap(ref reader, map, ref failures) is var targets && (failures?.Count ?? 0) != before))
@@ -285,6 +280,7 @@ public partial record class ProjectFile
         }
 
         var records = WalkReadsValue(map);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var elements = new List<(string? Name, Kept Item, bool Failed)>(targets);
         for (var i = 0; i < targets; i++)
         {
@@ -297,32 +293,44 @@ public partial record class ProjectFile
 
             var at = reader.Consumed;
             var position = $"{map} target '{target}'";
-            List<Kept>? items = null;
-            before = failures?.Count ?? 0;
-            seen ??= new();
-            if (!seen.Add((target, "\0")))
+            var repeated = !seen.Add(target);
+            if (repeated)
             {
                 (failures ??= []).Add($"Duplicate native target: {target}");
-                reader.Skip();
             }
-            else if (records && reader.NextMessagePackType == MessagePackType.Array)
+
+            List<Kept>? items = null;
+            var array = false;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            before = failures?.Count ?? 0;
+            if (records && reader.NextMessagePackType == MessagePackType.Array)
             {
+                array = true;
                 var count = reader.ReadArrayHeader();
+                var recordElements = new List<(string? Name, Kept Item, bool Failed)>(count);
                 for (var j = 0; j < count; j++)
                 {
-                    if (!TryRead<NativeLibraryInput>(reader.ReadRaw(), out var record) || record is null)
+                    var noted = failures?.Count ?? 0;
+                    var begin = reader.Consumed;
+                    var value = reader.ReadRaw();
+                    string? name = null;
+                    if (!TryRead<NativeLibraryInput>(value, out var record) || record is null)
                     {
-                        (failures ??= []).Add(IllTyped(map));
+                        (failures ??= []).Add(IllTyped($"{position} record {j + 1}"));
                     }
                     else if (record.Package is null && record.Name is null)
                     {
                         (failures ??= []).Add("A self-targeted NativeLibraries record requires a Name.");
                     }
-                    else if (record.Package is null && !seen.Add((target, record.Name!)))
+                    else if (record.Package is null && !names.Add(name = record.Name!))
                     {
-                        (failures ??= []).Add($"Duplicate native entry: {target}/{record.Name}");
+                        (failures ??= []).Add($"Duplicate native entry: {target}/{name}");
                     }
+
+                    recordElements.Add((name, new(new(begin, reader.Consumed), null, false), (failures?.Count ?? 0) != noted));
                 }
+
+                items = Keep(recordElements);
             }
             else if (!reader.TryReadNil() && ReadSettingMap(ref reader, position, ref failures) is var entries && (failures?.Count ?? 0) == before)
             {
@@ -337,7 +345,7 @@ public partial record class ProjectFile
                         continue;
                     }
 
-                    if (!seen.Add((target, name)))
+                    if (!names.Add(name))
                     {
                         (failures ??= []).Add($"Duplicate native entry: {target}/{name}");
                     }
@@ -356,8 +364,8 @@ public partial record class ProjectFile
                 items = Keep(entryElements);
             }
 
-            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, false);
-            elements.Add((target, element, items is null && (failures?.Count ?? 0) != before));
+            var element = new Kept(new(start, items is null ? reader.Consumed : at), items, array);
+            elements.Add((target, element, repeated || (items is null && (failures?.Count ?? 0) != before)));
         }
 
         return Keep(elements);
@@ -444,6 +452,10 @@ public partial record class ProjectFile
     // and the value read never does (DECISIONS R9-M15). A member whose read gains compiler code joins them.
     private static bool WalkReadsValue(string setting) => setting is "OutputKind" or "NativeLibraries";
 
+    // The settings whose member is an array, named once: the walk reads an array value of theirs as a node of its elements (PLAN
+    // G1642). A new array member joins them.
+    private static bool IsArraySetting(string setting) => setting is "Targets" or "KotonohaArray" or "PackageSources" or "TestSources" or "Alias";
+
     // The value read (IMPL 20.2): Tinyhand alone reads the value, so its failure is the value's own, an ill-typed value. The members it
     // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M15); a member whose read runs compiler code is the walk's.
     private static bool TryRead<T>(ReadOnlySpan<byte> value, out T? result)
@@ -461,8 +473,8 @@ public partial record class ProjectFile
         }
     }
 
-    // The one spelling of a value read's failure (IMPL 20.2), naming its position: a setting (a NativeLibraries record's too) or a
-    // map's entry.
+    // The one spelling of a value read's failure (IMPL 20.2), naming its position: a setting, a map's entry, an array's element or a
+    // NativeLibraries record (1-based).
     private static string IllTyped(string position) => $"{position} has an ill-typed value.";
 
     // An element of construction's input as read: a leaf (no Items) is its key and value, read whole, an array item its value; a node

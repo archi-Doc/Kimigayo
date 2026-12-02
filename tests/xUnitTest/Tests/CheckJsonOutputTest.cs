@@ -289,7 +289,8 @@ public sealed class CheckJsonOutputTest : IDisposable
         var project = this.WriteProject("App", "main.kimi", "()");
         if (settings.Length != 0)
         {
-            File.WriteAllText(project, $"Targets={{\"{TargetProfile.Windows.Target}\"}} {settings}");
+            // A row's Targets replaces the default (IMPL 20.2: a setting written twice is an error).
+            File.WriteAllText(project, settings.Contains("Targets=", StringComparison.Ordinal) ? settings : $"Targets={{\"{TargetProfile.Windows.Target}\"}} {settings}");
         }
 
         var failure = thrown is null ? null : thrown == "held" ? new IOException(thrown) : (Exception)new InvalidOperationException(thrown);

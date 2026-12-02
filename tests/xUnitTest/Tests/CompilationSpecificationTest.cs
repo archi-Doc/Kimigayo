@@ -269,8 +269,9 @@ public class CompilationSpecificationTest
         Assert.Equal(codes, TestDiagnostics.Of(compilation).Select(static x => x.Code).Order(StringComparer.Ordinal));
     }
 
-    // SPEC 23.1.2: each repeated or invalid setting of a project file is its own load failure, and so is each configuration failure;
-    // only the rules that read a repeated map (here Dependencies' reference) are left out.
+    // SPEC 23.1.2: each repeated or invalid setting of a project file is its own load failure, and so is each configuration failure; a
+    // repeated setting's value is still read (PLAN G1643; the second Dependencies' y reads), and only the rules that read a repeated map
+    // (here Dependencies' reference) are left out.
     [Fact]
     public void EachRepeatedSettingIsALoadFailure()
     {
