@@ -5,8 +5,9 @@
 // and MirOrigins from 2a-1a (DECISIONS R4-M94 D12).
 // Input: the selected view (MirCases) and a Place of its validated body (its projections, Types and the roles of its locals). Output: Walk's
 // steps, each with its projection kind and argument, its MirStepClass and its Prefix, the projection id of the Place the step applies to (0 at
-// the root; the whole Place for a Reborrow's added Deref), whose case Type a Deref's class is read from; and Prepared, whether a root is a
-// default template's PreparedInput.
+// the root; the whole Place for a Reborrow's added Deref), whose case Type a Deref's class is read from; Prepared, whether a root is a
+// default template's PreparedInput; and Called, whether an Index step is a conformance index's referent (SPEC 4.7.1's table), where
+// MirBorrows' referent bound may start.
 // Invariants: a Base of depth d is d steps and an owner-case pair layer none; a Deref or another pair layer is classed by the Semantics of
 // the Type it applies to, an Index by its sequence's Type (SPEC 4.7.1: a view's, an Array's or a fixed array's; SPEC 5.3: a raw
 // pointer's); a default template's Deref directly on a PreparedInput is the caller's pending slot itself, Inline (E17). The scratch is
@@ -56,6 +57,10 @@ internal sealed class MirSteps(MirCases cases)
     /// <param name="root">The root: a local; a negative root (a static) or an index past the body's locals is not one.</param>
     /// <returns>Whether the root is a local whose role is PreparedInput.</returns>
     internal static bool Prepared(MirBody body, int root) => (uint)root < (uint)body.Locals.Length && body.Locals[root].Role == MirLocalRole.PreparedInput;
+
+    // Whether an Index step of the sequence is the referent of a conformance's index call (SPEC 4.7.1's table: an Array's element or a
+    // view's), not a fixed array's built-in projection or a raw pointer's element.
+    internal bool Called(MirPlace sequence) => this.Index(sequence) is MirStepClass.ArrayElement or MirStepClass.Shared or MirStepClass.Uniq;
 
     /// <summary>Walks the steps of a Place under the view, root first (A3 3): a Base of depth d is d steps, an owner-case pair layer is none
     /// (SPEC 13.5.5) and another a Deref, the step a borrow Deref of its case is (A3 E13 (4), review N3), a default template's Deref
