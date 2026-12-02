@@ -108,7 +108,8 @@ public sealed partial class Binding
     // conformance is registered for it by declaration. SPEC 8.3.3 Finality, 8.6.3 (R7-C2e2 e2-3b Revision 4): in a requirement's
     // evidence, a path the evidence holds pending (PathConditions) names no Type: the projection stays itself there, its outcome Held (the
     // held mark, EvidenceProjection), and only a judgment that reads that part reads the obligation pending. A formation read uses dev's
-    // deferred binding, whose retained obligation the written site's formation proves after the conformance holds.
+    // deferred binding, whose retained obligation the written site's formation proves after the conformance holds. A binding chosen
+    // without a Proven route is Deferred.
     private ProjectionOutcome ResolveAssociated(BoundType receiver, BindingSymbol associated, BindingScope scope, QuerySite site, BoundType? qualifier)
     {
         var pending = this.AssociatedEvidencePending;
@@ -183,7 +184,7 @@ public sealed partial class Binding
 
         // Explicit header metadata may normalize a common binding before witnesses are ready.
         // The separately retained projection obligation must still prove conformance at finalization.
-        return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional)
+        return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional) { Deferred = available is null }
             : new(null, null, pending, null, default, Completion.Provisional) { Held = heldRoute, Undecided = undecided };
     }
 
@@ -276,5 +277,10 @@ public sealed partial class Binding
         // never from the pass-wide flag or a held path (UndecidedProjection reads it). Pending's contract (the pass's evidence in
         // progress) is another: neither implies the other.
         internal bool Undecided { get; init; }
+
+        // R7-C2e2 e2-5b T (SPEC 8.6.3, 8.8.2, 8.3.3): the Type comes from a route whose conditions are not Proven at the receiver (the
+        // fallback of ResolveAssociated): a written Type's formation reads it (8.6.3's deferred binding, whose retained obligation its
+        // written site proves); no proof reads it (ContractTypes' Deferred, NormalizeProofTypeCore).
+        internal bool Deferred { get; init; }
     }
 }
