@@ -425,18 +425,19 @@ public sealed partial class Binding
                 }
             }
 
-            if (generic is not null)
+            if (!solution.ExplicitTypes.IsEmpty)
             {
-                if (!ExplicitTypeArgumentsFit(function, generic, solution.ExplicitLengths))
+                if (!ExplicitTypeArgumentsFit(function, solution.ExplicitLengths))
                 {
                     return CandidateApplicability.Inapplicable;
                 }
 
-                for (var i = 0; i < generic.TypeArguments.Count; i++)
+                for (var i = 0; i < solution.ExplicitTypes.Length; i++)
                 {
                     if (CallOwnSlots(function)[i] is not LengthParameterKoto && solution.ExplicitTypes[i] is null)
                     {
-                        this.trialPending = new(PendingJudgmentKind.FailedTypeArgument, generic.TypeArguments[i]) { Epoch = this.frameEpoch };
+                        // A written argument whose binding failed: a pinned call's Types are bound (CallTarget).
+                        this.trialPending = new(PendingJudgmentKind.FailedTypeArgument, generic!.TypeArguments[i]) { Epoch = this.frameEpoch };
                         return CandidateApplicability.Pending;
                     }
                 }

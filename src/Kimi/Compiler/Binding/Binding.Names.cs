@@ -137,7 +137,7 @@ public sealed partial class Binding
                     return null;
                 }
 
-                if (group.Single is { } single && this.LacksRequirementSubject(node, single))
+                if (group.Single is { } single && LacksRequirementSubject(group.Requirements, single))
                 {
                     return this.FailUnselected(node, BindingFailure.MissingName); // A group of one is its selection (N1-13 B3).
                 }

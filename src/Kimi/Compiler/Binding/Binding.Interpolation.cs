@@ -74,16 +74,17 @@ internal sealed class BoundFormatting(Koto root)
         }
 
         var call = this.calls[index];
-        if (call.ArgumentNodes.Count != arguments.Length || (call.Method is GenericsKoto) != never || !call.Span.Equals(this.Root.Span))
+        if (call.ArgumentNodes.Count != arguments.Length || !call.Span.Equals(this.Root.Span))
         {
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var callee = (FormattingKoto)(call.Method is GenericsKoto generic ? generic.Identifier! : call.Method);
+        var callee = (FormattingKoto)call.Method;
         callee.BoundSymbol = target;
         callee.BoundMeaning = null;
         binding.ClearFailure(callee);
-        (call.CallStorage ??= new()).Pin = new(target, declaringType, null, Unrestricted: false);
+        var plan = call.CallStorage ??= new();
+        plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(never ? [BoundType.Unit] : []), null); // SPEC 22.10.4: a Never write's Unit.
         callee.BindingState = BindingState.Resolved;
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
@@ -93,19 +94,7 @@ internal sealed class BoundFormatting(Koto root)
         call.ErasedFunctionType = null;
         return call;
 
-        InvocationKoto Create(int count)
-        {
-            var callee = new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root };
-            Koto method = callee;
-            if (never)
-            {
-                var unit = new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root };
-                unit.Resolve(BoundType.Unit);
-                method = new GenericsKoto(this.Root, callee, [unit]);
-            }
-
-            return new(this.Root, method, new Koto[count]);
-        }
+        InvocationKoto Create(int count) => new(this.Root, new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root }, new Koto[count]);
     }
 }
 

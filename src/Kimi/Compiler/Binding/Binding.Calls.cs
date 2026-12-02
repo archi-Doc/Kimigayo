@@ -35,6 +35,12 @@ public sealed partial class Binding
     private bool BindExplicitArguments(ref CallEvaluation evaluation, int count)
     {
         var (generic, scope) = (evaluation.Generic, evaluation.Scope);
+        var pinned = evaluation.Target.TypeArguments; // A pinned call's, bound by its creator (CallTarget); a written call's are syntax.
+        for (var i = 0; i < pinned.Length; i++)
+        {
+            (evaluation.ExplicitTypes[i], evaluation.ExplicitLengths[i]) = (pinned[i], null);
+        }
+
         for (var i = 0; generic is not null && i < generic.TypeArguments.Count; i++)
         {
             var syntax = generic.TypeArguments[i];
@@ -83,9 +89,21 @@ public sealed partial class Binding
     // The call pipeline's driver (DECISIONS R7-M132; the contract heads Binding.CallSelection.cs): after the form's entry, AP
     // (PrepareCallArguments), SV (NamedCandidates), EV and RK (SelectAt), InvalidDeclaration's dispatch, CO (CheckCallShapeContracts),
     // the dispatch of RK's other kinds, WC (CompleteSelected), then FB and CP (PublishSelected).
-    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? BindCallCore(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
+        if (call.CallStorage?.Pin is { } pin)
+        {
+            // DECISIONS R7-M210: a pinned call's target, explicit Type arguments and group are its creator's pin, never a lookup; it
+            // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
+            if (pin.Symbol is null)
+            {
+                return this.Fail(call, BindingFailure.Internal);
+            }
+
+            var pinned = GroupOf(pin);
+            return this.SelectFromGroup(call, null, null, pin, pinned, !this.PrepareCallArguments(call, scope, pinned), scope, expected);
+        }
+
         var callee = call.Method;
         var generic = callee as GenericsKoto;
         if (generic is not null)
@@ -113,15 +131,6 @@ public sealed partial class Binding
         else if (callee is SyntaxFormKoto { Akind: KotoKind.InferredCase } inferred)
         {
             group = this.InferredCase(inferred, scope, expected);
-        }
-        else if (call.CallStorage?.Pin is { } pin)
-        {
-            // A synthesized call's target is its creator's pin (CallPlan.Pin: Ranges, Views, ObjectCreation, Interpolation, a selected
-            // requirement), never a lookup. Binding its callee would only adapt it to a position, and a compiler-only callee's parent is
-            // the source root, so it would read as a value use and form a function item the call never keeps. A written callee bound
-            // before (a waiting call bound again) takes the walk below: a value callee returns its Type, a parenthesized function name
-            // is unwrapped and selected again (SPEC 12.5.2; DECISIONS R7-M203).
-            group = pin.Symbol;
         }
         else
         {
@@ -220,8 +229,16 @@ public sealed partial class Binding
                 : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingFailure.NotCallable, []);
         }
 
+        return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(callee, group), candidates, unknownArgument, scope, expected);
+    }
+
+    // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
+    // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, above).
+    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    private BoundType? SelectFromGroup(InvocationKoto call, Koto? callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
+    {
+        var group = target.Symbol!;
         var requirementGroup = candidates.Requirements;
-        var target = this.CallTargetOf(call, callee, group);
         var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
@@ -233,12 +250,16 @@ public sealed partial class Binding
             this.Fail(callReceiver, BindingFailure.InvalidAssignment);
         }
 
-        callee.BoundSymbol = group;
-        callee.BindingState = ResolvedState(callee.BindingState);
-        if (this.GatheredGroupFails(callee, candidates))
+        // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
+        if (callee is { } written)
         {
-            this.candidateScratch.Return(evaluated, clearArray: true); // NamedCandidates' rows; RentEvaluation rented nothing yet
-            return Complete(call, null);
+            written.BoundSymbol = group;
+            written.BindingState = ResolvedState(written.BindingState);
+            if (this.GatheredGroupFails(written, candidates))
+            {
+                this.candidateScratch.Return(evaluated, clearArray: true); // NamedCandidates' rows; RentEvaluation rented nothing yet
+                return Complete(call, null);
+            }
         }
 
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
@@ -278,7 +299,7 @@ public sealed partial class Binding
                 return Complete(call, null);
             }
 
-            if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), generic, evaluation.ExplicitLengths))
+            if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), evaluation.ExplicitLengths.AsSpan(0, evaluation.ExplicitCount)))
             {
                 // SPEC 10.1, 23.1.2 (DECISIONS BU-79, its G455 amendment): beside an unprepared argument the call reports only the checks
                 // SPEC 10.1 makes before inference, which read no argument's Type: the shape contracts and the explicit Type arguments'
@@ -343,10 +364,10 @@ public sealed partial class Binding
                 return this.CompleteAmbiguous(evaluation);
             }
 
-            if (this.LacksRequirementSubject(callee, evaluated[winnerIndex].Symbol!))
+            if (LacksRequirementSubject(candidates.Requirements, evaluated[winnerIndex].Symbol!))
             {
                 // SPEC 8.6.4 (F's rulings N1-7 (1), N1-13 B3): the selected candidate, never a gathered group's first, is read.
-                this.FailUnselected(callee, BindingFailure.MissingName);
+                this.FailUnselected(evaluation.CalleeSite, BindingFailure.MissingName);
                 return Complete(call, null);
             }
 
@@ -391,7 +412,7 @@ public sealed partial class Binding
             return false; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
         }
 
-        if (!this.SupportedFunction(evaluation.Callee, symbol))
+        if (!this.SupportedFunction(evaluation.CalleeSite, symbol))
         {
             this.MarkWaitingHeaders(call); // As a failed selection (FailWaitingSelection); the record is the callee's (SPEC 22.1, R8).
             Complete(call, null);
@@ -538,11 +559,15 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
-        callee.BoundSymbol = symbol;
-        callee.BindingState = ResolvedState(callee.BindingState);
-        if (callee is MemberAccessKoto selectedMember)
+        // A written callee's publication (DECISIONS R7-M210).
+        if (callee is { } written)
         {
-            selectedMember.Right.BoundSymbol = symbol;
+            written.BoundSymbol = symbol;
+            written.BindingState = ResolvedState(written.BindingState);
+            if (written is MemberAccessKoto selectedMember)
+            {
+                selectedMember.Right.BoundSymbol = symbol;
+            }
         }
 
         if (evaluation.Generic is { } generic)
@@ -720,13 +745,14 @@ public sealed partial class Binding
         }
     }
 
-    // A written call's receiver: a member access's qualifier when its published side is Value (PLAN G724, B4). A synthesized call's is
-    // its pin's (CallTargetOf; one receiver column for both synthesized callees, U7's D row §5).
+    // A written call's receiver: a member access's qualifier when its published side is Value (PLAN G724, B4). A pinned call's is its
+    // pin's (one receiver column for both synthesized callees, U7's D row §5).
     private Koto? CallReceiver(Koto callee)
         => callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
 
-    // DECISIONS R7-M203: the call's target, the selection's one input for its callee: its creator's pin for a synthesized call, else its
-    // lookup's (the group the callee walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType).
-    private CallTarget CallTargetOf(InvocationKoto call, Koto callee, BindingSymbol? group)
-        => call.CallStorage?.Pin ?? new(group, null, this.CallReceiver(callee), Unrestricted: false);
+    // DECISIONS R7-M203, R7-M210: a written call's target, the selection's one input for its callee: its lookup's (the group the callee
+    // walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType), with no pinned Type arguments or
+    // group. A pinned call's target is its pin (BindCallCore, ProbeSelection).
+    private CallTarget CallTargetOf(Koto callee, BindingSymbol? group)
+        => new(group, null, this.CallReceiver(callee), Unrestricted: false, [], null);
 }
