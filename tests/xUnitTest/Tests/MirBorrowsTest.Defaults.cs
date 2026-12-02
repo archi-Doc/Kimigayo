@@ -315,8 +315,7 @@ public sealed partial class MirBorrowsTest
     // a second Reborrow the result keeps is decided beside it (keepB), as is the one Loan the result also keeps (keepS); an exclusive Borrow
     // of the slot fails R26-access in every layout (keepX). Controls: no write (keepN) and a store through a parameter (keepE), whose
     // record is at the store (SPEC 7.2.3 as clarified by O-254 Q2 A). keepN is valid: `other`, a raw layer without an Origin the call
-    // writes,
-    // retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). The tier is an entry's (DECISIONS R4-M252): a decided
+    // writes, retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). The tier is an entry's (DECISIONS R4-M252): a decided
     // store of rz beside `other`, which rests on the u16 write, places its record at the store, so restBeside (invalid twice, SPEC 7.2.3
     // with 23.1.2: the store and the result) has both records, and restStoreOnly (invalid at the store) the store's alone.
     [Fact]

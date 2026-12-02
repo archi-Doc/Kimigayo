@@ -279,8 +279,8 @@ public sealed partial class MirBorrowsTest
     // `var h`'s record is A5's reading of a Chain row as chain(S) with no Type test (R4-M138, its rejected Type skip): _0 also carries
     // h@ref's Loan, whose Origin b mkC leaves free, so it is independent; SPEC does not require that record.
     [InlineData("chain-generic", "chainGen: var h = local@ref | chainGen: let local = 1 <- mkC(h2@ref)")]
-    // I (the record stays); S2-h3 removes its independent carrier (no call stores through a pointer of its own at a raw layer without
-    // an Origin), so it is derived again from the Refuted relation at mkE(h2@ref), as before G841c: V move, FIRST A2.
+    // I (the record stays); S2-h3 removes its independent carrier (no call stores through a pointer of its own at a raw layer without an
+    // Origin), so it is derived again from the Refuted relation at mkE(h2@ref), as before G841c: a direct-to-derived move (Q13), FIRST A2.
     [InlineData("chain-retention", "chainKept: var h2 = h@ref | chainKept: var h = local@ref | chainKept: let local = 1 <- mkE(h2@ref)")]
     [InlineData("f02fb5c218bc", "store: let local: i32 = 1 <- local@ref")]
     [InlineData("container-deep", "deep: let local: i32 = 1 <- local@ref")]

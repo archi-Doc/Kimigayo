@@ -131,7 +131,7 @@ internal sealed partial class MirBorrows
             return types.ParameterKey(function, MirCallee.Slot(function, position), input);
         }
 
-        return position >= 0 && position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+        return position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
     }
 
     // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer (or an abstract part) is at the Place's own

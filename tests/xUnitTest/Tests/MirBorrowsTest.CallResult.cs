@@ -431,40 +431,40 @@ public sealed partial class MirBorrowsTest
     };
 
     [Theory]
-    [InlineData("resultTwoBad", "")] // V by S2 h3 (was I by the composition at the result): mk2 stores nothing through its own pointer at the result's raw layer
+    [InlineData("resultTwoBad", "")] // V by S2 h3 (was I by the composition at the result): mk2 stores nothing through its own pointer at the result's raw layer, FIRST A2.
     [InlineData("resultOneOk", "")] // V, its twin: the next layer is u8 (oneLayer); r unused below
-    [InlineData("resultStructBad", "")] // V by S2 h3, the same at a nominal Type's result Field
-    [InlineData("resultStructU8Bad", "")] // V by S2 h3, the Field a raw/u8 that Box4 states: no store through the call's own pointer (R4-M241's result rule gone)
-    [InlineData("valueStructU8Bad", "")] // V by S2 h3, the same through a Closure value: direct and indirect calls alike (SPEC 5.7 Calls)
+    [InlineData("resultStructBad", "")] // V by S2 h3, the same at a nominal Type's result Field, FIRST A2.
+    [InlineData("resultStructU8Bad", "")] // V by S2 h3, the Field a raw/u8 that Box4 states: no store through the call's own pointer (R4-M241's result rule gone), FIRST A2.
+    [InlineData("valueStructU8Bad", "")] // V by S2 h3, the same through a Closure value: direct and indirect calls alike (SPEC 5.7 Calls), FIRST A2.
     [InlineData("resultHalfOk", "")] // V by the owner's O-353 (a): the shown layer's pointee T holds no argument of another declared Type
-    [InlineData("resultHalfTBad", "")] // V by S2 h3: no value stored at T behind the call's own pointer (O-353 (a) read the composition)
-    [InlineData("h2OptResultBad", "")] // V by S2 h3, a Case payload of the result
+    [InlineData("resultHalfTBad", "")] // V by S2 h3: no value stored at T behind the call's own pointer (O-353 (a) read the composition), FIRST A2.
+    [InlineData("h2OptResultBad", "")] // V by S2 h3, a Case payload of the result, FIRST A2.
     [InlineData("h2OptResultOk", "")] // V, Option<raw/u8>: the next layer is u8
-    [InlineData("h2TupResultBad", "")] // V by S2 h3, a Tuple element of the result
-    [InlineData("h2HolderResultBad", "")] // V by S2 h3, a generic struct's Field (a Type argument)
+    [InlineData("h2TupResultBad", "")] // V by S2 h3, a Tuple element of the result, FIRST A2.
+    [InlineData("h2HolderResultBad", "")] // V by S2 h3, a generic struct's Field (a Type argument), FIRST A2.
     [InlineData("q1WrapU8Ok", "")] // V, its twin: the Field holds the Type argument raw/u8 the result's Type expression writes (SPEC 5.7 Calls)
-    [InlineData("h2ShownResultBad", "")] // V by S2 h3, a generic callee's shown result layers (T = u8)
+    [InlineData("h2ShownResultBad", "")] // V by S2 h3, a generic callee's shown result layers (T = u8), FIRST A2.
     [InlineData("h2ShownResultOk", "")] // V, raw/T with T = u8: the next layer admits only a u8 (15.6.4 instantiated contract; the kept-Type record's bound, C-527)
-    [InlineData("h2ShownResultRawBad", "")] // V by S2 h3, T = raw/u8: the call writes no pointer of its own at the result's raw layer
-    [InlineData("h2ClosureResultBad", "")] // V by S2 h3, an indirect call
+    [InlineData("h2ShownResultRawBad", "")] // V by S2 h3, T = raw/u8: the call writes no pointer of its own at the result's raw layer, FIRST A2.
+    [InlineData("h2ClosureResultBad", "")] // V by S2 h3, an indirect call, FIRST A2.
     [InlineData("h2ClosureResultOk", "")] // V, `-> raw/u8`
-    [InlineData("h2DiscardBad", "")] // V by S2 h3, the result discarded: the call writes no E
+    [InlineData("h2DiscardBad", "")] // V by S2 h3, the result discarded: the call writes no E, FIRST A2.
     [InlineData("h2LentOk", "")] // V: a shared borrow in the result is lent and reaches no E (R-G841-4)
     [InlineData("h2StoreThroughOk", "")] // V: the body stores a Loan-free local's address through the result
-    [InlineData("h2RefPointeeOk", "")] // V by S2 h3 (was I by the owner's O-524 (a), which read the composition): E holds no Copy of k@ref
+    [InlineData("h2RefPointeeOk", "")] // V by S2 h3 (was I by the owner's O-524 (a), which read the composition): E holds no Copy of k@ref, FIRST A2.
     [InlineData("h2RefPointeeParamOk", "")] // V, its twin: a parameter's borrow has no access path in the body (15.6 Loans)
-    [InlineData("h2RefPointeeBad", "")] // V by S2 h3, x = w: E holds no Copy of w
+    [InlineData("h2RefPointeeBad", "")] // V by S2 h3, x = w: E holds no Copy of w, FIRST A2.
     [InlineData("prc2Bad", "")] // V at the window (S2-h2: a raw layer is no borrow; x's stated Origin is no use, 15.3.5 and 15.6.1; S1-h19's reach keeps nothing, since o holds no Loan), FIRST B1a.
     [InlineData("prc2vBad", "")] // V at the window (S2-h2: a raw layer is no borrow; x's stated Origin is no use, 15.3.5 and 15.6.1; S1-h19's reach keeps nothing, since o holds no Loan), FIRST B1a.
-    [InlineData("ctorMinBad", "")] // V by S2 h3, a constructor's result Field (O-365 (a) read the composition)
-    [InlineData("a1MethodResultBad", "")] // V by S2 h3, a method's result: E holds neither w's address nor m's shared Loan (both records went with the composition)
+    [InlineData("ctorMinBad", "")] // V by S2 h3, a constructor's result Field (O-365 (a) read the composition), FIRST A2.
+    [InlineData("a1MethodResultBad", "")] // V by S2 h3, a method's result: E holds neither w's address nor m's shared Loan (both records went with the composition), FIRST A2.
     [InlineData("methodOneOk", "")] // V, its twin, `-> raw/u8`: the next layer is u8 and keeps nothing
-    [InlineData("xResultDeclBad", "")] // V by S2 h3, the result's Case payload, a layer Slot states: mkS stores nothing through its own pointer there
+    [InlineData("xResultDeclBad", "")] // V by S2 h3, the result's Case payload, a layer Slot states: mkS stores nothing through its own pointer there, FIRST A2.
     [InlineData("xResultDeclOtherOk", "")] // V, its control: the argument addresses `other`
-    [InlineData("loanFieldWindowBad", "")] // V by S2 h3 (was I by the owner's O-528 (a), which read the composition): Window's constructor stores no Loan through its own pointer at data: raw/() (LoanFieldTest's covariant view)
-    [InlineData("kr1", "")] // V, a guard: the result's raw/u8 element keeps nothing; z's Loan rests in r's uniq layer, unused below
-    [InlineData("op1", "")] // V, a guard: the same through an argument's raw/u8 element
-    [InlineData("kr2", "")] // V by S2 h3 (dev records var y, var s, z = 5 through the result's raw/(raw/u8) element): the call stores nothing through its own pointer there
+    [InlineData("loanFieldWindowBad", "")] // V by S2 h3 (was I by the owner's O-528 (a), which read the composition): Window's constructor stores no Loan through its own pointer at data: raw/() (LoanFieldTest's covariant view), FIRST A2.
+    [InlineData("kr1", "")] // V, a guard: the result's raw/u8 element keeps nothing; z's Loan rests in r's uniq layer, unused below, FIRST Base.
+    [InlineData("op1", "")] // V, a guard: the same through an argument's raw/u8 element, FIRST Base.
+    [InlineData("kr2", "")] // V by S2 h3 (dev records var y, var s, z = 5 through the result's raw/(raw/u8) element): the call stores nothing through its own pointer there, FIRST A2.
     [InlineData("kr2u", "kr2u: z = 5; kr2u: var y: i32 = 1")] // I, kr2's twin: r, used after z = 5, keeps through its uniq layer s@uniq's Loan and the Loans s and z@ref carry (15.6.2, 15.6.6); dev's record at var s went with the composition
     public void ACallStoresNothingThroughItsOwnPointerAtItsResultsRawLayers(string form, string expected)
     {
@@ -476,8 +476,8 @@ public sealed partial class MirBorrowsTest
     // the Buffer's element Loans in storage the body does not own, and the end of x's and b's storage conflicts with no live Loan. The
     // Loan records only: the unclaimed unsafe write in init (UnnecessaryUnsafeBlock_Kd 7:9, UnsatisfiedOriginRelation_Kd 7:31) is C1a's.
     [Theory]
-    [InlineData("e12Buffer", "")] // V (dev: var x, var b, through BufferView's constructor's own pointer at data)
-    [InlineData("e12View", "")] // V (dev: var b)
+    [InlineData("e12Buffer", "")] // V (dev: var x, var b, through BufferView's constructor's own pointer at data), FIRST A2.
+    [InlineData("e12View", "")] // V (dev: var b), FIRST A2.
     public void ABufferViewKeepsNoElementLoanThroughItsRawField(string form, string expected)
     {
         var c = MirBuildTest.Compile(CallResultForms[form] + "\npublic func main() => ()\n");

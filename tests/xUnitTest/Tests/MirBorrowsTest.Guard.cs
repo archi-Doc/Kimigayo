@@ -1287,12 +1287,11 @@ public sealed partial class MirBorrowsTest
     // Item>` is `BaseI<raw/u8>`, completed before the mark) and a store into the Field such a base clause holds (derf, as its twin derg,
     // each a moved parameter), a holder whose declaration writes the subject's argument (hh2, also through a condition, hhc), a nested
     // binding (nest: `Item is S.Item`) and an enum subject (esrc). An enum holder's Case payload completes as a Field does, so `EH<Src>`'s
-    // verdict is its written twin ER's (eh, er: both valid, since S2-h3 removes `put`'s store
-    // through A's payload layer of what a raw layer it writes retains; V, FIRST A2). Where the parameter's Type expression writes the
-    // subject's
-    // argument and the binding is that argument (`Item is T`), the layer is the parameter's, so the store holds no Loan, as for its twin
-    // Wrap<raw/u8> (src2, hpair2, nest2, hc, eh2). The old path, which read AdtDef's view, gave each form its twin's record (none: it
-    // accepted the stated forms, DECISIONS BU-46) until R6-check H10b deleted it.
+    // verdict is its written twin ER's (eh, er: both valid, since S2-h3 removes `put`'s store through A's payload layer of what a raw layer
+    // it writes retains; V, FIRST A2). Where the parameter's Type expression writes the subject's argument and the binding is that argument
+    // (`Item is T`), the layer is the parameter's, so the store holds no Loan, as for its twin Wrap<raw/u8> (src2, hpair2, nest2, hc, eh2).
+    // The old path, which read AdtDef's view, gave each form its twin's record (none: it accepted the stated forms, DECISIONS BU-46) until
+    // R6-check H10b deleted it.
     [Fact]
     public void ACompletedProjectionGivesItsSubjectsLayer()
     {
@@ -2027,8 +2026,8 @@ public sealed partial class MirBorrowsTest
     // used after), has only it. The valid ss8, ss8s and ss8mv are valid before this rule is read. The rule's two directions are kept by
     // the concrete twins, whose callee writes the Tuple Type in its own signature (putAnyV's by-value rows still read the binding):
     // cs8s (no raw layer in `*t`) and the by-value cs8vr and cs8mvr (stAV and stMV write no layer of the caller's storage, and their
-    // t.0 is w's address read through the shared s) are valid; cs8m, cs8g, cs8a, cs8c, cs8two and cr1a err at `z = 5`; the storage
-    // ends cs8m and cs8a also had went with S2-h3 (V, FIRST A2).
+    // t.0 is w's address read through the shared s) are valid; cs8m, cs8g, cs8a, cs8c, cs8two and cr1a err at `z = 5`; cs8m's and cs8a's
+    // storage-end records went with S2-h3 (V, FIRST A2).
     [Fact]
     public void AStoreWritesNoHolderOnlyASharedLoanNames()
     {

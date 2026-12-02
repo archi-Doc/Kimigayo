@@ -1073,12 +1073,12 @@ internal sealed partial class MirBorrows
     }
 
     // The declared step from a reached holder (Writes' targets, ReadAt's declared keys): its state read at its root Type's guard
-    // (ReadHolder), and, where the call's writes compose (CallRetention.Composes, as rule 4 and H2 read it), E where the root Type's own
-    // storage holds storage its Type does not state (MirHolding.Unstated, whose write fact makes that guard Through) and the state
-    // carries Φ_E (SPEC 15.6.4, 5.7 Calls; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225, R4-M249). Such a content holds values the
-    // state does not list, any value of the holder's Origins or storage no Type states: its own mode lets the call write through it,
-    // and Φ_E, the holder's provenance, says that what it reaches may be storage the body does not own; Φ_W is the mode of what the
-    // body stored there. At the holder's tier (`via`), E at its Φ_E entry's (EscapedWay).
+    // (ReadHolder), and, where the call's writes compose (CallRetention.Composes, as the punned read and H2 read it), E where the root
+    // Type's own storage holds storage its Type does not state (MirHolding.Unstated, whose write fact makes that guard Through) and the
+    // state carries Φ_E (SPEC 15.6.4, 5.7 Calls; the owner's O-13 Q3 (a); DECISIONS BU-46, BU-225, R4-M249). Such a content holds values
+    // the state does not list, any value of the holder's Origins or storage no Type states: its own mode lets the call write through it,
+    // and Φ_E, the holder's provenance, says that what it reaches may be storage the body does not own; Φ_W is the mode of what the body
+    // stored there. At the holder's tier (`via`), E at its Φ_E entry's (EscapedWay).
     private void ReadDeclared(ulong held, int root, MirWrites guard, byte via)
     {
         this.ReadHolder(held, guard, via);
