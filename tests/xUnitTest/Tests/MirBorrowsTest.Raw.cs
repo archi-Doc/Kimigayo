@@ -1003,9 +1003,9 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // SPEC 15.6 (condition 5, D6; DECISIONS R4-M116 S2, S3, R-B2, B-B1): a pointer the contract ties to nothing reaches storage the body
-    // does not own: in a result's raw Field (hiddenInit, hiddenHolder, where make may also have put its own pointer and stored r through
-    // it, so the end of v's or t's storage destroys a Place that r's Loan covers: DECISIONS R4-M245, SPEC 15.6.4, 15.6.6, the owner's
-    // O-524 (a)), written into an input's raw Field by the call (fill, which may also
+    // does not own: in a result's raw Field (hiddenInit, hiddenHolder: the ends of v's and t's storage
+    // hold nothing, since S2-h3 removes make's own-pointer store; V, FIRST A2), written into an input's raw Field by the call (fill,
+    // which may also
     // store what a read through h carries, v's Loan, where h's untied pointer reaches); a pointer formed through a local that holds no
     // Loan stores y's Loan in that local, and a reference read from it carries the Loan (punCall: z is used after y = 5); a raw
     // argument's pointee is read through it into the result (snap). A pointer that addresses
@@ -1016,7 +1016,7 @@ public sealed partial class MirBorrowsTest
     public void AnUntiedPointerReachesStorageTheBodyDoesNotOwn()
         => Assert.Equal(
             [
-                "hiddenInit: y = 5", "hiddenInit: var v: i32 = 2", "hiddenHolder: y = 5", "hiddenHolder: var t = (5, y@ref)",
+                "hiddenInit: y = 5", "hiddenHolder: y = 5",
                 "filled: y = 5", "filled: var v: i32 = 2", "punCall: y = 5", "snap: y = 5",
             ],
             Problems(RawShapes + """
@@ -1093,9 +1093,8 @@ public sealed partial class MirBorrowsTest
     // the value in its target (replacedFieldBad, SPEC 15.7.3: the placed value's Loans are kept) err at `y@follow = 5`; their twins
     // without a read after it (localCellOk, replacedFieldOk) are valid (fail-before: dev 8784c091b accepted localCellBad and
     // replacedFieldBad). w's address enters the value by a body write, as in quietFieldOk: a constructor given it (localCellCtorBad,
-    // replacedFieldCtorBad, the filed localCellOk and replacedFieldOk) errs whether or not the storage is read, since Inq states its raw
-    // Field without an Origin, so the constructor may store w's address through its own pointer there (SPEC 5.7 Calls, 15.6.4; the
-    // owner's O-528 (a); DECISIONS R4-M241).
+    // replacedFieldCtorBad) is valid: Inq's raw Field without an Origin retains nothing the constructor stores through it (S2-h2/h3;
+    // V, FIRST A2).
     [Fact]
     public void AFieldOrPayloadRawLayerIsARawSource()
         => Assert.Equal(
@@ -1103,7 +1102,7 @@ public sealed partial class MirBorrowsTest
                 "tupleBad: y@follow = 5", "fieldBad: y@follow = 5", "payloadBad: y@follow = 5", "nestedBad: y@follow = 5", "genericBad: y@follow = 5",
                 "argumentBad: y@follow = 5", "rcFieldBad: y@follow = 5", "rcTupleBad: y@follow = 5", "arcFieldBad: y@follow = 5",
                 "arcTupleBad: y@follow = 5", "argRcFieldBad: y@follow = 5", "argRcTupleBad: y@follow = 5", "localCellBad: y@follow = 5",
-                "localCellCtorBad: y@follow = 5", "replacedFieldBad: y@follow = 5", "replacedFieldCtorBad: y@follow = 5",
+                "replacedFieldBad: y@follow = 5",
             ],
             Problems("""
                 struct Fq
@@ -1283,18 +1282,14 @@ public sealed partial class MirBorrowsTest
     // parameter reaches it from any local holder that keeps it, and a call storing x's Loan through the holder keeps it there: a raw local,
     // a Tuple, and a Tuple beside a direct part (whose own Loan the call may store there too, SPEC 15.6.4's per-argument letter, and
     // with it the Loan on y two reads through the Tuple's borrow, `t@uniq` -> t -> w, which 15.6.4's chain clause keeps, so y's storage
-    // end conflicts too). Valid: a value with no Loan of the body stored through the pointer read (noLoan). The twins with the pointer
-    // formed to a local holder that is dead after the call (formedLocal, formedTuple, formedMixed) are invalid too (A5 value redesign
-    // U3c): the written storage (c2, t.0) is a raw layer without an Origin, so the call may write its own pointer there and store x
-    // through it in storage the body does not own (SPEC 15.6.4's composition, example twoLayers; 5.7 Calls: also as a Tuple element),
-    // with what a chain of reads through the argument carries (the storage ends of v, w and y). Dev accepted them.
+    // end conflicts too). Valid: a value with no Loan of the body stored through the pointer read (noLoan), and the twins with the pointer
+    // formed to a local holder that is dead after the call (formedLocal, formedTuple, formedMixed): the written storage (c2, t.0) is a raw
+    // layer without an Origin, through which no call stores a pointer of its own (S2-h3; V, FIRST A2).
     [Fact]
     public void APointerReadFromStorageTheBodyDoesNotOwnReachesIt()
         => Assert.Equal(
             [
                 "viaUniqLocal: x = 5", "viaUniqTuple: x = 5", "viaUniqMixed: x = 5", "viaUniqMixed: var w: ref/i32 = y@ref", "viaUniqMixed: var y: i32 = 2",
-                "formedLocal: x = 5", "formedLocal: var v: i32 = 2", "formedTuple: x = 5", "formedTuple: var v: i32 = 2", "formedMixed: x = 5",
-                "formedMixed: var w: ref/i32 = y@ref", "formedMixed: var v: i32 = 3", "formedMixed: var y: i32 = 2",
             ],
             Problems(RawShapes + """
                 func storeThrough(c: uniq/(raw/(ref/i32 during a)), x: ref/i32 during a)
@@ -1364,17 +1359,16 @@ public sealed partial class MirBorrowsTest
     // (`y = 5`; adXm0 without h.1's), stXm keeps it after rr is replaced (the route is never read on the call's state) and mvXm beside
     // the move of c's prefix rr; and rrAi passes the outer reference itself, which passes no Deref, so r's value stays (`var x` and
     // `x@ref`). `var z` is the twins' own record on dev too; stXm's and mvXm's `var x` (a stored Reborrow used through one more Deref)
-    // is the open issue D-935 names. Their `var q` is q's storage end: RW states its raw Field without an Origin, so `RW.init(r: u)` may
-    // store u, q's shared Loan, through its own pointer there, where it may be used after every point (SPEC 5.7 Calls, 15.6.4, 15.6.6;
-    // G841c, the owner's O-524 (a)).
+    // is the open issue D-935 names. Their `var q` went with S2-h3: RW's raw Field without an Origin
+    // retains nothing `RW.init(r: u)` stores through it (V, FIRST A2).
     [Fact]
     public void AChainRowIsAReadThroughTheArgument()
         => Assert.Equal(
             ["swapRawBad: y = 5", "swapRawOwnBad: y = 5", "repRawBad: y = 5", "repTupBad: y = 5", "repTupRepl: y = 5",
                 "rr2tm: y@follow = 5", "rrAi: x@ref", "rrAi: var x = Writer.init(q: null)", "adXm: y = 5", "adXm: var z: i32 = 0",
                 "adXm0: y = 5", "adXm0: var z: i32 = 0", "adX2m: y = 5", "adX2m: var z: i32 = 0", "stXm: y = 5",
-                "stXm: var x = RW.init(r: v)", "stXm: var q: i32 = 3", "stXm: var z: i32 = 0", "mvXm: rr", "mvXm: y = 5",
-                "mvXm: var h = (x@uniq, v)", "mvXm: var x = RW.init(r: v)", "mvXm: var q: i32 = 3", "mvXm: var z: i32 = 0"],
+                "stXm: var x = RW.init(r: v)", "stXm: var z: i32 = 0", "mvXm: rr", "mvXm: y = 5",
+                "mvXm: var h = (x@uniq, v)", "mvXm: var x = RW.init(r: v)", "mvXm: var z: i32 = 0"],
             Problems("""
                 func usep<T>(p: raw/T) => ()
                 struct Writer
@@ -1785,8 +1779,8 @@ public sealed partial class MirBorrowsTest
     // reference stored twice; a04, d6arr, d7arr, d14, q1, q11, ps1, rbcv); elsewhere silent (G1301's open classes: prs, a pointer stored
     // twice, and prc2, a call's result whose raw layer states its Origin, `during r`, invalid or undecided by the text and accepted; bn1,
     // bn2, valid reads through a call's result, accepted; bn3 conflicts by 15.6.4). Where that layer states no Origin, as G1276 filed prc2
-    // and prc2v, the call may store through its own pointer there a value keeping o@ref's Loan, used after every point (15.6.4, 5.7 Calls;
-    // the owner's O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's
+    // and prc2v, the program is valid (S2-h2: a raw layer is no borrow; S2-h3: the call stores nothing through its own pointer there):
+    // MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's
     // (N10; pr1: not given); a plain address is a direct entry and gives it (pra). A Place past a dereference whose Type is no pointer and
     // holds none inline has no row (G1301 U0's (N-P); 5.7: read element by element), so its read carries its layer alone: nt1hr's
     // `*r : (i32, i32)`, r stored twice, is accepted; nt1hi's `*r`, holding a layer inline, is placed by r's fork, h2's store reaching
@@ -2042,16 +2036,14 @@ public sealed partial class MirBorrowsTest
     // argument read through itself, a lent result three raw layers deep, a popped, exchanged or swapped pointer whose pointee is replaced
     // after the call (SPEC 15.6.4's transfer rule keeps the chain), and a chain through E, the storage the body does not own, where an
     // earlier store left a holder's address (Φ_E read at a later step). Valid twins: the others with the result's use before `y = 5`,
-    // and viaEOk without the store. Four such twins (getRRROk, fRRROk, unlinkROk, lend3Ok) are invalid too (A5 value redesign U3c): the
-    // written storage (h2, h1, h3) is a raw layer without an Origin, so the call may write its own pointer there and store through it, in storage the body does not
-    // own, what a chain of reads through the argument carries (SPEC 15.6.4: "may retain every argument with what any chain of reads
-    // through it carries"; example twoLayers), which is used after every point, whatever the result's use; lend3's other argument
-    // (z@ref) is kept there as well, so z's storage end conflicts. Dev accepted them.
+    // and viaEOk without the store, among them getRRROk, fRRROk, unlinkROk and lend3Ok, and lend3's other argument (z@ref) is kept
+    // nowhere: the written storage (h2, h1, h3) is a raw layer without an Origin, which retains nothing a call stores through it
+    // (S2-h2/h3; V, FIRST A2).
     [Fact]
     public void AChainRowCarriesWhatAnyChainOfReadsThroughItsArgumentCarries()
         => Assert.Equal(
-            ["getRRRRepl: y = 5", "getRRROk: y = 5", "getRFRRepl: y = 5", "fRRRRepl: y = 5", "fRRROk: y = 5", "unlinkRBad: y = 5",
-                "unlinkROk: y = 5", "lend3Repl: y = 5", "lend3Repl: var z: i32 = 0", "lend3Ok: y = 5", "lend3Ok: var z: i32 = 0",
+            ["getRRRRepl: y = 5", "getRFRRepl: y = 5", "fRRRRepl: y = 5", "unlinkRBad: y = 5",
+                "lend3Repl: y = 5",
                 "popLateBad: y = 5", "popLateBadX: y = 5", "exchangeTwoBadX: y = 5", "swapTwoBad: y = 5", "viaEBad: y = 5"],
             Problems(RawShapes + ChainShapes + ChainForms));
 
@@ -2493,42 +2485,41 @@ public sealed partial class MirBorrowsTest
         Assert.All(new[] { calls, depth, cycle, vacuous, escaped, fan, sparse }, static x => Assert.True(Grows(x, 2.1), string.Join(", ", x)));
     }
 
-    // G415-N3 P1 (SPEC 15.6.4 item 1 and its composition, 5.7 Calls; DECISIONS R4-M249): a store writes storage the body does not own (E)
+    // G415-N3 P1 (SPEC 15.6.4 item 1, 5.7 Calls; DECISIONS R4-M249): a store writes storage the body does not own (E)
     // past a holder only where what it reads was reached through no shared layer (Φ_W), and the declared step keeps dev's E at a target
-    // it cannot place. A sibling part's raw layer is no storage a call through another part writes (r3SibAddrArrOk, r2SibArrOk); a call
-    // through the whole may write its own pointer there (r3SibAddrWholeBad, r2SibArrWholeBad); a stated layer's pointee is a declared-step
-    // target (r3Stated*); a raw layer at a reading key composes (p1rKeyedAddrBad, p1rOwnStepAddrBad, r2ArrRawBad), never past a shared
-    // one (r2ArrRawSharedOk, r2SibPastSharedOk). Labels from SPEC before any run (artifacts/units/g415n3/p1-labels.md, Revision 2 and the
+    // it cannot place. A sibling part's raw layer is no storage a call through another part writes (r3SibAddrArrOk, r2SibArrOk); since
+    // S2-h3 no call stores through a pointer of its own at a raw layer without an Origin, through the whole (r3SibAddrWholeBad,
+    // r2SibArrWholeBad) or at a reading key (p1rKeyedAddrBad, p1rOwnStepAddrBad, r2ArrRawBad; V, FIRST A2), as never past a shared one
+    // (r2ArrRawSharedOk, r2SibPastSharedOk); a stated layer's pointee is a declared-step target (r3Stated*). Labels from SPEC before
+    // any run (artifacts/units/g415n3/p1-labels.md, Revision 2 and the
     // reviewers' twins; the p1rOwnStep and p1dProbe records as Revision 1 corrected them after its run); "var v" is the conflict that ends
     // v's Loan.
     [Theory]
     [InlineData("r3SibAddrArrOk", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r3SibAddrArrUseBad", P1Sibling + "|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
-    [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
-    // SPEC labels {var y, z = 3}; var y2 is dev's, kept: a holder's state carries no positions, so the store through t.0 reads t's state
-    // whole (R4-M249's kept clause; its removal condition, U5).
-    [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
+    [InlineData("r3SibAddrWholeBad", P1Sibling + "|p1PutArrT2(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("r3SibAddrDerefBad", P1Sibling + "|p1PutRR(t.0@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r3StatedCellBad", P1Cell + "|var c = P1Cell<raw/(ref/i32)>.init(a@ref, h@raw)|c.put(z@ref)|z = 3", "var a: i32 = 1|var y: i32 = 1|z = 3")]
     [InlineData("r3StatedCellOk", P1Cell + "|var c = P1Cell<ref/i32>.init(a@ref, x@raw)|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubOk", P1Sub + "|c.put(z@ref)|z = 3", "")]
     [InlineData("r3StatedSubUseBad", P1Sub + "|c.put(z@ref)|z = 3|inspect(t@ref)", "z = 3")]
     [InlineData("r2SibArrOk", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArr(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r2SibArrUseBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArr(t.1@uniq, z@ref)|z = 3|inspect(t@ref)", "z = 3")]
-    [InlineData("r2SibArrWholeBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArrT(t@uniq, z@ref)|z = 3", "var y: i32 = 1|var y2: i32 = 5|z = 3")]
-    [InlineData("r2ArrRawBad", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutA(arr@uniq, z@ref)|z = 3", "var y: i32 = 1|z = 3")]
+    [InlineData("r2SibArrWholeBad", P1SiblingRaw + "|var a: Array<ref/i32> = [y2@ref]|var t = (h, a@move)|p1PutArrT(t@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("r2ArrRawBad", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutA(arr@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("r2ArrRawSharedOk", P1Addr + "|var arr: Array<raw/(ref/i32)> = [h]|p1PutAr(arr@ref, z@ref)|z = 3", "")]
     [InlineData("r2SibStatedOk", P1SiblingRaw + "|var t = (h, y2@ref)|p1PutR2(t.1@uniq, z@ref)|z = 3", "")]
     [InlineData("r2SibPastSharedOk", P1SiblingRaw + "|var t = (h@ref, y2@ref)|p1PutR2(t.1@uniq, z@ref)|z = 3", "")]
-    [InlineData("p1rKeyedAddrBad", P1Addr + "|p1Put(h@uniq, z@ref)|z = 3", "var y: i32 = 1|z = 3")]
-    [InlineData("p1rOwnStepAddrBad", P1Addr + "|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = x@raw|var y: i32 = 1|z = 3")]
+    [InlineData("p1rKeyedAddrBad", P1Addr + "|p1Put(h@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("p1rOwnStepAddrBad", P1Addr + "|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     // h read from a parameter past a shared layer: its pointee keeps the parameter's Origin o, so the store of z's borrow is refuted at the
     // read (UnsatisfiedOriginRelation_Kd), and h is still a node through the Array element's Borrow layer.
-    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = r@follow@follow|r@follow@follow UnsatisfiedOriginRelation_Kd|z = 3", "s: uniq/(raw/(ref/i32 during o))")]
-    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "var h: raw/(ref/i32) = s@follow|s@follow UnsatisfiedOriginRelation_Kd|z = 3", "s: ref/(raw/(ref/i32 during o))")]
+    [InlineData("p1rOwnStepShLoanBad", "var z: i32 = 2|let r = s@ref|var h: raw/(ref/i32) = r@follow@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "r@follow@follow UnsatisfiedOriginRelation_Kd", "s: uniq/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("p1rOwnStepParamBad", "var z: i32 = 2|var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|p1Put7(arr@uniq, z@ref)|z = 3", "s@follow UnsatisfiedOriginRelation_Kd", "s: ref/(raw/(ref/i32 during o))")] // I (the refuted relation at the read stays); `var h` and `z = 3` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     // P1-d's row: a Deep holder d with Φ_W beside h. s's slot is {Φ_E} (a `ref/` parameter), so E is reached only by h's own pointer with
     // its layer's record, and d's left-out step would write E with all it carries: p1St2(t@uniq)'s limit, a record added on a program dev
     // rejects (dev wrote E past h through s's Φ_W).
-    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd|p1St2(t@uniq) OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")]
+    [InlineData("p1dProbe", "var h: raw/(ref/i32) = s@follow|var arr: Array<uniq/(raw/(ref/i32))> = [h@uniq]|var d = (w, " + P1Nest + ")|var t = (arr@uniq, d@uniq)|p1St2(t@uniq)", "var d = (w, " + P1Nest + ") OwnershipDepthLimit_Kd|p1St2(t@uniq) OwnershipDepthLimit_Kd", "s: ref/(raw/(ref/i32 during o)), w: uniq/i32 during k")] // The two limits stay; `var h`, `var arr` and `var d` go: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     public void AStoreWritesUnownedStorageOnlyPastWhatNoSharedLayerReaches(string id, string lines, string expected, string parameters = "")
         => Assert.Equal(OwnStepExpected(id, expected), P1Problems(id, parameters, lines));
 

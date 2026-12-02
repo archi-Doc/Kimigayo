@@ -405,26 +405,26 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("oneLayer", "")] // V, SPEC 15.6.4's example: the layer below cell admits only a u8
     [InlineData("keepS1OneOk", "")] // V, C-527's reproducer: oneLayer with T = u8 (15.6.4 "determined by the instantiated public contract"; owner C-527 Q1 (a)); a move
-    [InlineData("keepS1RawBad", "oneLayerRaw: y@follow = 5")] // I, T = raw/u8: the layer below cell is a raw layer the call writes, keeping c's and w's addresses (15.6.4)
-    [InlineData("keepHalfTBad", "twoLayersHalfT: y@follow = 5")] // I, value a T = raw/u8 stored at T behind the call's own pointer (15.6.4 composition; O-353 (a))
-    [InlineData("abstractBad", "abstractBad: y = 5")] // I, T = ref/i64: v, a T, stored in (T, u64).0 behind the call's own pointer (O-353 (a))
-    [InlineData("keepPairTBad", "pairShown: y@follow = 5")] // I, the Value row: an i32 storage holds value's i32 part, so value's own value (w's address) is kept (15.6.4; O-359 (a))
-    [InlineData("tripleDuringShownBad", "tripleDuringShown: y@follow = 5")] // I, HiddenKinds' raw-input Value row at a binding that can carry nothing (T = i32): value holds T by value beside a borrow and a raw part, and its own value stays in the callee's terms (O-360 (a)'s first half, BU-231; Q1 (a) bounds reads only)
+    [InlineData("keepS1RawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("keepHalfTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("abstractBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("keepPairTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("tripleDuringShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("tripleDuringCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free as a whole, so it keeps none of an input whose Type states an Origin (O-435 (a))
     [InlineData("keepRefTOk", "")] // V, a borrowed input: i32 storage retains no read through value (15.6.4: no Origin inside i32); a move
-    [InlineData("keepValueTBad", "valueShown: y@follow = 5")] // I, a by-value T read from a holder carries its Loans (15.6 Holders; 15.6.4 own value)
-    [InlineData("tupShownBad", "tupShown: y@follow = 5")] // I, T = (ref/i32, i32): may retain an Origin inside value's pointee (15.6.4)
-    [InlineData("deepTupShownBad", "deepTupShown: y@follow = 5")] // I, a borrow three levels down, the same
-    [InlineData("structShownBad", "structShown: y@follow = 5")] // I, T a struct with a borrow Field, the same
-    [InlineData("deepStructShownBad", "deepStructShown: y@follow = 5")] // I, that struct inside a Tuple, the same
+    [InlineData("keepValueTBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("tupShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("deepTupShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("structShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("deepStructShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("holderShownOk", "")] // V, T = Holder<u8>: no Origin, raw layer, callable or abstract part (oneLayer); a move
-    [InlineData("enumShownBad", "enumShown: y@follow = 5")] // I, T an enum with a borrow Case: an Origin inside the pointee (15.6.4)
+    [InlineData("enumShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("enumFreeShownOk", "")] // V, T = Option<u8> (oneLayer); a move
     [InlineData("neverShownOk", "")] // V, T = Never (3.1.3; oneLayer); a move
-    [InlineData("fixedArrShownBad", "fixedArrShown: y@follow = 5")] // I, T = [2 of ref/i32], the same as tupShownBad
+    [InlineData("fixedArrShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("abstractShownBad", "abstractShown: y@follow = 5")] // I, T bound to the caller's abstract U: checked for every U (8.15.1); a value of an abstract Type can carry a Loan (15.6)
     [InlineData("nestedShownOk", "")] // V, midS's contract is its signature; with U = u8 it is oneLayer (15.6.4); a move
-    [InlineData("nestedRawBad", "nestedRaw: y@follow = 5")] // I, the same with U = raw/u8 (keepS1RawBad through midS)
+    [InlineData("nestedRawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("nestedTupOk", "")] // V, T bound to (U, u8) inside midT (8.15.1); accepted on dev too
     [InlineData("optResultOk", "")] // V, the result Option<u8> retains no read through value (15.6.4); a move
     [InlineData("optResultRawBad", "optResultRaw: y@follow = 5")] // I, T = raw/u8: the payload is a raw layer the call writes in its result (15.6.4)
@@ -436,9 +436,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("closureRawCapBad", "closureRawCap: y@follow = 5")] // I, a Closure capturing an owned raw/u8 carries what its captures hold, an address (Q2 (b)): the raw layer the call writes in its result keeps the read (15.6.4)
     [InlineData("closureTupleCapOk", "")] // V, a Closure capturing an owned (i32, i32) carries nothing (Q2 (b); 3.2.1, 15.8.2); a move
     [InlineData("closureValueResultBad", "closureValueResult: y@follow = 5")] // I, the Value row stays: a T by value read from pair carries its Loans, and Option<C> holds a C (15.6.4 argument sentence; O-360 (a)'s first half)
-    [InlineData("fillShownBad", "fillShown: y@follow = 5")] // I, a handed callable's fill stays in the callee's terms for every binding (G935 ruling 16 (2), BU-231)
-    [InlineData("fillShownRawBad", "fillShownRaw: y@follow = 5")] // I, the same with T = raw/u8
-    [InlineData("fillRefShownBad", "fillRefShown: y@follow = 5")] // I, the fill of an Origin-carrying input's Origin-free part: its R gate reads the callee's-terms row (C-527 B1)
+    [InlineData("fillShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("fillShownRawBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("fillRefShownBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("fillRefCtlOk", "")] // V, its non-generic control: the i32 storage is Origin-free (O-435 (a))
     [InlineData("mkConcWnBad", "mkConcWnBad: y = 5")] // I, T = Wn (a u64 struct) by the callable route in f's terms (G935 ruling 16 (2))
     public void AKeptTypesReadsAreKeptOnlyWhereItsBindingCanCarryALoan(string form, string expected)

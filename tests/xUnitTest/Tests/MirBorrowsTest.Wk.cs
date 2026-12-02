@@ -439,10 +439,9 @@ public sealed partial class MirBorrowsTest
     // An address names its Place as a Loan does (SPEC 5.2.1 condition 1, 15.6 Addresses; PLAN G667a): x holds the addresses of h.0 and
     // h.2, of two Types, and putPast writes v (r's Loan) into h.0 past x's first element, so h's holder takes the Reached entry of h.0's
     // Type and keeps r's Loan. A control row: dev's address, which named h by its whole Type, kept it too. The twin with the use first
-    // (twoTypesPastOk) is invalid as well (A5 value redesign U3c): x.0 and, through x.1, h.2 are raw layers without an Origin in storage
-    // putPast writes, so it may write its own pointer there and store v through it in storage the body does not own, used after every
-    // point (SPEC 15.6.4's composition, example twoLayers; 5.7 Calls: also as a Tuple element); dev accepted it.
-    [InlineData("partAddress", "twoTypesPastBad: kk = 2 1|twoTypesPastOk: kk = 2 1")]
+    // (twoTypesPastOk) is valid, as on dev: x.0 and, through x.1, h.2 are raw layers without an Origin, which retain nothing putPast
+    // stores through them (S2-h2/h3; V, FIRST A2).
+    [InlineData("partAddress", "twoTypesPastBad: kk = 2 1")] // twoTypesPastOk's `kk = 2` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     public void ACallKeepsTheArgumentByTheStoragesTypeWhateverItsPosition(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 

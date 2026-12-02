@@ -3085,12 +3085,10 @@ public sealed partial class MirBorrowsTest
     // (5.2.1 Retained dependencies), and stores spare where that pointer points, other's holder, in either layout. Whether other is
     // live at kk = 2 then rests on the write, so the check is a located Unsupported_Kd (closureMixedRests; closurePtrBad, whose only
     // part every layout puts the write on, is limit (a)'s); where other is used later, the conflict holds in either layout
-    // (closureMixedLiveBad) (PLAN G775), and so where the call reaches the written holder through a fresh Loan without Φ_M, a decided
-    // entry, at whose tier its own pointer's write lands (borrowedTupleRests; DECISIONS R4-M252). Without the write the call is invalid as well (closureMixedNoWriteOk,
-    // selfStoreNoWriteOk; A5 value redesign U3c): the `let` capture q's layer is one the Closure states in its own Fields (SPEC 5.7 Calls,
-    // the owner's O-254 Q1 D), so through it the call may store what a raw layer it writes retains; `other`, which it writes, is a raw
-    // layer without an Origin, so the call may write its own pointer there and store spare, or keep other's address, in storage the body
-    // does not own (15.6.4's composition). The same holds
+    // (closureMixedLiveBad) (PLAN G775). Where the call reaches the written holder through a fresh Loan without Φ_M (borrowedTupleRests),
+    // S2-h3 removes the call's own-pointer write, and the rested pun entry leaves the located Unsupported_Kd until A4 (V, FIRST A2).
+    // Without the write the call is valid (closureMixedNoWriteOk, selfStoreNoWriteOk): `other`, a raw layer without an Origin the call
+    // writes, retains nothing stored through it (S2-h2/h3; V, FIRST A2). The same holds
     // for a location's own store into a holder used after it only through such a write: storing into other a pointer carrying a Loan of
     // other and writing other is valid in every layout (5.2.1: a self-link; 5.5), at most the limit, never a Language error
     // (selfStoreRests); with other's address in storage the body does not own it conflicts (selfStoreEscBad). A decided route stays
@@ -3118,14 +3116,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("otherTypeRests", "otherTypeRests: kk = 2 Unsupported_Kd")]
     [InlineData("otherTypeCallRests", "otherTypeCallRests: kk = 2 Unsupported_Kd")]
     [InlineData("closureMixedRests", "closureMixedRests: kk = 2 Unsupported_Kd")]
-    [InlineData("closureMixedNoWriteOk", "closureMixedNoWriteOk: kk = 2")] // Invalid without the pun write (U3c; SPEC 5.7 Calls, the owner's O-254 Q1 D).
+    [InlineData("closureMixedNoWriteOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("closureMixedLiveBad", "closureMixedLiveBad: kk = 2")]
     [InlineData("closurePtrBad", "closurePtrBad: kk = 2 Unsupported_Kd")]
-    [InlineData("borrowedTupleRests", "borrowedTupleRests: kk = 2")] // Reached through `h@uniq`, a fresh Loan without Φ_M (DECISIONS R4-M252).
+    [InlineData("borrowedTupleRests", "borrowedTupleRests: kk = 2 Unsupported_Kd")] // V by S2-h3: the call's own-pointer cause goes, and the rested pun entry (A4's S2-h17 to h19) leaves a located Unsupported_Kd until A4, FIRST A2.
     [InlineData("selfStoreRests", "selfStoreRests: other = r@follow@raw@raw/u8 Unsupported_Kd")]
     [InlineData("selfStoreEscBad", "selfStoreEscBad: other = r@follow@raw@raw/u8")]
     [InlineData("selfStoreNoEscOk", "")]
-    [InlineData("selfStoreNoWriteOk", "selfStoreNoWriteOk: other = r@follow@raw@raw/u8")] // Invalid without the pun write (U3c; as closureMixedNoWriteOk).
+    [InlineData("selfStoreNoWriteOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("viasRestedFirstBad", "viasRestedFirstBad: kk = 2")]
     [InlineData("viasDecidedFirstBad", "viasDecidedFirstBad: kk = 2")]
     [InlineData("ownRestedViasBad", "ownRestedViasBad: kk = 2")]
@@ -3239,8 +3237,8 @@ public sealed partial class MirBorrowsTest
     // at each tier that reaches it (MirBorrows.Reach's Reads): t, first reached rested through vU (a read through the punned g.1), is
     // read on decided where y reaches it, so t2 past it receives the call's store decided and conflicts in every layout
     // (walkOrderDecidedBad; walkOrderShapeBad, RestedEntriesScaleLinearly's shape at n = 1, where x0's decided entry is reached only after
-    // the rested reach of t0); without t2's later use the call's own pointer, written at the decided node y reaches t through, takes that
-    // node's tier (S5 (c)) and stores spare in storage the body does not own: the conflict too (walkOrderRests, SPEC 15.6.4); each Ok
+    // the rested reach of t0); without t2's later use, S2-h3 removes the call's own-pointer
+    // write and the rested reach leaves the located Unsupported_Kd until A4 (walkOrderRests; V, FIRST A2); each Ok
     // twin, spare null, is valid. The design review's twins: a receipt through the punned pointer is decided (rcvM*), Chain
     // carries past a holder whose state holds Φ_M (chainPastM*; its Rests twin reads through it), and a call through it may retain hh's
     // value, which carries r's Loan, in storage the body does not own (SPEC 15.6.4), which Through's Φ_M clause rests, the allowed
@@ -3264,7 +3262,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("cutHolderFirstOk", "")]
     [InlineData("walkOrderDecidedBad", "walkOrderDecidedBad: kk = 2")]
     [InlineData("walkOrderDecidedOk", "")]
-    [InlineData("walkOrderRests", "walkOrderRests: kk = 2")] // OwnPointer's write at its decided node (S5 (c)); limit (a) is keepU's.
+    [InlineData("walkOrderRests", "walkOrderRests: kk = 2 Unsupported_Kd")] // V by S2-h3: the call's own-pointer cause goes, and the rested pun entry (A4's S2-h17 to h19) leaves a located Unsupported_Kd until A4, FIRST A2. Limit (a) is keepU's.
     [InlineData("walkOrderRestsOk", "")]
     [InlineData("walkOrderShapeBad", "walkOrderShapeBad: kk = 2")]
     [InlineData("walkOrderShapeOk", "")]
@@ -3555,7 +3553,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("placedStatedFirstNoneOk", "placedStatedFirstNoneOk: kk = 2 Unsupported_Kd")]
     // I (route M, 15.6 Holders), the store at the unstated q: the same arm; at kk = 2 and at slot, as unknownMixedBad, decided past the
     // pun through E's decided Φ_E entry of the call-built mx (15.6.4; DECISIONS R4-M252).
-    [InlineData("placedUnstatedFirstBad", "placedUnstatedFirstBad: kk = 2; placedUnstatedFirstBad: var slot: raw/u8 = null")]
+    [InlineData("placedUnstatedFirstBad", "placedUnstatedFirstBad: kk = 2; placedUnstatedFirstBad: var slot: raw/u8 = null Unsupported_Kd")] // I until B1a (rule A, S1-h12); S2-h3 removes its decided call-result cause, so its Language record becomes a located Unsupported_Kd at the rested pun entry until A4 (a counted record-selection move), FIRST A2.
     [InlineData("viaParamQBad", "viaParamQBad: kk = 2; viaParamQBad: var slot: raw/u8 = null")] // I, mx.q holds a parameter's pointer
     [InlineData("viaParamQPOk", "viaParamQPOk: kk = 2; viaParamQPOk: var slot: raw/u8 = null")] // I, mx.p carries it
     [InlineData("viaCarriedPinOk", "")] // V, every layer stated: f leaves at pin.p only what a admits

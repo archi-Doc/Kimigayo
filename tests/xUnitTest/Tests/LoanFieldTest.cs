@@ -135,9 +135,8 @@ public class LoanFieldTest
             code);
 
     // A covariant view keeps a raw/() address beside its Loan Field and converts the address just before an access. The view is made
-    // from a parameter's borrow: made from a local's, the end of the local's storage would conflict, since Window states its raw Field
-    // without an Origin and its constructor may store the borrow through its own pointer there (SPEC 5.7 Calls, 15.6.4, 15.6.6; the
-    // owner's O-528 (a); MirBorrowsTest's loanFieldWindowBad).
+    // from a parameter's borrow; made from a local's it is valid too, since its constructor stores nothing through its own pointer at
+    // Window's raw Field (SPEC 15.6.4 as S2 h3 revises it; MirBorrowsTest's loanFieldWindowBad).
     [Fact]
     public void ACovariantViewAccessesThroughItsAddress()
     {

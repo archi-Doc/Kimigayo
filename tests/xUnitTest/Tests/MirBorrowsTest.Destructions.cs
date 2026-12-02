@@ -769,11 +769,9 @@ public sealed partial class MirBorrowsTest
     // used after every point: a later write of y errs at the write, and with no write at y's storage end (its declaration, as A5 locates
     // a storage end). One row per rule and site, each Bad with a valid twin where SPEC gives one:
     // - Drop at `=`: localBad (also localDrop2Bad, reset and k2's resetSpecBad, the same source); localReachBad uses slot first and errs
-    //   all the same by the whole-holder text (as Raw's viaOk); quietCtorBad errs at its construction, not at a drop (Quiet has none):
-    //   Quiet.init may put its own pointer in p and store q through it in storage the body does not own (15.6.4 "a nominal Type's Fields
-    //   included", the owner's O-365 (a); DECISIONS R4-M245); so does quietCtorU8Bad, whose p is a raw/u8: p is a layer QuietU8 states, and
-    //   through such a layer the call may store what a raw layer it writes retains, whatever its pointee (SPEC 5.7 Calls and its example
-    //   throughField; R4-M241); quietFieldOk is the valid twin for the destruction rule: the constructors receive only null, w's address
+    //   all the same by the whole-holder text (as Raw's viaOk); quietCtorBad and quietCtorU8Bad (p a raw/u8) are valid, with no drop (Quiet
+    //   has none): Quiet.init stores nothing through a pointer of its own at p, a raw layer without an Origin (S2-h3; V, FIRST A2);
+    //   quietFieldOk is the valid twin for the destruction rule: the constructors receive only null, w's address
     //   enters x by a body write and the old x is replaced without a drop; nullQOk's drop stores null; statedBad and
     //   statedSlotBad: WriterS's stated raw layers reach only the slot its Loan names, so the drop's store into that holder decides `y = 5`
     //   (their difference); the store retains as the borrow `slot@uniq` would (5.7 Calls), with its own Loan by the per-argument rule, so
@@ -813,8 +811,8 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("localBad", "localBad: y = 5")] // Drop at `=`
     [InlineData("localReachBad", "localReachBad: y = 5")] // Drop at `=`
-    [InlineData("quietCtorBad", "quietCtorBad: y = 5")] // Drop at `=`, no drop: the construction's own pointer at p (O-365 (a))
-    [InlineData("quietCtorU8Bad", "quietCtorU8Bad: y = 5")] // Drop at `=`, no drop: the construction's own pointer at p, a layer QuietU8 states (SPEC 5.7 Calls)
+    [InlineData("quietCtorBad", "")] // Drop at `=`, no drop: V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("quietCtorU8Bad", "")] // Drop at `=`, no drop: V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("quietFieldOk", "")] // Drop at `=`, no drop: w's address enters x by a body write
     [InlineData("nullQOk", "")] // Drop at `=`
     [InlineData("statedBad", "statedBad: y = 5; statedBad: usep(slot); statedBad: var spare: raw/u8 = null; statedBad: var slot: raw/u8 = null")] // Drop at `=`, stated raw layers; the storage ends are true records (5.7 Calls: a stated layer keeps what it admits; D-757)

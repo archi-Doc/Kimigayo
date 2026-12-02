@@ -1287,8 +1287,9 @@ public sealed partial class MirBorrowsTest
     // Item>` is `BaseI<raw/u8>`, completed before the mark) and a store into the Field such a base clause holds (derf, as its twin derg,
     // each a moved parameter), a holder whose declaration writes the subject's argument (hh2, also through a condition, hhc), a nested
     // binding (nest: `Item is S.Item`) and an enum subject (esrc). An enum holder's Case payload completes as a Field does, so `EH<Src>`'s
-    // verdict is its written twin ER's (eh, er: `z = 5` errs, DECISIONS R4-M241's rule 4, the owner's O-373 (a): through A's payload layer,
-    // which the declaration states, `put` may store what a raw layer it writes retains, 5.7 Calls). Where the parameter's Type expression writes the subject's
+    // verdict is its written twin ER's (eh, er: both valid, since S2-h3 removes `put`'s store
+    // through A's payload layer of what a raw layer it writes retains; V, FIRST A2). Where the parameter's Type expression writes the
+    // subject's
     // argument and the binding is that argument (`Item is T`), the layer is the parameter's, so the store holds no Loan, as for its twin
     // Wrap<raw/u8> (src2, hpair2, nest2, hc, eh2). The old path, which read AdtDef's view, gave each form its twin's record (none: it
     // accepted the stated forms, DECISIONS BU-46) until R6-check H10b deleted it.
@@ -1399,7 +1400,7 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(
             [
                 "derf: z = 5", "derg: z = 5", "ha: z = 5", "ha2: z = 5", "hha: z = 5", "inh: z = 5", "derq: z = 5", "hh2: z = 5", "hhc: z = 5",
-                "nest: z = 5", "esrc: z = 5", "eh: z = 5", "er: z = 5", "hsrc: z = 5",
+                "nest: z = 5", "esrc: z = 5", "hsrc: z = 5",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
         var old = MinimalEmissionTest.Analyze(source);
@@ -2010,11 +2011,9 @@ public sealed partial class MirBorrowsTest
     // erred at `z = 5`. The exclusive routes still write: the exclusive part's holder read after (ss8m, ss8vb), an exclusive and a shared
     // Loan on parts of one holder (ss8g, by value ss8gv; shared at the first step and exclusive past h, r1a), w's plain address (ss8a; one
     // level down through r1cv's callee, r1c), an exclusive Loan past a holder beside a shared one (ss8c) and the holder a second argument
-    // reaches exclusively (ss8two); a write while s's Loan lives errs (ss8w). r1cv, whose q addresses another holder, is invalid too (A5
-    // value redesign U3c): t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage stp writes, so stp may write its
-    // own pointer there and store v through it in storage the body does not own, used after every point (SPEC 15.6.4's composition,
-    // example twoLayers; 5.7 Calls: also as a Tuple element; dev accepted it), and that storage keeps what a chain of reads through t
-    // carries, so the storage ends of the holders it names conflict (r1c's and r1cv's; SPEC 23.1.2).
+    // reaches exclusively (ss8two); a write while s's Loan lives errs (ss8w). r1cv, whose q addresses another holder, is valid, as on
+    // dev, and r1c's storage ends hold nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage stp writes,
+    // which retains nothing stp stores through it (S2-h2/h3; V, FIRST A2).
     // PLAN G935 (the owner's O-360 (a)): `putAny<U, V>(t: uniq/U,
     // v: V)` and `putTwo<U, V, W>(t: U, u: uniq/V, v: W)` store v nowhere in their own terms (`*t`, `*u` are storage of the callee's own
     // U or V, which holds no V or W), so `z = 5` no longer errs in ss8two (valid as a whole: `*u` is putTwo's own V). But a holder that
@@ -2028,12 +2027,8 @@ public sealed partial class MirBorrowsTest
     // used after), has only it. The valid ss8, ss8s and ss8mv are valid before this rule is read. The rule's two directions are kept by
     // the concrete twins, whose callee writes the Tuple Type in its own signature (putAnyV's by-value rows still read the binding):
     // cs8s (no raw layer in `*t`) and the by-value cs8vr and cs8mvr (stAV and stMV write no layer of the caller's storage, and their
-    // t.0 is w's address read through the shared s) are valid; cs8m, cs8g, cs8a, cs8c, cs8two and cr1a err at `z = 5`, and cs8m and
-    // cs8a also at the storage ends of the holders the callee's storage keeps, as r1c and r1cv (independent records, SPEC 23.1.2). A callee taking
-    // such a Tuple through `uniq` with a raw layer without an Origin in `*t` is no valid twin: it may write its own pointer at t.0 and
-    // store v through it in storage the body does not own (SPEC 15.6.4's composition and its twoLayers example; 5.7 Calls "also as a
-    // Tuple element"). Those programs (the `uniq` forms of cs8vr and cs8mvr, and this test's older r1cv, which the A5 chain relabels)
-    // are rejected only with the chain's reader (PLAN G935's class 1 list), so no row here expects one accepted beyond r1cv.
+    // t.0 is w's address read through the shared s) are valid; cs8m, cs8g, cs8a, cs8c, cs8two and cr1a err at `z = 5`; the storage
+    // ends cs8m and cs8a also had went with S2-h3 (V, FIRST A2).
     [Fact]
     public void AStoreWritesNoHolderOnlyASharedLoanNames()
     {
@@ -2345,10 +2340,9 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(
             [
                 "ss8m: z = 5", "ss8m: inspect(v)", "ss8vb: z = 5", "ss8g: z = 5", "ss8g: g", "ss8gv: z = 5", "ss8a: z = 5", "ss8c: z = 5",
-                "ss8c: inspect(v)", "r1a: z = 5", "r1a: g", "r1c: z = 5", "r1c: var q: (raw/(ref/i32), i32) = (w@raw, 0)", "r1c: var w: ref/i32 = x@ref",
-                "r1c: var x = 1", "r1cv: z = 5", "r1cv: var q: (raw/(ref/i32), i32) = (u@raw, 0)", "r1cv: var w: ref/i32 = x@ref", "r1cv: var y = 2",
-                "r1cv: var x = 1", "ss8w: w = y@ref", "cs8m: z = 5", "cs8m: inspect(v)", "cs8m: var v: ref/i32 = y@ref", "cs8m: var w: ref/i32 = x@ref",
-                "cs8m: var y = 2", "cs8m: var x = 1", "cs8g: z = 5", "cs8g: g", "cs8a: z = 5", "cs8a: var w: ref/i32 = x@ref", "cs8a: var x = 1", "cs8c: z = 5",
+                "ss8c: inspect(v)", "r1a: z = 5", "r1a: g", "r1c: z = 5",
+                "ss8w: w = y@ref", "cs8m: z = 5", "cs8m: inspect(v)",
+                "cs8g: z = 5", "cs8g: g", "cs8a: z = 5", "cs8c: z = 5",
                 "cs8c: inspect(v)", "cs8two: z = 5", "cr1a: z = 5", "cr1a: g", "hidRefBad: z = 5", "hidRefBad: inspect(w)", "hidRefEarlyOk: inspect(w)",
                 "hidRefNestBad: z = 5", "hidRefNestBad: inspect(w)", "hidRefDirectBad: z = 5", "hidRefDirectBad: inspect(w)",
             ],

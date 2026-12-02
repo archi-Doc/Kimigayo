@@ -4,19 +4,67 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5's rule 4 at a call's result (DECISIONS R4-M245; SPEC 15.6.4 "a raw layer that the call may write, in its result, a
-/// nominal Type's Fields included, ... reaches storage the body does not own", 5.7 Calls; the owner's O-365 (a) and O-524 (a)): where the
-/// call composes, it may write its own pointer at a raw layer without an Origin of its result and store through it at the next layer,
-/// in storage the body does not own, what that layer's entry of the result's record keeps; a value stored there may be used after
-/// every point, whether the result is used, discarded or passed on. A layer the result's Type expression writes (a bare raw result, a
-/// Tuple or array element, an Option payload, a Type argument an instance's Field holds) bounds that store to what its pointee admits;
-/// through a layer the result's declaration states (a nominal Type's Field or Case payload) the call may store what a raw layer it
-/// writes retains, whatever its pointee (SPEC 5.7 Calls and its example throughField; DECISIONS R4-M241). A layer behind a borrow in
-/// the result is lent, not written. The
-/// rows are the unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the records the head gives
-/// (SPEC 23.1.2).</summary>
+/// <summary>A call's result at its raw layers (SPEC 15.6.4 and 5.7 Calls as S2 h3 revises them, raw C plan unit A2): a call stores
+/// nothing through a pointer of its own at a raw layer without an Origin of its result, so a result holds a value through a raw layer
+/// only at an owning raw layer's pointee, and a raw layer the result's Type expression writes or its declaration states (a Tuple or
+/// array element, an Option payload, a Type argument an instance's Field holds, a nominal Type's Field or Case payload) keeps nothing
+/// of the call's inputs in storage the body does not own, whether the result is used, discarded or passed on. A safe layer of the
+/// result (a `uniq` or `ref` layer) keeps what it carries while the result is used (kr2u). A layer behind a borrow in the result is
+/// lent, not written. A record Binding's raw retention gives stays until S2 h2 removes it (B1a: prc2Bad's `o`). The rows are the
+/// unit's coverage table, each labelled from SPEC (I invalid, V valid) before any run, with the records the head gives (SPEC
+/// 23.1.2).</summary>
 public sealed partial class MirBorrowsTest
 {
+    // SPEC 5.6's Buffer and BufferView in S1 E12's text (the raw C corpus's e12-buffer and e12-view).
+    private const string E12Buffer = """
+        public struct Buffer<T>
+            internal let data: raw/T during self
+            internal var length: isize
+            let capacity: isize
+
+            public init(capacity: isize)
+                unsafe => self.data = Raw.allocate<T>(capacity)
+                self.length = 0
+                self.capacity = capacity
+
+            public func push(self: uniq/Self, value: T)
+                require self.length < self.capacity else => $abort("Buffer is full")
+                unsafe => Raw.initialize(self.data + self.length, value@move)
+                self.length += 1
+
+            public func get(self: ref/Self, index: isize) -> ref/T
+                require 0 <= index and index < self.length else => $abort("Index out of range")
+                unsafe => return self.data[index]@ref
+
+            public func items(self: ref/Self) -> Slice<T>
+                unsafe => return Raw.slice(self.data, self.length)
+
+            public func view(self: ref/Self) -> BufferView<T>
+                return BufferView<T>.init(self)
+
+            drop
+                let data = self.data
+                while self.length > 0
+                    self.length -= 1
+                    unsafe => _ = data[self.length]@move
+                unsafe => Raw.release(data)
+
+        public struct BufferView<T> {source}
+            let loan: Loan<ref/Buffer<T> during source>
+            let data: raw/T
+            let length: isize
+
+            internal init(buffer: ref/Buffer<T> during source)
+                self.data = buffer.data
+                self.length = buffer.length
+                self.loan = Loan.init(buffer)
+
+            public func get(self: ref/Self, index: isize) -> ref/T during self.source
+                require 0 <= index and index < self.length else => $abort("Index out of range")
+                unsafe => return self.data[index]@ref
+
+        """;
+
     private static readonly Dictionary<string, string> CallResultForms = new()
     {
         ["resultTwoBad"] = """
@@ -327,49 +375,121 @@ public sealed partial class MirBorrowsTest
                 let window = Window<i32>.init(numbers@ref)
                 require window.get(2) == 30 else => $abort("element")
             """,
+        ["kr1"] = """
+            func split(t: uniq/(ref/i32 during b) during a, x: ref/i32 during b) -> (raw/u8, uniq/(ref/i32 during b) during a) => (null, t)
+            func kr1()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = y@ref
+                let r = split(s@uniq, z@ref)
+                z = 5
+            """,
+        ["op1"] = """
+            func put(t: uniq/((raw/u8, ref/i32 during b)) during a, x: ref/i32 during b) => ()
+            func op1()
+                var y: i32 = 1
+                var z: i32 = 0
+                var tt: (raw/u8, ref/i32) = (null, y@ref)
+                put(tt@uniq, z@ref)
+                z = 5
+            """,
+        ["kr2"] = """
+            func split(t: uniq/(ref/i32 during b) during a, x: ref/i32 during b) -> (raw/(raw/u8), uniq/(ref/i32 during b) during a) => (null, t)
+            func kr2()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = y@ref
+                let r = split(s@uniq, z@ref)
+                z = 5
+            """,
+        ["kr2u"] = """
+            func split(t: uniq/(ref/i32 during b) during a, x: ref/i32 during b) -> (raw/(raw/u8), uniq/(ref/i32 during b) during a) => (null, t)
+            func inspect<T>(value: T) => ()
+            func kr2u()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = y@ref
+                let r = split(s@uniq, z@ref)
+                z = 5
+                inspect(r@move)
+            """,
+        ["e12Buffer"] = E12Buffer + """
+            func example()
+                var x: i32 = 1
+                var b = Buffer<ref/i32>.init(capacity: 1)
+                b.push(x@ref)
+                let v = b.view()
+                _ = v.get(0)
+            """,
+        ["e12View"] = E12Buffer + """
+            func example()
+                var b = Buffer<i32>.init(capacity: 1)
+                b.push(1)
+                let v = b.view()
+                _ = v.get(0)
+            """,
     };
 
     [Theory]
-    [InlineData("resultTwoBad", "resultTwo: y@follow = 5")] // I: mk2 may write its own pointer at the result's raw layer and store value (w's address) through it in E (15.6.4 composition at the result)
+    [InlineData("resultTwoBad", "")] // V by S2 h3 (was I by the composition at the result): mk2 stores nothing through its own pointer at the result's raw layer
     [InlineData("resultOneOk", "")] // V, its twin: the next layer is u8 (oneLayer); r unused below
-    [InlineData("resultStructBad", "resultStruct: y@follow = 5")] // I, the same at a nominal Type's result Field (15.6.4 "a nominal Type's Fields included")
-    [InlineData("resultStructU8Bad", "resultStructU8: y@follow = 5")] // I, the Field a raw/u8: p is a layer Box4 states, through which the call may store what a raw layer it writes retains, whatever its pointee (SPEC 5.7 Calls, throughField; R4-M241)
-    [InlineData("valueStructU8Bad", "valueStructU8: y@follow = 5")] // I, the same through a Closure value: direct and indirect calls alike (SPEC 5.7 Calls)
+    [InlineData("resultStructBad", "")] // V by S2 h3, the same at a nominal Type's result Field
+    [InlineData("resultStructU8Bad", "")] // V by S2 h3, the Field a raw/u8 that Box4 states: no store through the call's own pointer (R4-M241's result rule gone)
+    [InlineData("valueStructU8Bad", "")] // V by S2 h3, the same through a Closure value: direct and indirect calls alike (SPEC 5.7 Calls)
     [InlineData("resultHalfOk", "")] // V by the owner's O-353 (a): the shown layer's pointee T holds no argument of another declared Type
-    [InlineData("resultHalfTBad", "resultHalfT: y@follow = 5")] // I: value, a T, stored at T behind the call's own pointer (O-353 (a))
-    [InlineData("h2OptResultBad", "optResult: y@follow = 5")] // I, through a Case payload of the result (5.7 Calls)
+    [InlineData("resultHalfTBad", "")] // V by S2 h3: no value stored at T behind the call's own pointer (O-353 (a) read the composition)
+    [InlineData("h2OptResultBad", "")] // V by S2 h3, a Case payload of the result
     [InlineData("h2OptResultOk", "")] // V, Option<raw/u8>: the next layer is u8
-    [InlineData("h2TupResultBad", "tupResult: y@follow = 5")] // I, through a Tuple element of the result
-    [InlineData("h2HolderResultBad", "holderResult: y@follow = 5")] // I, through a generic struct's Field (a Type argument)
-    [InlineData("q1WrapU8Ok", "")] // V, its twin: the Field holds the Type argument raw/u8 the result's Type expression writes, which bounds the store to a u8 (SPEC 5.7 Calls)
-    [InlineData("h2ShownResultBad", "shownResult: y@follow = 5")] // I, a generic callee's shown result layers (T = u8)
+    [InlineData("h2TupResultBad", "")] // V by S2 h3, a Tuple element of the result
+    [InlineData("h2HolderResultBad", "")] // V by S2 h3, a generic struct's Field (a Type argument)
+    [InlineData("q1WrapU8Ok", "")] // V, its twin: the Field holds the Type argument raw/u8 the result's Type expression writes (SPEC 5.7 Calls)
+    [InlineData("h2ShownResultBad", "")] // V by S2 h3, a generic callee's shown result layers (T = u8)
     [InlineData("h2ShownResultOk", "")] // V, raw/T with T = u8: the next layer admits only a u8 (15.6.4 instantiated contract; the kept-Type record's bound, C-527)
-    [InlineData("h2ShownResultRawBad", "shownResultRaw: y@follow = 5")] // I, T = raw/u8: the storage behind the call's own pointer is a raw layer it may write, keeping c's and w's addresses (15.6.4 twoLayers)
-    [InlineData("h2ClosureResultBad", "closureResult: y@follow = 5")] // I, an indirect call: direct and indirect calls alike
+    [InlineData("h2ShownResultRawBad", "")] // V by S2 h3, T = raw/u8: the call writes no pointer of its own at the result's raw layer
+    [InlineData("h2ClosureResultBad", "")] // V by S2 h3, an indirect call
     [InlineData("h2ClosureResultOk", "")] // V, `-> raw/u8`
-    [InlineData("h2DiscardBad", "discard: y@follow = 5")] // I, the result discarded: the call still wrote E
+    [InlineData("h2DiscardBad", "")] // V by S2 h3, the result discarded: the call writes no E
     [InlineData("h2LentOk", "")] // V: a shared borrow in the result is lent and reaches no E (R-G841-4)
     [InlineData("h2StoreThroughOk", "")] // V: the body stores a Loan-free local's address through the result
-    [InlineData("h2RefPointeeOk", "refPointee: var k: i32 = 0")] // I by the owner's O-524 (a): E may hold x, a Copy of k@ref, used after every point (15.6.4), so the end of k's storage destroys a Place a live ref Loan covers (15.6.2, 15.6.6); no error at y@follow = 5
-    [InlineData("h2RefPointeeParamOk", "")] // V, its twin: a parameter's borrow has no access path in the body (15.6 Loans); ref/i32 during x cannot hold w's address
-    [InlineData("h2RefPointeeBad", "refPointeeW: y@follow = 5")] // I, x = w: E may hold a Copy of w
-    [InlineData("prc2Bad", "prc2: o; prc2: let o = Outer.init()")] // I by the owner's O-524 (a), G1276's filed prc2 (MirBorrowsTest.Raw; G1301's open class): gp's result layer states no Origin, so gp may store through its own pointer there a (raw/u8 during r, i32) value keeping r = o@ref's Loan, used after every point (15.6.4, 5.7 Calls), so o's move and the end of o's storage conflict (15.6.2, 15.6.6); the Raw row keeps its class with `during r` stated
-    [InlineData("prc2vBad", "prc2v: o; prc2v: let o = Outer.init()")] // I by the same reading (as h2RefPointeeOk), G1276's filed prc2v (labelled valid there): the stored value outlives the use before the move
-    [InlineData("ctorMinBad", "ctorMin: y@follow = 5")] // I, a constructor's result Field (O-365 (a))
-    [InlineData("a1MethodResultBad", "methodResult: y@follow = 5; methodResult: let m = Maker.init(n: 0)")] // I, a method's result: E may also hold the receiver's own value, m's shared Loan, used after every point, so the end of m's storage destroys a Place a live ref Loan covers (15.6.4, 15.6.2, 15.6.6; O-524 (a)'s reasoning)
+    [InlineData("h2RefPointeeOk", "")] // V by S2 h3 (was I by the owner's O-524 (a), which read the composition): E holds no Copy of k@ref
+    [InlineData("h2RefPointeeParamOk", "")] // V, its twin: a parameter's borrow has no access path in the body (15.6 Loans)
+    [InlineData("h2RefPointeeBad", "")] // V by S2 h3, x = w: E holds no Copy of w
+    [InlineData("prc2Bad", "")] // V at the window (S2-h2: a raw layer is no borrow; x's stated Origin is no use, 15.3.5 and 15.6.1; S1-h19's reach keeps nothing, since o holds no Loan), FIRST B1a.
+    [InlineData("prc2vBad", "")] // V at the window (S2-h2: a raw layer is no borrow; x's stated Origin is no use, 15.3.5 and 15.6.1; S1-h19's reach keeps nothing, since o holds no Loan), FIRST B1a.
+    [InlineData("ctorMinBad", "")] // V by S2 h3, a constructor's result Field (O-365 (a) read the composition)
+    [InlineData("a1MethodResultBad", "")] // V by S2 h3, a method's result: E holds neither w's address nor m's shared Loan (both records went with the composition)
     [InlineData("methodOneOk", "")] // V, its twin, `-> raw/u8`: the next layer is u8 and keeps nothing
-    [InlineData("xResultDeclBad", "xResultDeclBad: kk = 2")] // I, the result's Case payload, a layer Slot states: mkS may store spare through its own pointer there (15.6.4; O-365 (a))
+    [InlineData("xResultDeclBad", "")] // V by S2 h3, the result's Case payload, a layer Slot states: mkS stores nothing through its own pointer there
     [InlineData("xResultDeclOtherOk", "")] // V, its control: the argument addresses `other`
-    [InlineData("loanFieldWindowBad", "loanFieldWindow: var numbers: [3 of i32] = [10, 20, 30]")] // I by the owner's O-528 (a), LoanFieldTest's filed covariant view: Window states data: raw/() without an Origin, so its constructor may store numbers' shared Loan through its own pointer there, used after every point, and the end of numbers' storage conflicts (5.7 Calls, 15.6.4, 15.6.6); its valid form makes the view from a parameter's borrow (LoanFieldWindow, h2RefPointeeParamOk)
-    public void ACallMayStoreThroughItsOwnPointerAtItsResultsRawLayers(string form, string expected)
+    [InlineData("loanFieldWindowBad", "")] // V by S2 h3 (was I by the owner's O-528 (a), which read the composition): Window's constructor stores no Loan through its own pointer at data: raw/() (LoanFieldTest's covariant view)
+    [InlineData("kr1", "")] // V, a guard: the result's raw/u8 element keeps nothing; z's Loan rests in r's uniq layer, unused below
+    [InlineData("op1", "")] // V, a guard: the same through an argument's raw/u8 element
+    [InlineData("kr2", "")] // V by S2 h3 (dev records var y, var s, z = 5 through the result's raw/(raw/u8) element): the call stores nothing through its own pointer there
+    [InlineData("kr2u", "kr2u: z = 5; kr2u: var y: i32 = 1")] // I, kr2's twin: r, used after z = 5, keeps through its uniq layer s@uniq's Loan and the Loans s and z@ref carry (15.6.2, 15.6.6); dev's record at var s went with the composition
+    public void ACallStoresNothingThroughItsOwnPointerAtItsResultsRawLayers(string form, string expected)
     {
         var c = MirBuildTest.Compile(CallResultForms[form] + "\npublic func main() => ()\n");
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
-    // DECISIONS R4-M245's scaling row (Revision 3's review, C4): N calls, each with a by-value Tuple input of K two-layer raw elements (each
-    // addressing a local holder) and a composing result with a raw Field. W reads each input once per own layer of its key (clause (1))
-    // and the result once at its key (clause (3)), so the work in N at K = 8 and in K at N = 8 stays within the class's bound.
+    // S1 E12's Buffer and BufferView (S2 h3; ruling 19 B-2): `b.view()` writes nothing, so BufferView's plain raw/T Field keeps none of
+    // the Buffer's element Loans in storage the body does not own, and the end of x's and b's storage conflicts with no live Loan. The
+    // Loan records only: the unclaimed unsafe write in init (UnnecessaryUnsafeBlock_Kd 7:9, UnsatisfiedOriginRelation_Kd 7:31) is C1a's.
+    [Theory]
+    [InlineData("e12Buffer", "")] // V (dev: var x, var b, through BufferView's constructor's own pointer at data)
+    [InlineData("e12View", "")] // V (dev: var b)
+    public void ABufferViewKeepsNoElementLoanThroughItsRawField(string form, string expected)
+    {
+        var c = MirBuildTest.Compile(CallResultForms[form] + "\npublic func main() => ()\n");
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        new Stratum(c.Types).Run(program);
+        Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, program, LoanCodes))}]");
+    }
+
+    // The scaling row of DECISIONS R4-M245's review (Revision 3, C4), kept after S2 h3: N calls, each with a by-value Tuple input of K
+    // two-layer raw elements (each addressing a local holder) and a result with a raw Field. W reads each input once per own layer of its
+    // key (clause (1)), so the work in N at K = 8 and in K at N = 8 stays within the class's bound.
     [Fact]
     public void AResultAndInputLayersWorkStaysLinearInCallsAndLayers()
     {

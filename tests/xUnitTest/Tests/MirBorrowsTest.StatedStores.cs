@@ -947,7 +947,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tRecPassOk", "")]
     [InlineData("tRecPassBad", "tRecPassBad: kk = 2")]
     [InlineData("bndLoansOk", "")]
-    [InlineData("bndLoansBad", "bndLoansBad: kk = 2; bndLoansBad: var x: u8 = 0")] // the `var x` record added with the A5 landing on a program rejected anyway (DECISIONS Q13)
+    [InlineData("bndLoansBad", "bndLoansBad: kk = 2")] // I (`kk = 2`); the Q13-added `var x` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
     public void AStatedRawLayerRetainsWhatItsOriginAdmits(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + ReachedForms[..ReachedForms.IndexOf("func tRecBorrowOk(", StringComparison.Ordinal)] + Form(ReachedForms, form));
