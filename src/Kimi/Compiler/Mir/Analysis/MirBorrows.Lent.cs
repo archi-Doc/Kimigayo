@@ -41,9 +41,9 @@ namespace Kimi.Compiler.Mir;
 // its Place, a borrow's by its location and a key's lenders by the key, so each store is followed once per view and each position
 // composed once per Deref, from its lender's frontier and its own steps in their count (one Select per inline step), no run copied; a
 // key whose one branch is another key takes its span, and Resolve reads each key span once per Deref (a stamp per span). Each store
-// followed, each span entry read and each step composed is Work. Lent resolves in its own step buffer, so the one step walk may ask it.
-// Readers: MirBorrows.Addresses' Place (R-C: each frontier's origin, owner Place and node, Representative, LentClosed); MirBorrows.Puns'
-// PunRead (LentExactly: every position closed, R-c); the Lent rows (LentPositions, LentPath, LentClosed).
+// followed, each span entry read and each step composed is Work.
+// Readers: MirBorrows.Addresses' Place (R-C: each frontier's origin, owner Place and node, Representative, LentClosed); the Lent rows
+// (LentPositions, LentPath, LentClosed).
 // Must not issue a Loan, carry a value, record a problem, intern projections or compare Types (a node's key is interned as Binding
 // publishes it).
 internal sealed partial class MirBorrows
@@ -68,7 +68,6 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(int Part, PlaceKey Key), int> lentNodeOf = []; // A node by its part and key.
     private readonly List<int> lenderSteps = []; // Lender: the projections still to take from the Place followed, the next one last.
     private readonly Dictionary<(int Origin, MirPlace Root, MirPlace Owner, int Node, MirStep Last, MirPlace At), int> frontierOf = []; // A position by its frontier (Exact interns them).
-    private MirStep[] lentWalk = []; // Lent's own step buffer (Resolved).
     private MirStep[] suffixes = []; // Resolve: the steps after each Deref being resolved.
     private MirStep[] composed = []; // Exact: a frontier's last step, then the steps composed with it.
     private int[] lentAt = []; // By location: a borrow's span of lent positions, or Unmade.
@@ -91,7 +90,7 @@ internal sealed partial class MirBorrows
             return known;
         }
 
-        var lent = this.Resolved(place, reborrow: false);
+        var lent = this.Resolve(place.Root, this.placeSteps.Walk(place, false, ref this.walk), -1);
         this.lentOf.Add((place.Root, place.Projection), lent);
         return lent;
     }
@@ -278,32 +277,6 @@ internal sealed partial class MirBorrows
         this.lentPositions.AddRange(CollectionsMarshal.AsSpan(this.resolved)[start..kept]);
         this.resolved.RemoveRange(start, this.resolved.Count - start);
         return this.lentSpans.Count - 1;
-    }
-
-    // Whether every Place a reference may refer to has a closed lent position (R-c, G1301): its Deref's positions, each closed. Closed,
-    // it is a Place the body forms by Type-keeping steps alone (Lender follows no Cast, call or Adt), which its own Type designates
-    // (MirBorrows.Puns' PunRead); an open position never is.
-    private bool LentExactly(MirPlace reference)
-    {
-        this.Lend();
-        foreach (var position in this.LentPositions(this.Resolved(reference, reborrow: true)))
-        {
-            if (!this.LentClosed(position))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // Resolve over a Place's walk in Lent's own step buffer, so that the one step walk's buffer stays as it is (PunRead asks inside it).
-    private int Resolved(MirPlace place, bool reborrow)
-    {
-        (this.walk, this.lentWalk) = (this.lentWalk, this.walk);
-        var lent = this.Resolve(place.Root, this.placeSteps.Walk(place, reborrow, ref this.walk), -1);
-        (this.walk, this.lentWalk) = (this.lentWalk, this.walk);
-        return lent;
     }
 
     // A borrow's Place, by its location, into the walk buffer: its Ref's or Storage's (a Storage's with its element step, AddressWalk), or

@@ -347,7 +347,7 @@ internal sealed partial class MirBorrows
     }
 
     // A holder's read key at the reaching entry's tier (R4-M198's undecided class, PLAN G775): reached at the Limit tier (through a rested
-    // entry, MirBorrows.Puns' Through), it rests on the undecided write: slot + holderCount; else the slot.
+    // entry, MirLoanSets' tier), it rests on the undecided write: slot + holderCount; else the slot.
     private int KeyOf(int slot) => this.tier.IsLimit ? slot + this.holderCount : slot;
 
     // A read key's holder.

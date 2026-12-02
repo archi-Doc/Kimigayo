@@ -1009,6 +1009,18 @@ public sealed partial class MirBorrowsTest
             _ = pair@move
             unsafe => *q = spare
             kk = 2
+        func fnPairSiblingBodyLiveBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var pair = FnPair.init(func [] (v: ref/i32) -> bool => v > 0)
+            pair.p = q@raw@raw/usize
+            _ = pair@move
+            unsafe => *q = spare
+            kk = 2
+            usep(other)
         func fnPairNoStashOk()
             var kk: u8 = 1
             let r = kk@uniq
@@ -1561,7 +1573,8 @@ public sealed partial class MirBorrowsTest
     // (15.7.1: the target's old value is destroyed). V: each *JunkOk twin (the holder carries junk's address only, a usize with no raw
     // layer, so route 1 never writes q and stash's store stays in other, unused after kk = 2); fnValueOtherHolderOk, deepOtherHolderOk
     // (the holder carries q2's address only; nothing it carries names q or other); fnPairNoStashOk (nothing carrying r's Loan is stored
-    // through q); tupSharedSiblingOk (15.6.4 item 1: route 1 never writes a holder that only a shared Loan names); the controls
+    // through q); fnPairSiblingBodyBad (S2-h17-h19: the destruction gives q no reach, so the body's store lands in other, unused after
+    // kk = 2; fnPairSiblingBodyLiveBad uses other after it, I until S1-h18); tupSharedSiblingOk (15.6.4 item 1: route 1 never writes a holder that only a shared Loan names); the controls
     // derefNoDropSoleOk and arrLitNoClearSoleOk (pair's and a's destruction follows kk = 2). P0's fnPairOk, fnFieldStoreOk and
     // mixedDropOk are the *SiblingBad rows. Fail-before: dev 6465f0e1dc accepts the implementation review's optFnSiblingBad,
     // closureEnvSiblingBad and twoFnSiblingBad, and F's head 268f6f9c00 the other root, nested-part and deref*SoleBad rows.
@@ -1576,9 +1589,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("fnValueOtherHolderOk", "")]
     [InlineData("fnPairBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("fnPairSiblingBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    // I by the pun rule (5.2, 5.2.1 condition 1; A4's S2-h17-h19): pair's erased destruction may pun q, so the body's own store through
-    // q may place spare where storage the body does not own is reached.
-    [InlineData("fnPairSiblingBodyBad", "ComparisonLoanConflict_Kd kk = 2")]
+    [InlineData("fnPairSiblingBodyBad", "")] // V from A4 (S2-h17-h19: no punned reach; the destruction's store through pair.p retains nothing, S2-h3)
+    // I at A4's text (15.6 Addresses: spare carries r's Loan; `*q = spare` adds it to other, used after kk = 2), V by S1-h18, FIRST A3a:
+    // fnPairSiblingBodyBad with a later use of other, AWarmDestructionAllocatesNothing's route 1 form with a record.
+    [InlineData("fnPairSiblingBodyLiveBad", "ComparisonLoanConflict_Kd kk = 2")]
     [InlineData("fnPairNoStashOk", "")]
     [InlineData("fnPairJunkOk", "")]
     [InlineData("fnFieldStoreBad", "")] // V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)

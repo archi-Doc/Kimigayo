@@ -195,14 +195,6 @@ public sealed partial class MirBorrowsTest
             let q2 = q
             write(spare@uniq, q2)
             kk = 2
-        func fieldPunBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var w = Cell.init()
-            pun(w@raw@raw/usize, heap()@usize)
-            write(spare@uniq, w.q)
-            kk = 2
         func calledBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -502,15 +494,6 @@ public sealed partial class MirBorrowsTest
                 t = (heap(), 0)
                 i = i + 1
             kk = 2
-        func tupleCopiedPunBad()
-            var kk: u8 = 1
-            let r = kk@uniq
-            var spare: raw/u8 = r@follow@raw
-            var t: (raw/u8 during static, i32) = (null, 0)
-            pun(t@raw@raw/usize, heap()@usize)
-            let t2 = t
-            writet(spare@uniq, t2)
-            kk = 2
         func tupleCalledBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -801,9 +784,8 @@ public sealed partial class MirBorrowsTest
     // condition 3), each an error at spare's declaration before. An exposed holder (a non-shared pointer to it formed anywhere in the
     // body) and a call result are never null, so a scalar written through a raw pointer A5 does not follow, a store over q, a heap address
     // on one arm, a later iteration, in a Tuple, from a call or from Raw.allocate keeps E (the Bad rows from punnedBad to allocatedBad,
-    // dev's records; fieldPunBad, tuplePunnedBad and tupleCopiedPunBad, a Scalar at a struct's or a Tuple's whole address, rest on the
-    // layout since PLAN G667c, but fieldPunBad's call-built struct keeps E's decided Φ_E entry, so its store is decided past the pun at
-    // kk = 2: MirBorrowsTest.Puns' AScalarOverAStatedLayersHolderRestsOnItsLayout). A null A5 cannot prove at the
+    // dev's records; tuplePunnedBad, a Scalar at a Tuple's whole address, is accepted from B1a (S2-h3) and adds no reach from raw C A4
+    // (S2-h17-h19): MirBorrowsTest.Puns' ARawPunAddsNoReach). A null A5 cannot prove at the
     // store stays dev's false error under the owner's exception O-60 (DECISIONS R4-M183):
     // here a null whose address is taken after the call, or whose Copy was taken before a pun of the original (the FalseError rows).
     // Binding's row keeps target's own value through q (BU-24 C4, BU-52 rule A), so a read of spare after the call errs

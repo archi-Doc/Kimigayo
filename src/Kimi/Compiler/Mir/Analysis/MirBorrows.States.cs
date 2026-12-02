@@ -7,9 +7,8 @@ namespace Kimi.Compiler.Mir;
 // entry), and Shared in its high 32 bits, what stores through a reference gave it (P10's refs^k targets and every W target); σ(h) is
 // Placed ∪ Shared. One store's value reaches every holder it writes as the same Shared id, so a walk reads each distinct Shared id once.
 // Input: the slots MirBorrows.Solve carries and MirBorrows.Flow commits. Output: a state's parts and σ(h) as one set (Set), its elements
-// in ascending order without forming it, each at MirLoanSets' joined tier (ElementsOf), whether it holds an element by its parts without
-// forming it (Holds: Chain and W read σ(h)'s Φ_M so), whether it holds an element an ending may remove (Ends: E8's held slots), and the
-// part of a holder's state a gather pass reads at a read's tier (Scanned).
+// in ascending order without forming it, each at MirLoanSets' joined tier (ElementsOf), whether it holds an element an ending may remove
+// (Ends: E8's held slots), and the part of a holder's state a gather pass reads at a read's tier (Scanned).
 // Two marks by set id, each read and set by Steps at a level: the reads' (steppedBy, by Step's level), by which a Chain closure or a part
 // list reads each distinct Shared id once; and W's own (walkedBy, by walk), by which a W walk reads each distinct part, Placed or Shared,
 // once, so a read inside a W walk (MirBorrows.Reach's WriteTargets) moves no mark of the walk's.
@@ -69,9 +68,6 @@ internal sealed partial class MirBorrows
 
     // σ(h)'s elements in ascending order, each once, without forming the union.
     private StateElements ElementsOf(ulong state) => new(this.sets.Elements(Placed(state)), this.sets.Elements(Shared(state)));
-
-    // Whether σ(h) holds an element, at either tier, answered by its parts without forming the union.
-    private bool Holds(ulong state, int element) => this.sets.Contains(Placed(state), element) || this.sets.Contains(Shared(state), element);
 
     // Whether σ(h) holds an element an ending may remove (MirBorrows.Causes' Endable or above), by each part's greatest element.
     private bool Ends(ulong state)

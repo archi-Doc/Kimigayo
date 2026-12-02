@@ -1258,8 +1258,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("uNarrowTwoBad", "uNarrowTwo: y = 5; uNarrowTwo: y2 = 6")] // I
     [InlineData("zIntMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zIntMixOk", "")] // V
-    [InlineData("lBorrowRefBad", "lBorrowRefBad: kk = 2")] // I, past a holder through a borrow layer, over a reference's bytes
-    [InlineData("lBorrowScalarPartBad", "lBorrowScalarPartBad: kk = 2")] // I, the same over an owner Scalar's bytes (the first clause)
+    [InlineData("lBorrowRefBad", "")] // V by S2-h2 (a raw layer is no borrow in an argument or in what may retain it), a named move from `kk = 2` at raw C A4 (G8; the pun rule is gone, S2-h17-h19): its twin lBorrowRefTypedNoPun is accepted, FIRST A4
+    [InlineData("lBorrowScalarPartBad", "")] // V, as lBorrowRefBad over an owner Scalar's bytes, a named move from `kk = 2` at raw C A4 (G8), FIRST A4
     [InlineData("lBorrowRefTypedNoPun", "")] // V (S2-h2; S1: a borrow through a raw pointer makes no storage retain anything), lBorrowRefBad's twin with a typed raw Place in place of the pun (raw C A4 G8); must not move
     [InlineData("lBorrowRefOk", "")] // V, only a u8 is stored through the row
     [InlineData("kPastRawRefOk", "")] // V, p retains spare, not used after; h is not reached

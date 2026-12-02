@@ -1117,7 +1117,8 @@ public sealed partial class MirBorrowsTest
     // destroying calls, a drop writing through a borrow Field and one through stated raw layers, and a Drop through an exclusive
     // reference, whose receiver is its Reborrow (D-918), also through two (D-935: the referent and the Remove nodes of rr2v, rr2td and
     // adX2v interned once); and a nested Function part's erased destruction taking route 1 at its receiver key (PLAN G1575), with the
-    // body's own store through the pointer it may pun (fnPairSiblingBodyBad: fnPairSiblingBad's call store retains nothing from B1a, S2-h3).
+    // body's own store through the pointer route 1 reaches and a later use of the holder it addresses (fnPairSiblingBodyLiveBad: raw C
+    // A4 leaves fnPairSiblingBodyBad no record, so its live twin keeps the record-forming path; A3a restates it without raw layers).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmDestructionAllocatesNothing()
@@ -1126,7 +1127,7 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBodyBad")) })
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBodyLiveBad")) })
         {
             var c = MirBuildTest.Compile(source);
             var program = c.BuildMir();

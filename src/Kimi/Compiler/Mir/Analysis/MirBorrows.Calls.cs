@@ -7,20 +7,20 @@ namespace Kimi.Compiler.Mir;
 // A5's Call transfer (A3 5, Calls; E14, E16; DECISIONS R4-M154): a Call's plan (MirBorrows.CallRows) carries its inputs' values into its
 // result by the result's record, and into each holder an argument's store reaches (W, MirBorrows.Reach) by the record of the storage it
 // is: a local W reaches at its first step (the argument's direct Loans or addresses name it) the output's root (Own), E reached there its
-// root and everything past it (Own and Reached.All), E reached past a holder Reached.All (through one layer's record alone, a punned
-// reading's layers, that layer's pointee's Reached entry: MirBorrows.Reach's Punned, Unowned), and a local reached past a holder the
-// Reached entry whose Type, in the view's case and Origin-erased, is that of the storage by which W reached it (the reading layer's
-// pointee or referent where W read the holder before it at a reading key, MirBorrows.Reach's ReadPart; else the Place the reaching Loan
-// names, Revision 8) (PastEntry, ReachedEntry; Reached.All where none names it, never the Abstract entry; none where the walk reached it
-// only past raw layers stating no Origin whose storage no entry names, S2-h2), joined over the ways the walk reached it. A Closure
-// callee's call receiver is its input at position call.Count, the callee operand, read before the Moves, and a store into it takes W as
-// any argument's (ER-closure-stores; SPEC 15.8.2, DECISIONS R4-M148). At a referent store (CallRetention.ReferentStores, a per-output
-// membership: an operation of SPEC 4.6 to 4.9 writes through its exclusive receiver only what it refers to, 4.9.6) the store reaches
-// W's first step alone (Referents; R4-M143), and the destruction the operation's published row lists is composed at the call
-// after its rows (SPEC 4.9.6, 15.6.4; MirBorrows.Destructions' Destroying, PLAN G264). A store through a stated raw layer at a written
-// input's own address (its own, or one it holds by value at any holder: an element, a Field, a payload) also writes the storage its
-// Origin covers (Cover, PLAN G338, G598, G583), and with an argument A5 proves null only that (Keep, PLAN G598).
-// Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the checks replay
+// root and everything past it (Own and Reached.All), E reached past a holder Reached.All (through one reading layer's kept entry alone,
+// that entry: MirBorrows.Reach's ReadPart), and a local reached past a holder the Reached entry whose Type, in the view's case and
+// Origin-erased, is that of the storage by which W reached it (the reading layer's pointee or referent where W read the holder before it at
+// a reading key, MirBorrows.Reach's ReadPart; else the Place the reaching Loan names, Revision 8) (PastEntry, ReachedEntry; Reached.All
+// where none names it, never the Abstract entry; none where the walk reached it only past raw layers stating no Origin whose storage no
+// entry names, S2-h2), joined over the ways the walk reached it. A Closure callee's call receiver is its input at position call.Count, the
+// callee operand, read before the Moves, and a store into it takes W as any argument's (ER-closure-stores; SPEC 15.8.2, DECISIONS R4-M148).
+// At a referent store (CallRetention.ReferentStores, a per-output membership: an operation of SPEC 4.6 to 4.9 writes through its exclusive
+// receiver only what it refers to, 4.9.6) the store reaches W's first step alone (Referents; R4-M143), and the destruction the operation's
+// published row lists is composed at the call after its rows (SPEC 4.9.6, 15.6.4; MirBorrows.Destructions' Destroying, PLAN G264). A store
+// through a stated raw layer at a written input's own address (its own, or one it holds by value at any holder: an element, a Field, a
+// payload) also writes the storage its Origin covers (Cover, PLAN G338, G598, G583), and with an argument A5 proves null only that (Keep,
+// PLAN G598). Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the
+// checks replay
 // runs (`replaying`, Carry's); the Call's plan.
 // Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches, the values of the
 // inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
@@ -41,7 +41,7 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(StorageRetention Record, MirBody Body, long View, SourceRef Site), (ulong Proven, ulong Undecided)> solved = new();
     private int[] argValues = []; // A Call's operand values by position (Input), the callee operand's at call.Count.
     private int[] argReferents = []; // Beside argValues: each input's referent (MirBorrows.Values' Referent), formed at its first Value-less read, or Unread.
-    private bool limit; // Whether the replay's Call at the location made an undecided store (R4-M147, or a pun, MirBorrows.Puns), read and reset by Check.
+    private bool limit; // Whether the replay's Call at the location made an undecided store (R4-M147), read and reset by Check.
     private bool deep; // Whether that store is undecided past a walk's bound (R4-M153), read and reset by Check.
     private ulong reachedVersion; // The program version whose case Types the entry memo answers.
 
@@ -119,9 +119,11 @@ internal sealed partial class MirBorrows
         this.covering.Clear();
         for (var p = 0; p <= call.Count; p++)
         {
-            if (this.argValues[p] != 0)
+            if (this.argValues[p] != 0 && this.AnyEntry(this.argValues[p]) && !this.NoStore(call, p) && this.OutputAt(this.planned, p) is null)
             {
-                this.PunCall(state, call, p, cases.TypeOf(this.Input(call, p)), this.argValues[p]); // The pun rule (MirBorrows.Puns).
+                // Site 5 (R4-M221): route 1 at an input the contract may store through whose plan has no output there.
+                var index = this.Key(this.InputKey(call, p, cases.TypeOf(this.Input(call, p))), 0, cases.View);
+                this.CarriedInput(state, this.argValues[p], index, this.planned);
             }
         }
 
@@ -211,8 +213,8 @@ internal sealed partial class MirBorrows
     // The value a holder W reached receives through one output (DECISIONS R4-M154): each input's value by its kinds in the records of the
     // ways the walk reached the holder (Keep's), their pairs judged (Solved); an output's records untie nothing (Join). Past another
     // holder, the record is the Reached entry of the storage by which W reached it (PastEntry: a reading layer's pointee or referent, or
-    // the reaching Loan's Place, Revision 8); E's is All, but one layer's pointee's Reached entry where the walk reached E only through
-    // layers of that pointee (a punned reading's: Punned, Unowned; Written).
+    // the reaching Loan's Place, Revision 8); E's is All, but one reading layer's kept entry where the walk reached E only through it
+    // (ReadPart; Written).
     private int Received(ulong[] state, in MirTerminator call, OutputRetention written, int target)
     {
         var via = this.writingVia[target];
@@ -313,8 +315,8 @@ internal sealed partial class MirBorrows
     // (ReachedEntry); All where none names it, or where W reached it by storages of several Types (All joins every entry, so it bounds
     // their join); none where W reached it past a holder only through raw layers stating no Origin whose storage no entry names (ReadPart
     // gives no Type there: Binding's walk stops at that layer, and no storage past it is retained, SPEC 15.6.4, S2-h2; M's raw-c rulings
-    // 31 item (6) and 57 item 4). E takes All (Written counts each of its reaches with no record as several) but through one layer's
-    // pointee alone (a punned reading's layers: Punned, Unowned).
+    // 31 item (6) and 57 item 4). E takes All (Written counts each of its reaches with no record as several) but through one reading
+    // layer's kept entry alone (ReadPart).
     private StorageRetention? PastEntry(OutputRetention written, int target) => this.writingPlace[target] switch
     {
         (BoundType place, false) => this.ReachedEntry(written, place) ?? written.All,
@@ -380,6 +382,40 @@ internal sealed partial class MirBorrows
         var kept = (kind & RetentionKind.Chain) != 0 ? this.Chain(state, referent) : 0;
         kept = (kind & RetentionKind.Content) != 0 ? this.sets.Union(kept, this.Content(state, referent)) : kept;
         return this.sets.Remove(retained, this.sets.Remove(this.sets.Remove(value, this.sets.Range(0, this.loanBase)), kept));
+    }
+
+    // The call's output through the input at `position` (the Writes of the plan it is given, as Keep reads them), null where none.
+    private OutputRetention? OutputAt(CallRetention? plan, int position)
+    {
+        foreach (var written in plan is null ? default : plan.Writes)
+        {
+            if (this.slotPositions[written.Output] == position)
+            {
+                return written;
+            }
+        }
+
+        return null;
+    }
+
+    // SPEC 5.2 Placement, 5.6: whether the call's contract stores no value through the input at `position` (TyCtxt.NoStore by slot; a
+    // contract numbers at most the call's operands and its callee operand), site 5's contract gate.
+    private bool NoStore(in MirTerminator call, int position)
+    {
+        var receiver = -2;
+        for (var slot = 0; slot <= call.Count; slot++)
+        {
+            if (TyCtxt.NoStore(call.Callee.Symbol, slot))
+            {
+                receiver = receiver == -2 ? this.Receiver(call) : receiver;
+                if (Position(call.Callee, receiver, slot) == position)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // The operand at a position of a Call's contract, whose value argValues holds at that position: argument i at i, the callee operand at

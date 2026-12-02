@@ -168,7 +168,7 @@ internal sealed partial class MirBorrows
     // A destruction of a case Type over a receiver value: each drop it runs, as a call whose input 0 is the receiver (the view's operand
     // `call.Operand`, position 0 = call.Count), through each output (Keep, with the drop row's retention as the plan: the drop composes
     // as its own call does, whatever call or terminator destroys the value), and with no output there route 1 at the row's receiver key
-    // (CarriedInput; a no-output input's key is folded at 0, as PunCall's is); a Limit retention is the depth limit at the location.
+    // (CarriedInput; a no-output input's key is folded at 0, as a Call's site 5 is, MirBorrows.Calls); a Limit retention is the depth limit at the location.
     private void Compose(ulong[] state, in MirTerminator call, int receiver, BoundType type)
     {
         var (start, count) = this.DropRows(type);
