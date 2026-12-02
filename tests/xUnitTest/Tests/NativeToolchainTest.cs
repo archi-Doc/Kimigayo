@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
@@ -653,6 +654,21 @@ public sealed class NativeToolchainTest : IDisposable
         File.WriteAllText(paths.Executable, "executable");
         File.WriteAllText(paths.Record, record);
         await this.AssertRunRefused(project, "The latest build failed or the binary was changed. Run 'kimi build' first.");
+    }
+
+    // PLAN G1652: a start failure names the file JobProcess starts by its file name, never its directory, for every caller, so host text
+    // that no read point checks (the compiler's own directory, for a native build's fresh process) reaches no output. RunExecutable on a
+    // file that is no image fails at CreateProcessW; the system's text, which the OS localizes, is not asserted. Fail-before (dev
+    // cbf33b4de): the message names the file's full path.
+    [Fact]
+    public async Task AStartFailureNamesOnlyTheExecutablesFileName()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "JobProcess runs on Windows.");
+        var executable = Path.Combine(this.directory, "x.exe");
+        File.WriteAllText(executable, "not an image");
+        var error = await Assert.ThrowsAsync<Win32Exception>(() => NativeToolchain.RunExecutable(executable, this.directory, TestContext.Current.CancellationToken));
+        Assert.StartsWith("Cannot start x.exe: CreateProcessW failed: ", error.Message);
+        Assert.DoesNotContain(Path.GetFileName(this.directory), error.Message);
     }
 
     // PLAN G1188: run's program and every descendant end with the run. Kimi is a child process, the test apphost's "run" probe

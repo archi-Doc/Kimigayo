@@ -20,8 +20,8 @@
 // Output: the child's standard output and error, each a pipe this process reads; its exit, the one awaitable of it (Exited: a task the
 // thread pool's registered wait on the process completes, so no thread blocks and nothing polls), and its exit code once it has exited;
 // whether the job's processes have all ended (IsRecovered). A failure is an exception naming the failed call, and for a start the
-// executable, beside the system's text: PlatformNotSupportedException ("Running a program requires Windows x64.") off a Windows x64
-// host, else Win32Exception.
+// executable's file name (never its directory, which can be host text no read point checks: PLAN G1652), beside the system's text:
+// PlatformNotSupportedException ("Running a program requires Windows x64.") off a Windows x64 host, else Win32Exception.
 // Invariants: the child inherits exactly its standard handles and the listed ones (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so concurrent
 // launches never hold each other's pipes; it has a hidden console (CREATE_NO_WINDOW) and its command line is its quoted path and its
 // arguments, each quoted as CommandLineToArgvW reads it; an
@@ -251,14 +251,14 @@ internal unsafe class JobProcess : IDisposable
         }
     }
 
-    // A failed call's exception: the call (and, by StartError, the executable it was starting) beside the system's text.
+    // A failed call's exception: the call (and, by StartError, the executable's file name) beside the system's text.
     private static Win32Exception Error(string call)
     {
         var code = Marshal.GetLastPInvokeError();
         return new(code, $"{call} failed: {new Win32Exception(code).Message}");
     }
 
-    private static Win32Exception StartError(string executable, string call) => Error($"Cannot start {executable}: {call}");
+    private static Win32Exception StartError(string executable, string call) => Error($"Cannot start {Path.GetFileName(executable)}: {call}");
 
     // The command line, terminated: the quoted path, then each argument quoted as CommandLineToArgvW reads it (backslashes doubled
     // before a quote, which is escaped, and before the closing quote).
