@@ -327,7 +327,7 @@ public sealed partial class Binding
                     this.Fail(node, proof == ConstraintProof.Unknown ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, proof == ConstraintProof.Unknown);
                     return false;
                 }
-                else if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
+                else if (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                     return false;
@@ -351,8 +351,8 @@ public sealed partial class Binding
             }
 
             var function = this.AccessorFunction(accessor);
-            call.Method.BoundSymbol = function.BoundSymbol;
-            Complete(call.Method, null);
+            call.Method!.BoundSymbol = function.BoundSymbol; // The accessor call's own name (above).
+            Complete(call.Method!, null);
             var operations = this.argumentOperationScratch.Rent(call.ArgumentNodes.Count + 1);
             operations[call.ArgumentNodes.Count] = default; // Common call judgment's separate receiver slot.
             Span<int> mapping = stackalloc int[2];

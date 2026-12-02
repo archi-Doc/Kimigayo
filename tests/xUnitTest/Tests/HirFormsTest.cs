@@ -1186,7 +1186,7 @@ public sealed partial class HirFormsTest
             Assert.Equal((SemanticsKind.Uniq, SemanticsKind.Ref, SemanticsKind.Uniq), (plan.ReceiverKind, closure.CaseFreeReceiver, closure.Receiver));
             Assert.Same(plan.ReceiverOperation.Source, plan.SharedReceiver.Source);
             Assert.Same(plan.ReceiverOperation.AdaptedType?.Origin, plan.SharedReceiver.AdaptedType?.Origin);
-            var taken = plan.SharedReceiver.Source ?? call.Method;
+            var taken = plan.SharedReceiver.Source ?? call.Method!;
             var (last, earlier) = (HirTables.AdjustOf(taken), HirTables.PlanOf(taken).Adjust);
             var shared = plan.SharedReceiver.Source is null ? "owned" : $"{plan.SharedReceiver.Kind} {plan.SharedReceiver.AdaptedType!.Semantics}";
             return $"{call.Method} {shared} {earlier.Adaptation},{earlier.ExclusiveMode}/{last.Adaptation},{last.ExclusiveMode}";
@@ -1210,7 +1210,7 @@ public sealed partial class HirFormsTest
         var g = functions.Single(static x => x.Name == "g");
         var donor = functions.Single(static x => x.Name == "donor");
         var call = (InvocationKoto)g.Body!.Items[1];
-        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method).Adjust != default));
+        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method!).Adjust != default));
         for (var i = 0; i < 2; i++)
         {
             var replaced = g.Body.Items[0];
@@ -1219,7 +1219,7 @@ public sealed partial class HirFormsTest
             HirTables.Publish(c);
             var plan = CallPlan.Of(c.Binding, call)!;
             var expected = (i == 0 ? CalleeKind.Function : CalleeKind.Value, (BoundType?)null, default(BoundArgumentOperation), default(HirAdjust));
-            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method).Adjust));
+            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method!).Adjust));
         }
     }
 

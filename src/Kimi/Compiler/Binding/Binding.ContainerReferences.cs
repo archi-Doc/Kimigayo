@@ -138,7 +138,7 @@ public sealed partial class Binding
             path = UnwrapTypeSyntax(root.Operands[0]);
         }
 
-        return path is GenericsKoto generic ? UnwrapTypeSyntax(generic.Identifier!) : path;
+        return path is GenericsKoto generic ? UnwrapTypeSyntax(generic.Identifier) : path;
     }
 
     // SPEC 15.4.4, 9.7.2: an Origin slot that a called member's expression qualifier omits, or names by a binding set that no clause
@@ -440,7 +440,7 @@ public sealed partial class Binding
                 return import.Environment;
             }
 
-            var next = syntax is GenericsKoto generic ? generic.Identifier! : UnwrapTypeSyntax(syntax);
+            var next = syntax is GenericsKoto generic ? generic.Identifier : UnwrapTypeSyntax(syntax);
             if (ReferenceEquals(next, syntax))
             {
                 return null;

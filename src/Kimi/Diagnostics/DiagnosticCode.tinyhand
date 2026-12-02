@@ -676,6 +676,12 @@
     Category="Language"
     Message="This Place is reached through a layer that offers no Take; exchange or replace the value with Kimi.Intrinsics instead of moving it"
 
+  + Name="OwningLayerBorrow_Kd"
+    Category="Language"
+    Message="An owning raw layer's Place cannot be borrowed exclusively, in an unsafe context too: the holding value owns the storage it points to (SPEC §5.7)"
+    Evidence="place:Text,layer:Text"
+    Label="{0} is an owning raw layer's Place ({1})"
+
   + Name="ReceiverShapeMismatch_Kd"
     Category="Language"
     Message="The call candidates must share one receiver shape; this includes same-Name functions, gathered requirements and Callable signatures"

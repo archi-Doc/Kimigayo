@@ -665,7 +665,7 @@ public sealed partial class MirBuildTest
     // `uniq/Utf8Writer` parameter) has its writes built and checked the same way. Each row: the parameters, the statements
     // around the write (WRITE), its writer and literal, then A1's problems; the MIR layer observes the rule, the body's write calls and A1's
     // records (fail-before: the builder went to the result at the Never writer, building no write, so A1 reported nothing at b or u and
-    // UninitializedPlace_Kd at r). Dev's located Unsupported_Kd at `<formatting>`, which G410's Binding half removes, is not compared.
+    // UninitializedPlace_Kd at r).
     [Theory]
     [InlineData("", "let b = Box.init()\n    eat(b@move)\n    _ = WRITE\n    return 0", "do => return 7", "\\(b)", "MovedPlace_Kd b")]
     [InlineData("", "let b = Box.init()\n    eat(b@move)\n    _ = WRITE\n    return 0", "$abort(\"w\")", "\\(b)", "MovedPlace_Kd b")]

@@ -163,14 +163,15 @@ public sealed partial class Binding
             : throw new InvalidOperationException($"{atom} was interned at ({owner}, {key}) (InternalInvariant; DECISIONS BU-220).");
 
     // The atom of `binder`'s slot, owned by `borrowRoot` when it names one Borrow (PlaceAtom alone passes it) and else by its binder.
-    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null)
+    private BoundOrigin OriginAtom(Koto binder, OriginKind kind, int slot, string? name = null, Koto? borrowRoot = null, BoundOrigin? within = null)
     {
         var key = (borrowRoot ?? binder, kind, slot, binder, borrowRoot is not null);
-        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name))
+        if (!this.originAtoms.TryGetValue(key, out var origin) || (name is not null && origin.Name != name) || !ReferenceEquals(origin.Within, within))
         {
-            // An edited declaration may reuse a slot with a different name. Keep old expressions immutable while
-            // rebuilding the current signature; unchanged passes retain the same interned atom.
-            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot };
+            // An edited declaration may reuse a slot with a different name, and a raw anchor's place a different stated Origin (by
+            // reference, none included). Keep old expressions immutable while rebuilding the current signature; unchanged passes
+            // retain the same interned atom.
+            this.originAtoms[key] = origin = new(kind, binder, slot, name) { Body = this.formingBody, BorrowRoot = borrowRoot, Within = within };
         }
 
         return origin;

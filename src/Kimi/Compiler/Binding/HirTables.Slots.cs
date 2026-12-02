@@ -15,12 +15,13 @@
 // - FunctionKoto, a closure literal: Plan, its BoundClosure (ClosureStorage; BoundClosure.Of publishes it); an accessor's execution view
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
-//   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement).
+//   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement); an `=`: Flag, its HolderWrite.
 // - MemberAccessKoto: Mode, whether it is a direct storage access; Second, its identity premise. IndexKoto: Mode, its selection by case,
 //   whose decider Type is Plan in Mode 2 (CaseDecider); Second, its identity premise.
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
 // - IsKoto: Plan, its BoundConstraint; Second, the box of its runtime test.
-// - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan. ArrayLiteralKoto: Plan, its fill length.
+// - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
+//   HolderWrite. ArrayLiteralKoto: Plan, its fill length. PropertyKoto: Flag, its HolderWrite.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
 // - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Flag, whether its Semantics were indexed.
 // - BaseReferenceKoto: Plan, its BoundMemberPath, the base clause its member's lookup starts at (Binding.BindBaseReference).
@@ -90,9 +91,11 @@ internal partial struct HirTables
 
     internal static void WriteComparisonStorage(BinaryKoto comparison, InvocationKoto? call) => PlanFor(comparison, call is not null).Second = call;
 
-    internal static bool ComparisonActive(BinaryKoto comparison) => PlanOf(comparison).Flag;
+    internal static bool ComparisonActive(BinaryKoto comparison) => Parser.IsComparison(comparison.Akind) && PlanOf(comparison).Flag;
 
-    internal static void WriteComparisonActive(BinaryKoto comparison, bool active) => PlanFor(comparison, active).Flag = active;
+    // The writer takes its reader's class guard: ComparisonActive on another operator's Flag (an `=`'s HolderWrite) is a broken contract.
+    internal static void WriteComparisonActive(BinaryKoto comparison, bool active)
+        => PlanFor(Parser.IsComparison(comparison.Akind) ? comparison : throw new InvalidOperationException($"`{comparison}` is no comparison (InternalInvariant; R7-M195)."), active).Flag = active;
 
     internal static bool IsDirectStorage(MemberAccessKoto access) => PlanOf(access).Mode != 0;
 
@@ -143,6 +146,17 @@ internal partial struct HirTables
     internal static bool UndecidedPlacement(Koto node)
         => node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write && PlanOf(node).Mode != 0 &&
             Binding.Undecided(write);
+
+    /// <summary>Gets whether a write puts a pointer in an owning raw layer (SPEC 5.7 Writing a Field; DECISIONS R7-M195): the plan row's
+    /// Flag of an <c>=</c>, a Case construction or a Field declaration, which Binding writes at each binding of the form, false, and at
+    /// each judgment, true or false (Binding.JudgeHolderWrite), and the unsafe-context rule reads (Binding.RequiresUnsafe).</summary>
+    /// <param name="node">A node.</param>
+    /// <returns>Whether it is such a write.</returns>
+    internal static bool HolderWrite(Koto node) => IsHolderWriteClass(node) && PlanOf(node).Flag;
+
+    // The writer takes its reader's class guard: HolderWrite on any other class is a broken contract.
+    internal static void WriteHolderWrite(Koto write, bool value)
+        => PlanFor(IsHolderWriteClass(write) ? write : throw new InvalidOperationException($"`{write}` holds no HolderWrite (InternalInvariant; R7-M195)."), value).Flag = value;
 
     /// <summary>Gets a conversion's kind, which its row's Mode holds (DECISIONS R5-M193).</summary>
     /// <param name="conversion">The conversion.</param>
@@ -209,4 +223,7 @@ internal partial struct HirTables
     internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
 
     internal static void WriteBasePath(BaseReferenceKoto reference, BoundMemberPath? path) => PlanFor(reference, path is not null).Plan = path;
+
+    // The classes whose plan row's Flag the slot map names HolderWrite: an `=`, an invocation (a Case construction) and a Field.
+    private static bool IsHolderWriteClass(Koto node) => node is BinaryKoto { Akind: KotoKind.Equals } or InvocationKoto or PropertyKoto;
 }

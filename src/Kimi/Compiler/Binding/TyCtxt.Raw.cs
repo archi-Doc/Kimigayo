@@ -154,7 +154,9 @@ internal sealed partial class TyCtxt
     // states on the instance it is read on (a pair slot's argument states none, PairBinding, so it reads Unstated; Unstated when a
     // declaration above states it, RawStated), never the cap: through AdtDef's parts, which state no raw Origin, Unstated; through
     // StoredParts, the holder's (DECISIONS BU-41). A path that ends at no raw layer is a broken contract.
-    internal HoldStep StoredStep(BoundType instance, int part, ReadOnlySpan<int> positions) => binding.StoredStep(instance, part, positions);
+    // `cases`: the view the instance is read in (SPEC 8.15.2; [] for a stated one), as for every key-path member.
+    internal HoldStep StoredStep(BoundType instance, int part, ReadOnlySpan<int> positions, ReadOnlySpan<PairCase> cases)
+        => binding.StoredStep(instance, part, positions, cases);
 
     // SPEC 5.7 Origins, Calls (G160-4's (3a); DECISIONS BU-24; PLAN G148 (1), R7 plan Z6): the borrows the Origin of a raw layer a holder
     // stores belongs to, by the key of the Holdings read that met it (the layer, the Type its declaration writes there, the holding

@@ -334,9 +334,9 @@ public partial class ClosureResultOriginTest
     // a21). Through a raw layer whose Origin is the maker's input a call stores what that Origin's borrow admits, and the storage retains as
     // the borrow would (SPEC 5.7 Calls): w1's `t` keeps lr's Loan while it is used (problem-check, rows to add: the soundness row).
     // a18_gen stores the image through the Type argument raw/i32 the result's Type expression writes, bounded by its pointee i32;
-    // a18_raw_input_store, its filed form, stores it through a raw Field Holder states without an Origin, through which the constructor
-    // may store its argument, local's address with local's Loan, with its own pointer, used after every point, so `local = 2` conflicts
-    // (SPEC 5.7 Calls, 15.6.4, 15.6.2; G841c; the owner's O-528 (a)).
+    // a18_raw_input_store, its filed form, stores it in Holder.p, a raw Field without an Origin: no owning raw layer, so it retains
+    // nothing (S2-h2), and no call stores through a pointer of its own there (S2-h3; S1-h16 removes 5.7 Calls), so `local = 2` is
+    // valid: V, FIRST A2 (O-609's S2 supersedes O-528 (a)).
     // With `a` a `let` region (PLAN G492-a (ii)) the bad rows also report the Loan conflict at the local's (a20: the outer Closure's)
     // declaration, as their `var a` twins do: caused only by the Refuted relation (R4-M104), so SPEC 23.1.2 permits it; rule W does not
     // derive it through a raw layer, for `var` and `let` alike (the Middle's open issue; its consent on C-350).
@@ -353,7 +353,7 @@ public partial class ClosureResultOriginTest
         "func h() -> raw/i32 during static\n    let local: i32 = 1\n" + RawInput + "    let a = outer(local@ref)\n    return a()\n" + MainUnit,
         Conflict + " let local: i32 = 1; " + Unsatisfied + " return a()",
         Conflict + " let local: i32 = 1; " + Unsatisfied + " a()")]
-    [InlineData("a18_raw_input_store", RawStore, Conflict + " local = 2", null)]
+    [InlineData("a18_raw_input_store", RawStore, "", null)]
     [InlineData("a18_gen", RawStoreGeneric, "", null)]
     [InlineData("a18_ok", RawOut + RawInput + "    let a = outer(q)\n    out@follow = a()\n" + MainUnit, "", null)]
     [InlineData(

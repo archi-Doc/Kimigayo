@@ -31,8 +31,12 @@ public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbo
 /// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
 /// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
 /// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
-/// position normalization) and an object creation's factory (13.6.2, 22.1).</summary>
-internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted);
+/// position normalization) and an object creation's factory (13.6.2, 22.1). A pinned call's explicit Type arguments and requirement
+/// group are its pin's too (DECISIONS R7-M210): <paramref name="TypeArguments"/> (a range key's Type, a range form's operand
+/// Types, a view's key, a factory's source, a Never write's Unit; empty for a written call, whose are its GenericsKoto's) and
+/// <paramref name="Requirements"/> (a selected requirement's group at its Contract and Self; null for a written call, whose group is
+/// its lookup's).</summary>
+internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted, BoundType[] TypeArguments, Binding.RequirementGroup? Requirements);
 
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
 /// default, owned by the declaration a call selects statically, never an override or a specialization. It reads each earlier parameter
@@ -143,6 +147,10 @@ public sealed class CallPlan
     // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target
     // is its lookup's. Selection never writes it.
     internal CallTarget? Pin { get; set; }
+
+    // The Type arguments a creator pins (DECISIONS R7-M210): the last pin's array when equal by reference, so a warm pass allocates none.
+    internal BoundType[] PinnedTypes(ReadOnlySpan<BoundType> types)
+        => this.Pin?.TypeArguments is { } kept && kept.AsSpan().SequenceEqual(types, ReferenceEqualityComparer.Instance) ? kept : types.ToArray();
 
     // Selected from source syntax, never inferred again after generic substitution.
     internal bool TupleOperator { get; set; }

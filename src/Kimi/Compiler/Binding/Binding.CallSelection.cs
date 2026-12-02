@@ -110,7 +110,7 @@ public sealed partial class Binding
     // identifier, with that generic.
     private static Koto CheckedCallee(InvocationKoto call, out GenericsKoto? generic)
     {
-        var inner = KotoHelper.UnwrapParentheses(call.Method);
+        var inner = KotoHelper.UnwrapParentheses(call.Method!); // A written call's: ProbeSelection takes a pin first, and an argument part is written.
         generic = inner as GenericsKoto;
         return generic?.Identifier ?? inner;
     }
@@ -183,15 +183,31 @@ public sealed partial class Binding
     // explicit arguments it does not choose, select nothing to judge (Selected, -1).
     private ProbedSelection ProbeSelection(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
-        var callee = CheckedCallee(call, out var generic);
-        if (callee.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
+        Koto? callee = null;
+        GenericsKoto? generic = null;
+        CallTarget target;
+        FunctionGroup candidates;
+        if (call.CallStorage?.Pin is { } pin)
         {
-            return new(CallSelection.Selected, -1, 0, false);
+            if (pin.Symbol is null)
+            {
+                return new(CallSelection.Selected, -1, 0, false); // A pin names a function (b4): BindCallCore's pinned entry records it.
+            }
+
+            (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M210: a pinned call's input is its pin (BindCallCore).
+        }
+        else
+        {
+            callee = CheckedCallee(call, out generic);
+            if (callee.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
+            {
+                return new(CallSelection.Selected, -1, 0, false);
+            }
+
+            (target, candidates) = (this.CallTargetOf(callee, group), this.GroupOf(callee, group));
         }
 
-        var candidates = this.GroupOf(callee, group);
-        var target = this.CallTargetOf(call, callee, group);
-        var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
+        var (evaluated, self, shape) = this.NamedCandidates(target, target.Symbol!, candidates, scope);
         var query = this.BeginSelectionQuery();
         var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
         evaluation.Evaluated = evaluated;
@@ -307,19 +323,20 @@ public sealed partial class Binding
     // place a selection's scratch is rented, for a call that publishes and for a query that does not. The candidate rows
     // (RentCandidates, rented before the set is measured), the explicit Type arguments, Self and the requirement group are the
     // caller's to fill; ReturnEvaluation returns the rows with the rest.
-    private CallEvaluation RentEvaluation(InvocationKoto call, Koto callee, in CallTarget target, GenericsKoto? generic, BindingScope scope, BoundType? expected, in CandidateShape shape)
+    private CallEvaluation RentEvaluation(InvocationKoto call, Koto? callee, in CallTarget target, GenericsKoto? generic, BindingScope scope, BoundType? expected, in CandidateShape shape)
     {
         var candidateCount = shape.Count;
         var argumentCount = call.ArgumentNodes.Count;
         var originSlots = shape.SolveOrigins ? shape.Origins : 0;
         var inputSlots = shape.SolveOrigins ? shape.InputOrigins : 0;
-        var explicitCount = generic?.TypeArguments.Count ?? 0;
+        var explicitCount = generic?.TypeArguments.Count ?? target.TypeArguments.Length; // Written or pinned, never both.
         var evaluation = new CallEvaluation
         {
             Call = call,
             Callee = callee,
             Generic = generic,
             Target = target,
+            ExplicitCount = explicitCount,
             Scope = scope,
             Expected = expected,
             FrameCount = candidateCount,
@@ -740,7 +757,7 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
-        internal Koto Callee;
+        internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
         internal BindingScope Scope;
@@ -751,6 +768,7 @@ public sealed partial class Binding
         internal SlotFrame[] Frames;
         internal BoundType?[] ExplicitTypes;
         internal BoundLength?[] ExplicitLengths;
+        internal int ExplicitCount; // The explicit Type arguments: the written GenericsKoto's or the pin's (RentEvaluation).
         internal int[] Mapping;
         internal bool[] Used;
         internal BoundOrigin[] Origins;
@@ -786,6 +804,9 @@ public sealed partial class Binding
         internal Koto? FailedPendingSignature;
         internal Koto? InvalidDeclaration;
 
+        // The node a callee-located record is at: the written callee, else the call (a pinned call has none, DECISIONS R7-M210).
+        internal readonly Koto CalleeSite => this.Callee ?? this.Call;
+
         // Candidate `index`'s argument operations (stride OperationStride: each argument's, then the receiver's).
         internal readonly Span<BoundArgumentOperation> OperationsOf(int index) => this.Operations.AsSpan(index * this.OperationStride, this.OperationStride);
 
@@ -803,7 +824,7 @@ public sealed partial class Binding
         internal readonly Span<BoundOrigin> InputsOf(int index) => this.Inputs.AsSpan(index * this.InputSlots, this.InputSlots);
 
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
-        // (a pinned requirement callee's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
+        // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
     }
 }
