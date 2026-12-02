@@ -61,13 +61,13 @@ internal sealed partial class MirBuilder
                 // SPEC 22.10.4: an embedded expression is evaluated only after a test that the adapter is healthy, the previous write's Ok
                 // result or, before the first segment, the adapter's status (the plan's last call); a text's write returns the recorded
                 // failure itself (SPEC 22.10.1).
-                this.Tested(CallPlan.Of(compilation.Binding, node, HirTables.PlanOf(node).Formatting!.Writes.Count)!, this.Done(ref done), node, storage: null, default);
+                this.Tested(CallPlan.Of(compilation.Binding, node, HirTables.PlanOf(node).Formatting!.Writes.Count)!, this.Done(ref done), node, adapter: null);
             }
 
             var last = 0;
             for (; CallPlan.Of(compilation.Binding, node, last + 1) is not null; last++)
             {
-                this.Tested(CallPlan.Of(compilation.Binding, node, last)!, this.Done(ref done), node, storage: null, default); // Its writes; the last call, its status, left.
+                this.Tested(CallPlan.Of(compilation.Binding, node, last)!, this.Done(ref done), node, adapter: null); // Its writes; the last call, its status, left.
             }
 
             this.body.Terminate(this.current, MirTerminator.Goto(this.Done(ref done), this.Info(node)));
@@ -278,20 +278,20 @@ internal sealed partial class MirBuilder
         return bytes;
     }
 
-    // An owning interpolation's private buffer (its first call, Text.heap) of capacity 0, the constant at the plan's Capacity argument: it
+    // An owning interpolation's private buffer (its first call, Text.heap) of capacity 0, the constant at its prepared position: it
     // allocates nothing, and the adapter's first reservation grows it once by its bytes, a deferred literal and its hint (SPEC 22.10.5).
     private void Heap(Koto node, MirPlace buffer)
     {
         var heap = CallPlan.Of(compilation.Binding, node)!;
         var empty = MirOperand.Const(this.body.Const(new(MirConstKind.Integer, BoundType.ISize)));
-        this.Call(buffer, heap, node, null, null, (heap.ArgumentOperations[0].Source, empty));
+        this.Call(buffer, heap, node, null, empty);
     }
 
     // An owning interpolation's internal adapter (its second call) into the writer over an exclusive borrow of its buffer.
     private void Adapt(Koto node, MirPlace buffer, MirPlace writer)
     {
         var adapter = CallPlan.Of(compilation.Binding, node, 1)!;
-        this.Call(writer, adapter, node, null, null, (adapter.ArgumentOperations[0].Source, this.Borrow(SemanticsKind.Uniq, buffer, node)));
+        this.Call(writer, adapter, node, null, this.Borrow(SemanticsKind.Uniq, buffer, node));
     }
 
     // An owning interpolation's write positions (SPEC 22.10.3), each after the adapter's hint (SPEC 22.10.5; R3-10): Utf8Writer.hint's
@@ -302,7 +302,6 @@ internal sealed partial class MirBuilder
     // written (a constant has no effect, and string's built-in formatting writes its bytes with the same failure).
     private void Writes(Koto node, MirPlace writer, long bytes, int start, ref int done)
     {
-        var storage = CallPlan.Of(compilation.Binding, node, 2)!.ArgumentOperations[0].Source!;
         var hint = this.body.Project(compilation.Types, writer, MirProjectionKind.Field, AdtDef.IndexOf(this.body.TypeOf(writer)!, "hint"));
         var (later, values) = (bytes, start);
         for (var k = 2; CallPlan.Of(compilation.Binding, node, k) is { } write; k++)
@@ -313,7 +312,7 @@ internal sealed partial class MirBuilder
             this.Use(hint, this.LengthOperand(term), node);
             if (count < 0)
             {
-                this.Tested(write, this.Done(ref done), node, storage, writer);
+                this.Tested(write, this.Done(ref done), node, writer);
             }
             else
             {
@@ -382,11 +381,11 @@ internal sealed partial class MirBuilder
     }
 
     // A write's or a $tryWrite's status call (SPEC 22.10.1, 22.10.4), its Result tested: Ok continues, a failure goes to done. An owning
-    // interpolation's write takes its adapter, an exclusive borrow of the internal adapter at its storage's argument.
-    private void Tested(CallPlan call, int done, Koto node, Koto? storage, MirPlace adapter)
+    // interpolation's write takes its adapter, an exclusive borrow of the internal adapter at its prepared position.
+    private void Tested(CallPlan call, int done, Koto node, MirPlace? adapter)
     {
         var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, null, null, (storage, storage is null ? default : this.Borrow(SemanticsKind.Uniq, adapter, node)));
+        this.Call(result, call, node, null, adapter is { } owned ? this.Borrow(SemanticsKind.Uniq, owned, node) : null);
         this.CaseTest(this.Made(result), 0, done, node);
     }
 }

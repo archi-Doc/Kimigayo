@@ -22,6 +22,10 @@ internal sealed class BoundFormatting(Koto root)
 
     internal InvocationKoto? Acquisition { get; set; }
 
+    // The prepared position of each call the root's binder creates (CallPlan.Evaluated): an owning interpolation's storage operand (0),
+    // which its expansion gives; none (-1) for $tryWrite's, whose writer is a located node (B's 3b ruling, S-T).
+    internal int Prepared { get; private set; } = -1;
+
     internal InvocationKoto Outcome { get; set; } = null!;
 
     internal InvocationKoto Heap { get; set; } = null!;
@@ -36,10 +40,11 @@ internal sealed class BoundFormatting(Koto root)
 
     internal List<InvocationKoto> Writes { get; } = new();
 
-    internal static BoundFormatting Begin(Koto root)
+    internal static BoundFormatting Begin(Koto root, int prepared)
     {
         var plan = root.FormattingStorage ??= new(root);
         plan.Active = true;
+        plan.Prepared = prepared;
         plan.Acquisition = null;
         plan.Writes.Clear();
         plan.nextNode = 0;
@@ -79,7 +84,7 @@ internal sealed class BoundFormatting(Koto root)
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var plan = call.CallStorage ??= new();
+        var plan = call.CallStorage ??= new() { Evaluated = this.Prepared }; // A root's kind fixes its calls' roles.
         plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(never ? [BoundType.Unit] : []), null); // SPEC 22.10.4: a Never write's Unit.
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
@@ -129,7 +134,7 @@ public sealed partial class Binding
             return this.Fail(syntax, BindingFailure.TypeMismatch);
         }
 
-        var plan = BoundFormatting.Begin(syntax);
+        var plan = BoundFormatting.Begin(syntax, prepared: -1);
         var dummy = plan.Node(FormattingOperation.Storage, BoundType.Unit);
         plan.Acquisition = this.FormattingCall(syntax, KimiDeclarationId.WriterWrite, [source.ArgumentNodes[0], dummy], scope, writerType);
         if (this.CallOf(plan.Acquisition) is not { } acquired)
@@ -171,7 +176,7 @@ public sealed partial class Binding
 
     private BoundType? BindInterpolation(InterpolatedStringKoto syntax, BindingScope scope)
     {
-        var plan = BoundFormatting.Begin(syntax);
+        var plan = BoundFormatting.Begin(syntax, prepared: 0);
         plan.Capacity = plan.Node(FormattingOperation.Capacity, BoundType.ISize);
         plan.Heap = this.FormattingCall(syntax, KimiDeclarationId.TextHeap, [plan.Capacity], scope);
         if (plan.Heap.BoundType is not { } bufferType)
