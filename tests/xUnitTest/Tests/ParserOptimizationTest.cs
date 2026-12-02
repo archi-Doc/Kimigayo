@@ -292,7 +292,7 @@ public class ParserOptimizationTest
             var attribute = ParseAttribute(kotonoha, "#Test(1) struct S");
             Assert.Equal(AttributeKind.Test, attribute.Kind);
             var call = Assert.IsType<InvocationKoto>(attribute.Operand);
-            Assert.True(KotoHelper.Replace(call, call.Method, new IdentifierNameKoto(call, "Unsupported")));
+            Assert.True(KotoHelper.Replace(call, call.Method!, new IdentifierNameKoto(call, "Unsupported")));
             Assert.Equal(expected, attribute.Kind);
         }
     }
@@ -305,7 +305,7 @@ public class ParserOptimizationTest
         var attribute = Assert.Single(KotoTree.Walk(kotonoha.RootKoto).OfType<AttributeKoto>());
         Assert.Equal("C", attribute.LayoutMode);
         var call = Assert.IsType<InvocationKoto>(attribute.Operand);
-        Assert.True(KotoHelper.Replace(call, call.Method, new IdentifierNameKoto(call, "Test")));
+        Assert.True(KotoHelper.Replace(call, call.Method!, new IdentifierNameKoto(call, "Test")));
         Assert.Equal(AttributeKind.Test, attribute.Kind);
         Assert.Null(attribute.LayoutMode);
 

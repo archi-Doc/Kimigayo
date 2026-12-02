@@ -68,8 +68,9 @@ internal sealed unsafe partial class Tatara
                     }
                     catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
                     {
+                        // No directory: the compiler's own is host text that no read point checks (PLAN G1652, O-593 (a)).
                         throw new InvalidDataException(
-                            $"Tatara cannot be loaded: tatara.dll beside the compiler ({AppContext.BaseDirectory}): {ex.Message} {LoadRemedy}",
+                            $"Tatara cannot be loaded: tatara.dll beside the compiler: {ex.Message} {LoadRemedy}",
                             ex);
                     }
 

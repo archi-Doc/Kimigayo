@@ -241,12 +241,13 @@ public partial class OriginRelationDiagnosticTest
     public void TypedPartsInConflictAtACallArgumentWaitForTheCall(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // U1.6g2 (SPEC 10.5.1's last paragraph, 14.9.2 step 3, 7.7.4): step 3 applies at every position of a join's results, so at a child
-    // position typed at a Function Item's Type the anonymous function beside it takes that Type, with no call, and fails at itself (c1;
-    // the Closure value c2). Parts that do not wait keep the position's Type and are adapted at the call (c3, ch_same: valid).
+    // U1.6g2 (SPEC 10.5.1's last paragraph, 14.9.2 steps 1 and 3, 7.7.4; DECISIONS R7-M212): step 3 applies at every position of a
+    // join's results; at a call argument a child position's Target Result Type is the parameter's element under each candidate (step 1),
+    // so the anonymous function beside a Function Item or a Closure value takes `(i64) -> i64` there, where it fits and the typed part
+    // is erased (c1; the Closure value c2). Parts that do not wait keep the position's Type and are adapted at the call (c3, ch_same).
     [Theory]
-    [InlineData("U1.6g2", "c1", Twice + FFnPair + KHead + "    let t = twice\n    return f(if c => (t, 3) else => (func [] (v) => v, 4))\n", "TypeMismatch_Kd func [] (v) => v")]
-    [InlineData("U1.6g2", "c2", Twice + FFnPair + KHead + "    let cl = func [] (v: i64) -> i64 => v\n    return f(if c => (cl@move, 3) else => (func [] (v) => v, 4))\n", "TypeMismatch_Kd func [] (v) => v")]
+    [InlineData("R7-P8c", "c1", Twice + FFnPair + KHead + "    let t = twice\n    return f(if c => (t, 3) else => (func [] (v) => v, 4))\n", "")]
+    [InlineData("R7-P8c", "c2", Twice + FFnPair + KHead + "    let cl = func [] (v: i64) -> i64 => v\n    return f(if c => (cl@move, 3) else => (func [] (v) => v, 4))\n", "")]
     [InlineData("U1.6g2", "c3", Twice + FFnPair + KHead + "    let t = twice\n    return f(if c => (t, 3) else => (t, 4))\n", "")]
     [InlineData("U1.6g2", "ch_same", Twice + FFnPair + KHead + "    return f(if c => (twice, 3) else => (twice, 4))\n", "")]
     public void StepThreeTypesTheWaitingPartsOfEveryTypedPosition(string unit, string form, string body, string records)
@@ -364,7 +365,9 @@ public partial class OriginRelationDiagnosticTest
     // N1 (BU's U1.6 survivors design 1, G340): a failed part takes no part in its position's kind and fits every candidate (SPEC
     // 23.1.2), so a name that fails at a waiting position adds no record at the call: at the join's own position (n1), as an element
     // (f2), at a child position (e3) and in a labeled `do` (dl1). A failed join that waited binds its other sources at the Type its
-    // position decided, so their own records stand beside the name's (g026, g196), as in their twins without it (g026_fix, g196_fix).
+    // position decided, so their own records stand beside the name's (g026, g196), as in their twins without it (g196_fix; in g026_fix
+    // the selection holds no failed source, so its deferred calls are checked at g's bool under its one candidate and the call has no
+    // applicable candidate: SPEC 14.9.2 step 1, 10.5.1, DECISIONS R7-M212).
     // The G340 remainder, a slot or an ambiguity that only the failed part could decide (g028; n1_ov, f2_ov, e3_ov, g238), is U1.6h's
     // (OriginRelationDiagnosticTest.FailedFits). A held join whose call completed its functions beside a failed Tuple element waits
     // by its outcome (DECISIONS BU-87), so its root judges it and its own conflict stands beside the name's (q14, G335 U1 review B1),
@@ -375,7 +378,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6", "e3", IdentityT + "func f(x: (i64, i32)) -> i32 => 0\n" + KHead + "    return f(if c => (identity(1), 2) else => (undefinedName, 3))\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6", "dl1", IdentityT + "func f(x: i64) -> i32 => 0\n" + KHead + "    return f(label s: do\n        if c => exit to s undefinedName\n        exit to s identity(1)\n    )\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6", "g026", IdentityT + GBool + KD + "    return g(if c => identity(7) else => (if d => undefinedName else => identity(4)))\n", "NoApplicableOverload_Kd g(if c => identity(7) else => (if d => undefinedName else => identity(4))); UnresolvedBinding_Kd undefinedName")]
-    [InlineData("U1.6", "g026_fix", IdentityT + GBool + KD + "    return g(if c => identity(7) else => (if d => true else => identity(4)))\n", "NoApplicableOverload_Kd identity(4); NoApplicableOverload_Kd identity(7)")]
+    [InlineData("U1.6", "g026_fix", IdentityT + GBool + KD + "    return g(if c => identity(7) else => (if d => true else => identity(4)))\n", "NoApplicableOverload_Kd g(if c => identity(7) else => (if d => true else => identity(4)))")]
     [InlineData("U1.6", "g196", IdentityT + GOptions + KD + "    return g([if c => (if d => undefinedName else => identity(.Some(3))) else => .Some(8), .None])\n", "NoApplicableOverload_Kd g([if c => (if d => undefinedName else => identity(.Some(3))) else => .Some(8), .None]); UnresolvedBinding_Kd undefinedName")]
     [InlineData("U1.6", "g196_fix", IdentityT + GOptions + KD + "    return g([if c => (if d => .None else => identity(.Some(3))) else => .Some(8), .None])\n", "NoApplicableOverload_Kd g([if c => (if d => .None else => identity(.Some(3))) else => .Some(8), .None])")]
     [InlineData("G335", "q14", Apply2Pair + "    return apply2(if c => (if d => (func (v) => v, undefinedName) else => (func (v) => v + 1, 2)) else => stop())\n", "TypeMismatch_Kd if d => (func (v) => v, undefinedName) else => (func (v) => v + 1, 2); UnresolvedBinding_Kd undefinedName")]

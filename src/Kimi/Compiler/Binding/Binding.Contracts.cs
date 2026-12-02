@@ -79,7 +79,7 @@ public sealed partial class Binding
             IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null, OriginName: null, OriginExpression: null, OriginArguments: null } => true,
             MemberAccessKoto member => IsRefinementName(member.Left) && IsRefinementName(member.Right),
             SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsRefinementName(root.Operands[0]),
-            GenericsKoto { Identifier: { } identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
+            GenericsKoto { Identifier: var identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
             _ => false,
         };
 

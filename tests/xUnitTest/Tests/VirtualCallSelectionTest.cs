@@ -16,8 +16,8 @@ public class VirtualCallSelectionTest
         var c = MinimalEmissionTest.Analyze(Types + "()");
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Where(x => x.Method is MemberAccessKoto { Right: IdentifierNameKoto { IdentifierName: "read" } }).ToArray();
         Assert.Equal(2, calls.Length);
-        var direct = calls.Single(x => ((MemberAccessKoto)x.Method).Left is BaseReferenceKoto).CallOf()!;
-        var dynamic = calls.Single(x => ((MemberAccessKoto)x.Method).Left is not BaseReferenceKoto).CallOf()!;
+        var direct = calls.Single(x => ((MemberAccessKoto)x.Method!).Left is BaseReferenceKoto).CallOf()!;
+        var dynamic = calls.Single(x => ((MemberAccessKoto)x.Method!).Left is not BaseReferenceKoto).CallOf()!;
         Assert.Same(direct.Target, dynamic.Target);
         Assert.Equal("A", direct.DeclaringType!.Symbol!.Name);
         Assert.Single(direct.DefaultArguments.ToArray());

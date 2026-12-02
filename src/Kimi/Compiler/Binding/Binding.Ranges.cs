@@ -153,16 +153,6 @@ public sealed partial class Binding
             this.ResetSynthetic(projection!);
         }
 
-        foreach (var storage in this.propertyUpdateStorage.Values.In(this.pass))
-        {
-            this.ResetSynthetic(storage!);
-        }
-
-        foreach (var input in this.propertyUpdateInputs.Values.In(this.pass))
-        {
-            this.ResetSynthetic(input!);
-        }
-
         this.positionWarnings.Clear();
     }
 
@@ -286,24 +276,19 @@ public sealed partial class Binding
             var receiver = new EvaluatedKoto(source.Left);
             var length = new MemberAccessKoto(source, receiver, new IdentifierNameKoto(source, "length"));
             receiver.Parent = length;
-            var callee = new SyntheticKoto(source) { Parent = source };
-            call = new InvocationKoto(source, new GenericsKoto(source, callee, [new SyntheticKoto(source) { Parent = source }]), [source.Right, length])
+            call = new InvocationKoto(source, [source.Right, length])
             {
                 CallStorage = new() { Evaluated = 1 }, // The length argument.
             };
             this.resolvedKeys[source] = call;
         }
 
-        var generic = (GenericsKoto)call.Method;
         var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
-        ((SyntheticKoto)generic.Identifier!).Resolve(target, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key);
 
         // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
-        call.CallStorage!.Pin = new(target, null, null, Unrestricted: true);
+        call.CallStorage!.Pin = new(target, null, null, Unrestricted: true, call.CallStorage.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
-        this.ResetSynthetic(generic);
         this.ResetSynthetic(lengthArgument);
         this.ResetSynthetic(lengthArgument.Left);
         this.ResetSynthetic(lengthArgument.Right);
@@ -530,35 +515,21 @@ public sealed partial class Binding
     }
 
     // A synthesized call of the PositionSyntax function `name`, cached per source node, with the Type arguments `firstType`
-    // and `secondType` (each null when absent) and the source operands `first` and `second` as arguments. The callee is
+    // and `secondType` (each null when absent) and the source operands `first` and `second` as arguments. The call is
     // pinned to the declaration, so ordinary lookup, shadowing and access do not apply to it (SPEC 4.6.2).
     private InvocationKoto PositionSyntaxCall(Koto root, string name, BoundType? firstType, BoundType? secondType, Koto? first, Koto? second)
     {
         var count = (first is null ? 0 : 1) + (second is null ? 0 : 1);
-        var types = (firstType is null ? 0 : 1) + (secondType is null ? 0 : 1);
-        if (!this.rangeCalls.TryGetValue(root, out var call) || call.ArgumentNodes.Count != count || (call.Method is GenericsKoto cached ? cached.TypeArguments.Count : 0) != types ||
+        if (!this.rangeCalls.TryGetValue(root, out var call) || call.ArgumentNodes.Count != count ||
             (first is not null && !ReferenceEquals(call.ArgumentNodes[0], first)) || (second is not null && !ReferenceEquals(call.ArgumentNodes[count - 1], second)))
         {
-            var callee = new SyntheticKoto(root) { Parent = root };
-            Koto method = types == 0 ? callee : new GenericsKoto(root, callee, types == 1 ? [new SyntheticKoto(root) { Parent = root }] : [new SyntheticKoto(root) { Parent = root }, new SyntheticKoto(root) { Parent = root }]);
-            call = new InvocationKoto(root, method, count == 0 ? [] : count == 1 ? [first ?? second!] : [first!, second!]);
+            call = new InvocationKoto(root, count == 0 ? [] : count == 1 ? [first ?? second!] : [first!, second!]);
             this.rangeCalls[root] = call;
         }
 
-        var generic = call.Method as GenericsKoto;
         var target = this.PositionSyntaxMember(name);
-        ((SyntheticKoto)(generic?.Identifier ?? call.Method)).Resolve(target, null);
-        (call.CallStorage ??= new()).Pin = new(target, null, null, Unrestricted: true);
-        if (generic is not null)
-        {
-            ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, firstType ?? secondType);
-            if (types == 2)
-            {
-                ((SyntheticKoto)generic.TypeArguments[1]).Resolve(null, secondType);
-            }
-
-            this.ResetSynthetic(generic);
-        }
+        var plan = call.CallStorage ??= new();
+        plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes(firstType is null ? secondType is null ? [] : [secondType] : secondType is null ? [firstType] : [firstType, secondType]), null);
 
         this.ResetSynthetic(call);
         return call;

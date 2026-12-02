@@ -558,6 +558,36 @@ public partial class PropertyBindingTest
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
     }
 
+    // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M213): an update's `set` takes the result the update computed, which has no
+    // syntax: the setter's plan publishes it at its prepared position (CallPlan.Evaluated 0), an operation without a Source at the setter's
+    // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `++` on a standard `get`
+    // beside a custom `set` take it so. A write's `set` takes its source operand: no prepared position, the written value its Source. The
+    // invalid counterpart is AnUpdateFitsItsResultToItsPublishedDestination's. Fail-before: the operation's Source was a synthesized node,
+    // the call's first argument.
+    [Theory]
+    [InlineData("counter.count", true)]
+    [InlineData("box.level", true)]
+    [InlineData("g.level", false)]
+    public void AnUpdatesSetterTakesItsComputedValueAtItsPreparedPosition(string target, bool update)
+    {
+        var c = MinimalEmissionTest.Analyze(
+            "struct Counter\n    public var stored: i32\n    public var count: i32\n        get() -> i32 => self.stored\n        set(value: i32) -> () => self.stored = value\n" +
+            "struct Box\n    public var level: i32 = 2\n        set(value: i32) -> () => storage = value\n    public init() => ()\n" +
+            "struct HG\n    public computed level: i64\n        get() -> i64 => 1\n        set(value: i64) -> () => ()\n" +
+            "func bump(counter: uniq/Counter, step: i32)\n    counter.count += step\nfunc raise(box: uniq/Box)\n    box.level++\n" +
+            "public func main() -> ()\n    var g = HG.init()\n    g.level = 3_000_000_000\n    return\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var node = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single(x => x.ToString() == target);
+        var setter = c.Binding.PropertyCall(node, PropertyAccessorKind.Set)!;
+        var plan = c.Binding.CallOf(setter)!;
+        var input = plan.ArgumentOperations[0];
+        Assert.Equal(update ? 0 : -1, plan.Evaluated);
+        Assert.Equal(update ? null : ((BinaryKoto)node.Parent!).Right, input.Source);
+        Assert.Equal(update ? "i32" : "i64", input.ParameterType?.ToString());
+        Koto[] written = update ? [node.Left] : [((BinaryKoto)node.Parent!).Right, node.Left];
+        Assert.Equal(written, setter.ArgumentNodes);
+    }
+
     // SPEC 11.3, 11.4, 23.1.2 (PLAN G296): a use of an accessor whose `get` result or stored `set` input is not its Property's Type takes
     // the Property's Type, which those rules fix, and after validation rests on the declaration's TypeMismatch_Kd. A consumer that accepts
     // that Type adds no record (updates, a generic Field, a qualified group update, reads and writes, a computed `get`, a requirement);
