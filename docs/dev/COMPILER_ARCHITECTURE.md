@@ -302,7 +302,7 @@ is restricted to Parsing/Binding. IntrinsicId's limit is 32 since OSF3b (the own
     refusal past H during Binding's run with no consultation frame open, `InternalInvariant_Kd` at the project; since a1 (R7-M93) the
     proof entries and openers name their site and `SubstituteType`'s family reads the open frame, and since G651 U2b (R7-M99) a
     refusal after the run goes to its innermost after-run owner or is thrown, so a4, framing the last unframed step, makes that arm the
-    throw and removes the flag, `RecordSitelessHeightRefusal`, `ReportFailures`' re-report, `FreezeLibrary`'s term and `ResetPass`'
+    throw and removes the flag, `RecordSitelessHeightRefusal`, `ReportFailures`' report of it and `ResetPass`'
     clear;
   - BU's: the identity-premise plan-row fact `HirTables.IdentityPremise`, its writer `Binding.PublishIdentityPremise` and its reset
     `Binding.ClearIdentityPremise` (R7: G170's identity query at C3, R7 plan C2/C3; DECISIONS BU-72; the owner, 2026-11-06,
