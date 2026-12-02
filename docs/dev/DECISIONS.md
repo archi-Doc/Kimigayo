@@ -34948,7 +34948,7 @@ Closure row of `MirCases.Branch`).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
   initializer's target reads AdaptationTarget** (2026-12-03; Back, Binding; R7-P9 U8, PLAN G203 (1) case targets and (3); Major, an
-  acceptance mover; the Middle's A5 consent <id>) SPEC 8.14, 8.15.2, 13.5.1, 13.5.6, 15.4.2.
+  acceptance mover; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p9/m-consent-u8.md`) SPEC 8.14, 8.15.2, 13.5.1, 13.5.6, 15.4.2.
   - **The table.** NamesOperand (with TakeOmissions) is the one rule for a conversion target's omitted Origin, with a row per target
     kind:
     - a pointer `raw/U` compares U with the operand's pointee (unchanged; a difference is a reinterpretation, 5.4);
@@ -35038,7 +35038,7 @@ Anchor (dev, once): `    - Mapping StaticStorage (s3 and s4c would move).`
 Replace with:
 - **R7-M212 Under a call's argument probe every part awaiting its call takes the step-1 Type (PLAN G356 gt3, G957; R7-P8)**
   (2026-12-03; Back; Major; design `r7p8/design-gt3.md` Revisions 1 and 2; F's ArgFlow ruling 190 and its ruling on Revision 2's
-  H5; the Middle's A5 consent <C-id>)
+  H5; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p8/m-consent-gt3.md`)
   SPEC 14.9.2 steps 1 and 3, 10.5.1, 10.5.3, 10.5.4, 7.7.4. Supersedes in part BU-203 and BU-252 (their lines).
   - Decision: Join formation owns it and reads one fact, `AwaitsCall` (BU-74's `CallRelation.Awaits`, recorded only under a call's
     argument probe). Under the probe the Target Result Type is the call's: the survey takes no J from typed sources; a join whose
