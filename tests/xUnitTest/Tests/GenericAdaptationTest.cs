@@ -214,7 +214,11 @@ public class GenericAdaptationTest
     // adaptations of a Copy local (annotAdaptOk, explicitAdaptOk, paramAdaptOk, explicitAdaptBad) keep their owner-case records (PLAN G1514).
     // SPEC 23.1.2: the result fit and the acquisition are independent, so a Non-Copy Place's identity (3.5.2) or a Place that does not
     // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad,
-    // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone.
+    // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
+    // bare target V, so its slot is covariant (SPEC 15.3.5; PLAN G1466): the local's region takes the init's Origin (15.3.6), the init
+    // fits, and identOriginBad and uniqOriginBad fail at the adaptation alone. A safe case borrow's written target lives within the
+    // Origin the Borrow takes (SPEC 13.5.1, 13.5.6, 15.6.5; R7-M199): its escape is the relation at the return (caseBorrowEscapeBad,
+    // caseReborrowEscapeBad), and within that Origin it holds in every case (caseBorrowLocalOk, caseBorrowCasesOk).
     public static TheoryData<string, string, string> IdentityRows => new()
     {
         { "identAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
@@ -224,8 +228,8 @@ public class GenericAdaptationTest
         { "explicitAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), "TransferRequired_Kd c" },
         { "paramAdaptOk", IdentityCaller(", p: Cp<s/T>", "owner or uniq", "var c = p", "s/Cp<s/T>"), "TransferRequired_Kd c" },
         { "explicitAdaptBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>\n    c.b = z"), "TransferRequired_Kd c" },
-        { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd Cp<s/T>.init(z)" },
-        { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd Cp<s/T>.init(z)" },
+        { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
+        { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
         { "identShapeBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/i32>"), "TypeMismatch_Kd c@Cp<s/i32>" },
         { "rhCaseUniqBad", IdentityHolder("<s/T>(z: T, ", "s is uniq\n    ", "s/Rh<ref/i32 during w>", "a@follow.r = w\n    return c.r"), "UnprovenOriginRelation_Kd c" },
         { "rhCaseRefBad", IdentityHolder("<s/T>(z: T, ", "s is ref\n    ", "s/Rh<ref/i32 during w>", "_ = a\n    return c.r"), "UnprovenOriginRelation_Kd c" },
@@ -238,6 +242,10 @@ public class GenericAdaptationTest
         { "caseNonCopyOriginProven", IdentityPlace("<s/T>(z: T, ", "s is owner\n    origin x outlives w\n    ", "var", "s/Rh<ref/i32 during w>"), "TransferRequired_Kd c" },
         { "caseLendOriginBad", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref/i32 during w>"), "InvalidAssignment_Kd c|UnprovenOriginRelation_Kd c" },
         { "caseLendOriginExact", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref/i32 during x>"), "InvalidAssignment_Kd c" },
+        { "caseBorrowEscapeBad", CaseBorrow("ref", "ref", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseReborrowEscapeBad", CaseBorrow("uniq", "uniq", "k"), "UnprovenOriginRelation_Kd w" },
+        { "caseBorrowLocalOk", CaseBorrow("ref", "ref", "v"), string.Empty },
+        { "caseBorrowCasesOk", CaseBorrow("uniq", "ref or uniq", "v"), string.Empty },
         {
             "rawCaseOk",
             IdentityCp + "func cast<s/T>(z: T, w: ref/i32, p: raw/Cp<s/T>) -> raw/Cp<s/T during w>\n    s is owner or uniq\n    T is Copy\n" +
@@ -295,6 +303,10 @@ public class GenericAdaptationTest
     private static string IdentityHolder(string head, string premise, string target, string use)
         => IdentityRh + $"func leak{head}x: ref/i32, w: ref/i32) -> ref/i32 during x\n    {premise}origin x outlives w\n" +
             $"    var c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)\n    let a = c@{target}\n    {use}\n";
+
+    private static string CaseBorrow(string reference, string semantics, string result)
+        => "struct Vec2\n    public var x: i32 = 0\n    public init() => ()\npublic func main() => ()\n" +
+            $"func h<s/T>(marker: s/T, k: ref/i32, v: {reference}/Vec2) -> s/Vec2 during {result}\n    s is {semantics}\n    let w = v@follow@s/Vec2\n    return w\n";
 
     private static string IdentityPlace(string head, string premise, string local, string target)
         => IdentityRh + $"func f{head}x: ref/i32, w: ref/i32) -> ()\n    {premise}{local} c: Rh<ref/i32 during x> = Rh<ref/i32 during x>.init(x)\n" +

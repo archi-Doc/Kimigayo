@@ -995,7 +995,8 @@ public class PairFollowTest
     // Type's ref/Key), as a Non-Copy key through two concrete layers is. Below a met layer the slot of an owner- or uniq-admitting pair is
     // implied by well-formedness, so `during x` holds in every case and `during m0` only where ref alone is admitted. PLAN G1122 (labels
     // from SPEC 13.5.5, 10.2, 15.6.3): a receiver through several layers depends on the Place itself where every layer admits only owner,
-    // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does.
+    // and on the path it is reached through (a shared `x` or a ref case), as its concrete `ref/Box<uniq/(uniq/Meter)>` twin does. A
+    // Shared `for` over a user Type below such a pair calls its entry on the Subject as the written call does (SPEC 14.6.2).
     [Theory]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    return 0")]
@@ -1024,6 +1025,7 @@ public class PairFollowTest
     [InlineData(Box + Meter + "func f<t/U>(x: uniq/Box<uniq/(t/Meter during b) during c>, k: t/U) -> i32\n    t is ref or uniq\n    return x.item.show()")]
     [InlineData(Box + Meter + "func f<s/T, t/U>(x: s/Box<uniq/(t/Meter during b) during c>, m: s/T, k: t/U) -> i32\n    s is ref or uniq\n    t is uniq\n    return x.item.level")]
     [InlineData(Box + Meter + "func f(x: ref/Box<uniq/(uniq/Meter during b) during c>) -> i32\n    return x.item.level")]
+    [InlineData("struct Numbers {source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref/i32 during source\n    public init(value: ref/i32 during source) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cell\n    Self is Iterable\n    associate Iterable.IteratorType(source) is Numbers during source\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref/Self during source) -> Numbers during source => Numbers.init(self.value@ref)\nfunc f<s/T>(m: s/T, uu: ref/(s/Cell during c)) -> i32\n    s is owner or ref\n    var n = 0\n    for x in uu\n        n += x\n    return n")]
     public void LayeredPairReadsVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);

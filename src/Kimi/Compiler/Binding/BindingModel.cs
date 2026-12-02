@@ -580,7 +580,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         // Components are complete before interning, so these summaries are exact and never revisited.
         var raw = this.IsPointer && origin is not null;
         var found = (origin is not null && !raw) || originArguments is { Length: > 0 };
-        var slot = found || raw || kind == BoundTypeKind.Parameter;
+        var slot = found || raw || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
@@ -802,7 +802,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
 
     /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
-    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, or a Type Parameter.</summary>
+    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, a Type Parameter or a pair's target (SPEC
+    /// 8.1.1).</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 

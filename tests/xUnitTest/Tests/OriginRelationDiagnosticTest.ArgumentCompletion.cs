@@ -390,7 +390,7 @@ public partial class OriginRelationDiagnosticTest
     // (w1; w1x, two anonymous functions with distinct Closure Types, SPEC 3.2.1 with 14.9.2 step 4; w2; w4 and w4j through a
     // Dictionary; q14_fix above is w3), a Case construction's take (g1; g1f failing), a failing take at the call (g1b), a root's step 3
     // before its held join decides (g2) and a function's inferred result (t1, t1g). d1 moves no record on any of them (nor on w1_do and
-    // g1b_do, the next theory).
+    // g1b_do, the next theory). R7-P3 a2-3's w1_p and w1x_p pass w1 and w1x in parentheses, the join the call's completion reads (R7-M197).
     [Theory]
     [InlineData("s1", "    let a: i64 = if c => 1 else => x\n    return 0\n", "")]
     [InlineData("s1_arg", "    return kx(if c => 1 else => x)\n", "")]
@@ -422,6 +422,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("w1_m", "    return apply(match c\n        true => func (k) => k + 1\n        false => stop()\n    )\n", "")]
     [InlineData("w1x", "    return apply(if c => func (k) => k + 1 else => func (k) => k * 2)\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
     [InlineData("w1x_m", "    return apply(match c\n        true => func (k) => k + 1\n        false => func (k) => k * 2\n    )\n", "TypeMismatch_Kd match c")]
+    [InlineData("w1_p", "    return apply((if c => func (k) => k + 1 else => stop()))\n", "")]
+    [InlineData("w1x_p", "    return apply((if c => func (k) => k + 1 else => func (k) => k * 2))\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
     [InlineData("w2", "    return apply(if c => (if e => func (k) => k else => stop()) else => stop())\n", "")]
     [InlineData("w4", "    return applyD([\"k\": if c => func (v) => v + 1 else => stop()])\n", "")]
     [InlineData("w4j", "    return applyD(if c => [\"k\": func (v) => v + 1] else => stop())\n", "")]

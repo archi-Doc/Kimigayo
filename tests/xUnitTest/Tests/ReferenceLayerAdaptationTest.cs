@@ -40,7 +40,8 @@ public class ReferenceLayerAdaptationTest
     // Dictionary's element through indexUniq, a var root's element, a Type parameter's terminal; the bump reaches the referent. Two
     // calls in sequence each end their reservation (15.6.7); a setter and a compound update through the layers locate their receiver
     // once (11.3.1, 13.7.2); a generic body's `uniq/(s/U)` under `s is owner or uniq` runs in its owner and its uniq instance (8.1.3);
-    // a call result is followed from its temporary (3.4.1).
+    // a call result is followed from its temporary (3.4.1); an Exclusive `for` Subject is its entry's receiver through them, and the
+    // loop writes every element (14.6.2, 15.1.6).
     [Theory]
     [InlineData("Array", Meter + "func f(values: uniq/Array<uniq/(uniq/Meter during a) during b>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     [InlineData("UserIndex", Meter + Two + "func f(values: uniq/Two<uniq/(uniq/Meter during a) during b>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar two = Two.init(rr@move)\nf(two@uniq)\nrequire two.uniqCalls == 1 else => $abort(\"no indexUniq\")\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
@@ -52,11 +53,13 @@ public class ReferenceLayerAdaptationTest
     [InlineData("PairOwnerInstance", PairBump + "var m1 = Meter.init()\nlet one: i32 = 1\nf<i32, Meter>(m1@uniq, one)\nrequire m1.n == 1 else => $abort(\"owner\")\nConsole.writeLine(\"ok\")")]
     [InlineData("PairUniqInstance", PairBump + "func run(x: uniq/i32 during q) -> i32\n    var m2 = Meter.init()\n    var r2 = m2@uniq\n    f<uniq/i32 during q, Meter>(r2@uniq, x)\n    return m2.n\nvar n: i32 = 5\nrequire run(n@uniq) == 1 else => $abort(\"uniq\")\nConsole.writeLine(\"ok\")")]
     [InlineData("CallResult", Bumped + "func pass<U>(r: uniq/(uniq/U during a) during b) -> uniq/(uniq/U during a) during b => r\nfunc f<U>(r: uniq/(uniq/U during a) during b) -> ()\n    U is Bump\n    pass(r).bump()\nvar m = Meter.init()\nvar r1 = m@uniq\nf(r1@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("ForArray", "func f(values: uniq/(uniq/Array<i32> during a) during b)\n    for v in values\n        v@follow += 1\nvar arr: Array<i32> = [1, 2]\nvar r = arr@uniq\nf(r@uniq)\nrequire arr[0] == 2 and arr[1] == 3 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     public void AnExclusiveReceiverIsOneReferenceThroughLayers(string name, string source)
         => ScalarEmissionTest.EmitFixture("ReferenceLayerExclusiveReceiver" + name, source, "ok\n");
 
     // The exclusive mode reaches every terminal and layer count below a concrete top layer (three layers, a generic struct, an enum;
-    // SPEC 3.4.3) and every Receiver Expression (a `let`-held reference, a Tuple element), and stays a Receiver Expression's: an argument
+    // SPEC 3.4.3) and every Receiver Expression (a `let`-held reference, a Tuple element, an Exclusive `for` Subject: the entry call's
+    // receiver, 14.6.2, 15.1.6), and stays a Receiver Expression's: an argument
     // and an unbound method's `self` are ordinary inputs (10.2, 7.3.4). The invalid twins keep the record their one-layer forms have: a
     // shared layer or path (SPEC 15.6.2), a let root (15.1.5), a live shared Loan of the receiver's root or an argument reading it
     // (15.6.2, 15.6.7), an index without indexUniq (4.7.1 step 3). The reference carries 10.2's dependency and its Loan (15.6.3): a result
@@ -88,6 +91,9 @@ public class ReferenceLayerAdaptationTest
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentOne + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    k.bump()\n    return values[1].peek()", null)]
+    [InlineData("func f(values: uniq/(uniq/Array<i32> during a) during b)\n    for v in values\n        v@follow += 1", null)]
+    [InlineData("func f(values: uniq/(uniq/Dictionary<i32, i32> during a) during b)\n    for (k, v) in values\n        v@follow += k@follow", null)]
+    [InlineData("func f(values: uniq/(uniq/(uniq/Array<i32> during a) during b) during c)\n    for _ in values\n        values.append(1)", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     public void AnExclusiveReceiverThroughLayersHasItsOneLayerVerdict(string body, string? code)
         => Assert.Equal(code is null ? Array.Empty<string>() : [code], DiagnosticCorpus.Check(Meter + body + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code).Distinct());
 

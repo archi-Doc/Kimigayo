@@ -144,9 +144,11 @@ public sealed partial class Binding
 
             if (origin is null && !written && !context.SuppressOuter)
             {
-                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result))
+                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
+                    !(context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && SuppliesOrigin(use, -1, conversion)))
                 {
-                    // Definition proof must show this position needs no borrow Origin.
+                    // Definition proof must show this position needs no borrow Origin. A Local, a Result and a conversion that supplies the
+                    // Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the position rules symbolically).
                     return type;
                 }
 
@@ -391,6 +393,7 @@ public sealed partial class Binding
         var query = this.visitedParts.Begin(this.storageVersion);
         try
         {
+            this.RequirementLayer(type, schema, polarity, StoragePosition.Stored, StoragePosition.Stored, ref changed);
             this.RequirementPart(type, schema, polarity, StoragePosition.Stored, ref changed, query);
         }
         finally
@@ -399,7 +402,10 @@ public sealed partial class Binding
         }
     }
 
-    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    // A part's own layer, reached by one edge of the walk: its occurrence of a slot, its Origin and its raw Origin (G1466b). Each edge
+    // walks it, revisits included, so the layer's positions need no bit of visitedParts' state: the joins are idempotent and
+    // KeeperList drops duplicates. `outer` is where the edge stores the layer's outer Origin (SPEC 8.1.1), never above `position`.
+    private void RequirementLayer(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, StoragePosition outer, ref bool changed)
     {
         // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
         if (!type.CarriesOriginOrSlot)
@@ -407,7 +413,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (type.Kind == BoundTypeKind.Parameter)
+        // SPEC 8.1.1, 15.3.5 (DECISIONS BU-272): an occurrence of a Type parameter, the whole Parameter (`s/T`) or a pair's bare target
+        // (`T`), joins the slot's variance and Position; an `s/U` carries the symbol too but is no occurrence of the argument (8.1.2).
+        if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             for (var i = 0; i < schema.GenericSlots.Count; i++)
             {
@@ -424,17 +432,33 @@ public sealed partial class Binding
                     slot.OriginVariance = combined;
                     changed = true;
                 }
+
+                if (position > slot.Position)
+                {
+                    slot.Position = position;
+                    changed = true;
+                }
+
+                // SPEC 8.1.1, 8.1.2 (G1466b): an occurrence without its own Origin, a Type slot's `T` or the unannotated original `s/T`,
+                // stores the argument's outer Origin too; an annotated original or a bare target keeps only the target.
+                if (type.Kind == BoundTypeKind.Parameter && type.Origin is null && outer > slot.OuterPosition)
+                {
+                    slot.OuterPosition = outer;
+                    changed = true;
+                }
             }
         }
 
         if (type.Origin is { } origin)
         {
             // SPEC 15.3.5 (DECISIONS BU-44): a pair layer's slot is a conditional use (ConditionalUse), kept by its target in those cases;
-            // a use of none still counts toward variance.
+            // a use of none still counts toward variance. Only stored content is a use; an outer Origin is stored where the edge stores
+            // it (G1466b), another layer's Origin (a Slice's) where its part is.
+            var at = HasOuterOrigin(type) ? outer : position;
             var conditional = TryPairLayer(type, out var whole, out var target);
             var loan = IsExclusive(type.Semantics) ? LoanRequirement.Uniq : LoanRequirement.Ref;
-            var use = position == StoragePosition.Signature ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
-            this.AccumulateOrigin(origin, schema, polarity, use, position, ref changed);
+            var use = at != StoragePosition.Stored ? default : conditional ? this.ConditionalUse(schema, whole) : new SlotRequirement(loan, default);
+            this.AccumulateOrigin(origin, schema, polarity, use, at, ref changed);
             if (use != default)
             {
                 this.Keep(schema, origin, conditional ? target : this.BorrowReferent(type, out _, out _), null, use.Binders);
@@ -447,10 +471,23 @@ public sealed partial class Binding
             // every layer of a stored Function Type's signature, which stores nothing (SPEC 15.2.4, 15.3.5; StoragePosition.Signature).
             this.AccumulateOrigin(raw, schema, polarity, default, position, ref changed);
         }
+    }
+
+    private void RequirementPart(BoundType type, DeclarationSchema schema, int polarity, StoragePosition position, ref bool changed, uint query)
+    {
+        // Only Origins and Type Parameter slots contribute; other subtrees cannot change a summary.
+        if (!type.CarriesOriginOrSlot)
+        {
+            return;
+        }
 
         // A Type may carry fewer or more arguments than its declaration while a pass is
         // still completing; only the slots the declaration actually owns carry requirements.
         var declared = type.Symbol?.Schema;
+
+        // A part reached through a signature (a nested slot's stored signature, a held part no signature names, a Closure's signature)
+        // is met at the weaker of Signature and the walk's own position (SPEC 15.3.5, DECISIONS BU-272).
+        var inSignature = position < StoragePosition.Signature ? position : StoragePosition.Signature;
         for (var i = 0; i < type.OriginArguments.Count && i < (declared?.Origins.Count ?? 0); i++)
         {
             var source = declared!.Origins[i];
@@ -459,10 +496,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does.
+            // SPEC 15.3.5: the chain through a nested Type's slot bound to the argument reaches a stored signature where the slot's does,
+            // and passes only where the walk's own chain does (the weaker).
             var sign = source.Variance == OriginVariance.Invariant ? 0 : source.Variance == OriginVariance.Contravariant ? -polarity : polarity;
-            var use = position == StoragePosition.Signature ? default : this.NestedUse(source.Requirement, type, schema);
-            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? StoragePosition.Signature : position, ref changed);
+            var use = position != StoragePosition.Stored ? default : this.NestedUse(source.Requirement, type, schema);
+            this.AccumulateOrigin(type.OriginArguments[i], schema, sign, use, source.InStoredSignature ? inSignature : position, ref changed);
             if (use != default)
             {
                 this.Keep(schema, type.OriginArguments[i], type, source, default);
@@ -477,16 +515,15 @@ public sealed partial class Binding
         {
             if (this.HeldSlotOccurrence(type, i - type.OriginArguments.Count) == OriginVariance.Unused)
             {
-                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, StoragePosition.Signature, ref changed);
+                this.AccumulateOrigin(parts.Origins[i], schema, 0, default, inSignature, ref changed);
             }
         }
 
-        // A Function Type's parameters and result are its signature (StoragePosition.Signature).
-        var below = type.Kind == BoundTypeKind.Function ? StoragePosition.Signature : position;
         for (var i = 0; i < parts.Types.Count; i++)
         {
-            var at = below;
+            StoragePosition component;
             int sign;
+            GenericSlot? argument = null;
             if (i >= type.Components.Count)
             {
                 if (this.HeldSlotOccurrence(type, heldOrigins + i - type.Components.Count) != OriginVariance.Unused)
@@ -494,8 +531,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                sign = 0;
-                at = StoragePosition.Signature;
+                (component, sign) = (StoragePosition.Signature, 0);
             }
             else
             {
@@ -507,10 +543,31 @@ public sealed partial class Binding
                     continue;
                 }
 
+                // SPEC 15.3.5 (DECISIONS BU-272): a component is reached where its holder stores it, a Function Type's parameters and
+                // result in a signature and a Type argument where its declaration stores the parameter, and the walk passes at the weaker
+                // position.
                 sign = ComposePolarity(polarity, variance);
+
+                // An argument beyond its declaration's slots, while a pass still completes (:459-460), is walked as written, as its
+                // variance is.
+                argument = type.Kind == BoundTypeKind.Constructed && declared is { } stored && i < stored.GenericSlots.Count ? stored.GenericSlots[i] : null;
+                component = type.Kind switch
+                {
+                    BoundTypeKind.Function => StoragePosition.Signature,
+                    BoundTypeKind.Constructed => argument?.Position ?? StoragePosition.Stored,
+                    BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication or BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.AssociatedProjection
+                        or BoundTypeKind.Slice or BoundTypeKind.Array or BoundTypeKind.Dictionary or BoundTypeKind.Closure or BoundTypeKind.FunctionItem => StoragePosition.Stored,
+                    _ => throw new InvalidOperationException($"`{type}` ({type.Kind}) holds components no storage row covers (InternalInvariant)."),
+                };
             }
 
-            if (this.FirstVisit(parts.Types[i], query, (byte)(2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)))))
+            var at = component < position ? component : position;
+
+            // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
+            // (OuterPosition, never above Position); every other part's layer at `at`.
+            var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
+            this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
+            if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
                 this.RequirementPart(parts.Types[i], schema, sign, at, ref changed, query);
             }
@@ -518,11 +575,19 @@ public sealed partial class Binding
 
         // SPEC 15:393 (R7-P7b-3): a stored Closure's call signature as its value reads it is a stored Function Type's signature. Its
         // Origin arguments are atoms that signature names (ClosureType), so they are read here; a Closure has no schema.
-        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature &&
-            this.FirstVisit(signature, query, (byte)(2 << (polarity + 1 + 3))))
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature)
         {
-            this.RequirementPart(signature, schema, polarity, StoragePosition.Signature, ref changed, query);
+            this.RequirementLayer(signature, schema, polarity, inSignature, inSignature, ref changed);
+            if (this.FirstVisit(signature, query, VisitState(polarity, inSignature)))
+            {
+                this.RequirementPart(signature, schema, polarity, inSignature, ref changed, query);
+            }
         }
+
+        // visitedParts' state of a part met at `sign` and `at`: one bit per polarity and position; an Unstored part is met at sign 0
+        // only (StoragePosition.Unstored), so its one state is bit 0.
+        static byte VisitState(int sign, StoragePosition at)
+            => (byte)(at == StoragePosition.Unstored ? 1 : 2 << (sign + 1 + (at == StoragePosition.Signature ? 3 : 0)));
     }
 
     private void AccumulateOrigin(BoundOrigin origin, DeclarationSchema schema, int polarity, SlotRequirement use, StoragePosition position, ref bool changed)
