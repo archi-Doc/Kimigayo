@@ -75,13 +75,15 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a): a Dictionary nest's owning iteration keeps dev's storage-height bound though the owned remainder
-    // now holds the consumed Dictionary's Handle whole: 62 levels accepted, one deeper A5's resource record alone (R7-T1: no collector record).
+    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a, PLAN G1466): a Dictionary nest's owning iteration is bounded by the owned remainder's storage height.
+    // The remainder holds the consumed Dictionary's storage whole, its Handle's words with `buffer: raw/(K, V) during self`, which reaches K
+    // and V one raw layer and one tuple level above the Handle: 60 levels accepted, one deeper A5's resource record alone (R7-T1: no
+    // collector record). The owner's O-599 (a) moved the bound from 62 to 60: 61 and 62 levels gain OwnershipDepthLimit_Kd.
     [Fact]
-    public void ADictionaryOwningIterationsBoundIsDevs()
+    public void ADictionaryOwningIterationsBoundIsSixtyLevels()
     {
-        Assert.Empty(DiagnosticCorpus.Check(Program(62)).Diagnostics);
-        var rejected = DiagnosticCorpus.Check(Program(63)).Diagnostics;
+        Assert.Empty(DiagnosticCorpus.Check(Program(60)).Diagnostics);
+        var rejected = DiagnosticCorpus.Check(Program(61)).Diagnostics;
         Assert.Contains(rejected, static x => x.Code == DepthLimit);
         Assert.DoesNotContain(rejected, static x => x.Code == nameof(DiagnosticCode.Unsupported_Kd));
 

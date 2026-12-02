@@ -528,7 +528,7 @@ public sealed partial class TyCtxtTest
 
         Assert.Equal(
             ["Exclusive [i32 excl]", "Shared [i32]", "Shared [i32]", "Exclusive [i64 excl, i32 excl]", "Exclusive [bool excl, i32 excl]", "Shared [bool]",
-                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl, i32 excl]", "Shared [i32, i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
+                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
             rows);
     }
 
