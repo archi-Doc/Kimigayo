@@ -17259,6 +17259,9 @@ its close)
       decision that a use is a requirement reference for a member access and for a pinned callee alike; the library pass's groups released at the freeze are 36 with its pinned callees' (30 above). A pinned callee never reaches
       BindFunctionItem or BindFunctionReference. Reason: one representation of a requirement reference (R5-M9). Rejected: the callee's
       own `Self` and `Contract` (syntax-owned semantic storage, R5-M9); a plan-row slot of the callee class (P11d deletes the class; P11c merged into it).
+    - Amended by R7-P11d-1 (2026-12-03, Back; c26a57d05f): a pinned requirement call's group is its pin's
+      (`CallTarget.Requirements`, R7-M210), owned by its plan, so the family is a member access's again and
+      `BindSelectedRequirement` no longer writes it; the library pass's groups released at the freeze are 30 again.
     - **`EnsurePassNode` stays for good** (B's B2a-2 ruling 5 and B2b ruling 8, the Front's C1 and C2 on C-403): its staged
       removal (ruling O3, B's ruling 2 of 2026-11-19, PLAN G1070, now closed) is withdrawn, since the frozen base never holds its
       five readers' families' library rows. By class: for a **released** family (`receiverOperations`:
@@ -34884,6 +34887,40 @@ Closure row of `MirCases.Branch`).
     - the object-terminal arm handing a pair terminal to the recursion as the pair it is (a second input form beside the reached
       object borrow; a concrete terminal handed as it is loses the path's mode and lends from the slot);
     - leaving pair terminals below layers rejected by the Reborrow's `ref/(t/T)` (a class 3 the per-case arm's guard removes).
+- **R7-M210 A pinned call's target, explicit Type arguments and requirement group are its pin's; a pinned call has no Method (R7-P11d,
+  R5-M9)** (2026-12-03, Back; R7-P11; design `artifacts/units/r7p11/design-p11d-s3.md` §3-§4; B's ruling on its S1)
+  - A pinned call (a creator's call: Ranges, Views, ObjectCreation, Interpolation, SelectedRequirements, Sequences' requirement
+    entry) is an `InvocationKoto` whose `Method` is null (P11d-2): its callee is its pin (`CallTarget`, R7-M203), which carries the
+    selected symbol, declaring Type, receiver, access fact, explicit Type arguments and, for a requirement call, the requirement group
+    (P11d-1). An unpinned synthesized member call (Indexers, PropertyCalls' accessor, Sequences' member entry and step) and a written
+    call keep their Method; a written call's is its callee and lookup's target.
+  - `Method` is the written callee's syntax and is null exactly for a pinned call; it is never a test of pinned-ness (the pin is). A
+    reader that needs a callee, its Type arguments, group or kind reads the call's target (`CallTarget`); `CallEvaluation.Callee` is the
+    written callee or none. InvocationKoto.cs states this contract (P11d-2). A reader of a written-callee fact
+    (publication, import environment, record site) reads it only when present; that is no test of pinned-ness (P11d-1: H5, H7b,
+    `CalleeSite`). `CallTarget` holds the two fields inline in `CallPlan.Pin`: about +16 B per CallPlan, every call's, the frozen
+    library's plans included, beside the 6 library requirement groups its plans keep past the freeze.
+  - The call node stays the carrier of its state, records, plan and its `synthesizedCalls` row; its consumer reads it only through the
+    consumer's slot or accessor (R7-M167) and `CallPlan.Of`'s row for the consumer's form. No record of a synthesized call changes
+    subject or location; a write's failure stays located at its written value (`BoundFormatting.Writes`, SPEC 22.10.3).
+  - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted (P11d-2); EvaluatedKoto and
+    FormattingKoto's operand operations by R7-M213 (P11d-3).
+  - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
+    callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
+  - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
+    plan (P11d-1; P11a's second writer goes).
+  - `design-p11d.md` §6's step 3 (the consumer owns the call's record carriage: VerdictUse, `synthesizedCalls`,
+    SettleSynthesizedCalls) is dropped, not postponed: the call node keeps its records.
+  - **Rejected:**
+    - (S), a node-free call site (consumer, ordinal) as the pipeline's identity of a synthesized call (the outline's stage 3,
+      `design-p11d.md` §6): it re-keys every state, record and count of a call for a node no consumer reads, about +600/−500, and moves
+      every synthesized call's record subject. Reopened by a unit that needs a Binding call with no InvocationKoto, for example when
+      the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
+      formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
+      P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
+      approval through K); R7-M213 states it.)
+    - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
+    - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
