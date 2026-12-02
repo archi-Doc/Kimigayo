@@ -34010,8 +34010,8 @@ Closure row of `MirCases.Branch`).
     (g2) have no public-layer observer: their join is decided before Bind ends, so `AwaitingOf` answers from bound sources on the head
     and on each mutant (measured; I2D1-8 withdrew S4 (A)'s premise), and no reader reads the fact in between (G399 latent). g1b, g1f,
     g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
-    binder and the join's decision adds the row that tells the head from the mutant at that site (candidate: R7-P3 a2-3, through
-    `AwaitsPosition`). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
+    binder and the join's decision adds the row that tells the head from the mutant at that site (the first named candidate, R7-P3 a2-3, through
+    `AwaitsPosition`, reads it at neither site, R7-M197; no candidate is named). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
   - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
     membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
     literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
@@ -34317,6 +34317,28 @@ Closure row of `MirCases.Branch`).
     to B2's and B3's Unknown rows, pointer-free referents included (`temp\g1615p\forViewWriteVar`, `matchRefWriteVar` gain
     `Unsupported_Kd`; G1615-6); a lend-only gate (a per-form arm); a per-level Holds (the address's level is the definition's
     `lent`).
+- **R7-M197 The waiting completion reads what its join awaited as JoinFormation publishes it, once before the take and once after
+  its republication; it decides no waiting itself** (Back, 2026-12-02; R7-P3 a2-3, `artifacts\units\r7p3\design-a2-3.md`;
+  behaviour-preserving) SPEC 10.5, 10.5.1, 14.9.2, 3.2.1.
+  - Rule: `CompleteAtSelectedParameters` takes the argument's join through the survey's unwrap (`ControlFlowExpression`) and reads,
+    before `TakeWaiting`, whether the join awaited its position (`AwaitsPosition(join)`, which answers `AwaitingOf`, R7-M189).
+    A join still Waiting after the take that awaited its position before it (Never, Literal or Call: for example the anonymous
+    functions among its results, BU-43) is decided again after the call's republication (`DecideTaken`, now beside its one caller
+    in `Binding.ArgumentKinds.Completion.cs`): re-probed under its call's argument probe while it still awaits, else decided as a
+    root. A join that awaited nothing (its call alone kept it waiting, as `ConflictWaits` or `WaitsForItsCall` can) is left to CP,
+    which binds it at the selected parameter's Type through DecideWaiting's `SetTarget`. An argument with no join reads nothing.
+  - I2D1-4: a2-3 reads Awaiting only at the call's completion, before the take and after site 1, never between a Case
+    construction's take (site 2) or BindWaitedSources' step 3 (site 3) and that join's DecideWaiting. A call bound inside those
+    windows reads only its own argument joins, which are never the held parts there. So R7-M189's removal condition stays open.
+  - Deleted: DecideTaken's own unwrap (the caller's join is passed in); the structural Awaiting walk over every non-join argument
+    before the take.
+  - Guards: w1_p and w1x_p, w1 and w1x in parentheses (`AJoinsTargetAndWhatItAwaitsAreFormedOnce`), guard the caller's unwrap:
+    without it w1x_p loses the join's `TypeMismatch_Kd` for a `NoApplicableOverload_Kd` at the call.
+  - **Rejected:** WC setting the join's Type to the selected parameter's Type in place of `TakeWaiting` and `DecideTaken` (R7-P3
+    design-core §3 (2), `BindNode(join, scope, T)` in WC). At a slot F the parameter Type is S (`WaitingContexts`), and the waiting
+    callable binds F (SPEC 10.5), so the join's anonymous functions would be fitted at S rather than at their distinct Closure
+    Types (3.2.1, 14.9.2 step 4): w1x would be accepted. Also, T is final only after the waiting re-trial, and CP already binds the
+    join at T through DecideWaiting's `SetTarget`, R7-M189's one writer.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -34435,7 +34457,7 @@ Closure row of `MirCases.Branch`).
     R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBest` in `Binding.CandidateEvaluation`) → dispatch of
     `InvalidDeclaration` → CO (`CheckCallShapeContracts` over every candidate's columns, SPEC 7.4.4) → dispatch of RK's other
     kinds → WC (`CompleteSelected`: `SolveSelected` with `CheckDefaulted`, `CompleteAtSelectedParameters` and the waiting
-    re-trial; I2's `Awaiting` fact from a2-3) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
+    re-trial; I2 d1's `Awaiting` fact, read through `AwaitingOf` by a2-3, R7-M197) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
     plan kind; for an inferred construction target SPEC 10.8.1's check becomes a query of the same pipeline in e2). A query
     (`SelectAt` with no publication, under `BeginSelectionQuery`) runs SV to RK.
   - **Open-header rule (BU-79's rule W).** A trial, every fit and the candidate set's measure read a candidate's input through
