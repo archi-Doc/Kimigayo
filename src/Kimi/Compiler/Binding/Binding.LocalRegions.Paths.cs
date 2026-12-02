@@ -12,9 +12,10 @@ namespace Kimi.Compiler;
 // SubjectBorrow), NextPathStep and the owner's opened Type (its symbol's Type).
 // Outputs: the path region `LocalRegionSlot(owner, slot, R's row)`, published once per pass with R's value (ValuedRegion, in the
 // owner's declaring body, so the atom is the body's as R is); else the selected Origin unchanged, or null with the located limit.
-// Invariants: each step the walk names (PathNode's comment) composes along the owner's opened Type and the path ends at the selected
-// region R, else InternalInvariant; a step it does not name gives no root (null). A path region copies R's value, never R's
-// Compared bounds (safe by O-400 (b): the bounds only add premises, and the nested body that reads the path region gets none).
+// Invariants: each step the walk names (the comments of PathRegion, PositionNode, SubjectNode and PlaceNode) composes along the
+// owner's opened Type and the path ends at the selected region R, else InternalInvariant; a step it does not name gives no root
+// (null). A path region copies R's value, never R's Compared bounds (safe by O-400 (b): the bounds only add premises, and the
+// nested body that reads the path region gets none).
 // Two paths of one owner are two slots within a pass (PathSlot: one trie for every owner, cleared in place per pass).
 // Must not: open a `var` path, change a local's opening, or decide by a form's syntax what a published fact says.
 public sealed partial class Binding

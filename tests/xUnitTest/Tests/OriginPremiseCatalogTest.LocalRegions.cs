@@ -316,10 +316,12 @@ public partial class OriginPremiseCatalogTest
     // V rows, U1's reductions removed, are accepted (pbmq, pbmm, pbmp, pbmfp, one, pbmpb, pbmplq, pbmtmq, otaq, pbmbq). Every other form
     // keeps U1's located limit at the name (the owner's O-534 (a) interim; U3): a Tuple literal or call Subject (pbmt, pbmnt, pbmtc, pbmg2,
     // fldm), a Closure between the use and the local (pbmc1, pbmct, pbmcc, pbmco, cbi, cbif, cbu, rvcn, rvcnc), a `for` decomposition
-    // (pbmfor) and a pair-layer Subject (pbmps). nclv's clause keeps PLAN G230-H (rest)'s records and so proves nothing, and its body's
-    // relation between the two path regions is unproven at `x`. Kept: pbmc (each name carried), pbmf (one
-    // call Origin), rvo (the local's own body), rvc (no merged name), rvcnl (two `let` locals, nothing merged), rvm and pbmlo (each name a
-    // binding's own unmerged region), cbib; and, invalid and accepted as on dev, rvg and rvg0 (PLAN G922's O-2 row) and rvh (U3).
+    // (pbmfor) and a pair-layer Subject (pbmps). nclv is valid, and its clause keeps PLAN G230-H (rest)'s two records and so proves
+    // nothing; its body's relation between the two path regions takes A5's `UnprovenOriginRelation_Kd` at `x`, a counted move: a
+    // record added on a valid program dev already rejects (DECISIONS Q13; R7-M66's F-H1-6, a fixed-fixed relation only a failed
+    // clause's repair could prove), kept beside the clause's records until G230-H (rest) lands. Kept: pbmc (each name carried), pbmf
+    // (one call Origin), rvo (the local's own body), rvc (no merged name), rvcnl (two `let` locals, nothing merged), rvm and pbmlo (each
+    // name a binding's own unmerged region), cbib; and, invalid and accepted as on dev, rvg and rvg0 (PLAN G922's O-2 row) and rvh (U3).
     public static TheoryData<string, string, string> MergedRegionRows => new()
     {
         { "pbm", MergedFrame + "            func inner(x: ref/i64 during a) -> ref/i64 during b => x\n" + MergedEnd, "UnprovenOriginRelation_Kd@5:68" },
