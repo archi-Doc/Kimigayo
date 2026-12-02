@@ -229,14 +229,10 @@ public sealed partial class Binding
                     this.receiverOperations[node] = new(sourceReceiver, sourceType, projectedReceiver, kind, quality, pathSelection.Path, 0, compatibility);
                 }
 
-                var input = target.Parent is BinaryKoto parentBinary ? parentBinary.Right : target.Parent;
-                if (update && target.Parent is { } updateExpression)
-                {
-                    input = this.PropertyUpdateInput(node, updateExpression);
-                }
-
-                var called = StorageAccess(node, operation) || this.BindPropertyCall(node, operation, scope, write ? input : null);
-                var written = !update || StorageAccess(node, property.Setter) || (input is not null && this.BindPropertyCall(node, property.Setter, scope, input));
+                // SPEC 13.7.1: a write's set takes its source operand; an update's takes the result it computes, no node (BindPropertyCall).
+                var input = write ? ((BinaryKoto)target.Parent!).Right : null;
+                var called = StorageAccess(node, operation) || this.BindPropertyCall(node, operation, scope, input);
+                var written = !update || StorageAccess(node, property.Setter) || this.BindPropertyCall(node, property.Setter, scope, null);
                 if (!called || !written)
                 {
                     return null;
