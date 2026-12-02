@@ -9,8 +9,8 @@ namespace Kimi.Compiler;
 // - Responsibility: the parts at one position of a join, a range of positionParts (Binding.ArgumentKinds.Positions.cs): its sources
 //   other than Never, through the forms that deliver them and the selections, `do` and `loop` none of whose sources supplies a
 //   candidate (AddResultPart); the parts a child Type of Tuple, array, fill or Dictionary literals is formed from, by element (an
-//   array's every element at its one element position), key and value (AddPartsAt); the common Type of a position's typed parts
-//   (PositionType); the common Type formed part by part (CommonTypeByParts); and a join's judgement by that formation (JudgeOwn), its
+//   array's every element at its one element position), key and value (AddPartsAt); the common Type formed part by part
+//   (CommonTypeByParts, over Places' PositionType); and a join's judgement by that formation (JudgeOwn), its
 //   root's judgement of its tree (JudgeNested); the one walk to the parts a source holds, a held join among them (AddHeldParts).
 // - Inputs: the parts' bound Types, the literals still waiting unbound, the results' recorded sources (ResultContext).
 // - Outputs: the formed Type, or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict); a judged join's
@@ -305,35 +305,6 @@ public sealed partial class Binding
         }
 
         return true;
-    }
-
-    // SPEC 14.9.2 step 2: the common Type of the typed parts of [start, end), literals of it (BesideLiterals) and safe reference layers
-    // over it included; `typed` tells whether there is one; null when there is none or they conflict, `failure` then SelectCommonType's
-    // (None otherwise). `structure` is the position's Type by structure where only Origins differ (Position or Limit, SPEC 15.6.1): the
-    // fold's first source (FirstSource), literals beside it as the common Type takes them; null otherwise (R7-P7b-2 C1).
-    private BoundType? PositionType(
-        int start, int end, BindingScope scope, QuerySite site, out bool typed, out ComparisonFailureKind failure, out BoundType? structure)
-    {
-        var types = this.partTypes;
-        types.Clear();
-        var literal = false;
-        for (var i = start; i < end; i++)
-        {
-            var part = this.positionParts[i];
-            literal |= IsUnfittedLiteral(part);
-            if (this.TypedPositionPart(part) is { } type)
-            {
-                types.Add(type);
-            }
-        }
-
-        typed = types.Count > 0;
-        failure = ComparisonFailureKind.None;
-        var common = typed ? this.SelectCommonType(types, scope, site, out failure) : null;
-        structure = failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? FirstSource(types) : null;
-        types.Clear();
-        structure = structure is null || !literal ? structure : this.BesideLiterals(structure, scope, site);
-        return literal ? this.BesideLiterals(common, scope, site) : common;
     }
 
     // A typed part of a position, PositionType's (neither a literal nor an aggregate, with a supplied Type): its Type, which its
