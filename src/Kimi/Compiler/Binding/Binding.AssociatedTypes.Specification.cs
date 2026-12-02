@@ -182,8 +182,6 @@ public sealed partial class Binding
             unproven = (binding, path, selected);
         }
 
-        // Explicit header metadata may normalize a common binding before witnesses are ready.
-        // The separately retained projection obligation must still prove conformance at finalization.
         return (available ?? (conflicting ? null : unproven)) is { } chosen ? new(chosen.Binding, receiver, false, chosen.Path, chosen.Identity, Completion.Provisional) { Deferred = available is null }
             : new(null, null, pending, null, default, Completion.Provisional) { Held = heldRoute, Undecided = undecided };
     }

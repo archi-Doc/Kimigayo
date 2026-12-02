@@ -37,11 +37,13 @@ public class BindingTest
 
     // R7-N1 c-b (F's N1c ruling 28: K2): a member access's left read through a proved projection supplies its premises to its use scope's
     // kept layer (BindingScope.EvaluatedPremises), so a warm Bind of a Case through a concrete receiver's projection (rb47v) and through a
-    // nested projection a Contract clause normalizes (dq7v) allocates nothing.
+    // nested projection a Contract clause normalizes (dq7v) allocates nothing. R7-C2e2 e2-5b 6 (T): neither does a struct-region clause
+    // whose projection's route a premise proves (third-sv), read through ContractType's answer with its Deferred column.
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("contract C<T>\n    associate Item\nenum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\nstruct S\n    Self is C<i32>\n    associate C<i32>.Item is M\nfunc g() -> i32 => S.(C<i32>).Item.A.f()\n")]
     [InlineData("enum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\n    public func make() -> i32 => 7\ncontract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item is D\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D).X.A.f()\n")]
+    [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U>\n    U is D\n    Box<U>.(C).X is D\n    var u: U\n")]
     public void WarmBindOfAProjectionLeftAllocatesNothing(string source)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
