@@ -23,7 +23,7 @@ internal sealed class BoundFormatting(Koto root)
     internal InvocationKoto? Acquisition { get; set; }
 
     // The prepared position of each call the root's binder creates (CallPlan.Evaluated): an owning interpolation's storage operand (0),
-    // which its expansion gives; none (-1) for $tryWrite's, whose writer is a located node (B's 3b ruling, S-T).
+    // which its expansion gives; none (-1) for $tryWrite's, whose writer is a located node (B's 3b ruling, S-T; DECISIONS R7-M214).
     internal int Prepared { get; private set; } = -1;
 
     internal InvocationKoto Outcome { get; set; } = null!;

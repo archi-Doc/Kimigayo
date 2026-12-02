@@ -558,7 +558,7 @@ public partial class PropertyBindingTest
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.InternalInvariant_Kd);
     }
 
-    // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M<m2>): an update's `set` takes the result the update computed, which has no
+    // SPEC 13.7.1, 13.7.2 step 4 (R7-P11d-3a, DECISIONS R7-M213): an update's `set` takes the result the update computed, which has no
     // syntax: the setter's plan publishes it at its prepared position (CallPlan.Evaluated 0), an operation without a Source at the setter's
     // input Type, and the call's written operands are its receiver alone; a `+=` on a custom `get` and `set` and a `++` on a standard `get`
     // beside a custom `set` take it so. A write's `set` takes its source operand: no prepared position, the written value its Source. The
