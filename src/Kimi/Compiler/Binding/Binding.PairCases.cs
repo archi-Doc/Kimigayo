@@ -271,8 +271,8 @@ public sealed partial class Binding
 
     /// <summary>Forms the complete Type a Type takes in one Semantics case (SPEC 8.15): every pair layer of a binder in
     /// <paramref name="cases"/> becomes the Type of that binder's Semantics over its direct target with the layer's outer-Origin
-    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components, and
-    /// a Type that mentions no such layer is returned as is.</summary>
+    /// slot (<c>U</c> for owner, <c>s/U during o</c> for a borrow, <c>s/U</c> otherwise), other Types map their components (a
+    /// Struct's or Enum's pair-slot component kept as formed), and a Type that mentions no such layer is returned as is.</summary>
     /// <param name="type">The declared Type.</param>
     /// <param name="cases">The Semantics of each resolved binder in scope.</param>
     /// <returns>The interned case Type.</returns>
@@ -301,13 +301,17 @@ public sealed partial class Binding
             return this.WithContext(type, context);
         }
 
+        // SPEC 8.15.2: a Struct's or Enum's instance is the case its arguments select, so a pair slot, which holds its binder's whole
+        // Type (R4-M246), keeps its component as formed; Component i holds the schema's slot i (TyCtxt.PairBindings).
+        var slots = AdtDef.IsStruct(type) || AdtDef.IsEnum(type) ? type.Symbol!.Schema?.GenericSlots : null;
         var scratch = this.RentTypes(type.Components.Count);
         try
         {
             var changed = false;
             for (var i = 0; i < type.Components.Count; i++)
             {
-                scratch[i] = this.CaseType(type.Components[i], cases);
+                scratch[i] = slots is not null && i < slots.Count && slots[i].Kind == GenericSlotKind.Pair
+                    ? type.Components[i] : this.CaseType(type.Components[i], cases);
                 changed |= !ReferenceEquals(scratch[i], type.Components[i]);
             }
 

@@ -15,7 +15,7 @@ namespace Kimi.Compiler.Mir;
 // the call walk's gate (Below). Must not: decide a pun (MirBorrows.PunTypes' judge).
 internal sealed partial class MirBorrows
 {
-    // The version's keys, indexed by key, fold and the view's cases of the binders the key mentions (TyCtxt.CasesOf; by reference).
+    // The version's keys, indexed by key, fold and the view's cases of the binders the key reads (TyCtxt.CasesOf; by reference).
     private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), int> punKeyIndex = [];
     private readonly List<BoundType[]> punFolds = [[]]; // The Handed lists keys are folded under, by fold; 0 the empty one. Kept across versions (a list is its content), so a warm run allocates none.
     private readonly List<PunKey> punKeys = []; // By index: a key's folded facts.
@@ -142,8 +142,8 @@ internal sealed partial class MirBorrows
     // (AnyStated); whether one has no answer (Unsupported); the write Types (the Part past each raw
     // layer and each exclusive borrow) and whether an abstract part leaves them unknown. A key at Binding's Limit is unknown.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
-    // cases of the binders the key mentions (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys are read too;
-    // the write Types in the walk's view (MirCases), since a Closure key's parts are its body's (BodySees), whose binders the key omits.
+    // cases of the binders the key reads (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys and its write
+    // Types are read too: a Closure key's cases cover its body-seen parts (BodySees, CasesOf's rule).
     private int Key(in PlaceKey key, int fold, ReadOnlySpan<PairCase> view)
     {
         this.PunRun();
@@ -196,7 +196,7 @@ internal sealed partial class MirBorrows
             facts = hidden ? facts with { Hidden = true } : facts with { Shown = true };
             if ((layer is not null || step == HoldStep.Exclusive) && past.Type is { } to && !hidden && !own.Loan)
             {
-                this.punViewTypes.Add(cases.Type(to));
+                this.punViewTypes.Add(types.CaseType(to, keyCases));
                 this.punPastKeys.Add(past);
                 this.punPastLayers.Add((at, own.Let));
             }
@@ -333,7 +333,7 @@ internal sealed partial class MirBorrows
 
         internal int Fold { get; init; } // The fold the key was folded under (Fold); its past keys are folded under it too.
 
-        // The view's cases of the binders the key mentions, its memo key's (TyCtxt.CasesOf); its past keys are read in them too.
+        // The view's cases of the binders the key reads, its memo key's (TyCtxt.CasesOf); its past keys are read in them too.
         internal PairCase[] Cases { get; init; }
     }
 }

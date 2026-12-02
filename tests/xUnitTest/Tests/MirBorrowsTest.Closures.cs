@@ -773,13 +773,18 @@ public sealed partial class MirBorrowsTest
     // as its candidate s (the owner's O-443 (a)). ViewProblems lists Loan codes and Unsupported_Kd only, so that record was never listed
     // here. The *Read twins (pairStoreRead is the corpus's A3-closure-ok) and t3letref are therefore valid, rejected only by these limit
     // records; the *Bad rows, t3letrefBad and t6 stay invalid by their listed records (the holder used after `v@follow = x`; t6's write
-    // into the caller's storage).
+    // into the caller's storage). pairCellOk (pairCellBad without `v@follow = x` and the later read) and pairCellKeep (with the read) are
+    // valid (SPEC 15.8.2, 15.6.4, 8.15.2): nothing writes `v` after the call. Their records at the captured `cell` are PLAN G148 (2)'s
+    // false records. A Closure Type's key holds the view's cases of every binder (PLAN G1514), so `set`'s write Types are read in each
+    // view, as pairCellBad's `cell.item@follow` and `v@follow = x` need.
     [Fact]
     public void RuleGsSelfStoreReachesAClosureReceiver()
         => Assert.Equal(
             ["holderReadBad: holder@follow 1", "holderReadBad: var holder: ref/i32 during x = x 1", "methodAbstract: slot 1",
                 "methodAbstract: var slot = other 1",
                 "pairCellBad: cell.item@follow 3", "pairCellBad: v@follow = x 2", "pairCellBad: var cell = Cell2c3.init(item: other@move) 3",
+                "pairCellKeep: cell.item@follow 3", "pairCellKeep: var cell = Cell2c3.init(item: other@move) 3",
+                "pairCellOk: var cell = Cell2c3.init(item: other@move) 3",
                 "pairCellRead: cell.item@follow 3", "pairCellRead: v@follow = x 2", "pairCellRead: var cell = Cell2c3.init(item: other@move) 3",
                 "pairStoreBad: slot@follow 3", "pairStoreBad: v@follow = x 2", "pairStoreBad: var slot = other@move 3",
                 "pairStoreRead: slot@follow 3", "pairStoreRead: v@follow = x 2", "pairStoreRead: var slot = other@move 3",
@@ -848,6 +853,25 @@ public sealed partial class MirBorrowsTest
                     set(child@move)
                     _ = cell.item@follow
                     v@follow = x
+                func pairCellOk<s/T>(value: s/T, other: s/T, x: T) -> ()
+                    s is owner or uniq
+                    T is Copy
+                    var v = value@move
+                    var cell = Cell2c3.init(item: other@move)
+                    var set = func [cell@uniq] (y: s/T) -> ()
+                        cell@follow.item = y@move
+                    let child = v
+                    set(child@move)
+                func pairCellKeep<s/T>(value: s/T, other: s/T, x: T) -> ()
+                    s is owner or uniq
+                    T is Copy
+                    var v = value@move
+                    var cell = Cell2c3.init(item: other@move)
+                    var set = func [cell@uniq] (y: s/T) -> ()
+                        cell@follow.item = y@move
+                    let child = v
+                    set(child@move)
+                    _ = cell.item@follow
                 func selfPair<s/T>(other: s/T) -> ()
                     s is owner or uniq
                     T is Copy

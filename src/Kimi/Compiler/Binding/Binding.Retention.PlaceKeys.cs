@@ -239,8 +239,8 @@ public sealed partial class Binding
     // (Type, Written, Holder, Signature) once per call, per whether it lies past a Loan's Type argument (OwnLayer.Loan, marked on
     // every part listed there: ByValue's Loan row, until G416 U3a) and per its walk state's `let` mark (OwnLayer.Let, stamped on every part
     // listed); retentionHeld is read as a stack (each run removed). `part`: the part's Place key (Case -1: OwnParts reads no Case; its
-    // Through is the walked key's), `cases` the key's view, passed on. It reads Holdings only, never HeldRun, so it sets no storage-walk
-    // state (retentionLimit).
+    // Through is the walked key's), `cases` the key's view, passed on. It reads each part's entries through the producer in the walk's
+    // cases (HeldRun), the run removed after it; it sets no storage-walk state (retentionLimit).
     private bool OwnParts(in PlaceKey part, ReadOnlySpan<PairCase> cases, List<OwnLayer> into)
     {
         var (type, written, holder, signature) = (part.Type!, part.Written, part.Holder, this.View(part.Signature));
@@ -250,8 +250,8 @@ public sealed partial class Binding
         }
 
         var (start, sees, kept) = (this.retentionHeld.Count, this.BodySees(type), Hides(signature) ? this.types.Erase(signature!) : null);
-        var complete = sees is not null && this.Holdings(sees, written, holder, this.retentionHeld);
-        var run = new HeldRange(start, this.retentionHeld.Count);
+        var complete = false;
+        var run = sees is null ? new HeldRange(start, start) : this.HeldRun(sees, written, holder, cases, out complete);
         var raw = start < run.End && (this.retentionHeld[start].Flags & HoldFlags.Raw) != 0 && !TryPairLayer(type, out _, out _);
         if (raw && complete)
         {

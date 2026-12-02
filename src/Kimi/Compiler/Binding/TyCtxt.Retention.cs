@@ -17,7 +17,7 @@
 // erased call `(uniq/P) -> ()` over the same receiver (RetainsErasedDestruction). The receiver, which cannot be stored, captured or
 // returned, publishes no Value row: it has no Origin a caller names, and rule A keeps only the written-through input's chain.
 // Output: an immutable CallRetention, one per callee, signature or erased destruction's receiver, Type instantiation (a direct call's
-// case-free Subst with the view's cases of the binders it mentions, CasesOf), the premise scope or declaration it reads and a Closure's
+// case-free Subst with the view's cases of the binders it reads, CasesOf), the premise scope or declaration it reads and a Closure's
 // call receiver, for the latest Binding pass and reused
 // by later passes until an edit
 // (DECISIONS R4-M154): its Result (a StorageRetention: per input the RetentionKind flags the result retains it by, and its Untie), the result read as an output

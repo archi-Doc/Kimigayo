@@ -34,3 +34,27 @@ func nested<t/U, s/T>(value: s/t/U) -> ()
     U is Copy
     let local = value
     _ = local
+struct Plain<h/V>
+    h is owner or uniq
+    public var b: V
+    public init(b: V) => self.b = b@move
+func plainEnd<s/T>(z: T, w: s/T)
+    s is owner or uniq
+    let plain = Plain<s/T>.init(z@move)
+struct Res
+    public let id: i32
+    public init(id: i32) => self.id = id
+    drop => ()
+struct W<h/V> {a}
+    h is owner or uniq
+    public var r: h/V during a
+    public var n: Res
+    public init(r: h/V during a, n: Res)
+        self.r = r@move
+        self.n = n@move
+func wPartial<s/T>(z: T, w: s/T) -> T
+    s is owner or uniq
+    T is Copy
+    let v: W<s/T>{x} = W<s/T>.init(w, Res.init(3))
+    let m = v.n@move
+    return z

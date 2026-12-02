@@ -825,8 +825,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
     /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as
     /// <see cref="IsPairLayer"/> reads), over its components and a Closure's held context (DECISIONS BU-60), in first-occurrence order.
-    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's reading of this Type
-    /// depends only on the view's cases of these binders (TyCtxt.CasesOf).</summary>
+    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's case Type of this Type
+    /// depends only on the view's cases of these binders; a reading of a Type containing a nested definition, through its body-seen parts,
+    /// may depend on any (TyCtxt.CasesOf).</summary>
     internal BindingSymbol[] PairLayerBinders => this.pairLayerBinders;
 
     /// <summary>Gets a value indicating whether this Type is itself a pair layer (SPEC 13.5.5: its outer Semantics is a pair binder),
