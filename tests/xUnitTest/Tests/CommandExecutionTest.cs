@@ -633,7 +633,7 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // A help request at the command word (help, -help or --help in any case, then a command's name or none; IMPL 20.3; R9-M20,
-        // R9-M<n>) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
+        // R9-M28) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
         // for no name, a name no command has or an option word; the words after the name are not read. Standard output is the usage
         // and a line end, standard error and the console are empty, no command runs and the exit code is 0.
         [Theory]
@@ -677,7 +677,7 @@ public sealed class CommandExecutionTest : IDisposable
         // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
         // Windows target), an unknown command (p9); test's Input error beside its summary (p10); check --Format json's document (g1);
         // the version line of kimi alone (v1) and of a version request at the command word (v2; v3, a dashed spelling in another case
-        // whose later words are not read; IMPL 20.3, R9-M<n>); a native build's protocol line (n1). Each row: the exit code, the text
+        // whose later words are not read; IMPL 20.3, R9-M28); a native build's protocol line (n1). Each row: the exit code, the text
         // each stream holds (escapes surround a colored report) and absent from the other stream; an empty text, an empty stream.
         [Theory]
         [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
@@ -729,7 +729,7 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // The first word alone names the command (IMPL 20.3; R9-M<n>): with the parser's environment variable naming check, a line
+        // The first word alone names the command (IMPL 20.3; R9-M28): with the parser's environment variable naming check, a line
         // without a command's name is kimi's, so its first word, a project check accepts, is an unknown command (exit 1); check does
         // not run.
         [Fact]
