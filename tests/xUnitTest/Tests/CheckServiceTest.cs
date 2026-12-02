@@ -139,7 +139,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Single(notes, static x => x.Contains("'B.kimi', 'b.kimi'", StringComparison.Ordinal));
     }
 
-    // SPEC 23.2.2, 23.1.2, IMPL 20.1 (DECISIONS R9-Mxx): a source whose name fails is not established, so its name failure is the only
+    // SPEC 23.2.2, 23.1.2, IMPL 20.1 (DECISIONS R9-M27): a source whose name fails is not established, so its name failure is the only
     // record naming it and no source table holds it (a name not in NFC, encodable or not well-formed, and a fold group, each over a
     // syntax error), while z.kimi keeps its own records; a read failure hides no name failure (z.kimi's encoding failure beside a name
     // not in NFC). Fail-before: each failing source was parsed (its syntax record, its path in Sources), and the encoding failure
@@ -494,7 +494,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Contains("TestProjectId", failure.Note, StringComparison.Ordinal);
     }
 
-    // IMPL 20.6.2 (DECISIONS R9-Mxx): the project identity is TestProjectId's text as given, so a well-formed noncharacter (U+FFFE,
+    // IMPL 20.6.2 (DECISIONS R9-M27): the project identity is TestProjectId's text as given, so a well-formed noncharacter (U+FFFE,
     // which the host's normalization refuses) is an identity like any other. Fail-before: TryProjectIdOf normalized it with the host's
     // data, which threw, and test preparation faulted (CheckFaulted_Kd).
     [Fact]

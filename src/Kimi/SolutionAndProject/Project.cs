@@ -613,7 +613,7 @@ public partial class Project
             }
         }
 
-        // IMPL 20.1 (DECISIONS R9-Mxx): every module's source names, the root's and each dependency's, are checked before any of its
+        // IMPL 20.1 (DECISIONS R9-M27): every module's source names, the root's and each dependency's, are checked before any of its
         // sources is consumed, whatever the reads gave, and each independent failure is its own record (SPEC 23.1.2). A source whose name
         // fails is not established (SPEC 23.2.2): no read record, document or parse names it, so its name failure is its only record.
         var paths = Array.ConvertAll(compilation.SourceModules, static _ => new List<string>());

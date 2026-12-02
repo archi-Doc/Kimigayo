@@ -158,7 +158,7 @@ public sealed partial class Kotonoha
     /// (SPEC 23.1.2): every name not in NFC (one that is not well-formed UTF-16 named by its position in logical declaration order), and
     /// every group of names equal under simple case folding, twins included, as one failure naming the whole group; a name not in NFC
     /// joins no group. A pure function of the paths and <see cref="Base"/>: each name is the one <see cref="LogicalName"/> gives a
-    /// document at that path (DECISIONS R9-Mxx).</summary>
+    /// document at that path (DECISIONS R9-M27).</summary>
     /// <param name="paths">The paths of the module's sources, in any order.</param>
     /// <param name="failed">Receives every path a failure names; its source is not established (SPEC 23.2.2).</param>
     /// <returns>The failures, as project preparation notes naming this module, in logical declaration order; empty when the names are

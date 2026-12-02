@@ -1149,7 +1149,7 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // IMPL 20.6.2 (DECISIONS R9-Mxx): a project identity is TestProjectId's text as given, so U+00E9 and e U+0301, which differ only
+        // IMPL 20.6.2 (DECISIONS R9-M27): a project identity is TestProjectId's text as given, so U+00E9 and e U+0301, which differ only
         // by normalization, are two identities, each case listed under its own. Fail-before: both were normalized to U+00E9 with the
         // host's data, and the later project conflicted (exit 2).
         [Fact]
