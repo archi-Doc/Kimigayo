@@ -1,16 +1,23 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 namespace XunitTest;
 
-/// <summary>The one removal of a test's folder that may hold executables the test started (directly, or through a run of Kimi's): a
-/// test whose folder holds an executable it started removes the folder with <see cref="Delete"/>, every other test with
-/// <c>Directory.Delete</c>. An image of a just-run executable can stay mapped by another process after the test awaited its exit, and
-/// <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321; RunImage design §3).
-/// <para>Input: the folder. Output: the folder removed, or the first failure. Invariants: it never swallows a failure, deletes nothing
-/// outside the folder, and with no executable in the folder it is exactly <c>Directory.Delete(path, true)</c>. Prohibitions: it does not
-/// decide when a test's processes end (the test awaits them) and waits for nothing but each executable's exclusive open.</para></summary>
+/// <summary>A test folder's operating-system state: its one removal when it may hold executables the test started (directly, or through
+/// a run of Kimi's), and the one access rule a test denies itself on it. A test whose folder holds an executable it started removes the
+/// folder with <see cref="Delete"/>, every other test with <c>Directory.Delete</c>. An image of a just-run executable can stay mapped by
+/// another process after the test awaited its exit, and <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321;
+/// RunImage design §3). A rule set with <see cref="Deny"/> is removed by the action it returns before the folder's removal, since either
+/// removal lists the folder and a denied listing or deletion fails it.
+/// <para>Input: the folder, and for <see cref="Deny"/> the rights. Output: the folder removed, or the first failure; the rule set, and the
+/// action that removes exactly it. Invariants: it never swallows a failure, deletes nothing outside the folder, and with no executable in
+/// the folder <see cref="Delete"/> is exactly <c>Directory.Delete(path, true)</c>; the rule is the current user's, on the folder alone (its
+/// files and subfolders do not inherit it). Prohibitions: it does not decide when a test's processes end (the test awaits them) and waits
+/// for nothing but each executable's exclusive open.</para></summary>
 internal static class TestFolder
 {
     /// <summary>Gets how long one removal waits for its executables, from its start, for the whole folder. A hold this long after a test's
@@ -35,6 +42,25 @@ internal static class TestFolder
         }
 
         Directory.Delete(path, true);
+    }
+
+    /// <summary>Denies the current user <paramref name="rights"/> on the folder, by a rule its files and subfolders do not inherit.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <param name="rights">The rights denied.</param>
+    /// <returns>The action that removes the rule; the test runs it, in a <c>finally</c>, before the folder's removal.</returns>
+    [SupportedOSPlatform("windows")]
+    internal static Action Deny(DirectoryInfo folder, FileSystemRights rights)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var rule = new FileSystemAccessRule(identity.User!, rights, AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(rule);
+        folder.SetAccessControl(security);
+        return () =>
+        {
+            security.RemoveAccessRule(rule);
+            folder.SetAccessControl(security);
+        };
     }
 
     // The exclusive open, retried only on its sharing violation every 10 ms until the bound.

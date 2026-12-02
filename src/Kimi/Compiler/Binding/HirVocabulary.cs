@@ -35,7 +35,7 @@ namespace Kimi.Compiler;
 /// where it has its facts, and so does a plain write Binding rejected for its value's fit after admitting its destination
 /// (<c>HirTables.UndecidedPlacement</c>): its <see cref="Assign"/> places its value, which is the Error, a value Binding resolved included
 /// (DECISIONS R5-M195); an update over a typed target whose route rests holds the same verdict and keeps its
-/// <see cref="CompoundAssign"/>, which writes a computed value derived from that rest (DECISIONS R7-M&lt;m&gt;). <see cref="Name"/>: its Res
+/// <see cref="CompoundAssign"/>, which writes a computed value derived from that rest (DECISIONS R7-M190). <see cref="Name"/>: its Res
 /// says what it reads.
 /// <see cref="Group"/>: evaluates its one operand (parentheses, a label, and <c>@move</c>, <c>@copy</c> or a same-Type
 /// conversion, which acquire it). <see cref="Call"/>: the calls <see cref="CallPlan.Of"/> lists. <see cref="Jump"/> and
