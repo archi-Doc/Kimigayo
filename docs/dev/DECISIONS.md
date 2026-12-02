@@ -34534,7 +34534,8 @@ Closure row of `MirCases.Branch`).
     - Records moved on invalid programs, one class: an entry that failed the fit (`NoApplicableOverload_Kd`) or the located limit
       (`Unsupported_Kd`) gives way to the program's own record: `NonNumericOperand_Kd` at the compound assignment, or one Loan
       conflict at the loop, as the member-path analogs have.
-    - HIR and MIR of accepted programs: <RP17 result>. Every fixed-array `for` now takes its entry input as a receiver, not an
+    - HIR and MIR of accepted programs: M's RP17 read (`artifacts/units/r7p9/m-consent-u7.md` §4) built all 27 programs accepted at the head
+      with exit 0 and native executables, with no `InternalInvariant_Kd`, `CheckFaulted_Kd`, exception or crash. Every fixed-array `for` now takes its entry input as a receiver, not an
       argument.
   - **Rejected:**
     - a `receiver` bool or optional receiver on `BindSelectedRequirement` (a steering parameter);
