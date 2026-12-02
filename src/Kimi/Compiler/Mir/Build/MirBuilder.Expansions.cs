@@ -46,13 +46,13 @@ internal sealed partial class MirBuilder
     // SPEC 14.6.2: the Subject acquired by the entry call into the iterator once, then each next() result decomposed as its plan's Some/None
     // match: Some binds the item for the body, None completes the loop with Unit. The body end and a continue clean the iteration up and call
     // next() again; an exit or a transfer out cleans it up, then the iterator and the Subject. A Subject borrowed in place is first held
-    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input (its receiver, or a requirement call's first argument).
+    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input, its receiver.
     private void For(MirPlace destination, ForKoto loop)
     {
         var plan = BoundMatch.Of(compilation.Binding, loop)!;
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
-        var input = entry.Receiver ?? entry.ArgumentOperations[0].Source;
+        var input = entry.Receiver!;
         if (ReferenceEquals(input, loop.Iteration!.Subject))
         {
             this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan, loop.Iterable).Root;
@@ -167,7 +167,7 @@ internal sealed partial class MirBuilder
         var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
         if (derived)
         {
-            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M<m>): an update whose route rests over a typed target (its undecided
+            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target (its undecided
             // placement) computes no value Binding decided, so its result is the gate's derived value, whose site names the old value and
             // the secured operand where that is not a constant: the route's take of it is undecided (R4-M232), so the site consumes the
             // secured temp, which needs no drop of its own. Steps 1, 2 and 4 are built as for a decided result.

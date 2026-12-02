@@ -36,6 +36,21 @@ public sealed partial class Binding
     private static bool IsRangeShape(BoundType subject)
         => subject is { Symbol.LibraryDeclaration: KimiDeclarationId.Range or KimiDeclarationId.ClosedRange, Components.Count: 2 };
 
+    // SPEC 14.6.2, 15.1.6, 3.4.3: the Subject Place, the entry's receiver with no written position, takes the entry callee as its Parent,
+    // so its Parent chain reaches the loop as a written receiver's does: Binding's position rules never read it as a Discard Context
+    // position, and the loop's ConstraintScope and premises judge it. A written Iterable keeps the loop. BindIteration's Subject test is
+    // repeated here because each entry callee is built through here (BindEntryMember, BindEntryRequirement). A requirement callee's
+    // Subject is its Receiver, bound once (BindIterationSubject) and never as an argument, so there the link gives only that chain.
+    private static Koto EntryCallee(ForKoto source, Koto operand, Koto callee)
+    {
+        if (ReferenceEquals(operand, source.Iteration!.Subject))
+        {
+            operand.Parent = callee;
+        }
+
+        return callee;
+    }
+
     private bool BindSequenceMember(MemberAccessKoto source, BindingScope scope, out BoundType? result)
     {
         result = null;
@@ -195,7 +210,7 @@ public sealed partial class Binding
     // parameter. A proven conformance whose entry or step did not bind remains an implementation boundary of the loop.
     private BoundType? FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
     {
-        var entry = this.IterationEntry(source, scope, ref subject, out _);
+        var entry = this.IterationEntry(source, scope, ref subject);
         var proposition = this.InternConstraint(new(ConstraintKind.Contract, subject, contract: entry));
         var proof = this.ProveConstraint(proposition, scope, source);
         if (proof == ConstraintProof.Proven)
@@ -215,9 +230,8 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every
     // reference layer.
-    private BindingSymbol IterationEntry(ForKoto source, BindingScope scope, ref BoundType subject, out bool crossed)
+    private BindingSymbol IterationEntry(ForKoto source, BindingScope scope, ref BoundType subject)
     {
-        crossed = false;
         if (source.Mode == SubjectMode.ByValue)
         {
             return this.Library.IntoIterable;
@@ -225,25 +239,14 @@ public sealed partial class Binding
 
         // SPEC 14.6.2, 3.4.3: the borrowing entry is selected through the safe value-reference layers (LayerBelow; a pair layer as
         // member lookup follows it, FollowablePair: no Constraint names a pair's whole Type, so none stops it here).
-        var stored = ComparisonReferent(subject);
         subject = this.LayersTerminal(subject, scope);
-        crossed = !ReferenceEquals(subject, stored);
         return source.Mode == SubjectMode.Exclusive ? this.Library.UniqIterable : this.Library.Iterable;
     }
 
     private bool BindUserIteration(ForKoto source, BindingScope scope, BoundType subject, Koto operand, out BoundType? item)
     {
         item = null;
-        var entry = this.IterationEntry(source, scope, ref subject, out var crossed);
-        if (crossed && source.Mode == SubjectMode.Exclusive)
-        {
-            // SPEC 7.3, 13.5.5: an exclusive receiver selected through a pair layer below a stored layer has no adaptation yet (PLAN
-            // G162's remainder): the loop's located Unsupported_Kd (FailIterationSubject's proven entry), never a candidate failure.
-            // A temporary structure (PLAN G794): removed once that receiver (G162) and the Exclusive `for`'s entry call through stored
-            // layers (G179) adapt.
-            return false;
-        }
-
+        var entry = this.IterationEntry(source, scope, ref subject);
         var method = source.Mode == SubjectMode.ByValue ? "intoIterator" : source.Mode == SubjectMode.Exclusive ? "iterateUniq" : "iterate";
         // SPEC 8.3.3: a conditional conformance whose condition is refuted supplies no entry; the Subject is then diagnosed.
         // A range's condition is decided at the Subject as well when it is only unproven, so the loop reports it once there
@@ -279,9 +282,18 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 22.1: a built-in Type's entry conformance (a witness-table row) adds no member, so its entry is the requirement call at
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
+    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (CallReceiver), which
+    // AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments. The
+    // callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a call by its span and
+    // argument count alone, so it would keep a stale member entry or Receiver.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
-        var call = source.EntryCall = this.BindSelectedRequirement(source, source.EntryCall, [operand], subject, entry, entry.Contract!.OwnRequirement()!, scope);
+        if (source.EntryCall is not { Method: RequirementCalleeKoto { Receiver: { } receiver } } || !ReferenceEquals(receiver, operand))
+        {
+            source.EntryCall = new InvocationKoto(source, EntryCallee(source, operand, new RequirementCalleeKoto(source) { Parent = source, Receiver = operand }), []);
+        }
+
+        var call = source.EntryCall = this.BindSelectedRequirement(source, source.EntryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, scope);
         return call.BindingFailure == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
@@ -291,7 +303,7 @@ public sealed partial class Binding
     {
         if (source.EntryCall is not { Method: MemberAccessKoto { Right: IdentifierNameKoto name } written } call || name.IdentifierName != method || !ReferenceEquals(written.Left, operand))
         {
-            var member = new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method));
+            var member = EntryCallee(source, operand, new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method)));
             source.EntryCall = call = new InvocationKoto(source, member, []);
         }
         else

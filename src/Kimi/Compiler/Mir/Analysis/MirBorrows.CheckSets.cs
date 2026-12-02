@@ -65,7 +65,7 @@ internal sealed partial class MirBorrows
     // The check set of an activation in a holder.
     private static int Activation(int holder) => Activating - holder;
 
-    // Restarts the checks' stamps for the view: those of its slots, Loans, roots, markers and own-step entries are cleared, so a view's cost
+    // Restarts the checks' stamps for the view: those of its slots, Loans, roots and markers are cleared, so a view's cost
     // is its own (markVia, candidateAt and the root, entry and taken lists are read only where their stamps hold the check's).
     private void Restamp()
     {
@@ -95,11 +95,6 @@ internal sealed partial class MirBorrows
         this.markRested.AsSpan(0, this.loanBase).Clear();
         this.listed.AsSpan(0, this.holderCount + 1).Clear();
         this.Work += (3 * this.holderCount) + 1 + (2 * this.loanCount) + keys + (2 * this.loanBase);
-        if (this.ownEntries > 0)
-        {
-            this.RestampOwnSteps(keys);
-        }
-
         if (this.drops.Count > 0)
         {
             MirDataflow.Grow(ref this.markDropped, this.loanBase);

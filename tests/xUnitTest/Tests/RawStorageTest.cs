@@ -267,6 +267,25 @@ public class RawStorageTest
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
 
+    // SPEC 5.6 (raw-c plan I12-I15, A1): the `during self` storage is part of the Buffer, so an inserted value keeps its Loans while the
+    // Buffer, or the value it moved to, lives: a write of the lender before the last use is a Loan conflict, and after the Buffer's
+    // destruction it is valid (I12, I13). A raw element borrows nothing of its target (I14). A result taken or borrowed from the Buffer
+    // keeps its shared Loan, so `push` before its last use is a conflict and after it is valid (I15).
+    [Theory]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    x = 2\n    inspect(b.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    inspect(b.get(index: 0))\n    _ = b@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    x = 2\n    inspect(c.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    inspect(c.get(index: 0))\n    _ = c@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<raw/i32>.init(capacity: 1)\n    b.push(x@raw)\n    x = 2\n    require b.get(index: 0)@follow == x@raw else => $abort(\"moved\")", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    b.push(2)\n    inspect(s)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    inspect(s)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    public void ABufferKeepsTheLoansOfWhatItHoldsAndLends(string body, string? record)
+        => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + "func inspect<T>(value: T) => ()\nfunc f()\n" + body));
+
     // SPEC 5.7: a constructor states the stored Origin; an unstated pointer needs the claim. The write Binding rejects for its value's
     // Origin fit still places a value derived from that failure (DECISIONS R5-M195), so A1 records nothing at it or at the constructor
     // (Q13: the two dependent UninitializedPlace_Kd went).
@@ -309,10 +328,10 @@ public class RawStorageTest
     // SPEC 5.7 (DECISIONS R4-M105, BU-24; PLAN G1119): only `self` of the layer's own holding Type is exempt, so in an outer Type's
     // constructor or drop a nested layer, at any depth, reads with no Origin, which fits no `during self` position of the outer Type;
     // in the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer does not fit.
-    // R7-O1 H (B4: the write stays Resolved, so A6 reaches the constructor): its own-step Warning beside the record (counted, Q13).
-    [InlineData(Nested + "        self.own = self.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.inner = Block.init()\n        self.own = self.inner.data | UnsatisfiedOriginRelation_Kd: self.inner.data")]
+    // R7-O1 H (B4: the write stays Resolved, so A6 reaches the constructor).
+    [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
     [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
-    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "OwnStepDeparture_Kd: self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data | UnsatisfiedOriginRelation_Kd: self.mid.inner.data")]
+    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.mid.inner.data")]
     [InlineData("()\nstruct Own\n    internal var data: raw/u8 during self\n    public init(fresh: raw/u8)\n        self.data = null\n        var p = self.data\n        p = fresh\n        _ = p", "()", "UnsatisfiedOriginRelation_Kd: fresh")]
     [InlineData("()", "let w = b.pair@uniq", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
     [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (fresh, 1))", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
@@ -345,7 +364,7 @@ public class RawStorageTest
     [InlineData("()", "b.pair = nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.data = 5", "TypeMismatch_Kd: 5")]
     [InlineData("()", "b.arr = [nope, shared]", "UnsatisfiedOriginRelation_Kd: b.arr = [nope, shared] | UnresolvedBinding_Kd: nope")]
-    // Q13 rule W (DECISIONS R7-M<m>, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
+    // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
     [InlineData("()", "unsafe => b.data += nope", "UnsatisfiedOriginRelation_Kd: b.data += nope | UnresolvedBinding_Kd: nope")]
     // A Case payload's layers are judged over its failed parts as a write's are: a non-null source at a layer beside a failed part keeps
     // its record, a failed part at the layer gives none.

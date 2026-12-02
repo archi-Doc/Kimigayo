@@ -144,9 +144,11 @@ public sealed partial class Binding
 
             if (origin is null && !written && !context.SuppressOuter)
             {
-                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result))
+                if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
+                    !(context is { Position: TypePosition.AdaptationTarget, Owner: ConversionKoto conversion } && SuppliesOrigin(use, -1, conversion)))
                 {
-                    // Definition proof must show this position needs no borrow Origin.
+                    // Definition proof must show this position needs no borrow Origin. A Local, a Result and a conversion that supplies the
+                    // Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the position rules symbolically).
                     return type;
                 }
 

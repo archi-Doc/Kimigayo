@@ -646,9 +646,10 @@ public sealed partial class Binding
 
         if (context.Position == TypePosition.AdaptationTarget)
         {
-            // SPEC 13.5.1, 15.4.2, 15.3.6: an open stand-in of the body, which the conversion's Copy or typed borrow replaces by the operand's
-            // Origin (NamesOperand) and a reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203).
-            if (TakesOperandOrigins((ConversionKoto)context.Owner))
+            // SPEC 13.5.1, 15.4.2, 15.3.6, 8.14: an open stand-in of the body for an Origin the conversion supplies: the operation's, which
+            // BindCaseAdaptation selects with, or the operand's, which the typed borrow or pointer step takes (NamesOperand) and a
+            // reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203 (1)).
+            if (SuppliesOrigin(use, aggregateSlot, (ConversionKoto)context.Owner))
             {
                 return this.OpenOrigin(use, aggregateSlot);
             }
