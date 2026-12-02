@@ -96,7 +96,7 @@ public sealed partial class Binding
             return this.InternConstraint(new(ConstraintKind.Error));
         }
 
-        generic.Identifier!.BoundSymbol = target;
+        generic.Identifier.BoundSymbol = target;
         Complete(generic.Identifier, BoundType.Unit);
         Complete(generic, BoundType.Boolean);
         return this.InternConstraint(new(ConstraintKind.Callable, subject, signature, mask: receiver));

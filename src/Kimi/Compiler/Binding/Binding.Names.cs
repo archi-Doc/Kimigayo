@@ -14,7 +14,7 @@ public sealed partial class Binding
     // those arguments. It is resolved here and selected as a value, or against the fixed expected call signature.
     private BoundType? BindExplicitReferenceName(GenericsKoto reference, BindingScope scope)
     {
-        var name = reference.Identifier!;
+        var name = reference.Identifier;
         this.BindNodeCore(name, scope, null);
         if (name.BindingState != BindingState.Resolved || name.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
         {

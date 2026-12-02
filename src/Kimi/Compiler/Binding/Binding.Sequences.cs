@@ -281,8 +281,9 @@ public sealed partial class Binding
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
     // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver),
     // which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments.
-    // The call is built through EntryCallee and rebuilt unless its pin's receiver is this operand: BindSelectedRequirement reuses a call
-    // by its pin, span and argument count, so it would keep a stale member entry's receiver.
+    // The call is built through EntryCallee and rebuilt unless its pin's receiver is this operand: BindSelectedRequirement reuses its own
+    // call by its plan, span and argument count and rewrites the pin's receiver, so it would keep a call built for another operand, whose
+    // Subject Place EntryCallee parented.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
         if (source.EntryCall?.CallStorage?.Pin?.Receiver is not { } receiver || !ReferenceEquals(receiver, operand))

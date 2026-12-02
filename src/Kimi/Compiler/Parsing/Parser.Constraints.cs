@@ -426,7 +426,7 @@ public static partial class Parser
             // PathQualifier heads (F.5): Unit, a Tuple, a FixedArray `[N of T]`, and a BoundContainerQualifier the expression parser reads
             // as a Type. `(FunctionType)` has no expression node: its group fails as an expression and stays one (a named limit).
             UnitLiteralKoto or TupleLiteralKoto or ArrayLiteralKoto { FillLength: not null } or ParenthesizedTypeKoto or TupleTypeKoto => true,
-            GenericsKoto { Identifier: { } head } => IsTypeQualifier(head),
+            GenericsKoto { Identifier: var head } => IsTypeQualifier(head),
             MemberAccessKoto { Right: IdentifierNameKoto or ParenthesizedTypeKoto } member => IsTypeQualifier(member.Left),
             _ => false,
         };

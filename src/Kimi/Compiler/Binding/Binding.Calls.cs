@@ -108,7 +108,7 @@ public sealed partial class Binding
         var generic = callee as GenericsKoto;
         if (generic is not null)
         {
-            callee = generic.Identifier!;
+            callee = generic.Identifier;
         }
 
         BindingSymbol? group;
@@ -137,7 +137,7 @@ public sealed partial class Binding
             this.BindNode(callee, scope);
             group = callee.BoundSymbol;
             var inner = KotoHelper.UnwrapParentheses(callee);
-            var named = inner is GenericsKoto { Identifier: { } identifier } ? identifier : inner;
+            var named = inner is GenericsKoto { Identifier: var identifier } ? identifier : inner;
             if (callee is ParenthesizedKoto && named is IdentifierNameKoto or MemberAccessKoto && named.BoundSymbol is { Kind: BindingSymbolKind.Function } function)
             {
                 // SPEC 12.5.2: parentheses stay part of a referenced function name, so `(f)(1)` is the call `f(1)`; a member is

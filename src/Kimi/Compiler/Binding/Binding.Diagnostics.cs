@@ -690,7 +690,7 @@ public sealed partial class Binding
     {
         if (syntax is GenericsKoto generic)
         {
-            return this.ReportUnavailableQualifier(generic.Identifier!, scope);
+            return this.ReportUnavailableQualifier(generic.Identifier, scope);
         }
 
         if (syntax is not MemberAccessKoto member)
