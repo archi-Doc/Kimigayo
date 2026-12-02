@@ -224,6 +224,24 @@ public sealed class SolutionInputTest : IDisposable
         Assert.Contains(record + this.Full(second), console.Text, StringComparison.Ordinal);
     }
 
+    // SPEC 23.2.3 (PLAN G1654): an internal failure in a unit's load is a Faulted unit, its one CheckFaulted_Kd at the input, and the
+    // remaining units still load: the host's console fails at a missing source's record, before V. Fail-before: the console's failure left
+    // the load, and V never loaded. No production seam: the console is the host's.
+    [Fact]
+    public void AFaultedUnitDoesNotEndLoading()
+    {
+        this.Write("V.kimi", "()");
+        this.Write("S.kimisln", "Projects={\"A.kimi\" \"V.kimi\"}");
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = ("Source file not found: ", DiagnosticContractTest.DiagnosticConsole.Fail) };
+        var solution = this.Load(new Kimigayo(console), this.Full("S.kimisln"));
+        Assert.Equal([this.Full("V.kimi")], solution.Projects.Keys);
+        Assert.False(solution.Loaded);
+        var text = console.Text;
+        Assert.Equal(1, text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+        Assert.Contains(" --> A.kimi\n", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal) < text.IndexOf("Project: V ", StringComparison.Ordinal), text);
+    }
+
     // SPEC 23.2.3 (IMPL 20.3.2; PLAN G1621): a failed unit fails check, emit and build, and every loaded unit is still checked (C1: B's
     // syntax record), generated (C2: V's pair) or built (C3: Lib's record).
     [Theory]

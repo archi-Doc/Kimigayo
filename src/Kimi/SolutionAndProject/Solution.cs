@@ -313,29 +313,41 @@ public class Solution
 
     // One project input (IMPL 20.3.1), loaded as a build selects it: a .kimi file's implicit single-source project (this solution's
     // options), else the project file; null after the unit's load records, either kind (Project.ReportLoadFailure). It writes nothing
-    // else. Readers: PrepareProject and build --Native (BuildCommand).
+    // else. An internal failure in the load, any exception (no token is observed here), is a Faulted unit (SPEC 23.2.3; PLAN G1654): one
+    // CheckFaulted_Kd at the input, a violated contract its own fault, as CheckService.Load states for the check entry's project files
+    // (one owner waits for PLAN G1653's one Project loader), then the log's not-loaded line and null, so the remaining units load.
+    // Readers: PrepareProject and build --Native (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
     {
-        if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-        {
-            return Project.TryCreate(this.kimigayo, logger, input, out var project) ? project : null;
-        }
-
-        if (!File.Exists(input))
-        {
-            Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
-            return null;
-        }
-
         try
         {
-            return Project.CreateFromSource(this.kimigayo, input, this.KimiOptions);
+            if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                return Project.TryCreate(this.kimigayo, logger, input, out var project) ? project : null;
+            }
+
+            if (!File.Exists(input))
+            {
+                Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
+                return null;
+            }
+
+            try
+            {
+                return Project.CreateFromSource(this.kimigayo, input, this.KimiOptions);
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
+                // (PLAN G1653: one Project loader).
+                Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+                return null;
+            }
         }
-        catch (PlatformNotSupportedException ex)
+        catch (Exception ex)
         {
-            // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
-            // (PLAN G1653: one Project loader).
-            Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+            this.kimigayo.Render(DiagnosticFaults.Create(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, input), Path.GetDirectoryName(input)!);
+            Project.ReportLoadFailure(this.kimigayo, logger, input, []);
             return null;
         }
     }
