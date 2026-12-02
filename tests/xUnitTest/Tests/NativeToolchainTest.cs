@@ -12,6 +12,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
@@ -2706,17 +2707,12 @@ public sealed class NativeToolchainTest : IDisposable
         return project;
     }
 
-    // A selected input in the test's directory, as resolution gives it: a .kimi file's implicit project, or a project file's project.
+    // A selected input in the test's directory, loaded as every command loads it (Project.Load): a .kimi file's implicit project, or a
+    // project file's project.
     private Project Load(string input)
     {
-        var path = Path.Combine(this.directory, input);
-        if (input.EndsWith(".kimi", StringComparison.OrdinalIgnoreCase))
-        {
-            return Project.CreateFromSource(new Kimigayo(this.console), path, new KimiOptions());
-        }
-
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, path, out var project));
-        return project;
+        Assert.Null(Project.Load(new Kimigayo(this.console), null, Path.Combine(this.directory, input), CheckInputSource.Disk, null, out var project));
+        return project!;
     }
 
     private Project Create(string source = "::Kimi.Console.writeLine(\"Hello\")")

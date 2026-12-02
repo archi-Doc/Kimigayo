@@ -58,8 +58,8 @@ public partial class Project
     {
         // SPEC 23.2.3 (PLAN G1010): only the load's own calls are classified, each where it reads: the path's naming, the file's read and
         // the source listing (CheckInputSource.IsReadFailure), and the configuration text's parse and rules (ProjectFile.Load's one type,
-        // ProjectConfigurationException). Any other exception is the compiler's and ends the caller's result as Faulted (Project.Load and
-        // the text entry's Solution.LoadProject).
+        // ProjectConfigurationException). Any other exception is the compiler's and ends the unit's result as Faulted (Load, every entry's
+        // load).
         project = default;
         string fullPath;
         byte[] bytes;
@@ -125,32 +125,77 @@ public partial class Project
         }
     }
 
-    /// <summary>The check entries' load of a unit's project (SPEC 23.2.3, PLAN G1010): the unit's output when the project did not load,
-    /// Blocked by the load's own failures (each with its code) or Faulted by any other exception (one <c>CheckFaulted_Kd</c> at the project
-    /// file); every unit of the project shares it.</summary>
+    /// <summary>The one load of a selected unit (IMPL 20.3.1; SPEC 23.2.3; PLAN G1653), for every entry: a <c>.kimi</c> input forms its
+    /// implicit project (its one source, <see cref="ImplicitTarget"/>'s target), any other is a project file (<c>TryCreate</c>). A unit
+    /// that cannot be loaded is Blocked, one record per independent reason (SPEC 23.1.2), each with its classifier's code: a project
+    /// file's reads and configuration, and a <c>.kimi</c> the inputs do not hold (<c>ProjectLoadFailed_Kd</c>); an implicit project whose
+    /// target cannot be established (<c>ProjectPreparationFailed_Kd</c>, the host's note). Any other exception in the load but a pending
+    /// input is the unit's fault: one <c>CheckFaulted_Kd</c> at the input, a violated contract its own fault; no token is observed here,
+    /// so an <see cref="OperationCanceledException"/> is a fault too (R9-M12, PLAN G1650). Every record is written through the service
+    /// (each reason an Error line, the fault rendered, then the log's not-loaded line; a silent service writes nothing); every unit of the
+    /// input shares the output.</summary>
     /// <param name="kimigayo">The compiler service.</param>
     /// <param name="logger">The load logger.</param>
-    /// <param name="input">The project file.</param>
+    /// <param name="input">The selected input's full path: a project file or a <c>.kimi</c> source.</param>
     /// <param name="inputs">The input source.</param>
+    /// <param name="target">The selected target (<c>--Target</c>, the language server's target setting), read for a <c>.kimi</c> input.</param>
     /// <param name="project">The loaded project, or <see langword="null"/> with an output.</param>
-    /// <returns>The failed unit's output, or <see langword="null"/> when the project loaded.</returns>
+    /// <returns>The failed unit's output, or <see langword="null"/> when the unit loaded.</returns>
     /// <exception cref="PendingInputException">The load needs an input with an event after its base.</exception>
-    internal static CheckOutput? Load(Kimigayo kimigayo, ILogger? logger, string input, CheckInputSource inputs, out Project? project)
+    internal static CheckOutput? Load(Kimigayo kimigayo, ILogger? logger, string input, CheckInputSource inputs, string? target, out Project? project)
     {
+        project = null;
         try
         {
-            return TryCreate(kimigayo, logger, input, inputs, out project, out var failures) ? null : CheckOutput.Blocked(SourceIdentity.FromPath(input), failures);
+            if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                return TryCreate(kimigayo, logger, input, inputs, out project, out var failures) ? null : CheckOutput.Blocked(SourceIdentity.FromPath(input), failures);
+            }
+
+            // Two independent requirements, existence first; the host rule reads no input.
+            List<(DiagnosticCode Code, string? Note)>? reasons = null;
+            if (!inputs.Exists(input))
+            {
+                (reasons ??= []).Add((DiagnosticCode.ProjectLoadFailed_Kd, "Source file not found: " + input));
+            }
+
+            if (ImplicitTarget(target) is not { } implicitTarget)
+            {
+                (reasons ??= []).Add((DiagnosticCode.ProjectPreparationFailed_Kd, $"An implicit project takes the host's target, and this host ({TargetProfile.HostName}) has none. Specify --Target explicitly for emission to a supported target."));
+            }
+            else if (reasons is null)
+            {
+                var fullPath = Path.GetFullPath(input);
+                project = new Project(kimigayo, new() { Targets = [implicitTarget], OutputKind = OutputKind.Application, Optimization = "O2" })
+                {
+                    Directory = Path.GetDirectoryName(fullPath)!,
+                    Name = Path.GetFileNameWithoutExtension(fullPath),
+                };
+                project.AddKimiFile(fullPath);
+                return null;
+            }
+
+            ReportLoadFailure(kimigayo, logger, input, reasons);
+            return CheckOutput.Blocked(SourceIdentity.FromPath(input), reasons);
         }
-        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        catch (Exception ex) when (ex is not PendingInputException)
         {
             project = null;
-            return new(CheckOutcome.Faulted, false, TestPresence.Unknown, DiagnosticFaults.Create(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, input));
+            var fault = DiagnosticFaults.Create(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, input);
+            kimigayo.Render(fault, Path.GetDirectoryName(input)!);
+            ReportLoadFailure(kimigayo, logger, input, []);
+            return new(CheckOutcome.Faulted, false, TestPresence.Unknown, fault);
         }
     }
 
+    // IMPL 20.3.1: an implicit project's target, the selected one, else the host's; null on a host without a profile row. Readers: Load and
+    // the language server's implicit unit key (WorkspaceCheck).
+    internal static string? ImplicitTarget(string? selected)
+        => string.IsNullOrEmpty(selected) ? TargetProfile.Host?.Target : selected;
+
     // The one form of a failed unit's records (SPEC 23.2.3: a project load or configuration failure produces a Blocked unit), either kind of
     // selected input: each reason's Note once through the service as an Error (a silent one writes nothing), then the load's log line. The
-    // unit stays absent from Solution.Projects. Writers: TryCreate and Solution.LoadProject.
+    // unit stays absent from Solution.Projects. Writers: TryCreate and Load.
     internal static void ReportLoadFailure(Kimigayo kimigayo, ILogger? logger, string path, IReadOnlyList<(DiagnosticCode Code, string? Note)> reasons)
     {
         foreach (var reason in reasons)
@@ -159,35 +204,6 @@ public partial class Project
         }
 
         logger?.GetWriter()?.Write(Hashed.Project.NotLoaded, path);
-    }
-
-    /// <summary>Creates an in-memory Application for exactly one source file without reading its contents.</summary>
-    /// <param name="kimigayo">The owning compiler service.</param>
-    /// <param name="path">The selected source-file path.</param>
-    /// <param name="options">The command's options; their Target, when given, is the implicit project's target (IMPL 20.3.1).</param>
-    /// <returns>The implicit project.</returns>
-    internal static Project CreateFromSource(Kimigayo kimigayo, string path, KimiOptions options)
-    {
-        var target = options.Target;
-        if (string.IsNullOrEmpty(target))
-        {
-            target = TargetProfile.Host?.Target ?? throw new PlatformNotSupportedException(
-                $"An implicit project takes the host's target, and this host ({TargetProfile.HostName}) has none. Specify --Target explicitly for emission to a supported target.");
-        }
-
-        var fullPath = Path.GetFullPath(path);
-        var project = new Project(kimigayo, new()
-        {
-            Targets = [target],
-            OutputKind = OutputKind.Application,
-            Optimization = "O2",
-        })
-        {
-            Directory = Path.GetDirectoryName(fullPath)!,
-            Name = Path.GetFileNameWithoutExtension(fullPath),
-        };
-        project.AddKimiFile(fullPath);
-        return project;
     }
 
     #region FieldAndProperty
