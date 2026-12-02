@@ -85,8 +85,8 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
             return null;
         }
 
-        // Structure only: ProjectFile's walk has left out a nil, ill-typed or unnamed array record and every occurrence of a repeated
-        // self Name, so a broken invariant here is the compiler's (its exception is Faulted).
+        // Structure only: ProjectFile's walk has left out a nil, ill-typed or unnamed array record, a nil or ill-typed shorthand record
+        // and every occurrence of a repeated self Name, so a broken invariant here is the compiler's (its exception is Faulted).
         var supplies = new NativeLibrarySupplies();
         if (reader.NextMessagePackType == MessagePackType.Array)
         {
@@ -109,7 +109,7 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
         }
         else
         {
-            // A shorthand record is kept as read: ValidateSupply reports a nil record, a Package and a Name that differs from its key.
+            // A shorthand record is kept as read: ValidateSupply reports a Package and a Name that differs from its key.
             var count = reader.ReadMapHeader();
             for (var i = 0; i < count; i++)
             {
