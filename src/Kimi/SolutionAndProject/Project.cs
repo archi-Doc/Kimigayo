@@ -138,7 +138,7 @@ public partial class Project
     /// <summary>Creates an in-memory Application for exactly one source file without reading its contents.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     /// <param name="path">The selected source-file path.</param>
-    /// <param name="options">The explicit command-line settings.</param>
+    /// <param name="options">The command's options; their Target, when given, is the implicit project's target (IMPL 20.3.1).</param>
     /// <returns>The implicit project.</returns>
     internal static Project CreateFromSource(Kimigayo kimigayo, string path, KimiOptions options)
     {
@@ -159,7 +159,6 @@ public partial class Project
         {
             Directory = Path.GetDirectoryName(fullPath)!,
             Name = Path.GetFileNameWithoutExtension(fullPath),
-            KimiOptions = options,
         };
         project.AddKimiFile(fullPath);
         return project;
