@@ -22,7 +22,7 @@ public class RawPlaceAccessTest
         "struct B\n    internal var data: raw/i32 during self\n    public init() => self.data = null\n";
 
     // Lenses with a Loan-only Lens and ULens, whose `at` states no Origin (raw-c C1b-1), for the rows whose subject is another rule;
-    // Lenses keeps its stated Fields for its own readers until C1b-2 removes it with the last of them.
+    // Lenses keeps its stated Fields for its own readers until C1b-2b removes it with the last of them.
     internal const string LoanOnlyLenses = "struct P\n    public var f: i32\n    public init() => self.f = 0\n" +
         "struct Lens<T> {source}\n    internal let loan: Loan<ref/T during source>\n    internal let at: raw/T\n" +
         "    internal init(target: ref/T during source, at: raw/T)\n        self.at = at\n        self.loan = Loan.init(target)\n" +

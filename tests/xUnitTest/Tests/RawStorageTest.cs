@@ -36,7 +36,7 @@ public class RawStorageTest
         "        self.arr = [null, null]\n    drop => unsafe => Raw.release(self.data)\n" +
         "enum Cell\n    Some(raw/u8 during self)\n    Two((raw/u8 during self, i32))\n    None\n" +
         "struct Outer\n    internal var inner: Block\n    public init(fresh: raw/u8)\n        self.inner = Block.init()\n        {0}\n" +
-        "func reset(fresh: raw/u8, shared: raw/u8)\n    var b = Block.init()\n    {1}\n";
+        "func reset(fresh: raw/u8, shared: raw/u8 during static)\n    var b = Block.init()\n    {1}\n";
 
     // Block's construction line ({0}) closed, then a struct holding Block inline beside its own `during self` layer, its constructor's
     // last lines or a drop following (SPEC 5.7: in its bodies the nested layer's holding value is `self.inner`, not the receiver).
@@ -51,7 +51,7 @@ public class RawStorageTest
     private const string Remainder = "struct R<E> {source}\n    internal let at: raw/E during source\n    internal let loan: Loan<uniq/E during source>\n";
 
     // Remainder with a Loan-only slot, whose `at` states no Origin (raw-c C1b-1), for the rows whose subject is another rule; Remainder
-    // keeps its stated Field for its own readers until C1b-2 removes it with the last of them.
+    // keeps its stated Field for its own readers until C1b-2b removes it with the last of them.
     private const string LoanOnlyRemainder = "struct R<E> {source}\n    internal let at: raw/E\n    internal let loan: Loan<uniq/E during source>\n";
 
     // A `during self` raw Field beside a scalar, and SPEC 5.7's Lens with a writable raw Field stating its slot (the final review's B1).

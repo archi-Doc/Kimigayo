@@ -2568,15 +2568,15 @@ public sealed partial class RetentionTest
     // A warm rebind that reads every call's retention again, C1 (also under a calling definition's premises) and C8, and a destruction's,
     // a drop's at its instance and an erased one's in a generic body (DECISIONS BU-47) with OwnLayers at its erased receiver key and past
     // its borrow, allocates nothing: an unchanged pass reuses the rows, and interning an instance, a destruction receiver and an Item whose
-    // pair argument is a raw layer binds it in TyCtxt's reused scratch (DECISIONS BU-34).
+    // pair argument states a raw Origin binds it in TyCtxt's reused scratch (DECISIONS BU-34).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void WarmRebindReusesRetentions()
     {
         var c = Bind(Erased + "func use(h: ref/H{s}, q: uniq/i32 during s.a) -> i32\n    let x = q@follow@ref\n    let r = apply(h.k@ref, x)\n    return h.k(r)@follow\n" +
             "func first<T>(x: ref/T, y: ref/T) -> ref/T during x => x\nfunc both<T>(v: ref/T) -> ref/T => first(v, v)\n" + RawPointerSyntaxTest.PairHolder +
-            "func id<s/T>(v: s/T) -> s/T => v@move\nfunc hold(x: ref/i32, q: raw/i32) -> raw/i32\n    let h = Holder<raw/i32>.init(v: q)\n" +
-            "    let g = id<raw/i32>\n    return g(h.value)\nvar a = 1\nlet p = first(a@ref, a@ref)\n" + Writer + "func gen<T>(x: uniq/T) => ()\n");
+            "func id<s/T>(v: s/T) -> s/T => v@move\nfunc hold(x: ref/i32, q: raw/i32) -> raw/i32\n    let h = Holder<raw/i32 during x>.init(v: q)\n" +
+            "    let g = id<raw/i32 during x>\n    return g(h.value)\nvar a = 1\nlet p = first(a@ref, a@ref)\n" + Writer + "func gen<T>(x: uniq/T) => ()\n");
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Select(x => (Node: x, Definition: Definition(c.Binding, x))).ToArray();
         Assert.True(calls.Length >= 4);
         var destructor = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsDestructor);

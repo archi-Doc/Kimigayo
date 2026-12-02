@@ -340,7 +340,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["pStaticViewOk"] = """
             struct PlainS
-                public var p: raw/u8
+                public var p: raw/u8 during static
                 public init() => self.p = null
             func viaRawPlainS(slot: raw/PlainS, value: raw/u8) => ()
             func pStaticViewOk()
