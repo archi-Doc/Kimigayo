@@ -2735,12 +2735,11 @@ public sealed partial class RetentionTest
 
     // A retention as the records spell it (DECISIONS R4-M154): `deep` for a Deep contract, the result's kinds and its untie (`untied`, or `untied read-only` for
     // ReadOnly), then per output it writes its root's kinds (own) and those past it (reached, every Reached entry joined), each with its pairs
-    // (`if {i Value: longer > shorter}`), its untie, and the referent stores; each input with its kinds.
+    // (`if {i Value: longer > shorter}`), and the referent stores (no output's record unties, S2-h4); each input with its kinds.
     private static string Show(CallRetention retention)
     {
         return retention.IsLimit ? "limit" : string.Join(", ", new[] { retention.IsDeep ? "deep" : null, Kinds(retention.Result.Kinds) is { Length: > 0 } result ? $"result {{{result}}}{Pairs(retention.Result)}" : null, Untie(retention.Result.Untie) }
-            .Concat(retention.Writes.ToArray().Select(static x => $"store {x.Output}: own {{{Kinds(x.Own.Kinds)}}}{Pairs(x.Own)}, reached {{{Kinds(x.All.Kinds)}}}{Pairs(x.All)}" +
-                (Untie(x.Own.Untie) is { } u ? " " + u : string.Empty)))
+            .Concat(retention.Writes.ToArray().Select(static x => $"store {x.Output}: own {{{Kinds(x.Own.Kinds)}}}{Pairs(x.Own)}, reached {{{Kinds(x.All.Kinds)}}}{Pairs(x.All)}"))
             .Concat(retention.ReferentStores.ToArray().Select(static x => $"referent store {x}")).OfType<string>());
 
         static string? Untie(RetentionUntie u) => u switch { RetentionUntie.Writable => "untied", RetentionUntie.ReadOnly => "untied read-only", _ => null };

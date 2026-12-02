@@ -231,13 +231,21 @@ public sealed partial class MirBorrowsTest
     // storage st writes, which retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b raw forms record no limit, because
     // nothing is retained past the stop: W's step past t.0 and the left-out step past d's innermost raw layer, which states no Origin
     // either, read the same Address stop and give r no record, whatever the Places' Types (M's raw-c rulings 63 item 1 and 65;
-    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move).
+    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move). From B1b a
+    // form whose deep keys have no writable past layer records no limit either, since past such a layer nothing is retained (SPEC 15.6
+    // Holders; M's raw-c ruling 66 item 2, a class 4 move; the existing non-raw rows keep their cells): layerless's deep h holds r.1@uniq,
+    // but st holds only a uniq borrow of h.0, whose `ref/i32` holds nothing writable, so h's left-out step gives r no record (until B1b
+    // it recorded the limit, the step giving r.1's Place Type i32 where W, past k's uniq layer, gives ref/i32). A key mixing the stop
+    // with a writable layer keeps the step's Place Type: mixedKey's d holds, innermost, a raw layer stating no Origin beside mm.1@uniq,
+    // so the limit stays, and it alone rejects mixedKeyBad (st may store v into mm.1, read after the write), whose write conflicts with
+    // nothing because W reaches mm only past t.0's stop.
     [Theory]
     [InlineData("first", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("firstBad", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("first", 10, "")]
     [InlineData("firstRef", 40, "")]
     [InlineData("firstRefBad", 40, "value = 99 ComparisonLoanConflict_Kd")]
+    [InlineData("layerless", 40, "")] // V by SPEC 15.6 Holders (st holds only a uniq borrow of h.0, so it cannot reach r.1 through h; r is read before the write): the call's limit goes with B1b (M's raw-c ruling 66 item 2, class 4).
     [InlineData("otherPlace", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("otherPlaceBad", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]
     [InlineData("otherPlace", 10, "")]
@@ -250,6 +258,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("otherPlaceRaw", 40, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it): `value = 99` went at B1a; the call's limit goes with B1b's A5 reader fix (the left-out step past d reads the Address stop, M's raw-c ruling 63 item 1).
     [InlineData("otherPlaceRaw", 10, "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
     [InlineData("samePlaceRaw", 40, "")] // V from B1a (S2-h3: a raw argument retains nothing, however many raw layers it has).
+    [InlineData("mixedKeyBad", 40, "st(t@uniq, value@ref) OwnershipDepthLimit_Kd")] // I by SPEC 15.6 Holders (st may store v through d's innermost uniq layer into mm.1, and mm is read after the write): the limit alone rejects it, the guard of M's raw-c ruling 66 item 2 against a step reading the stop at a key mixing it with a borrow.
     [InlineData("escaped", 40, "")]
     [InlineData("escaped", 10, "")]
     [InlineData("escapedUniq", 40, "st(t@uniq) OwnershipDepthLimit_Kd")]
@@ -266,6 +275,13 @@ public sealed partial class MirBorrowsTest
             "first" => "func st(t: (uniq/(ref/i32 during a) during b, uniq/(ref/i32 during a) during e), v: ref/i32 during a) => ()\n" +
                 $"func f() -> ()\n    var value = 42\n    var x = 1\n    let rx = x@ref\n    var g = (rx, 5)\n" +
                 $"    var h = (rx, g.1@{loan}, {Nested("0", depth)})\n    st((g.0@uniq, h.0@uniq), value@ref)\n" + Tail("g"),
+            "layerless" => "func st(t: (uniq/(ref/i32 during a) during b, uniq/((uniq/(ref/i32 during a) during g, i32)) during c), v: ref/i32 during a) => ()\n" +
+                "func f() -> ()\n    var value = 42\n    var x = 1\n    let rx = x@ref\n    var r = (rx, 5)\n    var k = (r.0@uniq, 0)\n" +
+                $"    var h = (rx, r.1@uniq, {Nested("0", depth)})\n    st((h.0@uniq, k@uniq), value@ref)\n" + Tail("r"),
+            "mixedKey" => $"func st(t: uniq/((raw/(ref/i64 during k), uniq/({NestedType("(raw/(ref/i64 during k), uniq/(ref/i32 during a) during g)", depth)}) during c, " +
+                "uniq/(ref/i32 during a) during b)) during e, v: ref/i32 during a) => ()\nfunc f() -> ()\n    var value = 42\n    var z: i32 = 1\n    var q: i64 = 3\n" +
+                "    var mm: (ref/i64, ref/i32) = (q@ref, z@ref)\n    var w: ref/i32 = z@ref\n    var nr: raw/(ref/i64) = null\n" +
+                $"    var d = {Nested("(nr, mm.1@uniq)", depth)}\n    var t = (mm.0@raw, d@uniq, w@uniq)\n    st(t@uniq, value@ref)\n" + Tail("mm"),
             "otherPlace" => Placed("i32", "5", loan),
             "samePlace" => Placed("ref/i32 during a", "y@ref", loan),
             "escaped" => Escaped("ref", borrowed: true, EscapedBody),

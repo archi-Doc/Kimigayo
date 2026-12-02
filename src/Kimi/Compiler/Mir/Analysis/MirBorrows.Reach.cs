@@ -510,7 +510,7 @@ internal sealed partial class MirBorrows
     // own guard's. The two facts that leave the store undecided, which the call's location records (MirBorrows.Calls, .Locations):
     // whether W reached a holder the guard leaves undecided (MirWrites.Limit, R4-M147), and whether, at W's fixed point, the step from a
     // holder whose guard is Deep would change what W writes (Changes, R4-M153; that step is left out, and a Deep holder whose step
-    // changes nothing decides nothing). Every store path (a Call's rows, its untied stores among them; A5-F7's capture stores, unit 2c;
+    // changes nothing decides nothing). Every store path (a Call's rows; A5-F7's capture stores, unit 2c;
     // A5-F6's desc(c) stores, 2f) takes W here, except a 4.6 to 4.9 operation's referent store, which takes W's first step alone, its
     // row's destruction composed at the call (Referents; MirBorrows.Destructions; DECISIONS R4-M150).
     // The walk's state: its arguments, the output whose store it is (`output`: its records name the entries, the Φ_E rule's key condition

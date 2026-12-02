@@ -109,7 +109,8 @@ internal enum RetentionKind : byte
 }
 
 /// <summary>The untie a storage's record states (SPEC 15.6.4, 5.2.1 condition 3; design A3's Φ_E; DECISIONS BU-278): whether the storage may
-/// receive a pointer tied to no input, and with which authority. Ordered so that the join of two records' unties is the greater.</summary>
+/// receive a pointer tied to no input, and with which authority. Ordered so that the result's untie is the greatest of its positions'
+/// (Binding.Retention.Rows; only the result's record unties, S2-h4).</summary>
 internal enum RetentionUntie : byte
 {
     /// <summary>Every pointer the storage may receive is tied to an input.</summary>
