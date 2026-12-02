@@ -21159,6 +21159,49 @@ its close)
     parts, as the existing summaries do; a walk per reader costs the Type's size at every intern, quadratic over a growth.
   - **Rejected:** an iterative walk (linear per intern, quadratic over a growth, and a second walk of a fact the Type already
     settles); deferring the walk off the intern path (the same recursion at its reader).
+- **BU-303 A raw anchor's stated Origin is a fact of the anchor, `BoundOrigin.Within`, and an anchor is top only in its own body; a
+  value fit where a local region takes part is the row** (Front, 2026-12-03; PLAN G1526 P2a, R7 revision 69 class 1; Major; F's
+  rulings G1526-11, G1526-13, G1526-20 and G1526-26 to G1526-28; commits 9219054eb7 (behaviour unchanged), 6ff24ca6c5, 542c6c2783
+  and 359828dbaf) SPEC 5.2.2, 5.7, 15.3.6, 15.6.5 (15:913-914), 15.8.2.
+  - **Within.** `BoundOrigin.Within` records, as an anchor is formed, the Origin stated by the pointer its raw Place is reached
+    through (SPEC 5.2.2, 5.7; 15.6.5's raw sentence), `static` included; null where the pointer states none. Its one writer is
+    `RawAnchor` (`PathOrigin(place)` with Dereferences, from `BorrowRawPlace` and `PlaceOrigin`), through `OriginAtom`, which
+    re-interns when Within differs by reference, null included. Its one reader is `OriginPremiseClosure.Node`.
+  - **The anchor rule.** `OriginClasses.AnchorsTopIn(atom, body)`: an anchor outlives every Origin in its own body (`atom.Body ==
+    body`) and where no body is named (`!body.IsBody`). In a body that carries it, it is a fixed Origin equal to Within, with no
+    premise where Within is null (SPEC 15:914, 05:96). `OriginPremiseClosure.Node` seeds a top node by AnchorsTopIn, else the two
+    edges anchor ⇄ Within (rule Top). The structural first tests of `EntailsOrigin` and of the oracle guard the longer end by
+    AnchorsTopIn, recursing into meets; `StaticOrigin` reads the rule through EntailsOrigin in its scope's body. BodyLocalIn's Anchor
+    arm goes. `OriginClasses.FormedIn` names its existing atom arm, an atom this body formed (SPEC 15.8.2), read by `PublishedOrigin`
+    and BodyLocalIn's Projection arm; a raw anchor is never finite.
+  - **A request names its body.** `EntailsOrigin`, `BeginRequest`, `RentPremises` and `ProvesOriginOutlives` take the request's
+    `ExecutableBody`, stored as `OriginPremiseClosure.Body`: the obligation's Body, a scope's body, the oracle's body or the forming
+    body. A session environment's key is (anchor, Origin state, body): a body change rebuilds it, storing both versions, and every
+    reuse still asserts that `RegionVersion` has not moved (R7-M174). Not asserted: a region move between a build for one body and a
+    request for another, where nothing reads stale, since the environment is rebuilt (G1526-24 item 1).
+  - **Value fits (G1526-20).** `FitsValueAt` lets the use-site fit (`CheckTypeUse`) decide alone wherever a local region takes part
+    at the value (`RegionalAt`), since a body chain is the row whatever the pure fit says (FormBodyRelation's rule (3)). So an
+    assignment of an anchor into a `var` region records the bound (`RecordLocalRegionBound`), which the pure fit skipped once the
+    anchor was top only in its own body. ControlFlow's `DecideResult` calls FitsValueAt alone; its own `RegionalAt ? CheckTypeUse :
+    FitsValueAt` copy goes.
+  - **Invariants:** Within is set only on an Anchor. The own-body value stays Meet(anchor, Within), and Meet's absorbing of `static`
+    is the solver law (SPEC 15:444). `Origins.OriginOutlives` stays the own-body fact. AnchorsTopIn reads only the atom's Body, and
+    no premise environment reads an anchor without its body.
+  - **Prohibitions:** no reader re-derives Within from the binder's syntax or from a meet's operands; no second anchor class; no
+    edges from the oracle's Equate or Close.
+  - **Rows.** Class 1 (I programs dev accepted): pd2, rws, rwm, rwm-s and rwm-q (`UnprovenOriginRelation_Kd`), rwm-st (two, one per
+    raw Borrow) and so1 (`UnprovenConstraint_Kd` at `need(a)`). I guard: rwcr-i (Refuted stays). V guards: rw2s, rw2s2, rw2q and so2
+    (a stated Origin; C1b-2b's V-to-I moves, raw-c RC-F43 item 11); rwsb-t (a raw-rooted element past a stored borrow, Within `a`:
+    the Within guard after C1b); rwsb (a Member step past a `ref` receiver, an ordinary reborrow); rw3c, ow1, rw1, rw2, rwl, rwlb,
+    rwlb-c, rwc, sv1, sv2 and t5. **A Q13 record move (G1526-26):** c5-pair-i (I) from `UnprovenOriginRelation_Kd` at `t` to the
+    located `Unsupported_Kd` there. The waiting fit at q is a row whose bound the region graph records with its Condition (t4d-j3
+    R1), and a `let`-fixed call region with a recorded bound reads as forming; FCR's F1 gives `UnprovenOriginRelation_Kd` back.
+  - **Rejected:** (1) PathOrigin re-read at each use, the binder's syntax read again (G1526-11 item 2); (2) reading the meet's
+    operands (Meet drops `static`, so rw2s fails, and the read would copy 05:96 beside RawAnchor); (3) a Binding table keyed by the
+    anchor (a side table for one feature); (4) UnstatedAnchor, a second anchor class (G1526-4 item 1); (5) top seeding by Kind alone
+    (a context-free reader that judges a nested body); (6) replacing anchors in a carried value (an unstated anchor inside a meet has
+    no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
+    (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
