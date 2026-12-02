@@ -240,13 +240,16 @@ public sealed partial class Binding
     }
 
     // Whether the Type of the position an expression supplies is decided after the expression is reached: by an array or dictionary
-    // literal that collects its element evidence (SPEC 4.3), by the call whose argument probe a join it supplies is under (WaitsForCall,
-    // SPEC 10.5.1), or by that join while it collects its sources without a Target Result Type (SPEC 14.9.2).
+    // literal that collects its element evidence (SPEC 4.3), or by the result target it supplies (DecidesLater).
     private bool DecidedLater(Koto node)
-        => this.PositionTarget(node, out var collecting) is { } target
-            ? collecting || this.WaitsForCall(target) ||
-                (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Target is null)
-            : collecting;
+        => this.PositionTarget(node, out var collecting) is { } target ? collecting || this.DecidesLater(target) : collecting;
+
+    // SPEC 14.9.2, 10.5.1: whether a result target decides the Type of the positions its sources supply after they are reached, from the
+    // parts it reads through them (AddResultPart, a waiting nested join flattened): the call whose argument probe it is under
+    // (WaitsForCall), or the result target itself (a selection, `do` or `loop`, or an anonymous function inferring its result) while it
+    // collects its sources without a Target Result Type.
+    private bool DecidesLater(Koto target)
+        => this.WaitsForCall(target) || (this.resultContexts.TryGetValue(target, out var context) && context.Collecting && context.Target is null);
 
     // A part that waited for its position's Type: unbound, not failed (PartFailed), and awaiting its position, holding only parts
     // bound since, by its call or its join's step 3 (BoundSince), or a call the probe deferred (Call, SPEC 10.5.1), which it waits to
