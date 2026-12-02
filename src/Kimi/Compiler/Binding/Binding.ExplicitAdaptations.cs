@@ -72,7 +72,6 @@ public sealed partial class Binding
         var whole = semantics.Pair!.WholeType!;
         var admitted = this.AdmittedSemantics(whole, scope);
         var payload = source;
-        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
         const SemanticsMask objectFamily = SemanticsMask.Object | SemanticsMask.ObjectBorrow;
         if ((admitted & ~(SemanticsMask.Owner | objectFamily)) == 0 &&
             TryPairLayer(source, out var original, out _) && ReferenceEquals(original, whole))
@@ -82,7 +81,7 @@ public sealed partial class Binding
 
         if ((admitted & SemanticsMask.ObjectBorrow) != 0 && (TryAdaptationSelector(source, out _) || IsObjectSemantics(source.Semantics)))
         {
-            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, origin, scope), true);
+            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, conversion.Left, scope), true);
         }
 
         if ((admitted & ~objectFamily) == 0)
@@ -104,9 +103,11 @@ public sealed partial class Binding
         }
         else if ((admitted & objectFamily) != 0 && (TryAdaptationSelector(source, out _) || IsObjectSemantics(source.Semantics)))
         {
-            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, origin, scope), true);
+            return this.BindCaseAdaptation(conversion, scope, source, this.SemanticsAdaptation(semantics.Pair, source, conversion.Left, scope), true);
         }
 
+        // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows.
+        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
         var target = ReferenceEquals(payload, semantics.Pair.Type) && origin is null
             ? whole : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -364,11 +365,12 @@ public sealed partial class Binding
     // exactly (13.5.6: the written V is the stored Type), each layer below the root as the relation makes it (IsInvariantLayer). An
     // Origin-only difference is a row A5 judges at `value` (R7-O1), never a Type mismatch (SPEC 3.8); `failure` is the fit's, which the
     // caller records. A raw pointer conversion fits nothing here (SPEC 5.4 reads it exactly), nor an upcast's operand (ObjectUpcastFits
-    // fits its matched base). A safe borrow's result lives within the Origin the Borrow takes from the written slot (SlotOrigin; SPEC
-    // 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root (15.3.5), first. The shorthand's
-    // and a typed borrow's are that Origin (identity); a written case target's omission (a Local row's variable, an open stand-in) gets
-    // the row. That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged
-    // (SPEC 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M<m>).
+    // fits its matched base). A safe borrow's result, a value or an object Borrow's, lives within the Origin the Borrow takes in the
+    // case judged (BorrowOrigin; SPEC 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root
+    // (15.3.5), first. The shorthand's is that Origin (identity). The typed case route's is the pair Place's, which each case's view
+    // outlives by well-formedness (15.3.4). A written case target's omission (a Local row's variable, an open stand-in) gets the row.
+    // That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged (SPEC
+    // 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M<m>, R7-M<m'>).
     private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
     {
         failure = default;
@@ -381,8 +383,8 @@ public sealed partial class Binding
                 => (this.types.Rebuild(target, [operand], target.Origin, (BoundOrigin[])target.OriginArguments), target, OriginVariance.Covariant),
             _ => null,
         };
-        return (operation != ConversionBinding.Borrow || target is not { SafeReferent: { } held, Origin: not null } ||
-                this.CheckTypeUse(this.types.Rebuild(target, [held], this.SlotOrigin(value), (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure)) &&
+        return (operation != ConversionBinding.Borrow || target is not { Components: [var below], Origin: not null } ||
+                this.CheckTypeUse(this.types.Rebuild(target, [below], this.BorrowOrigin(value, operand, target.Semantics), (BoundOrigin[])target.OriginArguments), target, value, OriginVariance.Covariant, out failure)) &&
             (fit is not { } part || this.CheckTypeUse(part.Actual, part.Written, value, part.Root, out failure));
     }
 }

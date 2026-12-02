@@ -16,8 +16,8 @@ public class SemanticsAdaptationTypeTest
     [InlineData(SemanticsKind.Arc)]
     public void ObjectCasesKeepTheViewAndReferenceCasesWrapTheSlot(SemanticsKind mode)
     {
-        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    ()");
-        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    _ = value@ref");
+        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, Borrowed(function).Left, pair.Scope);
         ReadOnlySpan<PairCase> objects = [new(pair, mode)];
         ReadOnlySpan<PairCase> references = [new(pair, SemanticsKind.Ref)];
         Assert.True(type.ContainsParameter && type.ContainsPairLayer);
@@ -28,7 +28,7 @@ public class SemanticsAdaptationTypeTest
         Assert.Same(c.Binding.CaseType(pair.WholeType!, objects), c.Binding.CaseType(type, objects));
         var reference = c.Binding.CaseType(type, references);
         Assert.Equal(SemanticsKind.Ref, reference.Semantics);
-        Assert.Same(BoundOrigin.Static, reference.Origin);
+        Assert.Same(Borrowed(function).TypeOf()!.Origin, reference.Origin);
         Assert.Same(c.Binding.CaseType(pair.WholeType!, references), reference.Components[0]);
         Assert.NotEqual(ConstraintProof.Proven, c.Binding.ProveCopy(type, function));
         Assert.NotEqual(ConstraintProof.Proven, c.Binding.ProveOwned(type, function));
@@ -38,9 +38,9 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ClosingTheSelectorBeforeTheSourcePreservesPayloadSelection()
     {
-        var (c, function, selector) = Parse("func f<s/T, u/U>(value: u/U)\n    s is object\n    u is owner or obj\n    T is ObjectPayload\n    U is ObjectPayload\n    ()");
+        var (c, function, selector) = Parse("func f<s/T, u/U>(value: u/U)\n    s is object\n    u is owner or obj\n    T is ObjectPayload\n    U is ObjectPayload\n    _ = value@ref");
         var source = function.SymbolOf()!.Schema!.GenericSlots[1].Symbol;
-        var type = c.Binding.SemanticsAdaptation(selector, source.WholeType!, null, selector.Scope);
+        var type = c.Binding.SemanticsAdaptation(selector, source.WholeType!, Borrowed(function).Left, selector.Scope);
         ReadOnlySpan<PairCase> select = [new(selector, SemanticsKind.Obj)];
         var pending = c.Binding.CaseType(type, select);
         Assert.Equal(BoundTypeKind.Semantics, pending.Kind);
@@ -66,16 +66,16 @@ public class SemanticsAdaptationTypeTest
     [InlineData("s is ref or objref", false)]
     public void AFamilyWithAnApplicationsCasesIsThatApplication(string premise, bool application)
     {
-        var (c, _, pair) = Parse($"func f<s/T>(value: s/T)\n    {premise}\n    ()");
-        var handle = c.Binding.AdaptedType(SemanticsKind.Obj, BoundType.I32, null, pair.Scope);
-        var type = c.Binding.SemanticsAdaptation(pair, handle, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse($"func f<s/T>(value: s/T)\n    {premise}\n    _ = value@ref");
+        var handle = c.Binding.AdaptedType(SemanticsKind.Obj, BoundType.I32, Borrowed(function).Left, pair.Scope);
+        var type = c.Binding.SemanticsAdaptation(pair, handle, Borrowed(function).Left, pair.Scope);
         Assert.Equal(application ? BoundTypeKind.SemanticsApplication : BoundTypeKind.SemanticsAdaptation, type.Kind);
         Assert.Equal(application, Binding.TryPairLayer(type, out var whole, out var target));
         if (application)
         {
             Assert.Same(pair.WholeType, whole);
             Assert.Same(BoundType.I32, target);
-            Assert.Same(BoundOrigin.Static, type.Origin);
+            Assert.Same(Borrowed(function).TypeOf()!.Origin, type.Origin);
         }
     }
 
@@ -121,8 +121,8 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ASharedObjectViewKeepsItsExistingOrigin()
     {
-        var (c, _, pair) = Parse("func f<s/T>(value: s/T)\n    s is objref\n    ()");
-        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is objref\n    _ = value@ref");
+        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, Borrowed(function).Left, pair.Scope);
         ReadOnlySpan<PairCase> cases = [new(pair, SemanticsKind.ObjRef)];
         var source = c.Binding.CaseType(pair.WholeType!, cases);
         var result = c.Binding.CaseType(type, cases);
@@ -135,10 +135,10 @@ public class SemanticsAdaptationTypeTest
     [InlineData(SemanticsKind.ObjUniq)]
     public void AnExclusiveObjectViewReborrowsWithinItsExistingOrigin(SemanticsKind target)
     {
-        var (c, _, pair) = Parse("func f<s/T>(value: s/T)\n    s is objuniq\n    ()");
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is objuniq\n    _ = value@ref");
         ReadOnlySpan<PairCase> cases = [new(pair, SemanticsKind.ObjUniq)];
         var source = c.Binding.CaseType(pair.WholeType!, cases);
-        var result = c.Binding.AdaptedType(target, source, BoundOrigin.Static, pair.Scope);
+        var result = c.Binding.AdaptedType(target, source, Borrowed(function).Left, pair.Scope);
         Assert.Equal(target, result.Semantics);
         Assert.Same(source.Components[0], result.Components[0]);
         Assert.Same(source.Origin, result.Origin);
@@ -148,9 +148,9 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ResultSemanticsKeepsTheOwnerSourceMode()
     {
-        var (c, _, pair) = Parse("func f<s/T>(value: s/T)\n    s is owner or objref\n    ()");
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is owner or objref\n    _ = value@ref");
         var source = c.Types.Reference(SemanticsKind.Ref, BoundType.I32, BoundOrigin.Static);
-        var type = c.Binding.SemanticsAdaptation(pair, source, BoundOrigin.Static, pair.Scope);
+        var type = c.Binding.SemanticsAdaptation(pair, source, Borrowed(function).Left, pair.Scope);
         Assert.Equal(SemanticsMask.Ref | SemanticsMask.ObjRef, c.Binding.ResultSemantics(type, pair.Scope, Binding.QuerySite.AfterPass));
     }
 
@@ -185,11 +185,11 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void AReachableRawCaseKeepsTheInputTypeInvariant()
     {
-        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is raw or objref\n    ()");
-        var longer = c.Binding.AdaptedType(SemanticsKind.ObjRef, BoundType.I32, BoundOrigin.Static, pair.Scope);
-        var shorter = c.Binding.AdaptedType(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair), pair.Scope);
-        var actual = c.Binding.SemanticsAdaptation(pair, longer, BoundOrigin.Static, pair.Scope);
-        var expected = c.Binding.SemanticsAdaptation(pair, shorter, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is raw or objref\n    _ = value@ref");
+        var longer = c.Types.Reference(SemanticsKind.ObjRef, BoundType.I32, BoundOrigin.Static);
+        var shorter = c.Types.Reference(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair));
+        var actual = c.Binding.SemanticsAdaptation(pair, longer, Borrowed(function).Left, pair.Scope);
+        var expected = c.Binding.SemanticsAdaptation(pair, shorter, Borrowed(function).Left, pair.Scope);
         Assert.False(c.Binding.FitsTypeAt(actual, expected, function, out _, null));
         ReadOnlySpan<PairCase> cases = [new(pair, SemanticsKind.Raw)];
         Assert.False(c.Binding.FitsType(c.Binding.CaseType(actual, cases), c.Binding.CaseType(expected, cases)));
@@ -198,8 +198,8 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ClosedCallSubstitutionUsesTheSameNormalization()
     {
-        var (c, _, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    ()\nlet handle = 7@obj\nf(handle@move)\nlet number = 7\nf(number@ref)");
-        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    _ = value@ref\nlet handle = 7@obj\nf(handle@move)\nlet number = 7\nf(number@ref)");
+        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, Borrowed(function).Left, pair.Scope);
         var calls = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Where(x => x.CallOf()?.Target.Name == "f").ToArray();
         Assert.Equal(2, calls.Length);
         var owner = c.Types.ReadableInstance(type, c.Types.SubstOf(calls[0].CallOf()!)!);
@@ -231,11 +231,11 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ASubstitutedApplicationUsesTheAdaptedMode()
     {
-        var (c, _, pair) = Parse("func take<u/U>(value: u/i32)\n    u is objref\n    ()\n" +
-            "func f<s/T>(value: s/T)\n    s is owner or objref\n    ()");
+        var (c, function, pair) = Parse("func take<u/U>(value: u/i32)\n    u is objref\n    ()\n" +
+            "func f<s/T>(value: s/T)\n    s is owner or objref\n    _ = value@ref");
         var callee = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.Name == "take");
-        var view = c.Binding.AdaptedType(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair), pair.Scope);
-        var type = c.Binding.SemanticsAdaptation(pair, view, BoundOrigin.Static, pair.Scope);
+        var view = c.Types.Reference(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair));
+        var type = c.Binding.SemanticsAdaptation(pair, view, Borrowed(function).Left, pair.Scope);
         var call = new CallPlan();
         call.Set(c.Binding, callee.SymbolOf()!, BoundType.Unit, null, [0], [type], origins: [BoundOrigin.Static], inputOrigins: [BoundOrigin.Static]);
         var substituted = c.Types.ReadableInstance(callee.Parameters[0].Type.TypeOf()!, c.Types.SubstOf(call)!);
@@ -249,11 +249,11 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void ASubstitutedOuterOriginAppliesToTheResultView()
     {
-        var (c, _, pair) = Parse("func take<u/U>(value: u/U)\n    u is objref or ref\n    ()\n" +
-            "func f<s/T>(value: s/T)\n    s is objref or ref\n    ()");
+        var (c, function, pair) = Parse("func take<u/U>(value: u/U)\n    u is objref or ref\n    ()\n" +
+            "func f<s/T>(value: s/T)\n    s is objref or ref\n    _ = value@ref");
         var callee = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.Name == "take");
-        var view = c.Binding.AdaptedType(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair), pair.Scope);
-        var type = c.Binding.SemanticsAdaptation(pair, view, BoundOrigin.Static, pair.Scope);
+        var view = c.Types.Reference(SemanticsKind.ObjRef, BoundType.I32, c.Binding.PairOuterOrigin(pair));
+        var type = c.Binding.SemanticsAdaptation(pair, view, Borrowed(function).Left, pair.Scope);
         var call = new CallPlan();
         call.Set(c.Binding, callee.SymbolOf()!, BoundType.Unit, null, [0], [type], origins: [BoundOrigin.Static], inputOrigins: [BoundOrigin.Static]);
         var original = callee.Parameters[0].Type.TypeOf()!;
@@ -318,8 +318,9 @@ public class SemanticsAdaptationTypeTest
     [Fact]
     public void RepeatedCaseNormalizationReusesInternedTypes()
     {
-        var (c, _, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    ()");
-        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, BoundOrigin.Static, pair.Scope);
+        var (c, function, pair) = Parse("func f<s/T>(value: s/T)\n    s is object or ref\n    T is ObjectPayload\n    _ = value@ref");
+        var value = Borrowed(function).Left;
+        var type = c.Binding.SemanticsAdaptation(pair, pair.WholeType!, value, pair.Scope);
         PairCase[] objects = [new(pair, SemanticsKind.Obj)];
         PairCase[] references = [new(pair, SemanticsKind.Ref)];
         var objectType = c.Binding.CaseType(type, objects);
@@ -327,7 +328,7 @@ public class SemanticsAdaptationTypeTest
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            valid &= ReferenceEquals(type, c.Binding.SemanticsAdaptation(pair, pair.WholeType!, BoundOrigin.Static, pair.Scope));
+            valid &= ReferenceEquals(type, c.Binding.SemanticsAdaptation(pair, pair.WholeType!, value, pair.Scope));
             valid &= ReferenceEquals(objectType, c.Binding.CaseType(type, objects));
             valid &= ReferenceEquals(referenceType, c.Binding.CaseType(type, references));
         }));
@@ -346,6 +347,9 @@ public class SemanticsAdaptationTypeTest
     }
 
     private static string Statements(string indent, string lines) => string.Concat(lines.Split('|').Select(x => indent + x + "\n"));
+
+    // The one Borrow in f's body (`_ = value@ref`), whose operand gives an adaptation's Borrow its Origin (BorrowOrigin).
+    private static ConversionKoto Borrowed(FunctionKoto function) => Assert.Single(KotoTree.Walk(function).OfType<ConversionKoto>());
 
     private static (Compilation Compilation, FunctionKoto Function, BindingSymbol Pair) Parse(string source)
     {
