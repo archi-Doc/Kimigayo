@@ -114,13 +114,14 @@ public sealed partial class Binding
         {
             group = this.InferredCase(inferred, scope, expected);
         }
-        else if (callee.BindingState == BindingState.Resolved)
+        else if (call.CallStorage?.Pin is { } pin)
         {
-            // A callee Resolved before its call is bound is its creator's binding (Ranges, Views, ObjectCreation, Interpolation, a
-            // selected requirement): its group is the symbol it pinned. Binding it again would only adapt it to a position, and a
-            // compiler-only callee's parent is the source root, so it would read as a value use and form a function item the call
-            // never keeps.
-            group = callee.BoundSymbol;
+            // A synthesized call's target is its creator's pin (CallPlan.Pin: Ranges, Views, ObjectCreation, Interpolation, a selected
+            // requirement), never a lookup. Binding its callee would only adapt it to a position, and a compiler-only callee's parent is
+            // the source root, so it would read as a value use and form a function item the call never keeps. A written callee bound
+            // before (a waiting call bound again) takes the walk below: a value callee returns its Type, a parenthesized function name
+            // is unwrapped and selected again (SPEC 12.5.2; DECISIONS R7-M<m>).
+            group = pin.Symbol;
         }
         else
         {
@@ -220,13 +221,14 @@ public sealed partial class Binding
         }
 
         var requirementGroup = candidates.Requirements;
-        var (evaluated, self, shape) = this.NamedCandidates(callee, group, candidates, scope);
+        var target = this.CallTargetOf(call, callee, group);
+        var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
         // receiver's row without Whole never permits (BindReference rejects its other uses). The record is at the receiver, and the
         // call's own judgments continue: its adaptations and verdict read the failed receiver (RefusedReceiver). Fail, not Record: the
         // method's Transitional (R7-E5).
-        if (shape.Receiver && this.CallReceiver(callee) is { } callReceiver && Receiver(callReceiver) is { Whole: false })
+        if (shape.Receiver && target.Receiver is { } callReceiver && Receiver(callReceiver) is { Whole: false })
         {
             this.Fail(callReceiver, BindingFailure.InvalidAssignment);
         }
@@ -239,7 +241,7 @@ public sealed partial class Binding
             return Complete(call, null);
         }
 
-        var evaluation = this.RentEvaluation(call, callee, generic, scope, expected, shape);
+        var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
@@ -566,15 +568,15 @@ public sealed partial class Binding
             return this.Fail(call, BindingFailure.Internal); // SPEC 22.1: the catalog links every linked constructor.
         }
 
-        if (RefusedReceiver(evaluation.Receiver))
+        if (RefusedReceiver(evaluation.Target.Receiver))
         {
             // Rule W (DECISIONS BU-79): the call's own verdict over its refused receiver rests on that record; it is never published.
-            return this.CompleteDependent(call, evaluation.Receiver!);
+            return this.CompleteDependent(call, evaluation.Target.Receiver!);
         }
 
         var basePath = callee is MemberAccessKoto memberCallee && this.memberSelections.TryGetValue(memberCallee, out var memberSelection) ? memberSelection.Path : null;
         RequireOriginWidths(selected, evaluation.OriginSlots, evaluation.InputSlots);
-        (call.CallStorage ??= new()).Set(this, executed, result, evaluation.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
+        (call.CallStorage ??= new()).Set(this, executed, result, evaluation.Target.Receiver, evaluation.MappingOf(winner), solveFrame.Types[..selected.GenericArguments.Count], evaluation.Self, selectedType, evaluation.OriginsOf(winner)[..(shape.SolveOrigins ? selected.Origins.Count : 0)], evaluation.InputsOf(winner)[..(shape.SolveOrigins ? InputOriginCount(selected) : 0)], selectedOperations[..argumentCount], receiverOperation, basePath, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solveFrame.Lengths[..selected.GenericArguments.Count]);
         call.CallStorage.PremiseReadsMark = evaluation.Evaluated[winner].PremiseReadsMark; // DECISIONS BU-240 (G812 ruling 159).
         if (selected.IsRequirement)
         {
@@ -718,13 +720,13 @@ public sealed partial class Binding
         }
     }
 
-    // A call's receiver: a synthesized callee's own (a pinned method call's, a `for` entry's), or a member access's qualifier when its
-    // published side is Value (PLAN G724, B4).
-    private Koto? CallReceiver(Koto callee) => callee switch
-    {
-        SyntheticKoto synthetic => synthetic.Receiver,
-        RequirementCalleeKoto requirement => requirement.Receiver,
-        MemberAccessKoto member when this.MemberSideOf(member) == MemberSide.Value => member.Left,
-        _ => null,
-    };
+    // A written call's receiver: a member access's qualifier when its published side is Value (PLAN G724, B4). A synthesized call's is
+    // its pin's (CallTargetOf; one receiver column for both synthesized callees, U7's D row §5).
+    private Koto? CallReceiver(Koto callee)
+        => callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
+
+    // DECISIONS R7-M<m>: the call's target, the selection's one input for its callee: its creator's pin for a synthesized call, else its
+    // lookup's (the group the callee walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType).
+    private CallTarget CallTargetOf(InvocationKoto call, Koto callee, BindingSymbol? group)
+        => call.CallStorage?.Pin ?? new(group, null, this.CallReceiver(callee), Unrestricted: false);
 }

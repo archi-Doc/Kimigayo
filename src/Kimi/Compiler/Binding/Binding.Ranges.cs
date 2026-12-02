@@ -297,8 +297,12 @@ public sealed partial class Binding
 
         var generic = (GenericsKoto)call.Method;
         var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
-        ((SyntheticKoto)generic.Identifier!).Resolve(this.PositionSyntaxMember(range ? "resolvedRange" : "resolved"), null, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key, null);
+        var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
+        ((SyntheticKoto)generic.Identifier!).Resolve(target, null);
+        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key);
+
+        // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
+        call.CallStorage!.Pin = new(target, null, null, Unrestricted: true);
         this.ResetSynthetic(call);
         this.ResetSynthetic(generic);
         this.ResetSynthetic(lengthArgument);
@@ -543,13 +547,15 @@ public sealed partial class Binding
         }
 
         var generic = call.Method as GenericsKoto;
-        ((SyntheticKoto)(generic?.Identifier ?? call.Method)).Resolve(this.PositionSyntaxMember(name), null, null);
+        var target = this.PositionSyntaxMember(name);
+        ((SyntheticKoto)(generic?.Identifier ?? call.Method)).Resolve(target, null);
+        (call.CallStorage ??= new()).Pin = new(target, null, null, Unrestricted: true);
         if (generic is not null)
         {
-            ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, firstType ?? secondType, null);
+            ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, firstType ?? secondType);
             if (types == 2)
             {
-                ((SyntheticKoto)generic.TypeArguments[1]).Resolve(null, secondType, null);
+                ((SyntheticKoto)generic.TypeArguments[1]).Resolve(null, secondType);
             }
 
             this.ResetSynthetic(generic);

@@ -26,6 +26,14 @@ public enum CalleeKind : byte
 /// This plan is not a certificate of default ownership or cleanup verification.</summary>
 public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbol Parameter, BoundType ParameterType);
 
+/// <summary>A call's target as its selection reads it (DECISIONS R7-M&lt;m&gt;): the function group's head, the declaring Type its creator
+/// selected it in (a view's receiver Type, a formatting target's; null where lookup's tables decide it, Binding.CallDeclaringType), the
+/// call's receiver (a member access's Value-side qualifier, a view's or a `for` entry's input), and <paramref name="Unrestricted"/>:
+/// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
+/// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
+/// position normalization) and an object creation's factory (13.6.2, 22.1).</summary>
+internal readonly record struct CallTarget(BindingSymbol? Symbol, BoundType? DeclaringType, Koto? Receiver, bool Unrestricted);
+
 /// <summary>The default of parameter <paramref name="Index"/> of a function (DefaultDecl, plan 5.6.2): one template per declaration and
 /// default, owned by the declaration a call selects statically, never an override or a specialization. It reads each earlier parameter
 /// i as the slot its call prepared (Res PreparedParam) of the declared Type <see cref="Parameter"/>(i) and produces
@@ -130,6 +138,11 @@ public sealed class CallPlan
     // Evaluated): a key resolution's length of the receiver the selection evaluated, an update setter's computed value; -1 for any other
     // call. Binding fixes it where it creates the call, with the argument list.
     internal int Evaluated { get; init; } = -1;
+
+    // DECISIONS R7-M<m>: a synthesized call's target, written by its creator before the call is bound (Ranges, Views, ObjectCreation,
+    // Interpolation, BindSelectedRequirement) and read as the call's input (Binding.CallTargetOf); null for a written call, whose target
+    // is its lookup's. Selection never writes it.
+    internal CallTarget? Pin { get; set; }
 
     // Selected from source syntax, never inferred again after generic substitution.
     internal bool TupleOperator { get; set; }

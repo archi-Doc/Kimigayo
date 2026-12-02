@@ -166,10 +166,10 @@ public sealed partial class Binding
     // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its group's, a pinned requirement
     // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and ProbeSelection. The rows go
     // into the evaluation RentEvaluation rents (returned with it by ReturnEvaluation), or are returned alone before it is rented.
-    private (EvaluatedCandidate[] Evaluated, BoundType? Self, CandidateShape Shape) NamedCandidates(Koto callee, BindingSymbol group, in FunctionGroup candidates, BindingScope scope)
+    private (EvaluatedCandidate[] Evaluated, BoundType? Self, CandidateShape Shape) NamedCandidates(in CallTarget target, BindingSymbol group, in FunctionGroup candidates, BindingScope scope)
     {
         var self = candidates.Requirements?.Self;
-        var rows = this.RentCandidates(candidates, callee, scope, out var count);
+        var rows = this.RentCandidates(candidates, target, scope, out var count);
         return (rows, self, this.MeasureCandidates(candidates, rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
     }
 
@@ -190,9 +190,10 @@ public sealed partial class Binding
         }
 
         var candidates = this.GroupOf(callee, group);
-        var (evaluated, self, shape) = this.NamedCandidates(callee, group, candidates, scope);
+        var target = this.CallTargetOf(call, callee, group);
+        var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
         var query = this.BeginSelectionQuery();
-        var evaluation = this.RentEvaluation(call, callee, generic, scope, expected, shape);
+        var evaluation = this.RentEvaluation(call, callee, target, generic, scope, expected, shape);
         evaluation.Evaluated = evaluated;
         evaluation.Self = self;
         evaluation.Requirements = candidates.Requirements;
@@ -263,11 +264,11 @@ public sealed partial class Binding
     }
 
     // SPEC 10.1, 9.4.1: a candidate set's rows, rented before the set is measured. Each candidate's accessibility is decided once, into
-    // its row, the one verdict its evaluation reads; a synthesized range construction pins its Kimi target, which source access does not
-    // restrict (SPEC 4.6.2). Each accessible candidate's header is bound here, so the set is measured once, after every header fact
-    // MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a candidate. The caller
-    // returns the rows; `count` is how many it wrote, one per function candidate.
-    private EvaluatedCandidate[] RentCandidates(in FunctionGroup candidates, Koto callee, BindingScope scope, out int count)
+    // its row, the one verdict its evaluation reads; an Unrestricted target (CallTarget: a built-in operation's helper, named by no use,
+    // SPEC 9.4) is accessible without a judgment. Each accessible candidate's header is bound here, so the set is measured once, after
+    // every header fact MeasureCandidates reads is published, also for a call bound before BindDeclarations' header loop reaches a
+    // candidate. The caller returns the rows; `count` is how many it wrote, one per function candidate.
+    private EvaluatedCandidate[] RentCandidates(in FunctionGroup candidates, in CallTarget target, BindingScope scope, out int count)
     {
         count = 0;
         foreach (var candidate in candidates)
@@ -281,7 +282,7 @@ public sealed partial class Binding
         {
             if (candidate.Declaration is FunctionKoto function)
             {
-                var accessible = callee is SyntheticKoto || this.Accessible(candidate, scope, receiverType: this.CallReceiver(callee)?.BoundType);
+                var accessible = target.Unrestricted || this.Accessible(candidate, scope, receiverType: target.Receiver?.BoundType);
                 ref var row = ref rows[index++]; // A returned row is cleared; the evaluation writes its other fields.
                 row.Symbol = candidate;
                 row.Signature = new(function);
@@ -306,7 +307,7 @@ public sealed partial class Binding
     // place a selection's scratch is rented, for a call that publishes and for a query that does not. The candidate rows
     // (RentCandidates, rented before the set is measured), the explicit Type arguments, Self and the requirement group are the
     // caller's to fill; ReturnEvaluation returns the rows with the rest.
-    private CallEvaluation RentEvaluation(InvocationKoto call, Koto callee, GenericsKoto? generic, BindingScope scope, BoundType? expected, in CandidateShape shape)
+    private CallEvaluation RentEvaluation(InvocationKoto call, Koto callee, in CallTarget target, GenericsKoto? generic, BindingScope scope, BoundType? expected, in CandidateShape shape)
     {
         var candidateCount = shape.Count;
         var argumentCount = call.ArgumentNodes.Count;
@@ -318,7 +319,7 @@ public sealed partial class Binding
             Call = call,
             Callee = callee,
             Generic = generic,
-            Receiver = this.CallReceiver(callee),
+            Target = target,
             Scope = scope,
             Expected = expected,
             FrameCount = candidateCount,
@@ -441,14 +442,13 @@ public sealed partial class Binding
         }
 
         var call = evaluation.Call;
-        var callee = evaluation.Callee;
         var scope = evaluation.Scope;
         var index = evaluation.Count++;
         var operations = evaluation.OperationsOf(index);
         operations.Clear();
         evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
         evaluation.ChildSliceOf(index)[1] = -1; // R3: composed at the candidate's first solve.
-        var declaringType = this.CallDeclaringType(callee, candidate, evaluation.RequirementContractOf(index), scope);
+        var declaringType = this.CallDeclaringType(evaluation, candidate, index);
         (this.premiseReadsSplit, this.refusedOnSplit) = (false, false);
         if (this.MeasureCallInference)
         {
@@ -460,7 +460,7 @@ public sealed partial class Binding
         // its row keeps the rent's cleared State (Inapplicable) and the mapping's defaults, the other trial members default.
         ref var row = ref evaluation.Evaluated[index];
         var mapping = evaluation.MappingOf(index); // Written here only; every later pass reads it.
-        row.ArgumentMap = MapCallArguments(call, function, this.CallReceiver(evaluation.Generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method)) is not null, mapping, evaluation.Used);
+        row.ArgumentMap = MapCallArguments(call, function, evaluation.Target.Receiver is not null, mapping, evaluation.Used);
         row.DefaultsUsed = row.ArgumentMap.DefaultsUsed;
         if (row.Accessible)
         {
@@ -742,7 +742,7 @@ public sealed partial class Binding
         internal InvocationKoto Call;
         internal Koto Callee;
         internal GenericsKoto? Generic;
-        internal Koto? Receiver; // The call's receiver (CallReceiver), written once by RentEvaluation (DECISIONS R7-M132).
+        internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M<m>).
         internal BindingScope Scope;
         internal BoundType? Expected;
         internal BoundType? Construction; // SPEC 10.8.1: the fixed-binding query's construction Type (WC's), written by its entry only.
