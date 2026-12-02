@@ -218,8 +218,10 @@ public class GenericAdaptationTest
     // covariant for an Identity Acquisition, exactly the stored Type for a Borrow (13.5.6). An Origin-only difference is A5's record,
     // never a Type mismatch; a different structure stays one; a raw pointer conversion keeps SPEC 5.4's exact reading. A typed borrow's
     // written V is the stored Type by normalized identity (13.5.6, 3.8; DECISIONS R7-M176): rhTypedUniqBad and rhTypedRefBad keep its
-    // TypeMismatch_Kd. The case
-    // adaptations of a Copy local (annotAdaptOk, explicitAdaptOk, paramAdaptOk, explicitAdaptBad) keep their owner-case records (PLAN G1514).
+    // TypeMismatch_Kd. A Copy
+    // local's case adaptation is a Copy under owner and a Borrow under uniq (SPEC 8.14, 13.5.3): its case Type keeps the pair-slot argument
+    // as formed (SPEC 8.15.2; PLAN G1514), so annotAdaptOk, explicitAdaptOk and paramAdaptOk are accepted, and explicitAdaptBad's write of
+    // `c` while the uniq Borrow lives is its one record, in the uniq case (15.6.4).
     // SPEC 23.1.2: the result fit and the acquisition are independent, so a Non-Copy Place's identity (3.5.2) or a Place that does not
     // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad,
     // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
@@ -232,10 +234,10 @@ public class GenericAdaptationTest
         { "identAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
         { "uniqAdaptOk", IdentityCaller(string.Empty, "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), string.Empty },
         { "letAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "let c = Cp<s/T>.init(z)", "Cp<s/T>"), string.Empty },
-        { "annotAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c: Cp<s/T> = Cp<s/T>.init(z)", "s/Cp<s/T>"), "TransferRequired_Kd c" },
-        { "explicitAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), "TransferRequired_Kd c" },
-        { "paramAdaptOk", IdentityCaller(", p: Cp<s/T>", "owner or uniq", "var c = p", "s/Cp<s/T>"), "TransferRequired_Kd c" },
-        { "explicitAdaptBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>\n    c.b = z"), "TransferRequired_Kd c" },
+        { "annotAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c: Cp<s/T> = Cp<s/T>.init(z)", "s/Cp<s/T>"), string.Empty },
+        { "explicitAdaptOk", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>"), string.Empty },
+        { "paramAdaptOk", IdentityCaller(", p: Cp<s/T>", "owner or uniq", "var c = p", "s/Cp<s/T>"), string.Empty },
+        { "explicitAdaptBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T>\n    c.b = z"), "ComparisonLoanConflict_Kd c.b = z" },
         { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
         { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s/T during w>"), "UnprovenOriginRelation_Kd c" },
         { "identShapeBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/i32>"), "TypeMismatch_Kd c@Cp<s/i32>" },

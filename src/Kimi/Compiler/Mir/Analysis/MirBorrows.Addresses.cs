@@ -260,7 +260,7 @@ internal sealed partial class MirBorrows
     private bool Stores(BoundType instance, int part, int length, BoundType type)
     {
         this.visited.Clear();
-        return type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length)) == HoldStep.Own : this.Encloses(instance, part, length, type);
+        return type.IsPointer ? types.StoredStep(instance, part, this.positions.AsSpan(0, length), cases.View) == HoldStep.Own : this.Encloses(instance, part, length, type);
     }
 
     // `P@raw`'s entry (B §5.2 item 1): through no borrow or raw Deref the plain address of `P`, or past an owning handle's payload its
@@ -432,7 +432,7 @@ internal sealed partial class MirBorrows
             this.positions[length] = i;
             var component = type.Components[i];
             if (component.IsPointer
-                ? types.StoredStep(instance, part, this.positions.AsSpan(0, length + 1)) == HoldStep.Own
+                ? types.StoredStep(instance, part, this.positions.AsSpan(0, length + 1), cases.View) == HoldStep.Own
                 : this.Encloses(instance, part, length + 1, component))
             {
                 return true;
