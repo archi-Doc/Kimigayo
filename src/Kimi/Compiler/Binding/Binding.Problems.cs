@@ -21,10 +21,10 @@ namespace Kimi.Compiler;
 //   its chain; HirTables.Reset of a try's arms comes before anything binds them (SemanticsIndexed). A problem beside its node is recorded
 //   only where its borrow or operation is final: a located limit and an implicit exclusive borrow at a selected input (JudgeSelectedInput:
 //   judged once per pass, never adapted again at another Type; a candidate trial records nothing), an explicit exclusive borrow at its
-//   conversion's arm head or, for a case adaptation, at its case row (RecordOwningLayerBorrow). So it leaves only with the pass's reset or a
-//   trial's snapshot, never through ClearFailure. The Final summary publishes a node's problems that set no slot, those outside
-//   Binding.Issues aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and counts the node as limited
-//   (Binding.Check).
+//   conversion's arm head or, for a case adaptation, at its case row, a `uniq` match binding at its position (RecordOwningLayerBorrow). So
+//   it leaves only with the pass's reset or a trial's snapshot, never through ClearFailure. The Final summary publishes a node's problems
+//   that set no slot, those outside Binding.Issues aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and
+//   counts the node as limited (Binding.Check).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
 {
@@ -473,8 +473,8 @@ public sealed partial class Binding
                 this.ReportAcquisition(node, store, index, problem);
                 break;
             case BindingFailure.OwningLayerBorrow when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 0 } place, { Kind: ProblemFactKind.Related, Value: 1 } layer]:
-                // Role 0, "place": the Place borrowed exclusively, by its text; role 1, "layer": the stored Field holding the owning raw
-                // layer, by its name (SPEC 5.7 J4; RecordOwningLayerBorrow).
+                // Role 0, "place": the Place borrowed exclusively, by its text (a `uniq` match binding's own); role 1, "layer": the stored
+                // Field holding the owning raw layer, by its name, or the Case of a payload position (SPEC 5.7 J4; RecordOwningLayerBorrow).
                 node.ReportIn(store, problem.Requirement, problem.Code, evidence: [this.compilation.SyntaxOf(place.Site).ToString(), this.compilation.SyntaxOf(layer.Site).ToString()], condition: problem.Condition);
                 break;
             case BindingFailure.Access when this.FactOf(index, ProblemFactKind.Related) is not null:

@@ -377,6 +377,15 @@ public class RawStorageTest
     [InlineData("()\nstruct M\n    internal var pair: (raw/u8 during self, isize)\n    public init() => self.pair = (null, 1)\n    drop\n        let w = self.pair@uniq", "()", "OwningLayerBorrow_Kd: self.pair@uniq")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    _ = c.data@s", "()", "OwningLayerBorrow_Kd: c.data@s")]
     [InlineData("()", "let r = b@uniq\n    let w = r.pair@uniq", "OwningLayerBorrow_Kd: r.pair@uniq")]
+    // A `uniq` match binding of a layer's Place, or of a Tuple holding one, is an exclusive borrow of it (15.1.6 Bindings; class 1, each
+    // was accepted): a Case payload's (a local's `c@uniq` and a parameter's `uniq/Cell`; an enum value holds no layer inline, so the
+    // Subject has none) and a stored Field's beside the Subject's own (a record added on a rejected program, counted: DECISIONS Q13);
+    // the Tuple's other element holds none.
+    [InlineData("()", "var c = Cell.Some(null)\n    match c@uniq\n        Cell.Some(let p) => p@follow = null\n        Cell.Two((let p, _)) => p@follow = null\n        Cell.None => ()", "OwningLayerBorrow_Kd: let p | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()\nfunc f(c: uniq/Cell)\n    match c\n        Cell.Some(let p) => p@follow = null\n        Cell.Two((let p, _)) => p@follow = null\n        Cell.None => ()", "()", "OwningLayerBorrow_Kd: let p | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()", "var c = Cell.Two((null, 1))\n    match c@uniq\n        Cell.Two(let t) => t@follow.1 = 2\n        Cell.Some(_) => ()\n        Cell.None => ()", "OwningLayerBorrow_Kd: let t")]
+    [InlineData("()", "match b.pair@uniq\n        (let p, _) => p@follow = null", "OwningLayerBorrow_Kd: b.pair@uniq | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()", "match b.pair@uniq\n        (_, let n) => n@follow = 1", "OwningLayerBorrow_Kd: b.pair@uniq")]
     // A Loan conflict at `var b` beside the borrow's record (as above), which the failed borrow's node hid (added on a rejected program,
     // counted: DECISIONS Q13).
     [InlineData("()", "for _ in b.arr@uniq => _ = 0", "ComparisonLoanConflict_Kd: var b = Block.init() | OwningLayerBorrow_Kd: b.arr@uniq")]
@@ -467,6 +476,7 @@ public class RawStorageTest
     [InlineData("()", "let w = b.pair@ref")]
     [InlineData("()", "let s = b.arr.slice()")]
     [InlineData("()", "let w = b.data@ref")]
+    [InlineData("()", "match b.pair@ref\n        (let p, _) => ()")]
     [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref\n    var c = Block.init()\n    _ = c.data@s", "()")]
     // SPEC 5.7, 15.4.4 (PLAN G1119): a nested layer read in an outer Type's constructor or drop states no Origin, so the `var` it
     // initializes is a raw/u8 that any pointer is written to.
@@ -496,12 +506,25 @@ public class RawStorageTest
         Assert.Equal(expected, RawPointerSyntaxTest.Records(source));
     }
 
+    // SPEC 5.7 J4, 15.1.6: a `uniq` match binding k Tuple positions inside a stored Field binds the layer's Place at every k (each position
+    // selects its element of its parent's stored part), beside the Subject's own borrow.
+    [Theory]
+    [InlineData(17)]
+    public void ADeepInlineLayerBoundExclusivelyIsBorrowedExclusively(int k)
+    {
+        var source = $"struct B\n    internal var t: {new string('(', k)}raw/u8 during self{string.Concat(Enumerable.Repeat(", isize)", k))}\n" +
+            $"    public init()\n        self.t = {new string('(', k)}null{string.Concat(Enumerable.Repeat(", 1)", k))}\n" +
+            $"func reset()\n    var b = B.init()\n    match b.t@uniq\n        {new string('(', k)}let p{string.Concat(Enumerable.Repeat(", _)", k))} => p@follow = null";
+        Assert.Equal(["OwningLayerBorrow_Kd: b.t@uniq", "OwningLayerBorrow_Kd: let p"], RawPointerSyntaxTest.Records(source));
+    }
+
     // SPEC 5.7 J4, 23.1: an owning-layer borrow's record names the Place and the stored Field holding the layer. It is alone: A5 reaches
     // the borrow, which stays Resolved, and issues its Loan with no PQ-10 mark (Z5-R1's R-B).
     [Theory]
     [InlineData("let w = b.data@uniq", "b.data is an owning raw layer's Place (data)")]
     [InlineData("let w = b.pair.0@uniq", "b.pair.0 is an owning raw layer's Place (pair)")]
     [InlineData("var s = b.arr.sliceUniq()", "b.arr is an owning raw layer's Place (arr)")]
+    [InlineData("var c = Cell.Some(null)\n    match c@uniq\n        Cell.Some(let p) => p@follow = null\n        Cell.Two(_) => ()\n        Cell.None => ()", "let p is an owning raw layer's Place (Cell.Some)")]
     public void AnOwningLayerBorrowRecordNamesThePlaceAndItsLayer(string use, string label)
     {
         var source = Block.Replace("{0}", "()", StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal) + "public func main() => ()\n";

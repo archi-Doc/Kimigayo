@@ -37,7 +37,8 @@ namespace Kimi.Compiler;
 //   on a path bounds it to Read; a path's layer below a Place is its own Type's (LayerAuthority).
 // - Prohibitions: nothing here reports a diagnostic (callers record the failure AccessFailure, BorrowFailure, OwnedLending or
 //   ExclusiveAcquisitionDenial names; a selected input's static-root limit and an owning-layer borrow are JudgeSelectedInput's, an
-//   explicit borrow's owning-layer borrow its conversion's (and its case row's), each beside its Resolved node, RecordOwningLayerBorrow),
+//   explicit borrow's owning-layer borrow its conversion's (and its case row's) and a `uniq` match binding's its pattern's, each beside
+//   its Resolved node, RecordOwningLayerBorrow),
 //   selects a candidate or changes a Type.
 public sealed partial class Binding
 {
