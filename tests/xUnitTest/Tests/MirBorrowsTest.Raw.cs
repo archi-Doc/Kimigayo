@@ -82,6 +82,26 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // The own-step shapes: an object payload's Field, a struct holding an owning handle, a buffer whose destruction releases its storage, a
+    // callee taking an owner by uniq with a pointer, and one storing a pointer where its slot refers.
+    private const string OwnStepShapes = """
+        struct Cell
+            public var x: i32 = 0
+            public init() => ()
+        struct Keeper
+            public var h: obj/Cell
+            public init(h: obj/Cell) => self.h = h@move
+        struct Store
+            internal var data: raw/i32 during self
+            public init()
+                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+            drop
+                unsafe => Raw.release(self.data)
+        func takeBoth(b: uniq/Buf<i32>, p: raw/i32) => ()
+        func keepIn(slot: uniq/(raw/i32), p: raw/i32) => slot@follow = p
+
+        """;
+
     // A struct holding raw layers without an Origin, built by an untied constructor, written through its own Field by value (writeVia)
     // and through a borrow (writeViaRef).
     private const string PlainShapes = """

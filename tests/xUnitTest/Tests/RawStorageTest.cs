@@ -267,6 +267,25 @@ public class RawStorageTest
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
 
+    // SPEC 5.6 (raw-c plan I12-I15, A1): the `during self` storage is part of the Buffer, so an inserted value keeps its Loans while the
+    // Buffer, or the value it moved to, lives: a write of the lender before the last use is a Loan conflict, and after the Buffer's
+    // destruction it is valid (I12, I13). A raw element borrows nothing of its target (I14). A result taken or borrowed from the Buffer
+    // keeps its shared Loan, so `push` before its last use is a conflict and after it is valid (I15).
+    [Theory]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    x = 2\n    inspect(b.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    inspect(b.get(index: 0))\n    _ = b@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    x = 2\n    inspect(c.get(index: 0))", "ComparisonLoanConflict_Kd: x = 2")]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<ref/i32>.init(capacity: 1)\n    b.push(x@ref)\n    let c = b@move\n    inspect(c.get(index: 0))\n    _ = c@move\n    x = 2", null)]
+    [InlineData("    var x: i32 = 1\n    var b = Buffer<raw/i32>.init(capacity: 1)\n    b.push(x@raw)\n    x = 2\n    require b.get(index: 0)@follow == x@raw else => $abort(\"moved\")", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    b.push(2)\n    inspect(s)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let s = b.items()\n    inspect(s)\n    b.push(2)", null)]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    b.push(2)\n    inspect(r)", "CallActivationConflict_Kd: b.push(2)")]
+    [InlineData("    var b = Buffer<i32>.init(capacity: 2)\n    b.push(1)\n    let r = b.view().get(index: 0)\n    inspect(r)\n    b.push(2)", null)]
+    public void ABufferKeepsTheLoansOfWhatItHoldsAndLends(string body, string? record)
+        => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + "func inspect<T>(value: T) => ()\nfunc f()\n" + body));
+
     // SPEC 5.7: a constructor states the stored Origin; an unstated pointer needs the claim. The write Binding rejects for its value's
     // Origin fit still places a value derived from that failure (DECISIONS R5-M195), so A1 records nothing at it or at the constructor
     // (Q13: the two dependent UninitializedPlace_Kd went).

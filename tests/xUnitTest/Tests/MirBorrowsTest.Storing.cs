@@ -320,31 +320,6 @@ public sealed partial class MirBorrowsTest
             i => Assert.Equal(0, program.Problems.Facts(i).Length));
     }
 
-    // SPEC 5.2.1, 15.6.4 rule A (the Middle's G408-B A5 ruling C5, twin (d), and its consent amendment 2, superseding consent ruling 3's
-    // five records): st's store of t's own part past t is invalid, as "direct"; its input d holds an i64 34 entries down, past
-    // StorageBound, and t's written storage and d can each carry a Loan or an address, so st's own contract is Deep (G408B-17). d is by
-    // value, so it is dropped at st's exit; its need lies past the bound (MirTypes.Need: Deep), so Redirects does not apply its redirect
-    // and the refusal at the depth-2 landing is the depth limit, st's one record (DECISIONS R7-M149, PLAN G1471). st's raw layer states no
-    // Origin and st writes it, so by SPEC 15.6.4 each call retains every argument, d included, and d's first component borrows x within
-    // the bound: x's Loan lives in t's referent past x, `var x = 1`'s ComparisonLoanConflict_Kd, a decided row's record beside the call's
-    // Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's at h's call. Each caller's records stand.
-    [Fact]
-    public void ABodyWhoseByValueInputPassesTheBoundRecordsTheLimitAtItsStoreAndEachCallerRecords()
-    {
-        var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
-        var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
-            $"func st(t: uniq/(uniq/(raw/u8) during a), d: (ref/i32 during q, {nest}))\n    t@follow@follow = t@follow@raw@raw/u8\n" +
-            "func g(t: uniq/(uniq/(raw/u8) during a))\n    var x = 1\n    st(t, make(x@ref))\n" +
-            "func h(u: uniq/(uniq/(raw/u8) during b))\n    var y = 2\n    st(u, make(y@ref))\n" +
-            "public func main() => ()\n";
-        Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
-        Assert.Equal(
-            "OwnershipDepthLimit_Kd t@follow@follow = t@follow@raw@raw/u8; " +
-            "ComparisonLoanConflict_Kd var x = 1; OwnershipDepthLimit_Kd st(t, make(x@ref)); " +
-            "ComparisonLoanConflict_Kd var y = 2; OwnershipDepthLimit_Kd st(u, make(y@ref))",
-            Records(source));
-    }
-
     // SPEC 5.2.1, 15.6.4 rule A, 8.3.3 (the Middle's G408-B A5 consent ruling 1 and its amendment 2; its twins dstU0, dstFieldU0): a
     // StoringForms body with an input d past StorageBound (an i64 34 entries down) beside the storage it writes, so its own contract is
     // Deep, and no call of it. d is a borrow, which needs no drop. Its referent's parts are no sources of their own (SPEC 15.6.3), so

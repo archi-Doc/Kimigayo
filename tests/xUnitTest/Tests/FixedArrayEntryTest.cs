@@ -118,6 +118,18 @@ public class FixedArrayEntryTest
             Token + "let tokens: [3 of Token] = [Token.init(name: \"a\"), Token.init(name: \"b\"), Token.init(name: \"c\")]\nfor token in tokens@move => Console.writeLine(\"item\")\nConsole.writeLine(\"done\")",
             "item\na\nitem\nb\nitem\nc\ndone\n");
 
+    // SPEC 14.6.2, 15.3.5, 15.6.2 (raw-c A1, review-a0 S1, the Fixed twin of DictionaryIterationTest's owning rows): the owning loop's
+    // iterator stores the elements, so a write of the lender inside the loop, before the element's use, is a Loan conflict. The C plan's
+    // A1-A4, B1a and B1b keep this row.
+    [Fact]
+    public void AnOwningLoopKeepsTheLoansOfItsElements()
+    {
+        var c = MinimalEmissionTest.Analyze("func keep(r: ref/i32) => ()\nfunc f()\n    var x: i32 = 1\n    var a: [1 of ref/i32] = [x@ref]\n    for v in a@move\n        x = 7\n        keep(v)\nf()\n");
+        Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
+        Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
+        Assert.False(c.Generate(TextWriter.Null));
+    }
+
     // Leaving early destroys the taken element, then the iterator destroys the untaken elements from the last.
     [Fact]
     public void EarlyExitDestroysTheUntakenElements()
