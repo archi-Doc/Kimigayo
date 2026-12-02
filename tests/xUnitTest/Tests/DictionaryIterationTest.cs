@@ -175,6 +175,35 @@ public class DictionaryIterationTest
         Assert.False(c.Generate(TextWriter.Null));
     }
 
+    // SPEC 15.3.5, 22.2.2 (raw-c A0, a0-audit.md §2): the owning iterator keeps the Loans its entries carry with inferred Origins: a write
+    // of the lender and its move, before `next`, are Loan conflicts; the write after the iterator's last use, its destruction (whose drop
+    // retains over the entries, LibraryDropsRetainOverTheirReceivers), is accepted. The same conflict holds for a heap entry (a `string`
+    // write), an owning `for`, an iterator nested in a struct Field (a Type argument stored as a Field) and a `K` carrying the Loan
+    // (raw-c A1, review-a0 S1). The C plan's A1-A4, B1a and B1b keep these rows.
+    [Theory]
+    [InlineData("var value: i32 = 42\nvar entries: Dictionary<i32, ref/i32> = [:]\n_ = entries.tryInsert(1, value@ref)\nvar it = (entries@move).intoIterator()\nvalue = 7\nmatch it.next()\n    .Some((_, let stored)) => require stored == 42 else => $abort(\"origin\")\n    .None => ()\n", true)]
+    [InlineData("func consume(a: Array<i32>) => ()\nvar a: Array<i32> = [1, 2, 3]\nvar entries: Dictionary<i32, ref/Array<i32>> = [:]\n_ = entries.tryInsert(1, a@ref)\nvar it = (entries@move).intoIterator()\nconsume(a@move)\nmatch it.next()\n    .Some((_, let stored)) => require stored[0] == 1 else => $abort(\"origin\")\n    .None => ()\n", true)]
+    [InlineData("var value: i32 = 42\nvar entries: Dictionary<i32, ref/i32> = [:]\n_ = entries.tryInsert(1, value@ref)\nvar it = (entries@move).intoIterator()\nmatch it.next()\n    .Some((_, let stored)) => require stored == 42 else => $abort(\"origin\")\n    .None => ()\n_ = it@move\nvalue = 7\n", false)]
+    [InlineData("func inspect(r: ref/string) => ()\nlet n: i32 = 12345\nlet six: i32 = 6\nvar s = Text.toString(n@ref)\nvar d: Dictionary<i32, ref/string> = [:]\n_ = d.tryInsert(1, s@ref)\nvar it = (d@move).intoIterator()\ns = Text.toString(six@ref)\nmatch it.next()\n    .Some((_, let r)) => inspect(r)\n    .None => ()\n", true)]
+    [InlineData("func keep(r: ref/i32) => ()\nfunc f()\n    var x: i32 = 1\n    var d: Dictionary<i32, ref/i32> = [:]\n    _ = d.tryInsert(1, x@ref)\n    for (_, v) in d@move\n        x = 7\n        keep(v)\nf()\n", true)]
+    [InlineData("func keep(r: ref/i32) => ()\nstruct Box<I>\n    public var it: I\n    public init(it: I) => self.it = it@move\nfunc f()\n    var x: i32 = 1\n    var d: Dictionary<i32, ref/i32> = [:]\n    _ = d.tryInsert(1, x@ref)\n    var b = Box<DictionaryOwningIterator<i32, ref/i32>>.init((d@move).intoIterator())\n    x = 7\n    match b.it.next()\n        .Some((_, let v)) => keep(v)\n        .None => ()\nf()\n", true)]
+    [InlineData("struct Key {a}\n    Self is Equatable\n    public let r: ref/i32 during a\n    public init(r: ref/i32 during a) => self.r = r\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc use(k: Key) => ()\nfunc f()\n    var x: i32 = 1\n    var d: Dictionary<Key, i32> = [:]\n    _ = d.tryInsert(Key.init(x@ref), 1)\n    var it = (d@move).intoIterator()\n    x = 7\n    match it.next()\n        .Some((let k, _)) => use(k@move)\n        .None => ()\nf()\n", true)]
+    public void OwningIterationKeepsTheInferredOriginsOfItsEntries(string source, bool conflict)
+    {
+        var c = MinimalEmissionTest.Analyze(source);
+        Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
+        if (conflict)
+        {
+            Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
+        }
+        else
+        {
+            Assert.Empty(c.Problems);
+        }
+
+        Assert.Equal(!conflict, c.Generate(TextWriter.Null));
+    }
+
     // SPEC 8.15.3 (R8-K1a, as R8-A1d for Arrays): a Dictionary view formed behind a borrow reads no entry, so it lays out nothing of K or V:
     // `iterate` and `iterateUniq` over a key or value whose layout fails (a C layout with a zero-sized Field, a size over 2^63 - 1, one over the
     // generation limit) are valid, by a call, as a result and through a generic Iterable; two of them build. An entry's first read needs them.

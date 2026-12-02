@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // A5's pun rule, its Place keys (PLAN G667b; contract in MirBorrows.Puns.cs; SPEC 5.7 Calls). Responsibility: Binding's facts at a
 // Place's key (TyCtxt.OwnLayers), folded once per program version (R4-M140): whether a raw layer is at the Place's own address, what
-// its layers state (Stated; AnyStated, which A5's storing rule reads at a store's destination, MirBorrows.Storing), the Types a write through
+// its layers state (Stated; AnyStated), the Types a write through
 // them writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer (OwnLayer.Hidden) with
 // none, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own);
 // whether W reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes);
@@ -137,7 +137,7 @@ internal sealed partial class MirBorrows
     // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer (or an abstract part) is at the Place's own
     // address; whether every raw layer there states an Origin other than `static` (Own, Shared, Exclusive), and whether one does
     // (SomeStated: with Stated false, the layers are partly stated, PunKey.PartlyStated); whether any states an Origin, `static` included
-    // (AnyStated, the storing rule's); whether one has no answer (Unsupported); the write Types (the Part past each raw
+    // (AnyStated); whether one has no answer (Unsupported); the write Types (the Part past each raw
     // layer and each exclusive borrow) and whether an abstract part leaves them unknown. A key at Binding's Limit is unknown.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
     // cases of the binders the key mentions (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys are read too;
@@ -284,7 +284,7 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    /// <summary>A key's facts (MirBorrows.Puns; AnyStated: MirBorrows.Storing).</summary>
+    /// <summary>A key's facts (MirBorrows.Puns).</summary>
     private readonly record struct PunKey
     {
         internal bool RawInline { get; init; }

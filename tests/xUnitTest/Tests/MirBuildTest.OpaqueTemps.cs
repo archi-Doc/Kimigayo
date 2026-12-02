@@ -110,7 +110,7 @@ public sealed partial class MirBuildTest
         }
     }
 
-    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M<m>; PLAN G323): an update whose route rests over a typed target (its undecided
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190; PLAN G323): an update whose route rests over a typed target (its undecided
     // placement, HirTables.UndecidedPlacement) keeps steps 1, 2 and 4: the target is located and reserved once and written, and only the
     // computed value (step 3) is the gate's derived value, an Opaque whose site names the old value and the secured operand, of the
     // write's input Type, with no operation or route call: a built-in operator's, a stored destination's (a Writeback reservation and an

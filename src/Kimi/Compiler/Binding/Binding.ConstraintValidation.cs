@@ -358,6 +358,14 @@ public sealed partial class Binding
             var previous = scope.Owner.BindingState;
             var rests = this.failedCause is not null;
             changed |= this.FailPremise(environment, fact, scope.Owner); // R7-C3: the premise's own judgment writes its state Failed
+            if (fact.Kind == ConstraintKind.Error && facts.ClauseOf(fact) is { } clause)
+            {
+                // SPEC 23.1.2 (G1418 r7): an Error premise is its clause's failed condition, bound or supplied; the judgment reads that
+                // clause, so the owner's record rests on the clause's by the frame's range rule, a read and never a part: the owner
+                // keeps its context (KeepsPremiseErrorContext).
+                this.ConsultedFor(scope.Owner, clause);
+            }
+
             // Other input facts can have independent contradictions. Record a
             // sole missing-name cause only when this is the entire environment.
             this.RequireConstraintInFrame(scope.Owner, proof, mode, frame, facts.Facts.Count == 1 ? this.FindConformanceDiagnosticCause(scope.Owner, fact) : null);
@@ -575,17 +583,16 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, IsAssociatedConstraint: false, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
-                container is not (StructKoto or EnumKoto or ContractKoto) || IsSelfConstraint(clause) ||
-                this.DependentConstraint(constraint, contractSelf: container is ContractKoto))
+            if (this.nodes[i] is not IsKoto { Parent: DeclarationContainerKoto container, BoundConstraint: { } constraint, Left.BoundType: { } subject } clause ||
+                container is not (StructKoto or EnumKoto or ContractKoto) || this.RolePart(clause, constraint, RoleColumn.Closed) is not { } closed)
             {
                 continue;
             }
 
-            // Closed clauses are declaration obligations, never assumptions or new conformances.
+            // Closed conditions are declaration obligations, never assumptions or new conformances (SPEC 6.1.4).
             var scope = this.scopes[container];
             var frame = this.BeginConsultation(clause);
-            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(constraint, scope, clause), true);
+            var proof = CombineProof(this.CheckTypeConstraints(subject, scope, clause), this.ProveConstraint(closed, scope, clause), true);
             var state = container.BindingState;
             this.RequireConstraintInFrame(clause, proof, mode, frame);
             var containerFrame = this.BeginConsultation(container); // The owner's outcome is its clause's.
@@ -647,7 +654,8 @@ public sealed partial class Binding
         var use = this.VerdictUse(written); // A synthesized call's Type is its consumer's verdict (PLAN G214).
         var frame = this.BeginConsultation(use);
         var mark = this.BeginAnswer();
-        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])type.OriginArguments), scope, use);
+        var read = this.RegionValuesAt(type, use); // SPEC 15.3.6, 15.4.4: its Origins read at the use, a `let` region as its value.
+        var result = this.CheckConstraints(container.ConstraintNodes, new CallSubstitution(container, (BoundType[])type.Components, origins: (BoundOrigin[])read.OriginArguments), scope, use);
         if (this.EndAnswer(mark, result) && !this.conformancesDecided)
         {
             this.judgedOccurrences.Set(node, false);
@@ -655,7 +663,19 @@ public sealed partial class Binding
             return;
         }
 
-        this.RequireConstraintInFrame(use, result, mode, frame);
+        if (result == ConstraintProof.Unknown && mode == BindingMode.Final && this.InfersConditionOrigin(read, container))
+        {
+            // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): the final Unknown over a condition's Origin slot that the occurrence leaves to
+            // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
+            // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
+            this.DropConsultation(frame);
+            this.Fail(written, BindingFailure.Unsupported);
+        }
+        else
+        {
+            this.RequireConstraintInFrame(use, result, mode, frame);
+        }
+
         if (result != ConstraintProof.Proven)
         {
             this.RestLayersOnType(node, written);
@@ -706,15 +726,56 @@ public sealed partial class Binding
         return node;
     }
 
-    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2): a constructed Type with clauses is judged once, at its formation site, the node that forms it
-    // as its binder publishes (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type
-    // node); a construction that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a
-    // target with no own parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node
-    // holding the Type (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own
-    // proof and is neither judged nor rested.
+    // PLAN G1278 (SPEC 9.7, 9.7.1, 23.1.2; 8.2.3: a struct or enum without Type arguments is a constructed Type too, its Origin slots'
+    // input conditions proven at each use, 6.1.4): an instance of a declaration with clauses, its Type arguments all present (its
+    // schema's slots, InstanceFormation's arity), is judged once, at its formation site, the node that forms it as its binder publishes
+    // (FormedTypeRows: a written occurrence, a `Self` included, or a Dictionary literal, at the occurrence's Type node); a construction
+    // that inferred its target's arguments (its qualifier has no row: ConstructionTargetType writes one only for a target with no own
+    // parameters) and an Enum acquisition that inferred an own slot or Origin judge what they formed. Every other node holding the Type
+    // (a declaration, a read, a call result, a Pattern position, an acquisition) carries it from a site or a call's own proof and is
+    // neither judged nor rested.
     private BoundType? ConstrainedType(Koto node)
-        => node.BoundType is { Kind: BoundTypeKind.Constructed or BoundTypeKind.Dictionary, Symbol.Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 } } type &&
-            (type.Kind != BoundTypeKind.Dictionary || type.Components.Count != 0) && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+        => node.BoundType is { Symbol: { Declaration: DeclarationContainerKoto { ConstraintNodes.Count: not 0 }, Schema: { } schema } } type &&
+            type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
+
+    // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
+    // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
+    private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
+    {
+        if (type.Symbol?.Schema is not { Origins: { Count: not 0 } origins })
+        {
+            return false;
+        }
+
+        for (var i = 0; i < origins.Count; i++)
+        {
+            if (i < type.OriginArguments.Count && type.OriginArguments[i].Kind != OriginKind.Inference)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < container.ConstraintNodes.Count; j++)
+            {
+                var clause = container.ConstraintNodes[j];
+                if (clause.BoundConstraint is { } bound && this.RolePart(clause, bound, RoleColumn.Formed) is { } formed &&
+                    this.ConditionNames(formed, origins[i].Origin))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Whether a condition's Types (its subject, its required Type, its Contract reference, its operands') name `origin` (MentionsOrigin).
+    private bool ConditionNames(BoundConstraint? condition, BoundOrigin origin)
+        => condition is not null && ((condition.Subject is { } subject && this.MentionsOrigin(subject, origin)) ||
+            (condition.RequiredType is { } required && this.MentionsOrigin(required, origin)) ||
+            (condition.Contract is { Type: not null } contract && this.MentionsOrigin(this.ContractReferenceType(contract), origin)) ||
+            this.ConditionNames(condition.Left, origin) || this.ConditionNames(condition.Right, origin));
 
     // SPEC 23.1.2 (rule W): the layers of a written Type occurrence from its judged node down to its Type node `written` are that Type;
     // when the Type's judgment leaves it failed or unproven, a layer with no failure of its own rests on it (RestOnPart) or takes its

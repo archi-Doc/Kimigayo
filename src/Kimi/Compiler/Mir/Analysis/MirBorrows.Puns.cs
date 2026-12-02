@@ -38,7 +38,7 @@ namespace Kimi.Compiler.Mir;
 // holders the value names where one keeps provenance, or whose structure or layout states no bytes, is may: a check only a store
 // through it meets is the located Unsupported_Kd.
 // Invariants: each (holder state, key) is scanned once per run; a warm run allocates nothing; the tier is an entry's, never a set's
-// (MirLoanSets: the decided tier dominates); the own-step Warning and an activation's own scan do not read it.
+// (MirLoanSets: the decided tier dominates); an activation's own scan does not read it.
 // Must not: decide a pun by Type alone where the write's overlap with a raw pointer of the Place is not established (undecided, never
 // a Language error); read a size, an offset or a stride value (Layout's); read a Type's structure for the chain's step (TyCtxt.Leading).
 internal sealed partial class MirBorrows

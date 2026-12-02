@@ -718,7 +718,13 @@ public sealed partial class Binding
         }
     }
 
-    // A call's receiver: a synthetic callee's own, or a member access's qualifier when its published side is Value (PLAN G724, B4).
-    private Koto? CallReceiver(Koto callee)
-        => callee is SyntheticKoto synthetic ? synthetic.Receiver : callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
+    // A call's receiver: a synthesized callee's own (a pinned method call's, a `for` entry's), or a member access's qualifier when its
+    // published side is Value (PLAN G724, B4).
+    private Koto? CallReceiver(Koto callee) => callee switch
+    {
+        SyntheticKoto synthetic => synthetic.Receiver,
+        RequirementCalleeKoto requirement => requirement.Receiver,
+        MemberAccessKoto member when this.MemberSideOf(member) == MemberSide.Value => member.Left,
+        _ => null,
+    };
 }

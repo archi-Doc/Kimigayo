@@ -103,7 +103,7 @@ internal sealed class MirMoveData(TyCtxt types)
 
     /// <summary>Gets a value indicating whether a view decides an access of the body: a case-dependent access (a PairLayer step, a
     /// PairAcquire, an Adapt; <see cref="MirAccess.CaseDependent"/>); a Drop whose Type a case substitutes (<see cref="ViewDecided"/>: A2
-    /// judges per view what it destroys, and A5's <c>Dropping</c> and Storing's Drop row read that verdict); or a case branch, whose side
+    /// judges per view what it destroys, and A5's <c>Dropping</c> reads that verdict); or a case branch, whose side
     /// the view selects (<see cref="MirBody.CaseSwitches"/>; a side may hold only case-free accesses, a by-case call's borrows of its
     /// callee).</summary>
     internal bool ViewDependent { get; private set; }

@@ -223,8 +223,8 @@ internal sealed class OutputRetention(int output, StorageRetention own, (BoundTy
 /// and the stores it writes only in the storage its receiver refers to (BU-42); or <see cref="Limit"/>, which has none of them. A Deep
 /// contract (<see cref="IsDeep"/>) has them with a part past the bound beside them: its rows are a lower bound on the exact rows, so
 /// a reader that a present row moves (a record, a Loan or a plan entry) follows them, and A5 records the Deep part at the call
-/// (R4-M153's Join: a decided part ranks over Deep); every answer from a row's absence (<see cref="Keeps"/>, the storing rule's
-/// refusal, a Closure's receiver independence) is conservative: it reads a Deep contract as the Limit. Immutable.</summary>
+/// (R4-M153's Join: a decided part ranks over Deep); every answer from a row's absence (<see cref="Keeps"/>, a Closure's receiver
+/// independence) is conservative: it reads a Deep contract as the Limit. Immutable.</summary>
 internal sealed class CallRetention(StorageRetention? result, OutputRetention? resultWrites, OutputRetention[] writes, int[] referentStores, bool composes, bool deep)
 {
     /// <summary>The output slot of a call's result, beside its inputs' slots (0 and up).</summary>

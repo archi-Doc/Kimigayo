@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 //   (BeginBorrowPublication) and formed only by it, and move no version: the order keeps them safe without one. Every reader of a
 //   mark runs after the publication that formed it, under RetentionComplete: A5's StoredMembers (TyCtxt.RawMembers from
 //   MirTypes.Holding, keyed by its Holdings read) and retention's binder reading (TyCtxt's retention memo, keyed by RetentionState,
-//   reached from MirBorrows.CallRows, .Destructions, .Reach, .Storing and MirValidator.Calls); a Final pass publishes inside Check and
+//   reached from MirBorrows.CallRows, .Destructions, .Reach and MirValidator.Calls); a Final pass publishes inside Check and
 //   any other at PublishHir, and a re-check (CheckBound) binds nothing, so it forms the same marks again. Binding's one retention read
 //   (ReceiverIndependence) runs while the pass's bodies bind, before its publication forms any mark of its part (a reset pass's
 //   rows have none; the library part's marks, formed by the library pass, never change after it); a library body's rows
