@@ -3965,6 +3965,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
       borrow" and the transfer rule settle it). Closed by O-570 (a) (owner, 2026-11-29, verbatim 「すべて推奨案」): the sentence now
       scopes retention to results that state `during source`.
   - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A and R′ at unstated layers, condition 5, Retained dependencies and the transfer narrowing.
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): 15.6.4's "and reaches storage the body does not own" at a raw layer without an
+    Origin that a call writes (SPEC 15.6's S2-h4: no such layer unties).
 - **R4-M128 C2's receiver facts on `BoundClosure` (2c-2)** (2026-10-25; superseded in part by R4-M145; under R4-M126 §2.1 and D-1, D-9;
   one acceptance change, the by-value positions below)
   - Facts (SPEC 7.7.3, 8.14), written only by `ClosureEffects` (`Binding.ClosureReceivers`): `BoundCapture.BareReborrows`, an
@@ -5310,6 +5312,24 @@ and migration obligations remain in force; no numeric cap changes are authorized
     its handed signatures reach).
   - Completed by BU-215 (PLAN G904): Revision 9's "the signature's Binder" is, for a Function Type, its `BoundType.Binder`, the
     syntax that declares it.
+  - Amended by raw-c B1b (603de4a8da; M's raw-c rulings 31 item (6), 57 item 4, 63 item 1, 64 item 4, 65 and 66): past a reading layer that is
+    a raw layer stating no Origin (the published HoldStep.Address, `PunKeys`' Its and Any) whose storage no Reached entry names, the
+    record is none (`PastRecord`, which (b2) and `ReadPart` read), so a holder W reaches past another holder only there takes no record
+    (`PastEntry`): Binding's walk stops at that layer and retains nothing past it (SPEC 15.6.4, S2-h2). Every other missing entry keeps
+    All. The step W leaves out from a holder whose guard is Deep reads the same stop through the same reader (`Stops`: W reads the holder
+    on only at reading keys that keep no declared step and hide no part, each of whose layers gives that none), so past the stop nothing
+    is retained at any depth and the left-out step changes no record W gives (`Changes`). No output record unties since 9305fa5e6e, so
+    `Received`'s untie read, `Join`'s untie maximum and `StorageRetention.Untied` are removed (behaviour unchanged). Moves: rc-all1
+    (`rcAll1`, V) is accepted (before it, B1b's removal of the untie uncovered `PastEntry`'s All fallback: CLC at `y = 5`);
+    zBorrowMixBad's `kk = 2` goes (V, ruling 63 item 2); DepthLimit's otherPlaceRaw at depth 40 loses the call's
+    `OwnershipDepthLimit_Kd` (V, a class 4 move, M's raw-c ruling 65: the left-out step past d's raw layer stating no Origin reads
+    the stop, as W's past t.0 does, so raw forms record no limit, because nothing is retained past the stop), and samePlaceRaw at 40
+    keeps none. `Stops` also holds, vacuously, where every reading key of the left-out target has no writable past layer (no Address
+    stop; past a layer that holds nothing writable nothing is retained, SPEC 15.6's Holders), so a non-raw form of that shape loses
+    its limit too: a named class 4 move beside otherPlaceRaw's (M's raw-c ruling 66 item 2; DepthLimit's `layerless` row at 40, twin
+    layerless-ok, V), while DepthLimit's existing non-raw rows keep their cells (`first`'s h is read at a layerless key, but g is
+    reached only at the first step), and a key mixing the stop with a borrow keeps the step's Place Type and the limit (the I guard
+    `mixedKeyBad` at 40, twin d40-mixkey-bad: the limit alone rejects it; rows and comment in b3e8657068).
 - **R4-M155 A failed comparison's record reads the comparison's one fact, produced once where it is judged (G216 (a) U2.1)**
   (2026-10-31; superseded in part by R4-M162; amended by R4-M161; amended in part by BU-221 (PLAN G913: a failed solve's bound names
   a variable's representative, not only fixed ends) and by R4-M213 (G379 (a): a Closure's erasure fit reads the structural part);
@@ -10613,6 +10633,9 @@ its close)
   - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A, R′, the transfer narrowing (`TransferKept`, `IteratorTransfer`), `retentionChained`
     and `Holding.Lent`, `Unbounded`, `Loans`, `Any` and `Chained`. Stays: `RetentionKind.Chain` for safe, owning and stated layers;
     `KimiLibraryCatalog.Added`, whose one reader is `KimiLibraryShapeTest` (PLAN G1709, P5).
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the untied verdict ("Untied is Unstated or Static", "a lent `static` one still
+    does", and its `TransferWrites` gate): the hold walk unties no output (SPEC 15.6's S2-h4), and `Holding.Static` and `.Writable`
+    are removed.
 - **BU-41 An instance keeps its stored parts with their raw Origins: `TyCtxt.StoredParts`, `RawSupplied`** (superseded in part by
   BU-46; amended by BU-58: `TyCtxt.WrittenAt`) (2026-10-26; design S1′, with P13's v3; PLAN G148 (1), P13's U0, unit bu46; the owner's
   answers on P13, Q1 (a), Q2 (a) and 「進める (推奨)」, and SPEC 5.7's clarification ② of 2026-10-26) P13's per-part guard (R4-M76) reads, for
@@ -11386,6 +11409,9 @@ its close)
   - R4-M170 (S1′, 9f85ecc46): S1′'s ledger resolves no row of the interim's class (BU-67 had ruled it correct errors; its test is
     unchanged); the MIR-only rows it removes are 415c46cf5501 (count<S>) and fbcdc06e387e's record at `var local = first@move`, both
     reached only through a shared Loan.
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the `TransferWrites` bullet. `Hold` publishes no untie and has no `writes` gate,
+    and `TransferWrites` is removed (SPEC 15.6's S2-h4: a raw layer stating no Origin, in a call's result or in storage it writes,
+    reaches no storage the body does not own); rule A's rows went at B1a.
 
 - **BU-53 An instance accessor's body is a derived instance body: a direct base call takes lexical self and the lexical declaring
   struct from `TyCtxt.EnclosingFunction` of its scope** (2026-10-29; PLAN G301, unit bu63, on bu60's `EnclosingFunction`) SPEC 6.4.4,
@@ -20623,6 +20649,11 @@ its close)
     MirBorrowsTest (layerRef and layerEnded V, accepted where dev rejected them: family-1 moves under O-529 (a); layerOutlived I,
     dev's record kept), the probe column (n3OArgSharedProbe accepted; n3BufPushOk, I by 15.6.6 since Buffer declares `drop`, stays
     rejected at `z = 5` as on dev; n3OriginArgBad keeps its two dev ends, 22:5 and 23:5).
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the hold walk's untie (R2's `Holding.Writable` meeting and the `static` layer's
+    Static step; `Hold` publishes no untie, SPEC 15.6's S2-h4), so the Remaining (the `during self` Type-argument untie, G416 U4's
+    part, and the `EntryStep` reading, PLAN G1520) has no subject, and the Exposure's rcPastWriteBad pin is V (RC-F54, M's raw-c ruling
+    59) with no untie from B1b (RC-F56). Stays: R1 and R2's result-position untie (safe layers; RetentionTest :812-816, :1555-1557,
+    :1602 unchanged), and `Holding.Unstated` with `Held`'s Address arm, which `Moved` reads as its gate (SPEC 15.7; RC-F52 item 2).
 - **BU-281 SPEC 19.4 source checks move from Binding to Parsing: protected forms, effect-item placement, the receiver shorthand
   (PLAN G1511)** (2026-11-28; Major; `artifacts/units/srcchk`, F's rulings SC-1 to SC-5) SPEC 7.3.1, 7.5, 8.11.1, 9.4.1, 19.4.
   Excluded syntax and a resting Compilation skipped Binding's 9.4 and 7.5/8.11.1 checks, and a bare `self` without a receiver place
