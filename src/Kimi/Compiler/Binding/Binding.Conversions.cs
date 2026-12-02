@@ -84,10 +84,11 @@ public sealed partial class Binding
         => syntax is TypeSemanticsKoto { Type: null, HasOrigin: false } bare && (bare.Identifier is Constants.MoveOperation or Constants.CopyOperation or
             Constants.FollowOperation || SemanticsMaskHelper.TryParse(bare.Identifier, out SemanticsKind _)) ? bare.Identifier : null;
 
-    // SPEC 13.5.1, 15.4.2: the conversions whose target's omitted Origins come from the operand: a pointer conversion's `raw/U` (5.4) and a
-    // typed borrow's `ref/U` or `uniq/U` (13.5.6). Every other target's omission outside a local is the located Unsupported_Kd (PLAN G203).
+    // SPEC 13.5.1, 15.4.2 (From the operand): the conversions whose target's omitted Origins NamesOperand's table takes from the operand:
+    // every target but an object form's (`obj`, `rc`, `arc`, `objref`, `objuniq`; 13.6.2's payload and View Target rows are not in the
+    // table yet), whose omission is the AdaptationTarget row's located Unsupported_Kd (PLAN G203 (1)).
     private static bool TakesOperandOrigins(ConversionKoto conversion)
-        => ConversionTargetSyntax(conversion) is TypeSemanticsKoto { Type: not null, SemanticsParameter: null, SemanticsKind: SemanticsKind.Raw or SemanticsKind.Ref or SemanticsKind.Uniq };
+        => ConversionTargetSyntax(conversion) is not TypeSemanticsKoto { Type: not null, SemanticsParameter: null } written || !IsObjectSemantics(written.SemanticsKind);
 
     // SPEC 13.5.1, 13.5.6, 13.6.1: a typed borrow's target. Its outer layer's Origin is the Borrow's new Loan, which only BindConversion's
     // borrow arm forms, after the operand (SuppressOuter); the arm and IndependentTargetType read this.
@@ -108,13 +109,14 @@ public sealed partial class Binding
 
     // SPEC 15.4.2, 8.1.2 (DECISIONS R7-M198): whether `conversion` completes the omitted Origin that `use` leaves in its target, a pair
     // layer's included (the AdaptationTarget row; CompleteOrigins routes by it): the operation's, or the operand's where
-    // TakesOperandOrigins holds. Until every target takes the operand's (PLAN G203 (1)), another omission is the row's located
-    // Unsupported_Kd and another pair layer's stays with the definition proof.
+    // TakesOperandOrigins holds. An object target's omission is the row's located Unsupported_Kd and its pair layer's stays with the
+    // definition proof (PLAN G203 (1)).
     private static bool SuppliesOrigin(Koto use, int slot, ConversionKoto conversion)
         => IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
     // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only NamesOperand completes; an operand's open Origin, a
-    // local input's included, is not one. The pointer step's domain, the case-selecting routes' guard and the result survey's.
+    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, the pointer step, the typed
+    // borrow's case guard and the result survey.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)
@@ -194,7 +196,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.2: `target` with each target omission replaced by `operand`'s Origin in its place, on the layers where both agree as
-    // NamesOperand compares them (TyCtxt.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)).
+    // NamesOperand compares them (TyCtxt.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)). Its
+    // parts are Binding's nested scratch: the components rented before the recursion (each inner layer rents and returns above them),
+    // the Origin arguments after it, both returned in reverse order once Rebuild has interned the layer, so a warm take allocates nothing.
     private BoundType TakeOmissions(BoundType target, BoundType operand, ConversionKoto conversion)
     {
         if (!target.CarriesOrigin || !this.types.SameExceptOrigins(target, operand))
@@ -202,19 +206,78 @@ public sealed partial class Binding
             return target;
         }
 
-        var components = new BoundType[target.Components.Count];
-        for (var i = 0; i < components.Length; i++)
+        var count = target.Components.Count;
+        var components = this.RentTypes(count);
+        var arguments = Array.Empty<BoundOrigin>();
+        try
         {
-            components[i] = this.TakeOmissions(target.Components[i], operand.Components[i], conversion);
+            for (var i = 0; i < count; i++)
+            {
+                components[i] = this.TakeOmissions(target.Components[i], operand.Components[i], conversion);
+            }
+
+            var argumentCount = target.OriginArguments.Count;
+            arguments = this.originScratch.Rent(argumentCount);
+            for (var i = 0; i < argumentCount; i++)
+            {
+                arguments[i] = IsTargetOmission(target.OriginArguments[i], conversion) ? operand.OriginArguments[i] : target.OriginArguments[i];
+            }
+
+            var origin = IsTargetOmission(target.Origin, conversion) ? operand.Origin : target.Origin;
+            return this.types.Rebuild(target, components.AsSpan(0, count), origin, arguments.AsSpan(0, argumentCount));
+        }
+        finally
+        {
+            this.originScratch.Return(arguments, clearArray: true);
+            this.typeScratch.Return(components, clearArray: true);
+        }
+    }
+
+    // SPEC 8.15.2, 15.4.2: the Type `target` takes its omissions from (TakeOmissions): `operand`, unless the case route's selector layer
+    // (TryAdaptationSelector: the binder and scope CheckAdaptationRows enumerates) is on `operand` alone; then the complete Type of the
+    // admitted case that agrees with `target` as selection compares them (SameStructure, ExplicitAdaptationPlan.Select), every Origin
+    // aside. Each case adds a distinct layer or none over the direct target, so at most one agrees; where none does, `operand`, below
+    // whose differing layer the omission stays for the guard (PLAN G203 (1)).
+    private BoundType AgreeingCase(BoundType target, BoundType operand, BindingScope scope)
+    {
+        if (this.types.SameExceptOrigins(target, operand) || !TryAdaptationSelector(operand, out var whole))
+        {
+            return operand;
         }
 
-        var arguments = new BoundOrigin[target.OriginArguments.Count];
-        for (var i = 0; i < arguments.Length; i++)
+        var admitted = this.AdmittedSemantics(whole, scope);
+        foreach (var mode in SemanticsOrder)
         {
-            arguments[i] = IsTargetOmission(target.OriginArguments[i], conversion) ? operand.OriginArguments[i] : target.OriginArguments[i];
+            if (admitted.Contains(mode) && this.CaseType(operand, [new(whole.Symbol!, mode)]) is var complete && this.SameStructure(complete, target))
+            {
+                return complete;
+            }
         }
 
-        return this.types.Rebuild(target, components, IsTargetOmission(target.Origin, conversion) ? operand.Origin : target.Origin, arguments);
+        return operand;
+    }
+
+    // SPEC 8.15.2, 15.4.2, 13.5.3 (PLAN G203 (1), (4), G1724, G1725): whether a target omission that no rule took decides the verdict,
+    // for the general path's guard and its second site, the typed borrow arm's case guard (a selecting conversion): read once over the
+    // Semantics cases of the resolved pair binders in scope (Cases; CaseType maps every pair layer, a nested one's included), every
+    // case's complete pair has an operation (ExplicitAdaptationPlan.Select, which sets every Origin aside), and some case's complete
+    // target still holds the omission. A case without one is a Language error under any Origin, and a pair layer's slot exists only in
+    // its binder's borrow cases, so an omission there that no case holds decides nothing.
+    private bool OmissionDecides(BoundType source, BoundType target, ConversionKoto conversion)
+    {
+        var holds = false;
+        foreach (var assignment in this.Cases(conversion))
+        {
+            var complete = this.CaseType(target, assignment);
+            if (ExplicitAdaptationPlan.Select(this, this.CaseType(source, assignment), complete) == ConversionBinding.None)
+            {
+                return false;
+            }
+
+            holds |= HoldsTargetOmission(complete, conversion);
+        }
+
+        return holds;
     }
 
     // SPEC 14.9.3, 14.10.3 (DECISIONS BU-6): an operand of Type Never that is no Place is a Never value, which a conversion only passes
@@ -414,20 +477,21 @@ public sealed partial class Binding
             // SPEC 13.5.6, 15.4.2: a typed borrow names exactly the stored Type of the written slot, both read at the use, the target's
             // omissions taken from it (NamesOperand); it selects no referent, copies no same-Type reference and never Reborrows. A decided V
             // takes them: the stored Type where it names it, otherwise each omission NamesOperand compared (TakeOmissions); an undecided V
-            // keeps them. So a pair operand's case route judges a complete V per case (8.15.2), and its guard meets only an omission that
-            // no decision takes.
+            // keeps them. So a pair operand's case route judges a complete V per case (8.15.2), and its guard (OmissionDecides, the general
+            // path guard's second site) meets only an omission that no decision takes and that every case's operation leaves deciding.
             var named = pattern.SafeReferent;
             bool? names = named is null ? true : this.NamesOperand(named, actual, conversion);
             if (names is { } decided && named is not null)
             {
-                pattern = this.types.Rebuild(pattern, [decided ? actual : this.TakeOmissions(named, actual, conversion)], pattern.Origin, [.. pattern.OriginArguments]);
+                pattern = this.types.Rebuild(pattern, [decided ? actual : this.TakeOmissions(named, this.AgreeingCase(named, actual, scope), conversion)], pattern.Origin, (BoundOrigin[])pattern.OriginArguments);
             }
 
             if (TryAdaptationSelector(actual, out _) && IsBorrow(pattern.Semantics))
             {
                 var origin = this.BorrowOrigin(conversion.Left, actual, pattern.Semantics);
                 var borrowed = this.types.Reference(pattern.Semantics, pattern.Components[0], pattern.Origin ?? origin);
-                return HoldsTargetOmission(borrowed, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
+                return HoldsTargetOmission(borrowed, conversion) && this.OmissionDecides(actual, borrowed, conversion)
+                    ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, actual, borrowed);
             }
 
             // SPEC 5.7 J4: a typed exclusive borrow is final here, before each branch below (a case adaptation's at its case row).
@@ -673,9 +737,48 @@ public sealed partial class Binding
             source = this.ReadReferent(conversion.Left, source)!;
         }
 
-        if (TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _))
+        // SPEC 15.4.2 (From the operand), 13.5.1 (PLAN G203 (1)): NamesOperand's table takes every other target's omission from the
+        // operand: a case target `s/U` compares U, since each case is the operation's layer over U (8.14; its outer Origin is the
+        // operation's), and an operand's selector layer the target does not mirror compares its agreeing case (AgreeingCase, 8.15.2). An
+        // undecided pair is the located Unsupported_Kd (G203 (4)). The pointer step decides a pointer form's (5.4) and the row an object
+        // target's.
+        var general = TakesOperandOrigins(conversion) && !ExplicitAdaptationPlan.IsRawPointerForm(source, target);
+        var direct = target;
+        var whole = target;
+        var paired = target.Kind == BoundTypeKind.SemanticsApplication && TryPairLayer(target, out whole, out direct);
+        var compared = paired ? direct : target;
+
+        // SPEC 8.2.3 (PLAN G1696, G1008): a case target whose pair binder admits one Semantics has that Semantics as its head, which no
+        // Type represents yet, so its result `s/U` would meet that head at a fit as a mismatch. It takes no omission, and the guard below
+        // records the located Unsupported_Kd, until G1696 or G1008 lands (then the head reads, and the table takes it as any target's).
+        if (general && HoldsTargetOmission(target, conversion) && !(paired && this.AdmittedSemantics(whole, scope).IsSingle()))
         {
-            return HoldsTargetOmission(target, conversion) ? this.RecordLocated(conversion, conversion.Right.Span) : this.BindCaseAdaptation(conversion, scope, source, target);
+            if (this.NamesOperand(compared, source, conversion) is null)
+            {
+                return this.RecordLocated(conversion, conversion.Right.Span);
+            }
+
+            var taken = this.TakeOmissions(compared, this.AgreeingCase(compared, source, scope), conversion);
+            target = paired ? this.types.Rebuild(target, [taken], target.Origin, (BoundOrigin[])target.OriginArguments) : taken;
+            Complete(conversion.Right, target);
+        }
+
+        // The general path's guard (PLAN G203 (1), G1724, G1725, G1696): a target omission no rule took, a one-Semantics case target's
+        // included, is the located Unsupported_Kd where it decides the verdict (OmissionDecides; the typed borrow arm's case guard is its
+        // second site, a selecting conversion) and the route that judges the conversion takes none: it selects, so the case route judges
+        // each case by Select's rows, taking nothing; or its written pair differs, which the general path judges as written, not per case.
+        // Elsewhere the route's own verdict stands: a case without an operation is its TypeMismatch_Kd, and a written pair that agrees is
+        // Identity with the omission inferred (a raw layer's Origin fit).
+        var selects = TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _);
+        if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructure(source, target))) &&
+            this.OmissionDecides(source, target, conversion))
+        {
+            return this.RecordLocated(conversion, conversion.Right.Span);
+        }
+
+        if (selects)
+        {
+            return this.BindCaseAdaptation(conversion, scope, source, target);
         }
 
         if (target.HandleMode is not null)

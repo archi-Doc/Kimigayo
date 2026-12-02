@@ -36,6 +36,8 @@ public sealed class CommandExecutionTest : IDisposable
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
+    //   An OperationCanceledException the command's token did not cause (build's project line) is such an exception, not cancellation
+    //   (IMPL 20.3: the command's token owns 130; PLAN G1650): fail-before 130 and "Command cancelled.".
     // No production seam: the console is the host's.
     [Theory]
     [InlineData("missing input", null, false, "Input not found")]
@@ -58,6 +60,7 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("missing executable", null, false, "Executable not found")]
     [InlineData("selection", "Project: ", true, null)]
     [InlineData("selection, unlisted", "Project: ", true, null)]
+    [InlineData("selection, not cancelled", "Project: ", true, null)]
     [InlineData("after the projects", "No projects loaded", true, null)]
     [InlineData("toolchain's message", "Could not find file", true, null)]
     [InlineData("check selection", "Project: ", true, null)]
@@ -66,7 +69,12 @@ public sealed class CommandExecutionTest : IDisposable
     public async Task ACommandFailsByItsInputItsToolchainOrItsOwnFault(string origin, string? failingLine, bool faulted, string? message)
     {
         Assert.SkipUnless(origin != "no build" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
-        Action fail = origin == "selection, unlisted" ? () => throw new FormatException("The host's console failed.") : DiagnosticContractTest.DiagnosticConsole.Fail;
+        Action fail = origin switch
+        {
+            "selection, unlisted" => () => throw new FormatException("The host's console failed."),
+            "selection, not cancelled" => () => throw new OperationCanceledException("The host's console failed."),
+            _ => DiagnosticContractTest.DiagnosticConsole.Fail,
+        };
         var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, fail) };
         var kimigayo = new Kimigayo(console);
         var project = Write(this.directory, "Hello");
@@ -499,7 +507,8 @@ public sealed class CommandExecutionTest : IDisposable
 
         // test reports a removed option as its invalid option (Tatara B6b4, C-449 B1; IMPL 20.6.4: 2 for invalid options; 20.6.2: the
         // result document under --Format json, read in any spelling): the removal's text where test reports its errors, on the console
-        // (standard error) or in the document, and no file written.
+        // (standard error) or in the document, and no file written. The word after it is an input, so the input count is its own error
+        // (SPEC 23.1.2; the owner's O-623 (a)), as for every other command.
         [Theory]
         [InlineData("--LlvmBin x", false)]
         [InlineData("--format json -llvmbin x", true)]
@@ -530,16 +539,17 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             Assert.Equal(2, exit);
             const string text = "--LlvmBin was removed: Kimi carries its toolchain.";
+            const string inputs = "Test accepts one project, source, solution or directory input.";
             if (json)
             {
                 using var document = JsonDocument.Parse(stdout.ToString());
-                Assert.Equal(text, Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetString());
+                Assert.Equal(new[] { text, inputs }, document.RootElement.GetProperty("errors").EnumerateArray().Select(static x => x.GetString()!));
                 Assert.Equal(2, document.RootElement.GetProperty("exitCode").GetInt32());
                 Assert.DoesNotContain(text, console.Text + stderr, StringComparison.Ordinal);
             }
             else
             {
-                Assert.Equal(text, console.Text.Trim());
+                Assert.Equal(text + "\n" + inputs, console.Text.Trim());
                 Assert.Equal(string.Empty, stderr.ToString());
             }
 
@@ -550,7 +560,7 @@ public sealed class CommandExecutionTest : IDisposable
         // command line, on a Windows x64 library project with one test case: each row's exit code and a text of the stream it writes. test
         // reads the table as every command does (names in any case, with any dashes); an invalid option (unknown, outside its command's
         // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
-        // is read: by every other command each, before its work (1), by test its first (2); --filter takes no option word as its value;
+        // is read, each, before the command's work: by test with 2, by every other command with 1; --filter takes no option word as its value;
         // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
         // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
         // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
@@ -565,9 +575,9 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("test <lib> --target <win> --list", 0, "stdout", "Lib.kimiproj::passes")]
         [InlineData("test <lib> -list", 0, "stdout", "Lib.kimiproj::passes")]
         [InlineData("test <lib> --list true", 2, "report", "Test accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --Formats json --list", 2, "report", "Unknown option: --Formats", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --Formats json --list", 2, "report", "Unknown option: --Formats\nTest accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
         [InlineData("test <lib> --bogus", 2, "report", "Unknown option: --bogus", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --filter --LlvmBin --list", 2, "report", "Missing value: --filter", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --filter --LlvmBin --list", 2, "report", "Missing value: --filter\n--LlvmBin was removed: Kimi carries its toolchain.", "Selected 0; exit 2.")]
         [InlineData("check <lib> --bogus", 1, "report", "Unknown option: --bogus")]
         [InlineData("check <lib> --Target=x", 1, "report", "Unknown option: --Target=x")]
         [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
@@ -889,7 +899,11 @@ public sealed class CommandExecutionTest : IDisposable
         // second record (c1); a cancelled listing (t130); a results directory that names a file (t3). Each row: the exit, one record per
         // fault in the Kimigayo console and none on standard output, and the report's own errors entry printed nowhere, while the text
         // report prints the others (c1's first fault, t3's storage messages naming the results path) on the console (Entries), and
-        // nothing on standard error. No production seam: the console is the host's, and the text report prints the other entries there.
+        // nothing on standard error. A failed record is its own fault (PLAN G1650): the console fails at the "Project: " line and again at
+        // that fault's record, while standard output does not fail (f2: two entries, both printed, and the second fault's record rendered;
+        // fail-before, the record's failure left the command). An OperationCanceledException the run's token did not cause is a fault as
+        // any other (k2, c1's twin; fail-before 130). No production seam: the console is the host's, and the text report prints the other
+        // entries there.
         [Theory]
         [InlineData("listing", "Selected ", 2, 1, "--list")]
         [InlineData("document", "{", 2, 1, "--list", "--format", "json")]
@@ -897,7 +911,9 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("Project: ", "Selected ", 2, 2, "--list")]
         [InlineData("cancelled", "Selected ", 130, 1, "--list")]
         [InlineData("results file", "Selected ", 3, 1)]
-        public async Task TestRecordsEachIndependentFaultOfItsResultStep(string origin, string failingLine, int expected, int faults, params string[] options)
+        [InlineData("record", null, 2, 2, "--list")]
+        [InlineData("not the token's", "Selected ", 2, 2, "--list")]
+        public async Task TestRecordsEachIndependentFaultOfItsResultStep(string origin, string? failingLine, int expected, int faults, params string[] options)
         {
             Assert.SkipUnless(origin != "run" || Repository.NativeBuilds, Repository.NoNativeBuilds);
             Assert.SkipUnless(origin != "results file" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
@@ -907,18 +923,29 @@ public sealed class CommandExecutionTest : IDisposable
                 options = ["--results-dir", Path.Combine(this.directory, "A", "tests.kimi")];
             }
 
-            var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = origin == "Project: " ? (origin, DiagnosticContractTest.DiagnosticConsole.Fail) : null };
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            console.LineAction = origin switch
+            {
+                "Project: " => (origin, DiagnosticContractTest.DiagnosticConsole.Fail),
+                "record" => ("Project: ", () =>
+                {
+                    console.LineAction = (nameof(DiagnosticCode.CheckFaulted_Kd), DiagnosticContractTest.DiagnosticConsole.Fail); // The fault's record.
+                    DiagnosticContractTest.DiagnosticConsole.Fail();
+                }),
+                "not the token's" => ("Project: ", () => throw new OperationCanceledException("The host's console failed.")),
+                _ => null,
+            };
             var kimigayo = new Kimigayo(console);
             using var stdout = new FailingOutput { FailingLine = failingLine };
             var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, .. options], stdout, origin == "cancelled" ? new(true) : TestContext.Current.CancellationToken);
 
             Assert.Equal(expected, exit);
             Assert.Equal(string.Empty, stderr);
-            Assert.Equal((2 * faults) - 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1); // Each record, and each printed entry.
+            Assert.Equal((2 * faults) - 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1); // Each rendered record, and each printed entry.
             Assert.DoesNotContain(nameof(DiagnosticCode.CheckFaulted_Kd), stdout.ToString(), StringComparison.Ordinal);
             var errors = Entries(console.Text);
-            Assert.Equal(faults - 1, errors.Count(x => x.StartsWith(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal)));
-            Assert.Equal(origin is "Project: " or "results file", errors.Length != 0);
+            Assert.Equal(failingLine is null ? faults : faults - 1, errors.Count(x => x.StartsWith(nameof(DiagnosticCode.CheckFaulted_Kd), StringComparison.Ordinal)));
+            Assert.Equal(origin is "Project: " or "results file" or "record" or "not the token's", errors.Length != 0);
             Assert.Equal(origin == "results file", console.Text.Contains(Path.Combine(this.directory, "A", "tests.kimi"), StringComparison.Ordinal));
             Assert.Equal(origin is "listing" or "run" or "results file", stdout.ToString().Contains(" A.kimiproj::passes", StringComparison.Ordinal));
             if (origin == "run")
@@ -931,6 +958,57 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
             }
+        }
+
+        // IMPL 20.6.4: a cancelled run returns 130, the first applicable code, on every path, decided once by the result step before the
+        // not-started reasons, so a selected case that did not start reads "cancelled" (DECISIONS R9-M12; PLAN G1650). Each row cancels
+        // where nothing after it observes the token: at the host rule's record, which returns with 2 (h2); before an Input error, whose
+        // catch gives 2 (i2); at a test source's Warning, the last project's preparation record, before a run directory that cannot be
+        // made because a file holds its place, a return with 3 (r3, on a host that runs its Windows target). Each keeps its own errors
+        // entry, in the document and the process alike. Fail-before: 2, 2 and 3, a not-started case reading verificationOrBuildFailed (h2)
+        // or runnerStopped (r3). No production seam: the console is the host's.
+        [Theory]
+        [InlineData("host rule", "This host does not run the test target: A")]
+        [InlineData("input", "Input not found: ")]
+        [InlineData("results file", "")]
+        public async Task TestReturns130WhenCancelledOnEveryExit(string origin, string entry)
+        {
+            Assert.SkipUnless(origin != "results file" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            var sources = Path.Combine(this.directory, "A", "tests.kimi");
+            string[] options = ["--format", "json"];
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            var console = new DiagnosticContractTest.DiagnosticConsole();
+            switch (origin)
+            {
+                case "host rule":
+                    File.WriteAllText(input, File.ReadAllText(input).Replace(TargetProfile.Windows.Target, "x86_64-unknown-linux-musl", StringComparison.Ordinal));
+                    console.LineAction = (nameof(DiagnosticCode.Unsupported_Kd), cancellation.Cancel);
+                    break;
+                case "input":
+                    input = Path.Combine(this.directory, "missing.kimi");
+                    cancellation.Cancel();
+                    break;
+                default:
+                    File.AppendAllText(sources, "func f() => 42\n");
+                    options = [.. options, "--results-dir", sources];
+                    console.LineAction = (nameof(DiagnosticCode.DiscardedValue_Kd), cancellation.Cancel);
+                    break;
+            }
+
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, stderr) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input, .. options], stdout, cancellation.Token);
+
+            Assert.True(cancellation.IsCancellationRequested);
+            Assert.Equal(130, exit);
+            Assert.Equal(string.Empty, stderr);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            Assert.Equal(130, document.RootElement.GetProperty("exitCode").GetInt32());
+            Assert.StartsWith(entry, document.RootElement.GetProperty("errors")[0].GetString()!, StringComparison.Ordinal);
+            Assert.Equal(origin == "results file", document.RootElement.GetProperty("errors")[0].GetString()!.Contains(sources, StringComparison.Ordinal));
+            string?[] reasons = origin == "input" ? [] : ["cancelled"];
+            Assert.Equal(reasons, document.RootElement.GetProperty("cases").EnumerateArray().Select(static x => x.GetProperty("notStartedReason").GetString()));
         }
 
         // A runner failure ends only its case (IMPL 20.6.4; the owner's O-592; DECISIONS R9-M12; PLAN G1622): `first` and `second` each

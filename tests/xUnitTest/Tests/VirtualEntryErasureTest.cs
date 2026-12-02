@@ -157,11 +157,11 @@ public class VirtualEntryErasureTest(ITestOutputHelper output)
     {
         var c = MinimalEmissionTest.Analyze(Source("        return self.ordinary()"));
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
-        var member = (MemberAccessKoto)call.Method;
+        var member = (MemberAccessKoto)call.Method!;
         var original = member.Left;
         Assert.True(c.Binding.TryGetObjectErasure(call, out var before));
         var donor = MinimalEmissionTest.Analyze(Source("        return other.ordinary()"));
-        var changed = ((MemberAccessKoto)Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<InvocationKoto>()).Method).Left;
+        var changed = ((MemberAccessKoto)Assert.Single(KotoTree.Walk(donor.Kotonoha.RootKoto).OfType<InvocationKoto>()).Method!).Left;
         ParseTestHelper.Detach(changed, new CodeBlockKoto(changed.CodeContext));
         Assert.True(KotoHelper.Replace(member, original, changed));
         Assert.False(c.Binding.TryGetObjectErasure(call, out _));

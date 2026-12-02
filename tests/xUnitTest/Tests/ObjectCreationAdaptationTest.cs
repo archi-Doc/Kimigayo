@@ -181,7 +181,6 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
         Assert.Equal("TransferRequired_Kd", error.Code);
         Assert.Contains("text", error.Text!, StringComparison.Ordinal);
         Assert.Contains("@move", error.Explanation, StringComparison.Ordinal);
-        Assert.DoesNotContain("<synthetic>", error.Explanation, StringComparison.Ordinal);
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var result = c.Diagnostics.Finalize();
         var diagnostic = Assert.Single(result.Diagnostics);

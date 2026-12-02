@@ -65,6 +65,31 @@ public class SyntaxEditInvalidationTest
         Assert.Null(c.Binding.IndexerCall(index, true));
     }
 
+    // R7-P11d-2 (probe N6, fix (a)): a view's element call cached by an earlier pass is not reused as an indexer call once an edit
+    // changes the receiver's Type. After `var box = values.sliceUniq()` becomes `var box = Box.init()`, box[0] binds Box's index, an
+    // unpinned call that keeps its member callee: the reuse test reads the cached call's pin (DECISIONS R7-M210).
+    [Fact]
+    public void AnEditedReceiverLeavesNoViewCallForTheIndexer()
+    {
+        const string Viewed = "struct Box\n    Self is UniqIndexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n" +
+            "    public func index(self, key: ref/isize) -> ref/i32 during self => self.value@ref\n" +
+            "    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/i32 during self => self.value@uniq\n" +
+            "func f(values: uniq/[2 of i32]) -> i32\n    var box = values.sliceUniq()\n    let n = box[0]\n    return n\n";
+        var c = MinimalEmissionTest.Analyze(Viewed);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var index = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IndexKoto>());
+        Assert.NotNull(c.Binding.IndexerCall(index, false));
+        var declaration = BoxDeclaration(c);
+        var donor = BoxDeclaration(MinimalEmissionTest.Analyze(Viewed.Replace("values.sliceUniq()", "Box.init()", StringComparison.Ordinal)));
+        ParseTestHelper.Detach(donor, new CodeBlockKoto(donor.CodeContext));
+        Assert.True(KotoHelper.Replace(declaration.Parent!, declaration, donor));
+        Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.IsType<MemberAccessKoto>(c.Binding.IndexerCall(index, false)!.Method);
+
+        static VariableKoto BoxDeclaration(Compilation compilation)
+            => KotoTree.Walk(compilation.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "box");
+    }
+
     // A pattern node indexed by an earlier pass keeps no pattern row once an edit moves it into an expression: after `1 => 5`
     // becomes `2 => 1`, the old pattern `1` now the arm's body, the body binds as in a fresh compilation (ResetMatches empties the
     // IndexedPatterns family; a stale row would trip BindNodeCore's pattern guard).
@@ -120,7 +145,7 @@ public class SyntaxEditInvalidationTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
         var call = Call(c);
         var current = call.ArgumentNodes[0];
-        var replacement = self ? current : call.Method;
+        var replacement = self ? current : call.Method!;
         var version = c.Kotonoha.Syntax.Version;
         Assert.Throws<InvalidOperationException>(() => KotoHelper.Replace(call, current, replacement));
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified);

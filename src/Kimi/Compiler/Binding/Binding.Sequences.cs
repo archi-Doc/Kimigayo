@@ -36,12 +36,14 @@ public sealed partial class Binding
     private static bool IsRangeShape(BoundType subject)
         => subject is { Symbol.LibraryDeclaration: KimiDeclarationId.Range or KimiDeclarationId.ClosedRange, Components.Count: 2 };
 
-    // SPEC 14.6.2, 15.1.6, 3.4.3: the Subject Place, the entry's receiver with no written position, takes the entry callee as its Parent,
-    // so its Parent chain reaches the loop as a written receiver's does: Binding's position rules never read it as a Discard Context
-    // position, and the loop's ConstraintScope and premises judge it. A written Iterable keeps the loop. BindIteration's Subject test is
-    // repeated here because each entry callee is built through here (BindEntryMember, BindEntryRequirement). A requirement callee's
-    // Subject is its Receiver, bound once (BindIterationSubject) and never as an argument, so there the link gives only that chain.
-    private static Koto EntryCallee(ForKoto source, Koto operand, Koto callee)
+    // SPEC 14.6.2, 15.1.6, 3.4.3: the Subject Place, the entry's receiver with no written position, takes the node that holds it as the
+    // entry's receiver as its Parent (the member entry's callee; the requirement entry's call, pinned with no callee, DECISIONS
+    // R7-M210), so its Parent chain reaches the loop as a written receiver's does: Binding's position rules never read it as a Discard
+    // Context position, and the loop's ConstraintScope and premises judge it. A written Iterable keeps the loop. BindIteration's Subject
+    // test is repeated here because each entry is built through here (BindEntryMember, BindEntryRequirement). A requirement entry's
+    // Subject is its pin's receiver, bound once (BindIterationSubject) and never as an argument, so there the link gives only that chain.
+    private static T EntryCallee<T>(ForKoto source, Koto operand, T callee)
+        where T : Koto
     {
         if (ReferenceEquals(operand, source.Iteration!.Subject))
         {
@@ -277,18 +279,19 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 22.1: a built-in Type's entry conformance (a witness-table row) adds no member, so its entry is the requirement call at
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
-    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver,
-    // CallTargetOf), which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands
-    // stay arguments. The callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a
-    // call by its span and argument count alone, so it would keep a stale member entry or Receiver.
+    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver),
+    // which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments.
+    // The call is built through EntryCallee and rebuilt unless its pin's receiver is this operand: BindSelectedRequirement reuses its own
+    // call by its plan, span and argument count and rewrites the pin's receiver, so it would keep a call built for another operand, whose
+    // Subject Place EntryCallee parented.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
-        if (source.EntryCall is not { Method: RequirementCalleeKoto { Receiver: { } receiver } } || !ReferenceEquals(receiver, operand))
+        if (source.EntryCall?.CallStorage?.Pin?.Receiver is not { } receiver || !ReferenceEquals(receiver, operand))
         {
-            source.EntryCall = new InvocationKoto(source, EntryCallee(source, operand, new RequirementCalleeKoto(source) { Parent = source, Receiver = operand }), []);
+            source.EntryCall = EntryCallee(source, operand, new InvocationKoto(source, []));
         }
 
-        var call = source.EntryCall = this.BindSelectedRequirement(source, source.EntryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, scope);
+        var call = source.EntryCall = this.BindSelectedRequirement(source, source.EntryCall, [], subject, entry, entry.Contract!.OwnRequirement()!, operand, scope);
         return call.BindingFailure == BindingFailure.None && this.CallOf(call) is { } plan ? plan.ReturnType : null;
     }
 
@@ -304,7 +307,7 @@ public sealed partial class Binding
         else
         {
             this.ResetSynthetic(call);
-            this.ResetSynthetic(call.Method);
+            this.ResetSynthetic(written);
             this.ResetSynthetic(name);
         }
 
@@ -410,8 +413,9 @@ public sealed partial class Binding
         Complete(plan.Iterator, iterator);
         Complete(plan.Receiver, iterator);
         this.ResetSynthetic(plan.Next);
-        this.ResetSynthetic(plan.Next.Method);
-        this.ResetSynthetic(((MemberAccessKoto)plan.Next.Method).Right);
+        var step = (MemberAccessKoto)plan.Next.Method!; // BoundIteration's member callee.
+        this.ResetSynthetic(step);
+        this.ResetSynthetic(step.Right);
         return this.BindSynthesizedCall(source, plan.Next, plan.Scope);
     }
 

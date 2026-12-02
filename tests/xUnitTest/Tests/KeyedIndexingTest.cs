@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -183,5 +184,19 @@ public class KeyedIndexingTest
 
         var valid = MinimalEmissionTest.Analyze("var names: [2 of string] = [\"a\", \"b\"]\nlet a = names[(0)]@move\nlet b = names[0x1]@move");
         Assert.True(valid.Analysis.IsVerified, MinimalEmissionTest.Describe(valid));
+    }
+
+    // SPEC 4.7.1, 4.6.2 (DECISIONS R7-M210): a from-end key's resolution and a view's position functions are calls whose explicit Type
+    // argument, the key's Type, is their pin's, never a generic name's.
+    [Fact]
+    public void AKeysResolutionAndAViewsPositionCallsPinTheKeysType()
+    {
+        var c = CompilationTestHelper.BindSuccess(
+            "func f(values: ref/[4 of i32], items: uniq/[3 of i32]) -> isize\n    _ = values[(^1)]\n" +
+            "    var view = items.sliceUniq()\n    view[1] = 5\n    let part = view[0..2]\n    return part.length\n");
+        var indexes = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IndexKoto>().ToArray();
+        InvocationKoto[] calls = [c.Binding.ResolvedKeyCall(indexes[0])!, c.Binding.IndexerCall(indexes[1], true)!, c.Binding.ViewRangeCall(indexes[2])!];
+        Assert.All(calls, static x => Assert.Null(x.Method)); // A pinned call has no callee (DECISIONS R7-M210).
+        Assert.Equal(["Kimi.FromEnd<i32>", "i32", "Kimi.Range<i32, i32>"], calls.Select(CompilationTestHelper.PinnedTypes));
     }
 }
