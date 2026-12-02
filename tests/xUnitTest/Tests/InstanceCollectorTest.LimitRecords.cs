@@ -78,21 +78,23 @@ public sealed partial class InstanceCollectorTest
         Assert.All(c.BuildMir().Records(MirRecordClass.Collection), x => Assert.Equal(DiagnosticCode.GenerationResourceLimit_Kd, x.Code));
     }
 
-    // PLAN G651 U2b R8 Rev 2, R11 OP1 Rev 2 (IMPL A.4, 21.3.2; DECISIONS R5-M171): A5's read of a function's own contract after the run
-    // forms the referent's storage at the input's written Type, a node site there, so a refused instance there is one TypeHeightLimit_Kd
-    // per declaration at its parameter: inlg (p's Outer<..> stores D12's Item past H), ictoru (Heir's base part), hfv41 (L41<i32>'s layers,
-    // L0 conforming to nothing: no record in the run, ruling 15's C-R2-1); a second declaration reading it has its own record at its own
-    // parameter in either order (q), a caller's call of the function its own at its parameter, never inside the callee (m). Records in
-    // report order as code@declaration:text. Fail-before (base f227e33ce): InternalInvariant_Kd at the project alone.
+    // IMPL 21.3.2 (DECISIONS R5-M171, R7-M99): a limit never makes a valid program invalid, and a Type's height record lies at the
+    // expression, written Type or conformance clause that forms the Type. A parameter's written Type within the height whose referent's
+    // storage passes it (inlg: p's Outer<..> stores D12's Item past H; ictoru: Heir's base part; hfv41: L41<i32>'s layers, L0 conforming
+    // to nothing) reaches no limit: no analysis forms the referent's storage of a parameter written and never read, beside a second such
+    // declaration in either order (q) or a caller passing the reference on (m). A1 deleted M1b's own-contract read, A5's storing rule,
+    // whose HoldsRaw walk formed it. Each program is accepted with no record and generated as a Library, every root body (p, q, use, m, t
+    // and main), with no record and no throw: no later former meets the refused instance silently. (MinimalEmissionTest.GeneratedBodies
+    // would also require a body of L0's virtual f, which no instance reaches, and an Application would generate main alone.)
     [Theory]
-    [InlineData("inlg", "", "", "p:ref/Outer<(D12<i32>.Item, i32)>")]
-    [InlineData("inlg", "", "func q(y: ref/Outer<(D12<i32>.Item, i32)>) => ()\n", "p:ref/Outer<(D12<i32>.Item, i32)> q:ref/Outer<(D12<i32>.Item, i32)>")]
-    [InlineData("inlg", "func q(y: ref/Outer<(D12<i32>.Item, i32)>) => ()\n", "", "q:ref/Outer<(D12<i32>.Item, i32)> p:ref/Outer<(D12<i32>.Item, i32)>")]
-    [InlineData("ictoru", "", "", "use:ref/Heir")]
-    [InlineData("ictoru", "", "func m(r: ref/Heir) => use(r)\n", "use:ref/Heir m:ref/Heir")]
-    [InlineData("ictoru", "func m(r: ref/Heir) => use(r)\n", "", "m:ref/Heir use:ref/Heir")]
-    [InlineData("hfv41", "", "", "t:ref/L41<i32>")]
-    public void AnOwnContractsReadOfARefusedInstanceIsARecordAtItsParameter(string shape, string before, string after, string records)
+    [InlineData("inlg", "", "")]
+    [InlineData("inlg", "", "func q(y: ref/Outer<(D12<i32>.Item, i32)>) => ()\n")]
+    [InlineData("inlg", "func q(y: ref/Outer<(D12<i32>.Item, i32)>) => ()\n", "")]
+    [InlineData("ictoru", "", "")]
+    [InlineData("ictoru", "", "func m(r: ref/Heir) => use(r)\n")]
+    [InlineData("ictoru", "func m(r: ref/Heir) => use(r)\n", "")]
+    [InlineData("hfv41", "", "")]
+    public void AParametersUnformedReferentPastTheHeightIsNoRecord(string shape, string before, string after)
     {
         var source = shape switch
         {
@@ -102,7 +104,9 @@ public sealed partial class InstanceCollectorTest
                 before + "func use(h: ref/Heir) => ()\n" + after,
             _ => Layers41 + "func t(v: ref/L41<i32>) => ()\n",
         };
-        Assert.Equal(records, HeightRecords(source + "public func main() => ()\n"));
+        var c = MinimalEmissionTest.Check(source + "public func main() => ()\n", output: OutputKind.Library);
+        Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
+        Assert.Empty(TestDiagnostics.Of(c));
     }
 
     // PLAN G651 U2b ruling 18 (SPEC 8.11.4, 15.6.4, 22.4.1; IMPL A.4, 21.3.2): A4 judges a selected Callable binding's confined bound on its
