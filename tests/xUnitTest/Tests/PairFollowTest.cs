@@ -650,7 +650,8 @@ public class PairFollowTest
     // Dictionary or UniqSlice index and a constrained Type-parameter or enum terminal do, also below a pair top layer over a ref or uniq
     // layer (PLAN G1137, DECISIONS R7-M<m>). With owner admitted, `@follow` of a newly owned temporary selects its whole Temporary Place
     // (P itself, SPEC 3.6: exclusively writable), a valid target no lowering writes whole yet: the located limit, also parenthesized and
-    // for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case shares it. PLAN G1112 (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
+    // for an update (D-827); a let local's is not writable, the referent under `s is uniq` is, and a ref case shares it. PLAN G1112
+    // (labels from SPEC 3.5, 13.5.5, 13.7.2): an update of a Property with a custom accessor (`+=`, `++`, `--`)
     // locates its receiver once below the layer, as its assignment, its `@follow` and its concrete `uniq/P` twins do: valid under
     // `s is uniq` and, with owner admitted, through a `var` local; invalid through a ref case and through a parameter slot.
     // PLAN G1122 (labels from SPEC 3.4.3, 7.3.3, 9.6.1, 13.5.5): a receiver selected through several safe layers in either order
