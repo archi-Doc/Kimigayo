@@ -1503,7 +1503,8 @@ public sealed partial class MirBorrowsTest
 
     // The coverage table's rows (U3b): the 17 forms the first step's reading newly rejects (12 of PLAN G784's 13, pPlainViewBad, F2 unit
     // B's four) and pPlainFirstBad, the two P3 forms (invalid), the Ok twins and the valid views that must stay accepted, design review
-    // 1's B1 three and G667a's four (rejected as on dev), the typed controls, and the rows past a holder that U3c moves; and the
+    // 1's B1 three and G667a's four (rejected as on dev), the typed controls, and the rows past a holder that U3c moved (most valid
+    // again since S2-h3, FIRST A2); and the
     // implementation review's F1 rows: a reading Type with a part that is no raw Place beside a raw pointer whose pointee admits no
     // Loan (four valid forms, their control and invalid twins), a row whose pointee admits the argument, a row stating an Origin;
     // and its F2 rows: a safe reference or a handle beside a raw pointer, and a Place that is one alone; and PLAN G785's rows (the
@@ -1512,7 +1513,8 @@ public sealed partial class MirBorrowsTest
     // either kind (the owner's O-356 (a)), and a layer
     // hidden in the called function's Type parameter's binding adds no reach (SPEC 15.6.4). DECISIONS R4-M243's clauses (1) and (2): the first
     // step reads every layer of the input's key, one an argument holds by value (a Tuple element, an Option payload) and one beside a
-    // layer stating an Origin included, so SPEC 15.6.4's composition (twoLayers, punnedRef) holds there too.
+    // layer stating an Origin included, so it reads twoLayers' and punnedRef's layers there too; S2-h3 removes the call's
+    // store through a pointer of its own at such a layer (the rows FIRST A2 below).
     [Theory]
     [InlineData("fMixedPunChainBad", "fMixedPunChainBad: kk = 2; fMixedPunChainBad: var z: u8 = 5")] // I, PLAN G784
     [InlineData("qIntChainMixedBad", "qIntChainMixedBad: kk = 2")] // I, PLAN G784
@@ -1530,10 +1532,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("pPlainFirstBad", "pPlainFirstBad: kk = 2")] // I, a declaration's own layer (5.7 Calls, throughField)
     [InlineData("fPastLoanFreeBad", "fPastLoanFreeBad: kk = 2")] // I, F2 unit B
     [InlineData("qPastHopRawBad", "qPastHopRawBad: kk = 2")] // I, F2 unit B
-    [InlineData("kLoanHoldConvBad", "kLoanHoldConvBad: kk = 2")] // I, F2 unit B
+    [InlineData("kLoanHoldConvBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST B1a.
     [InlineData("xParamUntrackedBad", "xParamUntrackedBad: kk = 2")] // I, F2 unit B
-    [InlineData("fPastLoanFreeOk", "fPastLoanFreeOk: kk = 2")] // I, I by P3 (15.6.4, twoLayers)
-    [InlineData("kLoanHoldConvOk", "kLoanHoldConvOk: kk = 2")] // I, I by P3 (15.6.4, twoLayers)
+    [InlineData("fPastLoanFreeOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("kLoanHoldConvOk", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("xParamOk", "")] // V, must stay accepted
     [InlineData("sSpanOk", "")] // V, must stay accepted
     [InlineData("sHBufOk", "")] // V, must stay accepted
@@ -1547,7 +1549,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("zFnViewOk", "")] // V, must stay accepted
     [InlineData("zLeafViewOk", "")] // V, must stay accepted
     [InlineData("zBorrowAloneOk", "")] // V, must stay accepted
-    [InlineData("zBorrowMixBad", "zBorrowMixBad: kk = 2; zBorrowMixBad: var x3: raw/(raw/u8) = null")] // I, design review 1's B1; U3c adds x3's storage end (E may hold x3's Loan: an independent failure, Q13)
+    [InlineData("zBorrowMixBad", "zBorrowMixBad: kk = 2")] // I (`kk = 2`, design review 1's B1); `var x3` goes: V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("zPunReadBad", "zPunReadBad: kk = 2")] // I, design review 1's B1
     [InlineData("zRawMixBad", "zRawMixBad: kk = 2")] // I, design review 1's B1
     [InlineData("gPunReadPtrBad", "gPunReadPtrBad: kk = 2")] // I, G667a's (R)
@@ -1560,8 +1562,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("pPlainDeclBad", "pPlainDeclBad: kk = 2")] // I, typed: as dev
     [InlineData("pPlainDeclOk", "pPlainDeclOk: kk = 2")] // I, typed: as dev
     [InlineData("lChainH3Bad", "lChainH3Bad: kk = 2")] // I, past a holder: rejected from U3c (MirBorrowsTest.PastHolder)
-    [InlineData("qTwoHopBad", "qTwoHopBad: kk = 2")] // I, past a holder: rejected from U3c (MirBorrowsTest.PastHolder)
-    [InlineData("pPlainPastBad", "pPlainPastBad: kk = 2")] // I, past a holder: rejected from U3c (hp may hold the call's own pointer; 15.6.4's composition)
+    [InlineData("qTwoHopBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("pPlainPastBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("zEnumTupPtrOk", "")] // V, review F1: an Option part is no raw Place; the row raw/u8 stores only a u8
     [InlineData("zFnTupPtrOk", "")] // V, review F1: a Function part designates nothing
     [InlineData("zEnumTupMixOk", "")] // V, review F1: no storage the body does not own through the row raw/u8
@@ -1613,24 +1615,24 @@ public sealed partial class MirBorrowsTest
     [InlineData("jHidWholeScalarOk", "")] // V, as jHidWholeRefOk over owner Scalar bytes
     [InlineData("jGenCalleeBad", "jGenCalleeBad: kk = 2; jGenCalleeBad: var y: i32 = 5")] // I, a generic callee whose stepping row is shown
     [InlineData("jShowPartScalarBad", "jShowPartScalarBad: kk = 2")] // I, the stepping layers shown above the hidden one (its dependent `var y` record went with the A5 landing: DECISIONS Q13)
-    [InlineData("twoTupleSlotBad", "twoTupleSlot: y@follow = 5")] // I, DECISIONS R4-M243 clause (1): SPEC 15.6.4's twoLayers with the slot pointer held by value as a Tuple element (retained as a raw pointer argument is)
+    [InlineData("twoTupleSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("twoTupleSlotOk", "")] // V, its oneLayer twin (the next layer u8)
-    [InlineData("twoTupleTwoBad", "twoTupleTwo: y@follow = 5")] // I, two slot pointers in one Tuple, the second written through
+    [InlineData("twoTupleTwoBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("twoTuplePunBad", "twoTuplePun: y@follow = 5; twoTuplePun: let z: i32 = 0")] // I, punnedRef with the slot pointer as a Tuple element (its records as punnedRef's)
-    [InlineData("h1OptSlotBad", "optSlot: y@follow = 5")] // I, through an Option payload (5.7 Calls: a Type argument's layer)
+    [InlineData("h1OptSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1OptSlotOk", "")] // V
-    [InlineData("h1TupUniqSlotBad", "tupUniqSlot: y@follow = 5")] // I, an exclusive borrow held by value in a Tuple
+    [InlineData("h1TupUniqSlotBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1TupUniqSlotOk", "")] // V
     [InlineData("h1TupSharedOk", "")] // V, a shared borrow: no write past it
-    [InlineData("h1DispTupBad", "h1DispTup: y@follow = 5")] // I, the slot element displaced within cells (5.3; N4's row: the limit meets its label)
+    [InlineData("h1DispTupBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1DispTupOk", "")] // V
-    [InlineData("h1MixTupleBad", "mixTuple: y@follow = 5; mixTuple: var k: i32 = 0")] // I, DECISIONS R4-M243 clause (2): the layer without an Origin beside one stating an Origin is read as at a key of one kind (5.7 Calls decides per layer); k's storage end too
+    [InlineData("h1MixTupleBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1MixTupleOk", "")] // V
-    [InlineData("h1MixStaticBad", "mixStatic: y@follow = 5")] // I, the second element states `static`
-    [InlineData("h1Mix3Bad", "mix3: y@follow = 5")] // I, three kinds of part: an unstated raw layer, a `static` one, an exclusive borrow
+    [InlineData("h1MixStaticBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("h1Mix3Bad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("h1Mix3Ok", "")] // V
-    [InlineData("h1Mix3OnlyBorrowBad", "mix3B: y@follow = 5")] // I, the composition through the borrow element alone
-    [InlineData("xPairRawDeclBad", "xPairRawDeclBad: kk = 2")] // I, a by-value Tuple element's raw layer whose pointee's Case payload is a layer Slot states: the call may write its own pointer there and store spare through it (15.6.4; 5.7 Calls)
+    [InlineData("h1Mix3OnlyBorrowBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
+    [InlineData("xPairRawDeclBad", "")] // V by S2-h2/h3 (a raw layer without an Origin or an owning mark retains nothing a call stores through it), FIRST A2.
     [InlineData("xPairRawU8Ok", "")] // V, its twin: past s's layer the parameter's Type expression admits only a u8 (oneLayer)
     public void TheFirstStepReadsAtTheReadingPathsType(string form, string expected)
     {

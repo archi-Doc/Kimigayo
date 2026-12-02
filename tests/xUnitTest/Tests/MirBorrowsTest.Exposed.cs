@@ -4717,12 +4717,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("sPairBad", "sPairBad: kk = 2")] // I
     [InlineData("sTupElemBad", "sTupElemBad: kk = 2")] // I
     [InlineData("sArrElemBad", "sArrElemBad: kk = 2")] // I
-    [InlineData("sPtrPartOk", "sPtrPartOk: kk = 2")] // I by P3 (15.6.4's composition, twoLayers)
+    [InlineData("sPtrPartOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("sPtrPartBad", "sPtrPartBad: kk = 2")] // I
-    [InlineData("qTwoHopOk", "qTwoHopOk: kk = 2")] // I by P3
+    [InlineData("qTwoHopOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("fPunChainBad", "fPunChainBad: kk = 2")] // I, a pointer punned over w's bytes read on
     [InlineData("qPastHopU64Bad", "qPastHopU64Bad: kk = 2")] // I
-    [InlineData("qTupScalarReadOk", "qTupScalarReadOk: kk = 2")] // I, x.0 may hold the call's own pointer (15.6.4's composition; filed V before O-230)
+    [InlineData("qTupScalarReadOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("ePastScalarOk", "")] // V, past a raw/u8 layer only a u8 is stored (5.7 Calls)
     [InlineData("ePastScalarU64Ok", "")] // V, as ePastScalarOk over a u64
     [InlineData("ePastScalarBad", "ePastScalarBad: kk = 2")] // I, x used after
@@ -4775,7 +4775,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("storeSafeOk", "")] // V, a safe store of a constant
     [InlineData("intPastBad", "intPastBad: kk = 2")] // I; kk = 2 with G935's rule R (the storage past a parameter's raw layer without an Origin)
     [InlineData("intPastPunBad2", "intPastPunBad2: kk = 2")] // I; kk = 2 with G935's rule R
-    [InlineData("intPastComposedBad", "intPastComposedBad: kk = 2")] // I by 15.6.4's composition (twoLayers; O-230 Q2 (a)); kk = 2 since DECISIONS R4-M241's rule 4 (OwnPointer's pointee test deleted); intPastOk before
+    [InlineData("intPastComposedBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("ownerQBad", "ownerQBad: kk = 2")] // I; kk = 2 since C-370's landing (G935's rule R)
     [InlineData("ownerQOk", "")] // V
     [InlineData("intPastScalarOk", "")] // V, the control: w0 never punned, so it carries nothing
@@ -4785,13 +4785,13 @@ public sealed partial class MirBorrowsTest
     [InlineData("cpyReplOk", "")] // V, z = 5 replaces the Copy (15.6 Holders: completely replaced)
     [InlineData("replOk", "")] // V
     [InlineData("partWriteBad", "partWriteBad: kk = 2")] // I, a part write ends none (15.6 Holders)
-    [InlineData("rvPastU64HolderBad", "rvPastU64HolderBad: kk = 2")] // I (O-364 (a): v = t.0 carries t's Loans; 15.6.4's composition); kk = 2 since DECISIONS R4-M241's rule 4
-    [InlineData("rvPastU8OwnBad", "rvPastU8OwnBad: kk = 2")] // I (O-364 (a): a u8 own value at a u8 past layer); kk = 2 since DECISIONS R4-M241's rule 4
+    [InlineData("rvPastU64HolderBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("rvPastU8OwnBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvPastU8Ok", "")] // V, past a parameter's raw/u8 layer the u8 admits no raw/u8 own value (15.6.4's oneLayer)
     [InlineData("rvPastU8UniqOk", "")] // V
     [InlineData("rvPastU8UniqBad", "rvPastU8UniqBad: y@follow = 5")] // I, x itself receives v, which addresses t
-    [InlineData("rvCompRawBad", "rvCompRawBad: kk = 2")] // I, the composition with an Origin-carrying value (O-230 Q2 (a))
-    [InlineData("rvCompTupBad", "rvCompTupBad: kk = 2")] // I
+    [InlineData("rvCompRawBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("rvCompTupBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("rvCompRawOk", "")] // V
     [InlineData("rvTupPartSafeBad", "rvTupPartSafeBad: a = 2")] // I (15.6 Holders' Copy sentence as written, O-364 (a)): a Scalar part of a Loan-holding Tuple copied, the owner written, the Copy used
     [InlineData("rvTupPartSafeOk", "")] // V

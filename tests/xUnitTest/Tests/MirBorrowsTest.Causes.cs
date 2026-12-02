@@ -279,6 +279,9 @@ public sealed partial class MirBorrowsTest
     // `var h`'s record is A5's reading of a Chain row as chain(S) with no Type test (R4-M138, its rejected Type skip): _0 also carries
     // h@ref's Loan, whose Origin b mkC leaves free, so it is independent; SPEC does not require that record.
     [InlineData("chain-generic", "chainGen: var h = local@ref | chainGen: let local = 1 <- mkC(h2@ref)")]
+    // I (the record stays); S2-h3 removes its independent carrier (no call stores through a pointer of its own at a raw layer without an
+    // Origin), so it is derived again from the Refuted relation at mkE(h2@ref), as before G841c: a direct-to-derived move (Q13), FIRST A2.
+    [InlineData("chain-retention", "chainKept: var h2 = h@ref | chainKept: var h = local@ref | chainKept: let local = 1 <- mkE(h2@ref)")]
     [InlineData("f02fb5c218bc", "store: let local: i32 = 1 <- local@ref")]
     [InlineData("container-deep", "deep: let local: i32 = 1 <- local@ref")]
     [InlineData("3c4ffb8ea44b", ": let local: i32 = 1 <- local@ref")]
@@ -308,11 +311,9 @@ public sealed partial class MirBorrowsTest
     // its Origin is not Fixed, a local a call writes that is read later, an aggregate argument a call retains (fK and g526-agg-arg's
     // `.Some(v@ref)`, R4-M104), a call result read by part, a conflict with no Refuted relation, a report of one key both derived and
     // direct (one direct problem, R4-M96 per report), a Content or a Chain row's read through E, the storage the body does not own (B's
-    // read-through clause; one rule for both, R4-M138: Chain's read of E's state unmarked fails chain-through-e), and a Chain row's reads
-    // of whole holders into a result whose raw Field its Type states without an Origin, where the call may store the chain through its own
-    // pointer, so E keeps it (chain-retention; SPEC 5.7 Calls, 15.6.4; G841c, the owner's O-528 (a); a derived conflict before); a repair loses the
-    // conflict; a store through an equated slot into a Type parameter's
-    // part (`ref/T during a`: Fixed fails closed on an abstract part, R4-M132; PLAN G824 leaves it). Pins: each passes before.
+    // read-through clause; one rule for both, R4-M138: Chain's read of E's state unmarked fails chain-through-e); a repair loses the
+    // conflict; a store through an equated slot into a Type parameter's part (`ref/T during a`: Fixed fails closed on an abstract part,
+    // R4-M132; PLAN G824 leaves it). Pins: each passes before.
     [Theory]
     [InlineData("m-write", "w: x = 1")]
     [InlineData("m-write-var", "w: x = 1")]
@@ -341,7 +342,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("merge-derived-direct-v", "g: let local = 1")]
     [InlineData("content-through-e", "contentViaE: let local = 1")]
     [InlineData("chain-through-e", "chainViaE: var r = slot@follow@ref | chainViaE: let local = 1")]
-    [InlineData("chain-retention", "chainKept: var h2 = h@ref | chainKept: var h = local@ref | chainKept: let local = 1")]
     [InlineData("rv-guard-annot", "")]
     [InlineData("j-bad-v.r1", "")]
     [InlineData("m-store-v.r1", "")]
@@ -381,8 +381,8 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(["merge-two-paths-v"], shared);
         // R7-O1 H: j-bad's, m-write4's and 27e4888a2ae9's derived conflicts (F-H-9's class; 27e4888a2ae9's cause is the Refuted relation
         // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived), and rv-g-param-i's at x's storage end
-        // (PLAN G1549).
-        Assert.Equal(49, causes);
+        // (PLAN G1549), and chain-retention's since S2-h3 (FIRST A2).
+        Assert.Equal(50, causes);
     }
 
     // PLAN G824: pair-views-slot's one run covers both views (no view decides a check: m and w lie behind references, so no Drop has a
