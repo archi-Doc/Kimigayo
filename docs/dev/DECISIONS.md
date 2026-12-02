@@ -21531,6 +21531,9 @@ structure is recorded here by the unit that first implements it.
   - R7-P11a (2026-12-02, f048b5fe4c): `RequirementCalleeKoto.Self` and `.Contract` deleted
     (BU-220's amendment); U7's `Receiver` goes with P11b (P11-D stage 1), the class with its `RequirementStorage` with P11d (stages 2
     and 3, P11c merged into it; R7 plan revision 142, `design-p11d.md`).
+  - Progress (R7-P11d-2, 2026-12-03, Back; 534d8eb9b1): `SyntheticKoto` and `RequirementCalleeKoto` are deleted and FormattingKoto
+    has no Callee operation; a pinned call has no Method, its callee is its pin (R7-M210). EvaluatedKoto and FormattingKoto's
+    operand operations remain (R7-P11d-3a, 3b).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -34892,18 +34895,26 @@ Closure row of `MirCases.Branch`).
   - A pinned call (a creator's call: Ranges, Views, ObjectCreation, Interpolation, SelectedRequirements, Sequences' requirement
     entry) is an `InvocationKoto` whose `Method` is null (P11d-2): its callee is its pin (`CallTarget`, R7-M203), which carries the
     selected symbol, declaring Type, receiver, access fact, explicit Type arguments and, for a requirement call, the requirement group
-    (P11d-1). An unpinned synthesized member call (Indexers, PropertyCalls' accessor, Sequences' member entry and step) and a written
+    (P11d-1). An unpinned synthesized call (Indexers, PropertyCalls' accessor, Sequences' member entry and step) and a written
     call keep their Method; a written call's is its callee and lookup's target.
   - `Method` is the written callee's syntax and is null exactly for a pinned call; it is never a test of pinned-ness (the pin is). A
     reader that needs a callee, its Type arguments, group or kind reads the call's target (`CallTarget`); `CallEvaluation.Callee` is the
-    written callee or none. InvocationKoto.cs states this contract (P11d-2). A reader of a written-callee fact
+    written callee or none. InvocationKoto.cs states this contract (P11d-2). Its text: Method is the written
+    callee's syntax and is null exactly for a pinned call, which InvocationKoto's method-less constructor makes; any other
+    compiler-made call (an indexer's, a property accessor's, a loop's entry or step) keeps the callee it is built with. A reader reads the
+    pin or target (CallTarget), or a written-callee fact only when present (its name, publication, import environment, a record's site,
+    its text), or asserts a written callee where no pinned call reaches it; none tests `Method is null` to choose a path. `WriteTo`
+    prints a pinned call's arguments only. A requirement `for` entry's Subject Place is parented by its pinned call; no walker descends
+    from a synthesized call, so the census stands. A reader of a written-callee fact
     (publication, import environment, record site) reads it only when present; that is no test of pinned-ness (P11d-1: H5, H7b,
     `CalleeSite`). `CallTarget` holds the two fields inline in `CallPlan.Pin`: about +16 B per CallPlan, every call's, the frozen
     library's plans included, beside the 6 library requirement groups its plans keep past the freeze.
   - The call node stays the carrier of its state, records, plan and its `synthesizedCalls` row; its consumer reads it only through the
     consumer's slot or accessor (R7-M167) and `CallPlan.Of`'s row for the consumer's form. No record of a synthesized call changes
-    subject or location; a write's failure stays located at its written value (`BoundFormatting.Writes`, SPEC 22.10.3).
-  - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted (P11d-2); EvaluatedKoto and
+    subject or location; a write's failure stays located at its written value (a call pinned to Utf8Writer's
+    write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
+  - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
+    constructor (P11d-2); EvaluatedKoto and
     FormattingKoto's operand operations by R7-M213 (P11d-3).
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
