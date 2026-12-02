@@ -233,7 +233,7 @@ public sealed partial class Binding
     }
 
     // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
-    // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, above).
+    // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, a pinned one at a null pin Symbol, above).
     [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? SelectFromGroup(InvocationKoto call, Koto? callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
     {

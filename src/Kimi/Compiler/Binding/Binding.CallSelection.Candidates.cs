@@ -444,13 +444,16 @@ public sealed partial class Binding
             }
 
             var receiver = solution.Receiver;
-            if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method!)) is not (MemberAccessKoto or RequirementCalleeKoto or FormattingKoto { Operation: FormattingOperation.Callee } or SyntheticKoto))
+            // SPEC 9.5: an unqualified written Name never selects a member that needs a receiver. A pinned call has no written Name, so
+            // the rule does not apply to it (DECISIONS R7-M210).
+            var name = call.Method is { } written ? generic?.Identifier ?? KotoHelper.UnwrapParentheses(written) : null;
+            if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && name is not (null or MemberAccessKoto))
             {
                 return CandidateApplicability.Inapplicable;
             }
 
             var receiverSlot = receiver is null ? -1 : function.BoundSymbol!.ReceiverIndex;
-            var receiverPath = receiver is not null && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method!)) is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
+            var receiverPath = receiver is not null && name is MemberAccessKoto member && this.memberSelections.TryGetValue(member, out var selection) ? selection.Path : null;
             if (receiver is not null)
             {
                 if (receiverSlot < 0 || receiver.BoundType is not { } receiverType)

@@ -23,6 +23,12 @@ public sealed class InvocationKoto : ApplicationKoto
     {
     }
 
+    // A pinned call (the contract above): its creator writes its target on its plan before the call is bound.
+    internal InvocationKoto(Koto root, IReadOnlyList<Koto> arguments)
+        : base(root, null, arguments)
+    {
+    }
+
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Invocation;
 

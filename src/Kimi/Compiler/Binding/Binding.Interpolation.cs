@@ -79,13 +79,8 @@ internal sealed class BoundFormatting(Koto root)
             this.calls[index] = call = Create(arguments.Length);
         }
 
-        var callee = (FormattingKoto)call.Method!;
-        callee.BoundSymbol = target;
-        callee.BoundMeaning = null;
-        binding.ClearFailure(callee);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(target, declaringType, null, Unrestricted: false, plan.PinnedTypes(never ? [BoundType.Unit] : []), null); // SPEC 22.10.4: a Never write's Unit.
-        callee.BindingState = BindingState.Resolved;
         arguments.CopyTo((Koto[])call.ArgumentNodes);
         call.BindingState = BindingState.Unvisited;
         binding.ClearFailure(call);
@@ -94,7 +89,7 @@ internal sealed class BoundFormatting(Koto root)
         call.ErasedFunctionType = null;
         return call;
 
-        InvocationKoto Create(int count) => new(this.Root, new FormattingKoto(this.Root, FormattingOperation.Callee) { Parent = this.Root }, new Koto[count]);
+        InvocationKoto Create(int count) => new(this.Root, new Koto[count]); // A pinned call (DECISIONS R7-M210).
     }
 }
 

@@ -191,8 +191,7 @@ public sealed partial class Binding
         {
             if (pin.Symbol is null)
             {
-                this.Fail(call, BindingFailure.Internal); // A pin names a function (b4; BindCallCore's pinned entry).
-                return new(CallSelection.Selected, -1, 0, false);
+                return new(CallSelection.Selected, -1, 0, false); // A pin names a function (b4): BindCallCore's pinned entry records it.
             }
 
             (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M210: a pinned call's input is its pin (BindCallCore).
@@ -805,7 +804,7 @@ public sealed partial class Binding
         internal Koto? FailedPendingSignature;
         internal Koto? InvalidDeclaration;
 
-        // The node a callee-located record is at: the written callee, else the call, which has the span a pinned callee had.
+        // The node a callee-located record is at: the written callee, else the call (a pinned call has none, DECISIONS R7-M210).
         internal readonly Koto CalleeSite => this.Callee ?? this.Call;
 
         // Candidate `index`'s argument operations (stride OperationStride: each argument's, then the receiver's).
@@ -825,7 +824,7 @@ public sealed partial class Binding
         internal readonly Span<BoundOrigin> InputsOf(int index) => this.Inputs.AsSpan(index * this.InputSlots, this.InputSlots);
 
         // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
-        // (a pinned requirement callee's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
+        // (a pinned call's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
         internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
     }
 }
