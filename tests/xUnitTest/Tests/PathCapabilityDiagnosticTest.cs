@@ -673,14 +673,16 @@ public class PathCapabilityDiagnosticTest
     // the operand's, in a local's initializer too (NamesOperand's table), a case target `s/U` comparing U (8.14) and an operand's
     // selector layer the target does not mirror comparing its agreeing case (AgreeingCase), so the case route judges each complete case:
     // a valid program is accepted (pc1o and d4own: under `owner` v stores `ref/i32 during b`; d3o3, a case target whose Core holds the
-    // omission; d4oo, pc1rv, mct, n2, n2b), and an invalid one is the case route's TypeMismatch_Kd at the conversion (pc1, pc1l, pc1r1: under
+    // omission; d4oo, pc1rv, n2, n2b), and an invalid one is the case route's TypeMismatch_Kd at the conversion (pc1, pc1l, pc1r1: under
     // `ref` v stores `ref/(ref/i32 during b)`, and a written V must be exactly the stored Type, 13.5.6; pc1r, whose V names only the ref
     // case; pc1tl: `Option<ref/i32>` is no read Type, 3.5.3, so the ref case has no Identity, 13.5.3; mcti; c3, whose owner case borrows
     // with the omission open before its ref case fails). A case target's own outer Origin is the operation's (13.5.1, 8.14: d3o4 is
     // accepted); rc3-tbg, pr2p's borrow of the parameter itself, whose V's omission NamesOperand takes, is accepted; a decided difference
     // is the case route's TypeMismatch_Kd (d4ps). An omission no rule takes stays the located Unsupported_Kd at the target only where it
-    // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)), and an omission below a one-sided pair layer under a non-selector
-    // layer whose every case agrees (npr, npt: G<npc>), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd.
+    // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)), an omission below a one-sided pair layer under a non-selector
+    // layer whose every case agrees (npr, npt: G<npc>), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd,
+    // and a case target whose pair binder admits one Semantics, whose head (8.2.3) no Type represents yet (mct, valid: PLAN G1696,
+    // G1008; its acceptance is withdrawn by B's ruling on U8's ctv fix).
     // Outside a local the conversion supplies the same Origins (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk
     // keeps its TypeMismatch_Kd and aL its uniq case's InvalidAssignment_Kd.
     [Theory]
@@ -707,7 +709,7 @@ public class PathCapabilityDiagnosticTest
     [InlineData("    s is ref\n", "    keep(n@Option<ref/i32>)", "Unsupported_Kd: Option<ref/i32>")] // npr
     [InlineData("    s is owner or ref\n", "    keep(n@Option<ref/i32>)", "TypeMismatch_Kd: n@Option<ref/i32>")] // npo
     [InlineData("    s is ref\n", "    keep(p@Option<s/i32>)", "Unsupported_Kd: Option<s/i32>")] // npt
-    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)")] // mct
+    [InlineData("    s is owner\n", "    keep(o@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // mct
     [InlineData("    s is owner or ref\n", "    keep(o@s/Option<ref/i32>)", "TypeMismatch_Kd: o@s/Option<ref/i32>")] // mcti
     [InlineData("    s is owner\n", "    keep(x@s/Option<s/i32>)")] // n2
     [InlineData("    s is owner\n", "    keep(x@Option<s/i32>)")] // n2b

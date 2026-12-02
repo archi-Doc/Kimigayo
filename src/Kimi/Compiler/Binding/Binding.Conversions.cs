@@ -743,9 +743,14 @@ public sealed partial class Binding
         // target's.
         var general = TakesOperandOrigins(conversion) && !ExplicitAdaptationPlan.IsRawPointerForm(source, target);
         var direct = target;
-        var paired = target.Kind == BoundTypeKind.SemanticsApplication && TryPairLayer(target, out _, out direct);
+        var whole = target;
+        var paired = target.Kind == BoundTypeKind.SemanticsApplication && TryPairLayer(target, out whole, out direct);
         var compared = paired ? direct : target;
-        if (general && HoldsTargetOmission(target, conversion))
+
+        // SPEC 8.2.3 (PLAN G1696, G1008): a case target whose pair binder admits one Semantics has that Semantics as its head, which no
+        // Type represents yet, so its result `s/U` would meet that head at a fit as a mismatch. It takes no omission, and the guard below
+        // records the located Unsupported_Kd, until G1696 or G1008 lands (then the head reads, and the table takes it as any target's).
+        if (general && HoldsTargetOmission(target, conversion) && !(paired && this.AdmittedSemantics(whole, scope).IsSingle()))
         {
             if (this.NamesOperand(compared, source, conversion) is null)
             {
@@ -757,12 +762,12 @@ public sealed partial class Binding
             Complete(conversion.Right, target);
         }
 
-        // The general path's guard (PLAN G203 (1), G<ptr>, G<npc>): a target omission no rule took is the located Unsupported_Kd where it
-        // decides the verdict (OmissionDecides; the typed borrow arm's case guard is its second site, a selecting conversion) and the route
-        // that judges the conversion takes none: it selects, so the case route judges each case by Select's rows, taking nothing; or its
-        // written pair differs, which the general path judges as written, not per case. Elsewhere the route's own verdict stands: a case
-        // without an operation is its TypeMismatch_Kd, and a written pair that agrees is Identity with the omission inferred (a raw
-        // layer's Origin fit).
+        // The general path's guard (PLAN G203 (1), G<ptr>, G<npc>, G1696): a target omission no rule took, a one-Semantics case target's
+        // included, is the located Unsupported_Kd where it decides the verdict (OmissionDecides; the typed borrow arm's case guard is its
+        // second site, a selecting conversion) and the route that judges the conversion takes none: it selects, so the case route judges
+        // each case by Select's rows, taking nothing; or its written pair differs, which the general path judges as written, not per case.
+        // Elsewhere the route's own verdict stands: a case without an operation is its TypeMismatch_Kd, and a written pair that agrees is
+        // Identity with the omission inferred (a raw layer's Origin fit).
         var selects = TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _);
         if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructure(source, target))) &&
             this.OmissionDecides(source, target, conversion))
