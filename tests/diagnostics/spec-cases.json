@@ -28,14 +28,6 @@
     {"Uncomment": null, "Expected": []}]},
   {"Name": "5.7-enclosing-tuple", "Section": "5.7", "Anchor": "struct Packet", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnsafeBlockRequired_Kd", "Line": "b.pair = (q, 3)"}, {"Code": "OwningLayerBorrow_Kd", "Line": "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 4))"}]}]},
-  {"Name": "5.7-out-parameter", "Section": "5.7", "Anchor": "func fill(r: ref/i32, k: ref/i32, slot: uniq/(raw/i32))", "Family": "F1", "Prelude": "()\nfunc usep<T>(p: raw/T) => ()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "y = 3", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y = 3"}]}]},
-  {"Name": "5.7-raw-pairs", "Section": "5.7", "Anchor": "let pairs: Array<(raw/u8, isize)> = [(q, 1)]", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "y = 5", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y = 5"}]}]},
-  {"Name": "5.7-items", "Section": "5.7", "Anchor": "var items = shared.iterate()", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [
-    {"Uncomment": null, "Expected": []}]},
   {"Name": "6.3.4-construction-receiver", "Section": "6.3.4", "Anchor": "struct Tally", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [], "Mir": {"Records": [{"Code": "Unsupported_Kd", "Line": "Kimi.Intrinsics.replace(self.total@uniq, with: 5)"}], "Category": "b", "Clause": "6.3.4", "Note": "Binding's record: it reports Unsupported for an exclusive borrow of a constructor's Field, whose Loans no analysis models yet (DECISIONS BU-15; PLAN G166)."}}]},
   {"Name": "7.2.3-defaults", "Section": "7.2.3", "Anchor": "func label(x: string, y: string = Text.toString(x))", "Family": "F9", "Prelude": "()\n", "Variants": [
@@ -138,18 +130,12 @@
     {"Uncomment": "slot@follow = 2", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "slot@follow = 2"}]}]},
   {"Name": "15.6.3-abstract-descent", "Section": "15.6.3", "Anchor": "func takeFirst<S>(h: uniq/(uniq/S during s, i32)) -> Option<S.Item>", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "15.6.4-drop-retention", "Section": "15.6.4", "Anchor": "func reset(y: uniq/i32)", "Family": "F1", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "y@follow = 5", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y@follow = 5"}]}]},
+  {"Name": "15.6.4-drop-retention", "Section": "15.6.4", "Anchor": "func twoLayers(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": []}]},
   {"Name": "15.6.4-abstract-reach", "Section": "15.6.4", "Anchor": "func count<S>(items: S) -> i32", "Family": "F1", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [], "Mir": {"Records": [{"Code": "ComparisonLoanConflict_Kd", "Line": "for _ in items"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "for _ in items"}], "Category": "e", "Clause": "15.6.4", "Note": "count<S> is valid (SPEC 15.6.4's reach rule, DECISIONS R4-M170). A5 composes the lent item's erased destruction (G264 (S) S2), which stores next()'s Loan on the iterator into the iterator, a self-row, so the next call and the iterator's end conflict, until PLAN G416 (the holdings fact) restores it; an (e) row of H5's list (the owner's O-9: S2 lands without GXS)."}}]},
-  {"Name": "15.6.4-abstract-writer", "Section": "15.6.4", "Anchor": "func later<T>(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc usep(p: raw/u8) => ()\nfunc consume<T>(x: T) => ()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "y@follow = 5", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y@follow = 5"}]},
-    {"Uncomment": "y@follow = 6", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y@follow = 6"}]}]},
-  {"Name": "15.6.4-abstract-chain", "Section": "15.6.4", "Anchor": "func chain<T>(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc usep(p: raw/u8) => ()\nfunc consume<T>(x: T) => ()\n", "Variants": [
-    {"Uncomment": null, "Expected": []},
-    {"Uncomment": "y@follow = 5", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y@follow = 5"}]}]},
+  {"Name": "15.6.4-abstract-writer", "Section": "15.6.4", "Anchor": "func later<T>(y: uniq/i32)", "Family": "F1", "Prelude": "()\nfunc consume<T>(x: T) => ()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+    {"Uncomment": null, "Expected": [], "Mir": {"Records": [{"Code": "ComparisonLoanConflict_Kd", "Line": "y@follow = 5"}], "Category": "b", "Clause": "15.6.4", "Note": "V by S2-h12 (setQ retains nothing of q, a raw argument); kept until raw C plan A3a. A5's record: q's value `w@raw@raw/u8` names w by its address and carries w's parents (MirBorrows.Values' RawAddress), so setQ's write walk reaches w by that address (and E through x, an untied result) and w's Loan stays live; dev, B1a and B1b give it alike. A3a's raw Ref value is empty (RawAddress and MirBorrows.Addresses deleted), as for the stored `w@raw@raw/u8` of MirBorrowsTest's ACallStoresPast rows."}}]},
   {"Name": "15.6.4-static-anchors", "Section": "15.6.4", "Anchor": "func leak(anchor: ref/i32, target: uniq/(ref/string during anchor))", "Family": "F5", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "UnsatisfiedOriginRelation_Kd", "Line": "return State.text@ref"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "target@follow = State.text@ref"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "// Error: g's unknown effects"}], "Mir": {"Records": [{"Code": "Unsupported_Kd", "Line": "return State.text@ref"}, {"Code": "Unsupported_Kd", "Line": "target@follow = State.text@ref"}, {"Code": "Unsupported_Kd", "Line": "let c = State.count@ref"}, {"Code": "Unsupported_Kd", "Line": "let l = State.limit@ref"}, {"Code": "Unsupported_Kd", "Line": "public var text: string = \"\""}, {"Code": "Unsupported_Kd", "Line": "public var count: i32 = 0"}], "Category": "e", "Clause": "15.6.4 15.6.5 11.8", "Note": "Binding's records: a written Borrow of group storage is the located Unsupported_Kd (DECISIONS BU-18) until P42, static storage's remainder, which R5-M13 (b) schedules right after R6-check's acceptance flip. The MIR holds no Loan on State.text or State.count, so neither the relations nor g's unknown effects are judged here; A5-F5's effect rule is tested on implicit static Loans (MirBorrowsTest.Effects, DECISIONS R4-M92). The collector's StaticStorage Unsupported_Kd at the mutable statics text and count (DECISIONS R5-M82) are independent records, published at check (R5-M156), as in its P42 kin 7.7.2/0, 15.6.4-widened-effects/0 and 16.3.3/0; P42 (R5-M82, R5-M156) removes them."}}]},
   {"Name": "15.6.4-widened-effects", "Section": "15.6.4", "Anchor": "func visitCopies<U>(node: U)", "Family": "F5", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [

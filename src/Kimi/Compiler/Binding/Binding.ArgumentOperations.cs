@@ -462,8 +462,9 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 7.3, 9.6.1, 10.2: a receiver through a pair layer, projected to the base declaring its member as every receiver is, or one
-        // shared reference to its target at a fixed ref/U; an exclusive borrow of an owned argument keeps its explicit spelling (SPEC 15.1.5).
+        // SPEC 7.3, 9.6.1, 10.2: a receiver or a fixed ref/U argument through one pair layer (several are the through-layers row's
+        // below), a receiver projected to the base declaring its member as every receiver is; an exclusive borrow of an owned argument
+        // keeps its explicit spelling (SPEC 15.1.5).
         if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
@@ -510,29 +511,33 @@ public sealed partial class Binding
             return true;
         }
 
+        // SPEC 10.2, 7.3.3, 15.6.3: safe value-reference layers in any order (3.4.3: ref, uniq and qualifying pair layers, LayerBelow)
+        // ending in the parameter's referent yield one reference to it, contained in the layers and, unless one is shared, in those that
+        // reach the source (FollowOrigin, as ReceiverThroughLayers' read): shared at a fixed ref/U (10.2's row); exclusive for a Receiver
+        // Expression below several layers whose path and layers grant it (7.3.3's p@follow@uniq on the path of 3.4.3;
+        // ExclusivelyAcquirable), a denied one is the receiver arm's above. One stored uniq layer at uniq/U is the Reborrow below (PLAN
+        // G147 (2) (c)); one pair layer is TryPairReceiver's. A followed pair top layer publishes its admitted set (ImplicitPairAdmitted).
+        if (!explicitBorrow && !projected && !fixedPattern.NamesOpenSlot && this.LayerBelow(actual, scope) is { } below &&
+            (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(below) is not null)) &&
+            this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is not null &&
+            (layers > 1 || (target == SemanticsKind.Ref && actual.Semantics == SemanticsKind.Uniq)))
+        {
+            adapted = this.types.Reference(target, pattern.Components[0], this.FollowOrigin(source, actual, layers));
+            quality = ArgumentAdaptation.CrossSemanticsBorrow;
+            kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
+            if (recordPair && this.FollowablePair(actual, scope, out _) is { } admitted)
+            {
+                this.implicitPairFollows[source] = admitted;
+            }
+
+            return true;
+        }
+
         if (actual.SafeReferent is { } actualReferent)
         {
             if (!explicitBorrow && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], actual))
             {
                 return false; // SPEC 10.2: no implicit borrow of a reference slot.
-            }
-
-            if (!explicitBorrow && !projected && (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(actualReferent) is not null)) &&
-                !fixedPattern.NamesOpenSlot && this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
-                (target == SemanticsKind.Uniq
-                    ? layers > 1
-                    : layers > 1 || actual.Semantics == SemanticsKind.Uniq))
-            {
-                // SPEC 10.2, 7.3.3, 15.6.3: safe value-reference layers ending in the parameter's referent yield one reference to it,
-                // contained in the layers and, unless one is shared, in those that reach the source: shared at a fixed ref/U (10.2's row);
-                // exclusive for a Receiver Expression below several layers whose path and layers grant it (7.3.3's p@follow@uniq on the
-                // path of 3.4.3; ExclusivelyAcquirable, the mode ReceiverThroughLayers' recorded read takes), a denied one is the receiver
-                // arm's above. One stored uniq layer at uniq/U is the Reborrow below (PLAN G147 (2) (c)). The walk's Origin is the shared
-                // mode's fallback alone: the exclusive mode dereferences a concrete uniq top layer, so ReferentOrigin answers there.
-                adapted = this.types.Reference(target, pattern.Components[0], this.ReferentOrigin(source, actual, layers) ?? shared.Origin);
-                quality = ArgumentAdaptation.CrossSemanticsBorrow;
-                kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
-                return true;
             }
 
             if (target == SemanticsKind.Uniq && (actual.Semantics != SemanticsKind.Uniq || this.ReachedThroughShared(source)))
