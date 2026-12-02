@@ -678,7 +678,7 @@ public class PathCapabilityDiagnosticTest
     // parameter itself, whose V's omission NamesOperand takes, is accepted; a V the slot's pair layer governs takes its omissions where
     // NamesOperand decides, so a decided difference is the case route's TypeMismatch_Kd (d4ps), while a V without that layer is judged
     // per case (d4oo) and keeps an omission below it Unsupported_Kd (d4own). Outside a local the conversion supplies the same Origins
-    // (8.1.2, 15.4.2; DECISIONS R7-M<m>): d3o2 and d4psok are accepted, d4psk keeps its TypeMismatch_Kd, aL its uniq case's
+    // (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk keeps its TypeMismatch_Kd, aL its uniq case's
     // InvalidAssignment_Kd, and pr2op is pr2p's located Unsupported_Kd (PLAN G203 (4)).
     [Theory]
     [InlineData("    s is owner\n", "    take2(b, v@ref/(ref/i32))", "Unsupported_Kd: ref/(ref/i32)")] // pc1o

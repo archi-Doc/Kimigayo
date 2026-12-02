@@ -368,7 +368,7 @@ public sealed partial class Binding
     // 13.5.6, 15.6.3): its outer Origin, the operation's (13.5.1), fits that Origin at a covariant root (15.3.5), first. The shorthand's
     // and a typed borrow's are that Origin (identity); a written case target's omission (a Local row's variable, an open stand-in) gets
     // the row. That fit differs in the outer Origin only, so it is a row and never a failure, and the referent's fit is always judged
-    // (SPEC 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M<m>).
+    // (SPEC 23.1.2). A target with no outer Origin yet (a typed borrow's pattern, SuppressOuter) has none to fit (R7-M199).
     private bool FitsResult(ConversionBinding operation, BoundType operand, BoundType target, Koto value, out ComparisonFailure failure)
     {
         failure = default;

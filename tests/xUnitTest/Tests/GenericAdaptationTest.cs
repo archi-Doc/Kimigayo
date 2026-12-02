@@ -217,7 +217,7 @@ public class GenericAdaptationTest
     // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
     // bare target V, so its slot is covariant (SPEC 15.3.5; PLAN G1466): the local's region takes the init's Origin (15.3.6), the init
     // fits, and identOriginBad and uniqOriginBad fail at the adaptation alone. A safe case borrow's written target lives within the
-    // Origin the Borrow takes (SPEC 13.5.1, 13.5.6, 15.6.5; R7-M<m>): its escape is the relation at the return (caseBorrowEscapeBad,
+    // Origin the Borrow takes (SPEC 13.5.1, 13.5.6, 15.6.5; R7-M199): its escape is the relation at the return (caseBorrowEscapeBad,
     // caseReborrowEscapeBad), and within that Origin it holds in every case (caseBorrowLocalOk, caseBorrowCasesOk).
     public static TheoryData<string, string, string> IdentityRows => new()
     {
