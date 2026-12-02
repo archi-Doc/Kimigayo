@@ -17267,6 +17267,9 @@ its close)
     - Amended by R7-P11d-1 (2026-12-03, Back; c26a57d05f): a pinned requirement call's group is its pin's
       (`CallTarget.Requirements`, R7-M210), owned by its plan, so the family is a member access's again and
       `BindSelectedRequirement` no longer writes it; the library pass's groups released at the freeze are 30 again.
+    - Amended by R7-P11d-3a (2026-12-03, Back; 808f273a73): `propertyUpdateStorage` is deleted (no reader), and
+      `propertyUpdateInputs` is a Work family of `BoundType?`, a property update's destination Type written by
+      BindPropertyUpdate and read by the update's fit in the same pass, released at the freeze.
     - **`EnsurePassNode` stays for good** (B's B2a-2 ruling 5 and B2b ruling 8, the Front's C1 and C2 on C-403): its staged
       removal (ruling O3, B's ruling 2 of 2026-11-19, PLAN G1070, now closed) is withdrawn, since the frozen base never holds its
       five readers' families' library rows. By class: for a **released** family (`receiverOperations`:
@@ -34928,8 +34931,8 @@ Closure row of `MirCases.Branch`).
     subject or location; a write's failure stays located at its written value (a call pinned to Utf8Writer's
     write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
   - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
-    constructor (P11d-2); EvaluatedKoto and
-    FormattingKoto's operand operations by R7-M213 (P11d-3).
+    constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R7-M214.
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
   - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
@@ -34943,7 +34946,7 @@ Closure row of `MirCases.Branch`).
       the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
       formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
       P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
-      approval through K); R7-M213 states it.)
+      approval through K); R7-M214 states it.)
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
@@ -35078,6 +35081,24 @@ Replace with:
     sources of differing reference layers (a second fix for the one missing step-2 fact: Revision 1 kept J
     beside literals only, and t03 and e16, whose sources differ in reference layers, then gave `InternalInvariant_Kd`); clearing J only where a part awaits its call (`AwaitsCall` is recorded after the survey, and only where
     J is already null); a value-read loop of its own after `SelectCommonType` (a second copy of `BindWaitedSources`' late adaptation).
+- **R7-M213 A prepared operand is its call's published argument position, which its consumer supplies (R7-P11d-3a, R5-M9, I4)**
+  (2026-12-03, Back with the Middle's read; design `artifacts/units/r7p11/design-p11d-3a.md`)
+  - A creator's prepared operand (a range key's length of the receiver the selection evaluated, an update setter's computed value, an
+    owning interpolation's heap, adapter and write storage operand) is the argument at its call's prepared position,
+    `CallPlan.Evaluated`, which Binding fixes where it creates the call. MIR's call builder takes it from the expansion by that
+    position (`prepared`, one per call, located at the call's node); a missing, extra or out-of-range one is a located
+    InternalInvariant_Kd without recovery. HasFacts exempts that position from having a Source. A written operand stays given by its
+    node. `ExpansionPlan.Evaluated` is removed.
+  - An update setter's prepared operation has no Source (SPEC 13.7.1: the value has no syntax); which setter is prepared is the use's
+    published write role (IsWriteTarget), and its judgment covers the parts after the prepared position.
+  - The setter's synthesized input and the update's storage receiver row (`EvaluatedKoto`, `propertyUpdateStorage`) are deleted. Two
+    kinds of prepared operand keep a node until R7-M214 (R9's ArgumentPart, or (S)-op in R7): a range key's receiver, and
+    FormattingKoto's operands, of which an owning interpolation's are given by position and `$tryWrite`'s writer stays a located node
+    at Evaluated -1, the last node-keyed prepared operand.
+  - **Reason:** R5-M9; I4 already publishes the position for expansions; one key per meaning (a position for a prepared operand, a
+    node for a written one).
+  - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
+    `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
