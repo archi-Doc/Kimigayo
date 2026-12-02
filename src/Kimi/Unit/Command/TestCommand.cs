@@ -407,7 +407,8 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         }
 
         // A write's fault, a report's or a fault's record, is the command's (2), after the result it reports, so 130 and 3 keep precedence:
-        // its own record, unguarded, so a console that fails again ends the process (R9-M25), which bounds a record at two writes.
+        // one more record, unguarded: a second failure leaves Report to the enclosing catch, and a console that keeps failing ends the
+        // process (R9-M25), which bounds a Fault call at two writes.
         void Report(Action form)
         {
             try
