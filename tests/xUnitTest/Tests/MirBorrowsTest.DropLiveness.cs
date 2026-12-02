@@ -46,6 +46,28 @@ public sealed partial class MirBorrowsTest
             => $"    match packet\n        .Data(let d) if (label g: do\n            {Write(depth)}\n            exit to g true\n        ) => ()\n        _ => ()\n";
     }
 
+    // SPEC 5.2.1, 23.1.1 (raw-c A1, M3): a view whose only input is an own-step entry holds no Loan, so a holder past the bound keeping
+    // its pointer is no drop-live holder of a Loan, and a write replacing the owner records nothing: d, 40 deep, keeps the pointer p
+    // formed through b's own step, and `b@follow = …` replaces b's owning value, whether d's destruction uses p (owndtor: a Reader whose
+    // drop releases it, p entering it by a body write) or not (ownpast: a Tuple of the pointer).
+    [Theory]
+    [InlineData("owndtor", "")]
+    [InlineData("ownpast", "")]
+    public void AnOwnStepOnlyViewsDropPastTheBoundGivesNoRecord(string form, string expected)
+    {
+        const string Reader = "struct Reader\n    internal var p: raw/i32\n    public init(p: raw/i32) => self.p = p\n    drop\n" +
+            "        unsafe => Raw.release(self.p)\n";
+        var (declarations, setup, declaration) = form switch
+        {
+            "owndtor" => (Reader, "    var rd = Reader.init(p: null)\n    rd.p = p\n", $"let d = {Nested("rd@move", 40)}"),
+            "ownpast" => (string.Empty, string.Empty, $"let d = {Nested("p", 40)}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
+        };
+        var c = CompileDepthForm(Prelude + RawShapes + OwnStepShapes + declarations +
+            $"func f(b: uniq/Buf<i32>)\n    let p = b.data\n{setup}    {declaration}\n    b@follow = Buf<i32>.init(1)\n    return\n");
+        Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), "f").Select(static x => $"{x.Line} {x.Code}"));
+    }
+
     // SPEC 23.1.1, 23.1.2 (R4-M153's revision 2, implementation review 2's B2): where an unsupported part and a part past the bound meet at
     // one call's verdict, it gets one record, MirOutcome.Join's answer, the located Unsupported_Kd: putTwo's W reaches h, a Limit holder
     // (a stored raw layer a Type argument supplies, whose address was taken past the shared c: Z6's named limit R6.1; the layer over r's

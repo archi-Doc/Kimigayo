@@ -82,10 +82,10 @@ public sealed partial class InstanceCollectorTest
     // expression, written Type or conformance clause that forms the Type. A parameter's written Type within the height whose referent's
     // storage passes it (inlg: p's Outer<..> stores D12's Item past H; ictoru: Heir's base part; hfv41: L41<i32>'s layers, L0 conforming
     // to nothing) reaches no limit: no analysis forms the referent's storage of a parameter written and never read, beside a second such
-    // declaration in either order (q) or a caller passing the reference on (m). A1 deleted M1b's own-contract read, A5's storing rule,
-    // whose HoldsRaw walk formed it. Each program is accepted with no record and generated as a Library, every root body (p, q, use, m, t
-    // and main), with no record and no throw: no later former meets the refused instance silently. (MinimalEmissionTest.GeneratedBodies
-    // would also require a body of L0's virtual f, which no instance reaches, and an Application would generate main alone.)
+    // declaration in either order (q) or a caller passing the reference on (m). Each program is accepted with no record and generated as
+    // a Library, every root body (p, q, use, m, t and main), with no record and no throw: no later former meets the refused instance
+    // silently. (MinimalEmissionTest.GeneratedBodies would also require a body of L0's virtual f, which no instance reaches, and an
+    // Application would generate main alone.)
     [Theory]
     [InlineData("inlg", "", "")]
     [InlineData("inlg", "", "func q(y: ref/Outer<(D12<i32>.Item, i32)>) => ()\n")]

@@ -1740,12 +1740,11 @@ public sealed partial class MirBorrowsTest
 
     // Z5-R2 (SPEC 5.7 Reading and Writing a Field: an enclosing Tuple or fixed-array Place is read element by element, a Move reads the
     // layer's element; 15.6 Holders; 5.2.1 (3)): a Copy or Move read of the Place through no dereference carries its owner's own-step
-    // entry with the holder's Loans, and the local it fills carries it whole, so the owning value's or an ancestor's Move, exclusive Borrow
-    // or replacing write while the value is used records nothing (w1, ra5-ra8, ra14, rr5, rr6: the entry has no Loan, raw-c A1, M2), a
-    // write under the holder's Loan conflicts
-    // (ra2f, ra3f), and a Move of the enclosing Place departs nothing (ra1, rr7); no `self` in a Type argument, no entry (rr9). A
-    // reference stored beside the owner in the same root keeps its exact lender (rr1-rr4, rv3, rv5, ex1: the own-step entry exposes its
-    // owner's storage only). Labels from SPEC (Z5-R2 design, Revision 1 R1.4).
+    // entry with the holder's Loans, and the local it fills carries it whole, so the owning value's or an ancestor's Move, exclusive
+    // Borrow or replacing write while the value is used records nothing (w1, ra5-ra8, ra14, rr5, rr6: the entry has no Loan, raw-c A1,
+    // M2), nor does a Move of the enclosing Place (ra1, rr7), and a write under the holder's Loan conflicts (ra2f, ra3f); no `self` in a
+    // Type argument, no entry (rr9). A reference stored beside the owner in the same root keeps its exact lender (rr1-rr4, rv3, rv5, ex1:
+    // the own-step entry exposes its owner's storage only). Labels from SPEC (Z5-R2 design, Revision 1 R1.4).
     [Theory]
     [InlineData("ra1", "var b = Packet.init()|let t = b.pair|let m = b.pair@move|b.pair = (null, 2)|usep(t.0)|usep(m.0)", "")]
     [InlineData("ra2vf", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|usep(t.0)|y = 2", "")]
@@ -1778,9 +1777,9 @@ public sealed partial class MirBorrowsTest
     // Z5-R2's B1 (SPEC 5.7's Origin table: a `during self` pointer addresses storage the value holding the layer owns; 15.6 Addresses):
     // an own-step entry exposes its owner's storage, not its whole root, so a reference stored beside the owner in the same root keeps
     // its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w): q12's record is
-    // recovered and q12w, a valid program (Z5-F's t4c), records nothing; ex2 and ex2p leave the Unplaced limit. A plain
-    // address exposes the whole root (rv1: `tt.1@raw` may address the reference's own position), so rv1's read stays Unplaced and carries
-    // its parents rested (G1301 C): nothing conflicts while x is used, and the valid program is accepted.
+    // recovered and q12w, a valid program (Z5-F's t4c), records nothing; ex2 and ex2p leave the Unplaced limit. A plain address exposes
+    // the whole root (rv1: `tt.1@raw` may address the reference's own position), so rv1's read stays Unplaced and carries its parents
+    // rested (G1301 C): nothing conflicts while x is used, and the valid program is accepted.
     [Theory]
     [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "d")]
     [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "")]
@@ -1929,7 +1928,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("cy1", "")] // V (U1's named limit, a store cycle)
     [InlineData("cy1b", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: the cycle's span holds b's closed, direct candidate
-    [InlineData("cy1bv", "")] // V: cy1b's cycle, the write at b.plain disjoint from b.p.pair and departing no owner of the layer
+    [InlineData("cy1bv", "")] // V: cy1b's cycle, the write at b.plain disjoint from b.p.pair
     [InlineData("cyp", "ComparisonLoanConflict_Kd: h")] // I: CLC at `h@move`: p's store outside its cycle of borrows reaches x
     [InlineData("cypv", "")] // V: cyp with x dead at `h@move`
     [InlineData("lim1", "")] // V (U1's named limit, B1's)
@@ -1996,6 +1995,20 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(
             "cyo: h | cyw: k",
             string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal)));
+    }
+
+    // V16 (SPEC 5.2.1, 15.6 Addresses; raw-c A1, M3): a view that reads a `during self` layer N times has only own-step entries, which
+    // hold no Loan, so it runs no stratum: it makes no Loan set at any N (equal bytes), and the pre-pass's work grows linearly.
+    [Fact]
+    public void AnOwnStepOnlyViewRunsNoStratum()
+    {
+        const string Shape = "func shape(b: uniq/Buf<i32>)\n«N:    let p{0} = b.data\n»«N:    usep(p{0})\n»";
+        var runs = new[] { 32, 64, 128 }.Select(n => Measured(Prelude + RawShapes + Expand(Shape, n, 0))).ToArray();
+        long[] work = [.. runs.Select(static x => x.Work)];
+        long[] bytes = [.. runs.Select(static x => x.Bytes)];
+        output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}, bytes {string.Join(", ", bytes)}");
+        Assert.True(bytes[0] == bytes[1] && bytes[1] == bytes[2], $"bytes {string.Join(", ", bytes)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
     }
 
     // V16 (SPEC 15.6 Addresses; DECISIONS R4-M116): the address pre-pass walks a view's uses only where a raw Ref was issued or a projection

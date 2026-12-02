@@ -223,12 +223,12 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     // SPEC 23.1.1, 23.1.2 (DECISIONS R4-M153's revision 3): a walk's answer is the Join of its parts' outcomes, the same in every order of
     // a Tuple's components, an Array element's components and a struct's Fields. Beside a part past the bound (deep, a Tuple of i32
     // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes;
-    // MayNeedDrop, DECISIONS R7-M149: a string, whose release runs, and an abstract part, whose instance decides, true as the deep part
-    // alone is; the guard:
-    // an exclusive reference to a borrow, and a stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a
-    // Loan), and a Limit part outranks it (an abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a
-    // shared path, NamedLimit, in either order: gLimitP, gPLimit). The Loan answer (held) is decided by a borrow beside the deep part, and
-    // the deep part beside an i32 is Deep alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
+    // MayNeedDrop, DECISIONS R7-M149: true where a part decides, a string, whose release runs, or an abstract part, whose instance
+    // decides, or where a Type stays past the bound, the deep part alone at 40; the guard: an exclusive reference to a borrow, and a
+    // stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a Loan), and a Limit part outranks it (an
+    // abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a shared path, NamedLimit, in either order:
+    // gLimitP, gPLimit). The Loan answer (held) is decided by a borrow beside the deep part, and the deep part beside an i32 is Deep
+    // alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
     [Theory]
     [InlineData(40)]
     [InlineData(10)]

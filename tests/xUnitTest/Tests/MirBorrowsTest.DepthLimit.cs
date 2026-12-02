@@ -103,8 +103,8 @@ public sealed partial class MirBorrowsTest
     private const string UnclassifiedPin = "func deep(n: Nest<ref/i32 during a>)\n    let r = n@ref\nfunc unborrowed(n: Nest<ref/i32 during a>)\n    let r = 1\n" +
         "func made()\n    var y = 1\n    let n = Nest<ref/i32>.init(value: y@ref)\nfunc unlent(x: ref/i32)\n    let n = Nest<ref/i32>.init(value: x)\n";
 
-    // The own-step rows' program (problem r2's a6-own): views whose only Loan-free input is an own-step entry (ownLimitLocal, ownDeep),
-    // and DeepBuf's init.
+    // The own-step rows' program (problem r2's a6-own): views whose only Loan-free input is an own-step entry (ownLimit, ownLimitLocal,
+    // ownDeep, ownWriteThrough), and DeepBuf's init.
     private const string OwnStepPin = """
         struct DeepBuf
             internal var data: raw/i32 during self
@@ -153,8 +153,9 @@ public sealed partial class MirBorrowsTest
     // Problem r2 §3 (design review 1, B3 and N3): no record where no check rests on a part past the bound: a5-w's twin at depth 10; p5,
     // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return, shallow
     // (Store's drop, an Array, or an integer's storage end, PLAN G1549) or past the bound (deepAtReturn). A view whose only Loan-free
-    // input is an own-step entry produces nothing, so no check rests on the bound in it (raw-c A1, M3: ownLimitLocal's call, ownDeep's
-    // write and call, DeepBuf's init's call `Nest<i32>.init(value: 1)`; SPEC 5.2.1 gives the view no Loan).
+    // input is an own-step entry produces nothing, so no check rests on the bound in it (raw-c A1, M3: ownLimitLocal's call, ownLimit's
+    // with the owner a parameter, ownDeep's write and call, DeepBuf's init's call `Nest<i32>.init(value: 1)`; SPEC 5.2.1 gives the view
+    // no Loan), and a write through the owner's reference replacing it while the view is used records nothing (ownWriteThrough, M2).
     [Theory]
     [InlineData("a5-w-10", "")]
     [InlineData("p5", "")]
@@ -163,8 +164,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("arrAtReturn", "")]
     [InlineData("flatAtReturn", "")]
     [InlineData("deepAtReturn", "")]
+    [InlineData("ownLimit", "")]
     [InlineData("ownLimitLocal", "")]
     [InlineData("ownDeep", "")]
+    [InlineData("ownWriteThrough", "")]
     [InlineData("init", "")]
     public void NoCheckRestingOnTheBoundGivesNoRecord(string form, string expected)
         => Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
@@ -381,7 +384,7 @@ public sealed partial class MirBorrowsTest
         "p6" => ($"func f() -> i32\n    var value = 42\n    let r = value@ref\n    let d = {Nested("0", 40)}\n    value = 99\n    return 0\n", "f"),
         "shallowAtReturn" or "flatAtReturn" or "arrAtReturn" or "deepAtReturn" => (Prelude + RawShapes + OwnStepShapes + DepthStores, form),
         "made" or "deep" => (Prelude + UnclassifiedPin, form),
-        "ownLimitLocal" or "ownDeep" or "init" => (Prelude + RawShapes + OwnStepShapes + OwnStepPin, form),
+        "ownLimit" or "ownLimitLocal" or "ownDeep" or "ownWriteThrough" or "init" => (Prelude + RawShapes + OwnStepShapes + OwnStepPin, form),
         _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
     };
 

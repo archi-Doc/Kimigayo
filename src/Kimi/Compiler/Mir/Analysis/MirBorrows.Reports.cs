@@ -10,12 +10,12 @@ namespace Kimi.Compiler.Mir;
 // a destruction's own hold, R3), an activation's reservation, the static Field an effect met and, inside an inline default copy, the
 // default's operation (Evaluated) with the outermost omitting call as subject (D13); the limit records, through the one recorder Limit
 // (R4-M153): a located Unsupported_Kd where the stratum classifies nothing, and OwnershipDepthLimit_Kd where a check's verdict rests on
-// a part past a walk's bound, a conflict only the drop tier gives at its drop-live holder's declaration (Report, Ended); one per failure, recorded where its check fails (one check's facts met
-// at its one verdict are joined first, MirOutcome.Join), so independent checks at one subject keep their own records (SPEC 23.1.2);
-// InternalInvariant_Kd at a Value call whose declared signature does not number its operands (G136) and where E holds what a check found
-// but no store of the body put it there (Found). Every rejection but a limit record is recorded through
-// AddProblem(code, requirement, subject, facts): a Loan conflict through Found(code, found, via, at, reservation, effect), keyed by what
-// the check found, A5-F9's template rules (MirBorrows.Defaults) with their parameter.
+// a part past a walk's bound, a conflict only the drop tier gives at its drop-live holder's declaration (Report, Ended); one per failure,
+// recorded where its check fails (one check's facts met at its one verdict are joined first, MirOutcome.Join), so independent checks at
+// one subject keep their own records (SPEC 23.1.2); InternalInvariant_Kd at a Value call whose declared signature does not number its
+// operands (G136) and where E holds what a check found but no store of the body put it there (Found). Every rejection but a limit record
+// is recorded through AddProblem(code, requirement, subject, facts): a Loan conflict through Found(code, found, via, at, reservation,
+// effect), keyed by what the check found, A5-F9's template rules (MirBorrows.Defaults) with their parameter.
 // Must not decide a conflict (MirBorrows.Checks), derive a requirement from a code, or apply a derived-problem rule (MirReport's).
 internal sealed partial class MirBorrows
 {

@@ -1025,10 +1025,11 @@ public sealed partial class RetentionTest
 
     // SPEC 8.2.3 ("All Type checking in the scope treats identical Types as one Type"; the meaning does not depend on the spelling of
     // premises), 15.6.4 (PLAN G986): a function's declared record takes its own Types as its premises make them, so it is the record of
-    // the twin spelling the identified Types alike: y kept
-    // under `T is V` (P1), by a handed `mk: (E) -> U` (Rb) and a writer `set: (uniq/U, E)` (K9's) under `T is U`, inside a nested Type,
-    // through a premise giving a nested form and a second premise, and under a method's `V is T`, its own Type identified with its
-    // enclosing Type's (the scope chain); under `T is raw/u8` the raw layer t's referent holds (untied). The identity an associated Type's requirement supplies (`associate Item is V`) and a premise on a projection keep y alike.
+    // the twin spelling the identified Types alike: y kept under `T is V` (P1), by a handed `mk: (E) -> U` (Rb) and a writer
+    // `set: (uniq/U, E)` (K9's) under `T is U`, inside a nested Type, through a premise giving a nested form and a second premise, and
+    // under a method's `V is T`, its own Type identified with its enclosing Type's (the scope chain); under `T is raw/u8` the raw layer
+    // t's referent holds (untied). The identity an associated Type's requirement supplies (`associate Item is V`) and a premise on a
+    // projection keep y alike.
     // Fail-before on 7c258a4f50: each premised record but the associated Type's kept only `0 Content` (the method's `0 Content, 1 Content`,
     // the raw row `own {0 Content}, reached {0 Content}`).
     [Theory]
