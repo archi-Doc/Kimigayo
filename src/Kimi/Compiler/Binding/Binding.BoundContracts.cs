@@ -131,7 +131,7 @@ public sealed partial class Binding
         BoundType? own = null;
         if (generic is not null)
         {
-            generic.Identifier!.BoundSymbol = declaration;
+            generic.Identifier.BoundSymbol = declaration;
             generic.Identifier.BindingState = BindingState.Resolved;
             own = this.BindTypeList(generic.TypeArguments, scope, context.Nested, BoundTypeKind.Constructed, declaration);
             if (own is null)

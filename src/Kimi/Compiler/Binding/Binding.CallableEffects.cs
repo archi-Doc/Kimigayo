@@ -215,8 +215,9 @@ public sealed partial class Binding
             var subject = substituted.Subject!;
             var receiver = substituted.Mask == SemanticsMask.Ref ? SemanticsKind.Ref : substituted.Mask == SemanticsMask.Uniq ? SemanticsKind.Uniq : SemanticsKind.Owner;
             var at = use;
-            var written = KotoHelper.UnwrapParentheses(use is InvocationKoto invocation ? invocation.Method : use);
-            if (written is GenericsKoto generic && fact.Subject?.Symbol is { Slot: var slot } &&
+            // A written generic callee's Type argument locates the use; a pinned call has no written callee (DECISIONS R7-M210).
+            if ((use is InvocationKoto invocation ? invocation.Method : use) is { } written && KotoHelper.UnwrapParentheses(written) is GenericsKoto generic &&
+                fact.Subject?.Symbol is { Slot: var slot } &&
                 (uint)slot < (uint)generic.TypeArguments.Count && generic.TypeArguments[slot].BoundType is { } argumentType &&
                 ReferenceEquals(this.ContractType(argumentType, scope), subject))
             {

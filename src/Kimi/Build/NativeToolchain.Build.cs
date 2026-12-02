@@ -254,7 +254,8 @@ internal static partial class NativeToolchain
     // the cancellation (killed, its exit awaited, the cancellation rethrown) and when this process ends (kill-on-close); its hidden
     // console leaves Ctrl+C to this process. Its reports reach report in order after its exit; its failure is rethrown as the
     // toolchain's IOException with its message, which the caller renders once, as an in-process failure. A start's failure is
-    // JobProcess's (a toolchain failure); any other exit, or a line outside the form, is an InvalidOperationException (a fault).
+    // JobProcess's (a toolchain failure naming Kimi.exe, not this directory: PLAN G1652); any other exit, or a line outside the form,
+    // is an InvalidOperationException (a fault).
     private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
         using var child = new JobProcess(Path.Combine(AppContext.BaseDirectory, "Kimi.exe"), ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);

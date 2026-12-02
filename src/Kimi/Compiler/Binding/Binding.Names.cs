@@ -14,7 +14,7 @@ public sealed partial class Binding
     // those arguments. It is resolved here and selected as a value, or against the fixed expected call signature.
     private BoundType? BindExplicitReferenceName(GenericsKoto reference, BindingScope scope)
     {
-        var name = reference.Identifier!;
+        var name = reference.Identifier;
         this.BindNodeCore(name, scope, null);
         if (name.BindingState != BindingState.Resolved || name.BoundSymbol is not { Kind: BindingSymbolKind.Function } group)
         {
@@ -137,7 +137,7 @@ public sealed partial class Binding
                     return null;
                 }
 
-                if (group.Single is { } single && this.LacksRequirementSubject(node, single))
+                if (group.Single is { } single && LacksRequirementSubject(group.Requirements, single))
                 {
                     return this.FailUnselected(node, BindingFailure.MissingName); // A group of one is its selection (N1-13 B3).
                 }
