@@ -817,6 +817,7 @@ public sealed partial class Binding
         BoundType?[] adapted,
         SlotSet settled)
     {
+        var writes = false;
         for (var i = 0; i < payload.Length; i++)
         {
             var source = ((InvocationKoto)use).ArgumentNodes[i];
@@ -843,12 +844,12 @@ public sealed partial class Binding
             this.acquisitionFailure = null;
             var completed = fit == CandidateApplicability.Error ? null : this.PropagateBound(source, type) ?? this.BindNode(source, scope, type);
 
-            // SPEC 5.7, 23.1.2: the layers admit what the bound payload puts in them, a failed part being no evidence (NonNullAtLayers), so
-            // the payload's own failure does not hide another layer's record; a refused layer is a relation problem that leaves the
-            // construction Resolved (JudgeHolderAccess).
-            if (this.HoldsHolder(stored))
+            // SPEC 5.7 Writing a Field, 23.1.2 (DECISIONS R7-M195): the construction writes each payload's layers, so one putting a pointer
+            // in a layer makes it need an unsafe context (JudgeHolderWrite at the construction, its first such payload deciding), a failed
+            // part being no evidence (NonNullAtLayers).
+            if (!writes && this.HoldsHolder(stored))
             {
-                this.JudgeHolderAccess(stored, source, source);
+                writes = this.JudgeHolderWrite(stored, source, use);
             }
 
             if (completed is null || this.PartFailed(source) ||

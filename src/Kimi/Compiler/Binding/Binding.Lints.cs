@@ -358,8 +358,9 @@ public sealed partial class Binding
         return order != 0 ? order : (y.Root?.SyntaxId ?? 0).CompareTo(x.Root?.SyntaxId ?? 0);
     }
 
-    // SPEC 5, 4.3.4, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
-    // arithmetic, noinit, or one of the node's calls whose selected target is an unsafe function (the requirement is checked after
+    // SPEC 5, 4.3.4, 5.7, 7.6: whether an operation needs an unsafe context: forming a raw Place (IsRawRoot), pointer
+    // arithmetic, noinit, a write putting a pointer in an owning raw layer (HolderWrite: an `=`, a Case construction or a Field's
+    // initializer), or one of the node's calls whose selected target is an unsafe function (the requirement is checked after
     // selection); null while Binding has not resolved an expression, whose need is then unknown.
     private bool? RequiresUnsafe(Koto node)
     {
@@ -368,7 +369,8 @@ public sealed partial class Binding
             return node is ExpressionKoto or NoInitKoto ? null : false;
         }
 
-        if (node is NoInitKoto || IsRawRoot(node) || (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
+        if (node is NoInitKoto || IsRawRoot(node) || HirTables.HolderWrite(node) ||
+            (node is BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.PlusEquals or KotoKind.MinusEquals } arithmetic &&
             arithmetic.Left.BoundType is { IsPointer: true }))
         {
             return true;

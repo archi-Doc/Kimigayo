@@ -182,7 +182,11 @@ public sealed partial class Binding
         }
 
         var bound = this.BindNode(binary.Left, scope, context);
-        var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind == KotoKind.Equals ? bound : this.UpdateOperand(binary, binary.Left, bound);
+        // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): the source of a write to an owning raw layer's Place, or an enclosing one, is a
+        // `raw/T`, no fit by Origins applying: its destination Type is the Left's read Type with no Origin at the layers (ReplaceHolder).
+        var holder = kind == KotoKind.Equals && bound is not null ? this.HolderPlace(binary.Left) : null;
+        var left = !assignment ? this.ReadReferent(binary.Left, bound) : kind != KotoKind.Equals ? this.UpdateOperand(binary, binary.Left, bound)
+            : holder is null ? bound : this.ReplaceHolder(holder, bound!, null);
         // SPEC 15.1.6 (R7-E4 rulings 8, 9, 15): an `=` that names a reference binding's mode (ReferenceBindingAssignment's one decision: an
         // `=` to a non-reassignable binding, whatever the value) records it ahead of the value's fit; an `=` to a reassignable one is a
         // rebind, bound and judged below as any `=`. An update names the mode at its destination check, its route judged below.
@@ -209,8 +213,8 @@ public sealed partial class Binding
         right = !assignment || shift ? this.ReadReferent(binary.Right, right) : right;
         // SPEC 13.7.1, 13.7.2, 23.1.2: whether the destination admits the write reads the target only, never the value, and the route and
         // the value's fit read no verdict of it, so each is judged whatever the other gave, its records beside the other's, in the Types a
-        // located target has (DesignatesDestination); a refused node keeps no Type. SPEC 5.7: a write admits a `during self` layer's Place
-        // only with null at every layer, which the value decides (JudgeHolderPlace).
+        // located target has (DesignatesDestination); a refused node keeps no Type. SPEC 5.7: a write that puts a pointer in an owning raw
+        // layer needs an unsafe context, which the value decides (JudgeHolderWrite).
         var refused = assignment && bound is not null &&
             (!this.CheckDestination(binary, binary.Left, bound, scope) || (kind != KotoKind.Equals && !this.FitsUpdateResult(binary, binary.Left, bound)));
         if (refused && !located)
@@ -218,9 +222,9 @@ public sealed partial class Binding
             return Complete(binary, null);
         }
 
-        if (!refused && assignment && bound is not null && kind == KotoKind.Equals)
+        if (!refused && holder is not null)
         {
-            this.JudgeHolderPlace(binary.Left, binary.Right, binary);
+            this.JudgeHolderWrite(holder, binary.Right, binary);
         }
 
         // SPEC 13.3.4: a decision made without the right's Type, over a left that is Never (it fits the right) or missing (the right's own
@@ -233,8 +237,7 @@ public sealed partial class Binding
         var result = decision.Failure != BindingFailure.None ? this.FailOperator(binary, binary, decision)
             : left is null || right is null ? Complete(binary, null) : this.CompleteBinary(binary, left, right, scope, decision);
         // An admitted typed target's failure recorded since its destination check is its value's fit, and an update completed without a
-        // Type or failure rests on an operand (Undecided): the Holder record fails no node, and a reference binding's mode record returns
-        // above.
+        // Type or failure rests on an operand (Undecided): a reference binding's mode record returns above.
         SetUndecidedPlacement(binary, undecided: !refused && left is not null && Undecided(binary));
         return refused ? Complete(binary, null) : result;
     }
@@ -288,8 +291,7 @@ public sealed partial class Binding
     // SPEC 13.7.1, 3.4, 15.1.5: the one destination check of an assignment, compound assignment, increment or decrement, run once the
     // operands and route have bound, whatever they gave: the target is located with write permission under the path, `let`/`var` and
     // Property permissions. It reads the target, never the value's Type. A write whose code is a reference binding's mode
-    // (ReferenceBindingAssignment's one decision, SPEC 15.1.6) records it. An update of a `during self` layer's Place or an enclosing one
-    // is the allowlist's (JudgeHolderPlace; SPEC 5.7).
+    // (ReferenceBindingAssignment's one decision, SPEC 15.1.6) records it.
     private bool CheckDestination(Koto operation, Koto target, BoundType type, BindingScope scope)
     {
         if (!this.ValidPropertyWritePath(target, scope))
@@ -310,11 +312,6 @@ public sealed partial class Binding
         {
             this.FailWrite(operation, target);
             return false;
-        }
-
-        if (!write)
-        {
-            this.JudgeHolderPlace(target, null, operation);
         }
 
         return true;
