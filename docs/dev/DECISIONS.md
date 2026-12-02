@@ -33403,6 +33403,7 @@ Closure row of `MirCases.Branch`).
     BindCaseAdaptation selects with and the local's declaration resolves (R4-M112), as before.
     NamesOperand takes a target omission from the operand. Where it takes none (a reinterpretation), the local's declaration
     resolves the variable, as before.
+    - Amended by R7-M199 (PLAN G1691): a case target's per-case outer Origin lives within the Origin the case Borrow takes; FitsResult fits it to SlotOrigin (a class 1 before: owed-rv-esc2l).
     - `HoldsTargetOmission` (renamed from `HoldsTargetStandIn`) is the domain of three readers below the target's outer layer:
       the pointer step, the case-selecting routes' guard and the result survey (`IndependentTargetType`).
     - In a local, the survey therefore gives no evidence where a Local variable lies below a target's outer layer: in a typed
@@ -33763,6 +33764,7 @@ Closure row of `MirCases.Branch`).
   - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
     reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
     borrow beside NamesOperand (R7-M176's rejection, G1553-14).
+  - Amended by R7-M199 (PLAN G1691): a safe borrow's row also fits the result's outer Origin to SlotOrigin at a covariant root, before the referent's exact fit.
 - **R7-M181 SPEC 10.8.1's fixed-binding check is a query of the call's own pipeline, which a group that already is its answer
   does not ask; the reference switch and `FixCallSlots`' bool go** (2026-11-29, 2026-12-01; Back; R7-P3 e, e2 and d3,
   `artifacts\units\r7p3\design-e2.md` d3) SPEC 10.1, 10.4, 10.5.4, 10.8.1, 8.3.3. Supersedes in part R7-M40 (the re-trial's
@@ -34010,8 +34012,8 @@ Closure row of `MirCases.Branch`).
     (g2) have no public-layer observer: their join is decided before Bind ends, so `AwaitingOf` answers from bound sources on the head
     and on each mutant (measured; I2D1-8 withdrew S4 (A)'s premise), and no reader reads the fact in between (G399 latent). g1b, g1f,
     g1 and g2 are records rows. **Removal condition** (I2D1-4, widened by I2D1-8): the first unit that reads Awaiting between such a
-    binder and the join's decision adds the row that tells the head from the mutant at that site (candidate: R7-P3 a2-3, through
-    `AwaitsPosition`). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
+    binder and the join's decision adds the row that tells the head from the mutant at that site (the first named candidate, R7-P3 a2-3, through
+    `AwaitsPosition`, reads it at neither site, R7-M197; no candidate is named). The unit that fixes PLAN G1632 moves w1_do and g1b_do, site 1's only observer, so it also adds a site-1 row that tells the head from the mutant (I2D1-10).
   - **Rejected:** J as an `InferCtxt` Type variable with IntLiteral/FloatLiteral kinds (no snapshot covers a join; a union decides
     membership by binding, which step 2's whole comparison forbids, R2.1; every reader of a literal-pending J is answered by the
     literal node itself: LiteralDefault, PartDefault, FitsInputLiteral, FitsLiteralPart, AwaitsFor's Literal row); a stored step
@@ -34317,6 +34319,28 @@ Closure row of `MirCases.Branch`).
     to B2's and B3's Unknown rows, pointer-free referents included (`temp\g1615p\forViewWriteVar`, `matchRefWriteVar` gain
     `Unsupported_Kd`; G1615-6); a lend-only gate (a per-form arm); a per-level Holds (the address's level is the definition's
     `lent`).
+- **R7-M197 The waiting completion reads what its join awaited as JoinFormation publishes it, once before the take and once after
+  its republication; it decides no waiting itself** (Back, 2026-12-02; R7-P3 a2-3, `artifacts\units\r7p3\design-a2-3.md`;
+  behaviour-preserving) SPEC 10.5, 10.5.1, 14.9.2, 3.2.1.
+  - Rule: `CompleteAtSelectedParameters` takes the argument's join through the survey's unwrap (`ControlFlowExpression`) and reads,
+    before `TakeWaiting`, whether the join awaited its position (`AwaitsPosition(join)`, which answers `AwaitingOf`, R7-M189).
+    A join still Waiting after the take that awaited its position before it (Never, Literal or Call: for example the anonymous
+    functions among its results, BU-43) is decided again after the call's republication (`DecideTaken`, now beside its one caller
+    in `Binding.ArgumentKinds.Completion.cs`): re-probed under its call's argument probe while it still awaits, else decided as a
+    root. A join that awaited nothing (its call alone kept it waiting, as `ConflictWaits` or `WaitsForItsCall` can) is left to CP,
+    which binds it at the selected parameter's Type through DecideWaiting's `SetTarget`. An argument with no join reads nothing.
+  - I2D1-4: a2-3 reads Awaiting only at the call's completion, before the take and after site 1, never between a Case
+    construction's take (site 2) or BindWaitedSources' step 3 (site 3) and that join's DecideWaiting. A call bound inside those
+    windows reads only its own argument joins, which are never the held parts there. So R7-M189's removal condition stays open.
+  - Deleted: DecideTaken's own unwrap (the caller's join is passed in); the structural Awaiting walk over every non-join argument
+    before the take.
+  - Guards: w1_p and w1x_p, w1 and w1x in parentheses (`AJoinsTargetAndWhatItAwaitsAreFormedOnce`), guard the caller's unwrap:
+    without it w1x_p loses the join's `TypeMismatch_Kd` for a `NoApplicableOverload_Kd` at the call.
+  - **Rejected:** WC setting the join's Type to the selected parameter's Type in place of `TakeWaiting` and `DecideTaken` (R7-P3
+    design-core §3 (2), `BindNode(join, scope, T)` in WC). At a slot F the parameter Type is S (`WaitingContexts`), and the waiting
+    callable binds F (SPEC 10.5), so the join's anonymous functions would be fitted at S rather than at their distinct Closure
+    Types (3.2.1, 14.9.2 step 4): w1x would be accepted. Also, T is final only after the waiting re-trial, and CP already binds the
+    join at T through DecideWaiting's `SetTarget`, R7-M189's one writer.
 - **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
   Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
   G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
@@ -34383,6 +34407,46 @@ Closure row of `MirCases.Branch`).
     Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
     inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
     the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
+- **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
+  closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
+  `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
+  supplies, a pair layer's included, is the AdaptationTarget row's open stand-in, never the definition proof's: the operation's,
+  the target's own outer Origin (each case's, which BindCaseAdaptation selects with, as the Local row's variable in a local), and
+  the operand's where TakesOperandOrigins holds (NamesOperand takes it). One predicate, `SuppliesOrigin` (Binding.Conversions.cs,
+  beside TakesOperandOrigins), is read by the row and by CompleteOrigins' definition-proof route; `IsOperationOrigin` is
+  IsTargetOmission's former exclusion, unchanged. The stand-in lives within the Origin the Borrow takes by R7-M199 (without it, a
+  stand-in has no lower bound: owed-rv-esc2 would be accepted, so the two land as one commit). Another omission keeps the row's
+  located `Unsupported_Kd`, and another pair layer's the definition proof, until every target takes the operand's Origins (U8
+  widens SuppliesOrigin; the route's AdaptationTarget clause then becomes the position kind). Moves: d3o2, d4psok and nbr accepted;
+  d4psk and nbrk keep only their `TypeMismatch_Kd`; pr2op's `TypeMismatch_Kd` and `MissingOriginBinding_Kd` become pr2p's located
+  `Unsupported_Kd` (G203 (4)); an invalid case target loses the false `MissingOriginBinding_Kd` beside its own record (aL and uqp:
+  `InvalidAssignment_Kd`; aU2: `CallReservationConflict_Kd`; fld-esc, a case target in a Field initializer: its Field Type's
+  `MissingOriginBinding_Kd` and the temporary's `ComparisonLoanConflict_Kd`; owed-rv-esc2 and aE: the escape's relation record, as
+  `a@s`). Rejected: the uniform position kind (AdaptationTarget beside Local and Result in CompleteOrigins), which also sends a pair
+  layer no conversion supplies to the row's `Unsupported_Kd` (nb, `keep(o@Option<s/i32>)` with `s is owner or raw`, accepted on
+  dev: a support reduction); SuppressOuter for a case target (the formation judgment still finds no slot); the operand's SlotOrigin
+  for a written case target (R7-M176's rejected option); calling the row and falling back to the definition proof
+  (try-then-fallback).
+- **R7-M199 A safe case borrow's result lives within the Origin the Borrow takes: FitsResult fits its outer Origin**
+  (2026-12-02; Back, Binding; R7-P9 U9 with U9a, PLAN G1691; Major, an acceptance mover, the Middle's A5 consent; designs
+  `artifacts\units\r7p9\design-u9a.md`, `design-u9.md`) SPEC 13.5.1, 13.5.6, 15.3.5, 15.6.3, 15.6.5.
+  - Rule: FitsResult (R7-M184's table) fits a safe Borrow's result in two parts. First, the target with its outer Origin replaced
+    by `SlotOrigin(value)` is fitted against the target at a covariant root. Then the referent is fitted exactly. The first fit
+    relates only the outer Origin, which is the operation's (13.5.1), whatever forms it; it is a row, never a failure, so the
+    referent's record stands alone (23.1.2).
+    - The shorthand and the typed case route form it as `SlotOrigin` (identity, no row).
+    - A written case target's omission, a Local row's variable (R4-M112, R7-M176) or the AdaptationTarget row's open stand-in
+      (R7-M147, R7-M198), gets the row `SlotOrigin outlives X` at the operand.
+    - An original `s/T` target carries the binder's `o` (BU-27), so a Borrow of a local at it is Refuted
+      (`inner(x@(s/T), 2)`: `UnsatisfiedOriginRelation_Kd`; the valid form is the shorthand `x@s`).
+    - A target with no outer Origin yet has none to fit: a typed borrow's pattern (SuppressOuter).
+  - Object Borrow rows keep the target's Origin (PLAN G1692, U9b).
+  - Rejected:
+    - identity for the written target (R7-M176's rejection);
+    - one covariant walk of the whole borrow (it relaxes 13.5.6's exact referent);
+    - an invariant root (SPEC 15.3.5 makes a safe borrow covariant in its outer Origin, and no rule asks for
+      `X outlives SlotOrigin`; cv-var, a `var` that later takes a shorter borrow, stays accepted under the covariant root);
+    - a clause in the case route (one form's clause).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -34435,7 +34499,7 @@ Closure row of `MirCases.Branch`).
     R7-M40) → RK (`ClassifySelection`, `SelectBest`, with `StrictBest` in `Binding.CandidateEvaluation`) → dispatch of
     `InvalidDeclaration` → CO (`CheckCallShapeContracts` over every candidate's columns, SPEC 7.4.4) → dispatch of RK's other
     kinds → WC (`CompleteSelected`: `SolveSelected` with `CheckDefaulted`, `CompleteAtSelectedParameters` and the waiting
-    re-trial; I2's `Awaiting` fact from a2-3) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
+    re-trial; I2 d1's `Awaiting` fact, read through `AwaitingOf` by a2-3, R7-M197) → FB and CP (`PublishSelected`: the selected candidate's judgments, then the row's
     plan kind; for an inferred construction target SPEC 10.8.1's check becomes a query of the same pipeline in e2). A query
     (`SelectAt` with no publication, under `BeginSelectionQuery`) runs SV to RK.
   - **Open-header rule (BU-79's rule W).** A trial, every fit and the candidate set's measure read a candidate's input through
@@ -37588,6 +37652,14 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     "every stamp the run made current on a library object or base store turns Frozen") names the release (Binding.Passes.cs).
     R8-M55 is unchanged: the release runs inside the freeze (`Families.Freeze`), before the seal, so "a frozen one is read, never
     bound again" and "after the seal no compilation writes a frozen library object" hold as written.
+  - Amended by PLAN G1684 (b-freeze, 99f86d0056; B's freeze diagnosis, `artifacts/units/raw-c/freeze-diagnosis.md`): "`FreezeLibrary`'s
+    clause alone decides it" holds, but the clause counts no list: `FreezeLibrary` runs the per-record steps on every library pass
+    while its tables stand (`ReportFailures`, which runs `ReportOutsideIssues`, then `ReportNonFailingRecords`), takes what they
+    published (`DiagnosticOwner.TakeLocated`) and is refused exactly when that or the library module's syntax list
+    (`HasSyntaxRecords`) holds a record. The enumerated clause (issues, derived issues, non-failing records, the siteless refusal)
+    was a second copy of "which records a pass left" and missed SPEC 5.7's Origin records at a Resolved node (R7-O1 H,
+    `5230ca5793`), which only `ReportOutsideIssues` publishes (Q17 class 1, latent). The Rejected "second test of "the library has
+    records"" holds as written.
 - **R8-M54 The interners' two levels (R8-L1 U4; PLAN G949 Stage 2)** (Back, 2026-11-19; Major, identity in Stage 1; U4's design
   `back\notes\l1-s2\u4-design.md` §4, 5.7 and 7b.3, its review ACCEPT WITH CONDITIONS (`review-u4.md`), the implementation review
   ACCEPT WITH NOTES (`review-u4-impl.md`), B's rulings `rulings-u4.md`; the Front's consent on C-380 (23:27); C-380 F3 (a)-(c), F4;

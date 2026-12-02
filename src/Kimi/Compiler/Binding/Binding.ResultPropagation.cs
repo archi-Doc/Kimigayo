@@ -339,24 +339,6 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 10.5.1 (DECISIONS BU-43): a call's waiting join that awaited its position for the anonymous functions among its results, which
-    // its call completed (TakeWaiting) and republished (PublishAwaiting), decides again: with nothing else awaiting, at once with no
-    // expectation, as a join none of whose sources supplies a candidate (the sources holding them are Deferred, so its Type is formed
-    // part by part and they take it), its call then fitting it as a bound argument; otherwise under its call's argument probe, where its
-    // one formation fails it at once when those functions, now typed parts, conflict, and else it waits for its call again. False when
-    // it fails, on which the call rests.
-    private bool DecideTaken(Koto argument)
-    {
-        if (ControlFlowExpression(argument) is not { } join || this.WaitingResult(join) is null)
-        {
-            return true;
-        }
-
-        return this.AwaitsPosition(join)
-            ? this.BindIndependentArgument(argument, this.ConstraintScope(join)) is not null || this.WaitingResult(join) is not null
-            : this.BindNode(join, this.ConstraintScope(join), null) is not null;
-    }
-
     // SPEC 14.9.2 (DECISIONS BU-43): a result target that waited for its position is decided when its position binds it, honouring
     // the outcome it has: judged by its root as a Conflict, it binds its waited sources at the Type its position decided (none without
     // one) and fails at itself, its own record; as Dependent, it binds them so and rests on its cause (SPEC 23.1.2: their own records

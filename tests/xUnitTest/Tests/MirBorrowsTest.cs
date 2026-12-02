@@ -3370,12 +3370,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    inner11(x@(s/T), peek(x@ref))
+                    inner11(x@s, peek(x@ref))
                 func p139d<s/T>(p: s/T, item: T) -> ()
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    let a = x@(s/T)
+                    let a = x@s
                     let k = peek(x@ref)
                     inner11(a, k)
                 func pN3<s/T>(p: s/T) -> ()

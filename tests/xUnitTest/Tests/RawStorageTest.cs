@@ -364,7 +364,7 @@ public class RawStorageTest
     [InlineData("()", "b.pair = nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.data = 5", "TypeMismatch_Kd: 5")]
     [InlineData("()", "b.arr = [nope, shared]", "UnsatisfiedOriginRelation_Kd: b.arr = [nope, shared] | UnresolvedBinding_Kd: nope")]
-    // Q13 rule W (DECISIONS R7-M<m>, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
+    // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
     [InlineData("()", "unsafe => b.data += nope", "UnsatisfiedOriginRelation_Kd: b.data += nope | UnresolvedBinding_Kd: nope")]
     // A Case payload's layers are judged over its failed parts as a write's are: a non-null source at a layer beside a failed part keeps
     // its record, a failed part at the layer gives none.

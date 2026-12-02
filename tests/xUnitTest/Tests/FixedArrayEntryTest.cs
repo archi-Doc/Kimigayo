@@ -63,8 +63,9 @@ public class FixedArrayEntryTest
         => MirTargetSide.Check(MinimalEmissionTest.Analyze(source), (code, new SyntaxLocation(at)));
 
     // A defect pin, not a rule: an exclusive Subject through `uniq/(uniq/...)` is valid (SPEC 14.6.2, 3.4.3) but stays
-    // NoApplicableOverload_Kd at the loop, for fixed arrays and Arrays alike. Removal condition: PLAN G179 (selection through reference
-    // layers) accepts the form and re-points this row to its run.
+    // NoApplicableOverload_Kd at the loop for a fixed array, whose entry is the requirement call (an Array's member entry is accepted,
+    // ReferenceLayerAdaptationTest). Removal condition: PLAN G179 (selection through reference layers) accepts the form and re-points
+    // this row to its run.
     [Fact]
     public void AnExclusiveSubjectThroughTwoExclusiveLayersIsStillRejected()
         => MirTargetSide.Check(MinimalEmissionTest.Analyze(UniqUniq), (DiagnosticCode.NoApplicableOverload_Kd, new SyntaxLocation("for v in uu => v@follow += 1")));
