@@ -1933,7 +1933,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("ist", "Unsupported_Kd: b")] // I: CLC at `b@move`; h holds x's value
     [InlineData("vst", "")] // V: ist with h dead at `b@move`
     [InlineData("rbc3v", "")] // V: a Reborrow chain, x dead at `b@move`
-    [InlineData("vws", "UnsatisfiedOriginRelation_Kd: b.data = fresh")] // I by the Origin relation (fresh states no `during`), an independent record
+    [InlineData("vws", "UnsafeBlockRequired_Kd: b.data = fresh")] // I by SPEC 5.7 h31 (a write of a non-null source to an owning raw layer's Place outside an unsafe context), an independent record
     public void AnUnplacedReadInATablingViewCarriesItsParentsRested(string id, string records)
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
 

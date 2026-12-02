@@ -168,9 +168,11 @@ public sealed partial class Binding
     // else, so selection never depends on them; each limit is its owner's decision. An implicit Borrow of a static root (BorrowsStaticRoot)
     // fails the input, before its Origin fit, whose relations then record nothing at the node, as a written Borrow's are never judged
     // (BorrowFailure). Otherwise a Reborrow whose supplied Type `supplied` no one Type carries (BareReborrowLimit on `read`, the Type the
-    // operation adapted) is the bare Reborrow rule's limit, recorded beside its Resolved source (RecordLocatedLimit), so every other case's
-    // verdict stands (SPEC 8.15.2). A refused acquisition's operation is not final, so its limits are never judged: each reader of the
-    // channel takes the refusal first (ExpectedAdaptation, Enums, ValueCalls; R7-M95 E4a-4). True when the input fails.
+    // operation adapted) is the bare Reborrow rule's limit, recorded beside its Resolved source (RecordBeside), so every other case's
+    // verdict stands (SPEC 8.15.2), and an implicit exclusive Borrow (a receiver's, SPEC 7.3) of an owning raw layer's Place is J4's
+    // record beside it (SPEC 5.7; RecordOwningLayerBorrow), its fit judged. A refused acquisition's operation is not final, so its limits
+    // are never judged: each reader of the channel takes the refusal first (ExpectedAdaptation, Enums, ValueCalls; R7-M95 E4a-4). True
+    // when the input fails.
     private bool JudgeSelectedInput(Koto source, ArgumentOperationKind kind, SemanticsKind mode, BoundType? read, BoundType? supplied)
     {
         if (this.BorrowsStaticRoot(source, kind, mode))
@@ -181,7 +183,11 @@ public sealed partial class Binding
 
         if (kind == ArgumentOperationKind.Reborrow && this.BareReborrowLimit(source, read, supplied))
         {
-            this.RecordLocatedLimit(source, source.Span);
+            this.RecordBeside(source, BindingFailure.Unsupported, [LocatedFact(source, source.Span)]);
+        }
+        else if (kind == ArgumentOperationKind.Borrow && IsExclusive(mode))
+        {
+            this.RecordOwningLayerBorrow(source, source);
         }
 
         return false;

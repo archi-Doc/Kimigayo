@@ -53,14 +53,15 @@ group DictionaryStorage
     /// Returns the address of the key in the slot that starts at `slot`, with the provenance and authority of `slot`.
     ///
     /// - safety: `slot` starts a slot in the slot storage of a `Dictionary<K, V>`.
-    internal unsafe func keyAt<K, V>(slot: raw/u8) -> raw/K => (slot + 16)@raw/K
+    internal unsafe func keyAt<K, V>(slot: raw/u8) -> raw/K
+        unsafe => return (slot + 16)@raw/K
 
     /// Returns the address of the value in the slot that starts at `slot`, with the provenance and authority of `slot`.
     ///
     /// - safety: `slot` starts a slot in the slot storage of a `Dictionary<K, V>`.
     internal unsafe func valueAt<K, V>(slot: raw/u8) -> raw/V
         let alignment = alignmentOf<V>()
-        return (slot + (16 + Storage.stride<K>() + alignment - 1) / alignment * alignment)@raw/V
+        unsafe => return (slot + (16 + Storage.stride<K>() + alignment - 1) / alignment * alignment)@raw/V
 
     /// Returns the byte offset of the slot `link` names, a nonzero link of slot storage whose stride is `stride`. A
     /// link is a slot index + 1 and names a slot below `used`, and the allocation holds `used * stride` bytes (the

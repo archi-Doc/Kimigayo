@@ -299,7 +299,7 @@ public sealed partial class Binding
         }
 
         var path = this.PathAt(at);
-        return path.Dereferences is null ? at.Through : this.ReplaceHolder(prefix, path.Origin);
+        return path.Dereferences is null ? at.Through : this.ReplaceHolder(prefix, prefix, path.Origin);
     }
 
     // SPEC 5.7 (C-189): a key's path dereference, PathOrigin's values: none at a root, else what its last dereferenced layer gives.

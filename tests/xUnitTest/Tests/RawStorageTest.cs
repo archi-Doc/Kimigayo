@@ -12,9 +12,10 @@ namespace XunitTest;
 // nothing, and placed values leave the storage only through raw Place Take or relocation (SPEC 5.2).
 public class RawStorageTest
 {
-    // SPEC 5.6's Buffer and BufferView: a `during self` Field filled by a claim in the constructor and read through each borrow.
+    // SPEC 5.6's Buffer and BufferView (S1 h30): a `during self` Field written in an unsafe context in the constructor, with no claim, and
+    // read through each borrow.
     internal const string Buffer = "public struct Buffer<T>\n    internal let data: raw/T during self\n    internal var length: isize\n    let capacity: isize\n" +
-        "    public init(capacity: isize)\n        unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)\n        self.length = 0\n        self.capacity = capacity\n" +
+        "    public init(capacity: isize)\n        unsafe => self.data = Raw.allocate<T>(capacity)\n        self.length = 0\n        self.capacity = capacity\n" +
         "    public func push(self: uniq/Self, value: T)\n        require self.length < self.capacity else => $abort(\"Buffer is full\")\n" +
         "        unsafe => Raw.initialize(self.data + self.length, value@move)\n        self.length += 1\n" +
         "    public func get(self: ref/Self, index: isize) -> ref/T\n        require 0 <= index and index < self.length else => $abort(\"Index out of range\")\n" +
@@ -261,8 +262,9 @@ public class RawStorageTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 5.6, 5.7: Buffer's storage is its own (`during self`): the constructor's claim, drop's reads and Take, and the reads through a
-    // shared or exclusive receiver; BufferView reads `buffer.data` through `source`, so its Field needs no claim.
+    // SPEC 5.6, 5.7, E12 (S1 h30, h31; DECISIONS R7-M195): Buffer's storage is its own (`during self`): the constructor's write in an
+    // unsafe context with no claim (class 1: an Origin relation error before C1a), drop's reads and Take, and the reads through a shared
+    // or exclusive receiver; BufferView reads `buffer.data` through `source`, so its Field needs no claim.
     [Fact]
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
@@ -286,69 +288,135 @@ public class RawStorageTest
     public void ABufferKeepsTheLoansOfWhatItHoldsAndLends(string body, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + "func inspect<T>(value: T) => ()\nfunc f()\n" + body));
 
-    // SPEC 5.7: a constructor states the stored Origin; an unstated pointer needs the claim. The write Binding rejects for its value's
-    // Origin fit still places a value derived from that failure (DECISIONS R5-M195), so A1 records nothing at it or at the constructor
-    // (Q13: the two dependent UninitializedPlace_Kd went).
-    [Fact]
-    public void AConstructorFillsSelfStorageWithAClaim()
-        => Assert.Equal(
-            ["UnsatisfiedOriginRelation_Kd: Raw.allocate<i32>(1)"],
-            RawPointerSyntaxTest.Records("struct B\n    internal let data: raw/i32 during self\n    public init() => self.data = Raw.allocate<i32>(1)"));
-
-    // SPEC 5.7 (DECISIONS R4-M105, OQ-R1 (a); R4-M110): through no dereference, except through `self` in the constructors and drop of
-    // the Type whose inline storage holds the layer, a `during self` layer's Place admits reads (a Move included), shared borrows and
-    // writes of null only, and an enclosing Tuple or fixed-array Place is read, written and borrowed as the layer's Place is, element by
-    // element (R4-M117 item 6). Every other write, an exclusive borrow, also a receiver's implicit one (SPEC 7.3), and a non-null Case
-    // payload is an Origin relation error, one record each. A Move of an enclosing Place is a read the allowlist does not judge; it Moves
-    // the whole Place, the layer's element included (SPEC 13.5.3, 15.1.2), so only a whole write restores it. Since the MIR
-    // decides acceptance (R6-check H5), its records on these Binding-rejected programs are published beside Binding's (DECISIONS
-    // R5-M184, until A6's 2g-1; H3b T51, class 4). R7-O1 H (B4: a relation problem leaves the access Resolved, so A5 reaches it; Q13
-    // rule 3): at an update, G1301 C removes PQ-10's read limit (DECISIONS R7-M129), and the rested Loan of the update's borrow, which
-    // the update stores back into the layer, meets b's drop, so A5's located Unsupported_Kd stands at `var b` beside the relation
-    // record; a Copy or Move of an enclosing Place carries its owner's own-step entry (Z5-R2) and a borrow of a layer's
-    // Place or an enclosing one issues its Loan (Z5-R1's R-B), each with no mark, so the relation record of an exclusive borrow or of a
-    // write of a Copy stands alone, as does the conflict of the Move beside a shared one; the restore `b.data = fresh` after `b.data@move`
-    // reinitializes the Place (SPEC 15.1), so b1's two MovedPlace_Kd, read through the failed write's Opaque node, were false records
-    // (removed, Q13).
+    // SPEC 5.7 Writing a Field, E14 (h31, h47; DECISIONS R7-M195): a constructor's write of a pointer to its owning layer needs an unsafe
+    // context and no claim, its source fitting the layer's raw/T; outside one it is UnsafeBlockRequired_Kd at the write (class 4: the
+    // Origin relation record at the source went with the rule that reported it). The write stays Resolved, so A1 records nothing.
     [Theory]
-    [InlineData("()", "b.data = fresh", "UnsatisfiedOriginRelation_Kd: b.data = fresh")]
-    [InlineData("()", "b.data = shared", "UnsatisfiedOriginRelation_Kd: b.data = shared")]
-    [InlineData("()", "unsafe => b.data += 1", "Unsupported_Kd: var b = Block.init() | UnsatisfiedOriginRelation_Kd: b.data += 1")]
-    [InlineData("()", "let w = b.data@uniq", "UnsatisfiedOriginRelation_Kd: b.data@uniq")]
-    [InlineData("()", "b.pair = (fresh, 1)", "UnsatisfiedOriginRelation_Kd: b.pair = (fresh, 1)")]
-    [InlineData("()", "b.pair = (b.data, 1)", "UnsatisfiedOriginRelation_Kd: b.pair = (b.data, 1)")]
-    [InlineData("()", "b.arr = [null, fresh]", "UnsatisfiedOriginRelation_Kd: b.arr = [null, fresh]")]
-    [InlineData("()", "let q = b.pair\n    b.pair = q", "UnsatisfiedOriginRelation_Kd: b.pair = q")]
-    [InlineData("()", "b.pair.0 = fresh", "UnsatisfiedOriginRelation_Kd: b.pair.0 = fresh")]
-    [InlineData("()", "b.arr[1] = fresh", "UnsatisfiedOriginRelation_Kd: b.arr[1] = fresh")]
-    [InlineData("()", "let w = b.pair.0@uniq", "UnsatisfiedOriginRelation_Kd: b.pair.0@uniq")]
-    [InlineData("()", "let c = Cell.Some(fresh)", "UnsatisfiedOriginRelation_Kd: fresh")]
-    [InlineData("()", "let c = Cell.Two((fresh, 1))", "UnsatisfiedOriginRelation_Kd: (fresh, 1)")]
-    [InlineData("self.inner.data = fresh", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data = fresh")]
-    // SPEC 5.7 (DECISIONS R4-M105, BU-24; PLAN G1119): only `self` of the layer's own holding Type is exempt, so in an outer Type's
-    // constructor or drop a nested layer, at any depth, reads with no Origin, which fits no `during self` position of the outer Type;
-    // in the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer does not fit.
-    // R7-O1 H (B4: the write stays Resolved, so A6 reaches the constructor).
-    [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
-    [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.inner.data")]
-    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsatisfiedOriginRelation_Kd: self.mid.inner.data")]
+    [InlineData("struct B\n    internal let data: raw/i32 during self\n    public init() => self.data = Raw.allocate<i32>(1)", "UnsafeBlockRequired_Kd: self.data = Raw.allocate<i32>(1)")]
+    [InlineData(
+        "struct Allocation\n    let data: raw/u8 during self\n    init(pointer: raw/u8)\n        unsafe => self.data = pointer\n    drop\n        unsafe => Raw.release(self.data)\n" +
+            "    public unsafe func adopt(pointer: raw/u8) -> Allocation\n        return Allocation.init(pointer: pointer)",
+        "")]
+    public void AConstructorFillsSelfStorageInAnUnsafeContext(string source, string records)
+    {
+        string[] expected = records.Length == 0 ? [] : [records];
+        Assert.Equal(expected, RawPointerSyntaxTest.Records(source));
+    }
+
+    // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195; B's p1): a method's write through its `uniq/Self` receiver puts a pointer in the
+    // layer in an unsafe context, its source a raw/u8 with no claim (class 3: the Origin relation record was false).
+    [Fact]
+    public void AMethodWritesItsLayerInAnUnsafeContext()
+        => Assert.Empty(RawPointerSyntaxTest.Records(
+            "struct Grow\n    var data: raw/u8 during self\n    public init() => self.data = null\n    drop\n        unsafe => Raw.release(self.data)\n" +
+            "    public func grow(self: uniq/Self)\n        let memory = Raw.allocate<u8>(8)\n        unsafe\n            Raw.release(self.data)\n            self.data = memory\n" +
+            "func use()\n    var g = Grow.init()\n    g.grow()"));
+
+    // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195; RC-F5 item 3): a Field initializer writes the layer, and no unsafe context reaches
+    // it, so a pointer there is UnsafeBlockRequired_Kd at the declaration; null needs none. Beside a failed part (RC-F22 N2), the
+    // declaration, its Type written, stays Resolved, and the layer's part that did not fail puts a pointer there: an independent record
+    // beside the part's (SPEC 23.1.2; added on a rejected program, counted: DECISIONS Q13), where an `=` or a Case construction rests on
+    // its failed part (AnOwningLayerIsWrittenInAnUnsafeContextAndNeverBorrowedExclusively).
+    [Theory]
+    [InlineData("data: raw/u8 during self = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd: var data: raw/u8 during self = Raw.allocate<u8>(1)")]
+    [InlineData("data: raw/u8 during self = null", "")]
+    [InlineData(
+        "pair: (raw/u8 during self, i32) = (Raw.allocate<u8>(1), nope)",
+        "UnsafeBlockRequired_Kd: var pair: (raw/u8 during self, i32) = (Raw.allocate<u8>(1), nope) | UnresolvedBinding_Kd: nope")]
+    public void AFieldInitializerOfAnOwningLayerNeedsAnUnsafeContext(string field, string records)
+    {
+        string[] expected = records.Length == 0 ? [] : records.Split(" | ");
+        Assert.Equal(expected, RawPointerSyntaxTest.Records($"struct D\n    internal var {field}\n    public init() => ()"));
+    }
+
+    // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a write putting a pointer (any source but the null literal) in an owning raw
+    // layer, of the layer's Place or an enclosing Tuple or fixed-array Place element by element, on any path, or a Case construction with
+    // such a payload, needs an unsafe context: outside one it is UnsafeBlockRequired_Kd at the write or construction (class 4: the
+    // Origin relation record went with the rule that reported it). The source fits the layer's raw/T, so no relation forms. A Move of an
+    // enclosing Place is a read; it Moves the whole Place, the layer's element included (SPEC 13.5.3, 15.1.2), so only a whole write
+    // restores it. SPEC 5.7 (h31 J4): an exclusive borrow of a layer's Place or an enclosing one, also a receiver's implicit one (SPEC
+    // 7.3) or a case of an adaptation (8.15.2), is OwningLayerBorrow_Kd on every path, through a dereference, through `self` in the
+    // Type's own constructor or drop and in an unsafe context too (class 4 where it was an Origin relation error, class 1 where it was
+    // accepted). Since the MIR decides acceptance (R6-check H5), its records on these Binding-rejected programs are published beside
+    // Binding's (DECISIONS R5-M184, until A6's 2g-1; H3b T51, class 4). R7-O1 H (B4: the borrow stays Resolved, so A5 reaches it; Q13
+    // rule 3): at an update, G1301 C removes PQ-10's read limit (DECISIONS R7-M129), and the rested Loan of the update's borrow, which
+    // the update stores back into the layer, meets b's drop, so A5's located Unsupported_Kd stands at `var b`, the update in an unsafe
+    // context needing no other; a Copy or Move of an enclosing Place carries its owner's own-step entry (Z5-R2) and a borrow of a
+    // layer's Place or an enclosing one issues its Loan (Z5-R1's R-B), each with no mark, so the record of an exclusive borrow and the
+    // record of a write of a Copy stand alone, as does the conflict of the Move beside a shared one; the restore `b.data = fresh` after
+    // `b.data@move` reinitializes the Place (SPEC 15.1), so b1's two MovedPlace_Kd, read through the failed write's Opaque node, were
+    // false records (removed, Q13).
+    [Theory]
+    [InlineData("()", "b.data = fresh", "UnsafeBlockRequired_Kd: b.data = fresh")]
+    [InlineData("()", "b.data = shared", "UnsafeBlockRequired_Kd: b.data = shared")]
+    [InlineData("()", "unsafe => b.data += 1", "Unsupported_Kd: var b = Block.init()")]
+    [InlineData("()", "let w = b.data@uniq", "OwningLayerBorrow_Kd: b.data@uniq")]
+    [InlineData("()", "b.pair = (fresh, 1)", "UnsafeBlockRequired_Kd: b.pair = (fresh, 1)")]
+    [InlineData("()", "b.pair = (b.data, 1)", "UnsafeBlockRequired_Kd: b.pair = (b.data, 1)")]
+    [InlineData("()", "b.arr = [null, fresh]", "UnsafeBlockRequired_Kd: b.arr = [null, fresh]")]
+    [InlineData("()", "let q = b.pair\n    b.pair = q", "UnsafeBlockRequired_Kd: b.pair = q")]
+    [InlineData("()", "b.pair.0 = fresh", "UnsafeBlockRequired_Kd: b.pair.0 = fresh")]
+    [InlineData("()", "b.arr[1] = fresh", "UnsafeBlockRequired_Kd: b.arr[1] = fresh")]
+    [InlineData("()", "let w = b.pair.0@uniq", "OwningLayerBorrow_Kd: b.pair.0@uniq")]
+    [InlineData("()", "let c = Cell.Some(fresh)", "UnsafeBlockRequired_Kd: Cell.Some(fresh)")]
+    [InlineData("()", "let c = Cell.Two((fresh, 1))", "UnsafeBlockRequired_Kd: Cell.Two((fresh, 1))")]
+    [InlineData("self.inner.data = fresh", "()", "UnsafeBlockRequired_Kd: self.inner.data = fresh")]
+    // On every path: through a dereference (a local reference, a parameter's `@follow`, a raw one's Place needing its own), the receiver
+    // in drop, a Copy of a null pointer, inside a Closure in an unsafe block (SPEC 14.3: no permission crosses a Function Boundary), and a
+    // Case construction nested in another, whose own payload holds no layer inline.
+    [InlineData("()", "let r = b@uniq\n    r.data = fresh", "UnsafeBlockRequired_Kd: r.data = fresh")]
+    [InlineData("()\nfunc put(h: uniq/Block, q: raw/u8)\n    h@follow.data = q", "()", "UnsafeBlockRequired_Kd: h@follow.data = q")]
+    [InlineData("()\nfunc poke(p: raw/Block, q: raw/u8)\n    (*p).data = q", "()", "UnsafeBlockRequired_Kd: (*p).data = q | UnsafeBlockRequired_Kd: *p")]
+    [InlineData("()\nstruct D\n    internal var data: raw/u8 during self\n    public init() => self.data = null\n    drop\n        unsafe => Raw.release(self.data)\n        self.data = Raw.allocate<u8>(1)", "()", "UnsafeBlockRequired_Kd: self.data = Raw.allocate<u8>(1)")]
+    [InlineData("()", "let n: raw/u8 = null\n    b.data = n\n    b.data = null", "UnsafeBlockRequired_Kd: b.data = n")]
+    [InlineData("()", "unsafe\n        let g = func (h: uniq/Block, r: raw/u8)\n            h@follow.data = r", "UnnecessaryUnsafeBlock_Kd: unsafe | UnsafeBlockRequired_Kd: h@follow.data = r")]
+    [InlineData("()\nenum Shell\n    One(Cell)\n    Pair((Cell, i32))\nfunc wrap(q: raw/u8)\n    let a = Shell.One(Cell.Some(q))\n    let b = Shell.Pair((Cell.Some(q), 1))\n    let c = Shell.One(Cell.Some(null))", "()", "UnsafeBlockRequired_Kd: Cell.Some(q) | UnsafeBlockRequired_Kd: Cell.Some(q)")]
+    // SPEC 5.7 (DECISIONS R4-M105, BU-24; PLAN G1119): a nested layer, at any depth, read in an outer Type's constructor or drop states
+    // no Origin; the write of it to the outer Type's own layer needs an unsafe context. R7-O1 H (B4: the write stays Resolved, so A6
+    // reaches the constructor).
+    [InlineData(Nested + "        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
+    [InlineData(Nested + "    drop\n        self.own = self.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.inner.data")]
+    [InlineData(Nested + "        ()\nstruct Top\n    internal var own: raw/u8 during self\n    internal var mid: Nest\n    public init()\n        self.own = null\n        self.mid = Nest.init(null)\n        self.own = self.mid.inner.data", "()", "UnsafeBlockRequired_Kd: self.own = self.mid.inner.data")]
+    // In the holder's own constructor the read keeps the receiver's Origin, which an unstated pointer written to the local does not fit.
     [InlineData("()\nstruct Own\n    internal var data: raw/u8 during self\n    public init(fresh: raw/u8)\n        self.data = null\n        var p = self.data\n        p = fresh\n        _ = p", "()", "UnsatisfiedOriginRelation_Kd: fresh")]
-    [InlineData("()", "let w = b.pair@uniq", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
-    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (fresh, 1))", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
-    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 1))", "UnsatisfiedOriginRelation_Kd: b.pair@uniq")]
-    [InlineData("()", "let w = b.arr@(uniq/[2 of raw/u8])", "UnsatisfiedOriginRelation_Kd: b.arr@(uniq/[2 of raw/u8])")]
-    [InlineData("()", "var s = b.arr.sliceUniq()\n    s[0] = fresh", "UnsatisfiedOriginRelation_Kd: b.arr")]
-    // S2-h2/h3: the `raw/u8` element states no Origin, and a raw layer stating no Origin retains nothing, so b's drop meets no live
-    // Loan; the former conflict at `var b` is a record removed on a program that stays rejected (counted: DECISIONS Q13).
-    [InlineData("()", "for _ in b.arr@uniq => _ = 0", "UnsatisfiedOriginRelation_Kd: b.arr@uniq")]
-    [InlineData("()", "let w = b.data@move\n    b.data = fresh", "UnsatisfiedOriginRelation_Kd: b.data = fresh")]
+    [InlineData("()", "let w = b.pair@uniq", "OwningLayerBorrow_Kd: b.pair@uniq")]
+    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (fresh, 1))", "OwningLayerBorrow_Kd: b.pair@uniq")]
+    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.pair@uniq, with: (null, 1))", "OwningLayerBorrow_Kd: b.pair@uniq")]
+    [InlineData("()", "let w = b.arr@(uniq/[2 of raw/u8])", "OwningLayerBorrow_Kd: b.arr@(uniq/[2 of raw/u8])")]
+    [InlineData("()", "_ = Kimi.Intrinsics.exchange(b.data@(uniq/raw/u8), with: null)", "OwningLayerBorrow_Kd: b.data@(uniq/raw/u8)")]
+    [InlineData("()", "var s = b.arr.sliceUniq()\n    s[0] = fresh", "OwningLayerBorrow_Kd: b.arr")]
+    // J4 on every path (class 1: each was accepted): through a dereference (a parameter's `@follow`, a raw one's Place, an implicit
+    // receiver borrow), in an unsafe context too, beside its unnecessary block, through `self` in the Type's own drop, and in the case
+    // `s = uniq` of an adaptation, once for the conversion; a dereferenced swap keeps its Unproven relation record beside (as on dev).
+    [InlineData("()\nfunc put(h: uniq/Block)\n    _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq")]
+    [InlineData("()\nfunc put(h: uniq/Block)\n    unsafe => _ = Kimi.Intrinsics.exchange(h@follow.data@uniq, with: null)", "()", "UnnecessaryUnsafeBlock_Kd: unsafe | OwningLayerBorrow_Kd: h@follow.data@uniq")]
+    [InlineData("()\nfunc put(h: uniq/Block, k: uniq/Block)\n    Kimi.Intrinsics.swap(h@follow.data@uniq, k@follow.data@uniq)\n    Kimi.Intrinsics.replace(h@follow.pair@uniq, with: (null, 1))", "()", "OwningLayerBorrow_Kd: h@follow.data@uniq | OwningLayerBorrow_Kd: k@follow.data@uniq | UnprovenOriginRelation_Kd: k@follow.data@uniq | OwningLayerBorrow_Kd: h@follow.pair@uniq")]
+    [InlineData("()\nfunc put(p: raw/Block)\n    unsafe\n        _ = Kimi.Intrinsics.exchange((*p).data@uniq, with: null)", "()", "OwningLayerBorrow_Kd: (*p).data@uniq")]
+    [InlineData("()\nfunc put(h: uniq/Block)\n    let s = h@follow.arr.sliceUniq()", "()", "OwningLayerBorrow_Kd: h@follow.arr")]
+    [InlineData("()\nstruct M\n    internal var pair: (raw/u8 during self, isize)\n    public init() => self.pair = (null, 1)\n    drop\n        let w = self.pair@uniq", "()", "OwningLayerBorrow_Kd: self.pair@uniq")]
+    [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref or uniq\n    var c = Block.init()\n    _ = c.data@s", "()", "OwningLayerBorrow_Kd: c.data@s")]
+    [InlineData("()", "let r = b@uniq\n    let w = r.pair@uniq", "OwningLayerBorrow_Kd: r.pair@uniq")]
+    // A `uniq` match binding of a layer's Place, or of a Tuple holding one, is an exclusive borrow of it (15.1.6 Bindings; class 1, each
+    // was accepted): a Case payload's (a local's `c@uniq` and a parameter's `uniq/Cell`; an enum value holds no layer inline, so the
+    // Subject has none) and a stored Field's beside the Subject's own (a record added on a rejected program, counted: DECISIONS Q13);
+    // the Tuple's other element holds none.
+    [InlineData("()", "var c = Cell.Some(null)\n    match c@uniq\n        Cell.Some(let p) => p@follow = null\n        Cell.Two((let p, _)) => p@follow = null\n        Cell.None => ()", "OwningLayerBorrow_Kd: let p | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()\nfunc f(c: uniq/Cell)\n    match c\n        Cell.Some(let p) => p@follow = null\n        Cell.Two((let p, _)) => p@follow = null\n        Cell.None => ()", "()", "OwningLayerBorrow_Kd: let p | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()", "var c = Cell.Two((null, 1))\n    match c@uniq\n        Cell.Two(let t) => t@follow.1 = 2\n        Cell.Some(_) => ()\n        Cell.None => ()", "OwningLayerBorrow_Kd: let t")]
+    [InlineData("()", "match b.pair@uniq\n        (let p, _) => p@follow = null", "OwningLayerBorrow_Kd: b.pair@uniq | OwningLayerBorrow_Kd: let p")]
+    [InlineData("()", "match b.pair@uniq\n        (_, let n) => n@follow = 1", "OwningLayerBorrow_Kd: b.pair@uniq")]
+    // The borrow's own record (J4, as above). S2-h2/h3: the `raw/u8` element states no Origin, and a raw layer stating no Origin
+    // retains nothing, so b's drop meets no live Loan; the former conflict at `var b` is a record removed on a program that stays
+    // rejected (counted: DECISIONS Q13).
+    [InlineData("()", "for _ in b.arr@uniq => _ = 0", "OwningLayerBorrow_Kd: b.arr@uniq")]
+    [InlineData("()", "let w = b.data@move\n    b.data = fresh", "UnsafeBlockRequired_Kd: b.data = fresh")]
     // A Move of an enclosing Place (Z5; Z5-R2: it carries its owner's own-step entry, with no mark): each program's own A1 or A5
     // record, which Binding's former located Unsupported_Kd at the Move hid (SPEC 23.1.2): Block's drop needs the whole Place restored
     // (16.3), the Moved Place is read, Moved again, borrowed while Moved or restored in part (13.5.3, 15.1.2), or Moved under a shared
-    // Loan (15.6); a non-null restore is the relation error, the write staying Resolved (R7-O1 B4).
+    // Loan (15.6); a non-null restore outside an unsafe context is its record, the write staying Resolved (R7-O1 B4).
     [InlineData("()", "let t = b.pair@move", "MovedPlace_Kd: var b = Block.init()")]
-    [InlineData("()", "let m = b.pair@move\n    b.pair = (fresh, 2)", "UnsatisfiedOriginRelation_Kd: b.pair = (fresh, 2)")]
-    [InlineData("()", "let m = b.pair@move\n    b.pair = m", "UnsatisfiedOriginRelation_Kd: b.pair = m")]
+    [InlineData("()", "let m = b.pair@move\n    b.pair = (fresh, 2)", "UnsafeBlockRequired_Kd: b.pair = (fresh, 2)")]
+    [InlineData("()", "let m = b.pair@move\n    b.pair = m", "UnsafeBlockRequired_Kd: b.pair = m")]
     [InlineData("()", "let m = b.pair@move\n    let t = b.pair\n    b.pair = (null, 2)", "MovedPlace_Kd: b.pair")]
     [InlineData("()", "let m = b.pair@move\n    let p = b.pair.0\n    b.pair = (null, 2)", "MovedPlace_Kd: b.pair.0")]
     [InlineData("()", "let m = b.pair@move\n    let n = b.pair.1\n    b.pair = (null, 2)", "MovedPlace_Kd: b.pair.1")]
@@ -358,32 +426,47 @@ public class RawStorageTest
     [InlineData("()", "let m = b.pair@move\n    b.pair.1 = 2", "MovedPlace_Kd: var b = Block.init() | MovedPlace_Kd: b.pair.1 = 2")]
     [InlineData("()", "let r = b.pair@ref\n    let m = b.pair@move\n    let q = r@follow.0\n    b.pair = (null, 2)", "ComparisonLoanConflict_Kd: b.pair")]
     // Rule W (DECISIONS Q13, BU-79; PLAN G789): a failed part at a layer's position is no evidence of what the write puts there, so only
-    // its own record is reported; another layer's non-null source and an update, which reads no value, keep their records.
+    // its own record is reported.
     [InlineData("()", "b.data = nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.pair = (nope, 1)", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.pair = nope", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "b.data = 5", "TypeMismatch_Kd: 5")]
-    [InlineData("()", "b.arr = [nope, shared]", "UnsatisfiedOriginRelation_Kd: b.arr = [nope, shared] | UnresolvedBinding_Kd: nope")]
+    // A write or Case construction resting on a failed part has no verdict, so whether it needs an unsafe context is unknown
+    // (RequiresUnsafe's null, as for any unresolved operation): only the part's own record stands.
+    [InlineData("()", "b.arr = [nope, shared]", "UnresolvedBinding_Kd: nope")]
     // Q13 rule W (DECISIONS R7-M190, U5): a resting update's computed value carries no Loan, so A5's limit at `var b` is not reached.
-    [InlineData("()", "unsafe => b.data += nope", "UnsatisfiedOriginRelation_Kd: b.data += nope | UnresolvedBinding_Kd: nope")]
-    // A Case payload's layers are judged over its failed parts as a write's are: a non-null source at a layer beside a failed part keeps
-    // its record, a failed part at the layer gives none.
-    [InlineData("()", "let c = Cell.Two((fresh, nope))", "UnsatisfiedOriginRelation_Kd: (fresh, nope) | UnresolvedBinding_Kd: nope")]
+    [InlineData("()", "unsafe => b.data += nope", "UnresolvedBinding_Kd: nope")]
+    [InlineData("()", "let c = Cell.Two((fresh, nope))", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Two((nope, 1))", "UnresolvedBinding_Kd: nope")]
     [InlineData("()", "let c = Cell.Some(nope)", "UnresolvedBinding_Kd: nope")]
-    // Only the elements the stored Tuple has are read: a longer Tuple literal's misfit is its fit's record, and a layer inside the arity
-    // is still judged; the misfit's record beside it, which the failed write's node hid (PLAN G262), is restored by R7-O1 H (B4: the
-    // write stays Resolved, so its fit runs; Q13 rule 3, the Middle's (iii)). A longer fixed-array literal fails as a whole (rule W).
+    // Only the elements the stored Tuple has are read: a longer Tuple literal's misfit is its fit's record, which leaves the write and
+    // the construction with no verdict, so their need of an unsafe context is unknown (as above). A longer fixed-array literal fails as
+    // a whole (rule W).
     [InlineData("()", "b.pair = (nope, 1, 2)", "UnresolvedBinding_Kd: nope")]
-    [InlineData("()", "b.pair = (fresh, 1, 2)", "UnsatisfiedOriginRelation_Kd: b.pair = (fresh, 1, 2) | TypeMismatch_Kd: (fresh, 1, 2)")]
+    [InlineData("()", "b.pair = (fresh, 1, 2)", "TypeMismatch_Kd: (fresh, 1, 2)")]
     [InlineData("()", "let c = Cell.Two((nope, 1, 2))", "UnresolvedBinding_Kd: nope")]
-    [InlineData("()", "let c = Cell.Two((fresh, 1, 2))", "TypeMismatch_Kd: Cell.Two((fresh, 1, 2)) | UnsatisfiedOriginRelation_Kd: (fresh, 1, 2)")]
+    [InlineData("()", "let c = Cell.Two((fresh, 1, 2))", "TypeMismatch_Kd: Cell.Two((fresh, 1, 2))")]
     [InlineData("()", "let c = Cell.Two((null, 1, 2))", "UnresolvedBinding_Kd: null")]
     [InlineData("()", "b.arr = [fresh, null, null]", "TypeMismatch_Kd: [fresh, null, null]")]
     [InlineData("()", "b.pair = (null, 1, 2)", "UnresolvedBinding_Kd: null")]
     [InlineData("()", "b.arr = [nope, null, null]", "TypeMismatch_Kd: [nope, null, null] | UnresolvedBinding_Kd: nope")]
-    public void ASelfLayerReachedThroughNoDereferenceIsWrittenWithNullOnly(string construction, string use, string records)
+    public void AnOwningLayerIsWrittenInAnUnsafeContextAndNeverBorrowedExclusively(string construction, string use, string records)
         => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
+
+    // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): in an unsafe context a write puts any `raw/T` in an owning layer, with no claim,
+    // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a local reference, a parameter's `@follow`,
+    // a Closure's own block), the receiver in drop, a Case payload and an update (class 1: each was an Origin relation error).
+    [Theory]
+    [InlineData("()", "unsafe => b.data = fresh")]
+    [InlineData("()", "let r = b@uniq\n    unsafe => r.data = fresh")]
+    [InlineData("()\nfunc put(h: uniq/Block, q: raw/u8)\n    unsafe => h@follow.data = q", "()")]
+    [InlineData("()", "unsafe\n        b.pair.0 = fresh\n        b.pair = (fresh, 1)")]
+    [InlineData("()", "unsafe\n        let c = Cell.Some(fresh)\n        let d = Cell.Two((fresh, 1))")]
+    [InlineData("()\nstruct D\n    internal var data: raw/u8 during self\n    public init() => self.data = null\n    drop\n        unsafe\n            Raw.release(self.data)\n            self.data = null\n            self.data = Raw.allocate<u8>(1)", "()")]
+    [InlineData("()", "let g = func (h: uniq/Block, r: raw/u8)\n        unsafe => h@follow.data = r")]
+    [InlineData("()\nstruct N\n    internal var data: raw/u8 during self\n    public init() => self.data = null\nfunc bump()\n    var n = N.init()\n    unsafe => n.data += 1", "()")]
+    public void AnOwningLayerAdmitsAWriteInAnUnsafeContext(string construction, string use)
+        => Assert.Empty(RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
     [Theory]
     [InlineData("()", "b.data = null")]
@@ -402,7 +485,7 @@ public class RawStorageTest
     [InlineData("()", "let t = b.arr[0]@move\n    b.arr[0] = null")]
     [InlineData("()", "let r = b@uniq\n    unsafe => r.pair = (fresh@(raw/u8 during r), 1)")]
     // Z5-R2 (SPEC 5.7 Writing a Field, 15.6.2): a Move of an enclosing Tuple or fixed-array Place restored whole for Block's drop reads
-    // the layer's element and carries its owner's own-step entry; in the Type's own constructor the allowlist does not apply (R4-M110).
+    // the layer's element and carries its owner's own-step entry, in the Type's own constructor too (R4-M110).
     [InlineData("()", "let t = b.pair@move\n    b.pair = (null, 2)")]
     [InlineData("()", "let t = b.arr@move\n    b.arr = [null, null]")]
     [InlineData("()", "match b.pair@move\n        (let p, let n) => _ = p\n    b.pair = (null, 2)")]
@@ -412,8 +495,9 @@ public class RawStorageTest
     [InlineData("()", "let c = Cell.Some(null)\n    let p: raw/u8 = match c@ref\n        Cell.Some(let q) => q@follow\n        Cell.Two((let q, _)) => q@follow\n        Cell.None => null")]
     [InlineData("()", "let w = b.pair@ref")]
     [InlineData("()", "let s = b.arr.slice()")]
-    [InlineData("()", "let r = b@uniq\n    let w = r.pair@uniq")]
     [InlineData("()", "let w = b.data@ref")]
+    [InlineData("()", "match b.pair@ref\n        (let p, _) => ()")]
+    [InlineData("()\nfunc pick<s/T>(w: s/T)\n    s is ref\n    var c = Block.init()\n    _ = c.data@s", "()")]
     // SPEC 5.7, 15.4.4 (PLAN G1119): a nested layer read in an outer Type's constructor or drop states no Origin, so the `var` it
     // initializes is a raw/u8 that any pointer is written to.
     [InlineData(Nested + "        let p = self.inner.data\n        _ = p", "()")]
@@ -422,16 +506,17 @@ public class RawStorageTest
     public void ASelfLayerAdmitsReadsSharedBorrowsAndNull(string construction, string use)
         => Assert.Empty(RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
-    // SPEC 5.7 (D-972): a layer k Tuple elements inside a stored Field is judged at every k (PathOrigin keeps every inline selection):
-    // a non-null write is an Origin relation error, a null write is admitted; a 16-entry buffer dropped the Field from the 17th on.
+    // SPEC 5.7 (D-972; h31, DECISIONS R7-M195): a layer k Tuple elements inside a stored Field is judged at every k (PathOrigin keeps
+    // every inline selection): a non-null write outside an unsafe context is UnsafeBlockRequired_Kd, a null write is admitted; a
+    // 16-entry buffer dropped the Field from the 17th on.
     [Theory]
-    [InlineData(16, "fresh", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData(17, "fresh", "UnsatisfiedOriginRelation_Kd")]
-    [InlineData(24, "fresh", "UnsatisfiedOriginRelation_Kd")]
+    [InlineData(16, "fresh", "UnsafeBlockRequired_Kd")]
+    [InlineData(17, "fresh", "UnsafeBlockRequired_Kd")]
+    [InlineData(24, "fresh", "UnsafeBlockRequired_Kd")]
     [InlineData(16, "null", "")]
     [InlineData(17, "null", "")]
     [InlineData(24, "null", "")]
-    public void ADeepInlineLayerIsWrittenWithNullOnly(int k, string value, string records)
+    public void ADeepInlineLayerIsWrittenInAnUnsafeContext(int k, string value, string records)
     {
         var place = "b.t" + string.Concat(Enumerable.Repeat(".0", k));
         var source = $"struct B\n    internal var t: {new string('(', k)}raw/u8 during self{string.Concat(Enumerable.Repeat(", isize)", k))}\n" +
@@ -441,29 +526,30 @@ public class RawStorageTest
         Assert.Equal(expected, RawPointerSyntaxTest.Records(source));
     }
 
-    [Fact]
-    public void TheTypesOwnDropBorrowsItsEnclosingPlaceExclusively()
-        => Assert.Empty(RawPointerSyntaxTest.Records(
-            "struct M\n    internal var pair: (raw/u8 during self, isize)\n    public init() => self.pair = (null, 1)\n    drop\n        let w = self.pair@uniq\n"));
-
-    // SPEC 5.7, 15.6.1, 23.1 (rulings S4): the record's longer end is the Origin of the value that reaches the layer, an aggregate
-    // literal's element at the layer's position included; a pointer without `during`, also the one an update or an exclusive borrow
-    // admits (the Place's read Type, which states none), shows the Unstated end as omitted. An exclusive borrow's record is alone: A5
-    // reaches the borrow (R7-O1 H's B4 leaves it Resolved) and issues its Loan with no PQ-10 mark (Z5-R1's R-B; `beside` empty).
+    // SPEC 5.7 J4, 15.1.6: a `uniq` match binding k Tuple positions inside a stored Field binds the layer's Place at every k (each position
+    // selects its element of its parent's stored part), beside the Subject's own borrow.
     [Theory]
-    [InlineData("b.data = fresh", "requires the omitted Origin of a raw pointer without `during` outlives self, which is false", "")]
-    [InlineData("b.pair = (fresh, 1)", "requires the omitted Origin of a raw pointer without `during` outlives self, which is false", "")]
-    [InlineData("b.pair = (shared, 1)", "requires static outlives self, which is false", "")]
-    [InlineData("let c = Cell.Two((shared, 1))", "requires static outlives self, which is false", "")]
-    [InlineData("let w = b.data@uniq", "requires the omitted Origin of a raw pointer without `during` outlives self, which is false", "")]
-    [InlineData("let w = b.pair@uniq", "requires the omitted Origin of a raw pointer without `during` outlives self, which is false", "")]
-    [InlineData("var s = b.arr.sliceUniq()", "requires the omitted Origin of a raw pointer without `during` outlives self, which is false", "")]
-    public void ASelfLayerRecordShowsTheValueReachingTheLayer(string use, string label, string beside)
+    [InlineData(17)]
+    public void ADeepInlineLayerBoundExclusivelyIsBorrowedExclusively(int k)
+    {
+        var source = $"struct B\n    internal var t: {new string('(', k)}raw/u8 during self{string.Concat(Enumerable.Repeat(", isize)", k))}\n" +
+            $"    public init()\n        self.t = {new string('(', k)}null{string.Concat(Enumerable.Repeat(", 1)", k))}\n" +
+            $"func reset()\n    var b = B.init()\n    match b.t@uniq\n        {new string('(', k)}let p{string.Concat(Enumerable.Repeat(", _)", k))} => p@follow = null";
+        Assert.Equal(["OwningLayerBorrow_Kd: b.t@uniq", "OwningLayerBorrow_Kd: let p"], RawPointerSyntaxTest.Records(source));
+    }
+
+    // SPEC 5.7 J4, 23.1: an owning-layer borrow's record names the Place and the stored Field holding the layer. It is alone: A5 reaches
+    // the borrow, which stays Resolved, and issues its Loan with no PQ-10 mark (Z5-R1's R-B).
+    [Theory]
+    [InlineData("let w = b.data@uniq", "b.data is an owning raw layer's Place (data)")]
+    [InlineData("let w = b.pair.0@uniq", "b.pair.0 is an owning raw layer's Place (pair)")]
+    [InlineData("var s = b.arr.sliceUniq()", "b.arr is an owning raw layer's Place (arr)")]
+    [InlineData("var c = Cell.Some(null)\n    match c@uniq\n        Cell.Some(let p) => p@follow = null\n        Cell.Two(_) => ()\n        Cell.None => ()", "let p is an owning raw layer's Place (Cell.Some)")]
+    public void AnOwningLayerBorrowRecordNamesThePlaceAndItsLayer(string use, string label)
     {
         var source = Block.Replace("{0}", "()", StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal) + "public func main() => ()\n";
-        var records = DiagnosticCorpus.Check(source).Diagnostics;
-        var record = Assert.Single(records, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd));
-        Assert.Equal((label, beside), (record.Label, string.Join(" ", records.Where(x => !ReferenceEquals(x, record)).Select(static x => x.Code))));
+        var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.OwningLayerBorrow_Kd), label), (record.Code, record.Label));
     }
 
     // SPEC 5.7 (DECISIONS R4-M105, OQ-R2 (a); BU-24): a Field read through a borrow states the borrow's outer Origin, a meet included,

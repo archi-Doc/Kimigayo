@@ -412,12 +412,19 @@ public sealed partial class Binding
             case SyntaxFormKoto { Akind: KotoKind.BindingPattern, BoundSymbol: { } symbol } binding:
                 // SPEC 15.1.6: a whole-Subject binding of a reference-valued Subject copies that reference and never selects the
                 // internal slot. Exclusive access to an owned part of the Subject lends the Subject Place itself, which a getter result
-                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding.
+                // cannot lend exclusively (SPEC 15.1.5, 11.5): the binding is an error, never a shared binding. SPEC 5.7 J4: an exclusive
+                // binding of an owning raw layer's Place, or of an enclosing Tuple's, is a borrow of it, final here (PositionStored).
                 symbol.Type = this.BindingTypeOf(type, reach, binding);
                 symbol.BindsReference = reach.Access != PatternAccessMode.Owned || (parent < 0 && plan.Mode != SubjectMode.ByValue);
                 if (reach is { Access: PatternAccessMode.Exclusive, OwnedPart: true } && IsGetterResult(plan.Syntax.Expression))
                 {
                     this.Record(binding, BindingFailure.InvalidAssignment, []);
+                }
+
+                if (reach.Access == PatternAccessMode.Exclusive)
+                {
+                    var (stored, layer) = this.PositionStored(plan, index);
+                    this.RecordOwningLayerBorrow(stored, binding, layer, binding);
                 }
 
                 binding.Operands[0].BoundSymbol = symbol;
@@ -543,6 +550,30 @@ public sealed partial class Binding
         }
 
         return index;
+    }
+
+    // SPEC 5.7 J4, 15.1.6: the stored part of the Place a match position's Pattern applies to, from the declared Types along its parent
+    // chain (the stored part's producer for a position, as PathOrigin's for an expression Place), and what holds its layer. Below the
+    // nearest Case position it is that Case's declared payload at the position's element (the Case holds the layer); with none, the Subject
+    // Place's stored part in its stored Field (PathOrigin; an explicit borrow's operand); each Tuple position selects its element in place
+    // (StoredPart), so a part past a reference has none. Only HoldsHolder of the declared part is read, so no substitution is needed.
+    private (BoundType? Stored, Koto? Layer) PositionStored(BoundMatch plan, int index)
+    {
+        var position = plan.PositionStorage[index];
+        if (position.Parent < 0)
+        {
+            var subject = KotoHelper.UnwrapParentheses(plan.Syntax.Expression);
+            var path = this.PathOrigin(subject is ConversionKoto { ConversionBinding: ConversionBinding.Borrow } borrow ? borrow.Left : subject);
+            return (path.Stored, path.Field?.Accessor);
+        }
+
+        if (plan.PositionStorage[position.Parent].Source is SyntaxFormKoto { Akind: KotoKind.CasePattern, BoundSymbol.EnumCase: { } selected } owner)
+        {
+            return (WrittenType(selected.Payload[position.Element]), owner.Operands[0]);
+        }
+
+        var (stored, layer) = this.PositionStored(plan, position.Parent);
+        return (StoredPart(stored, [position.Element]), layer);
     }
 
     private BoundEnumCase? ResolvePatternCase(Koto reference, BoundType expected, BindingScope scope)
