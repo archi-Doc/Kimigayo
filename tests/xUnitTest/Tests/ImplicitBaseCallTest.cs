@@ -344,7 +344,7 @@ public partial class ImplicitBaseCallTest
         var (issues, obligations, state) = (c.Binding.Issues.Count, c.Binding.Obligations.Count, (call.StateOf(), call.FailureOf(), call.TypeOf()));
         var query = c.Binding.SelectOmittedBaseConstructor(constructor);
         (OmittedBaseOutcome Outcome, FunctionKoto? Winner) bound = call.CallOf() is { } selected ? (OmittedBaseOutcome.Selected, (FunctionKoto?)selected.Target.Declaration)
-            : call.Method.FailureOf() == BindingFailure.MissingName ? (OmittedBaseOutcome.NoBaseConstructor, null)
+            : call.Method!.FailureOf() == BindingFailure.MissingName ? (OmittedBaseOutcome.NoBaseConstructor, null)
             : (call.FailureOf() switch
             {
                 BindingFailure.NoApplicableCandidate => OmittedBaseOutcome.NoneApplicable,
@@ -383,6 +383,6 @@ public partial class ImplicitBaseCallTest
             return;
         }
 
-        Assert.Equal(outcome == OmittedBaseOutcome.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.MissingName, use.Method.FailureOf());
+        Assert.Equal(outcome == OmittedBaseOutcome.Unproven ? BindingFailure.UnprovenConstraint : BindingFailure.MissingName, use.Method!.FailureOf());
     }
 }

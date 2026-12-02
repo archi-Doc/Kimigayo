@@ -55,17 +55,13 @@ public sealed partial class Binding
         var call = conversion.CreationStorage;
         if (call is null || !call.Span.Equals(conversion.Span))
         {
-            var callee = new SyntheticKoto(conversion) { Parent = conversion };
-            call = new InvocationKoto(conversion, new GenericsKoto(conversion, callee, [new SyntheticKoto(conversion)]), new Koto[1]);
+            call = new InvocationKoto(conversion, new Koto[1]);
             conversion.CreationStorage = call;
         }
 
-        var generic = (GenericsKoto)call.Method;
-        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source);
-        (call.CallStorage ??= new()).Pin = new(factory, null, null, Unrestricted: true);
+        var plan = call.CallStorage ??= new();
+        plan.Pin = new(factory, null, null, Unrestricted: true, plan.PinnedTypes([source]), null);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;
-        this.ResetSynthetic(generic);
         this.ResetSynthetic(call);
         if (selectedCase)
         {

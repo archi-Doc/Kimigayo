@@ -556,9 +556,10 @@ public sealed class SemanticSnapshotTest
                 }
 
                 text.Append(" map=[").AppendJoin(',', call.ArgumentToParameter.ToArray().Select(static x => x.ToString(CultureInfo.InvariantCulture))).Append(']');
-                if (invocation.Method is RequirementCalleeKoto requirement)
+                // A selected requirement's call: its pin carries the group (DECISIONS R7-M210).
+                if (call.Pin?.Requirements is not null)
                 {
-                    text.Append(" requirement=").Append(Symbol(requirement.RequirementStorage?.Target));
+                    text.Append(" requirement=").Append(Symbol(call.Target));
                 }
             }
             else if (this.Query.ValueCallOf(invocation) is { } value)

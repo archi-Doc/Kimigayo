@@ -8,6 +8,14 @@ namespace Kimi.Compiler.Parsing;
 /// <summary>
 /// Represents a function or method invocation expression.
 /// </summary>
+/// <remarks>
+/// Contract (DECISIONS R7-M210): <see cref="Method"/> is the written callee's syntax, and it is null exactly for a pinned call, a call
+/// Binding makes with its target fixed on its plan's pin by its creator (R7-M210 lists the creators), whose callee has no syntax. Method
+/// is never a test of pinned-ness. A reader that needs a callee, its Type arguments, its group or its kind reads the call's target
+/// (CallTarget); a reader of a written-callee fact (its name, its publication, its import environment, a record's site, its text) reads
+/// it only when present; a reader that only written or unpinned calls reach asserts it, and a pinned call there is a broken contract.
+/// Any other compiler-made call keeps the callee it is built with. WriteTo prints a pinned call's arguments only.
+/// </remarks>
 public sealed class InvocationKoto : ApplicationKoto
 {
     internal InvocationKoto(Koto root, Koto method, IReadOnlyList<Koto> arguments)
@@ -15,11 +23,17 @@ public sealed class InvocationKoto : ApplicationKoto
     {
     }
 
+    // A pinned call (the contract above): its creator writes its target on its plan before the call is bound.
+    internal InvocationKoto(Koto root, IReadOnlyList<Koto> arguments)
+        : base(root, null, arguments)
+    {
+    }
+
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Invocation;
 
-    /// <summary>Gets the invoked expression.</summary>
-    public Koto Method => this.Target;
+    /// <summary>Gets the written callee, or null for a pinned call (the contract above).</summary>
+    public Koto? Method => this.Target;
 
     [Transitional("R7", Reason = "Call plan forwarding; R7 removes syntax-owned semantic access (DECISIONS R5-M9).")]
     internal CallPlan? CallStorage
@@ -88,7 +102,7 @@ public sealed class InvocationKoto : ApplicationKoto
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
-        this.Method.WriteTo(ref builder);
+        this.Method?.WriteTo(ref builder); // A pinned call's callee has no text.
         this.WriteArgumentsTo(ref builder, Constants.OpenParenthesisChar, Constants.CloseParenthesisChar, this.argumentLabels);
     }
 }

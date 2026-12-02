@@ -292,7 +292,7 @@ public sealed partial class Binding
     private bool CheckCallShapeContracts(in CallEvaluation evaluation, int slotStride)
     {
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
-        var explicitCount = evaluation.Generic?.TypeArguments.Count ?? 0;
+        var explicitCount = evaluation.ExplicitCount;
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
