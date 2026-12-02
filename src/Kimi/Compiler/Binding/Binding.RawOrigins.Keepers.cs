@@ -30,8 +30,9 @@ public sealed partial class Binding
     // (BorrowReferent: a borrow, a pair layer admitting only borrows, a Slice), then each slot it binds in a nominal Type there, by its
     // keepers' referents in the cases that Type selects, with the slot's Loan requirement there as the mode (SlotMembers). Each (slot,
     // owner Type, input, mode) is walked once, so the cost is linear in the keepers reached and nothing is lost: equal keys add equal
-    // members. False when the walk is incomplete (KeptReferents: a keeper cycle that changes its Type arguments, or a keeper's Type that
-    // Binding's storage instantiation does not complete), which retention reads as CallRetention.Limit. `site` is the judgment's node in
+    // members. False when the walk is incomplete (KeptReferents: a keeper cycle that changes its Type arguments, a keeper's Type that
+    // Binding's storage instantiation does not complete, or an abstract argument's reached family that is not Unfixed in `origin`'s
+    // view), which retention reads as CallRetention.Limit. `site` is the judgment's node in
     // the node pass, QuerySite.AfterPass after it. Allocates nothing beyond `members` when warm.
     internal bool RawMembers(BoundOrigin origin, ReadOnlySpan<BoundType> scope, QuerySite site, List<RawMember> members)
     {
@@ -193,8 +194,8 @@ public sealed partial class Binding
     }
 
     // The member borrows of each slot of a nominal Type within `type` (scope Type `input`) that `origin` binds: the slot's keepers'
-    // referents under that Type (KeptReferents), exclusive where the slot is `uniq` in some case the Type selects (RequirementAt). False
-    // when a walk is incomplete.
+    // referents under that Type (KeptReferents, judging `origin`'s reached families), exclusive where the slot is `uniq` in some case the
+    // Type selects (RequirementAt). False when a walk is incomplete.
     private bool SlotMembers(int input, BoundType type, BoundOrigin origin, QuerySite site, List<RawMember> members)
     {
         var complete = true;
@@ -208,7 +209,7 @@ public sealed partial class Binding
             if (ReferenceEquals(type.OriginArguments[i], origin))
             {
                 var exclusive = this.RequirementAt(schema.Origins[i], type).Strongest == LoanRequirement.Uniq;
-                complete = this.KeptReferents(schema.Origins[i], type, input, exclusive, site, members);
+                complete = this.KeptReferents(schema.Origins[i], type, input, exclusive, origin, site, members);
             }
         }
 
@@ -219,8 +220,11 @@ public sealed partial class Binding
     // layer's only where `owner` selects a borrow case of its binder (SPEC 15.3.5, DECISIONS BU-44). A key already walked adds nothing new
     // (its walk is done or in progress on the current chain). A slot met again on the current chain with another owner Type is a keeper
     // cycle that changes its Type arguments, whose walk need not end, and a keeper's Type that StoredType does not instantiate under
-    // `owner` reaches storage Binding cannot name: either makes the walk incomplete (false), never a silent stop.
-    private bool KeptReferents(OriginParameter slot, BoundType owner, int input, bool exclusive, QuerySite site, List<RawMember> members)
+    // `owner` reaches storage Binding cannot name: either makes the walk incomplete (false), never a silent stop. Then the family keeper
+    // (SPEC 15.3.5 S0, S2; design-root §4.3, r2d): a Stored reach binding the slot whose argument in `owner` is abstract in the view of
+    // `judged`, the Origin judged, and not Unfixed there (GivenRequirement's empty range) leaves the walk incomplete, which HasMember
+    // reads as resting on its record and retention as its Limit; an unfixed family, a Propagate or a Concrete argument adds no member.
+    private bool KeptReferents(OriginParameter slot, BoundType owner, int input, bool exclusive, BoundOrigin judged, QuerySite site, List<RawMember> members)
     {
         if (this.keeperVisits.Contains((slot, owner, input, exclusive)))
         {
@@ -252,13 +256,19 @@ public sealed partial class Binding
             }
             else
             {
-                complete = this.KeptReferents(keeper.Via, kept, input, exclusive, site, members);
+                complete = this.KeptReferents(keeper.Via, kept, input, exclusive, judged, site, members);
             }
 
             if (!complete)
             {
                 break;
             }
+        }
+
+        for (var i = 0; complete && owner.Symbol?.Schema is { } schema && i < schema.GenericSlots.Count; i++)
+        {
+            complete = this.AbstractArgument(owner, i, slot, judged) is not { } argument ||
+                this.AbstractRange(argument, judged, site) is not (LoanRequirement.Uniq, LoanRequirement.None);
         }
 
         this.keeperPath.Remove(slot);

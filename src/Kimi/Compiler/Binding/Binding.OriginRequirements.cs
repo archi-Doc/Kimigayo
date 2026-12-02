@@ -22,7 +22,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.5, 8.15.2 (DECISIONS BU-44): a declared slot's weakest and strongest Loan requirement over the Semantics cases `instance`
     // may select, or with no instance its declaration's admitted cases: Weakest `none` is Phantom in some case, Strongest `uniq` exclusive
-    // in some case. A slot without binders reads its unconditional part at once.
+    // in some case. A slot without binders reads its unconditional part at once. The declaration's judgment only: an instance's reached
+    // families at abstract arguments are GivenRequirement's (S2).
     internal (LoanRequirement Weakest, LoanRequirement Strongest) RequirementAt(OriginParameter slot, BoundType? instance)
         => slot.Requirement.Binders.IsEmpty ? (slot.Requirement.Unconditional, slot.Requirement.Unconditional)
             : this.RequirementOf(slot.Requirement, ListingSchema(slot, instance), instance);

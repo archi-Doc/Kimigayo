@@ -79,7 +79,7 @@ public sealed partial class Binding
         var declaration = node is VariableKoto ? node : node.BoundSymbol?.Declaration;
         Koto? annotation = declaration switch
         {
-            VariableKoto variable => variable.TypeKoto,
+            VariableKoto variable => variable.TypeKoto ?? (Koto)variable, // r2c.3 N2: an unannotated variable is its own annotation.
             FunctionKoto function => function.ReturnType,
             _ => null,
         };
@@ -666,11 +666,12 @@ public sealed partial class Binding
                 for (var i = 0; i < type.OriginArguments.Count && i < schema.Origins.Count; i++)
                 {
                     if (type.OriginArguments[i].Kind == OriginKind.Static &&
-                        this.RequirementAt(schema.Origins[i], type) is var range && range.Strongest == LoanRequirement.Uniq)
+                        this.GivenRequirement(schema.Origins[i], type, type.OriginArguments[i], node) is var range && range.Strongest == LoanRequirement.Uniq)
                     {
                         // A late storage summary may establish uniq after this Type was completed. The written
                         // annotation owns formation; its declaration and names only repeat the already invalid Type.
-                        // SPEC 15.3.5: uniq in some case the Type selects, the record naming those cases (DECISIONS BU-44).
+                        // SPEC 15.3.5: uniq in some case the Type selects, or at an unfixed abstract argument's reached family (S2;
+                        // GivenRequirement), the record naming those cases (DECISIONS BU-44).
                         var site = OriginFormationSite(node, type);
                         this.RecordFailingCase(site, schema.Origins[i], type, LoanRequirement.Uniq, range);
                         if (!ReferenceEquals(site, node))
@@ -685,6 +686,19 @@ public sealed partial class Binding
                         break;
                     }
                 }
+            }
+
+            // SPEC 15.3.5 S2, 23.1.2 (O-610 (A); design-root §4.4, N1): an abstract argument's reached family outside the whitelist
+            // (Unfixed Unknown) is one located Unsupported_Kd per node, under the same first-failure stop; an Error rests.
+            if (!invalid && this.UnfixedSite(node, type) is { } unfixed)
+            {
+                this.Fail(unfixed, BindingFailure.Unsupported);
+                if (!ReferenceEquals(unfixed, node))
+                {
+                    this.CompleteDependent(node, unfixed);
+                }
+
+                invalid = true;
             }
 
             if (invalid)

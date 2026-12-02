@@ -99,7 +99,10 @@ public sealed partial class Binding
             return true;
         }
 
-        if ((projected ?? NamedSlot(raw, out instance)) is { } slot && this.RequirementAt(slot, instance) is var range && range.Weakest == LoanRequirement.None)
+        // A projection's slot is judged in its instance (GivenRequirement: an unfixed reached family claims nothing, so no record here).
+        if ((projected ?? NamedSlot(raw, out instance)) is { } slot &&
+            (projected is null ? this.RequirementAt(slot, instance) : this.GivenRequirement(slot, instance!, raw, node)) is var range &&
+            range.Weakest == LoanRequirement.None)
         {
             this.RecordFailingCase(node, slot, instance, LoanRequirement.None, range);
             return true;
