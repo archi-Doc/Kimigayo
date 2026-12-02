@@ -295,6 +295,22 @@ public sealed class GenericSlot(GenericSlotKind kind, BindingSymbol symbol, Bind
     // an annotated original or a bare target keeps only the target. An argument bound to the slot has its outer Origin walked there.
     // The fixed point's, reset with Position.
     public StoragePosition OuterPosition { get; internal set; }
+
+    // SPEC 15.3.5 S0, S2 (G1466 part 2; Binding.OriginRequirements.Reaches.cs): the stored projections rooted at the slot that a chain of
+    // the declaration reaches, its own or propagated through an instance that passes the slot; null until the first reach. The fixed
+    // point's, reset with Position.
+    internal List<SlotReach>? Reaches { get; set; }
+}
+
+/// <summary>A stored projection a declaration's chains reach from one of its slots (SPEC 15.3.5 S0; GenericSlot.Reaches).</summary>
+/// <param name="Path">The projection in the declaration's terms, rooted at the slot: its chain is the reach's identities with their
+/// selecting clauses; interned, so a warm pass allocates none.</param>
+/// <param name="Position">Where the walk met it.</param>
+/// <param name="Variance">The walk's polarity there, never Unused.</param>
+internal readonly record struct SlotReach(BoundType Path, StoragePosition Position, OriginVariance Variance)
+{
+    /// <summary>Gets the family: the projection's Origin arguments in the declaration's terms (r4.1).</summary>
+    internal IReadOnlyList<BoundOrigin> Family => this.Path.OriginArguments;
 }
 
 /// <summary>Declaration-bound Origin identity and inferred declaration requirements.</summary>

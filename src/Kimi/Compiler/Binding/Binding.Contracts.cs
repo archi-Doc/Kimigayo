@@ -170,7 +170,7 @@ public sealed partial class Binding
             shape.RequirementStorage.Clear();
             shape.AssociatedStorage.Clear();
             shape.ClauseStorage.Clear();
-            shape.HoldsIdentity = false;
+            shape.HoldsIdentity = IdentityHold.None;
             shape.Seen.Clear();
             shape.SeenRequirements.Clear();
             foreach (var members in shape.MembersByName.Values)
@@ -207,13 +207,15 @@ public sealed partial class Binding
         }
     }
 
-    // G1406-17 (e2-7 R3.5 form (ii), G1406-16 C5; SPEC 8.2.3's grounds): each of the pass's Contract declarations publishes once
-    // whether it holds a Type-identity clause (BoundContract.HoldsIdentity), the least fixpoint over its edges: its own bound clauses
-    // (an identity clause holds; a Contract clause, an associate's bound included, holds where its Contract's declaration does; `and`
-    // through its parts), and its ancestors. Rounds over the pass's Contracts until none changes; an earlier pass's Contract keeps its
-    // own (a library or earlier-layer Contract never refers to a later one). Once per BindConstraints, after every Contract clause is
-    // bound and before the supply (ExpandContractPremises), so ConstraintEnvironment.Add reads it for every supplied fact; a written
-    // Contract premise added before it is read through its supply's facts.
+    // G1406-17 (e2-7 R3.5 form (ii), G1406-16 C5; SPEC 8.2.3's grounds) and G1466-68 item 2 (8.3.2): each of the pass's Contract
+    // declarations publishes once what its refinement closure states about Type identity (BoundContract.HoldsIdentity), the least
+    // fixpoint over its edges, joined by IdentityHold's order: its own bound clauses (an identity clause holds; a Contract clause, an
+    // associate's bound included, holds what its Contract's declaration holds; `and` through its parts; an Error or Unresolved clause, an
+    // unbound one included, rests), its ancestors, and an unresolved parent (rests). A rest absorbs the other two: the answer would rest
+    // on the failed input. `or` and `not` fix no family, so their parts are not read. Rounds over the pass's Contracts until none
+    // changes; an earlier pass's Contract keeps its own (a library or earlier-layer Contract never refers to a later one). Once per
+    // BindConstraints, after every Contract clause is bound and before the supply (ExpandContractPremises), so ConstraintEnvironment.Add
+    // reads it for every supplied fact; a written Contract premise added before it is read through its supply's facts.
     private void PublishIdentityClauses()
     {
         for (var changed = true; changed;)
@@ -222,41 +224,43 @@ public sealed partial class Binding
             for (var c = 0; c < this.contractShapes.Count; c++)
             {
                 var shape = this.contractShapes[c];
-                if (!shape.HoldsIdentity && Holds(shape))
+                if (Hold(shape) is var hold && hold > shape.HoldsIdentity)
                 {
-                    shape.HoldsIdentity = changed = true;
+                    shape.HoldsIdentity = hold;
+                    changed = true;
                 }
             }
         }
 
-        static bool Holds(BoundContract shape)
+        static IdentityHold Hold(BoundContract shape)
         {
-            for (var i = 0; i < shape.Ancestors.Count; i++)
+            var hold = shape.HasUnresolvedParents ? IdentityHold.Rest : IdentityHold.None;
+            for (var i = 0; i < shape.Ancestors.Count && hold != IdentityHold.Rest; i++)
             {
-                if (shape.Ancestors[i].Declaration.BoundSymbol?.Contract is { HoldsIdentity: true })
+                hold = Join(hold, shape.Ancestors[i].Declaration.BoundSymbol?.Contract?.HoldsIdentity ?? IdentityHold.None);
+            }
+
+            for (var i = 0; i < shape.ClauseStorage.Count && hold != IdentityHold.Rest; i++)
+            {
+                if (shape.ClauseStorage[i].BoundConstraint is { } clause)
                 {
-                    return true;
+                    hold = Join(hold, HoldOf(clause));
                 }
             }
 
-            for (var i = 0; i < shape.ClauseStorage.Count; i++)
-            {
-                if (shape.ClauseStorage[i].BoundConstraint is { } clause && HoldsClause(clause))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return hold;
         }
 
-        static bool HoldsClause(BoundConstraint clause) => clause.Kind switch
+        static IdentityHold HoldOf(BoundConstraint clause) => clause.Kind switch
         {
-            ConstraintKind.TypeIdentity => clause.RequiredType is not null,
-            ConstraintKind.Contract => clause.Contract?.Declaration.BoundSymbol?.Contract is { HoldsIdentity: true },
-            ConstraintKind.And => HoldsClause(clause.Left!) || HoldsClause(clause.Right!),
-            _ => false,
+            ConstraintKind.TypeIdentity => clause.RequiredType is not null ? IdentityHold.Clause : IdentityHold.None,
+            ConstraintKind.Contract => clause.Contract?.Declaration.BoundSymbol?.Contract?.HoldsIdentity ?? IdentityHold.None,
+            ConstraintKind.And => Join(HoldOf(clause.Left!), HoldOf(clause.Right!)),
+            ConstraintKind.Error or ConstraintKind.Unresolved => IdentityHold.Rest,
+            _ => IdentityHold.None,
         };
+
+        static IdentityHold Join(IdentityHold a, IdentityHold b) => a > b ? a : b;
     }
 
     private void DeclareAssociatedType(Koto declaration, ContractKoto contract)

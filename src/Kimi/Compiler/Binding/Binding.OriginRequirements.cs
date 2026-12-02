@@ -114,6 +114,7 @@ public sealed partial class Binding
     private void SolveOriginRequirements()
     {
         this.originRequirementQueue.Clear();
+        this.reachLinks.Clear();
         // Retained work survives between passes so summaries and lists are reused. A pass
         // stamp keeps declarations that dropped out from accumulating dependents forever.
         if (++this.originRequirementPass == Frozen32)
@@ -309,6 +310,8 @@ public sealed partial class Binding
             source.Consumer = this.originRequirementConsumer;
             source.Dependents.Add(consumer);
         }
+
+        this.LinkReaches(type, consumer.Schema);
 
         var parts = this.PartsOf(type);
         for (var i = 0; i < parts.Types.Count; i++)

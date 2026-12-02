@@ -68,8 +68,8 @@ public sealed class BoundConstraint
     internal bool HasUnresolved { get; }
 
     /// <summary>Gets a value indicating whether this is a Contract fact whose Contract holds an identity clause (BoundContract.HoldsIdentity,
-    /// SPEC 8.2.3): a premise that may fix its subject's associated Types.</summary>
-    internal bool CarriesIdentity => this is { Kind: ConstraintKind.Contract, Contract.Declaration.BoundSymbol.Contract.HoldsIdentity: true };
+    /// SPEC 8.2.3): a premise that may fix its subject's associated Types. A rest is not one (8.3.2: its closure's identity is undecided).</summary>
+    internal bool CarriesIdentity => this is { Kind: ConstraintKind.Contract, Contract.Declaration.BoundSymbol.Contract.HoldsIdentity: IdentityHold.Clause };
 }
 
 // Do not recursively hash a proposition DAG; operands are compared by interned identity.

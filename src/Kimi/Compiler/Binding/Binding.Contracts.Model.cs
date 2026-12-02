@@ -56,9 +56,10 @@ public sealed class BoundContract
     /// DeclQueryKind.EffectBounds on a Contract declaration's own shape; false on a bound reference, whose readers read EffectTable.</summary>
     internal bool HasEffectBounds { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether this Contract declaration holds a Type-identity clause, its own or through its
-    /// ancestors or its associates' bound Contracts (SPEC 8.2.3's grounds; Binding.PublishIdentityClauses, once per pass).</summary>
-    internal bool HoldsIdentity { get; set; }
+    /// <summary>Gets or sets what this Contract declaration's refinement closure states about Type identity: a Type-identity clause, its
+    /// own or through its ancestors or its associates' bound Contracts, none, or a rest (SPEC 8.2.3's grounds, 8.3.2;
+    /// Binding.PublishIdentityClauses, once per pass).</summary>
+    internal IdentityHold HoldsIdentity { get; set; }
 
     internal HashSet<BindingSymbol> Seen { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -85,6 +86,21 @@ public sealed class BoundContract
 
         return null;
     }
+}
+
+/// <summary>What a Contract's refinement closure states about Type identity (BoundContract.HoldsIdentity; SPEC 8.2.3, 8.3.2), ordered
+/// so the closure's answer is the greatest of its edges' answers.</summary>
+internal enum IdentityHold : byte
+{
+    /// <summary>No clause of the closure is a Type-identity clause.</summary>
+    None,
+
+    /// <summary>A clause of the closure is a Type-identity clause, which may fix its subject's associated Types.</summary>
+    Clause,
+
+    /// <summary>The closure holds an Error or Unresolved clause the answer reads, or an unresolved parent: the answer is undecided and
+    /// rests on that input's record, absorbing the other two (SPEC 8.3.2).</summary>
+    Rest,
 }
 
 /// <summary>An effect bound a Contract declares for a function requirement, as its effect item states it (SPEC 8.11.1).</summary>

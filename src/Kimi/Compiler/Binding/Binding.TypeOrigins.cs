@@ -423,7 +423,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var variance = polarity == 0 ? OriginVariance.Invariant : polarity > 0 ? OriginVariance.Covariant : OriginVariance.Contravariant;
+                var variance = VarianceOf(polarity);
                 var combined = slot.OriginVariance == OriginVariance.Unused ? variance : slot.OriginVariance == variance ? variance : OriginVariance.Invariant;
                 if (combined != slot.OriginVariance)
                 {
@@ -445,6 +445,13 @@ public sealed partial class Binding
                     changed = true;
                 }
             }
+        }
+
+        // SPEC 15.3.5 S0 (G1466 part 2): a stored projection rooted at a slot reaches it (ReachOf); its base is the slot, which the
+        // projection's own row already meets at sign 0 and Stored.
+        if (ReachOf(type, schema) is { } reached && JoinReach(reached, new(type, position, VarianceOf(polarity))))
+        {
+            changed = true;
         }
 
         if (type.Origin is { } origin)
@@ -564,6 +571,11 @@ public sealed partial class Binding
             // SPEC 8.1.1, 8.1.2 (G1466b): a Constructed argument's outer Origin is reached where its declaration stores the pair
             // (OuterPosition, never above Position); every other part's layer at `at`.
             var outer = argument is { } slot && slot.OuterPosition < at ? slot.OuterPosition : at;
+            if (argument is not null && this.PropagateReaches(type, argument, parts.Types[i], schema, sign, at))
+            {
+                changed = true;
+            }
+
             this.RequirementLayer(parts.Types[i], schema, sign, at, outer, ref changed);
             if (this.FirstVisit(parts.Types[i], query, VisitState(sign, at)))
             {
