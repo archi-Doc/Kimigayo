@@ -21,6 +21,7 @@ public sealed partial class Binding
             Binder = function,
             Signature = evaluation.Evaluated[candidate].Signature,
             Generic = evaluation.Generic,
+            Receiver = evaluation.Target.Receiver,
             ExplicitTypes = evaluation.ExplicitTypes.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
             ExplicitLengths = evaluation.ExplicitLengths.AsSpan(0, evaluation.Generic?.TypeArguments.Count ?? 0),
             Scope = evaluation.Scope,
@@ -77,6 +78,7 @@ public sealed partial class Binding
         // call's own solution.
         internal FnSig Signature;
         internal GenericsKoto? Generic;
+        internal Koto? Receiver; // A candidate's call's receiver (CallEvaluation.Target), Solution's view; null for every other solution.
         internal ReadOnlySpan<BoundType?> ExplicitTypes;
         internal ReadOnlySpan<BoundLength?> ExplicitLengths;
         internal FixedSlots Fixed;

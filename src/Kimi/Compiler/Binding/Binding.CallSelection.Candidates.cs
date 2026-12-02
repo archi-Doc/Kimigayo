@@ -442,7 +442,7 @@ public sealed partial class Binding
                 }
             }
 
-            var receiver = this.CallReceiver(generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method));
+            var receiver = solution.Receiver;
             if (receiver is null && function.BoundSymbol!.ReceiverIndex >= 0 && (generic?.Identifier ?? KotoHelper.UnwrapParentheses(call.Method)) is not (MemberAccessKoto or RequirementCalleeKoto or FormattingKoto { Operation: FormattingOperation.Callee } or SyntheticKoto))
             {
                 return CandidateApplicability.Inapplicable;
