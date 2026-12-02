@@ -187,8 +187,8 @@ internal static partial class MirTypes
     // An Array or a Dictionary: a collection, whose elements live in managed storage (the drop glue's DropGlueRow.Collection).
     private static bool Collection(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary;
 
-    // Need's visitor: any reported part decides, where the walk stops; a part past the bound is noted (MirDepths), Deep only where its
-    // Type is never entered within the bound.
+    // MayNeedDrop's visitor: any reported part decides, where the walk stops; a part past the bound is noted (MirDepths), Deep only where
+    // its Type is never entered within the bound.
     private readonly struct AnyPart(Dictionary<BoundType, byte> entered) : IMirDestruction
     {
         public bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
