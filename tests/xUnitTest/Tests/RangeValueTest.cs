@@ -98,7 +98,7 @@ public class RangeValueTest
     {
         var c = CompilationTestHelper.BindSuccess($"func f(a: isize, b: u8) -> i32\n    _ = {form}\n    return 0\n");
         var call = KotoTree.Walk(c.Kotonoha.RootKoto).Select(c.Binding.RangeValueCall).OfType<InvocationKoto>().Single();
-        Assert.IsNotType<GenericsKoto>(call.Method);
+        Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal(types, CompilationTestHelper.PinnedTypes(call));
     }
 }

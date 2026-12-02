@@ -190,8 +190,8 @@ public class ComparisonOperatorTest
     public void ASelectedRequirementsGroupIsItsPins()
     {
         var c = CompilationTestHelper.BindSuccess("func less<T>(a: ref/T, b: ref/T) -> bool\n    T is Comparable\n    return a < b\n");
-        var call = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Single(static x => x.Method is RequirementCalleeKoto);
-        Assert.Null(call.Method.SyntaxOwner!.Hir.Families.RequirementGroups.Get(call.Method.SyntaxId, c.Binding));
+        var call = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Single(static x => HirTables.CallStorage(x)?.Pin?.Requirements is not null);
+        Assert.Null(call.Method); // A pinned call has no callee, so no RequirementGroups row can hold its group (DECISIONS R7-M210).
         var group = CompilationTestHelper.PinnedRequirements(call);
         Assert.NotNull(group);
         Assert.Same(HirTables.CallStorage(call)!.Pin!.Value.Symbol, group.Members[0]);

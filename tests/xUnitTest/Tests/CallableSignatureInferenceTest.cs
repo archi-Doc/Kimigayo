@@ -400,7 +400,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
         Assert.Contains("MissingOriginBinding_Kd | only a per-call Origin of pick would satisfy T | argument", Records(c));
         var call = Call(c.Kotonoha.RootKoto, "G.A(pick)");
         var donor = Call(ParseTestHelper.ParseSuccess(Edited).RootKoto, "E.A($abort(\"x\"))");
-        Assert.True(KotoHelper.Replace(call, call.Method, ParseTestHelper.Detach(donor.Method, new CodeBlockKoto(donor.CodeContext))));
+        Assert.True(KotoHelper.Replace(call, call.Method!, ParseTestHelper.Detach(donor.Method!, new CodeBlockKoto(donor.CodeContext))));
         Assert.True(KotoHelper.Replace(call, call.ArgumentNodes[0], ParseTestHelper.Detach(donor.ArgumentNodes[0], new CodeBlockKoto(donor.CodeContext))));
         c.Check();
         Assert.Equal(Records(MinimalEmissionTest.Check(Edited)), Records(c));

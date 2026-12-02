@@ -286,8 +286,7 @@ public sealed partial class Binding
             var receiver = new EvaluatedKoto(source.Left);
             var length = new MemberAccessKoto(source, receiver, new IdentifierNameKoto(source, "length"));
             receiver.Parent = length;
-            var callee = new SyntheticKoto(source) { Parent = source };
-            call = new InvocationKoto(source, callee, [source.Right, length])
+            call = new InvocationKoto(source, [source.Right, length])
             {
                 CallStorage = new() { Evaluated = 1 }, // The length argument.
             };
@@ -296,7 +295,6 @@ public sealed partial class Binding
 
         var lengthArgument = (MemberAccessKoto)call.ArgumentNodes[1];
         var target = this.PositionSyntaxMember(range ? "resolvedRange" : "resolved");
-        ((SyntheticKoto)call.Method).Resolve(target);
 
         // The plan made with the call (Evaluated, above), which ResetSynthetic keeps: the pin is written on it every pass.
         call.CallStorage!.Pin = new(target, null, null, Unrestricted: true, call.CallStorage.PinnedTypes([key]), null);
@@ -527,7 +525,7 @@ public sealed partial class Binding
     }
 
     // A synthesized call of the PositionSyntax function `name`, cached per source node, with the Type arguments `firstType`
-    // and `secondType` (each null when absent) and the source operands `first` and `second` as arguments. The callee is
+    // and `secondType` (each null when absent) and the source operands `first` and `second` as arguments. The call is
     // pinned to the declaration, so ordinary lookup, shadowing and access do not apply to it (SPEC 4.6.2).
     private InvocationKoto PositionSyntaxCall(Koto root, string name, BoundType? firstType, BoundType? secondType, Koto? first, Koto? second)
     {
@@ -535,12 +533,11 @@ public sealed partial class Binding
         if (!this.rangeCalls.TryGetValue(root, out var call) || call.ArgumentNodes.Count != count ||
             (first is not null && !ReferenceEquals(call.ArgumentNodes[0], first)) || (second is not null && !ReferenceEquals(call.ArgumentNodes[count - 1], second)))
         {
-            call = new InvocationKoto(root, new SyntheticKoto(root) { Parent = root }, count == 0 ? [] : count == 1 ? [first ?? second!] : [first!, second!]);
+            call = new InvocationKoto(root, count == 0 ? [] : count == 1 ? [first ?? second!] : [first!, second!]);
             this.rangeCalls[root] = call;
         }
 
         var target = this.PositionSyntaxMember(name);
-        ((SyntheticKoto)call.Method).Resolve(target);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(target, null, null, Unrestricted: true, plan.PinnedTypes(firstType is null ? secondType is null ? [] : [secondType] : secondType is null ? [firstType] : [firstType, secondType]), null);
 

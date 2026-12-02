@@ -33,6 +33,22 @@ public partial class UserIterationTest
         Assert.Equal(BoundType.I32, loop.Bindings[0].TypeOf());
     }
 
+    // SPEC 14.6.2, 15.1.6, 3.4.3 (DECISIONS R7-M210): a built-in array's entry is the requirement call, pinned with no callee, and each
+    // loop's Subject Place takes its own entry call as its Parent, so its Parent chain reaches its loop as a member entry's Subject's does.
+    [Fact]
+    public void ARequirementEntrysSubjectIsParentedByItsPinnedCall()
+    {
+        var c = CompilationTestHelper.BindSuccess("func total(values: ref/[3 of i32]) -> i32\n    var sum: i32 = 0\n    for a in values\n" +
+            "        for b in values\n            sum += a * b\n    return sum\n");
+        Assert.All(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ForKoto>(), static loop =>
+        {
+            var (entry, plan) = loop.IterationOf();
+            Assert.Null(entry!.Method);
+            Assert.Same(entry, plan!.Subject.Parent);
+            Assert.Same(loop, entry.Parent);
+        });
+    }
+
     [Fact]
     public void ReplacingTheSubjectRebuildsTheEntryAndItemType()
     {

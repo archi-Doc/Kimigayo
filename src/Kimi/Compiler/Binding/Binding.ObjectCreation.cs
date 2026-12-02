@@ -55,12 +55,10 @@ public sealed partial class Binding
         var call = conversion.CreationStorage;
         if (call is null || !call.Span.Equals(conversion.Span))
         {
-            var callee = new SyntheticKoto(conversion) { Parent = conversion };
-            call = new InvocationKoto(conversion, callee, new Koto[1]);
+            call = new InvocationKoto(conversion, new Koto[1]);
             conversion.CreationStorage = call;
         }
 
-        ((SyntheticKoto)call.Method).Resolve(factory);
         var plan = call.CallStorage ??= new();
         plan.Pin = new(factory, null, null, Unrestricted: true, plan.PinnedTypes([source]), null);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;

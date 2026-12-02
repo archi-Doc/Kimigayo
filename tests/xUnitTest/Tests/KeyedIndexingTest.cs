@@ -196,7 +196,7 @@ public class KeyedIndexingTest
             "    var view = items.sliceUniq()\n    view[1] = 5\n    let part = view[0..2]\n    return part.length\n");
         var indexes = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IndexKoto>().ToArray();
         InvocationKoto[] calls = [c.Binding.ResolvedKeyCall(indexes[0])!, c.Binding.IndexerCall(indexes[1], true)!, c.Binding.ViewRangeCall(indexes[2])!];
-        Assert.All(calls, static x => Assert.IsNotType<GenericsKoto>(x.Method));
+        Assert.All(calls, static x => Assert.Null(x.Method)); // A pinned call has no callee (DECISIONS R7-M210).
         Assert.Equal(["Kimi.FromEnd<i32>", "i32", "Kimi.Range<i32, i32>"], calls.Select(CompilationTestHelper.PinnedTypes));
     }
 }

@@ -187,7 +187,8 @@ public sealed partial class FunctionCodegenTest
     public void ANeverWritesUnitIsPinned()
     {
         var c = CompilationTestHelper.BindSuccess("func stop() -> Never\n    $abort(\"stop\")\n\nfunc f() -> string\n    return \"a\\(stop())\"\n");
-        var writes = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Where(static x => x.Method is FormattingKoto).ToArray();
+        var writes = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Where(static x => HirTables.CallStorage(x)?.Pin is not null).ToArray();
+        Assert.All(writes, static x => Assert.Null(x.Method));
         Assert.Equal(["()"], writes.Select(CompilationTestHelper.PinnedTypes).Where(static x => x.Length > 0));
     }
 
