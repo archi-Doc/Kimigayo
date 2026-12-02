@@ -318,6 +318,8 @@ public class ArchitectureRulesTest
         "Binding.LibraryWitnesses.cs:WitnessReceiver=6 kind",
         "Binding.Lints.cs:FailureTargetFits=2 record",
         "Binding.Lints.cs:HasValue=2 kind",
+        "Binding.LocalRegions.Paths.cs:PathRegion=1 unchanged",
+        "Binding.LocalRegions.Paths.cs:SubjectNode=2 unchanged",
         "Binding.Materialization.cs:Materialization=1 unchanged",
         "Binding.MemberLookup.cs:LookupMember=1 unchanged",
         "Binding.MemberLookup.cs:SuppliesIdentity=1 declared",
