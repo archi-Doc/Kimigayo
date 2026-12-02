@@ -10059,6 +10059,7 @@ its close)
     selection, which both pass. Removal condition: BU's reslice unit (PLAN G177) makes every range selection and every getter result a
     `NextPathStep` root (SPEC 4.8.2; `IsBarePlace`); `PlaceOriginSource` then walks `NextPathStep`'s Place steps up to the first node
     carrying an Origin, and the exception ends.
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): the raw-Origin chain's write and borrow half, a layer's write and borrow as an Origin relation (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), whose reason SPEC 5.7 (h31) no longer gives; J4 is `OwningLayerBorrow_Kd` and the write rule `HolderWrite`.
 - **BU-27** (2026-10-23; amended by R4-M145: a Place in Discard Context is a bare acquisition position; its Open discard sentence superseded by BU-98; designs A and B, B with A's
   `objuniq` Follow and A's residual issues; PLAN G226, G204, G192; unit bu27) A Borrow reached through safe borrow layers (`ref`,
   `uniq`, `objref`, `objuniq`, a pair layer by its admitted cases) is contained in each from its last dereference outward up to and
@@ -18768,6 +18769,7 @@ its close)
     Middle's Z5-M1 (PLAN G212).
   - **Rejected:** an admitting `HolderAccess.Move` (a mode that decides nothing); a Binding column of layer positions for A5 (a
     second copy of `TyCtxt.StoredStep`'s walk); an element-wise HIR lowering of the Move (a new form for one feature).
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): `JudgeHolderAccess` and its allowlist ("writes, updates and exclusive borrows", null-only writes) become `JudgeHolderWrite`, the published `HolderWrite` fact and J4's `OwningLayerBorrow_Kd`.
 - **BU-243 The borrows a body's Borrow atom belongs to: Binding's per-atom borrow publication** (Front, 2026-11-21; PLAN G148 (1),
   R7 plan Z6's first commit, Q-630; Major, a new representation and a key field, no verdict moved; F's G147 rulings 18, 19, 25, 28,
   36, 37, 50, 55, 58, 60, 65; the owner's O-476 (a)) SPEC 5.7 Origins, Fits and claims; 15.6.5; 15.1.6; 7.7.4; 5.4. Reads BU-27's HIR
@@ -22012,6 +22014,10 @@ structure is recorded here by the unit that first implements it.
     analysis would skip the program; PD29, PD31); a Koto-keyed set of warned nodes (ARCH Syntax identity, warm allocations); a
     copy of the old walk's synthesized-evaluation switch (rows 1-6 judge source syntax only); a reporter in each owning file
     (Binding.cs and Binding.Patterns.cs are over the token limit).
+  - Superseded in part by R7-M206 (raw-c C1a, 2026-12-03): "One walk of the source modules' evaluated syntax is the last step of
+    `Bind(Final)`" becomes one walk of the running pass's modules as the last step of every Final pass (`RunPass`), the library
+    pass's included, whose records refuse its freeze; the reason for the old scope, parity with the old `OwnershipAnalysis`, no
+    longer holds. The rest of this entry stands.
 - **R5-M32 FunctionFallthrough is result validation** (2026-10-18; plan Q12; under R5-M23 and R5-M31) SPEC 14.9.3 judges a Block
   body's structural end by Structural Completion: the end supplies Unit, which a declared result other than Unit cannot take (SPEC
   7.1). `Binding.EndArrival`, beside `AddBodyResult` in `Binding.ControlFlow.cs`, decides it once per function and accessor from the
@@ -34515,6 +34521,60 @@ Closure row of `MirCases.Branch`).
   that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
   right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
   library's internal remainders would break their contracts).
+- **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (Front,
+  2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
+  Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
+  - **HolderWrite.** A write, a Case construction and a Field declaration publish one Flag, `HirTables.HolderWrite`: whether the write
+    puts a pointer (any source but the `null` literal) in a layer the destination's stored Type is or holds inline. `JudgeHolderWrite`
+    decides it and `RequiresUnsafe` reads it, so the write needs an unsafe context and records `UnsafeBlockRequired_Kd` outside one.
+    Every binding writes the fact at its start. The Flag is shared by class: each writer takes its reader's class guard
+    (`IsHolderWriteClass`; a comparison's `ComparisonActive` takes `Parser.IsComparison`), and a write on another class is
+    InternalInvariant.
+  - **J4 as an access denial.** `OwningLayerBorrow_Kd` (owner approval O-613 (a), 12-02 14:1x: a vocabulary entry). PlaceAuthority
+    states the verdict, `OwningLayerBorrow(stored)`, over the Place's stored part (`PathOrigin`'s Stored, `HoldsHolder`); it records
+    nothing. `RecordOwningLayerBorrow(place, at)` records it where each borrow is final: an explicit borrow's conversion arm head (the
+    typed arm after its adaptation branch, the `@uniq` arm), a case adaptation's exclusive case row (`CheckAdaptationCase`), and a
+    selected input's implicit Borrow (`JudgeSelectedInput`); commit 4 adds the `uniq` match binding. Evidence: the Place's text and
+    the stored Field's name.
+  - **RecordBeside.** One recorder of a problem beside its Resolved node, setting no slot; `RecordLocatedLimit` became its
+    `Unsupported_Kd` row. An equal problem at one node is kept once (`BindingReport.Condition`), so each conversion carries one record
+    whatever its case rows. The borrow stays Resolved, so A5 reaches it and an enclosing `unsafe` keeps its
+    `UnnecessaryUnsafeBlock_Kd`. The problem is an `OutsideIssues` row, so the Bind stays complete, as with the Origin record it
+    replaces.
+  - **Removed.** `JudgeHolderPlace` (Holder.cs keeps no access verdict) and its `RecordResolvedOrigin` site (the Origin-record ratchet
+    loses V7); BU-242's `JudgeHolderAccess`, its allowlist and its null-only writes; BU-24's reason that a layer's write and borrow
+    are Origin relations (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), which h31 no longer gives.
+  - **Temporary.** The `=` destination's and the Field initializer's `ReplaceHolder(marks, type, null)` stay until C1c after h44.
+  - **Rejected:** J4 in `OwnedLending` (the typed `E@(uniq/T)` and the raw-rooted `(*p).f@uniq` never reach it, and its verdict
+    fails the input in candidate trials); J4 in Holder.cs with RawOrigins' contract amended (an access verdict outside PlaceAuthority);
+    keeping `UnsatisfiedOriginRelation_Kd` (invented Origin evidence once C1b lands); a lint-time recomputation; a Koto-keyed set or
+    a bool for one record per node (the report's key keeps it); `RawClaim` reuse; h44's read rule at C1a (it would reject I11's
+    `during` reads early); the initializer node as a Field write's node (the declaration locates the write and the construction).
+- **R7-M206 The lint walk is the last step of every Final pass, over the running pass's modules** (Front, 2026-12-03; raw-c C1a
+  commits A and B; F's RC-F42 item 3 and RC-F45 on `artifacts/units/raw-c/c1a-library-lint.md`, design D2) SPEC §5, 5.3, 5.7 (S1
+  h31), 7.6, 14.3. Supersedes in part R5-M31; extends R8-M53 (as amended by PLAN G1684).
+  - Rule: `Binding.Lints.cs`'s walk (`WalkLints`) is the last step of every Final pass and visits the running pass's modules, the
+    library pass's included. Its owner is unchanged; its one call site is the pass driver's `RunPass` (was `Bind`, after
+    `ComposeResult`), under the walk's existing Final condition. `FreezeLibrary` gains no line: its clause refuses a library pass's
+    lint records like any other record, so a library body that SPEC rejects (an operation that needs an unsafe context outside one,
+    h31's write included) and a library lint warning (such as `UnnecessaryUnsafeBlock_Kd`) refuse the library at their location.
+  - Why R5-M31's scope no longer holds: its only recorded reason was parity with the old `OwnershipAnalysis`'s scope
+    (`draft/Sketches/R5 Step 0/Q8-design-2.md`:69, "source modules only"), which R6 removed. The library is now a pass of its own,
+    whose freeze refuses a record of any kind (R8-M53, G1684; B's ruling 40 (i)); the pass driver's invariant is that a step walks
+    the running pass's modules; SPEC exempts no library body. Until this entry no library pass was linted, so the freeze accepted
+    library bodies with a lint Error (pointer arithmetic or a call of an unsafe function outside an unsafe context: Q17 class 1),
+    and C1a's h31 write, an `UnsafeBlockRequired_Kd` lint, froze in a library.
+  - The real library's two such sites, pointer arithmetic in the `unsafe func` bodies of DictionaryStorage's `keyAt` and `valueAt`
+    (SPEC 7.6: an `unsafe func` grants no unsafe context to its own body), take the smallest unsafe block, one `return` statement
+    each (commit A, behaviour-preserving); the real library freezes with no record.
+  - The program pass's walk now runs before `ComposeResult`: the walk reads no Result (`ReportLints` reads `GuessedCompletion` at
+    report time). A rerun (`RunPass` false) walks nothing, as before.
+  - Cost: one walk of the library per freeze, once per process and target: warm +4.1 ms and +232 KB allocated, cold about +75-100 ms
+    and +538 KB; retained memory and program passes unchanged. That part of the cold time is JIT moved from the first program Bind
+    is unmeasured. No allocation bound moves.
+  - Rejected: a second call site in `FreezeLibrary` (D1: a second copy of a step for the library); a Binding publisher of
+    `UnsafeBlockRequired_Kd` for library bodies (a second publisher); a severity filter at the freeze (a second rule, against
+    R8-M53's "a record of any kind" and ruling 40 (i)).
 - **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
   closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
   `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
