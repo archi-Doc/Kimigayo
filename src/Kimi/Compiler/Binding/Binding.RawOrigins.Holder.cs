@@ -76,20 +76,21 @@ public sealed partial class Binding
             return null;
         }
 
-        return this.ReplaceHolder(type, path.Dereferences == true || this.ReceiverHolds(path) ? path.Origin : null);
+        return this.ReplaceHolder(type, type, path.Dereferences == true || this.ReceiverHolds(path) ? path.Origin : null);
     }
 
-    // A part holding no `during self` layer is its own image (HoldsHolder, its Origin summary's bit), so only the parts holding one are
+    // `type` with each `during self` layer that `marks`, a Type of its structure, has at the same position stated with `image`. A part
+    // of `marks` holding no layer is `type`'s part unchanged (HoldsHolder, its Origin summary's bit), so only the parts holding one are
     // rebuilt, each a Tuple or fixed array a declaration writes inline: no Type argument or projection states `during self` (SPEC 5.7;
     // PLAN G309).
-    private BoundType ReplaceHolder(BoundType type, BoundOrigin? image)
+    private BoundType ReplaceHolder(BoundType marks, BoundType type, BoundOrigin? image)
     {
-        if (type.RawOrigin?.Kind == OriginKind.Holder)
+        if (marks.RawOrigin?.Kind == OriginKind.Holder)
         {
             return this.types.Pointer(type.Components[0], image);
         }
 
-        if (!this.HoldsHolder(type))
+        if (!this.HoldsHolder(marks))
         {
             return type;
         }
@@ -99,7 +100,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < type.Components.Count; i++)
             {
-                components[i] = this.ReplaceHolder(type.Components[i], image);
+                components[i] = this.ReplaceHolder(marks.Components[i], type.Components[i], image);
             }
 
             return this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), type.Origin, (BoundOrigin[])type.OriginArguments);

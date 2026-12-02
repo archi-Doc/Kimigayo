@@ -84,7 +84,7 @@ public sealed partial class Binding
             return this.ReadHolder(stored, plan.Syntax.Expression, node);
         }
 
-        return this.ReplaceHolder(stored, reach.Origin);
+        return this.ReplaceHolder(stored, stored, reach.Origin);
     }
 
     // SPEC 15.1.6 (Bindings): a part of an owned Subject or item reached with owned access is bound as its stored Type; a Place reached
