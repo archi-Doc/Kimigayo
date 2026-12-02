@@ -146,7 +146,7 @@ public sealed partial class Binding
             // A carried region the closure did not reach is its candidate's entries; a region of the body itself or a call's open region
             // is its sources; a region of an enclosing body the body does not carry has no answer. Each region's answer once per Close
             // and condition.
-            var isCarried = IsLocalRegion(source) && this.carried.Contains(source);
+            var isCarried = this.Carried(source);
             if (IsLocalRegion(source) && (isCarried || !SlotRegion(source) || !EnclosingAtom(source, this.body)))
             {
                 if (!this.solved.TryGetValue((source, k), out var known))
@@ -156,9 +156,9 @@ public sealed partial class Binding
                     {
                         this.entries.AddRange(binding.LocalRegionSources(source));
                     }
-                    else if (this.Value(source) is not null)
+                    else
                     {
-                        _ = binding.CandidateEntries(source, ~k & this.mask, this.entries);
+                        _ = this.CarriedReading(source, k);
                     }
 
                     this.solved[(source, k)] = known = this.EntriesOutlive(start, k);
@@ -188,12 +188,7 @@ public sealed partial class Binding
         private bool EntriesOutlive(int start, ulong k)
         {
             binding.OriginProofMetrics?.RegionRead();
-            var (end, all) = (this.entries.Count, false);
-            for (var i = start; !all && i < end; i++)
-            {
-                all = RegionEntry.PresentIn(this.entries[i].Condition, k);
-            }
-
+            var (end, all) = (this.entries.Count, this.Present(start, k));
             for (var i = start; all && i < end; i++)
             {
                 all = this.Outlives(this.entries[i].Origin, k | this.entries[i].Condition);
@@ -202,6 +197,30 @@ public sealed partial class Binding
             this.entries.RemoveRange(start, end - start);
             return all;
         }
+
+        // Whether some entry of a reading's range, entries[start..], is present under `k` (SPEC 15.6.5; (s2)): a reading with none has no
+        // answer (EntriesOutlive).
+        private bool Present(int start, ulong k)
+        {
+            for (var i = start; i < this.entries.Count; i++)
+            {
+                if (RegionEntry.PresentIn(this.entries[i].Condition, k))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Whether `source` is a region the body carries (CarriedWalk's set), read as its candidate (CarriedReading).
+        private bool Carried(BoundOrigin source) => IsLocalRegion(source) && this.carried.Contains(source);
+
+        // A carried region's candidate in the case of the borrows `k` (SPEC 15.3.6, 15.6.5; t4d-j3 (s2)): its entries appended to `entries`
+        // (CandidateEntries at `~k & mask`; the caller removes its range) and its reading, or null, appending none, where the gate fails
+        // (Value). The oracle's one reading of a carried region.
+        private OriginVariance? CarriedReading(BoundOrigin source, ulong k)
+            => this.Value(source) is not null ? binding.CandidateEntries(source, ~k & this.mask, this.entries).Reading : null;
 
         // The size of `k`'s closure from the target in this Close, closing it first where no reading stated it yet: the live condition's
         // reached set is kept before the closure's stamp moves (the oracle's closures never stop early, so its reached nodes are the

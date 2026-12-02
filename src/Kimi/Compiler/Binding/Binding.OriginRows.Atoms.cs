@@ -38,9 +38,13 @@ public sealed partial class Binding
     internal int MeetOperandIn(ExecutableBody body, int meet, int index, SourceRef site)
     {
         var slice = this.OriginRows(body);
-        var operand = slice.Atoms[meet].HeldOperand(index);
-        return this.InternAtom(slice, operand, this.compilation.SyntaxOf(site), PartOf(operand, slice));
+        return this.HeldAtomIn(slice, slice.Atoms[meet].HeldOperand(index), site);
     }
+
+    // An Origin a table atom holds (a meet's operand), interned as it is and never resolved again (the header's invariant); the site only
+    // locates a broken contract.
+    internal int HeldAtomIn(OriginRowSet slice, BoundOrigin held, SourceRef site)
+        => this.InternAtom(slice, held, this.compilation.SyntaxOf(site), PartOf(held, slice));
 
     // SPEC 15.3.6: the canonical meet of two atoms of a body's table (TyCtxt.MeetAtom), interned and classed there like every atom.
     internal int MeetAtomIn(ExecutableBody body, int a, int b, SourceRef site)
