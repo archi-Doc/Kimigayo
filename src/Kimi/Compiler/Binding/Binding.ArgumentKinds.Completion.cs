@@ -40,7 +40,7 @@ public sealed partial class Binding
             }
             else
             {
-                // What its join awaited before the take, as JoinFormation publishes it (AwaitingOf; DECISIONS R7-M189, R7-M<m>).
+                // What its join awaited before the take, as JoinFormation publishes it (AwaitingOf; DECISIONS R7-M189, R7-M197).
                 var join = ControlFlowExpression(argument);
                 var awaited = join is not null && this.AwaitsPosition(join);
                 var taken = this.TakeWaiting(argument, pattern, solution.SlotOwner, solution);
@@ -52,7 +52,7 @@ public sealed partial class Binding
         return completed;
     }
 
-    // SPEC 10.5.1 (DECISIONS BU-43, R7-M<m>): a call's waiting join that awaited its position (for example for the anonymous functions
+    // SPEC 10.5.1 (DECISIONS BU-43, R7-M197): a call's waiting join that awaited its position (for example for the anonymous functions
     // among its results), which its call completed (TakeWaiting) and republished (PublishAwaiting), decides again: with nothing else
     // awaiting, at once with no expectation, as a join none of whose sources supplies a candidate (the sources holding them are
     // Deferred, so its Type is formed part by part and they take it), its call then fitting it as a bound argument; otherwise under its
