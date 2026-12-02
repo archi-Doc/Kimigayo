@@ -198,7 +198,7 @@ public sealed partial class Binding
                 walk.Met = this.MeetWith(walk.Met, this.PlaceOrigin(next));
                 return true;
             case PathStep.SliceElement:
-                walk.Met = this.MeetWith(walk.Met, (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0])?.Origin);
+                walk.Met = this.MeetWith(walk.Met, (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType)?.Origin);
                 return true;
             case PathStep.Candidate:
                 walk.Met = this.MeetWith(walk.Met, this.PlaceAtom(this.PlaceOriginBinder(path), PlaceOriginSlot(path), path.BoundSymbol, path));

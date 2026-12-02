@@ -235,7 +235,7 @@ public sealed partial class Binding
         var access = assignment.IsEmpty ? grant.Access : this.Then(PathGrant.Owner with { Authority = owner.Access }, step, source, next, owner, []).Access;
         var raw = owner.Raw && source is BinaryKoto part && this.IsInlinePart(part);
         var conformance = owner.Conformance || step is PathStep.UserIndex or PathStep.ArrayElement ||
-            (step == PathStep.BorrowedElement && next.BoundType?.SafeReferent?.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary);
+            (step == PathStep.BorrowedElement && this.CollectionBelowLayers(next, next.BoundType)?.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary);
         return new(grant, access, raw, this.Writes(source, access, raw, owner), conformance);
     }
 
@@ -278,16 +278,15 @@ public sealed partial class Binding
                 break;
             case PathStep.SliceElement:
                 return PathGrant.Shared; // SPEC 4.8.2: a Slice element Place is shared.
-            case PathStep.BorrowedElement:
-                layer = next.BoundType!.Semantics;
-                break;
             case PathStep.ArrayElement:
                 // SPEC 4.7.1: an Array element is selected like a user index's, an inline part of its owner's path when the receiver can
                 // be exclusively acquired.
                 denied |= !this.AcquirableByBinding(next, owner, assignment);
                 break;
-            case PathStep.Member:
-                layer = this.LayerAuthority(next, assignment); // SPEC 3.4.3: a member is reached through every layer of its receiver's own Type.
+            case PathStep.Member or PathStep.BorrowedElement:
+                // SPEC 3.4.3: a member, or an element of the collection below its receiver's layers, is reached through every layer of
+                // its receiver's own Type.
+                layer = this.LayerAuthority(next, assignment);
                 layers |= this.LayerCases(next, assignment);
                 break;
         }
@@ -327,13 +326,13 @@ public sealed partial class Binding
             case IndexKoto userIndex when this.IsUserIndex(userIndex):
                 next = userIndex.Left;
                 return PathStep.UserIndex;
-            case IndexKoto index when index.Left.BoundType?.Kind == BoundTypeKind.Slice ||
-                index.Left.BoundType is { Kind: BoundTypeKind.Semantics, Components: [{ Kind: BoundTypeKind.Slice }] }:
+            case IndexKoto index when index.Left.BoundType?.Kind == BoundTypeKind.Slice:
                 next = index.Left;
                 return PathStep.SliceElement;
-            case IndexKoto index when index.Left.BoundType?.SafeReferent is { Kind: BoundTypeKind.FixedArray or BoundTypeKind.Array or BoundTypeKind.Dictionary }:
+            case IndexKoto index when this.CollectionBelowLayers(index.Left, index.Left.BoundType) is { } collection:
+                // SPEC 3.4.3, 4.7.1, 4.8.2: an element of the collection below every layer of the receiver's own Type (PLAN G179).
                 next = index.Left;
-                return PathStep.BorrowedElement;
+                return collection.Kind == BoundTypeKind.Slice ? PathStep.SliceElement : PathStep.BorrowedElement;
             case IndexKoto element when element.Left.BoundType?.Kind == BoundTypeKind.Array && !this.IsSlicing(element):
                 next = element.Left;
                 return PathStep.ArrayElement;
@@ -411,6 +410,14 @@ public sealed partial class Binding
         if (node is IndexKoto userIndex && this.IsUserIndex(userIndex))
         {
             return this.IndexerCall(userIndex, true) is not null; // SPEC 4.7.1: an update selects indexUniq.
+        }
+
+        if (node is IndexKoto borrowed && this.CollectionBelowLayers(borrowed.Left, borrowed.Left.BoundType) is not null)
+        {
+            // SPEC 3.4.3, 4.7.1, 13.5.5: an element of the collection below its receiver's own layers lies, as a stored Field does, in
+            // what they reach: on a path that is not shared (above), it offers Write through an exclusive layer, and past layers that keep
+            // the owner's path (a pair layer admitting owner) when the receiver's binding permits exclusive acquisition.
+            return borrowed.Right is not RangeKoto && !this.IsSlicing(borrowed) && this.AcquirableByBinding(borrowed.Left, this.Owner(owner, borrowed.Left), []);
         }
 
         if (node is IndexKoto element && this.IsExclusiveArrayElement(element, this.Owner(owner, element.Left).Access))
@@ -862,10 +869,10 @@ public sealed partial class Binding
         // A user index's element Place (SPEC 4.7.1).
         UserIndex,
 
-        // A Slice element, through the Slice or a reference to it (SPEC 4.8.2).
+        // A Slice element, through the Slice or every layer of its receiver's own Type (SPEC 4.8.2, CollectionBelowLayers).
         SliceElement,
 
-        // An element of a fixed array, Array or Dictionary reached through a ref or uniq reference to it.
+        // An element of a fixed array, Array or Dictionary reached through every layer of its receiver's own Type (CollectionBelowLayers).
         BorrowedElement,
 
         // An element of an owned Array, not a range selection (SPEC 4.7.1).
