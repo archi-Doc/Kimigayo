@@ -3385,6 +3385,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     drops it). The representation and its supersessions (R4-M36, R4-M73's Raw bullet, A3 E16, R4-M93's r3) are recorded with 4b.
   - Not implemented (STATUS). Unverified until 4b: G160-2c's mechanism, the census and ledger beyond the prototypes, the Exclusive
     guard row on a layer a Type argument supplies, the Warning, the located `Unsupported_Kd`'s census, cost and warm allocation.
+  - Superseded in part by R7-M195 (D-1548, raw-c A1): the own-step Warning (OQ-1, OQ-2, `OwnStepDeparture_Kd`) goes; B1a's D row
+    makes this entry a short line naming both commits.
 - **R4-M117 The SPEC session of 2026-10-23: eleven raw-pointer, Tuple, retention and capture points** (owner, verbatim, the decision
   lines: 「SPECセッションを始めて下さい。 / 事前の決断事項と決定は、以下の通りです。 / 他にありますか？ / なければ、修正・レビューを進めてください。 / A. raw ポインタの書き込み権限（SPEC 5.2.1 条件 3） / 1.
   派生したポインタにも制限がかかるか / 第 1 の制限に「そこから派生したすべてのポインタ（コピー、変位、raw ポインタ型の間の変換、Origin を落とす fit）も」を加える / 2・3. 「Origin が属する
@@ -33062,6 +33064,8 @@ Closure row of `MirCases.Branch`).
     rule's must facts rested on the tracking answer; the reason that no longer holds) and R7-M149's `landed` and Residual line;
     amends R4-M190's silence as R7-M149 amended it ("a call, or a drop whose need is decided, taking a pointer" becomes "a call or
     drop taking a pointer within the storage bound, a drop's need decided").
+  - Superseded in part by R7-M195 (D-1548, raw-c A1): the storing rule's landing fact (`Redirects`, `resting`, `overstoredPast`)
+    goes with `MirBorrows.Storing`; `MirHolding.Loan`'s outcome stays.
 - **R7-M164 R7-C9's V2f part: a Contract's effect bounds are the sixth DeclQuery kind** (2026-11-29; plan §5.1 C9, revisions 132
   and 134; the Middle; Major, behaviour-preserving; a record by K's ruling of 11-29 05:31: `DeclQueryKind` is not a closed
   vocabulary, and a new kind adds a row, as BU-147 and BU-265 did). `DeclQueryKind.EffectBounds`, owned by
@@ -34407,6 +34411,59 @@ Closure row of `MirCases.Branch`).
     Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
     inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
     the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
+- **R7-M195 Raw pointers are outside ownership analysis** (2026-12-01 and 2026-12-02; the owner's C plan, O-603:
+  「rawまたはunsafeで、安全性に穴が空くのは許容します。」「C案で決定します。」; the owning layer and the other recommendations: 「推奨案でOKです。」「また、他の推奨提案も全て採用します。」;
+  the application order, 2026-12-02: 「計画書を適用し、設計・実装を進めてください。」): a raw pointer's value carries no Loan and names no holder; within
+  a body, a read, write or store through a raw layer retains and reaches nothing for A5, and a value read through one carries
+  nothing (Q1 (a)). A call's retention is still decided by its signature and its arguments' Types, never its body. A raw layer
+  states no Origin; the one form left is the owning layer `raw/T during self`, in the inline storage of a struct or enum only,
+  whose pointee is the holding value's stored content of any Type; any other `during` on a raw layer and every claim
+  `E@(raw/U during …)` are errors (Q5). A write of a source other than a `null` literal to an owning layer needs an unsafe context
+  and promises that the holding value owns the storage within the pointer's provenance, with no competing owner, until the layer
+  is next written or taken from or the holding value ends; only code acting for the holding value releases that storage or ends or
+  takes values in it, and code other than `drop` that releases it rewrites the layer before the value is next used. The promise
+  does not restrict access paths: each access meets SPEC 5.2.1's conditions whatever pointer it uses, and a release meets
+  `Raw.release`'s; an exclusive borrow of the layer's Place is an error (Q2 (d)). Displacement still needs an unsafe context. SPEC
+  5.2.1's access conditions are obligations of the code that dereferences, not checks, and a body with an unsafe context keeps its
+  contract for every input safe code can give it, unchecked, except that it may rely on facts that safe code can break only from
+  within one access domain D within a single Kotonoha (preconditions a function or constructor of D documents, Fields writable
+  only in D), which D's code answers for at every write of such a Field and every call in D or through a function value formed in
+  D; so a constructor that adopts a caller's pointer is private or internal and is called by a public unsafe function, and SPEC
+  5's "Safe code alone never causes undefined behavior" gains that exception. Removes the pun rule, the storing rule
+  (`UnretainedRawStore_Kd`), the own-step Warning (`OwnStepDeparture_Kd`, Q3 (a)) and the own-step authority limit of SPEC 5.2.1
+  condition 3 (the owner, 2026-12-02: 「削ってください」), for owning raw layers and object payloads alike (its reason, a pointer reaching
+  the holder it was read from, no longer holds), raw addresses and raw retention rows. Supersedes, in their raw parts: the SPEC
+  sentence of O-453 (b) (commit 0675459d3), R4-M63 (its intrinsic `Retained` column with `RawSlice`'s backing stays), R4-M95 (its
+  `during self` layer stays), R4-M105 (OQ-R1's exclusive-borrow error, now on every path (C1a), and the enclosing-element rule,
+  and OQ-R4's Information stay), R4-M110 (its null-only writes, now unsafe writes; its exclusive-borrow error and element-wise
+  reading stay), R4-M116, R4-M117 (item 1's derived pointers past a shared layer, item 6's element-wise reading, items 7 and 9-11
+  stay), R4-M120, R4-M124, R4-M131 (3.1.2's literal bytes and O-570's closure of 4.8.2 stay), R4-M134 (RZ1, RZ3, RZ5's punnable
+  list, RZ7's fit rule, G86 and G159 (2) stay), R4-M138, R4-M141, R4-M147 (its guard for abstract and callable parts, its Own row,
+  `MirObservation` and its Limit record stay), R4-M151, R4-M154 (its `SelfAdmitted`, Q2 (a), stays), R4-M156 (its fresh anchor and
+  its delivery stay), R4-M157 (its once-per-Type visit stays), R4-M170 (its reach through Loans and items (1)-(3) stay), R4-M181
+  (`HoldsLoans` over Holdings stays), R4-M183, R4-M185, R4-M186, R4-M190, R4-M191, R4-M193, R4-M195, R4-M198, R4-M199, R4-M200
+  (R26-borrow's decided codes stay), R4-M203 (its R26-borrow records stay), R4-M204, R4-M219 (its Holders reading of Loan-holding
+  holders stays), R4-M220 (rule H and the Case bound stay), R4-M221 (c1 and (e) stay), R4-M234, R4-M235, R4-M238, R4-M241 (its
+  `PastLayer` column stays), R4-M242, R4-M243, R4-M244, R4-M245, R4-M247, R4-M248, R4-M249 (E's write mode by reach and the
+  `during self` AnyOf content stay), R4-M250 (its borrow-Deref Φ_B rule stays), R4-M251 (its drop-rule half stays), R4-M252,
+  R4-M254 (Φ_B for body stores stays), BU-24 (its `during self` owning mark, no static raw authority and G212's element-wise table
+  stay), BU-30, BU-34, BU-35, BU-39, BU-40, BU-41 (the kept parts' `self` mark stays), BU-46, BU-50 (`KeptType`'s projection
+  completion stays), BU-52 (callee cleanup's drop rows stay), BU-58 (`TyCtxt.WrittenAt` stays), BU-63 (`originSummaries`' Nodes
+  and holder bit stay), BU-66, BU-67, BU-91 (its unstated raw layer's Admitted pointee; the `during self` fit stays), BU-108,
+  BU-113, BU-121 (`Holdings` without its raw steps stays), BU-143, BU-145, BU-166 (`IsRawRoot`, the Place classification and the
+  fresh anchor stay), BU-179 (`NoStore` read by `Retains` stays), BU-189, BU-193 (`RawPart`'s forms stay), BU-195 (`NonnullSome`
+  stays), BU-202 (the Signature pairing retention reads stays), BU-225 (its abstract-part rule stays), BU-231 (rule R, `Handed`
+  and the write test stay), BU-232, BU-243, BU-257 (`CanCarryLoan` over Loans stays), BU-261, BU-278 (the untie rule for safe
+  layers stays), R7-M81 (its witness rule stays), R7-M86, R7-M125 (`IsDeep` stays), R7-M129, R7-M163 (`MirHolding.Loan`'s outcome
+  stays), R7-M179 (SPEC 5.4's pointer table owner stays), R7-M183, R8-M16 (its growth store's claim, now an unsafe write). Reason:
+  safety holes reachable only through raw or unsafe code are accepted; tracking Loans through raw pointers cost most of A5's
+  complexity and kept valid programs rejected (PLAN G1136, G1648). Rejected: an implicit owning `raw/T` (most raw Fields do not
+  own, and views would promise ownership they lack); no owning layer at all (a generic container of Loan-carrying values over raw
+  storage could not state its retention, and adoption would carry no mark); owning-layer writes free inside the Type's bodies (Q2
+  (a): adoption without a mark, and the library's group functions write through raw Places outside them); an ownership promise
+  that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
+  right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
+  library's internal remainders would break their contracts).
 - **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
   closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
   `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
