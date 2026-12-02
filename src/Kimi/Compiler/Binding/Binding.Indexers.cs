@@ -56,7 +56,7 @@ public sealed partial class Binding
         => call is not null ? this.CallOf(call)?.ReturnType?.SafeReferent : null;
 
     // `core` is the receiver's terminal (BindElement's; SPEC 3.4.3); the synthesized calls acquire the receiver by the ordinary
-    // receiver rows (AdaptInput: TryPairReceiver at a pair top layer, the through-layers row below a concrete one; SPEC 4.7.1, 7.3).
+    // receiver rows (AdaptInput: TryPairReceiver through one pair layer, the through-layers row below several; SPEC 4.7.1, 7.3).
     private bool TryBindIndexer(IndexKoto source, BindingScope scope, BoundType? core, out BoundType? result)
     {
         result = null;
@@ -122,11 +122,6 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.TryPairTopLimit(source, scope, out result))
-        {
-            return true;
-        }
-
         this.uniqIndexing[source] = new(exclusiveAvailable, uniq, key);
         var shared = this.BindIndexerCall(source, scope, false);
         if (this.LentElement(shared) is not { } element)
@@ -143,22 +138,6 @@ public sealed partial class Binding
         }
 
         result = Complete(source, element);
-        return true;
-    }
-
-    // PLAN G1137 (DECISIONS R7-M72 Left C2, R7-M136): a selection call's receiver below a pair top layer is acquired through further
-    // pair layers alone (TryPairReceiver); with a ref or uniq layer below them no receiver row acquires it yet, so the index expression is
-    // the located limit, never its call's candidate failure, and the key is still bound for its own failures (SPEC 23.1.2). Removal: G1137.
-    private bool TryPairTopLimit(IndexKoto source, BindingScope scope, out BoundType? result)
-    {
-        result = null;
-        if (!TryPairLayer(source.Left.BoundType, out _, out var target) || this.PairTerminal(target, scope)?.SafeReferent is null)
-        {
-            return false;
-        }
-
-        this.BindNode(source.Right, scope);
-        result = this.Fail(source, BindingFailure.Unsupported);
         return true;
     }
 
