@@ -33403,6 +33403,7 @@ Closure row of `MirCases.Branch`).
     BindCaseAdaptation selects with and the local's declaration resolves (R4-M112), as before.
     NamesOperand takes a target omission from the operand. Where it takes none (a reinterpretation), the local's declaration
     resolves the variable, as before.
+    - Amended by R7-M199 (PLAN G1691): a case target's per-case outer Origin lives within the Origin the case Borrow takes; FitsResult fits it to SlotOrigin (a class 1 before: owed-rv-esc2l).
     - `HoldsTargetOmission` (renamed from `HoldsTargetStandIn`) is the domain of three readers below the target's outer layer:
       the pointer step, the case-selecting routes' guard and the result survey (`IndependentTargetType`).
     - In a local, the survey therefore gives no evidence where a Local variable lies below a target's outer layer: in a typed
@@ -33763,6 +33764,7 @@ Closure row of `MirCases.Branch`).
   - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
     reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
     borrow beside NamesOperand (R7-M176's rejection, G1553-14).
+  - Amended by R7-M199 (PLAN G1691): a safe borrow's row also fits the result's outer Origin to SlotOrigin at a covariant root, before the referent's exact fit.
 - **R7-M181 SPEC 10.8.1's fixed-binding check is a query of the call's own pipeline, which a group that already is its answer
   does not ask; the reference switch and `FixCallSlots`' bool go** (2026-11-29, 2026-12-01; Back; R7-P3 e, e2 and d3,
   `artifacts\units\r7p3\design-e2.md` d3) SPEC 10.1, 10.4, 10.5.4, 10.8.1, 8.3.3. Supersedes in part R7-M40 (the re-trial's
@@ -34405,6 +34407,46 @@ Closure row of `MirCases.Branch`).
     Invalid, and a limit's site fails only at Final, so an argument's limit would lose the call's rest); a limited result read as
     inapplicable to keep rv's record (O-575 (b): a second rule for one position, keeping rv-v's false error and rv2v's selection of
     the other candidate; R4-M215 gives a `Final` part the located limit at every erased position).
+- **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
+  closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
+  `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
+  supplies, a pair layer's included, is the AdaptationTarget row's open stand-in, never the definition proof's: the operation's,
+  the target's own outer Origin (each case's, which BindCaseAdaptation selects with, as the Local row's variable in a local), and
+  the operand's where TakesOperandOrigins holds (NamesOperand takes it). One predicate, `SuppliesOrigin` (Binding.Conversions.cs,
+  beside TakesOperandOrigins), is read by the row and by CompleteOrigins' definition-proof route; `IsOperationOrigin` is
+  IsTargetOmission's former exclusion, unchanged. The stand-in lives within the Origin the Borrow takes by R7-M199 (without it, a
+  stand-in has no lower bound: owed-rv-esc2 would be accepted, so the two land as one commit). Another omission keeps the row's
+  located `Unsupported_Kd`, and another pair layer's the definition proof, until every target takes the operand's Origins (U8
+  widens SuppliesOrigin; the route's AdaptationTarget clause then becomes the position kind). Moves: d3o2, d4psok and nbr accepted;
+  d4psk and nbrk keep only their `TypeMismatch_Kd`; pr2op's `TypeMismatch_Kd` and `MissingOriginBinding_Kd` become pr2p's located
+  `Unsupported_Kd` (G203 (4)); an invalid case target loses the false `MissingOriginBinding_Kd` beside its own record (aL and uqp:
+  `InvalidAssignment_Kd`; aU2: `CallReservationConflict_Kd`; fld-esc, a case target in a Field initializer: its Field Type's
+  `MissingOriginBinding_Kd` and the temporary's `ComparisonLoanConflict_Kd`; owed-rv-esc2 and aE: the escape's relation record, as
+  `a@s`). Rejected: the uniform position kind (AdaptationTarget beside Local and Result in CompleteOrigins), which also sends a pair
+  layer no conversion supplies to the row's `Unsupported_Kd` (nb, `keep(o@Option<s/i32>)` with `s is owner or raw`, accepted on
+  dev: a support reduction); SuppressOuter for a case target (the formation judgment still finds no slot); the operand's SlotOrigin
+  for a written case target (R7-M176's rejected option); calling the row and falling back to the definition proof
+  (try-then-fallback).
+- **R7-M199 A safe case borrow's result lives within the Origin the Borrow takes: FitsResult fits its outer Origin**
+  (2026-12-02; Back, Binding; R7-P9 U9 with U9a, PLAN G1691; Major, an acceptance mover, the Middle's A5 consent; designs
+  `artifacts\units\r7p9\design-u9a.md`, `design-u9.md`) SPEC 13.5.1, 13.5.6, 15.3.5, 15.6.3, 15.6.5.
+  - Rule: FitsResult (R7-M184's table) fits a safe Borrow's result in two parts. First, the target with its outer Origin replaced
+    by `SlotOrigin(value)` is fitted against the target at a covariant root. Then the referent is fitted exactly. The first fit
+    relates only the outer Origin, which is the operation's (13.5.1), whatever forms it; it is a row, never a failure, so the
+    referent's record stands alone (23.1.2).
+    - The shorthand and the typed case route form it as `SlotOrigin` (identity, no row).
+    - A written case target's omission, a Local row's variable (R4-M112, R7-M176) or the AdaptationTarget row's open stand-in
+      (R7-M147, R7-M198), gets the row `SlotOrigin outlives X` at the operand.
+    - An original `s/T` target carries the binder's `o` (BU-27), so a Borrow of a local at it is Refuted
+      (`inner(x@(s/T), 2)`: `UnsatisfiedOriginRelation_Kd`; the valid form is the shorthand `x@s`).
+    - A target with no outer Origin yet has none to fit: a typed borrow's pattern (SuppressOuter).
+  - Object Borrow rows keep the target's Origin (PLAN G1692, U9b).
+  - Rejected:
+    - identity for the written target (R7-M176's rejection);
+    - one covariant walk of the whole borrow (it relaxes 13.5.6's exact referent);
+    - an invariant root (SPEC 15.3.5 makes a safe borrow covariant in its outer Origin, and no rule asks for
+      `X outlives SlotOrigin`; cv-var, a `var` that later takes a shorter borrow, stays accepted under the covariant root);
+    - a clause in the case route (one form's clause).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
