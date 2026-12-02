@@ -4436,8 +4436,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     the walk's own memo by stored part and positions (more code, a walk per local stays).
   - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): the key is the case Type with the view's cases restricted to
     the pair binders it mentions (`(BoundType, PairCase[])` by reference, `TyCtxt.CasesOf`). `HoldsLoans` takes the cases and reads
-    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) is
-    re-measured at PLAN G1514's commit 3, when the cases first take effect.
+    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) was
+    re-measured at PLAN G1514's commit 3, when the cases first took effect (analyze-cost: warm allocations and retained memory equal).
+  - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
 - **R4-M141 Own-step entries make a view a producer only where an access may depart one (G258 D2)** (2026-10-26; the owner's 「D1・D2 を採用
   (推奨)」 of 2026-10-26; the G258 report's §4 D2, option (a)). Supersedes R4-M124's State clause "and its view a producer (D5)" and adds
   a term to R4-M98's D5 producer list.
@@ -8409,9 +8410,11 @@ and migration obligations remain in force; no numeric cap changes are authorized
     holds the call's case-free Subst and a `RetentionView`: its scope, and the view's cases restricted to the pair binders its Self,
     Declaring and Types mention (`TyCtxt.CasesOf`). A Value-path key holds the same restriction over its signature, and an erased
     destruction's over its receiver. The rejected "new key representation for the view" is adopted. Its reason ("`CaseSubst` already
-    tells views apart") ends when PLAN G1514's commit 3 keeps a pair slot formed in `CaseType` (BU), since a cased Subst then no longer
-    tells views apart. Commit 1 lands the key first; it tells the same views apart as `CaseSubst` until then. The Remainder's
-    destruction sentence stands until commit 3 (PLAN G1396).
+    tells views apart") ended when PLAN G1514's commit 3 kept a pair slot formed in `CaseType` (BU-283, R7-M208), since a cased Subst
+    then no longer tells views apart. Commit 1 landed the key first; it told the same views apart as `CaseSubst` until then. The
+    Remainder's destruction sentence is resolved: `Composing` reads `Synthesized` over the case part and `Retains` with the view, the
+    call path's order, and PLAN G1396 closes (R7-M208).
+  - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
 - **R4-M247 G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided**
   (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews)
   SPEC 15.6 Holders, 15.6.4, 5.2, 5.2.2, 5.7 Calls; IMPL 21.1.
@@ -20708,17 +20711,29 @@ its close)
       parameters of Takes, Returns, Writes, WrittenThrough, Occurs and Identical are the `RetentionView`). A declared reading
       (`DeclaredRun`, `HiddenKind`) passes Kept's cases, and A5's `OwnParts` passes `[]` to `DeclaredRun`.
     - `retentionPast` and `retentionHolders` hold `(Type, Cases)` entries, each writer storing its own reading's cases (`Handed`
-      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with `[]`, its callers' view through
-      commit 2: a Closure's cased signature, whose `held` is `[]` while MIR passes case Types, and a declared callee's subjects
-      (CI-F3). Commit 3 takes the cases from its callers.
+      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with the kept reading's cases
+      (`Binding.KeptCases`: the call's for a Closure, `[]` for a declared callee), no longer `[]` for commit 3 to replace. The item
+      owner's `[]` is the stated union reading (class i-s, CI-F4): it adds only SPEC 23.1.1's limit.
     - `MayCarry(type, cases)` (2) reads each entry in its own, and `retentionCarried` is keyed by (Type, cases).
     - The Value-callee `TyCtxt.Retains` (4) and `RetainsErasedDestruction` (3) take the cases. A5's key path (`Select`, `Base`,
       `OwnLayers`, `OwnParts`, `Leading`, `RawPlaces`) takes them as a parameter; `OwnParts(in PlaceKey part, cases, into)` (3) reads
       each part's entries through `HeldRun` and sets no storage-walk state.
   - **Commits 1 and 2.** Commit 1's computation entries pass `[]`, so each producer, `MayCarry` and key reads as before; commit 2's
-    pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
-    `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
-    Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
+    pass the cases their keys hold (R7-M141), with no record move.
+  - **Commit 3 (R7-M208).**
+    - CaseType's arm keeps a Struct's or Enum's component whose slot is a pair (`Schema.GenericSlots[i].Kind ==
+      GenericSlotKind.Pair`, read by the slot whose `Slot` is `i`: the published schema, no per-form case, with `TyCtxt.PairBindings`'
+      slot-index invariant: Component i holds slot i of a Constructed) as Binding formed it, and reads every other component, Items'
+      included, by the case, as a Tuple's. `Holder<s/T>` stays; `Wrap<s/T>` is `Wrap<T>` / `Wrap<uniq/T during o>`; `Mix<s/T, s/T>`
+      over `struct Mix<h/V, W>` is `Mix<s/T, T>` / `Mix<s/T, uniq/T during o>`, an instance Binding prepares on demand (its pair slot
+      projects `DirectTarget(s/T)` = `T`). Its layer arms and the application arm are unchanged. Per-case Copy is unchanged (BU-138,
+      BU-228): a plain slot's case Type is the complete Type, and a kept pair-slot instance's Copy proof is case-free (SPEC 8.15.2:
+      cases add no premise).
+    - `OwnParts` reads each part's entries through `HeldRun` (`Binding.Retention.PlaceKeys.cs`), as this entry's Carrier says.
+    - **`Select`'s partial-run read is kept.** `Select` stays at `Holdings` + `CaseEntries` (`PlaceKeys.cs`:198-199): it takes one
+      step and reads only the first decided entry. HeldRun's drop of an incomplete run is the retention walk's Limit rule, which
+      Select neither reports nor needs; the case reading has one owner either way (`CaseEntries`), so nothing moves and no twin is
+      needed.
 - **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
   Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
   stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
@@ -33713,8 +33728,9 @@ Closure row of `MirCases.Branch`).
     normalized identity (3.8), which NamesOperand owns, with its omissions, its undecided arm and what the borrow stores. A fit of an
     identity adaptation against its written target (FitsResult) is a different contract, so this entry does not touch the typed
     borrow: rhTypedUniqBad and rhTypedRefBad keep its TypeMismatch_Kd. No DECISIONS entry is superseded.
-  - typedBorrowOk (V) and typedBorrowBad (I) are G1514 commit 3's rows (G1553-11 item 1): on this head they keep dev's
-    Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd.
+  - typedBorrowOk (V) and typedBorrowBad (I) are not G1514 commit 3's rows (their hand-over, G1553-11 item 1, is withdrawn): on this
+    head they keep dev's Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd. Deciding the typed borrow
+    is PLAN G203 (1); their acceptance needs G203 (1) and G1514 commit 3.
   - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
     reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
     borrow beside NamesOperand (R7-M176's rejection, G1553-14).
@@ -34600,6 +34616,100 @@ Closure row of `MirCases.Branch`).
     Probes `artifacts/units/r7p9/u10a-twins/`, `u10a-review-twins/`; consent twins `u10a-consent/`.
   - **Rejected:** a pair-top clause in TryPairReceiver; extending ReceiverThroughLayers' terminal set to Array or Dictionary (it
     masks F1, design-u6.md (c)); a capability check in the row (the denial arm decides exclusive acquisition once).
+- **R7-M208 A nominal instance keeps its pair slots as Binding formed them in a case; a Type containing a nested definition is keyed by the whole view (PLAN G1514 commit 3, G1396)**
+  (the Middle, 2026-12-03; Q-998, D-1571; Major; design `artifacts/units/caseinstance/design-c3.md` (revision c3-stop) with
+  `design-c3-stop.md`, `design-c3-restart.md` and `design-c3-stop3.md`; its Binding half is BU-283's amendment; completes R7-M141;
+  amends R4-M140 and R4-M246; commit 20f12ba825) SPEC 8.15.2, 8.14, 15.6.4, 16.3.1, 16.3.2, 3.5.2, 13.5.1.
+  - **Rule.** In a case, a struct's or enum's argument in a pair slot is read as Binding formed it (it holds its binder's whole
+    Type, R4-M246), and every other argument by the case (SPEC 8.15.2's complete Type, so per-case Copy is unchanged):
+    `Binding.CaseType`'s component arm reads each slot's kind from the declaration's schema (`GenericSlotKind.Pair`, BU-283);
+    Tuples, fixed arrays, Closures, Functions, Slices and Semantics layers keep the rebuild of their components (they have no
+    instance of their own, and Binding prepares no storage for them). Composing and A4's glue `Destroy` read `Synthesized` over the
+    case part and `Retains` with the view, the call path's order (PLAN G1396 closes here): the glue's drop row reads its retention
+    in `cases.View`, as the erased row does.
+  - **Key.** A Type containing a nested definition (`BoundType.ContainsNested`, BU-222: a Closure, the Item of a function that is
+    no Container's member, or a Type containing either) has its parts read as the nested body sees them (ClosureEnvironment,
+    R4-M148), which may name any pair binder of the enclosing frame, including one the Type does not mention (in a generic body
+    the context is the identity, so a case Closure Type can name no binder while its environment reads `s/T`).
+    - So `TyCtxt.CasesOf` restricts the view to every binder the view resolves for such a Type, and to the binders it mentions
+      (`PairLayerBinders`) for every other Type. `Restrict` is the one path of all four overloads.
+    - A Value call's key is `CasesOf(callee, signature, cases)`: the callee's cases merged with the signature's, through `Restrict`
+      over both, with no Closure arm.
+    - The kept reading's cases are `Binding.KeptCases`: a Closure's are the call's, a declared callee's are `[]` (R4-M246).
+      `HandedSignatures` takes them as data, because it runs before the computation's views are set (CI-F2). The target rule
+      (`DeclaredTarget`) exists once, read by `Retains` and by `KeptCases`.
+    - Owner: `TyCtxt.CasesOf`. Readers: every memo keyed by it (RetentionKey, PunKey, Reading, HoldingOf, DropRows, Destruction) and
+      the readings its key drives (PunKeys' write Types and Reading's pointee, both read in the key's cases, `keyCases`). A nested
+      key holds one entry per view; a root function's Item passes BU-222's superset gate and pays the same cost with no reading
+      change. Permanent: the canonical key.
+  - **A5's stored raw layer is read in the view** (R7-M141's view rule: every key-path reading of a kept part takes the view's cases
+    and reads by `CaseType`). `Binding.StoredLayer` reads the instance's kept part as `CaseType(kept, cases)`, as `Select` and `Base`
+    already do, so a formed pair-slot instance's part is the case's layer (`raw/T` with no Origin in the raw case, BU-34); A5's
+    addresses pass `cases.View` (`TyCtxt.StoredStep(instance, part, positions, cases)`, `MirBorrows.Addresses.cs` `Stores` and
+    `Encloses`). No record moves by it. Removal: with StoredStep at raw-c B2 (A3a deletes `MirBorrows.Addresses.cs`).
+  - **The census of readers outside the view** (`design-c3-stop3.md` section 3, the family's whitelist by sink: C1 9, C2 49, C3 8,
+    C4 4, C5 4 lines): every other line reads in the view, reads closed or declared Types, or reads declaration facts only, except
+    the open rows of PLAN G1514's open issue O2: C3's two RequirementAt readers, C4's two rows, and `MirOrigins.Causes.cs`:85-115
+    (FixedOrigins), which walks a receiving case Type's components outside the view.
+    - **A2's child Types** (`MirDrops.cs`:476) are the stated projection over the case parent (`body.ProjectedType`), not
+      `cases.KnownType(ProjectedType(...))`. By reading this moves nothing: MayNeedDrop reads the child in the view (`cases.View`,
+      `MirDrops.cs`:478) at Destruction's entry, `MirDropTable.Part` reads each part by `CaseType` in the view
+      (`MirDrops.Destroyed.cs`:124-128), `AdtDef.Destructor` does not depend on the view for a struct, and a pair layer gets a
+      PairLayer step below it (`MirBody.cs`:254-262). The census's "v" class for `MirBody.cs`:130, :135 and :144 ("MirCases.TypeOf
+      reads in the view after it") rests on these consumers.
+    - **FixedOrigins** (A5's review N1). Rule W's receiving Type comes from `cases.KnownTypeOf` (`MirBorrows.Flow.cs`:131) and is
+      read at `MirBorrows.Causes.cs`:232; FixedOrigins enters its components by `Components[i]`, so a kept `s/X during o` of a
+      formed nominal is IsAbstract and counts -1. By reading it differs from dev only in the owner case with a concrete pair-slot
+      target beside another Fixed Origin in the receiving Type (e.g. `(Holder<s/i64 during p>, S during q)` into `_0`: dev's
+      `Holder<i64>` counted 0, now -1, so the arrival is marked instead of kept). It moves only rule W's derivation (Cause facts,
+      DefaultArgumentBorrow_Kd), never a verdict (`MirBorrows.Causes.cs` contract); no test or twin reaches it.
+  - **Open (PLAN G1514's open issue O2).** The readers of a formed pair-slot instance's components outside the view: retainUniqOk's
+    false retention (`BindingModel.cs` storesOrigin/carriesOrigin unions) and T3's depth limit (the Closure contract's depth walk),
+    unchanged from dev (C4); C3's two RequirementAt readers over a formed holder (`Binding.RawOrigins.Steps.cs` DeclaredStep's cap,
+    reached from `Binding.Holdings.cs`:292 and `RawStepAt` :72, and `Binding.RawOrigins.Keepers.cs`:210, SlotMembers' `exclusive`,
+    read by MIR's RawMembers), which widen a formed holder's selection to the union of its binder's cases (the strongest step can
+    only widen, Shared to Exclusive: conservative, it can reject and never accept; reached only through a raw layer `during <slot>`,
+    which no test or twin reaches); and FixedOrigins. **Removal condition of the C3 and FixedOrigins rows: raw-c C1b** (a `raw/T
+    during o` other than `self` becomes a Language error) **and C1c** (`RawOrigins.*` reduced). A run that shows a record move
+    through C3's, C4's or FixedOrigins' rows is a Q13 stop.
+  - **Known gaps.** K1 and K2 have no observing row: caller<s/T> is accepted on dev too, and k1ApplyOk/k1ApplyBad stop at
+    NoApplicableOverload_Kd@20:5 on both sides, so neither reaches K1; the design-c23 two-view MirBorrowsTest row was not added
+    (punKeyIndex is private; no public layer shows it), and pairCellBad's rows observe K7 and K8 instead.
+  - **Why.** The rebuild put a case form into a pair slot (`Holder<s/T>` -> `Holder<T>` under owner), which Binding judged as a new
+    binding under the caller's premises (`DirectTarget` -> `FormsUnder`, BU-240), so its storage was Rejected and `Binding.Readable`
+    threw: dev ended valid programs in `CheckFaulted_Kd` (a pair struct's own `drop` body among them, and a mixed `Mix<s/T, s/T>`
+    over `struct Mix<h/V, W>`), and where no holder test ran, `Destruction` read the null Field as destroying nothing: dev's native
+    code omitted the owner case's destruction of a drop-less `Plain<s/T>`'s Field (class 1 wrong code). A plain slot's rebuild is the
+    case's complete Type and stays (CI-F1: keeping it formed rejects a valid per-case Copy and widens a case fact). The nested key's
+    whole view is read by CI-F4: the old key lost a case a nested body's environment names.
+  - **Moves (Q13).** Against dev e44e4718e4 with G1553 c3 landed; the unit's moves are commit 3's.
+    - Nineteen valid programs go from `CheckFaulted_Kd` to accepted (a stated `Holder<s/T>` local's loans among them); twelve invalid
+      programs from `CheckFaulted_Kd` to their record (`GenericCaseDiagnosticTest`'s `AnInstanceFormedOverAPairSlotIsCheckedInEachCase`
+      and `AnInvalidUseOfAFormedPairSlotInstanceHasItsRecord`).
+    - Adaptations of a pair-slot instance (twins-r, G1553's IdentityRows layout): four valid programs from `TransferRequired_Kd` to
+      accepted (shortAdaptOk, annotAdaptOk, paramAdaptOk, and explicitAdaptOk, counted "c3 + d3": G1553 c3 owns its precondition);
+      explicitAdaptBad (I) from its owner-case `TransferRequired_Kd` to `ComparisonLoanConflict_Kd` at `c.b = z` in the uniq case
+      (a record correction).
+    - Unchanged: 23 of the 54 twins (T3 stays at the limit, SPEC 23.1.1; retainUniqOk keeps dev's `ComparisonLoanConflict_Kd` under
+      uniq: PLAN G1514's open issue); twins-c3's 7 (pairCellOk and pairCellKeep keep G148 (2)'s records, callerST accepted on both);
+      plain-slot instances (`Wrap<s/T>`, the library's `Option<s/T>`), a part spelled by a pair original (`h/V during a`, the
+      partial-Move rows) and the conditional Copy proof.
+    - The A5 oracle: 1,764 rows, 0 record differences, so no move through C3's rows, C4's rows or FixedOrigins.
+    - Generated code (Codegen reads the generic body's per-view A2 verdicts): the owner instance now destroys a `Plain<s/T>`'s Field
+      at scope end (plainEndOk prints "Res 1 dropped"; `GenericStorageEmissionTest.APairSlotInstanceDropsItsFieldInEachCase`; fails
+      on dev), loudEndOk goes from `CheckFaulted_Kd` to emitted, outerEndOk is identical; `tests/mir/cases.kimi` plainEnd pins the
+      owner-view Drop `[keep]` (dev dumps `[elide in v0; keep in v1]`); the 6,368 native fixtures of dev's Session have identical IR
+      and native outcomes. wrapAppOk and wrapLocalBad (the Front's twins) were not run on this head.
+  - **Supersedes** R7-M141's Remainder (resolved) and, for a nested Type, its key "the binders it mentions" (R4-M140's and R4-M246's
+    "Amended by" lines say so).
+  - **Rejected:** every Struct or Enum Type kept formed (it rejects a valid per-case Copy of a plain-slot instance, `Wrap<s/T>`, and
+    widens an invalid one's case fact: CI-F1 (b)); Binding preparing the rebuilt Type (G886's representation, a new binding form); a
+    per-reader fix with CaseType unchanged (a second, shallow copy of CaseType's rule in each walk, and the other readers still
+    meeting unformed Types); catching the throw or skipping the holder test for some shapes; BodySees in the Closure Type's case (it
+    needs a cased context representation, which R4-M246 and BU-240 forbid); the whole view for every key (it loses R4-M140's
+    cross-view sharing); a `Kind == Closure` arm (nested Items' inherited arguments are read the same way, and BU-222's summary
+    covers both); for A5's stored raw layer, waiting for A3a (it delays plainEndOk's wrong-code fix by at least three windows plus
+    B1b) and gating on WrittenAt (a symptom fix).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -34890,8 +35000,9 @@ Closure row of `MirCases.Branch`).
     closed or stated Types.
   - **Key.** Each memo over a view-dependent walk is keyed by the Type with the view's cases restricted to the pair binders it
     mentions, `(BoundType, PairCase[])` by reference (BoundType's equality is reference; the list is interned).
-    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and
-    `CasesOf(in PlaceKey, cases)` write their cases into a scratch (`caseScratch`) and intern the list by content (`caseLists`): one
+    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)`, `CasesOf(in
+    PlaceKey, cases)` and `CasesOf(callee, signature, cases)` (a Value call's key, R7-M208) write their cases into a scratch
+    (`caseScratch`) and intern the list by content (`caseLists`): one
     array per distinct list, `[]` the shared empty one, no allocation on a hit or on a miss after a list's first occurrence.
     KimiLibraryShapeTest's LibraryLayer rows: `Binding.types.caseScratch` Program, `Binding.types.caseLists` Memo. The array is a key
     only: never a Type, prepared or substituted. Readers:
@@ -34901,9 +35012,11 @@ Closure row of `MirCases.Branch`).
       key's Type, Written and Holder. A past key continues in its parent's cases (`PunKey.Cases`), as in its fold. A stated key (A5's
       `KeyOf`) and an entry key read `[]`.
     - `TyCtxt.Retains`' `RetentionKey`, which holds a `RetentionView` (its premise scope and the cases) in place of its scope: the
-      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(signature,
-      cases)` in both Value-path keys; `CasesOf(receiver, cases)` for `RetainsErasedDestruction`.
-    Views share an entry exactly where they agree on the binders the Type mentions.
+      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(callee,
+      signature, cases)` in both Value-path keys (the callee's binders and the signature's, R7-M208); `CasesOf(receiver, cases)` for
+      `RetainsErasedDestruction`.
+    Views share an entry exactly where they agree on the binders the Type mentions, and for a Type containing a nested definition
+    (BU-222) where they agree on the whole view (R7-M208).
   - **Carrier.** In Binding retention the view's cases are a member of the computation's own views: `retentionViews`' Kept and
     Instantiated `RetentionView`s. They are read only through `RetentionView.Cases`, which throws an InternalInvariant when unset
     (`default`, the state outside a computation, distinct from the empty view `[]`). Only `Binding.Retains` (its sixth parameter, the
@@ -34919,9 +35032,9 @@ Closure row of `MirCases.Branch`).
     unchanged. Commit 2 gives the five call-retention entries CI-F3's readings: each entry passes the computation the cases its key
     holds (`CasesOf(signature, cases)` on the Value path, `CasesOf(receiver, cases)` for `RetainsErasedDestruction`, `CasesOf(types,
     cases)` for `InstanceRetention`, `[]` without a Subst; Kept still reads `[]` for a declared callee), with no record move.
-  - **Remainder (PLAN G1514).** Commit 3: the rule (`CaseType` keeps a nominal instance's pair slots, BU), Composing and A4's glue
-    over the formed part (PLAN G1396), and the key of a Type containing a nested definition. Until then a Closure key's write Types
-    are read in the walk's whole view (`MirBorrows.PunKeys`, dev's reading). This entry is amended with its rules and moves.
+  - **Remainder.** Resolved by R7-M208 (PLAN G1514 commit 3): the rule (`CaseType` keeps a nominal instance's pair slots, BU-283),
+    Composing and A4's glue over the formed part (PLAN G1396 closed), and the key of a Type containing a nested definition (a
+    Closure key's write Types are read in the key's cases, `MirBorrows.PunKeys`).
   - **Supersedes** R4-M140's "a function of the interned case Type" (now of the case Type and its restricted cases) and R4-M246's
     `CaseSubst` (its key sentence, "`TyCtxt.CaseSubst` (new, beside `TyCtxt.CaseType`, the same owner) is the case key of a call's
     ...") with its Rejected "a new key representation for the view".
