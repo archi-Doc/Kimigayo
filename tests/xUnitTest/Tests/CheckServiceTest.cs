@@ -844,7 +844,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Exception exception = internalFailure ? new InvalidOperationException("outer", new FormatException("inner")) :
             listing ? new UnauthorizedAccessException("denied") : new IOException("held");
         var inputs = new FailingInputSource(listing ? Path.GetDirectoryName(project.Value)! : project.Value, exception);
-        var output = CheckService.Load(Kimigayo.CreateSilent(), project, inputs, out var loaded);
+        var output = Project.Load(Kimigayo.CreateSilent(), null, project.Value, inputs, out var loaded);
 
         Assert.Null(loaded);
         Assert.Equal(internalFailure ? CheckOutcome.Faulted : CheckOutcome.Blocked, output?.Outcome);

@@ -301,7 +301,7 @@ internal sealed class WorkspaceCheck
             }
             catch (PlatformNotSupportedException ex)
             {
-                return CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, plan.Display, ex.Message);
+                return CheckOutput.Blocked(plan.Display, (DiagnosticCode.ProjectPreparationFailed_Kd, ex.Message));
             }
         }
 
@@ -815,7 +815,7 @@ internal sealed class WorkspaceCheck
         LoadedProject item;
         try
         {
-            var failed = CheckService.Load(this.start.Kimigayo, path, source, out var project);
+            var failed = Project.Load(this.start.Kimigayo, null, path.Value, source, out var project);
             item = project is not null ? CreateLoaded(path, project, source) : new LoadedProject { Path = path, Failed = failed, Inputs = source.GetRecorded() };
         }
         catch (PendingInputException)

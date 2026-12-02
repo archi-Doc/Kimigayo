@@ -310,7 +310,7 @@ public class Solution
     // file's implicit single-source project (its target from this solution's options), else the project file; null after the unit's
     // load records, either kind (Project.ReportLoadFailure). It writes nothing else, except that an internal failure in the load, any
     // exception (no token is observed here), is a Faulted unit (SPEC 23.2.3; PLAN G1654): one CheckFaulted_Kd at the input, a violated
-    // contract its own fault, as CheckService.Load states for the check entry's project files (one owner waits for PLAN G1653's one
+    // contract its own fault, as Project.Load states for the check entry's project files (one owner waits for PLAN G1653's one
     // Project loader), then the log's not-loaded line and null, so the remaining units load. Readers: PrepareProject and build --Native
     // (BuildCommand).
     internal Project? LoadProject(ILogger? logger, string input)
@@ -324,7 +324,7 @@ public class Solution
 
             if (!File.Exists(input))
             {
-                Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
+                Project.ReportLoadFailure(this.kimigayo, logger, input, [(DiagnosticCode.ProjectLoadFailed_Kd, "Source file not found: " + input)]);
                 return null;
             }
 
@@ -336,7 +336,7 @@ public class Solution
             {
                 // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
                 // (PLAN G1653: one Project loader).
-                Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+                Project.ReportLoadFailure(this.kimigayo, logger, input, [(DiagnosticCode.ProjectPreparationFailed_Kd, ex.Message)]);
                 return null;
             }
         }

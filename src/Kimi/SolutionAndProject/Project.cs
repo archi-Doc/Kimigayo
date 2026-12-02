@@ -45,7 +45,8 @@ public partial class Project
     /// <param name="path">The project-file path.</param>
     /// <param name="inputs">The input source; the language server supplies open documents.</param>
     /// <param name="project">The loaded project.</param>
-    /// <param name="failures">The reasons the project did not load, one per independent failure (SPEC 23.1.2); empty when loaded.</param>
+    /// <param name="failures">The reasons the project did not load, one per independent failure (SPEC 23.1.2), each
+    /// <c>ProjectLoadFailed_Kd</c>; empty when loaded.</param>
     /// <returns><see langword="true"/> when the project was loaded.</returns>
     internal static bool TryCreate(
         Kimigayo kimigayo,
@@ -53,12 +54,12 @@ public partial class Project
         string path,
         CheckInputSource inputs,
         [MaybeNullWhen(false)] out Project project,
-        out IReadOnlyList<string> failures)
+        out IReadOnlyList<(DiagnosticCode Code, string? Note)> failures)
     {
         // SPEC 23.2.3 (PLAN G1010): only the load's own calls are classified, each where it reads: the path's naming, the file's read and
         // the source listing (CheckInputSource.IsReadFailure), and the configuration text's parse and rules (ProjectFile.Load's one type,
-        // ProjectConfigurationException). Any other exception is the compiler's and ends the caller's result as Faulted (the check entry's
-        // CheckService.Load and the text entry's Solution.LoadProject).
+        // ProjectConfigurationException). Any other exception is the compiler's and ends the caller's result as Faulted (Project.Load and
+        // the text entry's Solution.LoadProject).
         project = default;
         string fullPath;
         byte[] bytes;
@@ -114,22 +115,47 @@ public partial class Project
         failures = [];
         return true;
 
-        bool Failed(string[] reasons, out IReadOnlyList<string> result)
+        // Every reason of a project file's load is the load's failed requirement (SPEC 23.2.3), coded once here.
+        bool Failed(string[] reasons, out IReadOnlyList<(DiagnosticCode Code, string? Note)> result)
         {
-            ReportLoadFailure(kimigayo, logger, path, reasons);
-            result = reasons;
+            var coded = Array.ConvertAll(reasons, static x => (DiagnosticCode.ProjectLoadFailed_Kd, (string?)x));
+            ReportLoadFailure(kimigayo, logger, path, coded);
+            result = coded;
             return false;
         }
     }
 
+    /// <summary>The check entries' load of a unit's project (SPEC 23.2.3, PLAN G1010): the unit's output when the project did not load,
+    /// Blocked by the load's own failures (each with its code) or Faulted by any other exception (one <c>CheckFaulted_Kd</c> at the project
+    /// file); every unit of the project shares it.</summary>
+    /// <param name="kimigayo">The compiler service.</param>
+    /// <param name="logger">The load logger.</param>
+    /// <param name="input">The project file.</param>
+    /// <param name="inputs">The input source.</param>
+    /// <param name="project">The loaded project, or <see langword="null"/> with an output.</param>
+    /// <returns>The failed unit's output, or <see langword="null"/> when the project loaded.</returns>
+    /// <exception cref="PendingInputException">The load needs an input with an event after its base.</exception>
+    internal static CheckOutput? Load(Kimigayo kimigayo, ILogger? logger, string input, CheckInputSource inputs, out Project? project)
+    {
+        try
+        {
+            return TryCreate(kimigayo, logger, input, inputs, out project, out var failures) ? null : CheckOutput.Blocked(SourceIdentity.FromPath(input), failures);
+        }
+        catch (Exception ex) when (ex is not (PendingInputException or OperationCanceledException))
+        {
+            project = null;
+            return new(CheckOutcome.Faulted, false, TestPresence.Unknown, DiagnosticFaults.Create(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, input));
+        }
+    }
+
     // The one form of a failed unit's records (SPEC 23.2.3: a project load or configuration failure produces a Blocked unit), either kind of
-    // selected input: each reason once through the service as an Error (a silent one writes nothing), then the load's log line. The unit
-    // stays absent from Solution.Projects. Writers: TryCreate and Solution.LoadProject.
-    internal static void ReportLoadFailure(Kimigayo kimigayo, ILogger? logger, string path, IReadOnlyList<string> reasons)
+    // selected input: each reason's Note once through the service as an Error (a silent one writes nothing), then the load's log line. The
+    // unit stays absent from Solution.Projects. Writers: TryCreate and Solution.LoadProject.
+    internal static void ReportLoadFailure(Kimigayo kimigayo, ILogger? logger, string path, IReadOnlyList<(DiagnosticCode Code, string? Note)> reasons)
     {
         foreach (var reason in reasons)
         {
-            kimigayo.WriteLine(DiagnosticSeverity.Error, reason);
+            kimigayo.WriteLine(DiagnosticSeverity.Error, reason.Note);
         }
 
         logger?.GetWriter()?.Write(Hashed.Project.NotLoaded, path);

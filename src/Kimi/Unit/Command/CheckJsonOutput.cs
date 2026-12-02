@@ -77,7 +77,7 @@ internal static class CheckJsonOutput
 
         if (failures is not null)
         {
-            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failures), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(CheckOutput.Blocked(default, [.. failures.Select(static x => (DiagnosticCode.ProjectLoadFailed_Kd, (string?)x))]), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
         var input = solution.SolutionFile.Projects[0];
@@ -90,10 +90,10 @@ internal static class CheckJsonOutput
             }
             catch (PlatformNotSupportedException ex)
             {
-                return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, SourceIdentity.FromPath(input), ex.Message), input, target, CheckMode.Product, options.Debug, inputs.Hashes);
+                return CheckDocument.Create(CheckOutput.Blocked(SourceIdentity.FromPath(input), (DiagnosticCode.ProjectPreparationFailed_Kd, ex.Message)), input, target, CheckMode.Product, options.Debug, inputs.Hashes);
             }
         }
-        else if (CheckService.Load(kimigayo, SourceIdentity.FromPath(input), inputs, out project) is { } failed)
+        else if (Project.Load(kimigayo, null, input, inputs, out project) is { } failed)
         {
             return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
