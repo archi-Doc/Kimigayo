@@ -36,7 +36,8 @@ internal enum OriginRowSource : byte
 
 /// <summary>SPEC 15.6.5's kinds of an Origin relative to the checked body (2a0-D D6); and Dependent (SPEC 23.1.2, DECISIONS R4-M118), an
 /// end a Binding failure left Unbound, an unclassified Closure's pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete
-/// compilation (§3 rows 1 and 9, BU-102's placeholder), or a meet with such an operand, never in a complete compilation: never a source or
+/// compilation (§3 rows 1 and 9, BU-102's placeholder), a meet with such an operand, or an enclosing body's region whose carried value is
+/// Dependent (row 6), never in a complete compilation: never a source or
 /// a judged target, it records nothing itself, and a chain through it is judged between its ends.</summary>
 internal enum OriginAtomKind : byte
 {
@@ -84,8 +85,9 @@ internal readonly record struct OriginRow(
 /// any other atom.</summary>
 internal readonly record struct OriginAtomEntry(BoundOrigin Atom, OriginAtomKind Kind, ProjectionRole Role, bool EnclosingCallRegion = false, BoundOrigin? Value = null)
 {
-    // SPEC 15.3.6: the operands of what the entry holds as a meet's operands are read (TyCtxt.MeetOperand, A5's split of a failed source):
-    // a row-6 local region's solved value, else the atom; one, the held Origin itself, when it is no meet.
+    // SPEC 15.3.6: the operands of what the entry holds as a meet's operands are read (TyCtxt.MeetOperand, A5's split of a failed source;
+    // for a non-Fixed entry, MeetNode's operands too, MirOrigins.MeetOperands): a row-6 local region's solved value, else the atom; one,
+    // the held Origin itself, when it is no meet.
     internal int HeldOperands => this.Held.Kind == OriginKind.Intersection ? this.Held.Operands.Count : 1;
 
     private BoundOrigin Held => this.Value ?? this.Atom;

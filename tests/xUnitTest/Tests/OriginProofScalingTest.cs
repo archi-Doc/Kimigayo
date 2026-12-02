@@ -184,6 +184,23 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 15.3.6, 15.6.5 (PLAN G1584's LowerEnds): a `let` of a Tuple declaring x whose x.r has n lower bounds p_j in every case, equal
+    // to h1.r by premise, and one b_i where s_i is ref for each of u pair binders (each a parameter slot of its own annotation): no premise
+    // proves b_i's fit without its case, so its bound is conditional (u binders in the Targets), and a borrow-case premise makes b_i equal
+    // to h1.r there, so each case has its strongest and the two ends are one Origin. Each size is valid. The per-case pass reads the 2^u
+    // cases of the binders its Targets name, so the proof requests grow linearly in n with no binder (n = 8 to 64) and at most threefold
+    // per binder (u = 1 to 6 with n = 4; design §5: at most 3^u reads per region over a body's requests).
+    [Fact]
+    public void ALowerBoundRowsCasesGrowWithItsBinders()
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var linear = sizes.Select(static n => CarriedMetrics(PerCaseLowerBounds(0, n)).Requests).ToArray();
+        var binders = Enumerable.Range(1, 6).Select(static u => CarriedMetrics(PerCaseLowerBounds(u, 4)).Requests).ToArray();
+        output.WriteLine($"lower bounds n {string.Join(", ", sizes)} at u 0: {string.Join(' ', linear)}; u 1 to 6 at n 4: {string.Join(' ', binders)}");
+        Assert.True(MirBorrowsTest.Grows(linear[..3], 2.5) && MirBorrowsTest.Grows(linear[1..], 2.5), string.Join(' ', linear));
+        Assert.True(binders.Zip(binders.Skip(1)).All(static x => x.Second <= 3 * x.First), string.Join(' ', binders));
+    }
+
     [Fact]
     public void AFixedReadWalksEachRegionOnce()
     {
@@ -496,6 +513,31 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
+    }
+
+    // ALowerBoundRowsCasesGrowWithItsBinders' program: x.r's lower bounds h1.r (e.r) and p_j in every case, each p_j equal to e.r by a
+    // clause, and b_i where s_i is ref, which only `b_i outlives e.r` bounds in every case and o_i's borrow-case premise makes e.r there.
+    private static string PerCaseLowerBounds(int u, int n)
+    {
+        var (binders, bounds) = (Enumerable.Range(0, u), Enumerable.Range(0, n));
+        var source = new StringBuilder("public func main() => ()\nstruct C {r}\n    public let keep: (ref/i32 during r) -> i32\n")
+            .Append("    public init(keep: (ref/i32 during r) -> i32) => self.keep = keep@move\nfunc f");
+        if (u > 0)
+        {
+            source.Append('<').AppendJoin(", ", binders.Select(static i => $"s{i}/T{i}")).Append('>');
+        }
+
+        source.Append("(h1: C{e}")
+            .AppendJoin(string.Empty, binders.Select(static i => $", b{i}: ref/i32, w{i}: (s{i}/T{i} during b{i}) -> i32, o{i}: ref/Option<s{i}/T{i} during e.r> during b{i}"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $", p{j}: ref/i32, k{j}: (ref/i32 during p{j}) -> i32")).Append(") -> i32\n")
+            .AppendJoin(string.Empty, binders.Select(static i => $"    s{i} is owner or ref\n"))
+            .AppendJoin(string.Empty, binders.Select(static i => $"    origin b{i} outlives e.r\n"))
+            .AppendJoin(string.Empty, bounds.Select(static j => $"    origin p{j} == e.r\n"))
+            .Append("    let x1: (C{x}").AppendJoin(string.Empty, binders.Select(static i => $", (s{i}/T{i} during x.r) -> i32"))
+            .AppendJoin(string.Empty, bounds.Select(static _ => ", (ref/i32 during x.r) -> i32")).Append(") = (h1@move")
+            .AppendJoin(string.Empty, binders.Select(static i => $", w{i}@move")).AppendJoin(string.Empty, bounds.Select(static j => $", k{j}@move"))
+            .Append(")\n    return 0\n");
+        return source.ToString();
     }
 
     private static string CarriedChain(int depth)

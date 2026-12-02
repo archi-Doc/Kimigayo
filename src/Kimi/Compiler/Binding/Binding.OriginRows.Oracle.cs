@@ -16,8 +16,9 @@
 // condition a reading states is closed once per Close from the target, its reached set kept at its size. A carried region's value edges
 // read the region graph in the closed condition's case (t4d-j3 R5), in the direction of its candidate's reading (CandidateEntries): a row
 // reading its upper bounds (covariant) has `r outlives value(0)` in every case (its reading's longer end) and `value(~B) outlives r` under
-// B; a row reading its lower bound (contravariant) has `L outlives r` in every case (L its lower bound in every case) and `r outlives L_B`
-// under B.
+// B; a row reading its lower bounds (contravariant) has, under each closed B, `r outlives L_B` and `every_B outlives r` (LowerEnds' two
+// ends of B's request), and Equate adds `every_∅ outlives r` in every case. The gate reads the case with every pair binder a borrow
+// (Value), where some case's value exists; each entry and edge reads its own case.
 // Must not: be used after its disposal or after a change of Origin state (an InvalidOperationException).
 
 using Kimi.Compiler.Parsing;
@@ -107,17 +108,7 @@ public sealed partial class Binding
             this.body = body;
             this.equated.Clear();
             this.closedConditions.Clear();
-            var binders = binding.RentBinders();
-            try
-            {
-                binding.PairBinders(root, binders);
-                this.mask = binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
-            }
-            finally
-            {
-                binding.ReturnBinders(binders);
-            }
-
+            this.mask = binding.PairBinderMask(root);
             this.carried = binding.CarriedWalk(body.Definition?.Declaration);
             binding.CollectOriginResolvers(this.environment);
             binding.ExtractOriginPremises(this.environment, root);
@@ -302,33 +293,40 @@ public sealed partial class Binding
             closure.Close(this.targetNode, -1, k);
         }
 
-        // R5: an equated region's edge under the borrows `k`, from the region graph read in that case (RegionValue(region, ~k)): a row
-        // reading its lower bound outlives that bound, any other row's value there outlives it. None for a region whose gate failed.
+        // R5: an equated region's edges under the borrows `k`, from the region graph read in that case's request (RegionValue(region, ~k)):
+        // a row reading its lower bounds outlives its value there and is outlived by the request's every-case end where it has one
+        // (LowerEnds' `every`; Equate adds the k = 0 one in every case); any other row's value there outlives it. None for a region whose
+        // gate failed.
         private void ValueEdge(BoundOrigin region, ulong k)
         {
-            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not { } value)
+            if (this.equated[region] is not { } reading || binding.RegionValue(region, ~k & this.mask) is not ({ } value, var every))
             {
                 return;
             }
 
             var environment = this.environment!;
             var (node, bound) = (environment.Closure.Node(region, out _), environment.Closure.Node(value, out _));
-            if (reading == OriginVariance.Contravariant)
-            {
-                AddPremiseEdge(environment, node, bound, OriginPremiseRule.Value, k);
-            }
-            else
+            if (reading != OriginVariance.Contravariant)
             {
                 AddPremiseEdge(environment, bound, node, OriginPremiseRule.Value, k);
+                return;
+            }
+
+            AddPremiseEdge(environment, node, bound, OriginPremiseRule.Value, k);
+            if (every is not null)
+            {
+                AddPremiseEdge(environment, environment.Closure.Node(every, out _), node, OriginPremiseRule.Value, k);
             }
         }
 
-        // A region slot's value (RegionValue), read where the body carries it or a carried value names it; null without one, and for a
-        // value naming a call's open region, whose bounds the waiting part gives after selection: a nested body meets that region as
-        // BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is not read here.
+        // A region slot's value in the case with every pair binder a borrow (RegionValue(origin, 0)), read where the body carries it or a
+        // carried value names it: some case's value exists (LowerEnds: any L_k implies the case with every binder a borrow); each entry and
+        // edge reads its own case. Null without one, and for a value naming a call's open region, whose bounds the waiting part gives after
+        // selection: a nested body meets that region as BU-127's located limit (MirOrigins.NestedLimit; PLAN G936's J2), so the value is
+        // not read here.
         private BoundOrigin? Value(BoundOrigin origin)
         {
-            if (!SlotRegion(origin) || binding.RegionValue(origin) is not { } value || NamesOpenRegion(value))
+            if (!SlotRegion(origin) || binding.RegionValue(origin, 0).Value is not { } value || NamesOpenRegion(value))
             {
                 return null;
             }

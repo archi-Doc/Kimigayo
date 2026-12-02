@@ -25,7 +25,8 @@
 //   operand of its value, each read once per judgement (the nested-body limit reached through such an operand too; PLAN G492-a (ii));
 //   Unsupported_Kd (Ownership.Unsupported) in place of either record above at a failing chain with an end the view marks an enclosing
 //   body's call region (the nested-body limit), while a Dependent node, an end a Binding failure left Unbound, an unclassified Closure's
-//   pending atom (R4-M126 §2.5 (c)) or an atom no row classes in an incomplete compilation (BU-102's placeholder), is never a source or a
+//   pending atom (R4-M126 §2.5 (c)), an atom no row classes in an incomplete compilation (BU-102's placeholder) or an enclosing body's
+//   region with such a value, is never a source or a
 //   judged target, so only a chain through it is judged, between its ends (SPEC 23.1.2, R4-M118); OwnershipStorageLimit_Kd once at a
 //   body whose arena MirDataflow.Within refuses, through MirDataflow.StorageLimit with its arguments (G213), which the stratum then
 //   skips (D20).

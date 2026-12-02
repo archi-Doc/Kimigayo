@@ -377,6 +377,22 @@ public sealed partial class Binding
         }
     }
 
+    // The case with every pair binder in scope of `entry` a borrow, one bit per binder in PairBinders' order (every bit from 64 on): a
+    // Condition of `entry`'s numbering is within it, and its complement in it is a case's borrows.
+    internal ulong PairBinderMask(Koto entry)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(entry, binders);
+            return binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
+    }
+
     // The condition of a relation required where a slot exists: a binder without a bit is judged in every case.
     private static ulong RequiredCondition(ulong? condition) => condition is { } value && value != ulong.MaxValue ? value : 0;
 

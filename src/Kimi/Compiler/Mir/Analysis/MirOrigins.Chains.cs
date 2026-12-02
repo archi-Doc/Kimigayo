@@ -7,8 +7,9 @@
 // edge into a Fixed node a problem per finite source (Refuted) and per fixed source the oracle does not derive (Unknown), the oracle closed
 // once per target and part under the class's borrow binders. An edge of the layer's part (a layer row, or an edge between a Field
 // initializer's atoms) is judged with the layer's oracle, the Type's public premises (DECISIONS R4-M101 E4, R4-M110 Q1 (a), R4-M114). A
-// Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), or an atom
-// no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), is never a source or a judged target: it passes on
+// Dependent node, an end a Binding failure left Unbound or an unclassified Closure's pending atom (DECISIONS R4-M126 §2.5 (c)), an atom
+// no row classes in an incomplete compilation (rows 1 and 9, BU-102's placeholder), or an enclosing body's region with such a value
+// (row 6), related by its value's operands, is never a source or a judged target: it passes on
 // what reaches it, so a chain through it is judged between its ends and one ending at it records nothing (SPEC 23.1.2; DECISIONS
 // R4-M118). A failing chain with an end the view marks an enclosing body's call region is the located limit instead of its record
 // (NestedLimit). A failed fixed source that is an enclosing body's local region is judged as its solved value's operands (Unproven; PLAN
@@ -167,8 +168,11 @@ internal sealed partial class MirOrigins
     // layer's (a Field initializer's Ref); Fixed atoms are shared.
     private bool InLayer(int tail, int head, int row) => row >= 0 ? row >= this.slice.LayerStart : this.slice.InLayer(tail) || this.slice.InLayer(head);
 
-    // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule).
-    private int MeetOperands(int node) => this.slice.Atoms[node].Atom is { Kind: OriginKind.Intersection } meet ? meet.Operands.Count : 0;
+    // A meet's operand count and its operand's node, as the view holds it (TyCtxt.MeetOperand; OriginChains.Relate, MeetNode's rule), and
+    // for a non-Fixed entry with a Value (an enclosing body's region whose carried value is Dependent, row 6) its value's.
+    private int MeetOperands(int node)
+        => this.slice.Atoms[node] is var entry && (entry.Atom.Kind == OriginKind.Intersection || (entry.Value is not null && entry.Kind != OriginAtomKind.Fixed))
+            ? entry.HeldOperands : 0;
 
     private int MeetOperand(int node, int index, SourceRef site) => types.MeetOperand(this.key, node, index, site);
 
