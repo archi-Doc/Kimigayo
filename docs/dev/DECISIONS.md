@@ -34605,6 +34605,33 @@ Closure row of `MirCases.Branch`).
       the pair's Origin; FollowedSlot is read only where a path crosses a pair layer, as on dev, and U9b adds no such reader);
     - an Origin computed once by the caller (a view's case Origin depends on whether that case is shared or exclusive);
     - keeping `source.Origin` for a view (it drops the layers reaching the view, so the class 1 fld-objs stays).
+- **R7-M202 (MV1, PLAN G1694): the referent bound starts at a conformance index's element.** It amends R4-M218 (O-437 (b)).
+  - **Decision.** `MirBorrows.Sources` also starts the referent bound at an `Index` step that `MirSteps.Called` publishes (an Array's
+    `ArrayElement`, a Slice's `Shared` or a UniqSlice's `Uniq` step; SPEC 4.7.1). The conditions are that the element Type holds no
+    Loan, the step is on the read's own root, and no reference has been followed yet (R4-M218's hop rule). That walk reads nothing,
+    because `index`'s reference is the call's result, read directly. A fixed array's element ("A direct fixed-array element is a
+    built-in projection", 4.7.1; mvFieldFixedBad, mvFixedReborrowBad) and a raw pointer's element (5.3) are excluded.
+    - The start covers any root: an Array or view element of a Loan-free Type that a Loan-carrying holder holds. That is a plain
+      local's (`ws[0].a[1]`, mvHolderElem) as well as one through a stored view or Reborrow (`s[0]`, `a[0]`).
+    - An element whose Type holds a Loan keeps the holder's Loans, a Loan-free part of it included (mvHolderFieldBad,
+      mvTupleElemPartBad, mvRefElemsBad). A Borrow the body forms of the element keeps O-364 (a) (mvElemRefBad).
+  - **One bound, not R4-M218's rejected "index-only bound".** The element start is R4-M218's bound, not a second rule for one
+    decision. It shares the bound's one formula (`bound`'s update in `Sources`), one `Holds` and one hop rule with the Deref start.
+    - It starts at the one call-returned reference that the builder lowers as a projection, with no Deref and no local.
+    - The Deref start covers "from a local that holds only such a reference" (`HeldReference` with `Ends`' Returned). The element
+      start covers SPEC 15.6's "directly": the index call's result, read directly.
+    - If K reads the start as a departure from R4-M218, the reason that no longer holds is the Deref start's premise that an index's
+      referent is reached through a held call result. That premise fails for a stored view or Reborrow (G1694).
+  - **Reason.** The start read only a `Deref` of a reference that a local holds. So an element read through a stored view or Reborrow
+    carried the view's route Loans, a false `ComparisonLoanConflict_Kd` (U6's F1; q1, q2, q8 and m3w). So did a plain holder's
+    Loan-free element, through O-364 (a)'s part rule. SPEC 15.6's bound and its `v[0]` example give such a read no Loan.
+  - **Rejected.**
+    - Bounding every read of a Loan-free Type: it contradicts 15.6's "a reference the body forms ... is read by the rule above"
+      and would move `refReadBad`, `wrapHopBad` and `viewRefReborrowBad`.
+    - Reaching only the last reference's holders (design §5's direction (1)): a SPEC 15.6 revision. The owner's O-619 (a) keeps
+      15.6 as written, and no unit follows from direction (1).
+  - **Not covered.** q4 and q7, which are I by SPEC 15.6 as written (the owner's O-619 (a)); MV1 pins them (mvReborrowRetBad,
+    mvReborrowUseBad) with p03i (mvReborrowThreeBad) and the control p03v (mvPathDirect).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
