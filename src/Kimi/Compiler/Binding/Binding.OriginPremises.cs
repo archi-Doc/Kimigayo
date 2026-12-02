@@ -46,7 +46,8 @@ public sealed partial class Binding
 
     // The one writer of the premise graph's edges, by node: `longer` outlives `shorter` under `rule` in the Semantics cases
     // `condition` (none: every case). The catalog's premises (AddPremise, AddStoredPremises) and retention's carrier and erased-callable
-    // relations (Binding.Retention.cs) all write through it.
+    // relations (Binding.Retention.cs) all write through it; the closure's own I3 edges, an anchor's and its stated Origin's in a body
+    // that carries the anchor, are its interning's (OriginPremiseClosure.Node).
     private static void AddPremiseEdge(OriginPremiseEnvironment environment, int longer, int shorter, OriginPremiseRule rule, ulong condition = 0)
         => environment.Closure.AddEdge(longer, shorter, rule, condition);
 
@@ -78,13 +79,14 @@ public sealed partial class Binding
     private static bool InComparison(in CallableInstance comparison) => comparison.Expected is not null || comparison.Outer is not null;
 
     // SPEC 15.3.6 (PLAN G74): whether the premises visible at `use` entail `longer outlives shorter`, both resolved at the use.
-    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first. Otherwise one environment
+    // The structural instances of reflexivity, `static`, anchors and meets (I1-I4) answer first, an anchor only where `longer`'s anchors
+    // are top in `body` (AnchorsTopIn); in a body that carries it the closure decides. Otherwise one environment
     // collects the catalog's premises (OriginPremiseRule) as the edges of a finite graph over the Origin expressions they name,
     // and a single closure from `shorter` decides the relation; its work is linear in the graph (OriginPremiseClosure). The closure
-    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none).
-    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
+    // follows no edge of the rule `excluded` (Target, which no edge carries, excludes none). `body` is the body the request is made in.
+    private bool EntailsOrigin(BoundOrigin longer, BoundOrigin shorter, Koto use, ExecutableBody body, in CallableInstance comparison, ulong condition, OriginPremiseRule excluded = OriginPremiseRule.Target)
     {
-        if (OriginOutlives(longer, shorter))
+        if (AnchorsTopIn(longer, body) && OriginOutlives(longer, shorter))
         {
             return true;
         }
@@ -95,7 +97,7 @@ public sealed partial class Binding
         }
 
         var start = this.OriginProofMetrics is null ? 0 : Stopwatch.GetTimestamp();
-        var environment = this.BeginRequest(use, comparison, shorter, longer) ??
+        var environment = this.BeginRequest(use, body, comparison, shorter, longer) ??
             throw new InvalidOperationException($"The premise environment of `{longer} outlives {shorter}` is not ready: its construction depends on itself (PLAN G74).");
         bool entailed;
         try
@@ -121,7 +123,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < longer.Operands.Count; i++)
             {
-                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, comparison, condition, excluded))
+                if (!this.EntailsOrigin(longer.Operands[i], shorter, use, body, comparison, condition, excluded))
                 {
                     return false;
                 }
@@ -132,7 +134,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < shorter.Operands.Count; i++)
         {
-            if (this.EntailsOrigin(longer, shorter.Operands[i], use, comparison, condition, excluded))
+            if (this.EntailsOrigin(longer, shorter.Operands[i], use, body, comparison, condition, excluded))
             {
                 return true;
             }
@@ -183,8 +185,9 @@ public sealed partial class Binding
     // MaxOriginPremiseDepth). An environment is built as its base, the premises at its use (ExtractOriginPremises, with no request's
     // shorter end), then takes the request's endpoints and R5 over what they add (AddPlacePremises), its construction nested at depth 1
     // either way. EndRequest ends the request; in a comparison it restores the base, since R5 there starts from each request's own
-    // shorter end (PLAN G491's (b)).
-    private OriginPremiseEnvironment? BeginRequest(Koto use, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
+    // shorter end (PLAN G491's (b)). The graph records `body`, the body the request is made in, and a session environment built for
+    // another body is rebuilt.
+    private OriginPremiseEnvironment? BeginRequest(Koto use, ExecutableBody body, in CallableInstance comparison, BoundOrigin shorter, BoundOrigin? longer)
     {
         OriginPremiseEnvironment environment;
         bool built;
@@ -193,19 +196,20 @@ public sealed partial class Binding
             var at = InComparison(comparison) ? use : this.PremiseAnchor(use);
             environment = this.premiseSession.Environment(at, this.resultPremiseExcluded, comparison);
             this.originPremiseDepth++;
-            built = environment.Use is null || environment.Version != this.originStateVersion;
+            built = environment.Use is null || environment.Version != this.originStateVersion || environment.Closure.Body != body;
             if (built)
             {
                 environment.Clear();
                 environment.Use = at;
                 (environment.Version, environment.RegionVersion) = (this.originStateVersion, this.regionVersion);
+                environment.Closure.Body = body;
             }
             else if (environment.RegionVersion != this.regionVersion)
             {
                 throw new InvalidOperationException("The region graph moved in an open premise session without a change of Origin state (InternalInvariant; DECISIONS R7-M120 F-1).");
             }
         }
-        else if (this.RentPremises(use) is { } rented)
+        else if (this.RentPremises(use, body) is { } rented)
         {
             (environment, built) = (rented, true);
         }
@@ -260,9 +264,10 @@ public sealed partial class Binding
     // that answers Provisional instead of failing where the construction would depend on itself (Binding.TypeIdentity's Origin attribute).
     private bool OriginPremisesAvailable => this.originPremiseDepth < MaxOriginPremiseDepth;
 
-    // The environment of the next nesting level for a request at `use`, returned with ReturnPremises; null beyond MaxOriginPremiseDepth,
-    // where the request's construction depends on itself and the requester fails. A session request's construction starts at depth 1.
-    private OriginPremiseEnvironment? RentPremises(Koto use)
+    // The environment of the next nesting level for a request at `use` in `body`, returned with ReturnPremises; null beyond
+    // MaxOriginPremiseDepth, where the request's construction depends on itself and the requester fails. A session request's
+    // construction starts at depth 1.
+    private OriginPremiseEnvironment? RentPremises(Koto use, ExecutableBody body)
     {
         if (!this.OriginPremisesAvailable)
         {
@@ -277,6 +282,7 @@ public sealed partial class Binding
         var environment = this.originPremiseEnvironments[this.originPremiseDepth];
         this.originPremiseDepth++;
         environment.Use = use;
+        environment.Closure.Body = body;
         return environment;
     }
 
