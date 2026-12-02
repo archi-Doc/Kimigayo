@@ -163,12 +163,12 @@ public sealed partial class Binding
         return erased;
     }
 
-    // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its requirements' or a requirement
+    // A named call's candidate rows (RentCandidates, rented before the set is measured), its Self (its group's, a pinned requirement
     // callee's) and the measured shape: what RentEvaluation leaves to its caller, shared by BindCall and ProbeSelection. The rows go
     // into the evaluation RentEvaluation rents (returned with it by ReturnEvaluation), or are returned alone before it is rented.
     private (EvaluatedCandidate[] Evaluated, BoundType? Self, CandidateShape Shape) NamedCandidates(Koto callee, BindingSymbol group, in FunctionGroup candidates, BindingScope scope)
     {
-        var self = candidates.Requirements?.Self ?? (callee as RequirementCalleeKoto)?.Self;
+        var self = candidates.Requirements?.Self;
         var rows = this.RentCandidates(candidates, callee, scope, out var count);
         return (rows, self, this.MeasureCandidates(candidates, rows.AsSpan(0, count), self is not null || group.Scope.Owner is StructKoto or EnumKoto));
     }
@@ -802,8 +802,8 @@ public sealed partial class Binding
 
         internal readonly Span<BoundOrigin> InputsOf(int index) => this.Inputs.AsSpan(index * this.InputSlots, this.InputSlots);
 
-        // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract,
-        // else a requirement callee's; the trial's input, read from the call (Solution's view, the selected call's plan).
-        internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index] ?? (this.Callee as RequirementCalleeKoto)?.Contract;
+        // SPEC 8.4.1, 8.6.4: the requirement reference candidate `index` is tried and selected under: its requirement group's Contract
+        // (a pinned requirement callee's group included); the trial's input, read from the call (Solution's view, the selected call's plan).
+        internal readonly BindingSymbol? RequirementContractOf(int index) => this.Requirements?.Contracts[index];
     }
 }
