@@ -585,11 +585,7 @@ public partial class Project
 
         // SPEC 23.2.2: every file input is read before parsing, and the reads are consumed in
         // command order, so a failure is reported exactly where the command reported it.
-        var reads = graph is null ? this.ReadSources(inputs, testSources) : null;
-        var testReads = compilation.IsTestBuild && testSources is not null ? ReadTestSources(inputs, testSources) : null;
-        var established = true;
-        var documents = Array.ConvertAll(compilation.SourceModules, static _ => new List<SourceDocument>());
-
+        var reads = new List<(string Path, SourceContent? Content, Exception? Failure, int Module, bool IsTestOnly)>();
         if (graph is not null)
         {
             for (var i = 0; i < graph.Nodes.Length; i++)
@@ -597,31 +593,60 @@ public partial class Project
                 var input = graph.Nodes[i].Input;
                 foreach (var source in input.Sources)
                 {
-                    var path = Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath);
-                    AddInput(path, source.Content, null, i);
+                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, null, i, false));
                 }
             }
         }
         else
         {
-            foreach (var (path, content, exception) in reads!)
+            foreach (var (path, content, exception) in this.ReadSources(inputs, testSources))
             {
-                AddInput(path, content, exception, 0);
+                reads.Add((path, content, exception, 0, false));
             }
         }
 
-        if (testReads is not null)
+        if (compilation.IsTestBuild && testSources is not null)
         {
-            foreach (var (path, content, exception) in testReads)
+            foreach (var (path, content, exception) in ReadTestSources(inputs, testSources))
             {
-                AddInput(path, content, exception, 0, isTestOnly: true);
+                reads.Add((path, content, exception, 0, true));
+            }
+        }
+
+        // IMPL 20.1 (DECISIONS R9-Mxx): every module's source names, the root's and each dependency's, are checked before any of its
+        // sources is consumed, whatever the reads gave, and each independent failure is its own record (SPEC 23.1.2). A source whose name
+        // fails is not established (SPEC 23.2.2): no read record, document or parse names it, so its name failure is its only record.
+        var paths = Array.ConvertAll(compilation.SourceModules, static _ => new List<string>());
+        foreach (var read in reads)
+        {
+            paths[read.Module].Add(read.Path);
+        }
+
+        paths[0].AddRange(this.additionalSource.Select(static x => x.Path));
+        var failed = Array.ConvertAll(paths, static _ => new HashSet<string>());
+        var established = true;
+        for (var i = 0; i < paths.Length; i++)
+        {
+            foreach (var failure in compilation.SourceModules[i].CheckNames(paths[i], failed[i]))
+            {
+                this.Fail(compilation.Diagnostics, failure);
+                established = false;
+            }
+        }
+
+        var documents = Array.ConvertAll(compilation.SourceModules, static _ => new List<SourceDocument>());
+        foreach (var (path, content, exception, module, isTestOnly) in reads)
+        {
+            if (!failed[module].Contains(path))
+            {
+                AddInput(path, content, exception, module, isTestOnly);
             }
         }
 
         // SPEC 6.2.1: declarations follow their documents' logical names, not the read order, so each module's ordinary documents
-        // (product, TestSources and in-memory ones) are parsed in one call. Parsing precedes the established check, so a read failure
+        // (product, TestSources and in-memory ones) are parsed in one call. Parsing precedes the established check, so a failed input
         // still reports the other documents' syntax errors (SPEC 23.1.2).
-        documents[0].AddRange(this.additionalSource);
+        documents[0].AddRange(this.additionalSource.Where(x => !failed[0].Contains(x.Path)));
         for (var i = 0; i < documents.Length; i++)
         {
             compilation.SourceModules[i].AddSources(documents[i]);
@@ -630,23 +655,6 @@ public partial class Project
         // Every already-consumed input failure must have its own explanation before the blocked check returns.
         // No semantic phase runs against a partial set of established source inputs.
         if (!established)
-        {
-            return this.PreparationFailed(compilation.Diagnostics);
-        }
-
-        // IMPL 20.1: every module's source names, the root's and each dependency's, are checked once its sources are established,
-        // and each independent failure is its own record (SPEC 23.1.2).
-        var namesFailed = false;
-        foreach (var module in compilation.SourceModules)
-        {
-            foreach (var failure in module.CheckNames())
-            {
-                this.Fail(compilation.Diagnostics, failure);
-                namesFailed = true;
-            }
-        }
-
-        if (namesFailed)
         {
             return this.PreparationFailed(compilation.Diagnostics);
         }

@@ -139,6 +139,38 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Single(notes, static x => x.Contains("'B.kimi', 'b.kimi'", StringComparison.Ordinal));
     }
 
+    // SPEC 23.2.2, 23.1.2, IMPL 20.1 (DECISIONS R9-Mxx): a source whose name fails is not established, so its name failure is the only
+    // record naming it and no source table holds it (a name not in NFC, encodable or not well-formed, and a fold group, each over a
+    // syntax error), while z.kimi keeps its own records; a read failure hides no name failure (z.kimi's encoding failure beside a name
+    // not in NFC). Fail-before: each failing source was parsed (its syntax record, its path in Sources), and the encoding failure
+    // returned before the names were checked.
+    [Theory]
+    [InlineData("é.kimi", false)]
+    [InlineData("T<D800>.kimi", false)]
+    [InlineData("A.kimi a.kimi", false)]
+    [InlineData("é.kimi", true)]
+    public void ASourceWhoseNameFailsIsNotConsumed(string files, bool encoding)
+    {
+        var project = this.WriteProject("App");
+        var folder = Path.GetDirectoryName(project)!;
+        var z = Path.Combine(folder, "z.kimi");
+        var overlays = files.Replace("<D800>", "\uD800", StringComparison.Ordinal).Split(' ').ToDictionary(x => Path.Combine(folder, x), _ => encoding ? Valid : Broken);
+        if (encoding)
+        {
+            File.WriteAllBytes(z, [0xff]);
+        }
+        else
+        {
+            overlays.Add(z, Broken);
+        }
+
+        var output = this.Run(project, inputs: new OverlayInputSource(overlays));
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), Assert.Single(output.Diagnostics, x => Location(output, x) != SourceIdentity.FromPath(z)).Code);
+        Assert.Contains(output.Diagnostics, x => Location(output, x) == SourceIdentity.FromPath(z));
+        Assert.Equal([SourceIdentity.FromPath(project), SourceIdentity.FromPath(z)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
+    }
+
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its cycle) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
@@ -460,6 +492,19 @@ public sealed partial class CheckServiceTest : IDisposable
         var failure = Assert.Single(output.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), failure.Code);
         Assert.Contains("TestProjectId", failure.Note, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.6.2 (DECISIONS R9-Mxx): the project identity is TestProjectId's text as given, so a well-formed noncharacter (U+FFFE,
+    // which the host's normalization refuses) is an identity like any other. Fail-before: TryProjectIdOf normalized it with the host's
+    // data, which threw, and test preparation faulted (CheckFaulted_Kd).
+    [Fact]
+    public void ATestProjectIdIsTakenAsGiven()
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid), settings: "TestProjectId=\"A\uFFFE\"");
+        var output = this.Run(project, CheckMode.Test);
+        Assert.Equal(CheckOutcome.Completed, output.Outcome);
+        Assert.True(output.Accepted);
+        Assert.Empty(output.Diagnostics);
     }
 
     [Fact]
