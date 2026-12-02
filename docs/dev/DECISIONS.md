@@ -34561,7 +34561,7 @@ Closure row of `MirCases.Branch`).
   - **Rule.** SPEC 14.6.2 calls every entry "once on a receiver acquired by reference-path selection (3.4.3)", so the entry call's
     input is its Receiver Expression, adapted by AdaptInput's receiver rows (R7-M72's through-layers row through two or more stored
     layers). `Binding.CallReceiver` stays the one answer to a call's receiver and gains `RequirementCalleeKoto.Receiver`, which
-    `BindEntryRequirement` sets to the operand. A member entry (`BindEntryMember`) was already a receiver; an operator's requirement
+    `BindEntryRequirement` sets to the operand. Superseded in part by R7-M203: `BindSelectedRequirement` writes that Receiver into the call's pin (`CallPlan.Pin`), read through `CallTargetOf`; `CallReceiver` keeps only the written member arm. A member entry (`BindEntryMember`) was already a receiver; an operator's requirement
     call has no receiver, and its operands stay arguments.
   - **Mark.** The receiver is marked on the entry call, not on the Subject acquisition (`AcquireSubject` serves `match` too).
     `BindSelectedRequirement`'s signature is unchanged; it reuses the pre-built call, which `BindEntryRequirement` rebuilds unless
@@ -34632,6 +34632,33 @@ Closure row of `MirCases.Branch`).
       15.6 as written, and no unit follows from direction (1).
   - **Not covered.** q4 and q7, which are I by SPEC 15.6 as written (the owner's O-619 (a)); MV1 pins them (mvReborrowRetBad,
     mvReborrowUseBad) with p03i (mvReborrowThreeBad) and the control p03v (mvPathDirect).
+- **R7-M203 A call's target is a pipeline input; a synthesized call's is its creator's pin (R7-P11b, stage 1 of P11-D)** (2026-12-02;
+  Back; B's ruling 6 on `artifacts/units/r7p11/review-recut.md`, design `design-p11d.md`; extends R5-M9 and R7-M132) Every named call's
+  selection reads one input for its callee, `CallTarget` (the group's head symbol, the declaring Type its creator selected it in, the
+  call's receiver, and `Unrestricted`, whether source access judges it). `CallTargetOf` (Binding.Calls.cs) is the one place it is formed:
+  a written call's is its lookup's (the group the callee walk found, `CallReceiver`'s Value-side qualifier; its declaring Type stays
+  lookup's tables', `CallDeclaringType`); a synthesized call's is the pin its creator writes on the call's own plan before binding it,
+  `CallPlan.Pin` (Ranges, Views, ObjectCreation, Interpolation, BindSelectedRequirement; precedent `Evaluated`). `CallEvaluation.Target`
+  replaces `CallEvaluation.Receiver` and the `Koto callee` input of NamedCandidates and RentCandidates; the callee node stays in
+  `CallEvaluation.Callee` only as the call's publication and record location and as a written callee's lookup key. Selection reads a
+  callee's class only in one form test (Temporary, below): the Resolved-callee entry, the access bypass's `callee is SyntheticKoto`, CallDeclaringType's two class arms,
+  CallReceiver's synthetic arms and three receiver re-reads from syntax become reads of the target; a written callee bound before its
+  call is bound again (a waiting nested call) takes the callee walk like any other: a parenthesized function name is unwrapped and
+  selected again with its receiver (SPEC 12.5.2), a value callee returns its Type (design Revision 1: dev's eight twins, every cell
+  right). `Unrestricted` means a built-in operation's helper, fixed by that operation's rule by identity and named by no use, which
+  access (SPEC 9.4, a use of a Name) does not judge: the range functions (4.6.2), a view's position functions (4.7.1 item 1 and position
+  normalization; the same function named in source is judged, InaccessibleBinding_Kd) and an object creation's factory (13.6.2, 22.1;
+  public in Kimi.Intrinsics, so the fact is inert there). It is a published fact of the target, written by those three creators and
+  read once (RentCandidates); formatting and requirement targets are looked up and judged as before.
+  Deleted: `SyntheticKoto.DeclaringType`, `.Receiver` and Resolve's `declaringType`; `FormattingKoto.DeclaringType`; CallReceiver's
+  synthetic arms. Temporary, removal condition P11d (a pinned call's Method goes; `design-p11d-s3.md`, B's ruling S1 = (M)): the creators' writes of their callee's
+  symbol and state, read by the group-null path and ProbeSelection; the callee-form tests of TryCandidateCore's receiver-less check (Binding.CallSelection.Candidates.cs) and of a formatting write's record location (Binding.Problems.Candidates.cs); `RequirementCalleeKoto.Receiver` (R7-M200), the `for` entry's
+  receiver into BindSelectedRequirement. R5-M9 holds as written (the synthetic Kotos go at R7 after syntax-free selection): this is its
+  first stage, and P11d (stages 2 and 3) deletes the classes: a pinned call keeps its `InvocationKoto` without a Method, and its target,
+  explicit Type arguments and requirement group come from its pin (`design-p11d-s3.md`, B's ruling S1 = (M)). Rejected: E1, deleting the classes first (a synthesized call still needs a
+  Method, so a Binding-made Method would be a synthetic Koto under another name); a stage 2 alone (no class can go before the call's Method does;
+  P11c merged into P11d); a `pinned` bool or mode parameter on BindCallCore (a parameter steering the pipeline); a new callee Koto or a
+  side table keyed by the callee (a second home for the call's facts); a second record copying the call's inputs (R7-M132).
 - **R7-M204 A built-in sequence is selected below every layer of its receiver's own Type** (Back, 2026-12-02; PLAN G179 (1), (2); R7-P9 U6).
   - **Rule:** A fixed array, Slice or Array selected by an index, and a fixed array, Slice, Array or Dictionary selected by metadata, is the receiver's own Type below every ref, uniq and qualifying pair layer. One fact states it: `Binding.CollectionBelowLayers` (Binding.ElementAccess), over `ReadTerminal`, which metadata reads itself. A Dictionary index keeps R7-M136's `OperandTerminal`.
   - **Readers:** BindElement reads it in place of its one-layer `SafeReferent` read and hands the sequence to TryBindKeyedSelection; BindSequenceMember reads its `ReadTerminal` in place of its `SafeReferent` loop, so Utf8Slice metadata follows the same layers. So do NextPathStep (SliceElement and BorrowedElement), Prefix's conformance, Writes, IsBarePlace, Lends and IsSharedElement; PlaceOrigins' MeetStep and PlaceAuthority.Raw's Dereference, which find a SliceElement step's Slice through it; and PositionWarnings' CheckLiteralArguments, which reads a fixed array's length through it.
@@ -34683,7 +34710,7 @@ Closure row of `MirCases.Branch`).
     from its row, a value call's solve its function binder's, a property call its accessor's header (`FnSig` of the accessor; its
     executing function declares no parameter symbols). The record carries the call's `Receiver`, written once by `RentEvaluation`; the
     two reads before the record exists (`RentCandidates`, and the receiver-shape check before `RentEvaluation`) call `CallReceiver`,
-    the rule's one owner. The record holds no form kind and no mode.
+    the rule's one owner. Superseded in part by R7-M203: the record carries the call's `Target` (`CallTarget`), whose `Receiver` replaces the `Receiver` field; the two reads before the record exists read the target `CallTargetOf` forms, and `CallReceiver` answers a written call's receiver only. The record holds no form kind and no mode.
   - **Table.** A call form supplies one row: its candidate source, its `FnSig` source (a function, an accessor, a Function Type, a
     Case's synthesized constructor), its receiver, its expected Type, its plan kind (`CallPlan.Set`, `CallPlan.SetValue`,
     `BoundEnumConstruction.Set`, an implicit constructor's decision row) and whether its construction target is inferred. A new form
