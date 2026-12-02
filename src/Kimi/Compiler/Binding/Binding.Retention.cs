@@ -115,7 +115,7 @@ public sealed partial class Binding
     // inputs, the instance's). Only Retains and RetainsErased set them, at their entry, from their own argument; EndRetention resets them.
     private (RetentionView Kept, RetentionView Instantiated) retentionViews;
 
-    // CI-F3 R3-Q1 (DECISIONS R7-M<n>): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
+    // CI-F3 R3-Q1 (DECISIONS R7-M208): the cases of a callee's kept reading (Kept; the subjects HandedSignatures reads before the
     // computation): [] for a callee with a declared target, whose declaration states its Types (DeclareSignature, R4-M246); a Closure's,
     // which has none (its declared Types are its inputs, BU-60), the call's.
     internal static PairCase[] KeptCases(FunctionKoto callee, Subst? types, PairCase[] cases)
@@ -223,7 +223,7 @@ public sealed partial class Binding
     // that refuses. It begins the computation's subjects (retentionPast) empty, so a walk no computation followed (its `false`, or an
     // instance that does not substitute) leaves none to the next. `cases`: the kept reading's cases (KeptCases, read before the
     // computation sets its views, CI-F2), in which each such subject is read (retentionPast): a Closure's, the call's; a declared
-    // callee's, [] (DECISIONS R7-M<n>, class i-s). The walk mixes the call's cased signature (i < own) with the callee's own premise
+    // callee's, [] (DECISIONS R7-M208, class i-s). The walk mixes the call's cased signature (i < own) with the callee's own premise
     // Types, so an item's subject is read in the union: it carries wherever it carries in some case, which adds only SPEC 23.1.1's limit
     // (Deep where a holder carries) and never a Language record.
     internal bool HandedSignatures(Koto use, ReadOnlySpan<BoundType> signature, List<ErasedSignature> handed, PairCase[] cases)

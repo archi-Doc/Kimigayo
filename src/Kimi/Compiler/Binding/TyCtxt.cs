@@ -218,7 +218,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // kept as formed; the MIR's case views give every Type by it.
     internal BoundType CaseType(BoundType type, ReadOnlySpan<PairCase> cases) => binding.CaseType(type, cases);
 
-    // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140, R7-M<n>): the key of a reading in a view, the view's cases of the pair binders the
+    // SPEC 8.15.2 (DECISIONS R4-M246, R4-M140, R7-M208): the key of a reading in a view, the view's cases of the pair binders the
     // reading depends on, in that order, binders the view does not resolve left out: those `type` mentions (BoundType.PairLayerBinders),
     // or, for a Type containing a nested definition (BoundType.ContainsNested, BU-222), every binder of the view, since its parts are
     // read as the nested body sees them (ClosureEnvironment, R4-M148), which may name any binder of its frame. Interned for this
@@ -559,7 +559,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // Appends to caseScratch's first `count` entries the view's case of each binder `type` reads that the view resolves and the list
     // does not hold yet; the new count. A Type containing a nested definition (BoundType.ContainsNested, DECISIONS BU-222) reads every
     // binder of the view: its Closure parts' environments and nested Items' inherited arguments are read as the body sees them
-    // (ClosureEnvironment, R4-M148), which may name any binder of its frame (DECISIONS R7-M<n>). Any other Type reads the binders it
+    // (ClosureEnvironment, R4-M148), which may name any binder of its frame (DECISIONS R7-M208). Any other Type reads the binders it
     // mentions (PairLayerBinders).
     private int Restrict(BoundType? type, ReadOnlySpan<PairCase> cases, int count)
     {
