@@ -12,9 +12,10 @@ namespace XunitTest;
 // nothing, and placed values leave the storage only through raw Place Take or relocation (SPEC 5.2).
 public class RawStorageTest
 {
-    // SPEC 5.6's Buffer and BufferView: a `during self` Field filled by a claim in the constructor and read through each borrow.
+    // SPEC 5.6's Buffer and BufferView (S1 h30): a `during self` Field written in an unsafe context in the constructor, with no claim, and
+    // read through each borrow.
     internal const string Buffer = "public struct Buffer<T>\n    internal let data: raw/T during self\n    internal var length: isize\n    let capacity: isize\n" +
-        "    public init(capacity: isize)\n        unsafe => self.data = Raw.allocate<T>(capacity)@(raw/T during self)\n        self.length = 0\n        self.capacity = capacity\n" +
+        "    public init(capacity: isize)\n        unsafe => self.data = Raw.allocate<T>(capacity)\n        self.length = 0\n        self.capacity = capacity\n" +
         "    public func push(self: uniq/Self, value: T)\n        require self.length < self.capacity else => $abort(\"Buffer is full\")\n" +
         "        unsafe => Raw.initialize(self.data + self.length, value@move)\n        self.length += 1\n" +
         "    public func get(self: ref/Self, index: isize) -> ref/T\n        require 0 <= index and index < self.length else => $abort(\"Index out of range\")\n" +
@@ -261,8 +262,9 @@ public class RawStorageTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 5.6, 5.7: Buffer's storage is its own (`during self`): the constructor's claim, drop's reads and Take, and the reads through a
-    // shared or exclusive receiver; BufferView reads `buffer.data` through `source`, so its Field needs no claim.
+    // SPEC 5.6, 5.7, E12 (S1 h30, h31; DECISIONS R7-M195): Buffer's storage is its own (`during self`): the constructor's write in an
+    // unsafe context with no claim (class 1: an Origin relation error before C1a), drop's reads and Take, and the reads through a shared
+    // or exclusive receiver; BufferView reads `buffer.data` through `source`, so its Field needs no claim.
     [Fact]
     public void ABufferOwnsItsStorageThroughSelf()
         => Assert.Empty(RawPointerSyntaxTest.Records(Buffer + "func use()\n    var b = Buffer<i32>.init(capacity: 4)\n    b.push(1)\n    let v = b.view()\n    require v.get(0) == 1 else => $abort(\"view\")"));
@@ -292,14 +294,20 @@ public class RawStorageTest
             "func use()\n    var g = Grow.init()\n    g.grow()"));
 
     // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195; RC-F5 item 3): a Field initializer writes the layer, and no unsafe context reaches
-    // it, so a pointer there is UnsafeBlockRequired_Kd at the declaration; null needs none.
+    // it, so a pointer there is UnsafeBlockRequired_Kd at the declaration; null needs none. Beside a failed part (RC-F22 N2), the
+    // declaration, its Type written, stays Resolved, and the layer's part that did not fail puts a pointer there: an independent record
+    // beside the part's (SPEC 23.1.2; added on a rejected program, counted: DECISIONS Q13), where an `=` or a Case construction rests on
+    // its failed part (AnOwningLayerIsWrittenInAnUnsafeContextAndNeverBorrowedExclusively).
     [Theory]
-    [InlineData("Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd: var data: raw/u8 during self = Raw.allocate<u8>(1)")]
-    [InlineData("null", "")]
-    public void AFieldInitializerOfAnOwningLayerNeedsAnUnsafeContext(string value, string records)
+    [InlineData("data: raw/u8 during self = Raw.allocate<u8>(1)", "UnsafeBlockRequired_Kd: var data: raw/u8 during self = Raw.allocate<u8>(1)")]
+    [InlineData("data: raw/u8 during self = null", "")]
+    [InlineData(
+        "pair: (raw/u8 during self, i32) = (Raw.allocate<u8>(1), nope)",
+        "UnsafeBlockRequired_Kd: var pair: (raw/u8 during self, i32) = (Raw.allocate<u8>(1), nope) | UnresolvedBinding_Kd: nope")]
+    public void AFieldInitializerOfAnOwningLayerNeedsAnUnsafeContext(string field, string records)
     {
-        string[] expected = records.Length == 0 ? [] : [records];
-        Assert.Equal(expected, RawPointerSyntaxTest.Records($"struct D\n    internal var data: raw/u8 during self = {value}\n    public init() => ()"));
+        string[] expected = records.Length == 0 ? [] : records.Split(" | ");
+        Assert.Equal(expected, RawPointerSyntaxTest.Records($"struct D\n    internal var {field}\n    public init() => ()"));
     }
 
     // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): a write putting a pointer (any source but the null literal) in an owning raw
@@ -333,10 +341,11 @@ public class RawStorageTest
     [InlineData("()", "let c = Cell.Some(fresh)", "UnsafeBlockRequired_Kd: Cell.Some(fresh)")]
     [InlineData("()", "let c = Cell.Two((fresh, 1))", "UnsafeBlockRequired_Kd: Cell.Two((fresh, 1))")]
     [InlineData("self.inner.data = fresh", "()", "UnsafeBlockRequired_Kd: self.inner.data = fresh")]
-    // On every path: through a dereference (a raw one's Place needing its own), the receiver in drop, a Copy of a null pointer, inside
-    // a Closure in an unsafe block (SPEC 14.3: no permission crosses a Function Boundary), and a Case construction nested in another,
-    // whose own payload holds no layer inline.
+    // On every path: through a dereference (a local reference, a parameter's `@follow`, a raw one's Place needing its own), the receiver
+    // in drop, a Copy of a null pointer, inside a Closure in an unsafe block (SPEC 14.3: no permission crosses a Function Boundary), and a
+    // Case construction nested in another, whose own payload holds no layer inline.
     [InlineData("()", "let r = b@uniq\n    r.data = fresh", "UnsafeBlockRequired_Kd: r.data = fresh")]
+    [InlineData("()\nfunc put(h: uniq/Block, q: raw/u8)\n    h@follow.data = q", "()", "UnsafeBlockRequired_Kd: h@follow.data = q")]
     [InlineData("()\nfunc poke(p: raw/Block, q: raw/u8)\n    (*p).data = q", "()", "UnsafeBlockRequired_Kd: (*p).data = q | UnsafeBlockRequired_Kd: *p")]
     [InlineData("()\nstruct D\n    internal var data: raw/u8 during self\n    public init() => self.data = null\n    drop\n        unsafe => Raw.release(self.data)\n        self.data = Raw.allocate<u8>(1)", "()", "UnsafeBlockRequired_Kd: self.data = Raw.allocate<u8>(1)")]
     [InlineData("()", "let n: raw/u8 = null\n    b.data = n\n    b.data = null", "UnsafeBlockRequired_Kd: b.data = n")]
@@ -403,11 +412,12 @@ public class RawStorageTest
         => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
     // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): in an unsafe context a write puts any `raw/T` in an owning layer, with no claim,
-    // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a Closure's own block), the receiver in
-    // drop, a Case payload and an update (class 1: each was an Origin relation error).
+    // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a local reference, a parameter's `@follow`,
+    // a Closure's own block), the receiver in drop, a Case payload and an update (class 1: each was an Origin relation error).
     [Theory]
     [InlineData("()", "unsafe => b.data = fresh")]
     [InlineData("()", "let r = b@uniq\n    unsafe => r.data = fresh")]
+    [InlineData("()\nfunc put(h: uniq/Block, q: raw/u8)\n    unsafe => h@follow.data = q", "()")]
     [InlineData("()", "unsafe\n        b.pair.0 = fresh\n        b.pair = (fresh, 1)")]
     [InlineData("()", "unsafe\n        let c = Cell.Some(fresh)\n        let d = Cell.Two((fresh, 1))")]
     [InlineData("()\nstruct D\n    internal var data: raw/u8 during self\n    public init() => self.data = null\n    drop\n        unsafe\n            Raw.release(self.data)\n            self.data = null\n            self.data = Raw.allocate<u8>(1)", "()")]

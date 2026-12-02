@@ -422,6 +422,11 @@ public sealed partial class Binding
 
     private BoundType? BindEnumConstruction(Koto use, Koto reference, in ConstructionTarget target, InvocationKoto? call, BindingScope scope, BoundType? expected)
     {
+        if (call is not null)
+        {
+            HirTables.WriteHolderWrite(call, false); // SPEC 5.7: each binding writes the fact, false until its judgment (CompletePayloads).
+        }
+
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
         if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&

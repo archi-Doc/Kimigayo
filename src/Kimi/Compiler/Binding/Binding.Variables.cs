@@ -42,6 +42,11 @@ public sealed partial class Binding
 
     private BoundType? BindVariableCore(VariableKoto variable, BindingScope scope)
     {
+        if (variable is PropertyKoto)
+        {
+            HirTables.WriteHolderWrite(variable, false); // SPEC 5.7: each binding writes the fact, false until its judgment (JudgeHolderWrite).
+        }
+
         var symbol = this.symbols[variable];
         if (variable.InitializerKoto is NoInitKoto directive && !this.CheckNoInitDeclaration(directive, variable))
         {

@@ -146,13 +146,15 @@ internal partial struct HirTables
             Binding.Undecided(write);
 
     /// <summary>Gets whether a write puts a pointer in an owning raw layer (SPEC 5.7 Writing a Field; DECISIONS R7-M195): the plan row's
-    /// Flag of an <c>=</c>, a Case construction or a Field declaration with an initializer, which Binding writes at each judgment, true
-    /// or false (Binding.JudgeHolderWrite), and the unsafe-context rule reads (Binding.RequiresUnsafe).</summary>
+    /// Flag of an <c>=</c>, a Case construction or a Field declaration, which Binding writes at each binding of the form, false, and at
+    /// each judgment, true or false (Binding.JudgeHolderWrite), and the unsafe-context rule reads (Binding.RequiresUnsafe).</summary>
     /// <param name="node">A node.</param>
     /// <returns>Whether it is such a write.</returns>
-    internal static bool HolderWrite(Koto node) => node is BinaryKoto { Akind: KotoKind.Equals } or InvocationKoto or PropertyKoto && PlanOf(node).Flag;
+    internal static bool HolderWrite(Koto node) => IsHolderWriteClass(node) && PlanOf(node).Flag;
 
-    internal static void WriteHolderWrite(Koto write, bool value) => PlanFor(write, value).Flag = value;
+    // The writer takes its reader's class guard: HolderWrite on any other class is a broken contract.
+    internal static void WriteHolderWrite(Koto write, bool value)
+        => PlanFor(IsHolderWriteClass(write) ? write : throw new InvalidOperationException($"`{write}` holds no HolderWrite (InternalInvariant; R7-M195)."), value).Flag = value;
 
     /// <summary>Gets a conversion's kind, which its row's Mode holds (DECISIONS R5-M193).</summary>
     /// <param name="conversion">The conversion.</param>
@@ -219,4 +221,7 @@ internal partial struct HirTables
     internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
 
     internal static void WriteBasePath(BaseReferenceKoto reference, BoundMemberPath? path) => PlanFor(reference, path is not null).Plan = path;
+
+    // The classes whose plan row's Flag the slot map names HolderWrite: an `=`, an invocation (a Case construction) and a Field.
+    private static bool IsHolderWriteClass(Koto node) => node is BinaryKoto { Akind: KotoKind.Equals } or InvocationKoto or PropertyKoto;
 }
