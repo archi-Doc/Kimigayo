@@ -39208,6 +39208,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     text's command list; tatara's and toolchain's input checks and their usage texts.
   - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
     description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
+  - Amended by R9-M28 (PLAN G1646): IMPL 20.3 now names the forms at the command word (`help` and `version`, with leading dashes
+    and in any case), so "IMPL is silent there" no longer holds; a version request there is answered by Kimi with `kimi`'s version
+    line on standard output, as a help request is with the usage, and the first word alone names the command (no `Command` variable).
 - **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
   2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
   WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
@@ -39471,6 +39474,31 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (it loses independent records); the check inside `Kotonoha.AddSources` (a silent skip for API callers); consuming fold-group
     members (a clause per rule); a check at each read point (folding is module-wide); recording failing documents unparsed
     (`OnDeserialized` parses every recorded document).
+- **R9-M28 The first word alone names the command; a request at the command word is answered by Kimi's owners (PLAN G1646, G1647)**
+  (Middle, 2026-12-03; Q-991, D-1565; Major; the owner's O-625 (a), its last two sentences as the design review corrected them; under
+  IMPL 20.3 as revised by it; amends R9-M20)
+  - The parser publishes two requests at the command word, `HelpCommandName` and `IsVersionRequested` (`help` and `version` after
+    any leading dashes, in any case); `CommandUnit.Product.Execute` answers both on standard output and runs no command: the usage
+    from `KimiOptions.Usage` (R9-M20) and `kimi`'s version line from `DefaultCommand.VersionLine`, which `kimi` alone also writes.
+    The parser writes no text of its own but a failed parse's display (PLAN G1250).
+  - The parser reads no environment variable: `ReadCommandFromEnvironment = false`, so a line whose first word names no command is
+    `kimi`'s (its version line, an unknown command or its invalid options), whatever `Command` holds.
+  - The usage text lists every option row a command takes, `build`'s internal `--Native` included: IMPL 20.3 names it in build's
+    cell and calls it internal, and the reader takes it (G1647).
+  - Moved: `kimi version`, `--version` and their other spellings write `Kimi (<version>) by archi-Doc` on standard output, where
+    SimpleCommandLine wrote `0.1.1` on standard error (exit 0 both); with `Command` naming a command, a line without a command's name
+    is `kimi`'s (`kimi Lib.kimiproj`: an unknown command, 1; `kimi`: its version line) instead of that command's. No program's
+    acceptance moves.
+  - Removed: SimpleCommandLine's version text (`VersionHelper.VersionString`) and its environment reading.
+  - Tests: `CommandExecutionTest+ConsoleTests.AReportIsWrittenToStandardErrorAndAProductToStandardOutput` rows `version` and
+    `--Version --Target x` (the version line on standard output; a word after the request is not read);
+    `NoEnvironmentVariableNamesTheCommand`.
+  - Rejected: a `version` command row or class (the parser still intercepts `--version`: two paths); re-parsing an empty line to run
+    the default command; the version text in `KimiOptions` (its contract is the tables); redirecting the parser's text (two texts,
+    two sources); Kimi reading the first word's spelling (a second reading of the parser's split); an `Internal` column on the
+    option table (a column for one row, and `Usage` would disagree with `Read`); an IMPL revision listing `--Native` (IMPL already
+    names it; a synopsis states inputs only); words only, `--help`, `--version` and `version` as errors (O-625 (b): needs a
+    SimpleCommandLine switch no published version has).
 
 ## Tatara (adopted 2026-11-19)
 
