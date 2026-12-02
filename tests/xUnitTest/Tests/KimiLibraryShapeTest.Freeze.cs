@@ -67,7 +67,7 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.ResultCompletions"] = "released at the freeze: the library pass's result checks' query memo, its working state, no reader reads after it (R7-N5 B6b)",
         ["NodeColumns.GuessedCompletions"] = "released at the freeze: the guess rule's query memo, its working state; the guess rule answers none at a frozen node (R7-N5 B6b)",
         ["NodeColumns.PublishedCompletions"] = "released at the freeze: the HIR publisher's query memo, read only at the library's publication, before the freeze (R7-N5 B6b)",
-        ["NodeColumns.LintCompletions"] = "released at the freeze: the lint walk's query memo; the library is not linted (R7-N5 B6b)",
+        ["NodeColumns.LintCompletions"] = "released at the freeze: the lint walk's query memo; the lint walk runs as the last step of every Final pass, the library pass included (R7-N5 B6b)",
         ["NodeColumns.ReachedThroughBorrow"] = "released at the freeze: a selection's ReachesThroughBorrow answer, the library pass's working state, read only by that pass's queries (D-932)",
         ["NodeColumns.FormReads"] = "released at the freeze: the HIR publisher's kept-read working state, a row of another publication absent; the library pass records no failure (one refuses it: FreezeLibrary), so it writes none (D-986)",
         ["NodeColumns.JudgedOccurrences"] = "released at the freeze: the library pass's judged written Type occurrences, its per-pass query's memo, read only by that pass's checks (R7-E3 E3e; TheFreezeReleasesTheLibrarysWorkingState)",
