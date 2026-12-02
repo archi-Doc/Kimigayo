@@ -413,7 +413,8 @@ public sealed class SemanticSnapshotTest
                         hir.Append('|').Append(shared.Target.Name).Append('?').Append(this.Type(HirTables.CaseDecider(this.binding!, node)));
                     }
 
-                    hir.Append(expansion.Evaluated >= 0 ? "#" + expansion.Evaluated : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
+                    var prepared = Math.Max(expansion.First?.Evaluated ?? -1, expansion.Second?.Evaluated ?? -1); // Its call's (CallPlan.Evaluated).
+                    hir.Append(prepared >= 0 ? "#" + prepared : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
                 }
 
                 // A value call by case: its decider (HirTables.CaseDecider; PLAN G13).
