@@ -167,7 +167,7 @@ internal sealed partial class MirBuilder
         var result = plan.Second is null && arithmetic is null && !derived ? storage : this.Hold(held, node);
         if (derived)
         {
-            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M<m>): an update whose route rests over a typed target (its undecided
+            // SPEC 13.7.2 step 3, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target (its undecided
             // placement) computes no value Binding decided, so its result is the gate's derived value, whose site names the old value and
             // the secured operand where that is not a constant: the route's take of it is undecided (R4-M232), so the site consumes the
             // secured temp, which needs no drop of its own. Steps 1, 2 and 4 are built as for a decided result.

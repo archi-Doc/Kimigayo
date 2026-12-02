@@ -13,7 +13,7 @@ public sealed partial class Binding
     // SPEC 13.7.1, 13.7.2, 23.1.2 (DECISIONS R5-M195): whether a write's placed value is one Binding did not decide, by the write's own
     // facts: `=`'s value, whose fit failed (a Type mismatch, an Origin or Owned fit, a fit's limit: the write's failure), or an update's
     // computed value, whose route rests (no Type and no failure: a built-in operator over an operand of no Type, or an arithmetic route
-    // that gave no result, DECISIONS R7-M<m>). `=` has no rest arm: a resting `=` places its Right, which publishes its own Error. The
+    // that gave no result, DECISIONS R7-M190). `=` has no rest arm: a resting `=` places its Right, which publishes its own Error. The
     // update arm's "no failure" is R5-M195's staged exclusion (O-241 (a)): a rejected update's computed value is undecided too, but the
     // update stays an Error until rejected updates are covered, which removes the condition. The writer reads it where BindBinary admits
     // the write and where an admitted routed update's route gave no result (CompleteRoutedUpdate), the accessor on the write's final
@@ -323,7 +323,7 @@ public sealed partial class Binding
     // SPEC 13.7.1, 13.7.2: a compound assignment through an arithmetic route (TryArithmetic) has its destination checked whatever the route
     // gave, then fits the route's result to the destination Type: a Property's setter input, else the Place's. A route that gave no result
     // over an admitted typed target (an operand rests, or its selected requirement call is not bound) leaves the write's placed value
-    // undecided (Undecided; DECISIONS R5-M195, R7-M<m>).
+    // undecided (Undecided; DECISIONS R5-M195, R7-M190).
     private BoundType? CompleteRoutedUpdate(BinaryKoto binary, BoundType? computed, BindingScope scope)
     {
         if (binary.Left.BoundType is not { } target || !this.CheckDestination(binary, binary.Left, target, scope))

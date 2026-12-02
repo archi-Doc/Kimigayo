@@ -9,7 +9,7 @@ namespace Kimi.Compiler;
 // - Responsibility: each direct issue reported with the facts its check recorded (ReportProblem or ReportIssue; at most one explanation
 //   table answers for a node's first failure), each derived issue with its prerequisite keys, the non-failing records and SPEC 23.2.2's fallback for an incomplete pass without an Error.
 // - Inputs: the latest pass's issues, derived issues and explanation tables; a refused library's refusal (LibraryLayer.Refusal), which
-//   Core publishes. Outputs: the Binding partition's records. The library's freeze reports a refused library pass's records through
+//   Core publishes. Outputs: the Binding partition's records. The library's freeze reports the library pass's records through
 //   the same per-record steps (ReportFailures, ReportNonFailingRecords) while its tables stand.
 // - Invariants: invoked after final analysis, not between Mods; each call replaces the partition's records. R7-E5 deletes ReportIssue's chain.
 // - Prohibitions: no failure is decided and no node's binding state is written here; a query's memo of a final fact
@@ -200,7 +200,7 @@ public sealed partial class Binding
     }
 
     // Each failure record of a pass's lists through its per-record step (ReportIssue, ReportDerived), and the pass's siteless height
-    // refusal: ReportDiagnostics over the composed views, and the library's freeze over a refused library pass's own lists while its
+    // refusal: ReportDiagnostics over the composed views, and the library's freeze over the library pass's own lists while its
     // explanation tables stand (PLAN G949 Stage 2 U2a, C1). Generic, so a composed view is read without boxing.
     private void ReportFailures<TIssues, TDerived>(TIssues issues, TDerived derivedIssues)
         where TIssues : IReadOnlyList<BindingIssue>

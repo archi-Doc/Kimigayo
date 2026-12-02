@@ -568,13 +568,19 @@ public sealed partial class Binding
                 continue;
             }
 
+            // SPEC 7.7.2 (Nested Closures): the entry acquires the binding its environment holds, Capture's Storage row: its source,
+            // or the environment binding of an enclosing omitted list that forwards it, whatever the lookup found first. The row is
+            // `Storage[environment.Slot]` only because Capture returned a row's Environment: it returns the held binding itself only
+            // where its Type failed, and that Type is the lookup's (an enclosing omitted list declares its environment binding with
+            // its source's Type, Capture's `source.Type is { } type`), so the test above has left that case and `held.Type` is set.
+            var held = function.ClosureStorage!.Storage[environment.Slot].Source;
             environment.MutableCapture = capture.IsMutable;
-            if (this.CaptureEntry(function, capture, source, environment) is { } failure)
+            if (this.CaptureEntry(function, capture, held, environment) is { } failure)
             {
                 // SPEC 7.7.2, 8.14: a bare entry's Type and the cases its bare acquisition moves in, judged here for its Note.
-                var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, source);
-                facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(source.Type)));
-                if (this.BareAcquisition(source.Type, function, out _) is not SemanticsMask.None and var moving)
+                var facts = this.CaptureFacts(capture, CaptureProblem.Entry, capture.Span, i, held);
+                facts.Add(new(ProblemFactKind.Actual, SourceRef.Of(capture), this.report.Keep(held.Type!)));
+                if (this.BareAcquisition(held.Type!, function, out _) is not SemanticsMask.None and var moving)
                 {
                     facts.Add(new(ProblemFactKind.Reason, SourceRef.Of(capture), (long)moving));
                 }
