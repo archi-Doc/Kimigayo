@@ -97,7 +97,7 @@ public class AdaptationTargetBindingTest
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.Unsupported_Kd || x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }
 
-    // SPEC 13.5.1, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M<m>): outside a local, every target but an object form's takes
+    // SPEC 13.5.1, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M211): outside a local, every target but an object form's takes
     // the operand's Origins (NamesOperand's table), so another target's omitted Origin is the operand's: rev7v (also d3-q2 B), rev7
     // (whose `during c` names takeO's fresh region, which meets b as `Option` is covariant, 15.6.4, 15.3.6), nbb, and escn, esc3 and
     // esc4 with their v twins (a callee's `during c` is its fresh region) are accepted, and a relation the operand's Origin breaks is
@@ -148,7 +148,7 @@ public class AdaptationTargetBindingTest
     public void AnotherTargetsOmittedOriginIsTheOperands(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
-    // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M<m>): the guard records an omission no rule took only where it decides the
+    // SPEC 15.4.2, 13.5.3, 8.15.2 (PLAN G203 (1), DECISIONS R7-M211): the guard records an omission no rule took only where it decides the
     // verdict, so an omission beside a plain difference keeps the general path's TypeMismatch_Kd (mml, mmo, mmx, mxp), and one beside a
     // raw layer's Origin fit its Identity with the omission inferred (rawl, rawx, mxr), in a local's initializer and outside one.
     [Theory]
@@ -162,7 +162,7 @@ public class AdaptationTargetBindingTest
     public void AnOmissionBesideAPlainDifferenceOrARawFitKeepsTheGeneralVerdict(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
-    // SPEC 15.4.2, 8.15 (PLAN G203 (1), DECISIONS R7-M<m>): a conversion target's omissions taken from the operand (TakeOmissions) are
+    // SPEC 15.4.2, 8.15 (PLAN G203 (1), DECISIONS R7-M211): a conversion target's omissions taken from the operand (TakeOmissions) are
     // built on Binding's nested scratch, and the guard reads the case enumeration (Binding.Cases) once in it, so a warm rebind allocates
     // nothing: a typed borrow whose V takes its omission (here before its mismatch), and a conversion with two pair binders in scope on
     // the general arm (npr's form, every case read) and on the selecting arm (n2's form).

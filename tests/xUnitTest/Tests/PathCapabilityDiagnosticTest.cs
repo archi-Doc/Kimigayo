@@ -669,7 +669,7 @@ public class PathCapabilityDiagnosticTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified && generated, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 13.5.5, 13.5.6, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176, R7-M<m>): a conversion target's omitted Origin is
+    // SPEC 13.5.5, 13.5.6, 15.4.2, 8.15.2 (PLAN G203 (1), DECISIONS R7-M147, R7-M176, R7-M211): a conversion target's omitted Origin is
     // the operand's, in a local's initializer too (NamesOperand's table), a case target `s/U` comparing U (8.14) and an operand's
     // selector layer the target does not mirror comparing its agreeing case (AgreeingCase), so the case route judges each complete case:
     // a valid program is accepted (pc1o and d4own: under `owner` v stores `ref/i32 during b`; d3o3, a case target whose Core holds the
@@ -680,7 +680,7 @@ public class PathCapabilityDiagnosticTest
     // accepted); rc3-tbg, pr2p's borrow of the parameter itself, whose V's omission NamesOperand takes, is accepted; a decided difference
     // is the case route's TypeMismatch_Kd (d4ps). An omission no rule takes stays the located Unsupported_Kd at the target only where it
     // decides the verdict: an undecided pair (pr2p, pr2op: G203 (4)), an omission below a one-sided pair layer under a non-selector
-    // layer whose every case agrees (npr, npt: G<npc>), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd,
+    // layer whose every case agrees (npr, npt: G1725), while npo, whose owner case disagrees, keeps the general path's TypeMismatch_Kd,
     // and a case target whose pair binder admits one Semantics, whose head (8.2.3) no Type represents yet (mct, valid: PLAN G1696,
     // G1008; its acceptance is withdrawn by B's ruling on U8's ctv fix).
     // Outside a local the conversion supplies the same Origins (8.1.2, 15.4.2; DECISIONS R7-M198): d3o2 and d4psok are accepted, d4psk

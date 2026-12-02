@@ -257,7 +257,7 @@ public sealed partial class Binding
         return operand;
     }
 
-    // SPEC 8.15.2, 15.4.2, 13.5.3 (PLAN G203 (1), (4), G<ptr>, G<npc>): whether a target omission that no rule took decides the verdict,
+    // SPEC 8.15.2, 15.4.2, 13.5.3 (PLAN G203 (1), (4), G1724, G1725): whether a target omission that no rule took decides the verdict,
     // for the general path's guard and its second site, the typed borrow arm's case guard (a selecting conversion): read once over the
     // Semantics cases of the resolved pair binders in scope (Cases; CaseType maps every pair layer, a nested one's included), every
     // case's complete pair has an operation (ExplicitAdaptationPlan.Select, which sets every Origin aside), and some case's complete
@@ -762,7 +762,7 @@ public sealed partial class Binding
             Complete(conversion.Right, target);
         }
 
-        // The general path's guard (PLAN G203 (1), G<ptr>, G<npc>, G1696): a target omission no rule took, a one-Semantics case target's
+        // The general path's guard (PLAN G203 (1), G1724, G1725, G1696): a target omission no rule took, a one-Semantics case target's
         // included, is the located Unsupported_Kd where it decides the verdict (OmissionDecides; the typed borrow arm's case guard is its
         // second site, a selecting conversion) and the route that judges the conversion takes none: it selects, so the case route judges
         // each case by Select's rows, taking nothing; or its written pair differs, which the general path judges as written, not per case.
