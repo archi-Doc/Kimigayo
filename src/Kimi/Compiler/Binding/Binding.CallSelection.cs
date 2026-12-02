@@ -195,7 +195,7 @@ public sealed partial class Binding
                 return new(CallSelection.Selected, -1, 0, false);
             }
 
-            (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M<m1>: a pinned call's input is its pin (BindCallCore).
+            (target, candidates) = (pin, GroupOf(pin)); // DECISIONS R7-M210: a pinned call's input is its pin (BindCallCore).
         }
         else
         {
@@ -758,7 +758,7 @@ public sealed partial class Binding
     private struct CallEvaluation
     {
         internal InvocationKoto Call;
-        internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M<m1>).
+        internal Koto? Callee; // The written callee, or none for a pinned call (DECISIONS R7-M210).
         internal GenericsKoto? Generic;
         internal CallTarget Target; // The call's target (CallTargetOf), written once by RentEvaluation (DECISIONS R7-M132, R7-M203).
         internal BindingScope Scope;

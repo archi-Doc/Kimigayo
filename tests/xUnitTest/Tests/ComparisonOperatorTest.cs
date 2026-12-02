@@ -184,7 +184,7 @@ public class ComparisonOperatorTest
         Assert.Contains(c.Binding.Issues, x => x.Code.ToString() == "UnsatisfiedConstraint_Kd");
     }
 
-    // SPEC 13.4.1, 8.6.4 (DECISIONS R7-M<m1>): a selected requirement's call is pinned with its group, the requirement's chain at the
+    // SPEC 13.4.1, 8.6.4 (DECISIONS R7-M210): a selected requirement's call is pinned with its group, the requirement's chain at the
     // bound Contract, which no member access's row holds, and with no explicit Type argument.
     [Fact]
     public void ASelectedRequirementsGroupIsItsPins()

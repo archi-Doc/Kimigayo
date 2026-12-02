@@ -186,7 +186,7 @@ public class KeyedIndexingTest
         Assert.True(valid.Analysis.IsVerified, MinimalEmissionTest.Describe(valid));
     }
 
-    // SPEC 4.7.1, 4.6.2 (DECISIONS R7-M<m1>): a from-end key's resolution and a view's position functions are calls whose explicit Type
+    // SPEC 4.7.1, 4.6.2 (DECISIONS R7-M210): a from-end key's resolution and a view's position functions are calls whose explicit Type
     // argument, the key's Type, is their pin's, never a generic name's.
     [Fact]
     public void AKeysResolutionAndAViewsPositionCallsPinTheKeysType()

@@ -17,7 +17,7 @@ public sealed partial class Binding
 
         var callee = (RequirementCalleeKoto)call.Method;
         var plan = callee.RequirementStorage ??= new();
-        // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M<m1>), is the requirement's
+        // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M210), is the requirement's
         // own chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self. The plan keeps the
         // group, so a warm pass allocates none.
         var group = plan.Pin?.Requirements ?? new();

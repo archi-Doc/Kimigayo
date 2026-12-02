@@ -181,7 +181,7 @@ public sealed partial class FunctionCodegenTest
         }
     }
 
-    // SPEC 22.10.4 (DECISIONS R7-M<m1>): a write of a Never value is the formatting call `write<()>`, whose Unit Type argument is its
+    // SPEC 22.10.4 (DECISIONS R7-M210): a write of a Never value is the formatting call `write<()>`, whose Unit Type argument is its
     // pin's, never a generic name's; the interpolation's other formatting calls pin none.
     [Fact]
     public void ANeverWritesUnitIsPinned()

@@ -86,7 +86,7 @@ public class RangeValueTest
         Assert.NotEmpty(TestDiagnostics.Of(c, "Hello.kimi"));
     }
 
-    // SPEC 4.6.2 (DECISIONS R7-M<m1>): a range form is a call of its PositionSyntax function whose explicit Type arguments, its operands'
+    // SPEC 4.6.2 (DECISIONS R7-M210): a range form is a call of its PositionSyntax function whose explicit Type arguments, its operands'
     // Types in order, are its pin's, never a generic name's.
     [Theory]
     [InlineData("..", "")]

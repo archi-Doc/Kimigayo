@@ -226,7 +226,7 @@ public sealed partial class Binding
     /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups, MissingFailure,
     /// BindPropertyCall), kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so
     /// an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
-    /// (NodeColumns.Freeze). A pinned requirement call's group is its pin's (CallTarget.Requirements, DECISIONS R7-M&lt;m1&gt;), never a row,
+    /// (NodeColumns.Freeze). A pinned requirement call's group is its pin's (CallTarget.Requirements, DECISIONS R7-M210), never a row,
     /// so every requirement reference here is a member access's. The groups are the Binding's pool's (requirementPool), which each pass
     /// rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)

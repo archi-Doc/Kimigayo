@@ -32,7 +32,7 @@ public readonly record struct BoundDefaultArgument(Koto Expression, BindingSymbo
 /// whether the target is a built-in operation's helper, fixed by that operation's rule by identity and named by no use, so that access,
 /// which judges a use of a Name (SPEC 9.4), does not judge it: the range functions (4.6.2), a view's position functions (4.7.1 item 1,
 /// position normalization) and an object creation's factory (13.6.2, 22.1). A pinned call's explicit Type arguments and requirement
-/// group are its pin's too (DECISIONS R7-M&lt;m1&gt;): <paramref name="TypeArguments"/> (a range key's Type, a range form's operand
+/// group are its pin's too (DECISIONS R7-M210): <paramref name="TypeArguments"/> (a range key's Type, a range form's operand
 /// Types, a view's key, a factory's source, a Never write's Unit; empty for a written call, whose are its GenericsKoto's) and
 /// <paramref name="Requirements"/> (a selected requirement's group at its Contract and Self; null for a written call, whose group is
 /// its lookup's).</summary>
@@ -148,7 +148,7 @@ public sealed class CallPlan
     // is its lookup's. Selection never writes it.
     internal CallTarget? Pin { get; set; }
 
-    // The Type arguments a creator pins (DECISIONS R7-M<m1>): the last pin's array when equal by reference, so a warm pass allocates none.
+    // The Type arguments a creator pins (DECISIONS R7-M210): the last pin's array when equal by reference, so a warm pass allocates none.
     internal BoundType[] PinnedTypes(ReadOnlySpan<BoundType> types)
         => this.Pin?.TypeArguments is { } kept && kept.AsSpan().SequenceEqual(types, ReferenceEqualityComparer.Instance) ? kept : types.ToArray();
 

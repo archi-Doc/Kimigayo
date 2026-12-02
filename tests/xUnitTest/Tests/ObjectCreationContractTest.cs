@@ -122,7 +122,7 @@ public class ObjectCreationContractTest
         Assert.True(valid);
     }
 
-    // SPEC 13.6.2, 22.1 (DECISIONS R7-M<m1>): an object creation calls its factory with the source's Type as its explicit Type argument,
+    // SPEC 13.6.2, 22.1 (DECISIONS R7-M210): an object creation calls its factory with the source's Type as its explicit Type argument,
     // the call's pin's, never a generic name's.
     [Fact]
     public void AnObjectCreationPinsItsSourceType()

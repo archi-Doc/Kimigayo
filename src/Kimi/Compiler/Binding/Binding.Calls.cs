@@ -93,7 +93,7 @@ public sealed partial class Binding
     {
         if (call.CallStorage?.Pin is { } pin)
         {
-            // DECISIONS R7-M<m1>: a pinned call's target, explicit Type arguments and group are its creator's pin, never a lookup; it
+            // DECISIONS R7-M210: a pinned call's target, explicit Type arguments and group are its creator's pin, never a lookup; it
             // has no written callee, so no callee is published on (CallEvaluation.Callee is none). A pin names a function (b4).
             if (pin.Symbol is null)
             {
@@ -250,7 +250,7 @@ public sealed partial class Binding
             this.Fail(callReceiver, BindingFailure.InvalidAssignment);
         }
 
-        // A written callee's publication; a pinned call has none (DECISIONS R7-M<m1>).
+        // A written callee's publication; a pinned call has none (DECISIONS R7-M210).
         if (callee is { } written)
         {
             written.BoundSymbol = group;
@@ -559,7 +559,7 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call); // SPEC 15.3.7: the callee's result premises.
-        // A written callee's publication (DECISIONS R7-M<m1>).
+        // A written callee's publication (DECISIONS R7-M210).
         if (callee is { } written)
         {
             written.BoundSymbol = symbol;
@@ -750,7 +750,7 @@ public sealed partial class Binding
     private Koto? CallReceiver(Koto callee)
         => callee is MemberAccessKoto member && this.MemberSideOf(member) == MemberSide.Value ? member.Left : null;
 
-    // DECISIONS R7-M203, R7-M<m1>: a written call's target, the selection's one input for its callee: its lookup's (the group the callee
+    // DECISIONS R7-M203, R7-M210: a written call's target, the selection's one input for its callee: its lookup's (the group the callee
     // walk found, the qualifier's receiver; its declaring Type is lookup's tables', CallDeclaringType), with no pinned Type arguments or
     // group. A pinned call's target is its pin (BindCallCore, ProbeSelection).
     private CallTarget CallTargetOf(Koto callee, BindingSymbol? group)
