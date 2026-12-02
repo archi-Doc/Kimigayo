@@ -242,6 +242,34 @@ public class CaptureDiagnosticTest
         Assert.Equal(twin, Records(source.Replace("MISSING", valid, StringComparison.Ordinal) + Main));
     }
 
+    // SPEC 7.7.2 (Nested Closures), 15.1.5, 15.8.2 (PLAN G1602): an inner entry acquires the enclosing environment binding that holds
+    // its name, whether an explicit list declares it or an omitted list forwards it, whatever the source's mutability or the order of
+    // the omitted list's uses (an earlier `_ = n`): `x@uniq` of a `let`-like one is InvalidAssignment_Kd at each such entry, of a `var`
+    // one or of the source itself it is valid, and an `x@ref` the omitted list returns depends on the outer call's receiver as its
+    // explicit twin's does, whatever the source's mutability.
+    [Theory]
+    [InlineData("    var o = func () -> ()\n        var i = func [n@uniq] () => n@follow += 1\n        i()\n    o()", "InvalidAssignment_Kd n@uniq")]
+    [InlineData("    var o = func [n] () -> ()\n        var i = func [n@uniq] () => n@follow += 1\n        i()\n    o()", "InvalidAssignment_Kd n@uniq")]
+    [InlineData("    var o = func () -> ()\n        _ = n\n        var i = func [n@uniq] () => n@follow += 1\n        i()\n    o()", "InvalidAssignment_Kd n@uniq")]
+    [InlineData("    var o = func () -> ()\n        var i = func [n@uniq] () => n@follow += 1\n        i()\n        var j = func [n@uniq] () => n@follow += 1\n        j()\n    o()", "InvalidAssignment_Kd n@uniq | InvalidAssignment_Kd n@uniq")]
+    [InlineData("    var o = func () -> ()\n        var m = func () -> ()\n            var i = func [n@uniq] () => n@follow += 1\n            i()\n        m()\n    o()", "InvalidAssignment_Kd n@uniq")]
+    [InlineData("    var o = func () -> ()\n        var m = func [var n] () -> ()\n            var i = func [n@uniq] () => n@follow += 1\n            i()\n        m()\n    o()", "")]
+    [InlineData("    let o = func () => func [n@ref] () -> i32 => n@follow\n    let a = o()\n    n = 2\n    _ = a()", "")]
+    [InlineData("    var o = func () => func [n@ref] () -> i32 => n@follow\n    let a = o()\n    let u = o@uniq\n    _ = a()", "ComparisonLoanConflict_Kd o@uniq")]
+    [InlineData("    var o = func [var n] () -> ()\n        var m = func () => func [n@ref] () -> i32 => n@follow\n        let a = m()\n        n = 2\n        let u = m@uniq\n        _ = a()\n    o()", "ComparisonLoanConflict_Kd m@uniq")]
+    public void AnInnerEntryAcquiresTheEnclosingEnvironmentBinding(string body, string records)
+        => Assert.Equal(records, Records("func g() -> ()\n    var n: i32 = 1\n" + body + Main));
+
+    // SPEC 7.7.2, 23.1.2 (PLAN G1602): an enclosing omitted list that captures a non-Copy source forms its environment binding, and
+    // only its creation fails (TransferRequired_Kd at the literal), so the inner `[n@uniq]` of that `let`-like binding is its own
+    // InvalidAssignment_Kd, as under an explicit `[n]`; where no environment can hold the name (a contextual `self`, never captured
+    // implicitly), the inner entry's refusal is the only record.
+    [Theory]
+    [InlineData("func g() -> ()\n    var n: string = \"a\"\n    var o = func () -> ()\n        var i = func [n@uniq] () => n@follow = \"b\"\n        i()\n    o()", "TransferRequired_Kd func () -> ()\n        var i = func [n@uniq] () => n@follow = \"b\"\n        i() | InvalidAssignment_Kd n@uniq")]
+    [InlineData("struct S\n    var v: i32\n    public func f(self: uniq/Self) -> ()\n        var o = func () -> ()\n            var i = func [self@uniq] () -> () => ()\n            i()\n        o()", "InvalidCaptureBinding_Kd self@uniq")]
+    public void AnInnerEntryUnderAFailedEnclosingCaptureIsJudgedOnWhatItFormed(string source, string records)
+        => Assert.Equal(records, Records(source + Main));
+
     // SPEC 7.7.2, 9.3, 23.1.2 (DECISIONS R7-M150, BU-265): every entry of a written list is judged at its own node and the body is bound
     // whatever an entry's verdict: a failed entry's record beside a body local's own (t13); an entry over a failed source rests on it,
     // and so do the body's value uses of it (n1); an inner literal under an enclosing literal whose entry failed judges its own entries
