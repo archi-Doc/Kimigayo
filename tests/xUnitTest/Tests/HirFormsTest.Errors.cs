@@ -277,7 +277,7 @@ public sealed partial class HirFormsTest
         Assert.Equal(rows, $"{HirTables.Op(write)} {HirTables.Op(write.Left)} {HirTables.Op(write.Right)} {value.Acquire}/{value.Adaptation}");
     }
 
-    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M<m>; PLAN G323): an update Binding completes with no Type and no failure over a typed
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190; PLAN G323): an update Binding completes with no Type and no failure over a typed
     // target, its route resting on a failed operand (a built-in operator, a computed Property's `set` of another input Type, a user
     // route), holds the write's undecided placement and keeps CompoundAssign: its write is kept, its computed value derived. The verdict is
     // a failure fact with recorded causes, its operand's (Binding.FailureCauses, not the bare unresolved mark). A rejected update stays an
@@ -622,7 +622,7 @@ public sealed partial class HirFormsTest
     // unverified or whose slots are unstated; a write holding its undecided placement, not published Error) rests on its causes
     // (Binding.RestingCauses), so the publisher's one list of broken contracts (HirTables.Broken) is empty: an unreadable char literal on
     // its own lexical record and a misfit write's value on its write's fit failure (the gap rows), a resting update on its operand's record
-    // (DECISIONS R7-M<m>; fail-before: no failure fact), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of
+    // (DECISIONS R7-M190; fail-before: no failure fact), a Place whose Move rests on an Error Copy proof on the unresolved mark, a name of
     // a Type-less binding (an Error by HasFacts' Name row) and a match whose plan failed on Binding's causes, a static without an
     // initializer on its record (PLAN G1113), and a valid computed static has none. A static's or a Field's declaration whose own Type
     // failed is Body with its failed slot, the failure's one published fact (PLAN G1073, DECISIONS D-834; G147 ruling 27): the static's use
