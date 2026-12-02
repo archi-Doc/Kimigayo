@@ -194,6 +194,12 @@ public class ReferenceLayerAdaptationTest
     [InlineData("func f(s1: ref/Slice<i32>, k: FromEnd<i32>) -> i32\n    let p = s1[k]@ref\n    let q: i32 = p\n    return q")]
     [InlineData("func f(dd: ref/(ref/Dictionary<isize, i32> during c)) -> isize\n    return dd.length")]
     [InlineData("func f(m: uniq/Dictionary<isize, uniq/Array<i32> during c>)\n    m[1][0] = 5")]
+
+    // M's m3w (MV1 with U6): the view's last use precedes the exclusive element borrow, and the copied i32 keeps no Loan.
+    [InlineData("func run() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n    let s = rr[0..2]\n    let x = s[0]\n    let e = rr[2]@uniq\n    e@follow = 1\n    return x")]
+
+    // The review's N-f: Utf8Slice metadata through two layers.
+    [InlineData("func f(rr: ref/(ref/Text.Utf8Slice during c)) -> isize\n    return rr.length")]
     public void SequenceAccessFollowsEveryLayer(string body)
         => Assert.Empty(DiagnosticCorpus.Check(body + "\npublic func main() => ()\n").Diagnostics.Select(static x => $"{x.Code} {x.Label}"));
 
@@ -216,6 +222,9 @@ public class ReferenceLayerAdaptationTest
     [InlineData("func f(rr: ref/(ref/Array<i32> during c))\n    let x: bool = rr[0]", "TypeMismatch_Kd", "rr[0]")]
     [InlineData("func f(p: ref/(raw/[2 of i32]))\n    unsafe\n        let x = p[0]", "NotIndexable_Kd", "p[0]")]
     [InlineData("func f(s1: ref/Slice<string>, k: FromEnd<i32>)\n    let v = s1[k]", "TransferRequired_Kd", "s1[k]")]
+
+    // M's m3i (MV1 with U6): only the exclusive element borrow conflicts with the view's Loan, which s keeps until its use after it.
+    [InlineData("func run() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n    let s = rr[0..2]\n    let e = rr[2]@uniq\n    let x = s[0]\n    e@follow = 1\n    return x", "ComparisonLoanConflict_Kd", "rr[2]@uniq")]
     public void SequenceAccessThroughLayersHasItsOneLayerVerdict(string body, string code, string at)
     {
         var source = body + "\npublic func main() => ()\n";
