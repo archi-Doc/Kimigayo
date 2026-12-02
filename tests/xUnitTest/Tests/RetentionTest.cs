@@ -822,8 +822,9 @@ public sealed partial class RetentionTest
     // `during self` content unties nothing (O-529 (a)), nor does a phantom Type argument (15.3.5) or a nominal's Origin argument; a
     // by-value position, a callable's occurrence (15.6.4 route 5) and a Type met again Writable after a ReadOnly visit do. A Type argument
     // stating `during static` at the occurrence is static there. rcPastWriteBad (the `rc/Hold<raw/(ref/i32)>` row: z's borrow initialized
-    // through the raw layer past the rc payload, then `z = 3`) is I by 5.2.1 condition 3; its result is `untied read-only`, which A5 reads
-    // as dev's `untied`, so its record is dev's (pinned so that a reader of `read-only` cannot move it silently).
+    // through the raw layer past the rc payload, then `z = 3`) is V from B1a (S2-h2, S1-h12): `Raw.initialize` holds no owning raw layer,
+    // so it keeps `z@ref` nowhere, and `z = 3` after it is undefined behavior by 5.2.1 condition 3, not an error. Its result is still
+    // `untied read-only`, pinned so that a reader of `read-only` cannot move it silently.
     [Theory]
     [InlineData("PunCell<ref/i32>.init()", "init", "")]
     [InlineData("Outer<ref/i32>.init()", "init", "")]
