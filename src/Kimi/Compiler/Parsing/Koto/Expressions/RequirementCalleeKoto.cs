@@ -7,10 +7,6 @@ internal sealed class RequirementCalleeKoto(Koto root) : ExpressionKoto(root.Cod
 {
     public override KotoKind Akind => KotoKind.Invalid;
 
-    internal BindingSymbol Contract { get; set; } = null!;
-
-    internal BoundType Self { get; set; } = null!;
-
     internal CallPlan? RequirementStorage { get; set; }
 
     /// <summary>Gets a requirement call's non-owning receiver view: a `for` entry's input (SPEC 14.6.2); none for an operator's.</summary>
