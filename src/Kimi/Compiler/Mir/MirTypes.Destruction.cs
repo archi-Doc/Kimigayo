@@ -30,41 +30,25 @@ internal interface IMirDestruction
     bool Deep(BoundType type);
 }
 
-// The destruction walk and the facts over it: what a value's destruction needs (Need, MayNeedDrop), and whether its destruction may
+// The destruction walk and the facts over it: whether a value's destruction needs anything (MayNeedDrop), and whether its destruction may
 // observe what it holds; and the order of a level's parts (LevelCount, LevelPart), SPEC 16.3.2's one statement.
 internal static partial class MirTypes
 {
-    /// <summary>Gets whether destroying a value of a Type runs or releases anything (SPEC 16.3), as the walks' answer
-    /// (<see cref="MirOutcome"/>): decided where its <see cref="Destruction"/> reports a part within the bound (an abstract part too: its
-    /// instance decides); Deep where none does and a Type met past the bound is never entered within it (<see cref="MirDepths"/>,
-    /// DECISIONS R4-M153), so what that part destroys is undecided; else none. Never Limit. The storing rule's drop clause reads it
-    /// (MirBorrows.Storing); every other reader reads <see cref="MayNeedDrop"/>.</summary>
+    /// <summary>Gets whether a value of a Type may own what its destruction releases (SPEC 16.3), the one rule by which the builder drops
+    /// an old value: its <see cref="Destruction"/> reports a part within the bound (an abstract part too: its instance decides), or a
+    /// Type met past the bound is never entered within it (<see cref="MirDepths"/>, DECISIONS R4-M153), so what that part destroys is
+    /// undecided and the value is dropped (fail-closed).</summary>
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
     /// <param name="type">The Type.</param>
     /// <param name="cases">The view's cases, in which each entered Type is read (`[]` for a closed or stated Type).</param>
     /// <param name="entered">Scratch for the depth each Type was entered at (<see cref="MirDepths"/>), cleared first.</param>
-    /// <returns>What the destruction needs.</returns>
-    internal static MirOutcome Need(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
+    /// <returns>Whether drop elaboration has to consider the value.</returns>
+    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
     {
         entered.Clear();
         var any = new AnyPart(entered);
-        if (Destruction(types, type, cases, ref any))
-        {
-            return MirOutcome.Decided;
-        }
-
-        return MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None;
+        return Destruction(types, type, cases, ref any) || MirDepths.StaysPast(entered);
     }
-
-    /// <summary>Gets whether a value of a Type may own what its destruction releases (SPEC 16.3), the one rule by which the builder drops
-    /// an old value: <see cref="Need"/>'s fail-closed projection, so a value whose need lies past the bound is dropped.</summary>
-    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
-    /// <param name="type">The Type.</param>
-    /// <param name="cases">The view's cases, in which each entered Type is read (`[]` for a closed or stated Type).</param>
-    /// <param name="entered">Scratch for the depth each Type was entered at, cleared first.</param>
-    /// <returns>Whether drop elaboration has to consider the value.</returns>
-    internal static bool MayNeedDrop(TyCtxt types, BoundType? type, ReadOnlySpan<PairCase> cases, Dictionary<BoundType, byte> entered)
-        => !Need(types, type, cases, entered).IsNone;
 
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
     /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches,
@@ -203,8 +187,8 @@ internal static partial class MirTypes
     // An Array or a Dictionary: a collection, whose elements live in managed storage (the drop glue's DropGlueRow.Collection).
     private static bool Collection(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary;
 
-    // Need's visitor: any reported part decides, where the walk stops; a part past the bound is noted (MirDepths), Deep only where its
-    // Type is never entered within the bound.
+    // MayNeedDrop's visitor: any reported part decides, where the walk stops; a part past the bound is noted (MirDepths), Deep only where
+    // its Type is never entered within the bound.
     private readonly struct AnyPart(Dictionary<BoundType, byte> entered) : IMirDestruction
     {
         public bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);

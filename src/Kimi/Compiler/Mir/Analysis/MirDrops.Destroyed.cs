@@ -20,7 +20,7 @@
 // trusts it and checks nothing); every Run has an element (First <= Last): a fixed array's level has one, since a `[0 of T]` destroys
 // nothing (MirTypes.Parts, SPEC 4.1: no glue function's level) and no Move Path names an element of it (no Open row).
 // Must not: state the order of a level's parts (MirTypes.LevelPart); decide a verdict (A2's rows state it; this walk and the readers
-// of a group's first row, FunctionCodegen.Drops and A5's Storing's Elides, read it), whether a part needs a drop (MirTypes.MayNeedDrop, the
+// of a group's first row, FunctionCodegen.Drops, read it), whether a part needs a drop (MirTypes.MayNeedDrop, the
 // reader's), or a part's glue, position or layout, a declared destructor, a collection's elements or a handle's payload (the Backend's).
 
 #pragma warning disable SA1402 // The step and its kind belong to the walk.

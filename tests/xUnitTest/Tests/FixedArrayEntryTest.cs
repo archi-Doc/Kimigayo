@@ -28,6 +28,8 @@ public class FixedArrayEntryTest
     private const string RefRefWrite = "var a: [3 of i32] = [1, 2, 3]\nlet r = a@ref\nlet rr = r@ref\nvar total = 0\nfor v in rr\n    a[0] = 9\n    total += v\nConsole.writeLine(\"ok\")";
     private const string RefUniqFollow = "group H\n    public func bump(ru: ref/(uniq/[3 of i32] during c))\n        for v in ru => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nlet u = a@uniq\nH.bump(u@ref)\nConsole.writeLine(\"ok\")";
     private const string UniqUniq = "group H\n    public func bump(uu: uniq/(uniq/[3 of i32] during c))\n        for v in uu => v@follow += 1\nvar a: [3 of i32] = [1, 2, 3]\nvar u = a@uniq\nH.bump(u@uniq)\nrequire a[0] == 2 else => $abort(\"bump\")\nConsole.writeLine(\"ok\")";
+    private const string UniqUniqBool = "group H\n    public func bump(uu: uniq/(uniq/[3 of i32] during c))\n        for v in uu => v@follow += true\npublic func main() => ()";
+    private const string UniqUniqLoan = "group H\n    public func bump(uu: uniq/(uniq/[3 of i32] during c))\n        let r: ref/[3 of i32] = uu\n        for v in uu => v@follow += 1\n        let n = r[0]\npublic func main() => ()";
 
     [Fact]
     public void ExplicitSharedEntryLendsEachElement()
@@ -54,21 +56,21 @@ public class FixedArrayEntryTest
         Assert.True(c.Accepts, $"{name}: {MinimalEmissionTest.Describe(c)}");
     }
 
-    // The invalid twins keep their own records (SPEC 14.6.2's Loans, 3.4.3's shared path): a write while the Subject is lent, a write
-    // through a shared item.
+    // The invalid twins keep their own records (SPEC 14.6.2's Loans, 3.4.3's shared path, 13.3.4): a write while the Subject is lent, a
+    // write through a shared item, a receiver acquired while a shared view of its referent is live, a non-numeric operand.
     [Theory]
     [InlineData(RefRefWrite, DiagnosticCode.ComparisonLoanConflict_Kd, "a[0] = 9")]
     [InlineData(RefUniqFollow, DiagnosticCode.SharedPathAccess_Kd, "v@follow += 1")]
-    public void ATwoLayerSubjectKeepsItsTwinsRecords(string source, DiagnosticCode code, string at)
-        => MirTargetSide.Check(MinimalEmissionTest.Analyze(source), (code, new SyntaxLocation(at)));
+    [InlineData(UniqUniqBool, DiagnosticCode.NonNumericOperand_Kd, "v@follow += true")]
+    [InlineData(UniqUniqLoan, DiagnosticCode.ComparisonLoanConflict_Kd, "in uu", 3)]
+    public void ATwoLayerSubjectKeepsItsTwinsRecords(string source, DiagnosticCode code, string at, int skip = 0)
+        => MirTargetSide.Check(MinimalEmissionTest.Analyze(source), (code, new SyntaxLocation(at, Skip: skip)));
 
-    // A defect pin, not a rule: an exclusive Subject through `uniq/(uniq/...)` is valid (SPEC 14.6.2, 3.4.3) but stays
-    // NoApplicableOverload_Kd at the loop for a fixed array, whose entry is the requirement call (an Array's member entry is accepted,
-    // ReferenceLayerAdaptationTest). Removal condition: PLAN G179 (selection through reference layers) accepts the form and re-points
-    // this row to its run.
+    // SPEC 14.6.2, 3.4.3, 7.3.3 (PLAN G179 (3)): the entry is called on a receiver, so an exclusive Subject through `uniq/(uniq/...)` takes
+    // the built-in entry through both layers (`p@follow@uniq`), as an Array's member entry does, and its items write the array.
     [Fact]
-    public void AnExclusiveSubjectThroughTwoExclusiveLayersIsStillRejected()
-        => MirTargetSide.Check(MinimalEmissionTest.Analyze(UniqUniq), (DiagnosticCode.NoApplicableOverload_Kd, new SyntaxLocation("for v in uu => v@follow += 1")));
+    public void AnExclusiveSubjectThroughTwoExclusiveLayersWritesThroughThem()
+        => ScalarEmissionTest.EmitFixture("FixedArrayEntryUniqUniq", UniqUniq, "ok\n");
 
     // Dispatch through `C.IteratorType` reaches the iterator's `next` only through the entry's result Type, for a fixed
     // array and for a declared collection alike.
@@ -118,6 +120,18 @@ public class FixedArrayEntryTest
             "FixedArrayEntryOwning",
             Token + "let tokens: [3 of Token] = [Token.init(name: \"a\"), Token.init(name: \"b\"), Token.init(name: \"c\")]\nfor token in tokens@move => Console.writeLine(\"item\")\nConsole.writeLine(\"done\")",
             "item\na\nitem\nb\nitem\nc\ndone\n");
+
+    // SPEC 14.6.2, 15.3.5, 15.6.2 (raw-c A1, review-a0 S1, the Fixed twin of DictionaryIterationTest's owning rows): the owning loop's
+    // iterator stores the elements, so a write of the lender inside the loop, before the element's use, is a Loan conflict. The C plan's
+    // A1-A4, B1a and B1b keep this row.
+    [Fact]
+    public void AnOwningLoopKeepsTheLoansOfItsElements()
+    {
+        var c = MinimalEmissionTest.Analyze("func keep(r: ref/i32) => ()\nfunc f()\n    var x: i32 = 1\n    var a: [1 of ref/i32] = [x@ref]\n    for v in a@move\n        x = 7\n        keep(v)\nf()\n");
+        Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
+        Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
+        Assert.False(c.Generate(TextWriter.Null));
+    }
 
     // Leaving early destroys the taken element, then the iterator destroys the untaken elements from the last.
     [Fact]
