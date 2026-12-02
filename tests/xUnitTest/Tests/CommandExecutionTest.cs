@@ -499,7 +499,8 @@ public sealed class CommandExecutionTest : IDisposable
 
         // test reports a removed option as its invalid option (Tatara B6b4, C-449 B1; IMPL 20.6.4: 2 for invalid options; 20.6.2: the
         // result document under --Format json, read in any spelling): the removal's text where test reports its errors, on the console
-        // (standard error) or in the document, and no file written.
+        // (standard error) or in the document, and no file written. The word after it is an input, so the input count is its own error
+        // (SPEC 23.1.2; the owner's O-623 (a)), as for every other command.
         [Theory]
         [InlineData("--LlvmBin x", false)]
         [InlineData("--format json -llvmbin x", true)]
@@ -530,16 +531,17 @@ public sealed class CommandExecutionTest : IDisposable
             Environment.ExitCode = 0;
             Assert.Equal(2, exit);
             const string text = "--LlvmBin was removed: Kimi carries its toolchain.";
+            const string inputs = "Test accepts one project, source, solution or directory input.";
             if (json)
             {
                 using var document = JsonDocument.Parse(stdout.ToString());
-                Assert.Equal(text, Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetString());
+                Assert.Equal(new[] { text, inputs }, document.RootElement.GetProperty("errors").EnumerateArray().Select(static x => x.GetString()!));
                 Assert.Equal(2, document.RootElement.GetProperty("exitCode").GetInt32());
                 Assert.DoesNotContain(text, console.Text + stderr, StringComparison.Ordinal);
             }
             else
             {
-                Assert.Equal(text, console.Text.Trim());
+                Assert.Equal(text + "\n" + inputs, console.Text.Trim());
                 Assert.Equal(string.Empty, stderr.ToString());
             }
 
@@ -550,7 +552,7 @@ public sealed class CommandExecutionTest : IDisposable
         // command line, on a Windows x64 library project with one test case: each row's exit code and a text of the stream it writes. test
         // reads the table as every command does (names in any case, with any dashes); an invalid option (unknown, outside its command's
         // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
-        // is read: by every other command each, before its work (1), by test its first (2); --filter takes no option word as its value;
+        // is read, each, before the command's work: by test with 2, by every other command with 1; --filter takes no option word as its value;
         // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
         // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
         // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
@@ -565,9 +567,9 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("test <lib> --target <win> --list", 0, "stdout", "Lib.kimiproj::passes")]
         [InlineData("test <lib> -list", 0, "stdout", "Lib.kimiproj::passes")]
         [InlineData("test <lib> --list true", 2, "report", "Test accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --Formats json --list", 2, "report", "Unknown option: --Formats", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --Formats json --list", 2, "report", "Unknown option: --Formats\nTest accepts one project, source, solution or directory input.", "Selected 0; exit 2.")]
         [InlineData("test <lib> --bogus", 2, "report", "Unknown option: --bogus", "Selected 0; exit 2.")]
-        [InlineData("test <lib> --filter --LlvmBin --list", 2, "report", "Missing value: --filter", "Selected 0; exit 2.")]
+        [InlineData("test <lib> --filter --LlvmBin --list", 2, "report", "Missing value: --filter\n--LlvmBin was removed: Kimi carries its toolchain.", "Selected 0; exit 2.")]
         [InlineData("check <lib> --bogus", 1, "report", "Unknown option: --bogus")]
         [InlineData("check <lib> --Target=x", 1, "report", "Unknown option: --Target=x")]
         [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
