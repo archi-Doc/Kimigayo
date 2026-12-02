@@ -67,7 +67,7 @@ internal sealed partial class MirBorrows
     private readonly List<RawMember> members = []; // HoldsLoans' scratch for a stored raw layer's members.
     private readonly List<Hold> holds = []; // HoldsLoans' scratch for the entries it reads.
     // Holding's memo: each case Type's answer for the program version holdingVersion names, keyed with the view's cases of the binders it
-    // mentions (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
+    // reads (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirHolding> holding = new(HoldingCapacity);
     // W's reading nodes: a holder (with its root local) read on at a reading Type's key, and the way past it at Through's read tier of
     // the entry that reached it (ViaPast, ViaDecided; DECISIONS R4-M252), which its read-on takes.
@@ -78,7 +78,7 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(int Id, int Key), byte> nodeParts = [];
     // Reading's memo, by the reading key for the same program version: its raw pointer rows' guard, and the erased case Type whose
     // Reached entry storage the body does not own takes through them (null: Reached.All); keyed with the view's cases of the binders the
-    // reading key mentions (TyCtxt.CasesOf, by reference).
+    // reading key reads (TyCtxt.CasesOf, by reference).
     private readonly Dictionary<(PlaceKey Key, int Fold, PairCase[] Cases), (MirWrites Guard, BoundType? Record)> readings = [];
     private readonly List<PlaceKey> readingRows = []; // Reading's scratch: a reading Type's raw pointer rows (RawPointers).
     private (int Content, int Chain)[] reads = []; // By set: its content and its chain at the location, each plus 1 (0: not read there).
@@ -639,7 +639,7 @@ internal sealed partial class MirBorrows
     // (null: a declaration's own layer, DECISIONS' A5 value redesign entry; a layer stating an Origin, as the declared walk's). Read at
     // the reading key `at`, the key past the reading layer (a call input's: InputKey's, so a row in a binding of the called function's
     // own Type parameter is hidden: it adds no reach of its own, SPEC 15.6.4, and is no row). Memoized per key for the program version,
-    // read in `view`'s cases of the binders the key mentions (TyCtxt.CasesOf).
+    // read in `view`'s cases of the binders the key reads (TyCtxt.CasesOf: a nested key's, the whole view), its pointee included.
     private (MirWrites Guard, BoundType? Record) Reading(PlaceKey at, int fold, ReadOnlySpan<PairCase> view)
     {
         this.HoldingVersion();
@@ -668,7 +668,7 @@ internal sealed partial class MirBorrows
             var first = this.holds.Count;
             _ = types.Holdings(row.Type, row.Written, row.Holder, keyCases, this.holds);
             var pointee = this.holds.Count == first + 1 && this.holds[first] is { Step: HoldStep.Address, Holds: HoldContent.Its, Part: { } part }
-                ? cases.Type(part) : null;
+                ? types.CaseType(part, keyCases) : null;
             this.holds.RemoveRange(first, this.holds.Count - first);
             if (pointee is null || this.Holds(pointee, out _))
             {

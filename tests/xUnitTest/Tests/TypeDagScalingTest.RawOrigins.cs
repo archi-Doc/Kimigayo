@@ -119,7 +119,7 @@ public partial class TypeDagScalingTest
             kept = kept.Components[0];
         }
 
-        Assert.Equal(step, TyCtxt.WrittenAt(holder, 1, path) is null ? string.Empty : c.Types.StoredStep(holder, 1, path).ToString());
+        Assert.Equal(step, TyCtxt.WrittenAt(holder, 1, path) is null ? string.Empty : c.Types.StoredStep(holder, 1, path, []).ToString());
     }
 
     // The same DAG as the argument of a declaration that stores its parameter nowhere, Marker<T> (SPEC 15.3.5; PLAN G1466): the

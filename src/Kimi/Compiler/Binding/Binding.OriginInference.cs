@@ -342,7 +342,7 @@ public sealed partial class Binding
             // In a comparison the solve judges no bound, only that it is solved: each bound is a member position, a clause or a
             // well-formedness premise that the comparison's owning check judges after the solve, once (ContractFits,
             // CompareCallableContracts). Outside a comparison (a call) the solve's check is the judge.
-            if (longer is null || shorter is null || (!InComparison(inference.Comparison) && !this.ProvesOriginOutlives(longer, shorter, use, inference.Comparison, bound.Condition) &&
+            if (longer is null || shorter is null || (!InComparison(inference.Comparison) && !this.ProvesOriginOutlives(longer, shorter, use, this.formingBody, inference.Comparison, bound.Condition) &&
                 !this.HoldsResting(longer, shorter, bound.Condition, new ProofLeaf(this, use, inference.Comparison))))
             {
                 // An end left open holds a variable without a representative, itself or as an operand of a meet: no upper bound, and
@@ -423,7 +423,7 @@ public sealed partial class Binding
             {
                 var bound = inference.Bounds[i];
                 if (bound.Condition != 0 && bound.ShorterVariable && ReferenceEquals(bound.Shorter, variable) && Bounding(bound.Longer, bound.LongerVariable, origins, inputs, slotValues) is { } limit &&
-                    (unconditional is null || !this.ProvesOriginOutlives(limit, unconditional, use, inference.Comparison, bound.Condition)))
+                    (unconditional is null || !this.ProvesOriginOutlives(limit, unconditional, use, this.formingBody, inference.Comparison, bound.Condition)))
                 {
                     upper = upper is null ? limit : this.Meet(upper, limit);
                 }
@@ -437,7 +437,7 @@ public sealed partial class Binding
             for (var i = 0; (upper is not null || inference.PremiseSolved.Contains(variable)) && shortens && i < inference.WellFormed.Count; i++)
             {
                 if (ReferenceEquals(inference.WellFormed[i].Shorter, variable) && Bounding(inference.WellFormed[i].Longer, true, origins, inputs, slotValues) is { } stored &&
-                    (upper is null || !this.ProvesOriginOutlives(stored, upper, use, inference.Comparison)))
+                    (upper is null || !this.ProvesOriginOutlives(stored, upper, use, this.formingBody, inference.Comparison)))
                 {
                     upper = upper is null ? stored : this.Meet(upper, stored);
                 }
@@ -527,7 +527,7 @@ public sealed partial class Binding
                     {
                         first = bound.Shorter;
                     }
-                    else if (!this.ProvesOriginOutlives(first, bound.Shorter, use, inference.Comparison) || !this.ProvesOriginOutlives(bound.Shorter, first, use, inference.Comparison))
+                    else if (!this.ProvesOriginOutlives(first, bound.Shorter, use, this.formingBody, inference.Comparison) || !this.ProvesOriginOutlives(bound.Shorter, first, use, this.formingBody, inference.Comparison))
                     {
                         return true;
                     }
@@ -684,8 +684,8 @@ public sealed partial class Binding
         => row switch
         {
             OriginVariance.Contravariant => lower,
-            OriginVariance.Invariant => upper is not null && lower is not null && this.ProvesOriginOutlives(upper, lower, use, comparison) &&
-                this.ProvesOriginOutlives(lower, upper, use, comparison) ? upper : null,
+            OriginVariance.Invariant => upper is not null && lower is not null && this.ProvesOriginOutlives(upper, lower, use, this.formingBody, comparison) &&
+                this.ProvesOriginOutlives(lower, upper, use, this.formingBody, comparison) ? upper : null,
             _ => upper ?? lower,
         };
 
@@ -699,11 +699,11 @@ public sealed partial class Binding
         var held = -1;
         for (var i = 0; i < lowers.Length; i++)
         {
-            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, comparison))
+            if (held < 0 || this.ProvesOriginOutlives(lowers[i], lowers[held], use, this.formingBody, comparison))
             {
                 held = i;
             }
-            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, comparison))
+            else if (conflict.Floor < 0 && !this.ProvesOriginOutlives(lowers[held], lowers[i], use, this.formingBody, comparison))
             {
                 conflict = (held, i);
             }
@@ -719,7 +719,7 @@ public sealed partial class Binding
             var every = true;
             for (var k = 0; every && k < lowers.Length; k++)
             {
-                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, comparison);
+                every = this.ProvesOriginOutlives(lowers[i], lowers[k], use, this.formingBody, comparison);
             }
 
             if (every)

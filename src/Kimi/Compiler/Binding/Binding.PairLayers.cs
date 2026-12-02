@@ -213,7 +213,7 @@ public sealed partial class Binding
 
         if (record)
         {
-            this.implicitPairFollows[source] = admitted;
+            this.RecordLayersFollow(source, admitted);
         }
 
         return true;

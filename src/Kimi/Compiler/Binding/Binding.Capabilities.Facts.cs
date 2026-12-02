@@ -58,13 +58,14 @@ public sealed partial class Binding
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
-    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin).
+    // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin), and its proof is made in the scope's body.
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope)
     {
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
         var read = origin is null ? null : this.ValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), scope.Function);
-        if (read is not null && (this.ProvesOriginOutlives(read, BoundOrigin.Static, JudgedAt(scope)) || this.SolvedStatic(read, scope.Function)))
+        var body = scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
+        if (read is not null && (this.ProvesOriginOutlives(read, BoundOrigin.Static, JudgedAt(scope), body) || this.SolvedStatic(read, scope.Function)))
         {
             this.readsUnboundedRegion = held;
             return ConstraintProof.Proven;

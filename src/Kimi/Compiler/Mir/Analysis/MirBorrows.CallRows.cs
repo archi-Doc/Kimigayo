@@ -197,7 +197,7 @@ internal sealed partial class MirBorrows
     // case after the call's substitution, never through a cased substitution (MirCases; SPEC 7.7.3, 8.14, 15.8.2, as a destruction's
     // contract is read over its case Type): a Value call's callee and declared signature, already its instance's Types; a direct call's
     // instance inputs, result, destruction receiver and bound signatures, which Retains reads in the view's cases (MirCases.View), keyed by
-    // the view's cases of the binders its substitution mentions (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
+    // the view's cases of the binders its substitution reads (TyCtxt.CasesOf). So a Closure callee's call receiver input is the receiver its case admits
     // (TyCtxt.ClosureReceiverIn), and an input of a pair layer is its case's Type, by value in the owner case, so the call writes nothing
     // through it there (SPEC 15.6.4); none for another terminator, an intrinsic without a declaration or a default template's call. Its
     // Limit, a genuine limit, retains nothing the stratum follows, and a Deep contract's rows are followed beside its Deep part: the checks

@@ -21,7 +21,7 @@ public sealed partial class MirBuildTest
 
     // Plan 5.6.1, SPEC 8.14, 8.15, 13.5.5: one body serves every Semantics case. Under each view of tests/mir/cases (one binder, two
     // binders, a Closure, which has its enclosing function's binders, a default template and its copy, which names the omitting caller's
-    // binder), a PairLayer step is its Place itself in the owner case and the referent of the case's reference otherwise, and a
+    // binder, pair structs' constructors and two bodies holding an instance formed over a pair slot), a PairLayer step is its Place itself in the owner case and the referent of the case's reference otherwise, and a
     // PairAcquire Reborrows in the uniq case and Copies in the others; an owner case acquires its target by SPEC 3.5's rows (R6-check
     // (b2)): `uniq/i32` Reborrows, and a nested pair layer by its own case. A pair layer whose every case Copies (both's `b` and its
     // capture, `t is owner or ref` with `U is Copy`) is a plain Copy, no case site (SPEC 8.15.2, 8.14: Copy in every case is the
@@ -58,6 +58,10 @@ public sealed partial class MirBuildTest
             [
                 "DefaultTemplate peek 0 [Owner]: @b0 itself: U",
                 "DefaultTemplate peek 1 [Uniq]: @b0 *uniq/U: U",
+                "Fn init 0 [Owner]: ",
+                "Fn init 1 [Uniq]: ",
+                "Fn init 0 [Owner]: ",
+                "Fn init 1 [Uniq]: ",
                 "Fn keep 0 [Owner]: acquire _3 copy, acquire _4 copy, @b0 itself: T",
                 "Fn keep 1 [Uniq]: acquire _3 reborrow, acquire _4 reborrow, @b0 *uniq/T: T",
                 "Fn both 0 [Owner, Owner]: @b0 itself: T",
@@ -78,6 +82,10 @@ public sealed partial class MirBuildTest
                 "Fn nested 1 [Owner, Uniq]: acquire _1 reborrow, acquire _2 reborrow",
                 "Fn nested 2 [Uniq, Owner]: acquire _1 reborrow, acquire _2 reborrow",
                 "Fn nested 3 [Uniq, Uniq]: acquire _1 reborrow, acquire _2 reborrow",
+                "Fn plainEnd 0 [Owner]: ",
+                "Fn plainEnd 1 [Uniq]: ",
+                "Fn wPartial 0 [Owner]: acquire _2 copy",
+                "Fn wPartial 1 [Uniq]: acquire _2 reborrow",
             ],
             lines);
     }

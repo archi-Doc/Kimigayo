@@ -10,6 +10,12 @@ namespace XunitTest;
 /// 7.3.3): a Receiver Expression below several layers whose path and layers grant it is one exclusive reference through them.</summary>
 public class ReferenceLayerAdaptationTest
 {
+    // SPEC 7.3.3, 9.6.1: a struct with a receiver of each object-kind row (ref/Self, uniq/Self, objuniq/Self, objref/Self, results within
+    // them), a Base whose objref/Self member a Leaf projects, and a struct storing a reference (OriginRelationDiagnosticTest and
+    // SharedObjectOwnershipTest read them).
+    internal const string ObjectNode = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func get(self: ref/Self) -> i32 => self.n\n    public func bump(self: uniq/Self) => self.n += 1\n    public func poke(self: objuniq/Self) => ()\n    public func view(self: objref/Self) -> ref/i32 => self.n@ref\n    public func cell(self: ref/Self) -> ref/i32 => self.n@ref\n    public func slot(self: objuniq/Self) -> uniq/i32 => self.n@uniq\n";
+    internal const string ObjectBase = "open struct Base\n    public var value: i32 = 7\n    public init() => ()\n    public func view(self: objref/Self) -> ref/i32 => self.value@ref\nstruct Leaf : Base\n    public init() : base() => ()\n";
+    internal const string KeptView = "struct Keep {a}\n    public var v: ref/i32 during a\n";
     private const string Node = "struct Node\n    public var id: i32\n    public init(id: i32) => self.id = id\nfunc validate(node: ref/Node) -> i32 => node.id\n";
     private const string Meter = "struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n";
     private const string Two = "struct Two<T>\n    Self is UniqIndexable<isize>\n    associate Element is T\n    var first: T\n    public var uniqCalls: i32 = 0\n    public init(first: T) => self.first = first@move\n    public func index(self, key: ref/isize) -> ref/T during self => self.first@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq/T during self\n        self.uniqCalls += 1\n        return self.first@uniq\n";
@@ -17,6 +23,7 @@ public class ReferenceLayerAdaptationTest
     private const string Gauge = "struct Gauge\n    public var hits: i32 = 0\n    public computed level: i32\n        get() -> i32 => self.hits\n        set(value: i32) -> () => self.hits = value\n    public init() => ()\n";
     private const string Pot = "struct Pot\n    public var n: i32 = 0\n    public init() => ()\n    public func absorb(self: uniq/Self, other: ref/Pot) => self.n += other.n\n";
     private const string Lent = "struct Lent\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n    public func peek(self) -> i32 => self.n\n    public func me(self: uniq/Self) -> uniq/Lent during self => self\n";
+    private const string Viewed = "struct Viewed\n    public var n: i32 = 0\n    public init() => ()\n    public func peek(self: ref/Self) -> i32 => self.n\n    public func poke(self: objuniq/Self) => ()\n    public func look(self: objref/Self) -> i32 => self.n\n";
     private const string Bump = "contract Bump\n    func bump(self: uniq/Self)\n";
     private const string Bumped = Bump + "struct Meter\n    Self is Bump\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n";
     private const string PairBump = Bumped + "func f<s/T, U>(g: uniq/(s/U during b), m: s/T) -> ()\n    s is owner or uniq\n    U is Bump\n    g.bump()\n";
@@ -107,6 +114,39 @@ public class ReferenceLayerAdaptationTest
     [InlineData("func f(values: uniq/(uniq/Array<i32> during a) during b)\n    for v in values\n        v@follow += 1", null)]
     [InlineData("func f(values: uniq/(uniq/Dictionary<i32, i32> during a) during b)\n    for (k, v) in values\n        v@follow += k@follow", null)]
     [InlineData("func f(values: uniq/(uniq/(uniq/Array<i32> during a) during b) during c)\n    for _ in values\n        values.append(1)", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
+    // SPEC 7.3.3, 3.4.3, 13.5.5 (PLAN G1137, G179 (5)): a receiver whose terminal below the layers is an object kind takes the
+    // object-kind row there: an objuniq view or an owning obj handle grants uniq/Self and objuniq/Self, an rc handle ref/Self, and a
+    // shared layer the shared receivers; a shared layer on the path or an rc or arc payload denies exclusive access (15.6.2); a
+    // computed property's getter reads through them, its setter and update are a located limit, as at obj/Gauge (11.3.1, 13.7.2).
+    [InlineData("func f(values: uniq/Array<uniq/(uniq/(objuniq/Meter during a) during b) during c>) => values[0].bump()", null)]
+    [InlineData("func f(r: uniq/(uniq/(objuniq/Meter during a) during b)) => r.bump()", null)]
+    [InlineData("func f(r: uniq/(objuniq/Meter during a)) => r.bump()", null)]
+    [InlineData(Viewed + "func f(values: uniq/Array<uniq/(uniq/(objuniq/Viewed during a) during b) during c>) -> i32 => values[0].peek()", null)]
+    [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed))\n    let n = slot.peek()", null)]
+    [InlineData(Viewed + "func f(slot: ref/(uniq/(rc/Viewed) during a)) -> i32 => slot.peek()", null)]
+    [InlineData(Viewed + "func f(slot: uniq/(uniq/(obj/Viewed) during a)) -> i32 => slot.peek()", null)]
+    [InlineData("func f(slot: uniq/(obj/Meter)) => slot.bump()", null)]
+    [InlineData(Viewed + "func f(slot: uniq/(uniq/(obj/Viewed) during a)) => slot.poke()", null)]
+    [InlineData(Viewed + "func f(r: uniq/(objuniq/Viewed during a)) => r.poke()", null)]
+    [InlineData(Viewed + "func f(r: ref/(objuniq/Viewed during a)) -> i32 => r.peek()", null)]
+    [InlineData("func f(values: uniq/Array<uniq/(ref/(objuniq/Meter during a) during b) during c>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(r: ref/(objuniq/Meter during a)) => r.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(slot: ref/(uniq/(obj/Meter) during a)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(slot: uniq/(arc/Meter)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed)) => slot.poke()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData(Gauge + "func f(slot: uniq/(rc/Gauge))\n    let n = slot.level", null)]
+    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    let n = slot.level", null)]
+    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level = 9", nameof(Kimi.DiagnosticCode.Unsupported_Kd))]
+    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level += 1", nameof(Kimi.DiagnosticCode.Unsupported_Kd))]
+    // SPEC 7.3.3, 15.6.3: the valid twins of OriginRelationDiagnosticTest's object-kind receivers through layers, each result used within
+    // b, which the met Origin satisfies; and an objref terminal, whose meet stops at the objref (its Origin a alone).
+    [InlineData(ObjectNode + "func f(r: ref/(objuniq/Node during a) during b) -> ref/i32 during b => r.view()", null)]
+    [InlineData(ObjectNode + KeptView + "func f(r: ref/(objuniq/Node during a) during b, dst: uniq/(Keep during b) during c) => dst.v = r.view()", null)]
+    [InlineData(ObjectBase + "func f(r: ref/(objuniq/Leaf during a) during b) -> ref/i32 during b => r.view()", null)]
+    [InlineData(ObjectNode + "func f(r: uniq/(objuniq/Node during a) during b) -> uniq/i32 during b => r.slot()", null)]
+    [InlineData(ObjectNode + "func f(r: uniq/(uniq/(obj/Node) during a) during b) -> ref/i32 during b => r.view()", null)]
+    [InlineData(ObjectNode + "func f(r: uniq/(ref/(objuniq/Node during a) during b) during c) -> ref/i32 during b => r.view()", null)]
+    [InlineData(ObjectNode + "func f(r: ref/(objref/Node during a) during b) -> ref/i32 during a => r.view()", null)]
     public void AnExclusiveReceiverThroughLayersHasItsOneLayerVerdict(string body, string? code)
         => Assert.Equal(code is null ? Array.Empty<string>() : [code], DiagnosticCorpus.Check(Meter + body + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code).Distinct());
 

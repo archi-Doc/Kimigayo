@@ -3,7 +3,8 @@
 // A Closure's inferred result as its signature publishes it (SPEC 15.8.2, 15.6.1, 15.6.5, 23.1; DECISIONS R4-M126 P8, R4-M152).
 // - Responsibility: PublishedResult, the inferred result once the Closure is classified: each Origin position the meet of its admissible
 //   sources, its receiver resolved (`env_i -> ρ` under a borrowed receiver, `ρ -> static` under `owner/Self`, ResolveReceiver), a
-//   body-local source left out (BodyLocalIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes),
+//   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
+//   a raw anchor),
 //   the Closure's call result atom where a source was left out and none remains or one rests on a failure (an Unbound one), and static
 //   where the position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
 //   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
@@ -92,7 +93,9 @@ public sealed partial class Binding
     }
 
     // One published position (R4-M126 P8): the meet of the admissible operands; the call result atom when one was left out and none
-    // remains, or when one rests on a failure; static when there is no source.
+    // remains, or when one rests on a failure; static when there is no source. A source the body formed is left out (FormedIn: a Borrow of
+    // a local, of a parameter's own storage, of a temporary or of a consumed environment binding, or a raw anchor): the published Origin
+    // is a fixed Origin outside the body (SPEC 15.8.2).
     private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
     {
         origin = this.ResolveReceiver(this.CompletedOrigin(origin));
@@ -118,7 +121,7 @@ public sealed partial class Binding
                 continue; // A region of the Closure's body that kept no source.
             }
 
-            if (BodyLocalIn(operand, body))
+            if (FormedIn(operand, body))
             {
                 omitted = true;
                 continue;
