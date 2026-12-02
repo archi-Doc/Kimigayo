@@ -12,8 +12,9 @@ namespace XunitTest;
 /// a destruction retains as a call of each <c>drop</c> it runs, whose <c>self</c> is a <c>uniq/Self</c> receiver referring to the
 /// destroyed part, and a published operation's cleanup is the destruction its row lists, composed at the call (SPEC 15.6.4, 16.3.1,
 /// 16.3.3, 16.4, 4.9.6). Storage the body does not own follows the whole holder (SPEC 15.6, the owner's 「(B)」 of 2026-10-30, DECISIONS
-/// BU-67): a value an untied constructor made reaches it through every raw Field, so a Writer's drop that stores its q through its p
-/// stores y's Loan there, where it may be used after every point. Each row names the destruction site of the G264 design's §5.2 it
+/// BU-67). A raw layer stating no Origin retains nothing past it and unties nothing (SPEC 15's S2-h2 to h4, raw-c B1a and B1b), so a
+/// Writer's drop that stores its q through its p retains no Loan of y (before B1a, an untied constructor's value reached that storage
+/// through every raw Field, and the drop stored y's Loan there). Each row names the destruction site of the G264 design's §5.2 it
 /// covers. The Bad rows of the reassignment, scope, discard and part sites are accepted on dev (A5 composes no drop at a Drop) and fail
 /// by design until U1; every other row holds on dev and must hold after.</summary>
 public sealed partial class MirBorrowsTest

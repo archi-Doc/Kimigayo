@@ -226,13 +226,12 @@ public sealed partial class MirBorrowsTest
     // write fact) and the two differ only in the Place Type. A shared Loan names no holder the step writes (SPEC 15.6.4 item 1, DECISIONS
     // R4-M177): first, otherPlace and samePlace holding g.1@ref and r.1@ref (Ref) record no limit. The write after the call conflicts
     // where a holder the store reached is read after it (Bad), with the record beside it; at depth 10 no guard is Deep. The rows read the
-    // call's and the write's records (the holders' own drop-tier and borrow records are other rules'). An address names its Place as a
-    // Loan does (SPEC 5.2.1 condition 1, DECISIONS R4-M154 Revision 8; PLAN G667a): t holds r.0@raw and d holds r.1@raw (Raw). The Raw
-    // forms' write conflicts with nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in storage st writes, which
-    // retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b neither Raw form records the limit: W's step past t.0
-    // and the left-out step past d's innermost raw layer, which states no Origin either, read the same Address stop and give r no record,
-    // so past the stop nothing is retained at any depth (M's raw-c ruling 63 item 1), whatever the Places' Types (otherPlaceRaw's limit,
-    // recorded from G667a to B1a because its two Places differ in Type, goes).
+    // call's and the write's records (the holders' own drop-tier and borrow records are other rules'). In the Raw forms t holds r.0@raw
+    // and d holds r.1@raw. Their write conflicts with nothing: t.0, a `raw/(ref/i32 during a)`, is a raw layer without an Origin in
+    // storage st writes, which retains nothing st stores through it (S2-h2/h3; V, FIRST B1a). From B1b raw forms record no limit, because
+    // nothing is retained past the stop: W's step past t.0 and the left-out step past d's innermost raw layer, which states no Origin
+    // either, read the same Address stop and give r no record, whatever the Places' Types (M's raw-c rulings 63 item 1 and 65;
+    // otherPlaceRaw's limit, recorded from G667a until B1b because its two Places differ in Type, goes as a class 4 move).
     [Theory]
     [InlineData("first", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd")]
     [InlineData("firstBad", 40, "st((g.0@uniq, h.0@uniq), value@ref) OwnershipDepthLimit_Kd|value = 99 ComparisonLoanConflict_Kd")]

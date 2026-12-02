@@ -1156,7 +1156,9 @@ internal sealed partial class MirBorrows
     // Hidden: route 1), and each of their layers gives the record none (PastRecord, the reader ReadPart names by: a raw layer stating no
     // Origin past which no Reached entry names the storage, where Binding's walk stops and retains nothing past it, SPEC 15.6.4, S2-h2).
     // So the left-out step reads the same published Address stop as W's steps within the bound, and past the stop nothing is retained at
-    // any depth (M's raw-c rulings 31 item (6), 57 item 4 and 63 item 1).
+    // any depth (M's raw-c rulings 31 item (6), 57 item 4 and 63 item 1). It holds vacuously at a reading key with no past layer (PastCount
+    // 0, neither Declared nor Hidden), which is no Address stop: the read on at a layer-less key reads nothing, and Changes keeps its reach
+    // and first-step clauses there.
     private bool Stops(int target, OutputRetention output)
     {
         if (this.keyedBy[target] != this.walks || (this.writingVia[target] & ViaPun) != 0)

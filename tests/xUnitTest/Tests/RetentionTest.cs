@@ -121,7 +121,8 @@ public sealed partial class RetentionTest
         "func entry(d: ref/(R during c) during o) -> ref/(i32, ref/i32 during c) during o => $abort(\"x\")\n" +
         "func g()\n    var x = 1\n    var r = make(x@ref)\n    let k = entry(r@ref)\n{write}    let z = k@follow\n";
 
-    // The row of `f(target: uniq/(raw/u8) during a, q: …)` where q holds a layer stating `a` by value: through it, target's referent (PLAN G583).
+    // The row of `f(target: uniq/(raw/u8) during a, q: …)` where q holds a layer stating `a` by value: nothing (PLAN G583). Its stores,
+    // target's referent through that layer, kept only an untie, and a raw layer unties nothing (S2-h4, raw-c B1b).
     private const string HeldLayerRow =
         "";
 
@@ -1246,9 +1247,8 @@ public sealed partial class RetentionTest
     // instantiated reading). The layer lies in U's binding, and the holder it addresses is reached, hidden or not (the owner's
     // O-312 (a); PLAN G935 c3-5): under `uniq` the call may store v there (`reached`, the pre-c2 rows of that holder), under `ref`
     // it has no write authority. Holder's slot is `uniq` in one of its declaration's cases, so its method's layer is read
-    // over every case its declaration admits, also under a `ref`-case instance (SPEC 15.3.5). Store 1's `untied` in the `ref`-kept
-    // rows (put, get) is a known conservative reading, not the rule's label: SPEC 15.6.4 makes it read-only too, but HeldRun passes no
-    // signature, so BU-113's cap does not reach the hold walk (an open issue, PLAN G1520).
+    // over every case its declaration admits, also under a `ref`-case instance (SPEC 15.3.5). Store 1 in the `ref`-kept rows (put, get)
+    // is not untied: the hold walk publishes no untie (before raw-c B1b, a conservative `untied` there, PLAN G1520).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData(ViewRef + "    public func put(self: uniq/Self, p: uniq/(raw/(raw/u8) during source), v: raw/u8) => ()\n" + ViewCall, "put", "store 0: own {0 Content, 1 Content, 2 Value}, reached {}, store 1: own {0 Content, 1 Content, 2 Value}, reached {}")]
@@ -1266,9 +1266,8 @@ public sealed partial class RetentionTest
 
     // The Type argument's layer of the rule above where the callee's own signature writes it (DECISIONS BU-113; PLAN G935): relay's
     // `h: uniq/Wrap<raw/(raw/u8) during source>` states View's slot, so under a `ref`-kept slot relay stores nothing past the layer and
-    // under a `uniq`-kept one it may store `v` there. Store 1's `untied` in the `ref`-kept row is a known conservative reading, not the
-    // rule's label: SPEC 15.6.4 makes it read-only too, but HeldRun passes no signature, so BU-113's cap does not reach the hold walk
-    // (an open issue, PLAN G1520).
+    // under a `uniq`-kept one it may store `v` there. Store 1 in the `ref`-kept row is not untied: the hold walk publishes no untie
+    // (before raw-c B1b, a conservative `untied` there, PLAN G1520).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData(ViewRef + ViewRelay, "store 0: own {0 Content, 1 Content, 2 Value}, reached {}, store 1: own {0 Content, 1 Content, 2 Value}, reached {}")]
@@ -1911,7 +1910,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 5.7 Calls: a raw layer behind a borrow in the result is lent, not written, also where a Type argument supplies it,
     // and a Type argument has no Places of its own (SPEC 15.3.5; G416's D'), so the instantiated constructors plan as the concrete ones:
     // KG<raw/u8>.init's result as K.init's, WriterG<raw/u8>.init's as WriterS.init's, neither untied (the Middle's keeperGenericOk and
-    // statedGenericNoUseOk). A Type argument a Field holds by value is written (PG<raw/u8>.init: untied, keeping `p`'s own value).
+    // statedGenericNoUseOk). A Type argument a Field holds by value is written (PG<raw/u8>.init keeps `p`'s own value).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Fact]
     public void ATypeArgumentAddsNoLayerTheResultHolds()
@@ -1936,11 +1935,12 @@ public sealed partial class RetentionTest
     // as at a position: an exclusive borrow (`S.r`, written as `s.r@follow = p`), a raw layer stepping Unstated or Static (`R.q`, written
     // by `Raw.initialize(r.q, p)`, formed by `f -> R`) or Exclusive (`Cell.at`, kept by a Loan), a shared one (`Sh.r`), an rc or arc
     // handle the call forms (`S.x`, alone or in an Option). A raw layer there stepping Unstated keeps only a value it can hold, nothing
-    // past it (raw-c B1a; before, rule A), and one stepping Unstated or Static unties the output: a direct referent (`uniq/(raw/i32)`,
-    // `static` alike) as an Option's payload, an allocated pointer in an rc's payload, a regular recursive Type's own Field. One Type at
-    // two positions steps by each (BU-35): H's `at`, written with a `ref` slot, is Shared; the same `raw/i32 during static` its `a` holds
-    // through T steps Static and unties. A base is walked as the instance's substitution keeps it (DECISIONS BU-41): a raw layer its Type
-    // argument supplies there steps by its Origin as at a Field: Exclusive under a local's, Static under `static`, and Unstated where it
+    // past it (raw-c B1a; before, rule A), and one stepping Unstated or Static unties nothing (raw-c B1b; before, it untied the output):
+    // a direct referent (`uniq/(raw/i32)`, `static` alike) as an Option's payload, an allocated pointer in an rc's payload, a regular
+    // recursive Type's own Field. One Type at two positions steps by each (BU-35): H's `at`, written with a `ref` slot, is Shared; the
+    // same `raw/i32 during static` its `a` holds through T steps Static. A base is walked as the instance's substitution keeps it
+    // (DECISIONS BU-41): a raw layer its Type argument supplies there steps by its Origin as at a Field: Exclusive under a local's,
+    // Static under `static`, and Unstated where it
     // states none.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
@@ -1979,9 +1979,9 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, Declared(Bind(function + "\n"), "f"));
 
     // SPEC 15.6.4, 5.7, 8.1.1 (DECISIONS BU-34, BU-30, BU-40): a raw layer a pair slot supplies states no Origin, so it is an unstated
-    // layer, which keeps only a value it can hold (raw-c B1a; before, rule A) and which its holder's hold walk unties, as
-    // `Holder<raw/i32>`'s: a result instance written with the dropped Origin, a call whose result the pair's original `s/T` gives and a
-    // call storing through it. A Type slot keeps the argument's Origin and its row.
+    // layer, which keeps only a value it can hold (raw-c B1a; before, rule A) and unties nothing (raw-c B1b; before, its holder's hold
+    // walk untied it), as `Holder<raw/i32>`'s: a result instance written with the dropped Origin, a call whose result the pair's
+    // original `s/T` gives and a call storing through it. A Type slot keeps the argument's Origin and its row.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Fact]
     public void APairSuppliedRawLayerIsUnstated()
@@ -2001,7 +2001,8 @@ public sealed partial class RetentionTest
     // its result (a nominal Type's Fields included) or in storage it writes through an argument, holds only the raw sources an argument
     // holds by value, each by Value (a Tuple's, an Option's, a struct's and a raw-of-raw argument's pointer, read through once), never one
     // past a borrow (`r`) or a value past an argument's raw layer (`slot`'s pointee). Before B1a it kept every argument with its chain and
-    // every argument but the one written through by its own value. A `static` layer unties without these rows.
+    // every argument but the one written through by its own value. A `static` layer has none of these rows and unties nothing (raw-c
+    // B1b; before, it untied).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData("func f(t: (raw/(raw/u8), i32)) -> raw/u8\n    unsafe => return *t.0", "result {0 Value}")]
@@ -2292,8 +2293,9 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 16.3.1 (DECISIONS BU-47; PLAN G264's U0): a destruction retains as a call of each `drop` it runs, whose `self` is a
     // `uniq/Self` receiver referring to the destroyed layer, so a drop's contract has that receiver at input 0, though it declares no
     // parameter, and retains as its twin, a method over `self: uniq/Self` with the same body, declared and at an instance (the twin's call
-    // there): Writer's write through its unstated raw Fields (untied store 0, no row past them: raw-c B1a), HRD's through a borrow Field
-    // (Content), and the generic `Holder<T>` declared (the receiver's Content, which its T may hold) and at `i32` (none). The receiver has
+    // there): Writer's write through its unstated raw Fields (nothing: no row past them, raw-c B1a, and no untie, raw-c B1b), HRD's
+    // through a borrow Field (Content), and the generic `Holder<T>` declared (the receiver's Content, which its T may hold) and at `i32`
+    // (none). The receiver has
     // no Value row: no caller names its Origin. Fail-before: no row.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
@@ -2326,8 +2328,9 @@ public sealed partial class RetentionTest
 
     // SPEC 16.3.3, 15.6.4 (DECISIONS BU-47, R4-M52): an erased destruction, of a part whose `drop` the destruction walk cannot see, retains
     // as the erased call `(uniq/P) -> ()` over its destruction receiver, as its twin does, a Callable-bounded value of that signature called
-    // on the part: an open struct and an object handle of it through their unstated raw Fields (untied, no row past them: raw-c B1a), an
-    // abstract part in its generic body by its carrier (Content), a Function value's environment and a Field-less open struct by nothing
+    // on the part: an open struct and an object handle of it through their unstated raw Fields (nothing: no row past them, raw-c B1a,
+    // and no untie, raw-c B1b), an abstract part in its generic body by its carrier (Content), a Function value's environment and a
+    // Field-less open struct by nothing
     // (R4-M131's open item), each composed at its destruction, memoized per part and scope.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Fact]
@@ -2441,10 +2444,11 @@ public sealed partial class RetentionTest
     }
 
     // SPEC 15.6.4, V16 (G243; DECISIONS BU-35): a row depends on the Type at a position and the Type its declaration writes there, not on
-    // the route to it through the interned Types, so the hold walk visits each position once per output and untie (DECISIONS BU-278).
-    // Chain's Types grow as trees eight wide (8^(n-1) leaves) but are 2n distinct Types, reached through rc handles, Tuples, fixed arrays
-    // and enum payloads, raw leaves included, and a result holding them lent and written, which visits each position at most twice
-    // (DECISIONS BU-40); walked as trees they take seconds to minutes, which the bound reports instead of hanging the run.
+    // the route to it through the interned Types, so the hold walk visits each position once per output, storage and way it is held
+    // (retentionMet; the untie left its key at raw-c B1b). Chain's Types grow as trees eight wide (8^(n-1) leaves) but are 2n distinct
+    // Types, reached through rc handles, Tuples, fixed arrays and enum payloads, raw leaves included, and a result holding them lent and
+    // written, which visits each position once as lent and once as written (DECISIONS BU-40); walked as trees they take seconds to
+    // minutes, which the bound reports instead of hanging the run.
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData("struct", 11, "")]

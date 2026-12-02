@@ -39,12 +39,6 @@ public sealed partial class Binding
         Elements,
     }
 
-    // Whether `output` is the store at the callee's receiver (an input's writable storage, never the result), the receiver predicate
-    // ReferentStores reads: for any operation of SPEC 4.6 to 4.9 with a borrowed receiver the storage that receiver refers to
-    // (4.9.6). A member without a receiver (construction: its
-    // ReceiverIndex is -1, which is CallRetention.ResultOutput) has none, so the receiver narrowing never reaches its result (SPEC 4.9.6, 15.6.4).
-    private static bool ReceiverStorage(BindingSymbol callee, int output) => output >= 0 && output == callee.ReceiverIndex;
-
     // SPEC 15.7 (a call is checked against its declaration's identity, never its body): at a storage of `output` where the hold walk met a
     // raw layer stating no Origin that the output writes (Hold: Holding.Unstated), the old value a 15.7 operation moves there, with what it
     // carries (15.6's Holders and Addresses items), which no Origin relates: `exchange`'s result is its target's old value, so it keeps
@@ -98,13 +92,14 @@ public sealed partial class Binding
             callee?.BoundSymbol?.LibraryDeclaration is KimiDeclarationId.Replace or KimiDeclarationId.RawInitialize;
 
     // CallRetention.ReferentStores (SPEC 4.9.6; DECISIONS BU-42): under the identity key of an operation of SPEC 4.6 to 4.9 (`exchange` and
-    // `swap` have no receiver), the store at its receiver (ReceiverStorage) when the receiver is an exclusive borrow (BorrowReferent), whose
-    // referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the callee's own. The shared empty
-    // array for none.
+    // `swap` have no receiver), the store at its receiver (an input's writable storage, never the result) when the receiver is an exclusive
+    // borrow (BorrowReferent), whose referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the
+    // callee's own. A member without a receiver (construction: its ReceiverIndex is -1, CallRetention.ResultOutput) has none, so the
+    // narrowing never reaches its result (SPEC 4.9.6, 15.6.4). The shared empty array for none.
     private int[] ReferentStores(Transfer key, BindingSymbol? callee, ReadOnlySpan<BoundType> inputs)
     {
         var receiver = callee?.ReceiverIndex ?? CallRetention.ResultOutput;
-        return key is Transfer.Elements or Transfer.Values && ReceiverStorage(callee!, receiver) &&
+        return key is Transfer.Elements or Transfer.Values && receiver >= 0 &&
             this.BorrowReferent(inputs[receiver], out _, out var exclusive) is not null && exclusive ? [receiver] : [];
     }
 }
