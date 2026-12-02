@@ -70,7 +70,8 @@ internal sealed class MirTable<TKey>(IEqualityComparer<TKey>? comparer = null)
     /// <summary>Removes every entry, keeping the storage: one by one while they fill less than a 64th of it, else the storage whole.</summary>
     internal void Clear()
     {
-        var (count, capacity) = (this.entries.Count, this.entries.EnsureCapacity(0));
+        var count = this.entries.Count;
+        var capacity = this.entries.EnsureCapacity(0);
         if (count * 64L >= capacity)
         {
             this.entries.Clear();

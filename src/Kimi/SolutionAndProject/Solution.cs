@@ -2,6 +2,7 @@
 
 using Kimi.Checking;
 using Kimi.Command;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 using Tinyhand.IO;
 
@@ -23,6 +24,11 @@ public class Solution
 
     /// <summary>Gets the loaded projects keyed by project-file or implicit source-file path.</summary>
     public Dictionary<string, Project> Projects { get; private set; } = new();
+
+    /// <summary>Gets a value indicating whether at least one unit is selected and every selected unit loaded (SPEC 23.2.3: a unit that fails
+    /// to load is absent from <see cref="Projects"/> after its records; an empty selection is an Input error). A command reads it for its
+    /// result only and never skips a loaded unit by it.</summary>
+    public bool Loaded => this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
 
     /// <summary>Initializes a new instance of the <see cref="Solution"/> class.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
@@ -62,13 +68,10 @@ public class Solution
 
             var baseDirectory = Path.GetDirectoryName(path);
             if (baseDirectory is not null)
-            {// Relative path to absolute path
+            {// SPEC 23.2.3: every entry, fully qualified or not, is absolute without '.' or '..' segments (links unresolved).
                 for (var i = 0; i < file.Projects.Count; i++)
                 {
-                    if (!Path.IsPathFullyQualified(file.Projects[i]))
-                    {
-                        file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
-                    }
+                    file.Projects[i] = Path.GetFullPath(file.Projects[i], baseDirectory);
                 }
             }
 
@@ -88,56 +91,50 @@ public class Solution
     }
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public Task<bool> Check() => this.Check(default);
 
     /// <summary>Checks every loaded project's front end without emitting artifacts.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
-    /// <returns>Whether the loaded projects pass front-end checks.</returns>
+    /// <param name="cancellationToken">Cancels the checks.</param>
+    /// <returns>Whether every selected project loaded and passes front-end checks.</returns>
     public async Task<bool> Check(CancellationToken cancellationToken)
-        => this.AllProjectsLoaded() && await this.BuildCore(false, cancellationToken).ConfigureAwait(false);
+    {
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(false, cancellationToken).ConfigureAwait(false) && loaded;
+    }
 
-    /// <summary>Builds every selected project according to its OutputKind.</summary>
+    /// <summary>Builds every loaded project according to its OutputKind.</summary>
     /// <param name="cancellationToken">Cancels generation and tool execution.</param>
-    /// <returns>Whether all selected projects built successfully.</returns>
+    /// <returns>Whether all selected projects loaded and built successfully.</returns>
     public async Task<bool> Build(CancellationToken cancellationToken = default)
     {
-        if (!this.AllProjectsLoaded())
-        {
-            return false;
-        }
-
-        var success = true;
+        var success = this.AllProjectsLoaded();
         foreach (var project in this.Projects.Values)
         {
-            project.KimiOptions = this.KimiOptions;
-            project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
             success &= await project.Build(cancellationToken).ConfigureAwait(false);
         }
 
         return success;
     }
 
-    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one loaded
-    /// project and not several selected targets (its artifact target's reason), each else a command input error, and its target the
-    /// host's (the project's host rule).</summary>
-    /// <returns>Whether the project may be built and run; false after the project's record.</returns>
+    /// <summary>Checks run's selection before any build or record write (IMPL 20.3), with or without --no-build: exactly one selected
+    /// project, else a command input error (after the line for a unit that did not load), that project loaded, and its selected target the
+    /// host's (the project's host rule, which records the selection's failure).</summary>
+    /// <returns>Whether the project may be built and run; false after the failed unit's or the project's record.</returns>
     public bool PrepareRun()
     {
-        if (!this.AllProjectsLoaded() || this.Projects.Count != 1)
+        var loaded = this.AllProjectsLoaded();
+        if (this.SolutionFile.Projects.Count != 1)
         {
-            throw new CommandInputException("Run requires exactly one loaded project or an explicit .exe path.");
+            throw new CommandInputException("Run requires exactly one selected project or an explicit .exe path.");
         }
 
-        var project = this.Projects.Values.Single();
-        project.KimiOptions = this.KimiOptions;
-        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
-        if (project.ArtifactTarget(out var reason) is null && reason == Project.NoArtifactTarget.Several)
+        if (!loaded)
         {
-            throw new CommandInputException("Run requires one selected target; select one with --Target.");
+            return false;
         }
 
-        return project.RunsOnHost();
+        return this.Projects.Values.Single().RunsOnHost();
     }
 
     /// <summary>Runs the one project <see cref="PrepareRun"/> accepted without building it.</summary>
@@ -147,61 +144,71 @@ public class Solution
         => this.Projects.Values.Single().Run(cancellationToken);
 
     /// <summary>Generates checked LLVM/manifest pairs for the loaded projects.</summary>
-    /// <param name="cancellationToken">Cancels between compilation targets.</param>
-    /// <returns>Whether every project published its artifacts.</returns>
+    /// <param name="cancellationToken">Cancels checking and generation.</param>
+    /// <returns>Whether every selected project loaded and published its artifacts.</returns>
     public async Task<bool> Generate(CancellationToken cancellationToken = default)
     {
-        return this.AllProjectsLoaded() && await this.BuildCore(true, cancellationToken).ConfigureAwait(false);
+        var loaded = this.AllProjectsLoaded();
+        return await this.BuildCore(true, cancellationToken).ConfigureAwait(false) && loaded;
     }
 
-    /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects.</summary>
+    /// <summary>Resolves shared build, emit and run inputs, including implicit single-source projects. Every independent selection
+    /// failure is collected and thrown as one <see cref="CommandInputException"/> (SPEC 23.1.2), and no project loads after one.</summary>
     /// <param name="logger">The command logger.</param>
     /// <param name="options">The shared compiler options.</param>
     /// <param name="args">Command-line paths.</param>
     public void LoadForBuild(ILogger? logger, KimiOptions options, string[] args)
     {
         var projectList = new List<string>();
+        var failures = new List<string>();
         this.SolutionFile = new();
         this.Projects.Clear();
         this.KimiOptions = options;
 
-        var inputs = new string[Math.Max(1, args.Length)];
-        for (var i = 0; i < inputs.Length; i++)
+        // SPEC 23.1.2: each input's resolution is its own requirement; a failed input takes no further part.
+        var inputs = new List<string>();
+        for (var i = 0; i < Math.Max(1, args.Length); i++)
         {
-            inputs[i] = ResolveInputPath(args.Length == 0 ? Directory.GetCurrentDirectory() : args[i]);
-        }
-
-        // Tries to load solution file
-        foreach (var x in inputs)
-        {
-            if (!Directory.Exists(x) && x.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase))
-            {// *.kimisln
-                if (!this.TryReadFile(x, logger))
-                {
-                    throw new CommandInputException("Cannot load solution: " + x);
-                }
-
-                goto SolutionLoaed;
+            try
+            {
+                inputs.Add(ResolveInputPath(args.Length == 0 ? Directory.GetCurrentDirectory() : args[i]));
+            }
+            catch (CommandInputException ex)
+            {
+                failures.AddRange(ex.Messages);
             }
         }
 
-        // Tries to load solution file in directory
+        // Each input's own selection, in input order; no solution is read before the rule below.
+        var solutions = new List<string>();
         foreach (var x in inputs)
         {
-            if (Directory.Exists(x))
+            if (!Directory.Exists(x))
             {
-                // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is an error.
+                // Resolve admits no file but a .kimisln, .kimiproj or .kimi.
+                if (x.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase))
+                {
+                    solutions.Add(x);
+                }
+                else
+                {
+                    projectList.Add(x);
+                }
+
+                continue;
+            }
+
+            try
+            {
+                // IMPL 20.3.1: exactly one .kimisln selects that solution, and more than one is one error naming them.
                 switch (ListFiles(x, $"*{Constants.KimiSolutionExtension}"))
                 {
                     case [var solution]:
-                        if (!this.TryReadFile(Path.GetFullPath(solution), logger))
-                        {
-                            throw new CommandInputException("Cannot load solution: " + solution);
-                        }
-
-                        goto SolutionLoaed;
-                    case { Length: > 1 } solutions:
-                        throw new CommandInputException("More than one solution file in directory: " + string.Join(", ", solutions));
+                        solutions.Add(Path.GetFullPath(solution));
+                        continue;
+                    case { Length: > 1 } found:
+                        failures.Add("More than one solution file in directory: " + string.Join(", ", found));
+                        continue;
                 }
 
                 // Load project file in directory
@@ -213,31 +220,40 @@ public class Solution
 
                 if (projectList.Count == previousCount)
                 {
-                    throw new CommandInputException("No solution or project files found in directory: " + x);
+                    failures.Add("No solution or project files found in directory: " + x);
                 }
             }
-        }
-
-        // Load project file
-        foreach (var x in inputs)
-        {
-            if (!Directory.Exists(x) &&
-                (x.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) || x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase)))
+            catch (CommandInputException ex)
             {
-                projectList.Add(x);
+                // The directory's listing failed: one error; its project search, which could fail only because of it, does not run.
+                failures.AddRange(ex.Messages);
             }
         }
 
-        foreach (var x in projectList)
+        // IMPL 20.3.1: a solution, named or selected by a directory, must be the only input word; with any other, even the same solution
+        // again or one that fails, it is an error.
+        if (solutions.Count != 0 && args.Length > 1)
         {
-            if (!this.SolutionFile.Projects.Contains(x))
+            failures.Add("A solution must be the only input: " + string.Join(", ", solutions));
+        }
+
+        // Each solution's read is its own requirement (SPEC 23.1.2); with the rule met there is one.
+        foreach (var x in solutions)
+        {
+            if (!this.TryReadFile(x, logger))
             {
-                this.SolutionFile.Projects.Add(x);
+                failures.Add("Cannot load solution: " + x);
             }
         }
 
-SolutionLoaed:
+        this.SolutionFile.Projects.AddRange(projectList);
+        if (failures.Count != 0)
+        {
+            // SPEC 23.2.3: a selection failure has no unit results.
+            throw new CommandInputException(failures);
+        }
 
+        Retain(this.SolutionFile.Projects);
         if (this.SolutionFile.Projects.Count == 0)
         {
             logger?.GetWriter(LogLevel.Warning)?.Write(Hashed.Solution.NoProject);
@@ -247,48 +263,25 @@ SolutionLoaed:
         return;
     }
 
-    /// <summary>Loads discovered project files or creates implicit single-source projects.</summary>
+    /// <summary>Loads discovered project files or creates implicit single-source projects. A unit that cannot be loaded is a failed unit
+    /// (SPEC 23.2.3): its records, no entry in <see cref="Projects"/>, and the remaining units still load.</summary>
     /// <param name="logger">The project-load logger.</param>
     public void PrepareProject(ILogger? logger)
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.Projects.ContainsKey(x))
+            if (this.LoadProject(logger, x) is not { } loaded)
             {
                 continue;
             }
 
-            if (x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!File.Exists(x))
-                {
-                    throw new CommandInputException("Source file not found: " + x);
-                }
-
-                try
-                {
-                    this.Projects[x] = Project.CreateFromSource(this.kimigayo, x, this.KimiOptions);
-                }
-                catch (PlatformNotSupportedException ex)
-                {
-                    // IMPL 20.3.1: the implicit project's host target cannot be established (as CheckJsonOutput and WorkspaceCheck classify it).
-                    throw new CommandInputException(ex.Message);
-                }
-            }
-            else if (Project.TryCreate(this.kimigayo, logger, x, out var project))
-            {
-                this.Projects[x] = project;
-            }
-
-            if (this.Projects.TryGetValue(x, out var loaded))
-            {
-                var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
-                var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
-                var settings = loaded.ProjectFile;
-                this.kimigayo.WriteLine(
-                    DiagnosticSeverity.Information,
-                    $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
-            }
+            this.Projects[x] = loaded;
+            var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
+            var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
+            var settings = loaded.ProjectFile;
+            this.kimigayo.WriteLine(
+                DiagnosticSeverity.Information,
+                $"Project: {loaded.Name} ({Path.GetFileName(x)}{implicitLabel}) | Targets: {string.Join(", ", settings.Targets)} | OutputKind: {settings.OutputKind} | Optimization: {settings.Optimization}{selectedTarget}");
         }
     }
 
@@ -305,9 +298,59 @@ SolutionLoaed:
         }
     }
 
+    // A path made full from the invocation directory (IMPL 20.3.1). The words are well-formed (KimiOptions.Read), so an ill-formed
+    // result comes from the invocation directory: the command's Input error (IMPL 20.3).
+    internal static string FullPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
+    }
+
+    // One project input (IMPL 20.3.1), loaded as a build selects it and configured with this selection's settings (Configure): a .kimi
+    // file's implicit single-source project (its target from this solution's options), else the project file; null after the unit's
+    // load records, either kind (Project.ReportLoadFailure). It writes nothing else. Readers: PrepareProject and build --Native
+    // (BuildCommand).
+    internal Project? LoadProject(ILogger? logger, string input)
+    {
+        if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return Project.TryCreate(this.kimigayo, logger, input, out var project) ? this.Configure(project) : null;
+        }
+
+        if (!File.Exists(input))
+        {
+            Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
+            return null;
+        }
+
+        try
+        {
+            return this.Configure(Project.CreateFromSource(this.kimigayo, input, this.KimiOptions));
+        }
+        catch (PlatformNotSupportedException ex)
+        {
+            // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
+            // (PLAN G1653: one Project loader).
+            Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
+            return null;
+        }
+    }
+
+    // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
+    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
+    // applies where the project omits its own. Callers: LoadProject, either kind, and the check entry's own load (CheckJsonOutput; PLAN
+    // G1653's one loader). Readers (Compilation, BuildTarget's resolution, the project's target selection, TestCatalog) and every
+    // command's step set neither; CheckService.Run sets a check unit's own target and Debug (SPEC 23.2.1).
+    internal Project Configure(Project project)
+    {
+        project.KimiOptions = this.KimiOptions;
+        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
+        return project;
+    }
+
     private static string Resolve(string input)
     {
-        var path = Path.GetFullPath(input);
+        var path = FullPath(input);
         var supported = path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase);
@@ -343,18 +386,46 @@ SolutionLoaed:
         return path;
     }
 
-    // A selected directory's listing (IMPL 20.3.1); its read failure is the command's Input error.
+    // A selected directory's listing (IMPL 20.3.1); its read failure, and a listed name that is not well-formed UTF-16 (IMPL 20.3), are
+    // the command's Input error. The directory is FullPath's, so an ill-formed path is the name's.
     private static string[] ListFiles(string directory, string pattern)
     {
+        string[] files;
         try
         {
-            return Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
+            files = Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly);
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {
             throw new CommandInputException(ex.Message);
         }
+
+        return Array.TrueForAll(files, static x => UnicodeNameHelper.IsWellFormed(x)) ? files :
+            throw new CommandInputException("Directory lists a file name that is not well-formed UTF-16: " + directory);
     }
+
+    // SPEC 23.2.3 (IMPL 20.3.1): the selection's one retained set, after every branch. Paths are absolute without '.' or '..' segments
+    // (links unresolved); paths the host compares equal (SourceIdentity.PathComparer) select one unit under the smallest '/' spelling
+    // (Spelling) in Unicode scalar order (UnicodeNameHelper.ScalarOrder), and the retained paths are sorted in that order. The kept text
+    // is the native spelling, which records, project names and reads use; the '/' spelling is only the key (S1015's /3 reads it for
+    // unit.project). Unit order reaches Build through the Projects dictionary's insertion order, which .NET does not guarantee; a consumer
+    // that depends on that order reads SolutionFile.Projects.
+    private static void Retain(List<string> paths)
+    {
+        var kept = new Dictionary<string, string>(paths.Count, SourceIdentity.PathComparer);
+        foreach (var path in paths)
+        {
+            if (!kept.TryGetValue(path, out var spelling) || UnicodeNameHelper.ScalarOrder.Compare(Spelling(path), Spelling(spelling)) < 0)
+            {
+                kept[path] = path;
+            }
+        }
+
+        paths.Clear();
+        paths.AddRange(kept.Values.OrderBy(Spelling, UnicodeNameHelper.ScalarOrder));
+    }
+
+    private static string Spelling(string path) => path.Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool TryGetAttributes(string path, out FileAttributes attributes)
     {
@@ -372,7 +443,7 @@ SolutionLoaed:
 
     private bool AllProjectsLoaded()
     {
-        var loaded = this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+        var loaded = this.Loaded;
         if (!loaded)
         {
             this.kimigayo.WriteLine(DiagnosticSeverity.Error, "No projects loaded, or a selected project could not be loaded.");
@@ -386,8 +457,6 @@ SolutionLoaed:
         var success = true;
         foreach (var x in this.Projects.Values)
         {
-            x.KimiOptions = this.KimiOptions;
-            x.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
             success &= emit ? await x.Generate(cancellationToken) : await x.Check(cancellationToken);
         }
 

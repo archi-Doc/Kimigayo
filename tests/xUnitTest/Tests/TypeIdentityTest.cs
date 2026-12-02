@@ -152,6 +152,23 @@ public partial class TypeIdentityTest
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
+    // SPEC 8.2.3, 14.9.2 step 2 (PLAN G1226): a join's sources meet in their classes' form in the join's view, so under `T is i32` a
+    // selection's or a loop's exit sources T (or ref/T, value-read by 3.5.3) and i32 have the common Type i32 (g.sel, g.selrp, g.loop);
+    // without the premise, or under `T is i64`, they have none (g.sel-x, g.sel-d, g.selrp-x, g.loop-x).
+    [Theory]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n    let r = if c => a else => b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: ref/T, b: i32) -> i32\n    T is i32\n    let r = if c => a else => b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i32\n    let r = loop\n        if c => exit a\n        exit b\n    return r", "")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    T is i64\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: ref/T, b: i32) -> i32\n    let r = if c => a else => b\n    return r", "TypeMismatch_Kd")]
+    [InlineData("func f<T>(c: bool, a: T, b: i32) -> i32\n    let r = loop\n        if c => exit a\n        exit b\n    return r", "TypeMismatch_Kd")]
+    public void AJoinsSourcesMeetInTheirClassesForm(string source, string codes)
+    {
+        var c = MinimalEmissionTest.Check(source + "\n()");
+        Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
+    }
+
     [Fact]
     public void DifferentParametersStayDifferentWithoutAPremise()
     {

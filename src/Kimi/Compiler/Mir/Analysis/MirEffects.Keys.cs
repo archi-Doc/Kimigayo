@@ -205,7 +205,8 @@ internal sealed partial class MirEffects
             this.Walked++;
             for (var r = this.readHeads[node]; r >= 0; r = this.reads[r].Next)
             {
-                var (read, init) = (this.reads[r].Node, this.reads[r].Init);
+                var read = this.reads[r].Node;
+                var init = this.reads[r].Init;
                 if (init >= 0 && this.Excluded(init))
                 {
                     continue;
@@ -274,7 +275,8 @@ internal sealed partial class MirEffects
     private void Seed(int node, Span<ulong> row)
     {
         var store = this.Of(node);
-        var (from, to) = (this.Start(store, node), store[node]);
+        var from = this.Start(store, node);
+        var to = store[node];
         foreach (var key in store.Keys[from.Keys..to.Keys])
         {
             row[key >> 6] |= 1UL << key;

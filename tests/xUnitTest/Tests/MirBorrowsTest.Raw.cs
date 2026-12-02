@@ -82,6 +82,26 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // The own-step shapes: an object payload's Field, a struct holding an owning handle, a buffer whose destruction releases its storage, a
+    // callee taking an owner by uniq with a pointer, and one storing a pointer where its slot refers.
+    private const string OwnStepShapes = """
+        struct Cell
+            public var x: i32 = 0
+            public init() => ()
+        struct Keeper
+            public var h: obj/Cell
+            public init(h: obj/Cell) => self.h = h@move
+        struct Store
+            internal var data: raw/i32 during self
+            public init()
+                unsafe => self.data = Raw.allocate<i32>(1)@(raw/i32 during self)
+            drop
+                unsafe => Raw.release(self.data)
+        func takeBoth(b: uniq/Buf<i32>, p: raw/i32) => ()
+        func keepIn(slot: uniq/(raw/i32), p: raw/i32) => slot@follow = p
+
+        """;
+
     // A struct holding raw layers without an Origin, built by an untied constructor, written through its own Field by value (writeVia)
     // and through a borrow (writeViaRef).
     private const string PlainShapes = """
@@ -1720,11 +1740,11 @@ public sealed partial class MirBorrowsTest
 
     // Z5-R2 (SPEC 5.7 Reading and Writing a Field: an enclosing Tuple or fixed-array Place is read element by element, a Move reads the
     // layer's element; 15.6 Holders; 5.2.1 (3)): a Copy or Move read of the Place through no dereference carries its owner's own-step
-    // entry with the holder's Loans, and the local it fills carries it whole, so the owning value's or an ancestor's Move, exclusive Borrow
-    // or replacing write while the value is used is the Warning (w1, ra5-ra8, ra14, rr5, rr6), a write under the holder's Loan conflicts
-    // (ra2f, ra3f), and a Move of the enclosing Place departs nothing (ra1, rr7); no `self` in a Type argument, no entry (rr9). A
-    // reference stored beside the owner in the same root keeps its exact lender (rr1-rr4, rv3, rv5, ex1: the own-step entry exposes its
-    // owner's storage only). Labels from SPEC (Z5-R2 design, Revision 1 R1.4).
+    // entry with the holder's Loans, and the local it fills carries it whole, so the owning value's or an ancestor's Move, exclusive
+    // Borrow or replacing write while the value is used records nothing (w1, ra5-ra8, ra14, rr5, rr6: the entry has no Loan, raw-c A1,
+    // M2), nor does a Move of the enclosing Place (ra1, rr7), and a write under the holder's Loan conflicts (ra2f, ra3f); no `self` in a
+    // Type argument, no entry (rr9). A reference stored beside the owner in the same root keeps its exact lender (rr1-rr4, rv3, rv5, ex1:
+    // the own-step entry exposes its owner's storage only). Labels from SPEC (Z5-R2 design, Revision 1 R1.4).
     [Theory]
     [InlineData("ra1", "var b = Packet.init()|let t = b.pair|let m = b.pair@move|b.pair = (null, 2)|usep(t.0)|usep(m.0)", "")]
     [InlineData("ra2vf", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|usep(t.0)|y = 2", "")]
@@ -1732,14 +1752,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr5v", "let a = Arr.init()|let t = a.ta|usep(t[1].0)|let c = a@move", "")]
     [InlineData("rr7", "var b = Packet.init()|let p = b.data|let m = b.pair@move|b.pair = (null, 2)|usep(p)|usep(m.0)", "")]
     [InlineData("rr9", "let w = W.init((fresh, 1))|let t = w.v|let c = w@move|usep(t.0)", "")]
-    [InlineData("w1", "let b = Packet.init()|let t = b.pair|let c = b@move|usep(t.0)", "b OwnStepDeparture_Kd")]
-    [InlineData("ra5", "let b = Packet.init()|let t = b.arr|let c = b@move|usep(t[0])", "b OwnStepDeparture_Kd")]
-    [InlineData("ra6", "var b = Packet.init()|let t = b.pair|let w = b@uniq|usep(t.0)", "b@uniq OwnStepDeparture_Kd")]
-    [InlineData("ra7", "var b = Packet.init()|let t = b.pair|b = Packet.init()|usep(t.0)", "b = Packet.init() OwnStepDeparture_Kd")]
-    [InlineData("ra8", "let o = Outer.init()|let t = o.inner.pair|let c = o@move|usep(t.0)", "o OwnStepDeparture_Kd")]
-    [InlineData("ra14", "var b = Packet.init()|let m = b.nest.0@move|b.nest.0 = (null, 1)|let c = b@move|usep(m.0)", "b OwnStepDeparture_Kd")]
-    [InlineData("rr5", "let a = Arr.init()|let t = a.ta|let c = a@move|usep(t[1].0)", "a OwnStepDeparture_Kd")]
-    [InlineData("rr6", "let a = Arr.init()|let i: isize = 1|let e = a.ta[i]|let c = a@move|usep(e.0)", "a OwnStepDeparture_Kd")]
+    [InlineData("w1", "let b = Packet.init()|let t = b.pair|let c = b@move|usep(t.0)", "")]
+    [InlineData("ra5", "let b = Packet.init()|let t = b.arr|let c = b@move|usep(t[0])", "")]
+    [InlineData("ra6", "var b = Packet.init()|let t = b.pair|let w = b@uniq|usep(t.0)", "")]
+    [InlineData("ra7", "var b = Packet.init()|let t = b.pair|b = Packet.init()|usep(t.0)", "")]
+    [InlineData("ra8", "let o = Outer.init()|let t = o.inner.pair|let c = o@move|usep(t.0)", "")]
+    [InlineData("ra14", "var b = Packet.init()|let m = b.nest.0@move|b.nest.0 = (null, 1)|let c = b@move|usep(m.0)", "")]
+    [InlineData("rr5", "let a = Arr.init()|let t = a.ta|let c = a@move|usep(t[1].0)", "")]
+    [InlineData("rr6", "let a = Arr.init()|let i: isize = 1|let e = a.ta[i]|let c = a@move|usep(e.0)", "")]
     [InlineData("ra2f", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|y = 2|usep(t.0)", "y = 2")]
     [InlineData("ra3f", "var y: i32 = 1|let b = Hp.init(y@ref)|let m = b.pair@move|y = 2|usep(m.0)", "y = 2")]
     [InlineData("rr5i", "var a = Arr.init()|let r = a.ta[0]@ref|let m = a.ta@move|a.ta = [(null, 3), (null, 4)]|usen(r@follow.1)", "a.ta|a.ta = [(null, 3), (null, 4)]")]
@@ -1747,22 +1767,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let x = tt.1@follow.0|usep(x)|usen(n)", "")]
     [InlineData("rr2", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let q = tt.0.pair@ref|let x = tt.1@follow.0|usep(x)|usen(q@follow.1)", "")]
     [InlineData("rv3", "let d = Packet.init()|let tt = (Outer.init(), d.pair@ref)|let n = tt.0.inner.pair.1|let x = tt.1@follow.0|usep(x)|usen(n)", "")]
-    [InlineData("rr3", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let n = tt.0.pair.1|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usen(n)", "d OwnStepDeparture_Kd")]
-    [InlineData("rr4", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let t = tt.0.pair|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usep(t.0)", "d OwnStepDeparture_Kd")]
+    [InlineData("rr3", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let n = tt.0.pair.1|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usen(n)", "")]
+    [InlineData("rr4", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let t = tt.0.pair|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usep(t.0)", "")]
     [InlineData("rv5", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let c = d@move|usep(tt.1@follow.0)|usen(n)", "d")]
-    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "d|d OwnStepDeparture_Kd")]
+    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "d")]
     public void AnEnclosingPlacesCopyOrMoveCarriesItsOwnersEntry(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
     // Z5-R2's B1 (SPEC 5.7's Origin table: a `during self` pointer addresses storage the value holding the layer owns; 15.6 Addresses):
     // an own-step entry exposes its owner's storage, not its whole root, so a reference stored beside the owner in the same root keeps
-    // its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w): q12's dependent
-    // Warning and q12w's Warning on a valid program (5.2.1 (3), Z5-F's t4c) are recovered, ex2 and ex2p leave the Unplaced limit. A plain
-    // address exposes the whole root (rv1: `tt.1@raw` may address the reference's own position), so rv1's read stays Unplaced and carries
-    // its parents rested (G1301 C): nothing conflicts while x is used, and the valid program is accepted.
+    // its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w): q12's record is
+    // recovered and q12w, a valid program (Z5-F's t4c), records nothing; ex2 and ex2p leave the Unplaced limit. A plain address exposes
+    // the whole root (rv1: `tt.1@raw` may address the reference's own position), so rv1's read stays Unplaced and carries its parents
+    // rested (G1301 C): nothing conflicts while x is used, and the valid program is accepted.
     [Theory]
-    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "d|d OwnStepDeparture_Kd")]
-    [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "d OwnStepDeparture_Kd")]
+    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "d")]
+    [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "")]
     [InlineData("ex2", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let t = tt.0.pair|let x = tt.1@follow.0|usep(x)|usep(t.0)", "")]
     [InlineData("ex2p", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.0.pair.0|let x = tt.1@follow.0|usep(x)|usep(p)", "")]
     [InlineData("rv1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.1@raw|let x = tt.1@follow.0|usep(x)", "")]
@@ -1771,36 +1791,47 @@ public sealed partial class MirBorrowsTest
 
     // Z5-R1 (SPEC 15.6 Holders, 15.6 Addresses, 5.7 Reading a Field through a dereference, 5.2.1 (3); G1301 C): a read of a
     // `during self` layer or an enclosing Place through a dereference carries its owner's own-step entry at its exact lent position
-    // (MirBorrows.Lent) with every Loan its parents carry, so the owner's Move under it conflicts (and departs the owner's own step where the
-    // position names the owner from its root); where the read's own steps name the owner past the dereference, the base's row (g1, g2, g5,
+    // (MirBorrows.Lent) with every Loan its parents carry, so the owner's Move under it conflicts; where the read's own steps name the
+    // owner past the dereference, the base's row (g1, g2, g5,
     // ix2: the owner the lender's Place or past it). G1276 (E-a, Revision 1c): an owner step in a lender's steps applies to the Place the
     // steps before it name from the position's root where the body has that Place's row, direct (oh1, oh2: a reference to an owning
     // handle's payload; oh3, oha: that payload's Deref past a whole-handle lender, oha's an address, which carries no Loan), else to its
-    // Prefix row past the lender's Deref (Lent's LentPlace), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
+    // Prefix row past the lender's Deref (Lent's Applied), so the read carries its parents whole through a raw lender (pr1, pr2, pr3:
     // two lender segments; pre: an enclosing Tuple; prw: a write; pru: a uniq lender) and a shared one (n2, n2v leave the limit). Where
-    // no exact position exists and the own steps name no owner, in a view whose borrow lends a layer's or enclosing Place (`tabling`), the
+    // no closed position exists and no step run names an owner, in a view whose borrow lends a layer's or enclosing Place (`tabling`), the
     // read carries its parents whole, rested (G1301 C, DECISIONS R7-M129): an access that conflicts only through them is the located
-    // Unsupported_Kd at the access (mxe, rbc, rbc2, d14d, rv1d, ps1m, ps1b: by SPEC a conflict, with the Warning where an owner is
-    // moved), one a decided entry of another holder meets keeps its record (mxq), and with none the program is accepted (tw3: a
+    // Unsupported_Kd at the access (mxe, rbc, rbc2, d14d, rv1d, ps1m, ps1b: by SPEC a conflict), one a decided entry of another holder
+    // meets keeps its record (mxq), and with none the program is accepted (tw3: a
     // reference stored twice; a04, d6arr, d7arr, d14, q1, q11, ps1, rbcv); elsewhere silent (G1301's open classes: prs, a pointer stored
     // twice, and prc2, a call's result whose raw layer states its Origin, `during r`, invalid or undecided by the text and accepted; bn1,
     // bn2, valid reads through a call's result, accepted; bn3 conflicts by 15.6.4). Where that layer states no Origin, as G1276 filed prc2
     // and prc2v, the call may store through its own pointer there a value keeping o@ref's Loan, used after every point (15.6.4, 5.7 Calls;
-    // the owner's O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). The Warning of a non-direct entry is PLAN G1277's
-    // (N10; pr1: not given); a plain address is a direct entry and gives it (pra). Labels from SPEC (Z5-R1 design section 5; G1276 design
-    // section 6 and Revision 1c section 3, before any run; pra's Warning corrected after it, as the design's section 7 measured it; prc2's
-    // and prc2v's stated layer: G841c's probe, labelled before it ran; G1301 C's rows: its design section 6, before any run).
+    // the owner's O-524 (a)): MirBorrowsTest.CallResult's prc2Bad and prc2vBad (G841c). A plain address carries no Loan, so its owner's
+    // Move records nothing (pra; raw-c A1, M2). A Place past a dereference whose Type is no pointer and
+    // holds none inline has no row (G1301 U0's (N-P); 5.7: read element by element), so its read carries its layer alone: nt1hr's
+    // `*r : (i32, i32)`, r stored twice, is accepted; nt1hi's `*r`, holding a layer inline, is placed by r's fork, h2's store reaching
+    // the read: CLC at the write; nt1 reads through no holder. Labels from SPEC (Z5-R1 design section 5; G1276 design section 6 and Revision 1c section
+    // 3, before any run; prc2's and prc2v's stated layer: G841c's
+    // probe, labelled before it ran; G1301 C's rows: its design section 6, and U0's: its Revision 2g, before any run). A local stored
+    // more than once forks (G1301 U1): its read carries the entries whose store reaches it, a complete replacement ending the old Loans
+    // (tw3m, d3, prs2, tw2; G1301's design section 4, before any run).
+    // A runtime Index with no step after it reads every element (G1301 U1c; 15.6 Holders): d7's read carries both operands' entries
+    // (d7b, d7d); one met with steps left stays open (lim1i, B1's limit: the CLC). A Ref's Place continues past
+    // its Deref (`*(&P)` is P): a match binding read out of the Subject's borrow (d13), a Tuple's element read through a borrow of the
+    // Tuple (d15) and a borrow read through a borrow of it (v1) are placed by their lender's store. Locals stored from one another round
+    // a loop share every store any of them reaches (G1301 U1d, 15.6 Holders: each store's Loans join at the loop head), so a read of one
+    // read second carries the first one's (cy1g, cy1h).
     [Theory]
     [InlineData("t5c", "let t = (b.pair@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("mx", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
-    [InlineData("mxi", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "d|d OwnStepDeparture_Kd")]
+    [InlineData("mxi", "let t = (b.data@ref, d.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "d")]
     [InlineData("h1", "let t = (b@ref, d@ref)|let x = t.1@follow.pair.0|let m = b@move|usep(x)", "", "b")]
     [InlineData("h1v", "let t = (b@ref, d@ref)|let x = t.1@follow.pair.0|usep(x)|let m = b@move", "", "")]
-    [InlineData("n1", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|let m = o@move|usep(x)", "", "o|o OwnStepDeparture_Kd")]
+    [InlineData("n1", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|let m = o@move|usep(x)", "", "o")]
     [InlineData("n1v", "let o = Outer.init()|let r = o.inner.pair@ref|let x = r@follow.0|usep(x)|let m = o@move", "", "")]
-    [InlineData("ix1", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|let m = b@move|usep(x)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("ix1", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|let m = b@move|usep(x)", "", "b")]
     [InlineData("ix1v", "var i: isize = 1|let r = b.arr@ref|let x = r@follow[i]|usep(x)|let m = b@move", "", "")]
-    [InlineData("s2c", "let r = b.pair@ref|let r2 = r|let c = r2@follow|let m = b@move|usep(c.0)", "", "b|b OwnStepDeparture_Kd")]
+    [InlineData("s2c", "let r = b.pair@ref|let r2 = r|let c = r2@follow|let m = b@move|usep(c.0)", "", "b")]
     [InlineData("g1", "let o = Outer.init()|let r = o.inner@ref|let x = r@follow.data|let m = o@move|usep(x)", "", "o")]
     [InlineData("g1v", "let o = Outer.init()|let r = o.inner@ref|let x = r@follow.data|usep(x)|let m = o@move", "", "")]
     [InlineData("g2", "let o = Outer.init()|let r = o@ref|let x = r@follow.inner.pair.0|let m = o@move|usep(x)", "", "o")]
@@ -1821,23 +1852,48 @@ public sealed partial class MirBorrowsTest
     [InlineData("pre", "let o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let t = *p|    let m = o@move|    usep(t.0)", "", "o")]
     [InlineData("prw", "var o = Outer.init()|let r = o@ref|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    o = Outer.init()|    usep(x)", "", "o = Outer.init()")]
     [InlineData("pru", "var o = Outer.init()|let r = o@uniq|let p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
-    [InlineData("pra", "let o = Outer.init()|let p = o.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o OwnStepDeparture_Kd")]
-    [InlineData("oh1", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let m = h@move|usep(x)", "", "h|h OwnStepDeparture_Kd")]
+    [InlineData("pra", "let o = Outer.init()|let p = o.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")]
+    [InlineData("oh1", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let m = h@move|usep(x)", "", "h")]
     [InlineData("oh1v", "let h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|usep(x)|let m = h@move", "", "")]
-    [InlineData("oh2", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq|h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oh2", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq")]
     [InlineData("oh2v", "var h = Packet.init()@obj|let r = h@follow@ref|let x = r@follow.pair.0|usep(x)|let w = h@uniq", "", "")]
-    [InlineData("oh3", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq|h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oh3", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|let w = h@uniq|usep(x)", "", "h@uniq")]
     [InlineData("oh3v", "var h = Packet.init()@obj|let rr = h@ref|let r = rr@follow@follow@ref|let x = r@follow.pair.0|usep(x)|let w = h@uniq", "", "")]
-    [InlineData("oha", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    let w = h@uniq|    usep(x)", "", "h@uniq OwnStepDeparture_Kd")]
+    [InlineData("oha", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    let w = h@uniq|    usep(x)", "", "")]
     [InlineData("ohav", "var h = Packet.init()@obj|let rp = h@raw|unsafe|    let p = (*rp)@follow@raw|    let x = (*p).pair.0|    usep(x)|    let w = h@uniq", "", "")]
-    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "")]
+    [InlineData("prs", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "", "o")]
+    [InlineData("prs2", "let o = Outer.init()|let o2 = Outer.init()|let r = o@ref|let s = o2@ref|var p = s@follow.inner.pair@raw|p = r@follow.inner.pair@raw|unsafe|    let x = (*p).0|    let m = o2@move|    usep(x)", "", "")]
     [InlineData("prc2", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    let m = o@move|    usep(x)", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
     [InlineData("prc2v", "let o = Outer.init()|let p = gp(o@ref)|unsafe|    let x = (*p).0|    usep(x)|    let m = o@move", "func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) during r => r@follow.inner.pair@raw\n", "")]
     [InlineData("prp", "gq(fresh@raw/(raw/u8, i32))", "func gq(p: raw/(raw/u8, i32))\n    unsafe\n        let x = (*p).0\n        usep(x)\n", "")]
     [InlineData("bn1", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "")]
     [InlineData("bn2", "var a = (fresh, 1)|let q = pickR(a@ref)|let x = q@follow.0|a = (fresh, 2)|usep(x)", PickR, "")]
     [InlineData("bn3", "var a = (1, 2)|let q = pickN(a@ref)|let t = q@follow|a = (3, 4)|usen(t.0)|usen(q@follow.0)", "func usen(n: i32) => ()\nfunc pickN(r: ref/(i32, i32)) -> ref/(i32, i32) during r => r\n", "a = (3, 4)")]
+    [InlineData("nt1hr", "let z = b.pair@ref|let h1 = ((1, 2), b.pair@ref)|var h2 = ((3, 4), b.pair@ref)|var r = h1.0@ref|r = h2.0@ref|let t = r@follow|h2 = ((5, 6), b.pair@ref)|usen(t.0)", "func usen(n: i32) => ()\n", "")]
+    [InlineData("nt1hi", "let z = b.pair@ref|let h1 = Packet.init()|var h2 = Packet.init()|var r = h1.pair@ref|r = h2.pair@ref|let t = r@follow|h2 = Packet.init()|usep(t.0)", "", "h2 = Packet.init()")]
+    [InlineData("nt1", "let z = b.pair@ref|let a1 = (1, 2)|let a2 = (3, 4)|var r = a1@ref|r = a2@ref|let t = r@follow|usen(t.0)", "func usen(n: i32) => ()\n", "")]
     [InlineData("tw3", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|usep(x)", "", "")]
+    [InlineData("tw3m", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("tw3d", "var r = b.pair@ref|r = d.pair@ref|let x = r@follow.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("d3", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|usep(x)", "", "")]
+    [InlineData("d3b", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("d3d", "var t = (b.pair@ref, d.pair@ref)|t = (d.pair@ref, b.pair@ref)|let x = t.1@follow.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("tw", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|usep(x)", "", "")]
+    [InlineData("tw2", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = b@move|usep(x)", "", "")]
+    [InlineData("twd", "var r = b@ref|r = d@ref|let x = r@follow.pair.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("d7", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
+    [InlineData("d7b", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("d7d", "let a: [2 of ref/(raw/u8, i32)] = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("lim1i", "var i: isize = 1|let a0: [2 of ref/Packet] = [b@ref, d@ref]|let a1: [2 of [2 of ref/Packet]] = [a0, a0]|let y = a1[i][i]@follow.pair.0|let m = b@move|usep(y)", "", "b")]
+    [InlineData("d13", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|usep(x)", "", "")]
+    [InlineData("d13d", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = d@move|usep(x)", "", "d")]
+    [InlineData("d13b", "let t = (b.pair@ref, d.pair@ref)|let x: raw/u8 = match t|    (_, let q) => q@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("cy1g", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = r@follow.pair.0|usep(n)|let y = s@follow.pair.0|let m = b@move|usep(y)", Cond, "b")]
+    [InlineData("cy1h", "var r = b@ref|var s = d@ref|while cond()|    let t = r|    r = s|    s = t|let n = s@follow.pair.0|usep(n)|let y = r@follow.pair.0|let m = d@move|usep(y)", Cond, "d")]
+    [InlineData("d15", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|usep(x)|usep(y)", "", "")]
+    [InlineData("d15d", "var t = (b.pair@ref, d.pair@ref)|let u = t@ref|let x = t.1@follow.0|let y = u@follow.1@follow.0|let m = d@move|usep(x)|usep(y)", "", "d")]
+    [InlineData("v1", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = b@move|usep(x)", "", "b")]
+    [InlineData("v1d", "let r = b.pair@ref|let rr = r@ref|let x = rr@follow@follow.0|let m = d@move|usep(x)", "", "")]
     [InlineData("a04", "let s = b.arr.slice()|let x = s[0]|usep(x)", "", "")]
     [InlineData("d6arr", "let a = [b.pair@ref, d.pair@ref]|let x = a[1]@follow.0|usep(x)", "", "")]
     [InlineData("d7arr", "let a = [b.pair@ref, d.pair@ref]|var i: isize = 1|let x = a[i]@follow.0|usep(x)", "", "")]
@@ -1860,31 +1916,100 @@ public sealed partial class MirBorrowsTest
             string.Concat(lines.Split('|').Select(static x => "    " + x + "\n")));
         Assert.Equal(
             expected.Length == 0 ? string.Empty : string.Join(" | ", expected.Split('|').Select(x => $"{id}: {x}").Order(StringComparer.Ordinal)),
-            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnStepDeparture_Kd]).Order(StringComparer.Ordinal)));
+            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal)));
     }
 
     // G1301 C (SPEC 5.7 Reading a Field through a dereference, 15.6 Holders, 15.6 Addresses; DECISIONS R7-M129; the owner's O-547 (a)):
-    // a read with no exact lent position whose own steps name no owner may be any layer the storage it reads through holds, so in a view
+    // a read with no closed lent position whose step runs name no owner may be any layer the storage it reads through holds, so in a view
     // with a borrow of a layer's or enclosing Place (`tabling`) it carries its parents whole, rested: an access that conflicts only
     // through them is the located Unsupported_Kd at the access, a conflict a decided entry gives keeps its record, an independent record
     // stays, and a valid program is accepted. The rows whose signature or declarations the template above lacks (UnplacedReads), with
     // their published records; labels from SPEC before any run (G1301 C's design section 6 and its review's twins).
     [Theory]
     [InlineData("cy1", "")] // V (U1's named limit, a store cycle)
+    [InlineData("cy1b", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: the cycle's span holds b's closed, direct candidate
+    [InlineData("cy1bv", "")] // V: cy1b's cycle, the write at b.plain disjoint from b.p.pair
+    [InlineData("cyp", "ComparisonLoanConflict_Kd: h")] // I: CLC at `h@move`: p's store outside its cycle of borrows reaches x
+    [InlineData("cypv", "")] // V: cyp with x dead at `h@move`
     [InlineData("lim1", "")] // V (U1's named limit, B1's)
-    [InlineData("epr", "Unsupported_Kd: b")] // I: CLC + W at `b@move`; b.pair's Loan is in q's merged value, rested in x
-    [InlineData("pxp", "Unsupported_Kd: r@follow = Packet.init()")] // I: CLC + W at the write of *r, which x keeps through q (15.6.2, 5.2.1 (3))
+    [InlineData("epr", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: b's closed, direct candidate reaches x
+    [InlineData("tw3j", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: r may still lend b's layer
+    [InlineData("prsj", "ComparisonLoanConflict_Kd: o2")] // I: CLC at `o2@move`
+    [InlineData("e1c", "UnsatisfiedOriginRelation_Kd: b.pair@ref | ComparisonLoanConflict_Kd: b")] // I: UOR, and CLC at `b@move`
+    [InlineData("e1d", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: at the join q may hold b.pair's Loan
+    [InlineData("e1p", "ComparisonLoanConflict_Kd: b")] // I: CLC at `b@move`: if c, q holds b.pair's Loan
+    [InlineData("e1pv", "")] // V (SPEC 5.7, 15.6.2; design 2h item 4, E empty): e1p over Hold, whose closed store hh.plain names no layer, so the union is C
+    [InlineData("pxp", "Unsupported_Kd: r@follow = Packet.init()")] // I: CLC at the write of *r, which x keeps through q (15.6.2)
     [InlineData("nbkt", "ComparisonLoanConflict_Kd: k = 2")] // I: CLC at `k = 2`, decided in x's layer beside s's rested Loan (the per-entry tier)
-    [InlineData("lpx", "Unsupported_Kd: d = Packet.init()")] // I: CLC + W at the write of d; x keeps d.pair's Loan round the back edge
+    [InlineData("lpx", "Unsupported_Kd: d = Packet.init()")] // I: CLC at the write of d; x keeps d.pair's Loan round the back edge
     [InlineData("nl", "")] // V: only shared reads through r; the view has no Loan (N8's twin)
     [InlineData("rcall", "Unsupported_Kd: takeU(b@uniq)")] // I: CLC at the call's unique borrow of b while x keeps b.pair's Loan
-    [InlineData("lpr", "Unsupported_Kd: d = Packet.init()")] // I: CLC + W at the write of d; q is loop-carried
-    [InlineData("ist", "Unsupported_Kd: b")] // I: CLC + W at `b@move`; h holds x's value
+    [InlineData("lpr", "Unsupported_Kd: d = Packet.init()")] // I: CLC at the write of d; q is loop-carried
+    [InlineData("ist", "Unsupported_Kd: b")] // I: CLC at `b@move`; h holds x's value
     [InlineData("vst", "")] // V: ist with h dead at `b@move`
     [InlineData("rbc3v", "")] // V: a Reborrow chain, x dead at `b@move`
     [InlineData("vws", "UnsatisfiedOriginRelation_Kd: b.data = fresh")] // I by the Origin relation (fresh states no `during`), an independent record
     public void AnUnplacedReadInATablingViewCarriesItsParentsRested(string id, string records)
         => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(LentShapes + PickR + UnplacedReads[id]));
+
+    // G1301 U1d (its design section 3, Store cycles; Revision 2d R2, Revision 2e Note 1): borrows stored from one another round a loop
+    // through an owning handle's payload keep their own spans, their stores outside the cycle with the cycle's open candidate (SPEC 6.2
+    // permits the reach; 15.6 Holders, 5.7). cyo: p's store outside the cycle gives h's closed, direct entry, so h@move conflicts while x
+    // is used; cyov: x is dead at the move; cyw: k's payload is reached only round the cycle, by its open candidate, whose entry is not
+    // direct (the cycle's limit: the CLC).
+    [Fact]
+    public void ACycleOfBorrowsThroughAPayloadPlacesItsReadsByTheirOwnLenders()
+    {
+        var c = MirBuildTest.Compile(LentShapes + CycleNode + """
+            func cyo(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = h@move
+                usep(x)
+            func cyov(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let x = p@follow.data
+                usep(x)
+                let m = h@move
+            func cyw(c: bool, h: obj/Node, k: obj/Node)
+                var p = h@follow@ref
+                var q = h@follow@ref
+                var r = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = r@follow.next@follow@ref
+                    r = p@follow.next@follow@ref
+                let x = p@follow.data
+                let m = k@move
+                usep(x)
+
+            """);
+        Assert.Equal(
+            "cyo: h | cyw: k",
+            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal)));
+    }
+
+    // V16 (SPEC 5.2.1, 15.6 Addresses; raw-c A1, M3): a view that reads a `during self` layer N times has only own-step entries, which
+    // hold no Loan, so it runs no stratum: it makes no Loan set at any N (equal bytes), and the pre-pass's work grows linearly.
+    [Fact]
+    public void AnOwnStepOnlyViewRunsNoStratum()
+    {
+        const string Shape = "func shape(b: uniq/Buf<i32>)\n«N:    let p{0} = b.data\n»«N:    usep(p{0})\n»";
+        var runs = new[] { 32, 64, 128 }.Select(n => Measured(Prelude + RawShapes + Expand(Shape, n, 0))).ToArray();
+        long[] work = [.. runs.Select(static x => x.Work)];
+        long[] bytes = [.. runs.Select(static x => x.Bytes)];
+        output.WriteLine($"N 32, 64, 128: work {string.Join(", ", work)}, bytes {string.Join(", ", bytes)}");
+        Assert.True(bytes[0] == bytes[1] && bytes[1] == bytes[2], $"bytes {string.Join(", ", bytes)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
 
     // V16 (SPEC 15.6 Addresses; DECISIONS R4-M116): the address pre-pass walks a view's uses only where a raw Ref was issued or a projection
     // row may be or enclose a `during self` layer, so a body with neither takes no step per location beyond its Loans' scan: 32 more
@@ -1910,6 +2035,18 @@ public sealed partial class MirBorrowsTest
     public void TheAddressWalksVisitATypeDagOncePerWalk(string leaf)
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDag(leaf, n)).Work)];
+        output.WriteLine($"N 8, 12, 16: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
+    // V16 (G1301, design scaling row 8; DECISIONS R4-M157): over BU's family, a chain of shared Reborrows from D_n's part, each level one
+    // of the two parts of the level before, keeps A5's work linear in n: a lent position is its frontier, whose node is the part's Type
+    // DAG node (one per level), not the path to it.
+    [Theory]
+    [InlineData("raw/i32 during static")]
+    public void ATypeDagReborrowChainIsLinearInItsDepth(string leaf)
+    {
+        long[] work = [.. new[] { 8, 12, 16 }.Select(n => Measured(Prelude + TypeDagReborrow(leaf, n)).Work)];
         output.WriteLine($"N 8, 12, 16: work {string.Join(", ", work)}");
         Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
     }
@@ -2704,6 +2841,20 @@ public sealed partial class MirBorrowsTest
             .Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = d{path}.x\n    return v{first}\n").ToString();
     }
 
+    // TypeDag's family and read, with `tdr`: p0 borrows D_n's part, and each p_k one of the two parts of p_(k-1)'s referent (design scaling
+    // row 8, the TypeDag Reborrow program).
+    private static string TypeDagReborrow(string leaf, int size)
+    {
+        var text = new StringBuilder(TypeDag(leaf, size)).Append(System.Globalization.CultureInfo.InvariantCulture, $"func tdr(c: bool, d: ref/D1<{leaf}>) -> {leaf}\n")
+            .Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p0 = d@follow{string.Concat(Enumerable.Repeat(".x", size))}@ref\n");
+        for (var k = 1; k <= size - 2; k++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    var p{k} = p{k - 1}@follow.0@ref\n    if c\n        p{k} = p{k - 1}@follow.1@ref\n");
+        }
+
+        return text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    let v = p{size - 2}@follow\n    return v.0\n").ToString();
+    }
+
     // The addresses of N parts of one fixed array h (constant indices: N Places), stored into one holder t, then a store through each of
     // a pointer carrying kk's Loan (which makes the view a Loan-stratum producer, D5).
     private static string PartAddresses(int n)
@@ -2717,11 +2868,11 @@ public sealed partial class MirBorrowsTest
     private static string OwnStepExpected(string id, string expected)
         => expected.Length == 0 ? string.Empty : string.Join(" | ", expected.Split('|').Select(x => $"{id}: {x}").Order(StringComparer.Ordinal));
 
-    // A5's Loan conflicts, located Unsupported_Kd and own-step Warnings of a function `id` over LentShapes and EnclosingShapes, in order.
+    // A5's Loan conflicts and located Unsupported_Kd of a function `id` over LentShapes and EnclosingShapes, in order.
     private static string OwnStepProblems(string id, string lines)
     {
         var c = MirBuildTest.Compile(LentShapes + EnclosingShapes + $"func {id}(fresh: raw/u8)\n" + string.Concat(lines.Split('|').Select(static x => "    " + x + "\n")));
-        return string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd, DiagnosticCode.OwnStepDeparture_Kd]).Order(StringComparer.Ordinal));
+        return string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]).Order(StringComparer.Ordinal));
     }
 
     // A5's Loan conflicts, Origin refutations, located Unsupported_Kd and depth limits of a function `id` of `parameters` over P1Callees,
@@ -2770,7 +2921,7 @@ public sealed partial class MirBorrowsTest
         ")) during c)) during e) => ()\n";
 
     // G1301 C's whole programs (AnUnplacedReadInATablingViewCarriesItsParentsRested), each after LentShapes and pickR: a read with no
-    // exact lent position whose own steps name no owner, in a view with a borrow of a layer's or enclosing Place.
+    // closed lent position whose step runs name no owner, in a view with a borrow of a layer's or enclosing Place.
     private static readonly Dictionary<string, string> UnplacedReads = new()
     {
         ["cy1"] = """
@@ -2785,6 +2936,70 @@ public sealed partial class MirBorrowsTest
                     s = t
                 let x = r@follow.0
                 usep(x)
+            """,
+        ["cy1b"] = """
+            func cy1b(c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                var s = d.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["cy1bv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func cy1bv(c: bool, fresh: raw/u8)
+                var b = Hold.init()
+                let d = Hold.init()
+                var r = b.p.pair@ref
+                var s = d.p.pair@ref
+                while c
+                    let t = r
+                    r = s
+                    s = t
+                let x = r@follow.0
+                b.plain = (fresh, 2)
+                usep(x)
+            """,
+        ["cyp"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cyp(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                let m = h@move
+                usep(x)
+            """,
+        ["cypv"] = """
+            struct NodeP
+                internal var pair: (raw/u8 during self, i32)
+                internal var next: obj/NodeP
+            func cypv(c: bool, h: obj/NodeP, k: obj/NodeP)
+                var p = h@follow@ref
+                var q = k@follow@ref
+                while c
+                    p = q@follow.next@follow@ref
+                    q = p@follow.next@follow@ref
+                let w = p@follow.pair@ref
+                let x = w@follow.0
+                usep(x)
+                let m = h@move
             """,
         ["lim1"] = """
             func lim1(c: bool)
@@ -2807,6 +3022,76 @@ public sealed partial class MirBorrowsTest
                     q = b.pair@ref
                 let x = q@follow.0
                 let m = b@move
+                usep(x)
+            """,
+        ["tw3j"] = """
+            func tw3j(fresh: raw/u8, c: bool)
+                let b = Packet.init()
+                let d = Packet.init()
+                var r = b.pair@ref
+                if c
+                    r = d.pair@ref
+                let x = r@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["prsj"] = """
+            func prsj(fresh: raw/u8, c: bool)
+                let o = Outer.init()
+                let o2 = Outer.init()
+                let r = o@ref
+                let s = o2@ref
+                var p = s@follow.inner.pair@raw
+                if c
+                    p = r@follow.inner.pair@raw
+                unsafe
+                    let x = (*p).0
+                    let m = o2@move
+                    usep(x)
+            """,
+        ["e1c"] = """
+            func e1c(r: ref/Packet)
+                let b = Packet.init()
+                var q = r@follow.pair@ref
+                q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1d"] = """
+            func e1d(r: ref/Packet, c: bool)
+                let b = Packet.init()
+                var q = b.pair@ref
+                if c
+                    q = r@follow.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1p"] = """
+            func e1p(c: bool, r: ref/(raw/u8, i32))
+                let b = Packet.init()
+                var q = r
+                if c
+                    q = b.pair@ref
+                let x = q@follow.0
+                let m = b@move
+                usep(x)
+            """,
+        ["e1pv"] = """
+            struct Hold
+                internal var p: Packet
+                internal var plain: (raw/u8, i32)
+                public init()
+                    self.p = Packet.init()
+                    self.plain = (null, 1)
+            func e1pv(c: bool, r: ref/(raw/u8, i32))
+                let hh = Hold.init()
+                var q = r
+                if c
+                    q = hh.plain@ref
+                let x = q@follow.0
+                let m = hh@move
                 usep(x)
             """,
         ["pxp"] = """

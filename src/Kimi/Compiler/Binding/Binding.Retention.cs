@@ -758,10 +758,10 @@ public sealed partial class Binding
 
         if (this.LocalRegionSources(origin) is { IsEmpty: false } sources)
         {
-            var meet = sources[0];
+            var meet = sources[0].Origin;
             for (var i = 1; i < sources.Length; i++)
             {
-                meet = this.Meet(meet, sources[i]);
+                meet = this.Meet(meet, sources[i].Origin);
             }
 
             AddPremiseEdge(environment, this.PremiseNode(environment, origin), this.PremiseNode(environment, meet), OriginPremiseRule.Input);

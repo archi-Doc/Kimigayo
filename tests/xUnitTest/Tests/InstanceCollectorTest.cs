@@ -59,11 +59,20 @@ public sealed partial class InstanceCollectorTest
     private const string InSpecialization = CopyBox + "    public func f<U>(x: U) -> i32 => 1\n    specialize func f<i32>(x: i32) -> i32\n" +
         "        func inner(y: i32) -> i32 => y\n        return inner(2)\nfunc outer<T>(x: T) -> i32\n    T is Copy\n    return Box<T>.f(5)\n";
 
-    // An Item of a function declared in a specialization inside a generic struct (PLAN G149's last form: the EnclosingInstance gap,
-    // DECISIONS R7-M153), and a member of a group in a generic struct, whose declaring Type is the group's.
+    // An Item of a function declared in a specialization inside a generic struct (before R7-P7c: the EnclosingInstance gap at the Item and
+    // its call), also formed in a Closure there and in a method's specialization with a receiver, and a member of a group in a generic
+    // struct, whose declaring Type is the group's.
     private const string ItemInSpecialization = CopyBox + "    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize\n" +
         "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let g = inner\n        return g()\nfunc outer<T>(x: T) -> isize\n" +
         "    T is Copy\n    return Box<T>.f(5)\n";
+
+    private const string ItemInClosureInSpecialization = CopyBox + "    public func f<U>(x: U) -> isize => 1\n    specialize func f<i32>(x: i32) -> isize\n" +
+        "        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n        let c = func [] () -> isize\n            let g = inner\n" +
+        "            return g()\n        return c()\nfunc outer<T>(x: T) -> isize\n    T is Copy\n    return Box<T>.f(5)\n";
+
+    private const string ItemInMethodSpecialization = CopyBox + "    public func f<U>(self: ref/Self, x: U) -> isize => 1\n" +
+        "    specialize func f<i32>(self: ref/Self, x: i32) -> isize\n        func inner() -> isize => Array<T>.init(capacity: 4).capacity\n" +
+        "        let g = inner\n        return g()\nfunc outer<T>(x: T) -> isize\n    T is Copy\n    return Box<T>.init(x).f(5)\n";
 
     private const string InGroup = CopyBox + "    public group G\n        public func a(x: T) -> T => x\n" + Outer + "    return Box<T>.G.a(x)\n";
 
@@ -262,6 +271,9 @@ public sealed partial class InstanceCollectorTest
         { InBlock, "inner", 2, null },
         { InMethod, "inner", 2, null },
         { InSpecialization, "inner", 2, null },
+        { ItemInSpecialization, "inner", 2, null },
+        { ItemInClosureInSpecialization, "inner", 2, null },
+        { ItemInMethodSpecialization, "inner", 2, null },
         { InGetter, "inner", 2, null },
         { InSetter, "inner", 2, null },
         { InGroup, "a", 2, null },
@@ -552,19 +564,25 @@ public sealed partial class InstanceCollectorTest
     }
 
     // DECISIONS R5-M183: Admit refuses a target with a finding only after the checks that read the request alone, so the EnclosingInstance
-    // gap at an Item of a function declared in a specialization inside a generic struct (PLAN G149's last form, R7-M153), whose body has
-    // one, stays at the Item and at its call (the records rest on the request, not on the body). Fail-before: the findings emptied the set.
+    // gap at the call of a generic container's group static's Closure (P42's member of the row, AGroupStaticsClosureIsTheGap's program),
+    // whose body has one, stays, beside the static-storage gap at the declaration (the records rest on the request, not on the body);
+    // Binding's state is its one record at the access. Before R7-P7c the test used an Item formed in a specialization's body, which R7-P7c
+    // admits. Fail-before: the findings emptied the set.
     [Fact]
     public void ARequestsOwnGapAtABodyWithAFindingStays()
     {
-        var c = MirBuildTest.Compile(ItemInSpecialization + "require outer(3) == outer(3) and outer(true) == outer(true) else => $abort(\"nested\")\n");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var c = MirBuildTest.Compile("struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s = " + Four + GroupStaticCall);
+        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s")], c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
         var program = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1); // Uncollected: a version's records are reset only with its bodies (MirProgram.Clear).
         new MirAnalysis(c.Types).Run(program, 1); // The collector replays stepped bodies (its input contract, PLAN G951).
-        Break(program, "inner", MirBodyKind.Fn);
+        var closure = program.Bodies.ToArray().Single(static x => x.Key.Kind == MirBodyKind.Closure); // Its Decl has no name for Break.
+        program.Findings.Add(new(MirViolation.Callee, closure.Source));
+        closure.HasFinding = true;
         var set = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
-        Assert.Equal([(DiagnosticCode.Unsupported_Kd, "inner"), (DiagnosticCode.Unsupported_Kd, "g()")], program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
-        Assert.DoesNotContain(set.Items.ToArray(), x => Label(program, x).StartsWith("Fn inner", StringComparison.Ordinal));
+        Assert.Equal(
+            [(DiagnosticCode.Unsupported_Kd, "public let s = func []() -> isize => 4"), (DiagnosticCode.Unsupported_Kd, "Box<i32>.G.s()")],
+            program.Records(MirRecordClass.Collection).Select(x => (x.Code, c.SyntaxOf(x.Subject).ToString())));
+        Assert.DoesNotContain(set.Items.ToArray(), static x => x.Key.Body.Def.Kind == MirBodyKind.Closure);
     }
 
     // KD1, KD3: a generic callee is an instance keyed by its definition and erased substitution, represented by the substitution that first
@@ -1280,8 +1298,9 @@ public sealed partial class InstanceCollectorTest
     // level into a generic function, two levels in (also through an Item formed in a function declaring no slot), from a block, in a
     // generic struct's method or accessor (SPEC 11.3: an accessor's body is its executing function's; before PLAN G157 (49),
     // InternalInvariant_Kd at the getter's and the setter's call) or in a specialization inside a generic struct (before R7-M153: the
-    // EnclosingInstance gap at the call), and a group member in a generic struct. Every admitted representative closes its body; a closed
-    // enclosing function or accessor has no instance to carry.
+    // EnclosingInstance gap at the call), or an Item formed there (R7-P7c: the specialization is a zero-column holder level), and a group
+    // member in a generic struct. Every admitted representative closes its body; a closed enclosing function or accessor has no instance
+    // to carry.
     [Theory]
     [MemberData(nameof(NestedCases))]
     public void NestedFunctionsNeedTheirEnclosingInstance(string declarations, string nested, int items, string? refused)

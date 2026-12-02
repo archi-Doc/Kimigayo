@@ -17,25 +17,20 @@
 // check's verdict rests on a part past a walk's bound or on a call's retention limit (R4-M153: a borrowed root's Drop, a destroying call,
 // a store W or its referent leaves undecided there, A4's Deep at a call or Drop, and a conflict only drop-liveness gives, at the drop-live
 // holder's declaration); each a limit record at its operation also inside a copy, through MirReport; InternalInvariant_Kd at a Value
-// call whose declared signature does not number its operands (G136, R4-M148); the own-step Warning OwnStepDeparture_Kd at an operation
-// that may end an owning value's stay in its holder while a pointer formed through its own step may still be used, with only
-// an Evaluated fact (SPEC 5.2.1 condition 3; no Loan fact, G673); a Loan conflict caused only by Refuted Origin relations (SPEC 15.6.5) with
-// their problems as Cause facts; UnretainedRawStore_Kd at a safe direct store of an input's own part that its own contract refuses
-// (SPEC 5.2.1 Retained dependencies; MirBorrows.Storing, PLAN G581); and Work, the steps it took (A3 6.2).
+// call whose declared signature does not number its operands (G136, R4-M148); a Loan conflict caused only by Refuted Origin relations
+// (SPEC 15.6.5) with their problems as Cause facts; and Work, the steps it took (A3 6.2).
 // Rules, each with its inputs, records and Unsupported_Kd cases in its owner's contract:
 // - a raw pointer's addresses, the own-step rows of the Places reads use and the `tabling` gate of an Unplaced read: MirBorrows.Addresses
 //   (R4-M116, Z5-R1, Z5-R2);
-// - the own-step entries' departures: MirBorrows.OwnSteps (R4-M116);
 // - a Call's contract rows, P9's and untied stores among them: MirBorrows.CallRows; their transfer: MirBorrows.Calls;
 // - the effect rule and its initialization proof: MirBorrows.Effects;
 // - a default template's slot-rooted test, R26-borrow and R26-access, and the copy disposition: MirBorrows.Defaults;
 // - a Place's steps and their classes, E17's Inline row included: MirSteps (R4-M100);
-// - a Place's and a borrow's exact lent position (the storage past each dereference, by the borrow that formed the reference):
+// - a Place's and a borrow's lent position, closed or open (the storage past each dereference, by the borrow that formed the reference):
 //   MirBorrows.Lent (Z5-F), over MirBorrows.Loans' store record;
 // - the problems' codes and facts: MirBorrows.Reports;
 // - a Call's rows, a Closure callee's call receiver at the callee operand among them: MirBorrows.CallRows (R4-M148);
 // - rule W, its elements, indirect markers, escape holders and causes: MirBorrows.Causes (R4-M132).
-// - the storing rule, its must-facts (Own, Past, the landing fact) and its producer: MirBorrows.Storing (PLAN G581);
 // - the pun rule, its marker Δ and its undecided writes (Φ_M and the rested entries they leave, MirLoanSets' tier, DECISIONS R4-M252;
 //   a located Unsupported_Kd at the check that rests on one):
 //   MirBorrows.Puns, with its judgement over Types (MirBorrows.PunTypes) and its Place keys (MirBorrows.PunKeys; PLAN G667b, G667c).
@@ -94,7 +89,6 @@ internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMove
     private static readonly TieredElement EscapedDecided = new(Escaped, false);
 
     private readonly MirLoanSets sets = new();
-    private readonly HashSet<BoundType> seen = new(ReferenceEqualityComparer.Instance);
     private MirBody body = null!;
     private MirProgram program = null!;
     private long view;

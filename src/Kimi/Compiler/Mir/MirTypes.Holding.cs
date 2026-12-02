@@ -64,8 +64,7 @@ internal readonly record struct MirHoldingKey(BoundType Type, bool Stored, Bound
 /// 15.3.5); and whether its own storage holds storage its Type does not state.</summary>
 /// <param name="Loan">Whether a value may hold a Loan, the walks' one answer (<see cref="MirOutcome"/> over <see cref="MirDepths"/>):
 /// decided where a part within the walk's bound may hold one, Deep where none does and a part past the bound has a key the walk never
-/// enters within it, else none; not none is the yes A5's tracking reads (DECISIONS R4-M153), and A5's storing rule reads the outcome
-/// itself: a redirect whose answer is Deep rests on the bound (MirBorrows.Storing, DECISIONS R7-M163).</param>
+/// enters within it, else none; not none is the yes A5's tracking reads (DECISIONS R4-M153).</param>
 /// <param name="Writes">What a call may write past it (None where it holds no Loan).</param>
 /// <param name="Writable">Whether it reaches storage past its own writable.</param>
 /// <param name="Unstated">Whether its own storage, within the walk's bound, holds storage its Type does not state (Past's arms that
@@ -136,7 +135,12 @@ internal static partial class MirTypes
         seen.Clear();
         var within = new Holding(types, seen, members, entries, cases).Holds(type, null, null, Own, 0);
         var found = Bounded(within, seen);
-        var loan = within.Loan ? MirOutcome.Decided : found.Loan ? MirOutcome.Deep : MirOutcome.None;
+        var loan = within switch
+        {
+            { Loan: true } => MirOutcome.Decided,
+            _ when found.Loan => MirOutcome.Deep,
+            _ => MirOutcome.None,
+        };
         return new(loan, found.Loan ? Guard(found) : MirWrites.None, found.Writable, found.Unstated);
     }
 
@@ -207,7 +211,12 @@ internal static partial class MirTypes
             return MirWrites.Limit;
         }
 
-        return writes.IsDeep ? MirWrites.Deep : found.Named ? MirWrites.Named : MirWrites.None;
+        return writes switch
+        {
+            { IsDeep: true } => MirWrites.Deep,
+            _ when found.Named => MirWrites.Named,
+            _ => MirWrites.None,
+        };
     }
 
     // HoldsRaw's walk: a Type seen before adds nothing; its components, a struct's Fields and base and an enum's payload Tuples.
@@ -275,8 +284,9 @@ internal static partial class MirTypes
             _ = types.Holdings(type, written, holder, this.cases, entries);
             var last = entries.Count;
             var found = default(Facts);
+            var owned = mode == Own ? MirOutcome.Decided : MirOutcome.None;
             var done = (mode & ~LoanOnly) == Own
-                ? new Facts(true, mode == Own ? MirOutcome.Decided : MirOutcome.None, unstated: mode == Own) : Met(mode);
+                ? new Facts(true, owned, unstated: mode == Own) : Met(mode);
             for (var i = first; i < last && !found.Covers(done); i++)
             {
                 found = found.Join(this.Entry(entries[i], type, written, holder, mode, depth + 1));
@@ -311,8 +321,9 @@ internal static partial class MirTypes
         // 15.6.4; DECISIONS R4-M170), which keeps the value writable. Every other step is a part that may hold a Loan: its mode's fact (Met),
         // and in the value's own storage what lies past it (Past).
         private Facts Entry(in Hold entry, BoundType layer, BoundType? written, BoundType? holder, int mode, int depth)
-            => entry.PassesOn ? this.Passed(entry, mode, depth) : entry.Step switch
+            => entry.Step switch
         {
+            _ when entry.PassesOn => this.Passed(entry, mode, depth),
             HoldStep.Abstract => mode == Own ? new(true, MirOutcome.None, named: true, writable: true) : Met(mode),
             <= HoldStep.Exclusive or HoldStep.Erased // The five steps a raw layer takes (HoldStep's first) and an erased environment.
                 => Met(mode).Join(mode == Own ? this.Past(entry, layer, written, holder, depth) : default),

@@ -297,15 +297,26 @@ public class InferenceSlotScalingTest
         Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 2), $"{form} [{unit}]: work {string.Join(", ", work)}");
     }
 
+    // SPEC 10.8 (PLAN G1569, DECISIONS BU-294 (b), t7-deep): a self-call whose parameter nests its slot d levels deep meets the caller's
+    // identical Type at every level, so Infer walks each level once more (MentionsSlots) and binds T' := T at the leaf, about d²/2
+    // visits bounded by the source's Type depth (V; UnboundTypeArgument_Kd before). The call's selection work is one candidate's at
+    // every depth.
+    [Fact]
+    public void ASelfCallsDeepIdenticalPatternBindsItsSlotAtEachDepth()
+    {
+        long[] work = [.. new[] { 10, 20, 40 }.Select(static d => Work(Bound(
+            $"func f<T>(x: ref/{string.Concat(Enumerable.Repeat("Option<", d))}T{new string('>', d)}) -> i32\n    return f(x)\n")))];
+        Assert.True(work[0] > 0 && work[0] == work[1] && work[1] == work[2], $"t7-deep [G1569]: work {string.Join(", ", work)}");
+    }
+
     // R7-P1's cost rows for the own paths P3 merges into the one call pipeline (R7-P0's census §1): a chain of depth 10, 20 and 40, each
     // level one call of the form, valid (SPEC 10.1, 10.4, 10.5.1): a Function-typed value (vc), an overloaded Function Item selected at a
     // parameter's Function Type (fi), an implicit constructor whose omitted base clause selects its base's (ic, a chain of derived structs,
     // SPEC 6.3.6) and an enum Case whose payload is a direct call's result (ec). The work is the shared pipeline's count, as in the rows above;
-    // a form whose own path that count does not see today is Explicit until P3 routes it through the pipeline: on dev 1c6bc5939 fi, ic
-    // and ec grow linearly, while value calls are not counted at all (vc's count is 0 at every depth, and a check at depths 10 to 80
-    // shows no growth in time either), so vc states that P3's pipeline counts them. No existing row pins vc's form.
+    // R7-P3 a3 (DECISIONS R7-M132) counts each value call's rows, their mappings and trials, which the count did not see before (vc's work was
+    // 0 at every depth), so every form grows linearly. No existing row pins vc's form.
     [Theory]
-    [InlineData("P3", "vc", Explicit = true)]
+    [InlineData("guard", "vc")]
     [InlineData("guard", "fi")]
     [InlineData("guard", "ic")]
     [InlineData("guard", "ec")]

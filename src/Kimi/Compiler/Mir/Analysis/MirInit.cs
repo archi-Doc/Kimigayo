@@ -509,7 +509,8 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         // have been moved.
         private readonly void Check(int path, SourceRef subject)
         {
-            var (start, end) = (this.Checked(path), moves.Paths[path].End);
+            var start = this.Checked(path);
+            var end = moves.Paths[path].End;
             var lacks = MirDataflow.Any(state, Lanes, Unplaced, this.Lacking(path), end);
             if (this.Checks && this.Reported(path) && (lacks || MirDataflow.Any(state, Lanes, Uninit, start, end)))
             {

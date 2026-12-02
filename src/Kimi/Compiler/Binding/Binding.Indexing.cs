@@ -20,7 +20,9 @@ namespace Kimi.Compiler;
 //   the build does not include is resolved without indexing its signature or body, which the ExcludedTest context walks for its
 //   Layout and misplaced Test attributes only; a valid one is still declared, so its declaration is judged in every build (SPEC
 //   6.7.2, 18.6), and access keeps it from every product candidate set. A node no context indexes (an effect item's selector and
-//   Name, SPEC 8.11.1; a handled attribute's operand) has only its row reset (ResetOnly). The steps keep each action after the
+//   Name, SPEC 8.11.1, but its selector's written Type arguments, SPEC 9.7, which the Selector context indexes; a handled attribute's
+//   operand) has only its row reset (ResetOnly, Selector). A capture entry, which its literal judges (SPEC 7.7.2), is listed with
+//   nothing indexed under it. The steps keep each action after the
 //   subtree it follows: a loop binding's declaration after its entry, a Self context's Self after its declaration's subtree (so its
 //   parameters' provisional slots do not count it), an arm's candidates after its Pattern's subtree, a match's arms after its
 //   Expression's.
@@ -46,21 +48,26 @@ public sealed partial class Binding
     private ExecutableBody indexBody;
 
     // An entry of the walk: a context, in which a node's row runs (Index; Pattern, a match arm's Pattern and its subtree: pattern
-    // nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed), or a step a row
-    // places after a subtree (Declare, a loop binding's declaration; Self, a Self context's Self; Candidates, an arm's guard
-    // candidates; Arms, a match's arms).
+    // nodes and their locals; ExcludedTest, an excluded test's subtree; ResetOnly, rows reset and nothing indexed; Selector, an effect
+    // item's syntax, reset with only its written Type arguments indexed, IsSelectorArgument), or a step a row places after a subtree
+    // (Declare, a loop binding's declaration; Self, a Self context's Self; Candidates, an arm's guard candidates; Arms, a match's arms).
     private enum IndexEntryKind : byte
     {
         Index,
         Pattern,
         ExcludedTest,
         ResetOnly,
+        Selector,
         Declare,
         Self,
         Candidates,
         Arms,
         Body,
     }
+
+    // SPEC 9.7, 8.11.1: whether a node of an effect item's syntax is a Type argument of a written argument list, which is indexed and
+    // judged as a Type (read by the indexer and EffectSyntaxCompleter).
+    private static bool IsSelectorArgument(Koto node) => node.Parent is GenericsKoto generic && !ReferenceEquals(node, generic.Identifier);
 
     // The walk's one reset step: a node's row is reset before the first write to it in the pass. An entry resets its node and the
     // node's leading attribute chain, which its row may write (an excluded test's markers, a nested function's marker); an attribute
@@ -266,6 +273,20 @@ public sealed partial class Binding
             return;
         }
 
+        // An effect item's syntax (SPEC 8.11.1) is reset and not indexed, except that a Type argument of a written argument list is a
+        // Type position whatever its head (SPEC 9.7, 23.1.2) and is indexed.
+        if (context == IndexEntryKind.Selector)
+        {
+            if (IsSelectorArgument(node))
+            {
+                this.IndexNode(node, scope, IndexEntryKind.Index);
+                return;
+            }
+
+            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);
+            return;
+        }
+
         if (context == IndexEntryKind.ExcludedTest)
         {
             this.IndexExcludedTestNode(node, scope);
@@ -287,9 +308,9 @@ public sealed partial class Binding
         if (node is EffectBoundKoto)
         {
             // SPEC 8.11.1: the selector and Name of an effect item designate a Contract and its requirement; they are
-            // resolved with the item, never as expressions, so they are reset here without being indexed.
+            // resolved with the item, never as expressions, so they are reset here without being indexed (Selector).
             this.nodes.Add(node);
-            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.ResetOnly);
+            stack.PushChildren(node, scope, IndexEntryKind.ResetOnly, IndexEntryKind.Selector);
             return;
         }
 

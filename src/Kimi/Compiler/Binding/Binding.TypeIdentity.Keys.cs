@@ -128,9 +128,10 @@ public sealed partial class Binding
     //   walk's root with a use (RelationWalk.Fits), CallableContractType, and a failed fit's record (RecordMismatch: its structure
     //   gate and Origin search read the pair the walk compared, F's C2 ruling 307 (2)). J4, a slot's bindings agree (10.8 Solving): Infer's
     //   bound-slot branch, in SlotFrame.View. (ii), a use's binding input: BindAndAdaptNode (the expected and the bound Type, BU-72),
-    //   BindVariableCore and a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
-    //   PLAN G1240). The inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a
-    //   judgment of that scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
+    //   BindVariableCore, a conversion's written target (BindConversionTarget: a Type target, a typed borrow's, @wrap's and @bits' U;
+    //   PLAN G1240) and a join's common-Type sources (SelectCommonType's intake; the survey reads published Types; PLAN G1226). The
+    //   inline walk (VisitInlineProjection, SPEC 6.2) reads a by-value projection's form in the walking node's scope, a judgment of that
+    //   scope's storage (F's C2 ruling 304). (iii), a member step's receiver (SPEC 9.6; R7-N1 c-b): QualifierSelection's
     //   receiver Type, in the use's view, and EvaluateProjection's normal form, in the left evaluation's view (its kept layer); each form
     //   is read by its step alone. (iv), SPEC 8.3.3's expanding recursion (Binding.Contracts.Expansion; F's G563C-1 Q1 (a)): a
     //   Contract's parameters and each reference its supply makes, in the Contract's view, through J1's NormalizedForm ("normalized
@@ -141,8 +142,11 @@ public sealed partial class Binding
     //   TargetProjection and array-length-hole branches and 10.7's fixed parts compare as written (open issue D-779, PLAN G999:
     //   rv.hd-dec). Any other reader compares Types as written.
     // - Readings: each judgment reads its pair formed in its one view (J1's request and facts, J3's two sides, J4's binding and
-    //   evidence); a first binding reads Types as given; a pattern's decomposition reads them as given, which is sound only where its
-    //   evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it reads in its own view.
+    //   evidence); Enumerate's row (2) Contract references are not formed (SupplyOf reads with normalize off: the producer rule
+    //   below) and meet J1's formed request through J2 (RowsRefine: IdentityClasses.Same in the request's classes, R7-C2c3 P4),
+    //   never by a second comparison; a first binding reads Types as given; a pattern's decomposition reads them as given, which is
+    //   sound only where its evidence is formed (an unformed header is the open issue); a reader of a published Type forms what it
+    //   reads in its own view.
     // - Exposure: a form is visible only inside its judging view: J1's normalized request and kept readings (per view serial), J3's
     //   compared pair (transient), J4's pair within the branch and what the branch stores (the solve's solution, read only in the use's
     //   own view: the selected call's instantiation), (ii)'s Types in the use's body (its HIR, and MIR through TyCtxt.Premised with the
@@ -239,11 +243,7 @@ public sealed partial class Binding
                 changed |= !ReferenceEquals(components[i], part);
             }
 
-            var context = type.InstanceContext;
-            if (TyCtxt.HeldType(type) is { } held && this.ClassForm(held, classes) is var image && !ReferenceEquals(image, held))
-            {
-                context = this.types.HeldContext(type.Symbol!, image);
-            }
+            var context = this.types.HeldInstance(type) is { } held ? this.types.MapHeld(type, this.ClassForm(held, classes)) : type.InstanceContext;
 
             if (!changed && ReferenceEquals(context, type.InstanceContext))
             {

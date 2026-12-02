@@ -35,7 +35,7 @@ internal sealed partial class MirBorrows
     // makes; a Call's.
     private void Plan(ulong[] state, int block, int index)
     {
-        (this.entryCount, this.planLocation, this.mustValue, this.mustKept, this.limit) = (0, this.Location(block, index), 0, 0, false);
+        (this.entryCount, this.planLocation, this.limit) = (0, this.Location(block, index), false);
         this.eStores[this.planLocation] = 0;
         foreach (var set in this.read)
         {
@@ -78,13 +78,6 @@ internal sealed partial class MirBorrows
                 own = this.sets.Add(own, Markers + into.Root); // E7: a value issued into a guard candidate H carries γ_H.
             }
 
-            if (this.replaying && this.contract is not null)
-            {
-                // The must-set (MirBorrows.Storing): a Reborrow's is the pointer's it reborrows, else the rvalue's.
-                this.mustValue = this.Reborrowing(statement) != MirRefKind.Raw ? this.MustOperand(rvalue.Start) : this.MustOf(rvalue);
-                this.mustKept = statement.Place is { Projection: 0, Root: >= 0 } whole && !this.Exposed(whole.Root) ? this.mustValue : 0;
-            }
-
             this.Moves(rvalue.Start, rvalue.Count);
             var issue = rvalue.Kind is MirRvalueKind.Ref or MirRvalueKind.Storage || this.Reborrowing(statement) != MirRefKind.Raw;
             this.Store(state, statement.Place, value, own, issue);
@@ -105,10 +98,6 @@ internal sealed partial class MirBorrows
                 _ => State(this.sets.Union(Placed(state[slot]), value), Shared(state[slot])),
             };
             this.Hold(state, slot); // E8's held-slot index (MirBorrows.Solve).
-            if (this.replaying && this.contract is not null)
-            {
-                this.must[slot] = op == Replaced ? this.mustKept : 0; // M (MirBorrows.Storing): a whole store keeps its value's, any other change none.
-            }
         }
     }
 
@@ -138,7 +127,6 @@ internal sealed partial class MirBorrows
     // there (MirBorrows.Holders' WriteStored; R4-M250); Φ_N into each exposed holder it writes.
     private void Store(ulong[] state, MirPlace place, int value, int own, bool issue)
     {
-        this.Storing(place); // The storing rule (MirBorrows.Storing), before the walk buffer is filled.
         var (count, last, pointer) = this.WriteTargets(state, place); // `pointer`: what its last Deref goes through.
         var receiving = this.wCount == 0 ? null : cases.KnownTypeOf(place); // Rule W's receiving part (MirBorrows.Causes).
         if (last < 0)
@@ -147,7 +135,8 @@ internal sealed partial class MirBorrows
             var whole = count == 0 && place.Root >= 0;
             if (slot >= 0)
             {
-                var (arrived, issued) = (this.Arrive(slot, receiving, whole, 0, value), this.Arrive(slot, receiving, whole, 0, own));
+                var arrived = this.Arrive(slot, receiving, whole, 0, value);
+                var issued = this.Arrive(slot, receiving, whole, 0, own);
                 arrived = place.Root >= 0 && this.Exposed(place.Root) ? this.sets.Union(arrived, this.unformedSet) : arrived;
                 this.AddSlot(slot, arrived, issued, whole ? Replaced : Joined, issue);
             }

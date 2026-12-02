@@ -110,7 +110,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // PairBinder.Target): the original `s/T`, an application `s/U` and an adaptation family `p@s` (Binding.TryAdaptationSelector); null for
     // any other Type. MIR's one binder fact: the Semantics-case views (MirCases.Binder, so a family's call input reserves, A3 E13 (4)),
     // the validator's PairAcquire and PairLayer checks (MirBody.ProjectedType), MirTypes.IsReference (an EndBorrow ends a family's
-    // borrow; A5's Borrows and Storing rows count it). Layer's PairLayer is the original's and an application's, whose one direct
+    // borrow; A5's Borrows rows count it). Layer's PairLayer is the original's and an application's, whose one direct
     // target a follow selects.
     internal static BindingSymbol? PairBinder(BoundType? type) => type is not null && Binding.TryAdaptationSelector(type, out _) ? type.Symbol : null;
 
@@ -380,13 +380,15 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
+        // R7-P7b-3: a Closure's or Item's own frame (OwnFrame) before the open level is read, since SelfType may intern D's own Type.
+        var frame = this.OwnFrame(kind, symbol, instanceContext);
         var open = levels.Open;
         if (!open.TryGetValue(key, out var into))
         {
             open.Add(key, into = new(1));
         }
 
-        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder);
+        var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame);
         into.Add(created);
         return created;
 

@@ -2184,7 +2184,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 4.8.1, 4.8.2 (A3 E6, 42a, 42b, 42d): a Slice element is its handle's referent, so a borrow of one carries the backing's Loan
-    // and none on the handle variable.
+    // and none on the handle variable, also through reference layers to the handle (3.4.3, R7-P9 U6's rv3: its borrow and address).
     [Fact]
     public void ASliceIndexIsASharedDeref()
         => Assert.Equal(
@@ -2209,6 +2209,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(e)
                 func first<T>(s: Slice<T>) -> ref/T during s.source
                     return s[0]@ref
+                func pick(s: Slice<i32>) -> ref/i32 during s.source
+                    let r = s@ref
+                    let rr = r@ref
+                    return rr[0]@ref
+                func address(s: Slice<i32>) -> raw/i32
+                    let r = s@ref
+                    let rr = r@ref
+                    return rr[0]@raw
                 """));
 
     // SPEC 15.6.3 (A3 E8; 23a, 34a, 34c, 29a): destroying a Move Path in place ends every Loan whose path it exactly prefixes, across
@@ -3370,12 +3378,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    inner11(x@(s/T), peek(x@ref))
+                    inner11(x@s, peek(x@ref))
                 func p139d<s/T>(p: s/T, item: T) -> ()
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    let a = x@(s/T)
+                    let a = x@s
                     let k = peek(x@ref)
                     inner11(a, k)
                 func pN3<s/T>(p: s/T) -> ()
@@ -4086,7 +4094,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), addresses (a raw
-    // Ref's, a `during self` layer's), a Chain row's closure, the own-step Warning's tags and the dataflow keep their storage.
+    // Ref's, a `during self` layer's: selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // storage.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRunAllocatesNothing()
@@ -4102,13 +4111,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             "    var s = D.init(r: x@uniq)\n    let c = s.r@follow@uniq\n    s = D.init(r: y@uniq)\n    c@follow = 1\nfunc escaped()\n" +
             "    let fallback = Data.init()\n    let packet: Packet = .Data(Data.init())\n    var saved = fallback@ref\n    match packet\n" +
             "        .Data(let d) if save(saved@uniq, d) => ()\n        _ => ()\n    inspect(saved)\nfunc raw()\n    var x = 1\n" +
-            "    let p: raw/(ref/i32) = Raw.allocate(1)\n    unsafe => Raw.initialize(p, x@ref)\n    x = 2\nfunc departed()\n    var b = Buf<i32>.init(4)\n" +
+            "    let p: raw/(ref/i32) = Raw.allocate(1)\n    unsafe => Raw.initialize(p, x@ref)\n    x = 2\nfunc ownStepOnly()\n    var b = Buf<i32>.init(4)\n" +
             "    let p = b.data\n    let c = b@move\n    _ = p == null\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
         Assert.Equal(10, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // chained's `var y = 1` from U3c.
-        Assert.Single(program.Problems.All.ToArray(), static x => x.Code == DiagnosticCode.OwnStepDeparture_Kd && x.Subject.Module == 0);
     }
 
     // V16, design §8 (DECISIONS R4-M154): A5's second pass over a program allocates nothing, the Origin stratum's and the Loan stratum's

@@ -27,7 +27,7 @@ public sealed partial class Binding
         var operation = ExplicitAdaptationPlan.Select(this, source, target);
         if (operation == ConversionBinding.Identity)
         {
-            return this.CompleteIdentity(conversion, target);
+            return this.CompleteIdentity(conversion, source, target);
         }
 
         if (operation == ConversionBinding.ObjectUpcast)
@@ -61,8 +61,9 @@ public sealed partial class Binding
         }
 
         var generic = (GenericsKoto)call.Method;
-        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source, null);
+        ((SyntheticKoto)generic.Identifier!).Resolve(factory, null);
+        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, source);
+        (call.CallStorage ??= new()).Pin = new(factory, null, null, Unrestricted: true);
         ((Koto[])call.ArgumentNodes)[0] = conversion.Left;
         this.ResetSynthetic(generic);
         this.ResetSynthetic(call);

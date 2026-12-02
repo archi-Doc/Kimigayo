@@ -248,6 +248,31 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.3 (a fixed expected Type), 10.1 step 6 (DECISIONS R7-M194): whether 10.2's structural part admits a candidate's known
+    // result `actual` at the fixed Type `expected` before selection, with no operation built and nothing recorded: it fits with no
+    // operation, or a row adapts it (AdaptedAt: its root's erasure, or its one implicit operation). The expected-result filter's one
+    // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
+    private bool AdmitsAt(BoundType actual, BoundType expected, Koto use)
+        => this.FitsStructuralPartAt(actual, expected, use) || this.AdaptedAt(actual, expected, use) is not null;
+
+    // SPEC 10.2, 7.7.4 (DECISIONS R7-M194): the Type a row of 10.2 other than "its complete Type" delivers for a known Type `actual` at
+    // the fixed Type `expected`, probed (no operation built, nothing recorded), in the rows' order: `expected` where the root erases to
+    // it (the erasure row: a Function Item or a concrete Closure at a common Function Type, ErasureSignatureFits; a part of an aggregate
+    // never erases here), else the one implicit operation's (ExpectedAdaptation's probe); null where neither delivers another Type.
+    // AdmitsAt and LateAdaptation read it.
+    private BoundType? AdaptedAt(BoundType actual, BoundType expected, Koto use)
+        => this.ErasureSignatureFits(actual, expected, use) ? expected
+            : this.ExpectedAdaptation(use, actual, expected, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
+
+    // SPEC 10.3, 7.7.4's second bullet, 10.1 step 5 (DECISIONS R7-M194): a candidate's known result admitted at the fixed Type `expected`
+    // as one more erased position, whose environment ErasedArgumentsEnvironment judges as an argument's: a Function Item or Closure root
+    // at a Function Type was admitted by the erasure row and is erased at `call`; any other is none. The Kind test restates the row's
+    // shape (ErasureSignatureFits, ErasedArgumentEnvironment), which is sound because 10.2's rows are disjoint by shape.
+    private BoundArgumentOperation ResultErasure(Koto call, BoundType? result, BoundType? expected, BindingScope scope)
+        => result is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure } && expected is not null &&
+            this.ContractType(expected, scope) is { Kind: BoundTypeKind.Function } contract
+            ? new(call, result, contract, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure) : default;
+
     // SPEC 3.5.3 value read: the safe value-reference layers of an operand are followed to their terminal Type, which is
     // read only when it is a read Type; any other referent, Copy or not, is never read implicitly. The node keeps its
     // reference Type.
@@ -344,7 +369,7 @@ public sealed partial class Binding
                 {
                     ReadOnlySpan<PairCase> selected = [new(whole.Symbol!, mode)];
                     if (!this.AdaptInput(source, fixedPattern, this.CaseType(actual, selected), scope, path, declaringType, out adapted, out _, out _, explicitBorrow, receiver, fixedExpectation, false, deferAcquisition) ||
-                        !this.FitsStructuralPartAt(adapted, pattern, source))
+                        fixedPattern.NamesOpenSlot || !this.FitsStructuralPartAt(adapted, pattern, source))
                     {
                         this.acquisitionFailure ??= before;
                         return false;
@@ -357,11 +382,12 @@ public sealed partial class Binding
         }
 
         if (!receiver && IsTransfer(source) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
-            ((pattern.Kind == BoundTypeKind.Semantics && !TyCtxt.StorageMatches(actual, pattern)) || pattern.Kind == BoundTypeKind.Primitive))
+            pattern.Kind is BoundTypeKind.Semantics or BoundTypeKind.Primitive && (fixedPattern.NamesOpenSlot || !TyCtxt.StorageMatches(actual, pattern)))
         {
-            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred
-            // reference is passed only to an expectation of its own Type.
-            return false;
+            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred reference is passed,
+            // unadapted, only to an expectation of its own Type. A pattern naming an open slot is completed from it by inference (SPEC
+            // 10.2.2 item 1), and the candidate's fit judges the completed Type here (FixedPattern.Open: NamesOpenSlot is false).
+            return fixedPattern.NamesOpenSlot;
         }
 
         var projected = path is not null;
@@ -393,7 +419,7 @@ public sealed partial class Binding
             // SPEC 10.2: where the reference does not fit but its Copy referent does, the referent is read. The conjuncts are asked in
             // that order: the reference's fit, its terminal (ReadTerminal), the terminal's fit, then whether it is a read Type (SPEC
             // 3.5.3), so no read-Type question is asked of a terminal that does not fit (G1406-75).
-            if (!this.FitsTypeAt(actual, pattern, source, out _, null) && this.ReadTerminal(actual, scope) is { } read &&
+            if (!fixedPattern.NamesOpenSlot && !this.FitsTypeAt(actual, pattern, source, out _, null) && this.ReadTerminal(actual, scope) is { } read &&
                 this.FitsTypeAt(read, pattern, source, out _, null) && this.IsReadType(read, scope, source))
             {
                 adapted = read;
@@ -422,7 +448,7 @@ public sealed partial class Binding
         // A comparison's Copy read is a temporary value, even though its syntax retains ref/T.
         // Borrow that snapshot; borrowing the original storage would change left-to-right semantics.
         if (!projected && pattern.Semantics == SemanticsKind.Ref && this.ReadsReferent(source) &&
-            ScalarReferent(actual) is { } snapshot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _, null))
+            ScalarReferent(actual) is { } snapshot && !fixedPattern.NamesOpenSlot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _, null))
         {
             adapted = this.PreparedBorrowType(source, pattern);
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
@@ -432,7 +458,7 @@ public sealed partial class Binding
 
         // SPEC 7.3, 9.6.1, 10.2: a receiver through a pair layer, projected to the base declaring its member as every receiver is, or one
         // shared reference to its target at a fixed ref/U; an exclusive borrow of an owned argument keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, pattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
@@ -441,7 +467,7 @@ public sealed partial class Binding
         // A shared receiver can inspect an open payload or its selected base without granting replacement authority.
         // The selected implementation still supplies the per-operation proof before the call is accepted.
         if (receiver && pattern.Semantics == SemanticsKind.Ref && declaringType is not null &&
-            this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && ReferenceEquals(pattern.Components[0], declaringType) &&
+            this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
             (projected || ReferenceEquals(view, declaringType)) &&
             ((objects & SemanticsMask.Object) == 0 || this.LendsHandle(source, this.LendFold(source, scope, false), out _)))
         {
@@ -451,7 +477,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!projected && declaringType is not null && this.TryPayloadProjection(source, pattern, actual, scope, out adapted))
+        if (!projected && declaringType is not null && !fixedPattern.NamesOpenSlot && this.TryPayloadProjection(source, pattern, actual, scope, out adapted))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.PayloadProjection;
@@ -460,7 +486,7 @@ public sealed partial class Binding
 
         var target = pattern.Semantics;
         BoundType referent;
-        if (explicitBorrow && actual.Kind == BoundTypeKind.Semantics && actual.Semantics != SemanticsKind.Owner && ReferenceEquals(pattern.Components[0], actual))
+        if (explicitBorrow && actual.Kind == BoundTypeKind.Semantics && actual.Semantics != SemanticsKind.Owner && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], actual))
         {
             // SPEC 13.5.6: an explicit @ref/@uniq on a slot storing a reference or handle borrows that slot and
             // adds one layer; a temporary reference value is materialized first (SPEC 3.6).
@@ -480,13 +506,13 @@ public sealed partial class Binding
 
         if (actual.SafeReferent is { } actualReferent)
         {
-            if (!explicitBorrow && ReferenceEquals(pattern.Components[0], actual))
+            if (!explicitBorrow && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], actual))
             {
                 return false; // SPEC 10.2: no implicit borrow of a reference slot.
             }
 
             if (!explicitBorrow && !projected && (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(actualReferent) is not null)) &&
-                this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
+                !fixedPattern.NamesOpenSlot && this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
                 (target == SemanticsKind.Uniq
                     ? layers > 1
                     : layers > 1 || actual.Semantics == SemanticsKind.Uniq))
@@ -626,8 +652,7 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 15.6.3: a Reborrow of an object view is contained in the view and the layers reaching it; a handle lends its object from its Place.
-        var origin = this.FollowOrigin(source, actual);
+        var origin = this.BorrowOrigin(source, actual, pattern.Semantics);
         adapted = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [actual.Components[0]], origin: origin);
         return true;
     }

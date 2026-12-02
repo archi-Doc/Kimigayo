@@ -8,8 +8,32 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // Test/measurement switch for the full reference path. It never changes language behavior.
-    internal bool UseConstructorReferenceCheck { get; set; }
+    // A constructor check's closed reason, the low byte of its record's Reason (RecordCorrelation, ValidateFixedConstruction's Reject).
+    internal enum ConstructionCheck : byte
+    {
+        ChangedSelection,
+        WaitingContext,
+        UnprovenCandidate,
+        AcquisitionCorrelation,
+    }
+
+    private static bool ContainsUnspellableType(BoundType type)
+    {
+        if (type.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (ContainsUnspellableType(type.Components[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // A failed typed-input obligation with no slot, projection, length or Origin premise is
     // independent of inference mode. Other rejections must be revisited, even after a partial fit.
@@ -57,201 +81,96 @@ public sealed partial class Binding
         return true;
     }
 
-    // A constructor check's closed reason, the low byte of its record's Reason (RecordCorrelation, ValidateFixedConstruction's Reject).
-    internal enum ConstructionCheck : byte
+    // SPEC 10.8.1: whether each row of the call's group already is the query's answer at the construction (FB's contract): the
+    // selected row Stable, without an Unknown premise, at this construction; every other row rejected at every construction.
+    private static bool AnswersFixedConstruction(in CallEvaluation evaluation, BoundType construction, int selected)
     {
-        ChangedSelection,
-        WaitingContext,
-        UnprovenCandidate,
-        AcquisitionCorrelation,
-    }
-
-    private static bool ContainsUnspellableType(BoundType type)
-    {
-        if (type.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem)
+        var rows = evaluation.Evaluated.AsSpan(0, evaluation.Count);
+        for (var i = 0; i < rows.Length; i++)
         {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (ContainsUnspellableType(type.Components[i]))
+            ref readonly var row = ref rows[i];
+            if (i == selected
+                ? !row.StableConstruction || row.PremiseUnknown || !ReferenceEquals(row.DeclaringType, construction)
+                : row.ArgumentMap.Valid && row.Accessible && !row.IndependentRejection)
             {
-                return true;
+                return false;
             }
         }
 
-        return false;
+        return true;
     }
 
-    // The reference check restores the original declaration group, including inference-rejected
-    // candidates. Syntax mappings are unchanged (each candidate's MappingOf, read); only binding-dependent applicability is rerun. The
-    // re-check never solves through the evaluation's Solution: its rows, child slice, operations, Origins and input Origins are its own
-    // scratch, and only the selected candidate's Origins (at its re-trial) and operations (on success) are copied into its columns.
-    private bool ValidateFixedConstruction(in CallEvaluation evaluation, BoundType construction, int selected)
+    // SPEC 10.8.1 (the pipeline's FB): the fixed-binding check is a query of the call's own pipeline (BeginSelectionQuery) over its
+    // original group, inference-rejected candidates included, in RentCandidates' order, so an index names the same candidate, whose
+    // Origin state is the call's (DECISIONS BU-255). It keeps the original argument mapping (MapCallArguments, syntax only) and untyped
+    // literals, with the construction Type WC formed explicit (Construction); an inferred construction binds no explicit argument.
+    // EV gives each verdict, RK the ranking; the check owns its three Reasons (JudgeFixedConstruction, Reject). Accepted only on the
+    // same winner, whose Origins, input Origins and operations at the fixed Type replace the call's, its frame reseeded fixed.
+    // The group answers the query itself (DECISIONS R7-M181, the owner's O-582 B) when its selected row is Stable at the construction
+    // and every other row is rejected at every construction (AnswersFixedConstruction): the query's rows would equal the call's, so
+    // its verdict is the call's selection and nothing is asked. Either way the selected frame is reseeded at the fixed Type.
+    private bool ValidateFixedConstruction(in CallEvaluation evaluation, in FunctionGroup candidates, in CandidateShape shape, BoundType construction, int selected)
     {
         var call = evaluation.Call;
-        var scope = evaluation.Scope;
-        var frames = evaluation.Frames;
-        var stride = evaluation.OperationStride;
-        var original = evaluation.Evaluated.AsSpan(0, evaluation.Count);
-        var count = original.Length;
-        var argumentCount = call.ArgumentNodes.Count;
-        var checkedCandidates = this.candidateScratch.Rent(count);
-        var checkedOperations = this.argumentOperationScratch.Rent(count * stride);
-        var rows = this.rowScratch.Rent(argumentCount);
-        var childSlice = this.indexScratch.Rent(2);
-        var origins = this.originScratch.Rent(evaluation.OriginSlots);
-        var inputs = this.originScratch.Rent(evaluation.InputSlots);
-        var childBase = this.childRows.Count;
-        var positionBase = this.positionOperations.Count;
-        var selectedFunction = (FunctionKoto)original[selected].Symbol!.Declaration;
-        FunctionKoto? unproven = null;
-        try
+        var selectedFunction = (FunctionKoto)evaluation.Evaluated[selected].Symbol!.Declaration;
+        (ConstructionCheck? Check, FunctionKoto? Other) verdict = (null, null);
+        if (AnswersFixedConstruction(evaluation, construction, selected))
         {
-            for (var i = 0; i < count; i++)
+            if (this.MeasureCallInference)
             {
-                var previous = original[i];
-                var function = (FunctionKoto)previous.Symbol!.Declaration;
-                var candidateOperations = checkedOperations.AsSpan(i * stride, stride);
-                candidateOperations.Clear();
-                if (!previous.ArgumentMap.Valid || !previous.Accessible || (!this.UseConstructorReferenceCheck && previous.IndependentRejection))
+                this.inferenceFixedReuses += evaluation.Count;
+            }
+        }
+        else
+        {
+            var query = this.BeginSelectionQuery();
+            var fixedCall = this.RentEvaluation(call, evaluation.Callee, evaluation.Target, null, evaluation.Scope, evaluation.Expected, shape);
+            var ownStates = fixedCall.Inferences;
+            fixedCall.Inferences = evaluation.Inferences; // BU-255: candidate i's trial solves on the call's state i.
+            fixedCall.Evaluated = this.RentCandidates(candidates, evaluation.Target, evaluation.Scope, out _);
+            fixedCall.Self = evaluation.Self;
+            fixedCall.Requirements = evaluation.Requirements;
+            fixedCall.Construction = construction;
+            try
+            {
+                this.EvaluateCallCandidates(ref fixedCall, candidates);
+                Debug.Assert(fixedCall.Count == evaluation.Count, "The query evaluates the call's group in its order.");
+                for (var i = 0; i < fixedCall.Count; i++)
                 {
-                    if (this.MeasureCallInference)
-                    {
-                        this.inferenceFixedReuses++;
-                    }
-
-                    checkedCandidates[i] = previous with { State = CandidateApplicability.Inapplicable };
-                    continue;
-                }
-
-                if (!this.UseConstructorReferenceCheck && previous.StableConstruction && ReferenceEquals(previous.DeclaringType, construction))
-                {
-                    if (this.MeasureCallInference)
-                    {
-                        this.inferenceFixedReuses++;
-                    }
-
-                    checkedCandidates[i] = previous;
-                    evaluation.OperationsOf(i).CopyTo(candidateOperations);
-                    continue;
+                    Debug.Assert(fixedCall.Evaluated[i].Symbol == evaluation.Evaluated[i].Symbol, "BU-255: the query's index i names the call's candidate i.");
                 }
 
                 if (this.MeasureCallInference)
                 {
-                    this.inferenceFixedChecks++;
+                    this.inferenceFixedChecks += fixedCall.Count;
                 }
 
-                RequireOriginWidths(function, evaluation.OriginSlots, evaluation.InputSlots);
-                var mapping = evaluation.MappingOf(i);
-                var solution = new SlotSolution
+                verdict = this.JudgeFixedConstruction(evaluation, ref fixedCall, selected);
+                if (verdict.Check is null)
                 {
-                    Binding = this,
-                    Call = call,
-                    Binder = function,
-                    Signature = previous.Signature,
-                    Scope = scope,
-                    DeclaringType = construction,
-                    Frame = frames[i], // R7-I2 c: a re-trial of candidate i writes its own frame.
-                    Mapping = mapping,
-                    Origins = origins.AsSpan(0, evaluation.OriginSlots),
-                    Inputs = inputs.AsSpan(0, evaluation.InputSlots),
-                    FixedConstruction = true,
-                    Rows = rows.AsSpan(0, argumentCount), // F1 of the re-check; the selected call reads its first evaluation's (R4-M164).
-                    ChildSlice = ResetSlice(childSlice), // R3: the re-check's own composition, at its first solve.
-                    Kept = evaluation.Inferences.AsSpan(i, 1), // Candidate i's state: its first run's openings (FirstSolve is false).
-                };
-                Debug.Assert(
-                    !solution.Rows.Overlaps(evaluation.Rows) && !solution.ChildSlice.Overlaps(evaluation.ChildSlices) &&
-                    !solution.Origins.Overlaps(evaluation.Origins) && !solution.Inputs.Overlaps(evaluation.Inputs),
-                    "The fixed re-check solves into its own scratch.");
-                // The re-check's own row, seeded from the first evaluation's argument map (no requirement group: the view is null).
-                ref var row = ref checkedCandidates[i];
-                row = new(previous.Symbol, CandidateApplicability.Inapplicable, construction, 0, ArgumentMap: previous.ArgumentMap);
-                this.TryCandidate(solution, evaluation.Expected, candidateOperations, ref row);
-
-                // SPEC 10.1, 10.2.1 (PLAN G680): the selected constructor, its waiting arguments completed, keeps its selection past a
-                // refuted clause, which is the call's obligation (AsSelected), never a changed selection.
-                row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
-                var state = row.State;
-                if ((state == CandidateApplicability.Pending && !row.PremiseUnknown) || state == CandidateApplicability.Error || row.Unsolved)
-                {
-                    return Reject(function, ConstructionCheck.UnprovenCandidate);
-                }
-
-                unproven ??= row.PremiseUnknown ? function : null;
-
-                if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
-                {
-                    for (var a = 0; a < argumentCount; a++)
-                    {
-                        if (!evaluation.CompletedWaiting[a])
-                        {
-                            continue;
-                        }
-
-                        var pattern = this.ParameterOf(solution.Signature, mapping[a])!;
-                        // SPEC 10.5, 10.8: the context its completion used, S for a waiting callable and else the parameter Type.
-                        var contextPattern = this.WasWaitingCallable(call.ArgumentNodes[a]) ? this.ExpectedCallSignature(function, pattern) : pattern;
-                        var context = contextPattern is null ? null : this.CallType(contextPattern, function, frames[i].Types, scope, null, solution.Origins, solution.Inputs, construction, frames[i].Lengths);
-                        var usedContext = evaluation.WaitingContexts[a];
-                        if (!ReferenceEquals(context, usedContext) &&
-                            (context is null || usedContext is null || !this.IsSubtype(context, usedContext) || !this.IsSubtype(usedContext, context)))
-                        {
-                            return Reject(function, ConstructionCheck.WaitingContext);
-                        }
-                    }
-                }
-
-                if (state == CandidateApplicability.Waiting)
-                {
-                    return Reject(function, ConstructionCheck.WaitingContext);
-                }
-
-                if (i == selected)
-                {
-                    solution.Origins.CopyTo(evaluation.OriginsOf(i));
-                    solution.Inputs.CopyTo(evaluation.InputsOf(i));
+                    fixedCall.OriginsOf(selected).CopyTo(evaluation.OriginsOf(selected));
+                    fixedCall.InputsOf(selected).CopyTo(evaluation.InputsOf(selected));
+                    fixedCall.OperationsOf(selected).CopyTo(evaluation.OperationsOf(selected));
                 }
             }
-
-            // SPEC 8.3.3: as at the first selection, an Unknown premise rejects the fixed construction only when it can affect it.
-            if (unproven is not null && !this.PremisesCannotAffect(call, checkedCandidates.AsSpan(0, count), checkedOperations, stride))
+            finally
             {
-                return Reject(unproven, ConstructionCheck.UnprovenCandidate);
+                fixedCall.Inferences = ownStates; // Returned unused: the call's ReturnEvaluation returns its states.
+                this.EndSelectionQuery(query);
+                this.ReturnEvaluation(fixedCall);
             }
-
-            var winner = this.SelectBest(checkedCandidates.AsSpan(0, count), checkedOperations, stride);
-            if (winner != selected)
-            {
-                var other = winner;
-                for (var i = 0; other < 0 && i < count; i++)
-                {
-                    if (i != selected && checkedCandidates[i].State == CandidateApplicability.Applicable)
-                    {
-                        other = i;
-                    }
-                }
-
-                return Reject(other < 0 ? null : (FunctionKoto)original[other].Symbol!.Declaration, ConstructionCheck.ChangedSelection);
-            }
-
-            checkedOperations.AsSpan(selected * stride, stride).CopyTo(evaluation.OperationsOf(selected));
-            _ = this.FixCallSlots(call, selectedFunction, construction, [], [], frames[selected], fixedConstruction: true);
-            return true;
         }
-        finally
+
+        if (verdict.Check is { } check)
         {
-            this.originScratch.Return(inputs, clearArray: true);
-            this.originScratch.Return(origins, clearArray: true);
-            this.rowScratch.Return(rows, clearArray: true);
-            this.indexScratch.Return(childSlice);
-            this.childRows.RemoveRange(childBase, this.childRows.Count - childBase);
-            this.positionOperations.RemoveRange(positionBase, this.positionOperations.Count - positionBase);
-            this.argumentOperationScratch.Return(checkedOperations, clearArray: true);
-            this.candidateScratch.Return(checkedCandidates, clearArray: true);
+            return Reject(verdict.Other, check);
         }
+
+        // The call's own solution at the fixed Type: its frame, function and declaring Type; FB writes FixedConstruction (WC's
+        // construction's owner), since the call's evaluation has no Construction column.
+        Debug.Assert(evaluation.Construction is null, "The call's own evaluation is not a query.");
+        _ = this.FixCallSlots(this.Solution(evaluation, selected, selectedFunction, construction) with { FixedConstruction = true });
+        return true;
 
         // SPEC 10.8: the check (Reason), the tentative selection (role 0) with the construction it was selected for (its Instance, a
         // construction's constructed Type), and the constructor the check found instead (role 1), when it is another.
@@ -269,6 +188,76 @@ public sealed partial class Binding
             this.RecordSelection(call, BindingFailure.ConstructorSelectionChanged);
             return false;
         }
+    }
+
+    // SPEC 10.8.1's verdict over the query's rows, in group order: a candidate the check cannot prove (Pending other than by an Unknown
+    // premise, Error, Unsolved), a completed waiting argument whose context differs at the fixed Type (SPEC 10.5.4) or a candidate still
+    // waiting; then an Unknown premise that can affect the selection (SPEC 8.3.3), then another winner. SPEC 10.1, 10.2.1 (PLAN G680):
+    // the selected constructor keeps its selection past a refuted clause (AsSelected), which ClassifySelection cannot know. The State
+    // it writes is the query's own row's, never the call's (R7-M52 D2-3: the call's row keeps its one writer).
+    private (ConstructionCheck? Check, FunctionKoto? Other) JudgeFixedConstruction(in CallEvaluation evaluation, ref CallEvaluation query, int selected)
+    {
+        var rows = query.Evaluated.AsSpan(0, query.Count);
+        FunctionKoto? unproven = null;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            ref var row = ref rows[i];
+            var function = (FunctionKoto)row.Symbol!.Declaration;
+            row.State = i == selected ? AsSelected(row.State, row.ConstraintFailure, CandidateApplicability.Applicable) : row.State;
+            if ((row.State == CandidateApplicability.Pending && !row.PremiseUnknown) || row.State == CandidateApplicability.Error || row.Unsolved)
+            {
+                return (ConstructionCheck.UnprovenCandidate, function);
+            }
+
+            unproven ??= row.PremiseUnknown ? function : null;
+            if (row.State == CandidateApplicability.Waiting ||
+                (row.State == CandidateApplicability.Applicable && !this.KeepsWaitingContexts(evaluation, query, i)))
+            {
+                return (ConstructionCheck.WaitingContext, function);
+            }
+        }
+
+        if (unproven is not null && !this.PremisesCannotAffect(evaluation.Call, rows, query.Operations, query.OperationStride))
+        {
+            return (ConstructionCheck.UnprovenCandidate, unproven);
+        }
+
+        var winner = this.SelectBest(rows, query.Operations, query.OperationStride);
+        var other = winner;
+        for (var i = 0; other < 0 && i < rows.Length; i++)
+        {
+            other = i != selected && rows[i].State == CandidateApplicability.Applicable ? i : other;
+        }
+
+        return winner == selected ? (null, null) : (ConstructionCheck.ChangedSelection, other < 0 ? null : (FunctionKoto)rows[other].Symbol!.Declaration);
+    }
+
+    // SPEC 10.5, 10.8: whether each waiting argument the call completed keeps, at the query's candidate i, the context its completion
+    // used (WaitingContexts): S for a waiting callable, else the parameter Type.
+    private bool KeepsWaitingContexts(in CallEvaluation evaluation, in CallEvaluation query, int i)
+    {
+        var call = evaluation.Call;
+        var function = (FunctionKoto)query.Evaluated[i].Symbol!.Declaration;
+        var frame = query.Frames[i];
+        var mapping = query.MappingOf(i);
+        for (var a = 0; a < call.ArgumentNodes.Count; a++)
+        {
+            if (!evaluation.CompletedWaiting[a])
+            {
+                continue;
+            }
+
+            var pattern = this.ParameterOf(query.Evaluated[i].Signature, mapping[a])!;
+            var contextPattern = this.WasWaitingCallable(call.ArgumentNodes[a]) ? this.ExpectedCallSignature(function, pattern) : pattern;
+            var context = contextPattern is null ? null : this.CallType(contextPattern, function, frame.Types, query.Scope, null, query.OriginsOf(i), query.InputsOf(i), query.Construction, frame.Lengths);
+            var used = evaluation.WaitingContexts[a];
+            if (!ReferenceEquals(context, used) && (context is null || used is null || !this.IsSubtype(context, used) || !this.IsSubtype(used, context)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // SPEC 7.4: a group contract's correlation at a slot that the call's inputs and fixed bindings do not establish (CheckCallShapeContracts):

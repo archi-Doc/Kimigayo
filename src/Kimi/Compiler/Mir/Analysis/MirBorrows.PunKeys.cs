@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // A5's pun rule, its Place keys (PLAN G667b; contract in MirBorrows.Puns.cs; SPEC 5.7 Calls). Responsibility: Binding's facts at a
 // Place's key (TyCtxt.OwnLayers), folded once per program version (R4-M140): whether a raw layer is at the Place's own address, what
-// its layers state (Stated; AnyStated, which A5's storing rule reads at a store's destination, MirBorrows.Storing), the Types a write through
+// its layers state (Stated; AnyStated), the Types a write through
 // them writes and the keys past them, each past key with the class of its layer (PastLayer) and its layer's `let` mark (OwnLayer.Let), a
 // hidden layer (OwnLayer.Hidden) with neither, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own);
 // whether W reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes);
@@ -127,14 +127,19 @@ internal sealed partial class MirBorrows
     // OwnLayers marks Let the parts its `let` environment bindings hold (PLAN G941); the root key of the input or result for any other
     // callee (a value, an intrinsic).
     private PlaceKey InputKey(in MirTerminator call, int position, BoundType input)
-        => call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { Declaration: Parsing.FunctionKoto } function } && position < call.Count
-            ? types.ParameterKey(function, position < 0 ? position : MirCallee.Slot(function, position), input)
-            : position >= 0 && position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+    {
+        if (call.Callee is { Kind: MirCalleeKind.Fn, Symbol: { Declaration: Parsing.FunctionKoto } function } && position < call.Count)
+        {
+            return types.ParameterKey(function, position < 0 ? position : MirCallee.Slot(function, position), input);
+        }
+
+        return position >= 0 && position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
+    }
 
     // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer (or an abstract part) is at the Place's own
     // address; whether every raw layer there states an Origin other than `static` (Own, Shared, Exclusive), and whether one does
     // (SomeStated: with Stated false, the layers are partly stated, PunKey.PartlyStated); whether any states an Origin, `static` included
-    // (AnyStated, the storing rule's); whether one has no answer (Unsupported); the write Types (the Part past each raw
+    // (AnyStated); whether one has no answer (Unsupported); the write Types (the Part past each raw
     // layer and each exclusive borrow) and whether an abstract part leaves them unknown. A key at Binding's Limit is unknown.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
     // cases of the binders the key mentions (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys are read too;
@@ -159,7 +164,13 @@ internal sealed partial class MirBorrows
 
             // What W reads layer by layer (SPEC 5.7 Calls: a layer the walked Type expression writes bounds a store to its pointee): a raw
             // layer of class Its and a borrow; any other part keeps the declared step.
-            var at = layer is null ? PastLayer.Borrow : step != HoldStep.Address ? PastLayer.Stated : TyCtxt.RawStated(layer) ? PastLayer.Any : PastLayer.Its;
+            var at = layer switch
+            {
+                null => PastLayer.Borrow,
+                _ when step != HoldStep.Address => PastLayer.Stated,
+                _ when TyCtxt.RawStated(layer) => PastLayer.Any,
+                _ => PastLayer.Its,
+            };
             var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
             facts = facts with { Declared = facts.Declared || !its };
             if (layer is not null)
@@ -275,7 +286,7 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    /// <summary>A key's facts (MirBorrows.Puns; AnyStated: MirBorrows.Storing).</summary>
+    /// <summary>A key's facts (MirBorrows.Puns).</summary>
     private readonly record struct PunKey
     {
         internal bool RawInline { get; init; }

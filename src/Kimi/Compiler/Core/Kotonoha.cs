@@ -7,7 +7,7 @@
 // source's name asks (the location table, the test catalog, documentation, hover, the collection name), and SourceDocuments in
 // logical declaration order, the order RootKoto merges their declarations in.
 // Invariants: AddSources records and parses one call's documents sorted by logical name under UnicodeNameHelper.ScalarOrder (stable,
-// so equal names, which CheckNames reports, keep their given order), after every earlier call's; a producer adds a module's ordinary
+// so equal names keep their given order), after every earlier call's; a producer adds a module's ordinary
 // sources in one call, so a generated fragment (CodeContext.Parse, recorded later) follows them all.
 // A name is a pure function of the document's path and Base; Base is stored and recomputed only at a change point
 // (creation, OnDeserialized, a new Project.Directory value, which the getter detects by reference); a root module whose project has
@@ -143,9 +143,7 @@ public sealed partial class Kotonoha
         var names = this.names ??= new(ReferenceEqualityComparer.Instance);
         if (!names.TryGetValue(document, out var name))
         {
-            var start = Checking.SourceIdentity.Under(document.Path, directory);
-            name = start == 0 ? document.Path : document.Path[start..];
-            name = Path.DirectorySeparatorChar == '/' ? name : name.Replace(Path.DirectorySeparatorChar, '/');
+            name = NameOf(document.Path, directory);
             names.Add(document, name);
         }
 
@@ -154,52 +152,66 @@ public sealed partial class Kotonoha
 
     /// <summary>Forgets the memoized names when the source analysis is revoked, so the memo holds only current documents.</summary>
     internal void ForgetNames()
-    {
-        this.names?.Clear();
-        this.nameFailures = null;
-    }
+        => this.names?.Clear();
 
-    /// <summary>Checks this module's source names (IMPL 20.1) and reports each independent failure (SPEC 23.1.2): every name not in NFC,
-    /// and every group of names equal under simple case folding, twins included, as one failure naming the whole group; a name not in
-    /// NFC joins no group. Memoized with the names and emptied when a document is recorded, so a repeated check allocates nothing.</summary>
-    /// <returns>The failures, as project preparation notes naming this module, in document order; empty when the names are valid.</returns>
-    internal IReadOnlyList<string> CheckNames()
+    /// <summary>Checks this module's source names (IMPL 20.1) before any of its sources is consumed and reports each independent failure
+    /// (SPEC 23.1.2): every name not in NFC (one that is not well-formed UTF-16 named by its position in logical declaration order), and
+    /// every group of names equal under simple case folding, twins included, as one failure naming the whole group; a name not in NFC
+    /// joins no group. A pure function of the paths and <see cref="Base"/>: each name is the one <see cref="LogicalName"/> gives a
+    /// document at that path (DECISIONS R9-M27).</summary>
+    /// <param name="paths">The paths of the module's sources, in any order.</param>
+    /// <param name="failed">Receives every path a failure names; its source is not established (SPEC 23.2.2).</param>
+    /// <returns>The failures, as project preparation notes naming this module, in logical declaration order; empty when the names are
+    /// valid.</returns>
+    internal IReadOnlyList<string> CheckNames(IReadOnlyList<string> paths, ISet<string> failed)
     {
-        _ = this.Base; // First: a new base empties the memo.
-        if (this.nameFailures is null)
+        var directory = this.Base;
+        var names = new string[paths.Count];
+        var sources = new string[paths.Count];
+        for (var index = 0; index < paths.Count; index++)
         {
-            List<string>? failures = null;
-            var first = new Dictionary<string, string>(this.sourceDocuments.Count, Helper.UnicodeNameHelper.SimpleCaseFolding);
-            Dictionary<string, List<string>>? groups = null;
-            foreach (var document in this.sourceDocuments)
-            {
-                var name = this.LogicalName(document);
-                if (!Helper.UnicodeNameHelper.IsNfc(name))
-                {
-                    (failures ??= []).Add($"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1).");
-                }
-                else if (!first.TryAdd(name, name))
-                {
-                    var key = first[name];
-                    if (!(groups ??= new(StringComparer.Ordinal)).TryGetValue(key, out var group))
-                    {
-                        groups.Add(key, group = [key]);
-                    }
-
-                    group.Add(name);
-                }
-            }
-
-            foreach (var group in groups?.Values ?? Enumerable.Empty<List<string>>())
-            {
-                var names = string.Join(", ", group.Select(static x => $"'{x}'"));
-                (failures ??= []).Add($"Module '{this.Name}': source names {names} are equal under simple case folding (IMPL 20.1).");
-            }
-
-            this.nameFailures = failures?.ToArray() ?? [];
+            names[index] = NameOf(paths[index], directory);
+            sources[index] = paths[index];
         }
 
-        return this.nameFailures;
+        // Equal names are equal text, so the order among them changes no note.
+        Array.Sort(names, sources, Helper.UnicodeNameHelper.ScalarOrder);
+        List<string> failures = [];
+        var first = new Dictionary<string, int>(names.Length, Helper.UnicodeNameHelper.SimpleCaseFolding);
+        Dictionary<int, List<int>>? groups = null;
+        for (var index = 0; index < names.Length; index++)
+        {
+            var name = names[index];
+            if (!Helper.UnicodeNameHelper.IsNfc(name))
+            {
+                // IMPL 20.1: an ill-formed name is named by its position, never echoed: no writer can encode it.
+                failures.Add(Helper.UnicodeNameHelper.IsWellFormed(name) ?
+                    $"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1)." :
+                    $"Module '{this.Name}': the name of source {index + 1} in logical declaration order is not well-formed UTF-16; logical names must be in Unicode Normalization Form C (IMPL 20.1).");
+                failed.Add(sources[index]);
+            }
+            else if (!first.TryAdd(name, index))
+            {
+                var key = first[name];
+                if (!(groups ??= new()).TryGetValue(key, out var group))
+                {
+                    groups.Add(key, group = [key]);
+                }
+
+                group.Add(index);
+            }
+        }
+
+        foreach (var group in groups?.Values ?? Enumerable.Empty<List<int>>())
+        {
+            failures.Add($"Module '{this.Name}': source names {string.Join(", ", group.Select(x => $"'{names[x]}'"))} are equal under simple case folding (IMPL 20.1).");
+            for (var index = 0; index < group.Count; index++)
+            {
+                failed.Add(sources[group[index]]);
+            }
+        }
+
+        return failures;
     }
 
     [IgnoreMember]
@@ -210,9 +222,6 @@ public sealed partial class Kotonoha
 
     [IgnoreMember]
     private Dictionary<SourceDocument, string>? names;
-
-    [IgnoreMember]
-    private string[]? nameFailures;
 
     private List<DocumentationSource>? documentationSources;
 
@@ -372,8 +381,8 @@ public sealed partial class Kotonoha
 
     /// <summary>
     /// Tokenizes and parses source documents into this source unit in logical declaration order (SPEC 6.2.1): sorted by logical name
-    /// as UTF-8 byte sequences (a stable sort: equal names, which <see cref="CheckNames"/> reports, keep their given order), after every
-    /// document added by an earlier call. A producer adds a module's ordinary sources in one call.
+    /// as UTF-8 byte sequences (a stable sort: equal names keep their given order), after every document added by an earlier call. A
+    /// producer adds a module's ordinary sources in one call.
     /// </summary>
     /// <param name="documents">The source documents to add, in any order.</param>
     /// <exception cref="ArgumentNullException"><paramref name="documents"/> or one of its documents is <see langword="null"/>.</exception>
@@ -411,7 +420,6 @@ public sealed partial class Kotonoha
         }
 
         this.sourceDocuments.Add(sourceDocument);
-        this.nameFailures = null;
     }
 
     /// <summary>Records that the parser skipped a declaration at a syntax Error, so the member set of this source unit is incomplete.</summary>
@@ -450,6 +458,15 @@ public sealed partial class Kotonoha
     // API value: Project.TryCreate never produces one), and such a base matches only paths with its exact text.
     private static string Normalize(string directory)
         => Path.IsPathFullyQualified(directory) && !directory.Contains('\0') ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) : directory;
+
+    // The logical name of a path under a base (IMPL 20.1), LogicalName's and CheckNames' one path core: a fully qualified path under the
+    // base is its remainder, any other path its own text, each with the host's separators as '/'.
+    private static string NameOf(string path, string directory)
+    {
+        var start = Checking.SourceIdentity.Under(path, directory);
+        var name = start == 0 ? path : path[start..];
+        return Path.DirectorySeparatorChar == '/' ? name : name.Replace(Path.DirectorySeparatorChar, '/');
+    }
 
     [TinyhandOnDeserializing]
     private void ResetSourceCompatibility()
@@ -508,7 +525,6 @@ public sealed partial class Kotonoha
         this.baseSource = this.Compilation.Project.Directory;
         this.baseDirectory = Normalize(this.BaseOrigin());
         this.names?.Clear();
-        this.nameFailures = null;
     }
 
     // The directory the base comes from: for the root (no Url), its project's directory, else the current directory its compilation

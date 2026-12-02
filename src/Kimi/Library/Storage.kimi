@@ -15,9 +15,10 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<ref/E during source>
 
-        /// Starts at the first of `count` elements. The caller's obligations, which the signature cannot state:
-        /// `storage` addresses them in what `source` covers, with read authority, and the function that returns this
-        /// remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` elements.
+        ///
+        /// - safety: `storage` addresses them in what `source` covers, with read authority, and the function that
+        ///   returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E during source, count: isize)
             self.storage = storage
             self.count = count
@@ -30,9 +31,10 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<uniq/E during source>
 
-        /// Transfers an exclusive borrow to `count` elements. The caller's obligations, which the signature cannot
-        /// state: `storage` addresses them in what `source` covers, with read and write authority, and the function
-        /// that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
+        /// Transfers an exclusive borrow to `count` elements.
+        ///
+        /// - safety: `storage` addresses them in what `source` covers, with read and write authority, and the function
+        ///   that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/E during source, count: isize)
             self.storage = storage
             self.count = count
@@ -84,9 +86,11 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<ref/(K, V) during source>
 
-        /// Starts at the first of `count` live entries, at `link`. The caller's obligations, which the signature cannot
-        /// state: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read authority, and
-        /// the function that returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` live entries, at `link`.
+        ///
+        /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read
+        ///   authority, and the function that returns this remainder states `source` as the parent borrow it was given
+        ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8 during source, link: isize, count: isize)
             self.storage = storage
             self.link = link
@@ -101,10 +105,11 @@ internal group Storage
         internal var count: isize
         internal let loan: Loan<uniq/(K, V) during source>
 
-        /// Starts at the first of `count` live entries, at `link`. The caller's obligations, which the signature cannot
-        /// state: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
-        /// authority, and the function that returns this remainder states `source` as the parent borrow it transfers
-        /// (SPEC 5.2.1, 15.6.3).
+        /// Starts at the first of `count` live entries, at `link`.
+        ///
+        /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
+        ///   authority, and the function that returns this remainder states `source` as the parent borrow it transfers
+        ///   (SPEC 5.2.1, 15.6.3).
         internal init(storage: raw/u8 during source, link: isize, count: isize)
             self.storage = storage
             self.link = link
@@ -123,25 +128,30 @@ internal group Storage
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryUniqRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
-    /// The component of a consumed Dictionary, which owns the slot storage and the destruction responsibility for its
-    /// unreturned entries: the last `handle.length` live entries, from `handle.head` to `handle.tail`. The storage is
-    /// read here, its current holder (SPEC 5.2.1, 5.7).
+    /// The storage of a consumed Dictionary, its `DictionaryStorage.Handle`'s words moved whole, with the slot storage
+    /// stating the keys and values it owns (SPEC 5.7), and the destruction responsibility for its unreturned entries: the
+    /// last `length` live entries, from `head` to `tail`. The storage is read here, its current holder (SPEC 5.2.1).
+    #Layout("C")
     internal struct DictionaryOwnedRemainder<K, V>
-        internal var handle: DictionaryStorage.Handle
-
-        internal init(handle: DictionaryStorage.Handle) => self.handle = handle@move
+        internal var buffer: raw/(K, V) during self
+        internal var used: isize
+        internal var capacity: isize
+        internal var length: isize
+        internal var head: isize
+        internal var tail: isize
+        internal var free: isize
 
         // Unreturned entries are destroyed in reverse insertion order, each value before its key, then the storage is
-        // released (SPEC 4.9.7).
+        // released (SPEC 4.9.7), by the routine a Dictionary's drop calls.
         drop
-            unsafe => destroyDictionary<K, V>(self.handle@raw)
+            unsafe => destroyDictionary<K, V>(self@raw@raw/DictionaryStorage.Handle)
 
     /// Transfers a Dictionary's slot storage, entries and their destruction responsibility.
     internal func ownStorage<K, V>(value: Dictionary<K, V>) -> DictionaryOwnedRemainder<K, V>
         K is Equatable
-        // Held so that the compiler does not destroy the Dictionary whose component is taken (SPEC 5.2.3).
+        // Held so that the compiler does not destroy the Dictionary whose storage is taken (SPEC 5.2.3).
         var held = InlineStorage<Dictionary<K, V>>.init(value@move)
-        unsafe => return DictionaryOwnedRemainder<K, V>.init((*(held@raw@raw/DictionaryStorage.Handle))@move)
+        unsafe => return (*(held@raw@raw/DictionaryOwnedRemainder<K, V>))@move
 
     /// Destroys the live entries a Handle holds in reverse insertion order, each value before its key, then releases
     /// its slot storage (SPEC 4.9.7, 16.3.2): the body of a Dictionary's drop glue when an entry may need cleanup,
@@ -243,13 +253,14 @@ internal group Storage
 
     /// Transfers the key and value of the first unreturned entry to their new owner and advances the owning remainder.
     internal func takeFirst<K, V>(state: uniq/DictionaryOwnedRemainder<K, V>) -> Option<(K, V)>
-        require state.handle.length > 0 else => return .None
+        require state.length > 0 else => return .None
         // `length > 0` bounds the step.
-        state.handle.length = (state.handle.length@Wrapping<isize> - 1@Wrapping<isize>)@isize
+        state.length = (state.length@Wrapping<isize> - 1@Wrapping<isize>)@isize
         unsafe
             let stride = DictionaryStorage.slotStride<K, V>()
-            let slot = state.handle.buffer + DictionaryStorage.slotOffset(state.handle.head, stride)
-            state.handle.head = (slot@raw/isize)[1]
+            let storage = state.buffer@raw/u8
+            let slot = storage + DictionaryStorage.slotOffset(state.head, stride)
+            state.head = (slot@raw/isize)[1]
             return .Some(((*DictionaryStorage.keyAt<K, V>(slot))@move, (*DictionaryStorage.valueAt<K, V>(slot))@move))
 
     /// Inline storage for one complete Type `A`, a fixed array `[N of E]` or a consumed `Array<E>`, placed at offset 0
@@ -268,6 +279,9 @@ internal group Storage
         internal var position: isize = 0
         internal var count: isize
 
+        /// Starts at the first of the `count` elements that `value` holds, and takes their destruction responsibility.
+        ///
+        /// - safety: `value` holds `count` complete values of `E` from offset 0, and nothing else owns them.
         internal init(count: isize, value: A)
             self.count = count
             self.storage = InlineStorage<A>.init(value@move)
@@ -420,7 +434,8 @@ internal group Storage
 
     /// The words a `WriteWindow` reaches through its `state`: the Fields `Text.FixedBuffer` and `Text.HeapBuffer` both
     /// begin with, in their order (`KimiLibraryShapeTest.RuntimeLayoutsAreFixed` pins them). A window owns no bytes, so
-    /// `data` states no `self`.
+    /// `data` states no `self`. `WriteWindow` writes `length` and `validated` through these words and keeps
+    /// `0 <= validated <= length <= capacity`; the buffers' bodies rely on it.
     #Layout("C")
     internal struct BufferRepr
         internal var data: raw/u8
@@ -573,8 +588,10 @@ internal group Storage
     internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)
     /// A user Writer's reservation through the adapter's dispatch word (the ErasedReserve intrinsic): its
     /// `reserve(minimum)`, then `BufferFull` for a window with `written != 0` or `remaining < minimum`, which it drops
-    /// (SPEC 22.9.4). It records nothing and reads no writer kind. The caller's obligation, which the signature cannot
-    /// state: `writer` is a user Writer's adapter, and its caller commits or drops the window before the next reservation.
+    /// (SPEC 22.9.4). It records nothing and reads no writer kind.
+    ///
+    /// - safety: `writer` is a user Writer's adapter, and its caller commits or drops the window before the next
+    ///   reservation.
     #Intrinsic("ErasedReserve")
     internal func erasedReserve(writer: uniq/Utf8Writer, minimum: isize) -> Result<WriteWindow during writer.target, BufferFull>
     /// The code of `W`'s `reserve` implementation (the ReserveDispatch intrinsic): the word a user Writer's adapter holds

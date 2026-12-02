@@ -1,7 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 // The conversions of raw pointers and raw Places (SPEC 5.2.2, 5.4, 5.5): pointer casts, Typed Null Formation, the @raw address and
-// a borrow of a raw Place.
+// a borrow of a raw Place. CheckPointerClaim owns SPEC 5.4 and 5.7's fit-or-claim decision for each admitted case of a pointer
+// conversion, on the plain and case paths.
+// Inputs: the case's operand and target Types, their raw Origins, the unsafe context and the premise proof.
+// Outputs: outside an unsafe context, RawClaim None and CheckTypeUse's record and rows; inside one, RawClaim from that walk (a
+// conversion takes its strongest case), whose raw fit FittedIntoHolder reads as outside one.
+// Must not: let a reader decide a claim from the conversion kind, the operand's written Type or the context.
 
 using Kimi.Compiler.Parsing;
 
@@ -54,44 +59,66 @@ public sealed partial class Binding
         return Complete(conversion, this.types.Pointer(stored, path.Origin));
     }
 
-    // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer. SPEC 5.7: a pointer keeps its raw
-    // Origin unless the target states one, which is a fit of the source's Origin (none for usize) outside an unsafe context and a
-    // claim, which records no relation, inside one.
-    private BoundType? CompletePointerConversion(ConversionKoto conversion, BoundType source, BoundType target)
+    // SPEC 5.4, 5.5: a pointer converts to another pointer Type or usize, and usize to a pointer, by the adaptation table's Pointer row
+    // (ExplicitAdaptationPlan.PointerOperation, CheckAdaptationCase). SPEC 5.7: a pointer keeps its raw Origin unless the target states
+    // one (CheckPointerClaim, which reads the target after the stand-ins, so only an Origin it states).
+    private BoundType? CompletePointerConversion(ConversionKoto conversion, BindingScope scope, BoundType source, BoundType target)
     {
-        if ((source.IsPointer && (target.IsPointer || ReferenceEquals(target, BoundType.USize))) ||
-            (ReferenceEquals(source, BoundType.USize) && target.IsPointer))
+        // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the target omissions for inference (13.5.1); PLAN G203 (4).
+        if (source.IsPointer && target.IsPointer && HoldsTargetOmission(target.Components[0], conversion))
         {
-            conversion.ConversionBinding = ConversionBinding.Pointer;
-
-            // SPEC 5.4: a Copy keeps the operand's Origins; a reinterpretation keeps the stand-ins for inference (13.5.1); PLAN G203 (4).
-            if (source.IsPointer && target.IsPointer && HoldsTargetStandIn(target.Components[0], conversion))
+            switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
             {
-                switch (this.NamesOperand(target.Components[0], source.Components[0], conversion))
-                {
-                    case null:
-                        return this.RecordLocated(conversion, conversion.Right.Span);
-                    case true:
-                        // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
-                        target = this.types.Rebuild(target, [source.Components[0]], null, []);
-                        break;
-                }
+                case null:
+                    return this.RecordLocated(conversion, conversion.Right.Span);
+                case true:
+                    // A Copy (SPEC 5.4): the operand's pointee under the target's raw Origin (TyCtxt.Rebuild, BU-24).
+                    target = this.types.Rebuild(target, [source.Components[0]], null, []);
+                    break;
             }
-
-            if (target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer)
-            {
-                return Complete(conversion, this.types.Pointer(target.Components[0], kept));
-            }
-
-            if (target.RawOrigin is not null && !KotoHelper.IsUnsafeContext(conversion))
-            {
-                _ = this.CheckTypeUse(this.types.Pointer(target.Components[0], source.RawOrigin), target, conversion.Left, out _);
-            }
-
-            return Complete(conversion, target);
         }
 
-        return this.RecordTypeMismatch(conversion, conversion, source, target);
+        var completed = target.RawOrigin is null && source.RawOrigin is { } kept && target.IsPointer ? this.types.Pointer(target.Components[0], kept) : target;
+        var operation = ExplicitAdaptationPlan.PointerOperation(source, completed);
+        if (operation == ConversionBinding.None)
+        {
+            return this.RecordTypeMismatch(conversion, conversion, source, target);
+        }
+
+        switch (this.CheckAdaptationCase(conversion, scope, source, target, operation, []))
+        {
+            case null:
+                throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
+            case false:
+                return Complete(conversion, null);
+        }
+
+        conversion.ConversionBinding = operation;
+        return Complete(conversion, completed);
+    }
+
+    // SPEC 5.7 Fits and claims: one admitted case of a pointer conversion whose target states a raw Origin. Outside an unsafe context
+    // no claim exists, and CheckTypeUse's one walk decides the fit or the error; inside one, the same walk (no rows, so A5 reports no
+    // claim) with the pass's raw fits answers Fit, otherwise Claim for an operand stating no raw Origin (S4 refutes it) and Unproven
+    // for one that states it. A null operand has the target's Type (PointerInput), so it fits.
+    private void CheckPointerClaim(ConversionKoto conversion, BoundType source, BoundType target)
+    {
+        var operand = source.RawOrigin;
+        if (target.RawOrigin is null)
+        {
+            return;
+        }
+
+        var fitted = this.types.Pointer(target.Components[0], operand);
+        if (!KotoHelper.IsUnsafeContext(conversion))
+        {
+            _ = this.CheckTypeUse(fitted, target, conversion.Left, OriginVariance.Covariant, out _);
+            return;
+        }
+
+        var claim = this.FitsTypeAt(fitted, target, conversion.Left, out _, this.rawFits) && !this.fitRested ? RawClaim.Fit
+            : operand is null ? RawClaim.Claim : RawClaim.Unproven;
+        conversion.RawClaim = claim > conversion.RawClaim ? claim : conversion.RawClaim;
     }
 
     // SPEC 5.2.2: a borrow of a raw Place recovers no owner or Loan. Its Origin is RawAnchor's, which fits every destination, a

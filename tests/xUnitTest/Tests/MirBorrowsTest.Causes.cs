@@ -260,7 +260,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("loop-store-v", "ls: x@uniq <- r | ls: var x = 1 <- r")]
     [InlineData("id-return-v", "ir: let local = 1 <- r")]
     [InlineData("rv-g-param", "gp: let d <- d")]
-    [InlineData("rv-g-param-i", "gp: let v <- v@ref")]
+    [InlineData("rv-g-param-i", "gp: let v <- v@ref | gp: Option<i32> <- v@ref")] // x's storage end too (PLAN G1549).
     [InlineData("r3-b1b", "keepA: q@follow = 2 | keepA: let local: i32 = 1 <- v")]
     [InlineData("rf-block-v2", "rb: let local = 1 <- r")]
     [InlineData("rf-if-v2", "ri: let local = 1 <- r")]
@@ -380,8 +380,9 @@ public sealed partial class MirBorrowsTest
 
         Assert.Equal(["merge-two-paths-v"], shared);
         // R7-O1 H: j-bad's, m-write4's and 27e4888a2ae9's derived conflicts (F-H-9's class; 27e4888a2ae9's cause is the Refuted relation
-        // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived).
-        Assert.Equal(48, causes);
+        // at the returned value since PLAN G1115, AConflictCausedOnlyByRefutedRelationsIsDerived), and rv-g-param-i's at x's storage end
+        // (PLAN G1549).
+        Assert.Equal(49, causes);
     }
 
     // PLAN G824: pair-views-slot's one run covers both views (no view decides a check: m and w lie behind references, so no Drop has a
@@ -620,7 +621,7 @@ public sealed partial class MirBorrowsTest
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(10, DerivedProblems(program).Length);
+        Assert.Equal(11, DerivedProblems(program).Length); // rv-g-param-i's two (PLAN G1549).
     }
 
     // Rule W on a program's body `shape` after the Prelude: MirOrigins.Work (Judge's and its queries' since), its classes, whether one

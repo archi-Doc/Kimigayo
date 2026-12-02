@@ -197,7 +197,8 @@ internal sealed partial class MirOrigins
         // An Equality row's edge relates the row's ends themselves, each the other direction's shorter end (BU-28): one problem (2a0-D
         // §6.3), never its value's operands; any other failed tail as Unproven(oracle, ...) splits it (the Middle's C-350 C2 (a)).
         var equality = row >= 0 && this.slice.Rows[row].Equality;
-        this.lastDirect = (equality ? this.Unproven(tail, head, site, row) : this.Unproven(oracle, tail, head, site, row))
+        var unproven = equality ? this.Unproven(tail, head, site, row) : this.Unproven(oracle, tail, head, site, row);
+        this.lastDirect = unproven
             ? (tail, head, row, this.pending.Count - 1)
             : (-1, -1, -1, -1);
     }

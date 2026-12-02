@@ -7,6 +7,7 @@ using System.Text;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 
 #pragma warning disable SA1402 // The worker protocol is one vocabulary.
@@ -459,8 +460,9 @@ internal sealed class WorkspaceCheck
         return paths.ToArray();
     }
 
-    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable,
-    // which leaves membership undetermined, so it cannot establish an implicit project.
+    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
+    // is not well-formed UTF-16 (DECISIONS R9-M12's G1624 amendment; SPEC 23.4: that name is no candidate), which leaves membership
+    // undetermined, so it cannot establish an implicit project.
     private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
     {
         var determined = true;
@@ -470,6 +472,12 @@ internal sealed class WorkspaceCheck
             {
                 foreach (var path in record.GetFiles(current, InputKey.ProjectPattern))
                 {
+                    if (!UnicodeNameHelper.IsWellFormed(path))
+                    {
+                        determined = false;
+                        continue;
+                    }
+
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }
@@ -698,7 +706,7 @@ internal sealed class WorkspaceCheck
                 var members = item.Members.ToArray();
                 var targets = item.Project.ProjectFile.Targets;
                 var productTargets = settings.AllTargets ? targets : settings.Target is { } target ? [target] :
-                    targets.Length == 1 ? [targets[0]] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
+                    item.Project.ProjectFile.SelectTarget(null).Target is { } sole ? [sole] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
                 if (productTargets.Length == 0)
                 {
                     var key = new UnitKey(path, UnitKind.Product, string.Empty);
@@ -714,7 +722,9 @@ internal sealed class WorkspaceCheck
                     plans.Add(new(key, item, path, CheckMode.Product, members));
                 }
 
-                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? string.Empty);
+                // SPEC 23.4: the Test unit takes the first product target with a row, else the first; test preparation records the
+                // selection's failure or the row's Unsupported_Kd (PLAN G1617).
+                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? productTargets[0]);
                 plans.Add(new(testKey, item, path, CheckMode.Test, members));
                 if (item.HasTestSources)
                 {
@@ -742,7 +752,7 @@ internal sealed class WorkspaceCheck
             var product = new UnitKey(document, UnitKind.Product, target);
             required.Add(product);
             plans.Add(new(product, null, document, CheckMode.Product, [document]));
-            plans.Add(new(new(document, UnitKind.Test, TargetProfile.Find(target) is not null ? target : string.Empty), null, document, CheckMode.Test, [document]));
+            plans.Add(new(new(document, UnitKind.Test, target), null, document, CheckMode.Test, [document]));
         }
 
         this.start.Post(new DerivationDone
@@ -914,13 +924,6 @@ internal sealed class WorkspaceCheck
         if (plan.Project?.Failed is { } failed)
         {
             return failed; // A failed root's unit and each earlier unit of a project that no longer loads (SPEC 23.2.3).
-        }
-
-        if (plan.Key.Target.Length == 0)
-        {
-            return plan.Mode == CheckMode.Test
-                ? CheckOutput.Blocked(DiagnosticCode.TestTargetUnavailable_Kd, plan.Display)
-                : CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, plan.Display);
         }
 
         return this.start.Runner(inputs.Snapshot, inputs, plan, source, this.start.CancellationToken);

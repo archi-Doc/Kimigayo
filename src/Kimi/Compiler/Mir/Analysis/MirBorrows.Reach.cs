@@ -222,7 +222,9 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < this.chained.Count; i++)
         {
             var holder = this.chained[i];
-            var (writable, reach, pointerHoldsMaybe) = (this.writableBy[holder] == this.closures, this.reachedBy[holder], this.Holds(state[holder], Maybe));
+            var writable = this.writableBy[holder] == this.closures;
+            var reach = this.reachedBy[holder];
+            var pointerHoldsMaybe = this.Holds(state[holder], Maybe);
             this.Queue(this.sets.At(Placed(state[holder]), reach), pointerHoldsMaybe, writable);
             if (Steps(ref this.steppedBy, Shared(state[holder]), Form(this.stepping + (writable ? 1 : 0), reach.Rested)))
             {
@@ -254,7 +256,8 @@ internal sealed partial class MirBorrows
         this.Work += this.sets.Count(set);
         foreach (var entry in this.sets.Elements(set))
         {
-            var (element, by) = (entry.Element, this.Through(pointerHoldsMaybe, entry));
+            var element = entry.Element;
+            var by = this.Through(pointerHoldsMaybe, entry);
             if (element is Escaped or Writable)
             {
                 this.Queued(Escaped, whole: false, writable && element == Writable, by);
@@ -401,7 +404,7 @@ internal sealed partial class MirBorrows
     // (TyCtxt.Holdings), which a version fixes, so the memo is cleared when the program's version changes (DECISIONS R4-M140). The
     // holder test and the walk's guard ask it of a local's Type. A local of no Type (a slot Binding failed, PLAN G1073) holds nothing and
     // a call writes nothing past it: rule W finds nothing to judge there. Its yes is the Loan answer's fail-closed projection: Deep, a part
-    // past the bound, counts (DECISIONS R4-M153); the storing rule's landing fact reads the outcome itself (MirBorrows.Storing, R7-M163).
+    // past the bound, counts (DECISIONS R4-M153).
     private bool Holds(BoundType? type, out MirWrites writes)
     {
         var known = this.HoldingOf(type);
@@ -533,8 +536,10 @@ internal sealed partial class MirBorrows
         var (limited, deeps) = (false, false);
         for (int i = 0, n = 0; i < this.targets.Count; i++)
         {
-            var (guard, pun) = (this.DeclaredGuard(i, output), this.PunGuard(this.targets[i], punned));
-            var (held, via) = (state[this.targets[i]], (byte)(ViaPast | (this.writingVia[this.targets[i]] & ViaDecided))); // At its tier.
+            var guard = this.DeclaredGuard(i, output);
+            var pun = this.PunGuard(this.targets[i], punned);
+            var held = state[this.targets[i]];
+            var via = (byte)(ViaPast | (this.writingVia[this.targets[i]] & ViaDecided)); // At its tier.
             limited |= guard == MirWrites.Limit || pun == MirWrites.Limit;
             deeps |= guard == MirWrites.Deep || pun == MirWrites.Deep;
 
@@ -577,10 +582,12 @@ internal sealed partial class MirBorrows
     // holder is punned: the layers' greatest (an undecided one over a decided one).
     private MirWrites Punned(int set, in PunKey facts)
     {
-        var (on, guard) = (!this.OffGrid(set), MirWrites.None);
+        var on = !this.OffGrid(set);
+        var guard = MirWrites.None;
         for (var j = 0; j < facts.PastCount; j++)
         {
-            var (at, reading) = (this.punPastLayers[facts.PastStart + j].Class, this.punViewTypes[facts.FirstStart + j]);
+            var at = this.punPastLayers[facts.PastStart + j].Class;
+            var reading = this.punViewTypes[facts.FirstStart + j];
             var rows = at is PastLayer.Its or PastLayer.Stated || (at == PastLayer.Borrow && types.Punnable(reading))
                 ? this.Reading(this.punPastKeys[facts.PastStart + j], facts.Fold, facts.Cases) : default;
             if (rows.Guard != MirWrites.None && this.PunnedAt(set, reading, on, rows))
@@ -701,7 +708,9 @@ internal sealed partial class MirBorrows
         var on = !this.OffGrid(set);
         for (var j = 0; j < facts.PastCount; j++)
         {
-            var (at, past, reading) = (this.punPastLayers[facts.PastStart + j].Class, this.punPastKeys[facts.PastStart + j], this.punViewTypes[facts.FirstStart + j]);
+            var at = this.punPastLayers[facts.PastStart + j].Class;
+            var past = this.punPastKeys[facts.PastStart + j];
+            var reading = this.punViewTypes[facts.FirstStart + j];
             if (at is not (PastLayer.Its or PastLayer.Borrow))
             {
                 continue;
@@ -715,7 +724,8 @@ internal sealed partial class MirBorrows
                     continue;
                 }
 
-                var (place, via) = (cases.TypeOf(this.loans[entry].Place), Reached(ViaPast | ViaDecided, this.Through(this.sets.Contains(set, Maybe), tiered)));
+                var place = cases.TypeOf(this.loans[entry].Place);
+                var via = Reached(ViaPast | ViaDecided, this.Through(this.sets.Contains(set, Maybe), tiered));
                 if (this.Designates(place, reading, on))
                 {
                     this.Node(this.loans[entry].Named, GuardRoot(this.loans[entry]), reading, key, via, output);
@@ -835,7 +845,8 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var (facts, pointerHoldsMaybe) = (this.punKeys[node.Key], this.Holds(state[node.Slot], Maybe));
+        var facts = this.punKeys[node.Key];
+        var pointerHoldsMaybe = this.Holds(state[node.Slot], Maybe);
         for (var j = 0; j < facts.PastCount; j++)
         {
             if (this.punPastLayers[facts.PastStart + j].Class is PastLayer.Its or PastLayer.Borrow)
@@ -984,12 +995,12 @@ internal sealed partial class MirBorrows
     // over the argument's own value at a hidden input key and over the state of each holder its non-shared direct Loans name at a hidden
     // key past the input key's layers. A holder reached receives nothing an input holds, only the call's own pointer (HiddenCarried) and
     // the bytes it may write (Φ_N, as Keep's targets). Only a call whose plan composes takes route 1 here (CallRetention.Composes, read
-    // in the Call that planned it): one whose writes SPEC states writes only them, and an unplanned call none A5 follows (no
-    // CallRetention, or the Limit), as Keep runs only over a plan's outputs. Where the plan has an output, Keep's walk takes route 1 at
-    // every hidden key (ReadAt).
-    private void CarriedInput(ulong[] state, int value, int index)
+    // in the plan it is given: the Call's own, or a composed drop's row, MirBorrows.Destructions' Compose): one whose writes SPEC states
+    // writes only them, and an unplanned call none A5 follows (no CallRetention, or the Limit), as Keep runs only over a plan's outputs.
+    // Where the plan has an output, Keep's walk takes route 1 at every hidden key (ReadAt).
+    private void CarriedInput(ulong[] state, int value, int index, CallRetention? plan)
     {
-        this.walkComposes = this.planned is { Composes: true };
+        this.walkComposes = plan is { Composes: true };
         if (!this.walkComposes)
         {
             return;
@@ -1053,8 +1064,10 @@ internal sealed partial class MirBorrows
     private void ReadPart(int part, in (int Slot, int Root, BoundType Type, int Key, byte Via) node, bool pointerHoldsMaybe, int layer, bool readOn, OutputRetention output)
     {
         var facts = this.punKeys[node.Key];
-        var (type, raw, past, fold) = (this.punViewTypes[facts.FirstStart + layer], this.punPastLayers[facts.PastStart + layer].Class != PastLayer.Borrow,
-            this.punPastKeys[facts.PastStart + layer], facts.Fold);
+        var type = this.punViewTypes[facts.FirstStart + layer];
+        var raw = this.punPastLayers[facts.PastStart + layer].Class != PastLayer.Borrow;
+        var past = this.punPastKeys[facts.PastStart + layer];
+        var fold = facts.Fold;
         var key = part == 0 ? -1 : this.Key(past, fold, facts.Cases);
         if (part == 0 || !Reads(this.nodeParts, (part, key), node.Via))
         {
@@ -1064,7 +1077,8 @@ internal sealed partial class MirBorrows
         this.Work += this.sets.Count(part);
         foreach (var tiered in this.sets.Elements(part))
         {
-            var (element, entry) = (tiered.Element, (node.Via & ViaDecided) != 0 ? tiered : new(tiered.Element, true)); // At the node's tier.
+            var element = tiered.Element;
+            var entry = (node.Via & ViaDecided) != 0 ? tiered : new(tiered.Element, true); // At the node's tier.
             if (element == Writable)
             {
                 this.Written(Escaped, -1, Reached(node.Via, entry), this.KeptEntry(past, output));
@@ -1077,7 +1091,8 @@ internal sealed partial class MirBorrows
                     continue;
                 }
 
-                var (place, via) = (cases.TypeOf(loan.Place), Reached(ViaPast | ViaDecided, this.Through(pointerHoldsMaybe, entry)));
+                var place = cases.TypeOf(loan.Place);
+                var via = Reached(ViaPast | ViaDecided, this.Through(pointerHoldsMaybe, entry));
                 if (this.Designates(place, type, true))
                 {
                     this.Written(loan.Named, GuardRoot(loan), Reached(node.Via, entry), this.EntryName(past, output));
@@ -1221,7 +1236,8 @@ internal sealed partial class MirBorrows
         this.Work += this.sets.Count(set);
         foreach (var entry in this.sets.Elements(set))
         {
-            var (element, reached) = (entry.Element, Reached(via, entry));
+            var element = entry.Element;
+            var reached = Reached(via, entry);
             if (element == Writable)
             {
                 this.Written(Escaped, -1, reached, null);

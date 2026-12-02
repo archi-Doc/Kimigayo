@@ -60,100 +60,100 @@ defaulttemplate run#1 @71
       _0 = move _2 as () -> i32 (Erasure) proven @71
       StorageDead(_2) @71
       return @71
-defaulttemplate halt#1 @124
-  _0: i32 return @121
-  _1: ref/i32 arg n (PreparedInput) @122
+defaulttemplate halt#1 @125
+  _0: i32 return @122
+  _1: ref/i32 arg n (PreparedInput) @123
   bb0:
-    * _0 = intrinsic Abort(const "halt") -> ! check bb1 @124
+    * _0 = intrinsic Abort(const "halt") -> ! check bb1 @125
   bb1:
-      unreachable check bb2 @124
+      unreachable check bb2 @125
   bb2:
-      return @124
-defaulttemplate evaluate#1 @139
-  _0: i32 return @135
-  _1: ref/T arg sample (PreparedInput) @137
-  _2: Option<T> var pending @142 s1
-  _3: Never temp @150 s1
-  _4: Option<T> temp (Subject) @151 s1
-  _5: isize temp @154 s1
-  _6: T var value @158 s2
-  _7: i32 temp (Result) @140
-  _8: isize temp @162 s1
-  s1: lexical in s0 @141
-  s2: lexical in s1 @154
-  s3: lexical in s1 @162
+      return @125
+defaulttemplate evaluate#1 @140
+  _0: i32 return @136
+  _1: ref/T arg sample (PreparedInput) @138
+  _2: Option<T> var pending @143 s1
+  _3: Never temp @151 s1
+  _4: Option<T> temp (Subject) @152 s1
+  _5: isize temp @155 s1
+  _6: T var value @159 s2
+  _7: i32 temp (Result) @141
+  _8: isize temp @163 s1
+  s1: lexical in s0 @142
+  s2: lexical in s1 @155
+  s3: lexical in s1 @163
   bb0:
-      StorageLive(_2) @142 s1
-    * _2 = Adt case 1(): Option<T> @148 s1
-      StorageLive(_3) @150 s1
-      StorageLive(_4) @151 s1
-    * _4 = move _2 @152 s1
-      StorageLive(_5) @154 s1
-      _5 = discriminant(_4) @154 s1
-      switch copy _5 [0: bb4, otherwise: bb3] @154 s1
+      StorageLive(_2) @143 s1
+    * _2 = Adt case 1(): Option<T> @149 s1
+      StorageLive(_3) @151 s1
+      StorageLive(_4) @152 s1
+    * _4 = move _2 @153 s1
+      StorageLive(_5) @155 s1
+      _5 = discriminant(_4) @155 s1
+      switch copy _5 [0: bb4, otherwise: bb3] @155 s1
   bb1:
-      return @139
+      return @140
   bb2:
-      StorageDead(_8) @162 s1
-      StorageDead(_5) @154 s1
-      drop _4 -> bb21 [open ((_ as case 0) open (.0 elide))] @151 s1
+      StorageDead(_8) @163 s1
+      StorageDead(_5) @155 s1
+      drop _4 -> bb21 [open ((_ as case 0) open (.0 elide))] @152 s1
   bb3:
-      StorageLive(_8) @162 s1
-      _8 = discriminant(_4) @162 s1
-      switch copy _8 [1: bb17, otherwise: bb16] @162 s1
+      StorageLive(_8) @163 s1
+      _8 = discriminant(_4) @163 s1
+      switch copy _8 [1: bb17, otherwise: bb16] @163 s1
   bb4:
-      StorageLive(_6) @158 s2
-      _6 = move (_4 as case 0).0 @158 s2
-    * goto bb13 check bb14 @160 s2
+      StorageLive(_6) @159 s2
+      _6 = move (_4 as case 0).0 @159 s2
+    * goto bb13 check bb14 @161 s2
   bb5:
-      _0 = move _7 @140
-      goto bb1 @140
+      _0 = move _7 @141
+      goto bb1 @141
   bb6:
-      drop _2 -> bb7 [elide] @142 s1
+      drop _2 -> bb7 [elide] @143 s1
   bb7:
-      StorageDead(_2) @142 s1
-      goto bb5 @135
+      StorageDead(_2) @143 s1
+      goto bb5 @136
   bb8:
-      StorageDead(_3) @150 s1
-      goto bb6 @135
+      StorageDead(_3) @151 s1
+      goto bb6 @136
   bb9:
-      StorageDead(_5) @154 s1
-      drop _4 -> bb10 [open ((_ as case 0) open (.0 elide))] @151 s1
+      StorageDead(_5) @155 s1
+      drop _4 -> bb10 [open ((_ as case 0) open (.0 elide))] @152 s1
   bb10:
-      StorageDead(_4) @151 s1
-      goto bb8 @135
+      StorageDead(_4) @152 s1
+      goto bb8 @136
   bb11:
-      drop _6 -> bb12 [keep] @158 s2
+      drop _6 -> bb12 [keep] @159 s2
   bb12:
-      StorageDead(_6) @158 s2
-      goto bb9 @135
+      StorageDead(_6) @159 s2
+      goto bb9 @136
   bb13:
-      _7 = const 1_i32 @160 s2
-      goto bb11 @160 s2
+      _7 = const 1_i32 @161 s2
+      goto bb11 @161 s2
   bb14:
-      drop _6 -> bb15 [keep] @158 s2
+      drop _6 -> bb15 [keep] @159 s2
   bb15:
-      StorageDead(_6) @158 s2
-      unreachable check bb2 @160 s1
+      StorageDead(_6) @159 s2
+      unreachable check bb2 @161 s1
   bb16:
-      unreachable @150 s1
+      unreachable @151 s1
   bb17:
-    * goto bb19 check bb20 @165 s3
+    * goto bb19 check bb20 @166 s3
   bb18:
-      StorageDead(_8) @162 s1
-      goto bb9 @135
+      StorageDead(_8) @163 s1
+      goto bb9 @136
   bb19:
-      _7 = const 0_i32 @165 s3
-      goto bb18 @165 s3
+      _7 = const 0_i32 @166 s3
+      goto bb18 @166 s3
   bb20:
-      unreachable check bb2 @165 s1
+      unreachable check bb2 @166 s1
   bb21:
-      StorageDead(_4) @151 s1
-      StorageDead(_3) @150 s1
-      drop _2 -> bb22 [elide] @142 s1
+      StorageDead(_4) @152 s1
+      StorageDead(_3) @151 s1
+      drop _2 -> bb22 [elide] @143 s1
   bb22:
-      StorageDead(_2) @142 s1
-      unreachable @141
+      StorageDead(_2) @143 s1
+      unreachable @142
 fn init @6
   _0: Box return (Receiver) @6
   _1: i32 arg size @7
@@ -172,6 +172,7 @@ fn init @6
       _2 = const () @8
       FakeRead(_0) @6
       StorageDead(_2) @8
+      StorageDead(_1) @7
       return @8
 fn grow @13
   _0: i32 return @19
@@ -179,6 +180,8 @@ fn grow @13
   _2: i32 arg by @15
   bb0:
     * _0 = Add(copy (*_1).0, copy _2) @20
+      StorageDead(_2) @15
+      StorageDead(_1) @14
       return @20
 fn top-level#0 @25
   _0: () return @25
@@ -192,6 +195,8 @@ fn scale @27
   _2: i32 arg factor @29
   bb0:
     * _0 = Mul(copy _1, copy _2) @34
+      StorageDead(_2) @29
+      StorageDead(_1) @28
       return @34
 fn pick @37
   _0: T return @45
@@ -213,8 +218,10 @@ fn pick @37
   bb3:
       drop _2 -> bb4 [keep] @43
   bb4:
+      StorageDead(_2) @43
       drop _1 -> bb5 [keep] @42
   bb5:
+      StorageDead(_1) @42
       goto bb2 @37
   bb6:
       drop _3 -> bb7 [elide] @48 s1
@@ -231,8 +238,10 @@ fn pick @37
       StorageDead(_3) @48 s1
       drop _2 -> bb11 [keep] @43
   bb11:
+      StorageDead(_2) @43
       drop _1 -> bb12 [keep] @42
   bb12:
+      StorageDead(_1) @42
       unreachable @46
 fn count @49
   _0: i32 return @64
@@ -240,432 +249,445 @@ fn count @49
   _2: i32 arg value @51
   bb0:
     * _0 = copy _2 @65
+      StorageDead(_2) @51
+      StorageDead(_1) @50
       return @65
 fn run @66
-  _0: i32 return @76
+  _0: i32 return @77
   _1: i32 arg n @67
   _2: () -> i32 arg action @68
-  _3: ref/() -> i32 temp @78
+  _3: ref/() -> i32 temp @79
   bb0:
-      StorageLive(_3) @78
-    * _3 = &_2: ref/() -> i32 @78
-      _0 = value const type () -> i32 move _3() -> bb1 @77
+      StorageLive(_3) @79
+    * _3 = &_2: ref/() -> i32 @79
+      _0 = value const type () -> i32 move _3() -> bb1 @78
   bb1:
-      StorageDead(_3) @78
+      StorageDead(_3) @79
       drop _2 -> bb2 [keep] @68
   bb2:
-      return @77
+      StorageDead(_2) @68
+      StorageDead(_1) @67
+      return @78
 closure @71
-  _0: i32 return @72
+  _0: i32 return @73
   _1: ref/closure () -> i32 arg @71
   bb0:
-    * _0 = Add(copy (*_1).0, const 1_i32) @73
-      return @73
-fn use @79
-  _0: i32 return @81
-  _1: Box arg box @80
-  _2: i32 var a @83 s1
-  _3: i32 temp (PendingSlot) @87 s1
-  _4: i32 temp factor (PendingSlot) @85 s1
-  _5: ref/i32 temp @85 s1
-  _6: i32 var b @88 s1
-  _7: i32 temp (PendingSlot) @92 s1
-  _8: i32 temp b (PendingSlot) @90 s1
-  _9: ref/i32 temp @90 s1
-  _10: bool var c @93 s1
-  _11: bool temp (PendingSlot) @97 s1
-  _12: bool temp b (PendingSlot) @95 s1
-  _13: ref/bool temp @95 s1
-  _14: i32 var d @98 s1
-  _15: i32 temp (PendingSlot) @102 s1
-  _16: i32 temp value (PendingSlot) @100 s1
-  _17: ref/i32 temp @100 s1
-  _18: i32 var e @103 s1
-  _19: i32 temp (PendingSlot) @107 s1
-  _20: () -> i32 temp action (PendingSlot) @105 s1
-  _21: ref/i32 temp @105 s1
+    * _0 = Add(copy (*_1).0, const 1_i32) @74
+      StorageDead(_1) @71
+      return @74
+fn use @80
+  _0: i32 return @82
+  _1: Box arg box @81
+  _2: i32 var a @84 s1
+  _3: i32 temp (PendingSlot) @88 s1
+  _4: i32 temp factor (PendingSlot) @86 s1
+  _5: ref/i32 temp @86 s1
+  _6: i32 var b @89 s1
+  _7: i32 temp (PendingSlot) @93 s1
+  _8: i32 temp b (PendingSlot) @91 s1
+  _9: ref/i32 temp @91 s1
+  _10: bool var c @94 s1
+  _11: bool temp (PendingSlot) @98 s1
+  _12: bool temp b (PendingSlot) @96 s1
+  _13: ref/bool temp @96 s1
+  _14: i32 var d @99 s1
+  _15: i32 temp (PendingSlot) @103 s1
+  _16: i32 temp value (PendingSlot) @101 s1
+  _17: ref/i32 temp @101 s1
+  _18: i32 var e @104 s1
+  _19: i32 temp (PendingSlot) @108 s1
+  _20: () -> i32 temp action (PendingSlot) @106 s1
+  _21: ref/i32 temp @106 s1
   _22: closure () -> i32 temp @71 s5
-  _23: i32 temp @109 s1
-  _24: i32 temp @110 s1
-  _25: i32 temp @111 s1
-  _26: i32 temp @112 s1
-  _27: i32 temp @117 s1
-  _28: ref/Box temp (PendingSlot) @119 s1
-  _29: i32 temp by (PendingSlot) @117 s1
-  _30: ref/ref/Box temp @117 s1
-  _31: i32 temp (Result) @79
-  s1: lexical in s0 @82
-  s2: inlined in s1 @85
-  s3: inlined in s1 @90
-  s4: inlined in s1 @95
-  s5: inlined in s1 @105
-  s6: inlined in s1 @117
+  _23: i32 temp @110 s1
+  _24: i32 temp @111 s1
+  _25: i32 temp @112 s1
+  _26: i32 temp @113 s1
+  _27: i32 temp @118 s1
+  _28: ref/Box temp (PendingSlot) @120 s1
+  _29: i32 temp by (PendingSlot) @118 s1
+  _30: ref/ref/Box temp @118 s1
+  _31: i32 temp (Result) @80
+  s1: lexical in s0 @83
+  s2: inlined in s1 @86
+  s3: inlined in s1 @91
+  s4: inlined in s1 @96
+  s5: inlined in s1 @106
+  s6: inlined in s1 @118
   bb0:
-      StorageLive(_2) @83 s1
-      StorageLive(_3) @87 s1
-    * _3 = const 3_i32 @87 s1
-      StorageLive(_4) @85 s1
-      StorageLive(_5) @85 s1
-      _5 = &_3: ref/i32 @85 s1
+      StorageLive(_2) @84 s1
+      StorageLive(_3) @88 s1
+    * _3 = const 3_i32 @88 s1
+      StorageLive(_4) @86 s1
+      StorageLive(_5) @86 s1
+      _5 = &_3: ref/i32 @86 s1
     * _4 = Add(copy (*_5), const 1_i32) @30 s2
       goto bb1 @30 s2
   bb1:
-      _2 = scale(move _3, move _4) -> bb2 @85 s1
+      _2 = scale(move _3, move _4) -> bb2 @86 s1
   bb2:
-      StorageDead(_5) @85 s1
-      StorageDead(_4) @85 s1
-      StorageDead(_3) @87 s1
-      StorageLive(_6) @88 s1
-      StorageLive(_7) @92 s1
-    * _7 = const 1_i32 @92 s1
-      StorageLive(_8) @90 s1
-      StorageLive(_9) @90 s1
-      _9 = &_7: ref/i32 @90 s1
+      StorageDead(_5) @86 s1
+      StorageDead(_4) @86 s1
+      StorageDead(_3) @88 s1
+      StorageLive(_6) @89 s1
+      StorageLive(_7) @93 s1
+    * _7 = const 1_i32 @93 s1
+      StorageLive(_8) @91 s1
+      StorageLive(_9) @91 s1
+      _9 = &_7: ref/i32 @91 s1
     * _8 = copy (*_9) @44 s3
       goto bb3 @44 s3
   bb3:
-      _6 = pick<i32>(move _7, move _8) -> bb4 @90 s1
+      _6 = pick<i32>(move _7, move _8) -> bb4 @91 s1
   bb4:
-      StorageDead(_9) @90 s1
-      StorageDead(_8) @90 s1
-      StorageDead(_7) @92 s1
-      StorageLive(_10) @93 s1
-      StorageLive(_11) @97 s1
-    * _11 = const true @97 s1
-      StorageLive(_12) @95 s1
-      StorageLive(_13) @95 s1
-      _13 = &_11: ref/bool @95 s1
+      StorageDead(_9) @91 s1
+      StorageDead(_8) @91 s1
+      StorageDead(_7) @93 s1
+      StorageLive(_10) @94 s1
+      StorageLive(_11) @98 s1
+    * _11 = const true @98 s1
+      StorageLive(_12) @96 s1
+      StorageLive(_13) @96 s1
+      _13 = &_11: ref/bool @96 s1
     * _12 = copy (*_13) @44 s4
       goto bb5 @44 s4
   bb5:
-      _10 = pick<bool>(move _11, move _12) -> bb6 @95 s1
+      _10 = pick<bool>(move _11, move _12) -> bb6 @96 s1
   bb6:
-      StorageDead(_13) @95 s1
-      StorageDead(_12) @95 s1
-      StorageDead(_11) @97 s1
-      StorageLive(_14) @98 s1
-      StorageLive(_15) @102 s1
-    * _15 = const 3_i32 @102 s1
-      StorageLive(_16) @100 s1
-      StorageLive(_17) @100 s1
-      _17 = &_15: ref/i32 @100 s1
-      _16 = count#1(move _17) -> bb7 @100 s1
+      StorageDead(_13) @96 s1
+      StorageDead(_12) @96 s1
+      StorageDead(_11) @98 s1
+      StorageLive(_14) @99 s1
+      StorageLive(_15) @103 s1
+    * _15 = const 3_i32 @103 s1
+      StorageLive(_16) @101 s1
+      StorageLive(_17) @101 s1
+      _17 = &_15: ref/i32 @101 s1
+      _16 = count#1(move _17) -> bb7 @101 s1
   bb7:
-      _14 = count(move _15, move _16) -> bb8 @100 s1
+      _14 = count(move _15, move _16) -> bb8 @101 s1
   bb8:
-      StorageDead(_17) @100 s1
-      StorageDead(_16) @100 s1
-      StorageDead(_15) @102 s1
-      StorageLive(_18) @103 s1
-      StorageLive(_19) @107 s1
-    * _19 = const 2_i32 @107 s1
-      StorageLive(_20) @105 s1
-      StorageLive(_21) @105 s1
-      _21 = &_19: ref/i32 @105 s1
+      StorageDead(_17) @101 s1
+      StorageDead(_16) @101 s1
+      StorageDead(_15) @103 s1
+      StorageLive(_18) @104 s1
+      StorageLive(_19) @108 s1
+    * _19 = const 2_i32 @108 s1
+      StorageLive(_20) @106 s1
+      StorageLive(_21) @106 s1
+      _21 = &_19: ref/i32 @106 s1
       StorageLive(_22) @71 s5
     * _22 = Closure(copy (*_21)): closure () -> i32 @71 s5
       _20 = move _22 as () -> i32 (Erasure) proven @71 s5
       StorageDead(_22) @71 s5
       goto bb9 @71 s5
   bb9:
-      _18 = run(move _19, move _20) -> bb10 @105 s1
+      _18 = run(move _19, move _20) -> bb10 @106 s1
   bb10:
-      drop _20 -> bb11 [elide] @105 s1
+      drop _20 -> bb11 [elide] @106 s1
   bb11:
-      StorageDead(_21) @105 s1
-      StorageDead(_20) @105 s1
-      StorageDead(_19) @107 s1
-      StorageLive(_23) @109 s1
-      StorageLive(_24) @110 s1
-      StorageLive(_25) @111 s1
-      StorageLive(_26) @112 s1
-    * _26 = Add(copy _2, copy _6) @112 s1
-      _25 = Add(move _26, copy _14) @111 s1
-      _24 = Add(move _25, copy _18) @110 s1
-      StorageLive(_27) @117 s1
-      StorageLive(_28) @119 s1
-      _28 = &_1: ref/Box @119 s1
-      StorageLive(_29) @117 s1
-      StorageLive(_30) @117 s1
-      _30 = &_28: ref/ref/Box @117 s1
+      StorageDead(_21) @106 s1
+      StorageDead(_20) @106 s1
+      StorageDead(_19) @108 s1
+      StorageLive(_23) @110 s1
+      StorageLive(_24) @111 s1
+      StorageLive(_25) @112 s1
+      StorageLive(_26) @113 s1
+    * _26 = Add(copy _2, copy _6) @113 s1
+      _25 = Add(move _26, copy _14) @112 s1
+      _24 = Add(move _25, copy _18) @111 s1
+      StorageLive(_27) @118 s1
+      StorageLive(_28) @120 s1
+      _28 = &_1: ref/Box @120 s1
+      StorageLive(_29) @118 s1
+      StorageLive(_30) @118 s1
+      _30 = &_28: ref/ref/Box @118 s1
     * _29 = copy (*(*_30)).0 @16 s6
       goto bb12 @16 s6
   bb12:
-      _27 = grow(move _28, move _29) -> bb13 @117 s1
+      _27 = grow(move _28, move _29) -> bb13 @118 s1
   bb13:
-      _23 = Add(move _24, move _27) @109 s1
-      goto bb18 check bb19 @108 s1
+      _23 = Add(move _24, move _27) @110 s1
+      goto bb19 check bb20 @109 s1
   bb14:
-      return @79
+      return @80
   bb15:
-      _0 = move _31 @79
-      goto bb14 @79
+      _0 = move _31 @80
+      goto bb14 @80
   bb16:
-      StorageDead(_18) @103 s1
-      StorageDead(_14) @98 s1
-      StorageDead(_10) @93 s1
-      StorageDead(_6) @88 s1
-      StorageDead(_2) @83 s1
-      goto bb15 @79
+      StorageDead(_1) @81
+      goto bb15 @80
   bb17:
-      StorageDead(_30) @117 s1
-      StorageDead(_29) @117 s1
-      StorageDead(_28) @119 s1
-      StorageDead(_27) @117 s1
-      StorageDead(_26) @112 s1
-      StorageDead(_25) @111 s1
-      StorageDead(_24) @110 s1
-      StorageDead(_23) @109 s1
-      goto bb16 @79
+      StorageDead(_18) @104 s1
+      StorageDead(_14) @99 s1
+      StorageDead(_10) @94 s1
+      StorageDead(_6) @89 s1
+      StorageDead(_2) @84 s1
+      goto bb16 @80
   bb18:
-      _31 = move _23 @108 s1
-      goto bb17 @108 s1
+      StorageDead(_30) @118 s1
+      StorageDead(_29) @118 s1
+      StorageDead(_28) @120 s1
+      StorageDead(_27) @118 s1
+      StorageDead(_26) @113 s1
+      StorageDead(_25) @112 s1
+      StorageDead(_24) @111 s1
+      StorageDead(_23) @110 s1
+      goto bb17 @80
   bb19:
-      StorageDead(_30) @117 s1
-      StorageDead(_29) @117 s1
-      StorageDead(_28) @119 s1
-      StorageDead(_27) @117 s1
-      StorageDead(_26) @112 s1
-      StorageDead(_25) @111 s1
-      StorageDead(_24) @110 s1
-      StorageDead(_23) @109 s1
-      StorageDead(_18) @103 s1
-      StorageDead(_14) @98 s1
-      StorageDead(_10) @93 s1
-      StorageDead(_6) @88 s1
-      StorageDead(_2) @83 s1
-      unreachable @82
-fn halt @121
-  _0: i32 return @128
-  _1: i32 arg n @122
-  _2: i32 arg value @123
-  bb0:
-    * _0 = copy _2 @129
-      return @129
-fn stopped @130
-  _0: i32 return @131
-  _1: i32 temp (PendingSlot) @134
-  _2: i32 temp value (PendingSlot) @132
-  s1: inlined in s0 @132
-  bb0:
-      StorageLive(_1) @134
-    * _1 = const 1_i32 @134
-      StorageLive(_2) @132
-    * _2 = intrinsic Abort(const "halt") -> ! check bb2 @124 s1
-  bb1:
-      _0 = halt(move _1, move _2) -> bb4 @132
-  bb2:
-      unreachable check bb3 @124 s1
-  bb3:
-      goto bb1 @124 s1
-  bb4:
-      StorageDead(_2) @132
-      StorageDead(_1) @134
-      unreachable @132
-fn evaluate @135
-  _0: i32 return @167
-  _1: T arg sample @137
-  _2: i32 arg marker @138
-  bb0:
-    * _0 = copy _2 @168
-      drop _1 -> bb1 [keep] @137
-  bb1:
-      return @168
-fn replicas @169
-  _0: () return @169
-  _1: i32 var a @171 s1
-  _2: string temp (PendingSlot) @175 s1
-  _3: i32 temp marker (PendingSlot) @173 s1
-  _4: Option<string> var pending @142 s3
-  _5: Never temp @150 s3
-  _6: Option<string> temp (Subject) @151 s3
-  _7: isize temp @154 s3
-  _8: string var value @158 s4
-  _9: i32 temp @140 s2
-  _10: isize temp @162 s3
-  _11: i32 var b @176 s1
-  _12: i32 temp (PendingSlot) @180 s1
-  _13: i32 temp marker (PendingSlot) @178 s1
-  _14: Option<i32> var pending @142 s7
-  _15: Never temp @150 s7
-  _16: Option<i32> temp (Subject) @151 s7
-  _17: isize temp @154 s7
-  _18: i32 var value @158 s8
-  _19: i32 temp @140 s6
-  _20: isize temp @162 s7
-  s1: lexical in s0 @170
-  s2: inlined in s1 @173
-  s3: lexical in s2 @141
-  s4: lexical in s3 @154
-  s5: lexical in s3 @162
-  s6: inlined in s1 @178
-  s7: lexical in s6 @141
-  s8: lexical in s7 @154
-  s9: lexical in s7 @162
-  bb0:
-      StorageLive(_1) @171 s1
-      StorageLive(_2) @175 s1
-    * _2 = const "held" @175 s1
-      StorageLive(_3) @173 s1
-      StorageLive(_4) @142 s3
-    * _4 = Adt case 1(): Option<string> @148 s3
-      StorageLive(_5) @150 s3
-      StorageLive(_6) @151 s3
-    * _6 = move _4 @152 s3
-      StorageLive(_7) @154 s3
-      _7 = discriminant(_6) @154 s3
-      switch copy _7 [0: bb5, otherwise: bb4] @154 s3
-  bb1:
-      _1 = evaluate<string>(move _2, move _3) -> bb24 @173 s1
-  bb2:
-      goto bb1 @139 s2
-  bb3:
-      StorageDead(_10) @162 s3
-      StorageDead(_7) @154 s3
-      drop _6 -> bb22 [open ((_ as case 0) open (.0 elide))] @151 s3
-  bb4:
-      StorageLive(_10) @162 s3
-      _10 = discriminant(_6) @162 s3
-      switch copy _10 [1: bb18, otherwise: bb17] @162 s3
-  bb5:
-      StorageLive(_8) @158 s4
-      _8 = move (_6 as case 0).0 @158 s4
-    * goto bb14 check bb15 @160 s4
-  bb6:
-      _3 = move _9 @140 s2
-      goto bb2 @140 s2
-  bb7:
-      drop _4 -> bb8 [elide] @142 s3
-  bb8:
-      StorageDead(_4) @142 s3
-      goto bb6 @135 s2
-  bb9:
-      StorageDead(_5) @150 s3
-      goto bb7 @135 s2
-  bb10:
-      StorageDead(_7) @154 s3
-      drop _6 -> bb11 [open ((_ as case 0) open (.0 elide))] @151 s3
-  bb11:
-      StorageDead(_6) @151 s3
-      goto bb9 @135 s2
-  bb12:
-      drop _8 -> bb13 [keep] @158 s4
-  bb13:
-      StorageDead(_8) @158 s4
-      goto bb10 @135 s2
-  bb14:
-      _9 = const 1_i32 @160 s4
-      goto bb12 @160 s4
-  bb15:
-      drop _8 -> bb16 [keep] @158 s4
-  bb16:
-      StorageDead(_8) @158 s4
-      unreachable check bb3 @160 s3
-  bb17:
-      unreachable @150 s3
-  bb18:
-    * goto bb20 check bb21 @165 s5
-  bb19:
-      StorageDead(_10) @162 s3
-      goto bb10 @135 s2
+      _31 = move _23 @109 s1
+      goto bb18 @109 s1
   bb20:
-      _9 = const 0_i32 @165 s5
-      goto bb19 @165 s5
+      StorageDead(_30) @118 s1
+      StorageDead(_29) @118 s1
+      StorageDead(_28) @120 s1
+      StorageDead(_27) @118 s1
+      StorageDead(_26) @113 s1
+      StorageDead(_25) @112 s1
+      StorageDead(_24) @111 s1
+      StorageDead(_23) @110 s1
+      StorageDead(_18) @104 s1
+      StorageDead(_14) @99 s1
+      StorageDead(_10) @94 s1
+      StorageDead(_6) @89 s1
+      StorageDead(_2) @84 s1
+      StorageDead(_1) @81
+      unreachable @83
+fn halt @122
+  _0: i32 return @129
+  _1: i32 arg n @123
+  _2: i32 arg value @124
+  bb0:
+    * _0 = copy _2 @130
+      StorageDead(_2) @124
+      StorageDead(_1) @123
+      return @130
+fn stopped @131
+  _0: i32 return @132
+  _1: i32 temp (PendingSlot) @135
+  _2: i32 temp value (PendingSlot) @133
+  s1: inlined in s0 @133
+  bb0:
+      StorageLive(_1) @135
+    * _1 = const 1_i32 @135
+      StorageLive(_2) @133
+    * _2 = intrinsic Abort(const "halt") -> ! check bb2 @125 s1
+  bb1:
+      _0 = halt(move _1, move _2) -> bb4 @133
+  bb2:
+      unreachable check bb3 @125 s1
+  bb3:
+      goto bb1 @125 s1
+  bb4:
+      StorageDead(_2) @133
+      StorageDead(_1) @135
+      unreachable @133
+fn evaluate @136
+  _0: i32 return @168
+  _1: T arg sample @138
+  _2: i32 arg marker @139
+  bb0:
+    * _0 = copy _2 @169
+      StorageDead(_2) @139
+      drop _1 -> bb1 [keep] @138
+  bb1:
+      StorageDead(_1) @138
+      return @169
+fn replicas @170
+  _0: () return @170
+  _1: i32 var a @172 s1
+  _2: string temp (PendingSlot) @176 s1
+  _3: i32 temp marker (PendingSlot) @174 s1
+  _4: Option<string> var pending @143 s3
+  _5: Never temp @151 s3
+  _6: Option<string> temp (Subject) @152 s3
+  _7: isize temp @155 s3
+  _8: string var value @159 s4
+  _9: i32 temp @141 s2
+  _10: isize temp @163 s3
+  _11: i32 var b @177 s1
+  _12: i32 temp (PendingSlot) @181 s1
+  _13: i32 temp marker (PendingSlot) @179 s1
+  _14: Option<i32> var pending @143 s7
+  _15: Never temp @151 s7
+  _16: Option<i32> temp (Subject) @152 s7
+  _17: isize temp @155 s7
+  _18: i32 var value @159 s8
+  _19: i32 temp @141 s6
+  _20: isize temp @163 s7
+  s1: lexical in s0 @171
+  s2: inlined in s1 @174
+  s3: lexical in s2 @142
+  s4: lexical in s3 @155
+  s5: lexical in s3 @163
+  s6: inlined in s1 @179
+  s7: lexical in s6 @142
+  s8: lexical in s7 @155
+  s9: lexical in s7 @163
+  bb0:
+      StorageLive(_1) @172 s1
+      StorageLive(_2) @176 s1
+    * _2 = const "held" @176 s1
+      StorageLive(_3) @174 s1
+      StorageLive(_4) @143 s3
+    * _4 = Adt case 1(): Option<string> @149 s3
+      StorageLive(_5) @151 s3
+      StorageLive(_6) @152 s3
+    * _6 = move _4 @153 s3
+      StorageLive(_7) @155 s3
+      _7 = discriminant(_6) @155 s3
+      switch copy _7 [0: bb5, otherwise: bb4] @155 s3
+  bb1:
+      _1 = evaluate<string>(move _2, move _3) -> bb24 @174 s1
+  bb2:
+      goto bb1 @140 s2
+  bb3:
+      StorageDead(_10) @163 s3
+      StorageDead(_7) @155 s3
+      drop _6 -> bb22 [open ((_ as case 0) open (.0 elide))] @152 s3
+  bb4:
+      StorageLive(_10) @163 s3
+      _10 = discriminant(_6) @163 s3
+      switch copy _10 [1: bb18, otherwise: bb17] @163 s3
+  bb5:
+      StorageLive(_8) @159 s4
+      _8 = move (_6 as case 0).0 @159 s4
+    * goto bb14 check bb15 @161 s4
+  bb6:
+      _3 = move _9 @141 s2
+      goto bb2 @141 s2
+  bb7:
+      drop _4 -> bb8 [elide] @143 s3
+  bb8:
+      StorageDead(_4) @143 s3
+      goto bb6 @136 s2
+  bb9:
+      StorageDead(_5) @151 s3
+      goto bb7 @136 s2
+  bb10:
+      StorageDead(_7) @155 s3
+      drop _6 -> bb11 [open ((_ as case 0) open (.0 elide))] @152 s3
+  bb11:
+      StorageDead(_6) @152 s3
+      goto bb9 @136 s2
+  bb12:
+      drop _8 -> bb13 [keep] @159 s4
+  bb13:
+      StorageDead(_8) @159 s4
+      goto bb10 @136 s2
+  bb14:
+      _9 = const 1_i32 @161 s4
+      goto bb12 @161 s4
+  bb15:
+      drop _8 -> bb16 [keep] @159 s4
+  bb16:
+      StorageDead(_8) @159 s4
+      unreachable check bb3 @161 s3
+  bb17:
+      unreachable @151 s3
+  bb18:
+    * goto bb20 check bb21 @166 s5
+  bb19:
+      StorageDead(_10) @163 s3
+      goto bb10 @136 s2
+  bb20:
+      _9 = const 0_i32 @166 s5
+      goto bb19 @166 s5
   bb21:
-      unreachable check bb3 @165 s3
+      unreachable check bb3 @166 s3
   bb22:
-      StorageDead(_6) @151 s3
-      StorageDead(_5) @150 s3
-      drop _4 -> bb23 [elide] @142 s3
+      StorageDead(_6) @152 s3
+      StorageDead(_5) @151 s3
+      drop _4 -> bb23 [elide] @143 s3
   bb23:
-      StorageDead(_4) @142 s3
-      unreachable @141 s2
+      StorageDead(_4) @143 s3
+      unreachable @142 s2
   bb24:
-      StorageDead(_3) @173 s1
-      drop _2 -> bb25 [elide] @175 s1
+      StorageDead(_3) @174 s1
+      drop _2 -> bb25 [elide] @176 s1
   bb25:
-      StorageDead(_2) @175 s1
-      StorageLive(_11) @176 s1
-      StorageLive(_12) @180 s1
-    * _12 = const 2_i32 @180 s1
-      StorageLive(_13) @178 s1
-      StorageLive(_14) @142 s7
-    * _14 = Adt case 1(): Option<i32> @148 s7
-      StorageLive(_15) @150 s7
-      StorageLive(_16) @151 s7
-    * _16 = move _14 @152 s7
-      StorageLive(_17) @154 s7
-      _17 = discriminant(_16) @154 s7
-      switch copy _17 [0: bb30, otherwise: bb29] @154 s7
+      StorageDead(_2) @176 s1
+      StorageLive(_11) @177 s1
+      StorageLive(_12) @181 s1
+    * _12 = const 2_i32 @181 s1
+      StorageLive(_13) @179 s1
+      StorageLive(_14) @143 s7
+    * _14 = Adt case 1(): Option<i32> @149 s7
+      StorageLive(_15) @151 s7
+      StorageLive(_16) @152 s7
+    * _16 = move _14 @153 s7
+      StorageLive(_17) @155 s7
+      _17 = discriminant(_16) @155 s7
+      switch copy _17 [0: bb30, otherwise: bb29] @155 s7
   bb26:
-      _11 = evaluate<i32>(move _12, move _13) -> bb49 @178 s1
+      _11 = evaluate<i32>(move _12, move _13) -> bb49 @179 s1
   bb27:
-      goto bb26 @139 s6
+      goto bb26 @140 s6
   bb28:
-      StorageDead(_20) @162 s7
-      StorageDead(_17) @154 s7
-      goto bb47 @151 s7
+      StorageDead(_20) @163 s7
+      StorageDead(_17) @155 s7
+      goto bb47 @152 s7
   bb29:
-      StorageLive(_20) @162 s7
-      _20 = discriminant(_16) @162 s7
-      switch copy _20 [1: bb43, otherwise: bb42] @162 s7
+      StorageLive(_20) @163 s7
+      _20 = discriminant(_16) @163 s7
+      switch copy _20 [1: bb43, otherwise: bb42] @163 s7
   bb30:
-      StorageLive(_18) @158 s8
-      _18 = move (_16 as case 0).0 @158 s8
-    * goto bb39 check bb40 @160 s8
+      StorageLive(_18) @159 s8
+      _18 = move (_16 as case 0).0 @159 s8
+    * goto bb39 check bb40 @161 s8
   bb31:
-      _13 = move _19 @140 s6
-      goto bb27 @140 s6
+      _13 = move _19 @141 s6
+      goto bb27 @141 s6
   bb32:
-      goto bb33 @142 s7
+      goto bb33 @143 s7
   bb33:
-      StorageDead(_14) @142 s7
-      goto bb31 @135 s6
+      StorageDead(_14) @143 s7
+      goto bb31 @136 s6
   bb34:
-      StorageDead(_15) @150 s7
-      goto bb32 @135 s6
+      StorageDead(_15) @151 s7
+      goto bb32 @136 s6
   bb35:
-      StorageDead(_17) @154 s7
-      goto bb36 @151 s7
+      StorageDead(_17) @155 s7
+      goto bb36 @152 s7
   bb36:
-      StorageDead(_16) @151 s7
-      goto bb34 @135 s6
+      StorageDead(_16) @152 s7
+      goto bb34 @136 s6
   bb37:
-      goto bb38 @158 s8
+      goto bb38 @159 s8
   bb38:
-      StorageDead(_18) @158 s8
-      goto bb35 @135 s6
+      StorageDead(_18) @159 s8
+      goto bb35 @136 s6
   bb39:
-      _19 = const 1_i32 @160 s8
-      goto bb37 @160 s8
+      _19 = const 1_i32 @161 s8
+      goto bb37 @161 s8
   bb40:
-      goto bb41 @158 s8
+      goto bb41 @159 s8
   bb41:
-      StorageDead(_18) @158 s8
-      unreachable check bb28 @160 s7
+      StorageDead(_18) @159 s8
+      unreachable check bb28 @161 s7
   bb42:
-      unreachable @150 s7
+      unreachable @151 s7
   bb43:
-    * goto bb45 check bb46 @165 s9
+    * goto bb45 check bb46 @166 s9
   bb44:
-      StorageDead(_20) @162 s7
-      goto bb35 @135 s6
+      StorageDead(_20) @163 s7
+      goto bb35 @136 s6
   bb45:
-      _19 = const 0_i32 @165 s9
-      goto bb44 @165 s9
+      _19 = const 0_i32 @166 s9
+      goto bb44 @166 s9
   bb46:
-      unreachable check bb28 @165 s7
+      unreachable check bb28 @166 s7
   bb47:
-      StorageDead(_16) @151 s7
-      StorageDead(_15) @150 s7
-      goto bb48 @142 s7
+      StorageDead(_16) @152 s7
+      StorageDead(_15) @151 s7
+      goto bb48 @143 s7
   bb48:
-      StorageDead(_14) @142 s7
-      unreachable @141 s6
+      StorageDead(_14) @143 s7
+      unreachable @142 s6
   bb49:
-      StorageDead(_13) @178 s1
-      StorageDead(_12) @180 s1
-      _0 = const () @170 s1
-      StorageDead(_11) @176 s1
-      StorageDead(_1) @171 s1
-      return @170
+      StorageDead(_13) @179 s1
+      StorageDead(_12) @181 s1
+      _0 = const () @171 s1
+      StorageDead(_11) @177 s1
+      StorageDead(_1) @172 s1
+      return @171

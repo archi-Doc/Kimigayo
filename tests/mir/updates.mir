@@ -105,30 +105,38 @@ fn counters @11
     * _22 = &uniq two-phase (*_1).0: uniq/i32 @48 s1
       _21 = copy (*_22) @48 s1
       (*_22) = Sub(copy (*_22), const 1_i32) @48 s1
-      goto bb5 check bb6 @47 s1
+      goto bb6 check bb7 @47 s1
   bb1:
       return @11
   bb2:
       _0 = move _23 @11
       goto bb1 @11
   bb3:
-      StorageDead(_7) @28 s1
-      StorageDead(_5) @24 s1
-      StorageDead(_4) @21 s1
+      StorageDead(_3) @18
+      StorageDead(_2) @14
+      StorageDead(_1) @12
       goto bb2 @11
   bb4:
-      StorageDead(_22) @48 s1
-      StorageDead(_21) @48 s1
+      StorageDead(_7) @28 s1
+      StorageDead(_5) @24 s1
+      StorageDead(_4) @21 s1
       goto bb3 @11
   bb5:
-      _23 = move _21 @47 s1
-      goto bb4 @47 s1
+      StorageDead(_22) @48 s1
+      StorageDead(_21) @48 s1
+      goto bb4 @11
   bb6:
+      _23 = move _21 @47 s1
+      goto bb5 @47 s1
+  bb7:
       StorageDead(_22) @48 s1
       StorageDead(_21) @48 s1
       StorageDead(_7) @28 s1
       StorageDead(_5) @24 s1
       StorageDead(_4) @21 s1
+      StorageDead(_3) @18
+      StorageDead(_2) @14
+      StorageDead(_1) @12
       unreachable @20
 fn divergentReplacement @52
   _0: () return @52
@@ -519,6 +527,8 @@ fn wholeBorrowed @182
       StorageDead(_8) @213 s1
       StorageDead(_7) @207 s1
       _0 = const () @187 s1
+      StorageDead(_2) @185
+      StorageDead(_1) @183
       return @187
 fn conditionalReplacement @215
   _0: () return @215
@@ -588,6 +598,7 @@ fn conditionalReplacement @215
       drop _2 -> bb10 [keep] [clear f0] @218 s1
   bb10:
       StorageDead(_2) [clear f0] @218 s1
+      StorageDead(_1) @216
       return @217
 fn scalarSelfAssignment @235
   _0: () return @235

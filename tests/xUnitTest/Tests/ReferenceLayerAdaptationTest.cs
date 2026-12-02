@@ -23,6 +23,19 @@ public class ReferenceLayerAdaptationTest
     private const string Bound = "func f(values: uniq/Array<uniq/(uniq/Meter during a) during b>)";
     private const string LentBound = Lent + "func f(values: uniq/Array<uniq/(uniq/Lent during a) during b>)";
     private const string LentOne = Lent + "func f(values: uniq/Array<uniq/Lent during a>)";
+    private const string SequenceBelow =
+        "func bump(uu: uniq/(uniq/Array<i32> during a) during b)\n    uu[0] = uu[1] + 40\n" +
+        "func last(rr: ref/(ref/[3 of i32] during a) during b) -> i32 => rr[2]\n" +
+        "func count(rr: ref/(ref/[3 of i32] during a) during b) -> isize => rr.length\n" +
+        "func first<s/T>(x: s/Array<i32>, m: s/T) -> i32\n    s is owner or uniq\n    return x[0]\n" +
+        "func size<s/T>(x: s/Array<i32>, m: s/T) -> isize\n    s is owner or uniq\n    return x.length\n" +
+        "var values: Array<i32> = [1, 2]\nvar r = values@uniq\nbump(r@uniq)\nrequire values[0] == 42 and values[1] == 2 else => $abort(\"write\")\n" +
+        "Console.writeLine(\"written\")\n" +
+        "let fixed: [3 of i32] = [5, 6, 7]\nlet f = fixed@ref\nrequire last(f@ref) == 7 and count(f@ref) == 3 else => $abort(\"read\")\n" +
+        "Console.writeLine(\"read\")\n" +
+        "var n: i32 = 0\nrequire first(values@uniq, n@uniq) == 42 and size(values@uniq, n@uniq) == 2 else => $abort(\"uniq\")\n" +
+        "let owned: Array<i32> = [9, 8, 7]\nrequire first<i32>(owned@move, 1) == 9 else => $abort(\"owner\")\nlet more: Array<i32> = [1]\n" +
+        "require size<i32>(more@move, 1) == 1 else => $abort(\"size\")\nConsole.writeLine(\"pair\")";
 
     [Theory]
     [InlineData("SharedThroughExclusive", Node + "var first = Node.init(1)\nvar second = Node.init(2)\nlet nodes: [2 of uniq/Node] = [first@uniq, second@uniq]\nvar total: i32 = 0\nfor node in nodes\n    total += validate(node)\nrequire total == 3 else => $abort(\"total\")\nConsole.writeLine(\"ok\")", "ok\n")]
@@ -40,7 +53,8 @@ public class ReferenceLayerAdaptationTest
     // Dictionary's element through indexUniq, a var root's element, a Type parameter's terminal; the bump reaches the referent. Two
     // calls in sequence each end their reservation (15.6.7); a setter and a compound update through the layers locate their receiver
     // once (11.3.1, 13.7.2); a generic body's `uniq/(s/U)` under `s is owner or uniq` runs in its owner and its uniq instance (8.1.3);
-    // a call result is followed from its temporary (3.4.1).
+    // a call result is followed from its temporary (3.4.1); an Exclusive `for` Subject is its entry's receiver through them, and the
+    // loop writes every element (14.6.2, 15.1.6).
     [Theory]
     [InlineData("Array", Meter + "func f(values: uniq/Array<uniq/(uniq/Meter during a) during b>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     [InlineData("UserIndex", Meter + Two + "func f(values: uniq/Two<uniq/(uniq/Meter during a) during b>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar two = Two.init(rr@move)\nf(two@uniq)\nrequire two.uniqCalls == 1 else => $abort(\"no indexUniq\")\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
@@ -52,11 +66,13 @@ public class ReferenceLayerAdaptationTest
     [InlineData("PairOwnerInstance", PairBump + "var m1 = Meter.init()\nlet one: i32 = 1\nf<i32, Meter>(m1@uniq, one)\nrequire m1.n == 1 else => $abort(\"owner\")\nConsole.writeLine(\"ok\")")]
     [InlineData("PairUniqInstance", PairBump + "func run(x: uniq/i32 during q) -> i32\n    var m2 = Meter.init()\n    var r2 = m2@uniq\n    f<uniq/i32 during q, Meter>(r2@uniq, x)\n    return m2.n\nvar n: i32 = 5\nrequire run(n@uniq) == 1 else => $abort(\"uniq\")\nConsole.writeLine(\"ok\")")]
     [InlineData("CallResult", Bumped + "func pass<U>(r: uniq/(uniq/U during a) during b) -> uniq/(uniq/U during a) during b => r\nfunc f<U>(r: uniq/(uniq/U during a) during b) -> ()\n    U is Bump\n    pass(r).bump()\nvar m = Meter.init()\nvar r1 = m@uniq\nf(r1@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("ForArray", "func f(values: uniq/(uniq/Array<i32> during a) during b)\n    for v in values\n        v@follow += 1\nvar arr: Array<i32> = [1, 2]\nvar r = arr@uniq\nf(r@uniq)\nrequire arr[0] == 2 and arr[1] == 3 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     public void AnExclusiveReceiverIsOneReferenceThroughLayers(string name, string source)
         => ScalarEmissionTest.EmitFixture("ReferenceLayerExclusiveReceiver" + name, source, "ok\n");
 
     // The exclusive mode reaches every terminal and layer count below a concrete top layer (three layers, a generic struct, an enum;
-    // SPEC 3.4.3) and every Receiver Expression (a `let`-held reference, a Tuple element), and stays a Receiver Expression's: an argument
+    // SPEC 3.4.3) and every Receiver Expression (a `let`-held reference, a Tuple element, an Exclusive `for` Subject: the entry call's
+    // receiver, 14.6.2, 15.1.6), and stays a Receiver Expression's: an argument
     // and an unbound method's `self` are ordinary inputs (10.2, 7.3.4). The invalid twins keep the record their one-layer forms have: a
     // shared layer or path (SPEC 15.6.2), a let root (15.1.5), a live shared Loan of the receiver's root or an argument reading it
     // (15.6.2, 15.6.7), an index without indexUniq (4.7.1 step 3). The reference carries 10.2's dependency and its Loan (15.6.3): a result
@@ -88,6 +104,9 @@ public class ReferenceLayerAdaptationTest
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentOne + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    k.bump()\n    return values[1].peek()", null)]
+    [InlineData("func f(values: uniq/(uniq/Array<i32> during a) during b)\n    for v in values\n        v@follow += 1", null)]
+    [InlineData("func f(values: uniq/(uniq/Dictionary<i32, i32> during a) during b)\n    for (k, v) in values\n        v@follow += k@follow", null)]
+    [InlineData("func f(values: uniq/(uniq/(uniq/Array<i32> during a) during b) during c)\n    for _ in values\n        values.append(1)", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     public void AnExclusiveReceiverThroughLayersHasItsOneLayerVerdict(string body, string? code)
         => Assert.Equal(code is null ? Array.Empty<string>() : [code], DiagnosticCorpus.Check(Meter + body + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code).Distinct());
 
@@ -150,26 +169,72 @@ public class ReferenceLayerAdaptationTest
         Assert.Equal(["SharedPathAccess_Kd m[1]"], CompilationTestHelper.PublishedErrors(c).Select(static x => $"{x.Code} {x.Text}"));
     }
 
+    // SPEC 3.4.3, 4.7, 4.7.1, 4.8.2, 13.5.5 (PLAN G179 (1), (2)): sequence indexing and metadata follow every safe reference layer and
+    // qualifying pair layer of the receiver's own Type, in any order: an element of a fixed array, Array, Slice or Dictionary is read,
+    // written where every layer offers Write, borrowed and measured through them, a range and a resolved key too (each was one located
+    // Unsupported_Kd before R7-P9 U6, or a missing Name for metadata through a pair layer: class 3). An element below a stored
+    // reference is written through it (unchanged).
     [Theory]
-    [InlineData("func at(a: ref/(ref/[2 of i32] during b)) -> i32 => a[1]\npublic func main() => ()")]
-    public void IndexingThroughSeveralLayersReportsOnlyItsBoundary(string source)
-    {
-        // STATUS boundary: indexing through several reference layers stops at Binding with one diagnostic.
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.Contains(c.Binding.Issues, x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd);
-        Assert.Equal([nameof(Kimi.DiagnosticCode.Unsupported_Kd)], CompilationTestHelper.PublishedErrors(c).Select(static x => x.Code));
-    }
+    [InlineData("func at(a: ref/(ref/[2 of i32] during b)) -> i32 => a[1]")]
+    [InlineData("func count(a: ref/(ref/Array<i32> during b)) -> isize => a.length")]
+    [InlineData("func at<s/T>(xs: s/Array<i32>) -> i32\n    s is owner or ref\n    return xs[0]")]
+    [InlineData("func at<s/T>(xs: s/[2 of i32]) -> i32\n    s is owner or ref\n    return xs[0]")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    let a = x[0]")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    let n = x.length")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is uniq\n    x[0] = 5")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    var y = x@move\n    y[0] = 5")]
+    [InlineData("func len(rr: ref/(ref/[3 of i32] during c)) -> isize\n    return rr.length")]
+    [InlineData("func f(uu: uniq/(uniq/[3 of i32] during c))\n    uu[0] = 5")]
+    [InlineData("func f(uu: uniq/(uniq/Array<i32> during c))\n    let e = uu[0]@uniq\n    e@follow = 1")]
+    [InlineData("func f(ru: ref/(uniq/[3 of i32] during c)) -> isize\n    return ru.length")]
+    [InlineData("func f(rr: ref/(ref/Array<i32> during c))\n    let s = rr[0..1]\n    let t = rr[^1]")]
+    [InlineData("func f(r3: ref/(ref/(ref/Array<i32> during c) during d)) -> i32\n    let x: i32 = r3[0]\n    return x")]
+    [InlineData("func f(rr: ref/(ref/Array<i32> during c)) -> bool\n    return rr[0] == 1")]
+    [InlineData("func f(s1: ref/Slice<i32>, ss: ref/(ref/Slice<i32> during c)) -> isize\n    let x = s1[0]\n    let y = ss[0]\n    return ss.length")]
+    [InlineData("func f(s1: ref/Slice<i32>, k: FromEnd<i32>) -> i32\n    let p = s1[k]@ref\n    let q: i32 = p\n    return q")]
+    [InlineData("func f(dd: ref/(ref/Dictionary<isize, i32> during c)) -> isize\n    return dd.length")]
+    [InlineData("func f(m: uniq/Dictionary<isize, uniq/Array<i32> during c>)\n    m[1][0] = 5")]
 
-    // SPEC 3.4.3: sequence metadata and indexing follow every safe reference layer and pair layer, so metadata past one reference
-    // layer and indexing through a pair layer are one located Unsupported_Kd, not a missing Name or a receiver without an index.
+    // M's m3w (MV1 with U6): the view's last use precedes the exclusive element borrow, and the copied i32 keeps no Loan.
+    [InlineData("func run() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n    let s = rr[0..2]\n    let x = s[0]\n    let e = rr[2]@uniq\n    e@follow = 1\n    return x")]
+
+    // The review's N-f: Utf8Slice metadata through two layers.
+    [InlineData("func f(rr: ref/(ref/Text.Utf8Slice during c)) -> isize\n    return rr.length")]
+    public void SequenceAccessFollowsEveryLayer(string body)
+        => Assert.Empty(DiagnosticCorpus.Check(body + "\npublic func main() => ()\n").Diagnostics.Select(static x => $"{x.Code} {x.Label}"));
+
+    // The invalid counterparts keep their one-layer verdicts, one record each (class 3 from the located Unsupported_Kd): a let root's
+    // element (SPEC 15.1.5), a shared layer or case on the path (13.5.5, 15.6.2: never exclusive access), a Slice's shared element
+    // (4.8.2, also below exclusive layers), a dynamic collection's element taken (15.1.5) or read bare (4.7.2: a bare Place is never
+    // moved), the element's or length's Type (4.7.1, 3.4.3), a raw pointer, no safe layer (3.4.3), and a Slice element read by value
+    // through one layer at a resolved position (4.8.2, 3.5: InternalInvariant_Kd before, class 2).
     [Theory]
-    [InlineData("func count(a: ref/(ref/Array<i32> during b)) -> isize => a.length", "a.length")]
-    [InlineData("func at<s/T>(xs: s/Array<i32>) -> i32\n    s is owner or ref\n    return xs[0]", "xs[0]")]
-    [InlineData("func at<s/T>(xs: s/[2 of i32]) -> i32\n    s is owner or ref\n    return xs[0]", "xs[0]")]
-    public void SequenceAccessThroughFurtherLayersIsOneUnsupportedRecord(string body, string at)
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    x[0] = 5", "InvalidAssignment_Kd", "x[0]")]
+    [InlineData("func len(rr: ref/(ref/[3 of i32] during c))\n    let n: bool = rr.length", "TypeMismatch_Kd", "rr.length")]
+    [InlineData("func f(ru: ref/(uniq/Array<i32> during c))\n    ru[0] = 5", "SharedPathAccess_Kd", "ru[0]")]
+    [InlineData("func f(ur: uniq/(ref/Array<i32> during c))\n    ur[0] = 5", "SharedPathAccess_Kd", "ur[0]")]
+    [InlineData("func f(ur: uniq/(ref/Array<i32> during c))\n    let p = ur[0]@uniq", "SharedPathAccess_Kd", "ur[0]")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is ref\n    x[0] = 5", "SharedPathAccess_Kd", "x[0]")]
+    [InlineData("func g<s/T>(value: s/T, x: ref/(s/Array<i32> during c))\n    s is owner or uniq\n    x[0] = 5", "SharedPathAccess_Kd", "x[0]")]
+    [InlineData("func f(uu: uniq/(uniq/Slice<i32> during c))\n    uu[0] = 5", "SharedPathAccess_Kd", "uu[0]")]
+    [InlineData("func f(uu: uniq/(uniq/Array<string> during c))\n    let t = uu[0]@move", "ExclusivePathTake_Kd", "uu[0]@move")]
+    [InlineData("func g<s/T>(value: s/T, x: s/Array<string>)\n    s is owner or uniq\n    let t = x[0]", "TransferRequired_Kd", "x[0]")]
+    [InlineData("func f(rr: ref/(ref/Array<i32> during c))\n    let x: bool = rr[0]", "TypeMismatch_Kd", "rr[0]")]
+    [InlineData("func f(p: ref/(raw/[2 of i32]))\n    unsafe\n        let x = p[0]", "NotIndexable_Kd", "p[0]")]
+    [InlineData("func f(s1: ref/Slice<string>, k: FromEnd<i32>)\n    let v = s1[k]", "TransferRequired_Kd", "s1[k]")]
+
+    // M's m3i (MV1 with U6): only the exclusive element borrow conflicts with the view's Loan, which s keeps until its use after it.
+    [InlineData("func run() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n    let s = rr[0..2]\n    let e = rr[2]@uniq\n    let x = s[0]\n    e@follow = 1\n    return x", "ComparisonLoanConflict_Kd", "rr[2]@uniq")]
+    public void SequenceAccessThroughLayersHasItsOneLayerVerdict(string body, string code, string at)
     {
         var source = body + "\npublic func main() => ()\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal(("Unsupported_Kd", source.IndexOf(at, StringComparison.Ordinal), at.Length), (error.Code, error.Span!.Value.Start, error.Span.Value.Length));
+        Assert.Equal((code, source.IndexOf(at, StringComparison.Ordinal), at.Length), (error.Code, error.Span!.Value.Start, error.Span.Value.Length));
     }
+
+    // SPEC 3.4.3, 4.7.1, 13.5.5 (PLAN G179 (1), (2)): an element is written and read, and a length measured, through two reference
+    // layers and through a qualifying pair layer in both of its instances, reaching the sequence's own storage.
+    [Fact]
+    public void ASequenceBelowLayersIsIndexedAndMeasured()
+        => ScalarEmissionTest.EmitFixture("ReferenceLayerSequenceBelow", SequenceBelow, "written\nread\npair\n");
 }

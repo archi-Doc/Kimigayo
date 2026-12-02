@@ -140,7 +140,7 @@ public class ConcreteClosureTest
         => Assert.Equal(record is null ? [id] : [id, record], [id, .. RawPointerSyntaxTest.Records(NeedOwned + declarations)]);
 
     // DECISIONS BU-73: a warm rebind of Closures' Owned proofs over their call signatures, of an erasure of a Closure's environment and of
-    // stored Properties whose inferred Types hold Closures (FixedAtoms' walk) reuses its storage.
+    // stored Properties whose inferred Types hold Closures (RequirementPart's signature walk) reuses its storage.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void ClosureSignaturesAndFieldClosuresRebindWithoutAllocating()

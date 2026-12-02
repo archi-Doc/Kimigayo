@@ -182,15 +182,6 @@ internal sealed partial class MirDropTable
         return -1;
     }
 
-    /// <summary>Gets whether a Drop destroys nothing under a view: its group is Elide (SPEC 16.2.1, 14.10.3), which A5's
-    /// Storing reads (Redirects); the walk of a group (<see cref="Destroyed"/>) gives an Elide row no step.</summary>
-    /// <param name="body">The body's ordinal.</param>
-    /// <param name="block">The block whose terminator is the Drop.</param>
-    /// <param name="view">The view.</param>
-    /// <returns>Whether it destroys nothing; false for a Drop without a row.</returns>
-    internal bool Elides(int body, int block, long view)
-        => this.Group(body, block, view) is >= 0 and var group && this.RowsOf(body)[group].Verdict == MirDropVerdict.Elide;
-
     /// <summary>Closes a body's entry in the store being written: its rows and points are the ones added to that store since the last
     /// body closed there.</summary>
     /// <param name="body">The body's ordinal.</param>
@@ -505,8 +496,12 @@ internal sealed class MirDrops(TyCtxt typeContext, MirMoveData moves, MirCases c
             }
 
             MirDataflow.Grow(ref this.walkTypes, node.Depth + 1);
-            this.walkTypes[node.Depth] = node.Depth == 0 ? type : this.walkTypes[node.Depth - 1] is { } whole &&
-                MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null;
+            this.walkTypes[node.Depth] = node.Depth switch
+            {
+                0 => type,
+                _ => this.walkTypes[node.Depth - 1] is { } whole &&
+                    MirDropTable.Part(typeContext, whole, step.Kind, step.Arg, cases.View, out var part) ? part : null,
+            };
             if (verdict == MirDropVerdict.Open && this.Unnamed(node.Path, node.Depth))
             {
                 if (runtime)

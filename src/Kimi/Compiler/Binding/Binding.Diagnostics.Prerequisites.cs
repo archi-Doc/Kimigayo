@@ -36,7 +36,7 @@ namespace Kimi.Compiler;
 // RecordRead writes its read whatever the node holds; a caller whose node an earlier check may have failed guards it (FailBaseRule).
 // The continuation rule (SPEC 23.1.2, R7-N6): a construct binds each part whatever an earlier part's verdict; its own checks that read
 // no failed part record beside the parts' records; a check reading a failed part, and the construct's value, rest on the first failed
-// part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, RestOnFailure). A rest's problem names its
+// part (HasFailureCauses; the rest forms CompleteDependent, RestOnPart, RestOnSpecification, JoinOrSettle). A rest's problem names its
 // part (a Cause fact), and a problem is judged by its own inputs (InputPart). Prohibited: a construct returning before its last part
 // binds.
 // This concern preserves the existing cause order and performs no diagnostic rendering.
@@ -167,8 +167,9 @@ public sealed partial class Binding
     // SPEC 23.1.2 (PLAN G1073): the declaration part that gives a slot its Type, where Binding records that Type's failure: a
     // parameter's written Type, an accessor parameter's annotation or Property Type; a definition's result: an accessor's executing
     // function's written result, else its Property's Type or the Property, a function's or Closure's written result Type, else the
-    // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; null for any other binding. A use or a
-    // written capture entry of a binding without a Type rests on it (ConsultTypeSource: not for a variable, a Property included).
+    // function; a Property's (a static's or Field's), a local's or a Pattern's declaration; a capture's, its written entry (R7-M150);
+    // null for any other binding. A use or a written capture entry of a binding without a Type rests on it (ConsultTypeSource: not for a
+    // variable, a Property included).
     private static Koto? TypeSource(BindingSymbol symbol)
     {
         if (symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count)
@@ -190,15 +191,12 @@ public sealed partial class Binding
                 : definition.ReturnType ?? definition;
         }
 
-        return symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Property ? symbol.Declaration : null;
-    }
+        if (symbol is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal })
+        {
+            return CaptureEntryOf(literal, symbol.Name); // None for an omitted list's capture.
+        }
 
-    // Whether a match (a `try` included) or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
-    // R4-M145): CompleteDependent's walk stops short of it.
-    private static bool IsSubject(Koto node)
-    {
-        var taken = Grouped(node);
-        return ReferenceEquals(taken, taken.Parent switch { MatchKoto match => match.Expression, ForKoto loop => loop.Iterable, _ => null });
+        return symbol.Kind is BindingSymbolKind.Local or BindingSymbolKind.PatternCandidate or BindingSymbolKind.Property ? symbol.Declaration : null;
     }
 
     // DIAGNOSTICS 4.3 (a problem is derived only from what its check read): a requirement whose check compares only what declarations
@@ -471,10 +469,11 @@ public sealed partial class Binding
     // columns, its Type's included. SPEC 23.1.2 (D-823): a node that rests after the Places built on it were bound (a late rest, such as
     // Check's on a called declaration validation failed) takes them with it: each enclosing group, and each Place whose path's next step
     // (NextPathStep) is the node, rests on it, so no Resolved Place stands over an untyped node (the HIR's compound Place has a Place
-    // root). The Places are found before any Type is cleared, since a step's form reads its operand's Type. A walk that ends at a match
-    // (a `try` included) or `for` Subject (SPEC 15.1.6) rests nothing above the node: that Subject Place, and each part of it, is the
-    // construct's, whose own binding owns a resting Subject (BindMatch; open: PLAN G1076, its arms and body published with failed-slot
-    // bindings). While binding, a node's consumers are not bound yet, so the walk stops at once.
+    // root). The Places are found before any Type is cleared, since a step's form reads its operand's Type. A walk that ends at a Subject
+    // its match (a `try` included) or `for` borrows in place (IsBorrowedSubject, SPEC 15.1.6) rests nothing above the node: that Subject
+    // Place, and each part of it, is the construct's, which keeps the Type its binding read (BoundMatch.SubjectType). A Subject held by
+    // value (a `try`'s operand, a temporary) is consumed as an initializer is, so the Places built on the node inside it rest. While
+    // binding, a node's consumers are not bound yet, so the walk stops at once.
     private BoundType? CompleteDependent(Koto node, Koto cause)
     {
         this.RecordRead(node, cause);
@@ -486,7 +485,7 @@ public sealed partial class Binding
                 top = parent;
             }
 
-            if (IsSubject(top))
+            if (this.IsBorrowedSubject(top))
             {
                 top = node;
             }
@@ -510,6 +509,22 @@ public sealed partial class Binding
     // path's forms).
     private bool BuiltOn(Koto parent, Koto place)
         => IsGroup(parent) || (this.NextPathStep(parent, out var next) is not (PathStep.Root or PathStep.Candidate or PathStep.Receiver) && ReferenceEquals(next, place));
+
+    // Whether a match (a `try` included) or `for` takes `node` as its Subject (SPEC 15.1.6), as its consumer takes it (Grouped,
+    // R4-M145), and holds it by borrow, in place: by its plan's mode for a match (BoundMatch.Of, as HIR's Subject rule reads it; a loop
+    // step's synthetic match has none, its decomposition holding `next()`'s item by value), by the loop's own (ForKoto.Mode) for a `for`.
+    // CompleteDependent's walk stops short of it; since the walk climbs only groups and Place steps (BuiltOn), a mode other than ByValue
+    // is a Subject Place borrowed in place.
+    private bool IsBorrowedSubject(Koto node)
+    {
+        var taken = Grouped(node);
+        return taken.Parent switch
+        {
+            MatchKoto match => ReferenceEquals(taken, match.Expression) && BoundMatch.Of(this, match) is { Mode: not SubjectMode.ByValue },
+            ForKoto loop => ReferenceEquals(taken, loop.Iterable) && loop.Mode != SubjectMode.ByValue,
+            _ => false,
+        };
+    }
 
     private (int Start, Koto? Node, bool Held) BeginConsultation(Koto node)
     {
@@ -923,7 +938,8 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, in their
+    // SPEC 23.1.2 (R7-E5 rest-0, F's E5-11): the rest row's one writer: `node`'s rests by the rule `role` names become `inputs`, except
+    // `node` itself (rule W: a node's own cause is its own record, never its rest; the rule's one copy), in their
     // order, and its other rests stay, as dev's range and part columns were written: a range write (RecordRead, EndConsultation) replaces
     // the reads, a part write the part, and ClearRests takes the reads off. The row is written at the store's end, as dev's range was (the
     // store is the pass's, reused between passes, ResetPrerequisites). The caller writes the node's state as it did over dev's range and
@@ -942,7 +958,10 @@ public sealed partial class Binding
 
         foreach (var input in inputs)
         {
-            this.restStore.Add(new(input, role));
+            if (!ReferenceEquals(input, node))
+            {
+                this.restStore.Add(new(input, role));
+            }
         }
 
         this.rests[node] = (row, this.restStore.Count - row);

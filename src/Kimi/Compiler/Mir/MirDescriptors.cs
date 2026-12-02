@@ -214,7 +214,7 @@ internal static class MirDescriptors
 
     /// <summary>Gets the Place a reader judges an access at (DECISIONS Z17): an undecided use's root, since it stands for whatever its
     /// replaced syntax may access within that root (R4-M10), and any other access's own Place. A1 alone reads an undecided use at its
-    /// Place, which asks only whether the part is usable; a reader that judges a write, a borrow, a layer or a departure reads
+    /// Place, which asks only whether the part is usable; a reader that judges a write, a borrow or a layer reads
     /// this.</summary>
     /// <param name="place">The Place <see cref="MirUses"/> reports.</param>
     /// <param name="access">Its access.</param>

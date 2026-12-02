@@ -6,7 +6,8 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Place Origins (SPEC 13.5.6, 15.6.3, 15.6.5, 15.8.2; DECISIONS BU-27): the Origin of a Borrow of the Place an expression designates
-// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the
+// (PlaceOrigin), of a slot that stores a reference (SlotOrigin), of an adaptation's Borrow of an operand in the case judged
+// (BorrowOrigin), of a borrow prepared from a source (PreparedOrigin), of a Borrow of the
 // referent of a stored reference (ReferentOrigin, PathReborrowOrigin) and of the Place a follow selects (FollowOrigin), through the one
 // containment walk over a path's steps
 // (ContainedOrigin, MeetLayers) and a root's containment (EnvironmentContainment); the binder and Projection slot naming a Place's own
@@ -198,7 +199,7 @@ public sealed partial class Binding
                 walk.Met = this.MeetWith(walk.Met, this.PlaceOrigin(next));
                 return true;
             case PathStep.SliceElement:
-                walk.Met = this.MeetWith(walk.Met, (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0])?.Origin);
+                walk.Met = this.MeetWith(walk.Met, (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType)?.Origin);
                 return true;
             case PathStep.Candidate:
                 walk.Met = this.MeetWith(walk.Met, this.PlaceAtom(this.PlaceOriginBinder(path), PlaceOriginSlot(path), path.BoundSymbol, path));
@@ -285,6 +286,15 @@ public sealed partial class Binding
             (slot is IdentifierNameKoto { BoundSymbol.Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter or BindingSymbolKind.Capture } ||
             slot is InvocationKoto)
             ? this.PlaceAtom(this.PlaceOriginBinder(slot), PlaceOriginSlot(slot), slot.BoundSymbol, slot) : this.PlaceOrigin(source));
+
+    // SPEC 13.5.6, 15.6.3 (R7-M201): the Origin an adaptation's Borrow of `value` to `semantics` takes where `value`'s Type in the case
+    // judged is `operand`, which every former of an adapted Borrow's Type (AdaptedType's cases, the typed case route, AdaptObjectBorrow)
+    // and FitsResult's outer fit read: a value Borrow depends on the borrowed slot (SlotOrigin); an object Borrow follows the operand to
+    // its object (FollowOrigin): a Copy of an `objref` keeps the view's Origin, a Reborrow of a view is contained in the view and the
+    // layers reaching it, and a handle lends its object from its Place; the typed case route's object Borrow of a pair Place depends on
+    // that Place (PlaceOrigin), which each case's view outlives.
+    private BoundOrigin BorrowOrigin(Koto value, BoundType operand, SemanticsKind semantics)
+        => !IsObjectSemantics(semantics) ? this.SlotOrigin(value) : TryAdaptationSelector(operand, out _) ? this.PlaceOrigin(value) : this.FollowOrigin(value, operand);
 
     // SPEC 13.5.6: the Origin of a Borrow of the Place `source` designates; a caller typing the Places reached through a receiver
     // names one of them, never the receiver.

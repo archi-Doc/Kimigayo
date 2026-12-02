@@ -113,7 +113,9 @@ internal sealed partial class MirBuilder
     // operator's, then shared borrows of their terminal Places (SPEC 3.4.3), the Never value as it is (it fits any operand, SPEC 3.8).
     private void Composite(MirPlace result, CallPlan call, BindingSymbol contract, Koto node, MirBinaryOp relation)
     {
-        var (left, right, self) = (call.ArgumentOperations[0], call.ArgumentOperations[1], call.ConformingType!);
+        var left = call.ArgumentOperations[0];
+        var right = call.ArgumentOperations[1];
+        var self = call.ConformingType!;
         var start = this.arguments.Count;
         var view = this.Operand(left.Source!, left.AdaptedType ?? left.ParameterType);
         this.arguments.Add(Builds(right.Source!, HirTables.AdjustOf(right.Source!)) ? this.Secure(view, left.Source!) : view);

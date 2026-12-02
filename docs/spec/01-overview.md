@@ -85,6 +85,6 @@ A conforming implementation accepts exactly the valid programs and gives them th
 | should | A recommendation; not a condition of conformance. |
 | implementation-defined | The implementation chooses within the stated limits and documents its choice. |
 | unspecified | Any result within the stated limits is permitted, undocumented. This is not undefined behavior. |
-| undefined behavior | The program has no defined behavior from that point on. Only a broken unsafe promise can cause it ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)); safe code alone never does. |
+| undefined behavior | The program has no defined behavior from that point on. Only a broken unsafe promise, or safe code in an access domain breaking a fact that the domain's code answers for, can cause it ([§5](05-raw-pointers-and-unsafe-memory.md#5-raw-pointers-and-unsafe-memory)). |
 
 Unqualified declarative rules and imperative requirements are normative. Examples illustrate rules and add none; an API example may show only a signature, which does not permit a bodyless definition. Examples are independent of each other; application-defined Types and APIs in them are assumed, and an `// Error:` line intentionally violates a rule. `text` blocks show non-Kimigayo notation.

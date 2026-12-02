@@ -6,7 +6,8 @@
 // Invariants: a read never gives a node an id and reads a node without one as the default row; a write gives it one (Of, PlanFor). A
 // class-dependent slot (PlanRow's Plan, Second, Mode and Flag) means what its Koto class's map says, so outside HirTables it is read and
 // written only through its accessor and writer here, each holding the slot and PlanFor's `written` rule once. A single-meaning field
-// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust and KeptInput) needs no map and is read as `PlanOf(node).Field`.
+// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust, KeptInput and RawClaim) needs no map and is read as
+// `PlanOf(node).Field`.
 // Must not: decide a fact (Binding decides it; a writer stores it), keep a second accessor or writer for one slot, or read a slot by a
 // class its map does not name.
 //
@@ -14,7 +15,7 @@
 // - FunctionKoto, a closure literal: Plan, its BoundClosure (ClosureStorage; BoundClosure.Of publishes it); an accessor's execution view
 //   (Binding.AccessorFunction): Second, its BoundAccessor.
 // - BinaryKoto, an arithmetic operator: Plan, its BoundArithmetic; a comparison: Second, its library call, and Flag, whether that call is
-//   active; a plain write (Akind Equals): Mode, its admitted misfit (Binding.AdmittedMisfit).
+//   active; a write (`=` or an update): Mode, its undecided placement (UndecidedPlacement).
 // - MemberAccessKoto: Mode, whether it is a direct storage access; Second, its identity premise. IndexKoto: Mode, its selection by case,
 //   whose decider Type is Plan in Mode 2 (CaseDecider); Second, its identity premise.
 // - ConversionKoto: Mode, its ConversionBinding; Second, an object creation's call; Plan, its explicit adaptation.
@@ -22,6 +23,7 @@
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan. ArrayLiteralKoto: Plan, its fill length.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
 // - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Flag, whether its Semantics were indexed.
+// - BaseReferenceKoto: Plan, its BoundMemberPath, the base clause its member's lookup starts at (Binding.BindBaseReference).
 
 using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
@@ -130,6 +132,18 @@ internal partial struct HirTables
         _ => null,
     };
 
+    /// <summary>Gets whether a write admitted over a typed target places a value Binding did not decide (SPEC 13.7.1, 23.1.2; DECISIONS
+    /// R5-M195): its plan row's Mode, which Binding writes where BindBinary's one destination check admitted the write
+    /// (Binding.SetUndecidedPlacement), read with the write's final facts (Binding.Undecided), so a failure recorded after its binding is
+    /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite); such an update
+    /// (SPEC 13.7.2; DECISIONS R7-M190) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
+    /// Either is a failure fact (Binding.FailureFact).</summary>
+    /// <param name="node">A node.</param>
+    /// <returns>Whether it is such a write.</returns>
+    internal static bool UndecidedPlacement(Koto node)
+        => node is BinaryKoto { Akind: >= KotoKind.Equals and <= KotoKind.GreaterThanGreaterThanEquals } write && PlanOf(node).Mode != 0 &&
+            Binding.Undecided(write);
+
     /// <summary>Gets a conversion's kind, which its row's Mode holds (DECISIONS R5-M193).</summary>
     /// <param name="conversion">The conversion.</param>
     /// <returns>Its kind, None before Binding selected one.</returns>
@@ -191,4 +205,8 @@ internal partial struct HirTables
     /// <param name="discard">The explicit discard.</param>
     /// <returns>Whether it destroys in place, transferring nothing.</returns>
     internal static bool DestroysInPlace(DiscardKoto discard) => PlanOf(discard).Flag;
+
+    internal static BoundMemberPath? BasePath(BaseReferenceKoto reference) => PlanOf(reference).Plan as BoundMemberPath;
+
+    internal static void WriteBasePath(BaseReferenceKoto reference, BoundMemberPath? path) => PlanFor(reference, path is not null).Plan = path;
 }

@@ -44,7 +44,7 @@ namespace Kimi.Compiler;
 //   (BeginBorrowPublication) and formed only by it, and move no version: the order keeps them safe without one. Every reader of a
 //   mark runs after the publication that formed it, under RetentionComplete: A5's StoredMembers (TyCtxt.RawMembers from
 //   MirTypes.Holding, keyed by its Holdings read) and retention's binder reading (TyCtxt's retention memo, keyed by RetentionState,
-//   reached from MirBorrows.CallRows, .Destructions, .Reach, .Storing and MirValidator.Calls); a Final pass publishes inside Check and
+//   reached from MirBorrows.CallRows, .Destructions, .Reach and MirValidator.Calls); a Final pass publishes inside Check and
 //   any other at PublishHir, and a re-check (CheckBound) binds nothing, so it forms the same marks again. Binding's one retention read
 //   (ReceiverIndependence) runs while the pass's bodies bind, before its publication forms any mark of its part (a reset pass's
 //   rows have none; the library part's marks, formed by the library pass, never change after it); a library body's rows
@@ -139,11 +139,11 @@ public sealed partial class Binding
     // The program part's rows as tests read them (TyCtxtTest), every pass's rows being their own part's.
     internal IEnumerable<KeyValuePair<BoundOrigin, BorrowList>> ProgramBorrows => this.programPart.Borrows;
 
-    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context, a pointer conversion whose written target states an
-    // Origin; that Origin, null for any other node. The one classification of a claim (the publication's marks read it).
+    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context with a case the premises do not prove a fit
+    // (RawClaim Claim or Unproven, CheckPointerClaim's verdict); its stated Origin, null for any other node (the publication's marks
+    // read it).
     internal static BoundOrigin? ClaimedOrigin(Koto node)
-        => node is ConversionKoto { ConversionBinding: ConversionBinding.Pointer, Right.BoundType: { } target } conversion &&
-            target.IsPointer && target.RawOrigin is { } stated && KotoHelper.IsUnsafeContext(conversion) ? stated : null;
+        => node is ConversionKoto { RawClaim: RawClaim.Claim or RawClaim.Unproven, Right.BoundType.RawOrigin: { } stated } ? stated : null;
 
     // The Borrows of `atom`, appended to `members`; false where the atom has no entry (its reader's limit, never a default). It reads no
     // mark (R6.2): the marks are AtomMarks'.
@@ -520,7 +520,7 @@ public sealed partial class Binding
         var sources = this.LocalRegionSources(origin);
         for (var i = 0; i < sources.Length; i++)
         {
-            if (this.MayWrite(sources[i]))
+            if (this.MayWrite(sources[i].Origin))
             {
                 return true;
             }
@@ -534,7 +534,7 @@ public sealed partial class Binding
     {
         foreach (var source in this.LocalRegionSources(region))
         {
-            if ((this.AtomMarks(source) & LimitMarks.FittedExclusive) != 0)
+            if ((this.AtomMarks(source.Origin) & LimitMarks.FittedExclusive) != 0)
             {
                 return true;
             }

@@ -18,8 +18,8 @@ public sealed partial class MirBorrowsTest
     /// <summary>The owner's code of the limit record, by its text: dev declares no such code, so these rows compile there and fail.</summary>
     internal const string DepthLimit = "OwnershipDepthLimit_Kd";
 
-    // The stores of the own-step rows (problem r2's a6-own): a buffer with a drop (OwnStepShapes' Store), one beside a growing Nest<i32>,
-    // whose destruction passes the walk's bound, one beside an Array, and one beside an integer.
+    // The by-value stores of the at-return rows (problem r2's a6-own): a buffer with a drop (OwnStepShapes' Store), one beside a growing
+    // Nest<i32>, whose destruction passes the walk's bound, one beside an Array, and one beside an integer.
     private const string DepthStores = """
         struct DeepStore
             internal var data: raw/i32 during self
@@ -75,13 +75,15 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a): a Dictionary nest's owning iteration keeps dev's storage-height bound though the owned remainder
-    // now holds the consumed Dictionary's Handle whole: 62 levels accepted, one deeper A5's resource record alone (R7-T1: no collector record).
+    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a, PLAN G1466): a Dictionary nest's owning iteration is bounded by the owned remainder's storage height.
+    // The remainder holds the consumed Dictionary's storage whole, its Handle's words with `buffer: raw/(K, V) during self`, which reaches K
+    // and V one raw layer and one tuple level above the Handle: 60 levels accepted, one deeper A5's resource record alone (R7-T1: no
+    // collector record). The owner's O-599 (a) moved the bound from 62 to 60: 61 and 62 levels gain OwnershipDepthLimit_Kd.
     [Fact]
-    public void ADictionaryOwningIterationsBoundIsDevs()
+    public void ADictionaryOwningIterationsBoundIsSixtyLevels()
     {
-        Assert.Empty(DiagnosticCorpus.Check(Program(62)).Diagnostics);
-        var rejected = DiagnosticCorpus.Check(Program(63)).Diagnostics;
+        Assert.Empty(DiagnosticCorpus.Check(Program(60)).Diagnostics);
+        var rejected = DiagnosticCorpus.Check(Program(61)).Diagnostics;
         Assert.Contains(rejected, static x => x.Code == DepthLimit);
         Assert.DoesNotContain(rejected, static x => x.Code == nameof(DiagnosticCode.Unsupported_Kd));
 
@@ -101,7 +103,8 @@ public sealed partial class MirBorrowsTest
     private const string UnclassifiedPin = "func deep(n: Nest<ref/i32 during a>)\n    let r = n@ref\nfunc unborrowed(n: Nest<ref/i32 during a>)\n    let r = 1\n" +
         "func made()\n    var y = 1\n    let n = Nest<ref/i32>.init(value: y@ref)\nfunc unlent(x: ref/i32)\n    let n = Nest<ref/i32>.init(value: x)\n";
 
-    // The program of AnOwnStepViewIsAProducerOnlyWhereAnAccessMayDepart.
+    // The own-step rows' program (problem r2's a6-own): views whose only Loan-free input is an own-step entry (ownLimit, ownLimitLocal,
+    // ownDeep, ownWriteThrough), and DeepBuf's init.
     private const string OwnStepPin = """
         struct DeepBuf
             internal var data: raw/i32 during self
@@ -148,33 +151,35 @@ public sealed partial class MirBorrowsTest
     }
 
     // Problem r2 §3 (design review 1, B3 and N3): no record where no check rests on a part past the bound: a5-w's twin at depth 10; p5,
-    // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return that is
-    // shallow (Store's drop, an Array) keeps only its own-step Warning, and an integer's gives nothing. A parameter's Drop is located at
-    // its Type occurrence (DECISIONS BU-48's locations, settled (a), with dev 855c1ee31's G158 (3)).
+    // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return, shallow
+    // (Store's drop, an Array, or an integer's storage end, PLAN G1549) or past the bound (deepAtReturn). A view whose only Loan-free
+    // input is an own-step entry produces nothing, so no check rests on the bound in it (raw-c A1, M3: ownLimitLocal's call, ownLimit's
+    // with the owner a parameter, ownDeep's write and call, DeepBuf's init's call `Nest<i32>.init(value: 1)`; SPEC 5.2.1 gives the view
+    // no Loan), and a write through the owner's reference replacing it while the view is used records nothing (ownWriteThrough, M2).
     [Theory]
     [InlineData("a5-w-10", "")]
     [InlineData("p5", "")]
     [InlineData("p6", "")]
-    [InlineData("shallowAtReturn", "Store OwnStepDeparture_Kd")]
-    [InlineData("arrAtReturn", "ArrStore OwnStepDeparture_Kd")]
+    [InlineData("shallowAtReturn", "")]
+    [InlineData("arrAtReturn", "")]
     [InlineData("flatAtReturn", "")]
+    [InlineData("deepAtReturn", "")]
+    [InlineData("ownLimit", "")]
+    [InlineData("ownLimitLocal", "")]
+    [InlineData("ownDeep", "")]
+    [InlineData("ownWriteThrough", "")]
+    [InlineData("init", "")]
     public void NoCheckRestingOnTheBoundGivesNoRecord(string form, string expected)
         => Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
 
-    // Problem r2 §3 p4, own steps and the existing pins: the bound's located Unsupported_Kd becomes the limit record at the same subject,
-    // and every other record stays: p4's borrowed deep root d at its `let d` (dev: Unsupported_Kd there; its twin is p5); deepAtReturn
-    // keeps its Warning; AnUnclassifiedDestructionOrCallIsUnsupported's made (`let n`'s call) and deep (p4's form on a parameter, at its
-    // function), and AnOwnStepViewIsAProducerOnlyWhereAnAccessMayDepart's ownLimitLocal (`let n`'s call), ownDeep's two records and DeepBuf's
-    // init (the call ownDeep's first record makes). Those pins keep their other functions' records; a lane updates their bound records to
-    // these verdicts. A parameter's Drop is located at its Type occurrence (BU-48's locations, settled (a): deepAtReturn's and deep's).
+    // Problem r2 §3 p4 and the existing pins: the bound's located Unsupported_Kd becomes the limit record at the same subject, and every
+    // other record stays: p4's borrowed deep root d at its `let d` (dev: Unsupported_Kd there; its twin is p5);
+    // AnUnclassifiedDestructionOrCallIsUnsupported's made (`let n`'s call) and deep (p4's form on a parameter, at its function, located at
+    // its Type occurrence: BU-48's locations, settled (a)).
     [Theory]
     [InlineData("p4", "let d = mk(value@ref) OwnershipDepthLimit_Kd")]
-    [InlineData("deepAtReturn", "DeepStore OwnStepDeparture_Kd|DeepStore OwnershipDepthLimit_Kd")]
     [InlineData("made", "Nest<ref/i32>.init(value: y@ref) OwnershipDepthLimit_Kd")]
     [InlineData("deep", "Nest<ref/i32 during a> OwnershipDepthLimit_Kd")]
-    [InlineData("ownLimitLocal", "Nest<ref/i32>.init(value: x) OwnershipDepthLimit_Kd")]
-    [InlineData("ownDeep", "Nest<i32>.init(value: 2) OwnershipDepthLimit_Kd|d.n = Nest<i32>.init(value: 2) OwnershipDepthLimit_Kd")]
-    [InlineData("init", "Nest<i32>.init(value: 1) OwnershipDepthLimit_Kd")]
     public void TheBoundsLocatedRecordsBecomeTheLimitRecord(string form, string expected)
     {
         Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
@@ -298,6 +303,27 @@ public sealed partial class MirBorrowsTest
         }
     }
 
+    // SPEC 15.6.4 rule A (the Middle's G408-B A5 ruling C5, twin (d)): st's input d holds an i64 34 entries down, past StorageBound, and
+    // st's raw layer states no Origin and st writes it, so st's own contract is Deep (G408B-17) and by SPEC 15.6.4 each call retains every
+    // argument, d included; d's first component borrows x within the bound: x's Loan lives in t's referent past x, `var x = 1`'s
+    // ComparisonLoanConflict_Kd, a decided row's record beside the call's Deep record (twin (c)'s pattern, SPEC 23.1.2), and likewise y's
+    // at h's call. st's own store records nothing (raw-c A1, M1: SPEC 5.2.1 has no storing rule).
+    [Fact]
+    public void ACallOfABodyWhoseByValueInputPassesTheBoundRecordsAtEachCaller()
+    {
+        var nest = string.Concat(Enumerable.Repeat("(i32, ", 33)) + "i64" + new string(')', 33);
+        var source = $"func make(x: ref/i32 during q) -> (ref/i32 during q, {nest}) => $abort(\"x\")\n" +
+            $"func st(t: uniq/(uniq/(raw/u8) during a), d: (ref/i32 during q, {nest}))\n    t@follow@follow = t@follow@raw@raw/u8\n" +
+            "func g(t: uniq/(uniq/(raw/u8) during a))\n    var x = 1\n    st(t, make(x@ref))\n" +
+            "func h(u: uniq/(uniq/(raw/u8) during b))\n    var y = 2\n    st(u, make(y@ref))\n" +
+            "public func main() => ()\n";
+        Assert.StartsWith("deep", RetentionTest.Declared(MirBuildTest.Compile(source), "st"), StringComparison.Ordinal);
+        Assert.Equal(
+            "ComparisonLoanConflict_Kd var x = 1; OwnershipDepthLimit_Kd st(t, make(x@ref)); " +
+            "ComparisonLoanConflict_Kd var y = 2; OwnershipDepthLimit_Kd st(u, make(y@ref))",
+            Records(source));
+    }
+
     // The escaped rows' store through t, which holds r.0's exclusive Loan beside d.
     private const string EscapedBody = "    var x = 1\n    var r = (x@ref, 5)\n    var t = (r.0@uniq, d@uniq)\n    st(t@uniq)\n";
 
@@ -358,7 +384,7 @@ public sealed partial class MirBorrowsTest
         "p6" => ($"func f() -> i32\n    var value = 42\n    let r = value@ref\n    let d = {Nested("0", 40)}\n    value = 99\n    return 0\n", "f"),
         "shallowAtReturn" or "flatAtReturn" or "arrAtReturn" or "deepAtReturn" => (Prelude + RawShapes + OwnStepShapes + DepthStores, form),
         "made" or "deep" => (Prelude + UnclassifiedPin, form),
-        "ownLimitLocal" or "ownDeep" or "init" => (Prelude + RawShapes + OwnStepShapes + OwnStepPin, form),
+        "ownLimit" or "ownLimitLocal" or "ownDeep" or "ownWriteThrough" or "init" => (Prelude + RawShapes + OwnStepShapes + OwnStepPin, form),
         _ => throw new ArgumentOutOfRangeException(nameof(form), form, null),
     };
 

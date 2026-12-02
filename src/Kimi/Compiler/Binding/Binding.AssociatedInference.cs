@@ -28,9 +28,11 @@ public sealed partial class Binding
     // extraction's positions (ExtractAssociatedEvidence), an evidence's pairs (InferredEvidence) and its joins (JoinEvidence).
     internal int InferredEvidenceWork { get; private set; }
 
-    // Symbolic parameter projections are complete public Types; an unresolved projection on a nominal
-    // declaration still needs a Type value. This query never searches bodies or introduces a proof. KimiLibraryShapeTest states with it
-    // that no projection of the library's Type syntax is pending (PLAN G949 S1-r2, rule (c)).
+    // A projection whose conformance is a premise's is symbolic, a complete public Type: a parameter's, and one on a struct or enum
+    // subject that names no input while its Contract reference names one (NamesInputs, the fact Role reads; SPEC 6.1.4, 8.2.3: such a
+    // subject's declared conformances have closed references, and Contract arguments never decompose). Any other unresolved projection
+    // on a nominal declaration still needs a Type value. This query never searches bodies or introduces a proof. KimiLibraryShapeTest
+    // states with it that no projection of the library's Type syntax is pending (PLAN G949 S1-r2, rule (c)).
     internal bool PendingAssociatedType(BoundType type)
     {
         if (this.pendingAssociatedTypes.TryGetValue(type, out var pending))
@@ -38,7 +40,8 @@ public sealed partial class Binding
             return pending;
         }
 
-        pending = type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol?.Declaration is StructKoto or EnumKoto;
+        pending = type.Kind == BoundTypeKind.AssociatedProjection && type.Components[0].Symbol?.Declaration is StructKoto or EnumKoto &&
+            (this.NamesInputs(type.Components[0]) || !this.NamesInputs(type.Components.Count == 2 ? type.Components[1] : null));
         for (var i = 0; !pending && i < type.Components.Count; i++)
         {
             pending = this.PendingAssociatedType(type.Components[i]);
@@ -516,6 +519,7 @@ public sealed partial class Binding
                 {
                     consumer.IsVerified = false;
                     consumer.Invalid = true;
+                    consumer.Overridden();
                     this.Invalidated(); // Under its source's own use it fails no node (the rounds' change signal).
                     consumer.Identity.IsVerified = false;
                     if (!ReferenceEquals(consumer.Use, source.Use))

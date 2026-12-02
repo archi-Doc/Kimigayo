@@ -94,7 +94,7 @@ internal sealed partial class MirBuilder
         while (TyCtxt.Layer(type, out _, out _) is var kind and not HirPlaceKind.Value)
         {
             this.program.LayerWalkWork++;
-            if (target is not null && MirTypes.Agree(target, type))
+            if (target is not null && MirTypes.Agree(compilation.Types, target, type))
             {
                 break;
             }
@@ -227,11 +227,15 @@ internal sealed partial class MirBuilder
     // G1184); none for a part the layer's instance does not store (past IMPL A.4's height, R7-T1, or not substituted), a value derived
     // from that error (SPEC 23.1.2).
     private MirPlace? Stored(MirPlace receiver, BoundType layer, int depth, int index)
-        => !MirBody.SelectsPart(compilation.Types, layer, MirProjectionKind.Field, index, out _) ? null : this.body.Project(
-            compilation.Types,
-            depth == 0 ? receiver : this.body.Project(compilation.Types, receiver, MirProjectionKind.Base, depth),
-            MirProjectionKind.Field,
-            index);
+    {
+        if (!MirBody.SelectsPart(compilation.Types, layer, MirProjectionKind.Field, index, out _))
+        {
+            return null;
+        }
+
+        var layerPlace = depth == 0 ? receiver : this.body.Project(compilation.Types, receiver, MirProjectionKind.Base, depth);
+        return this.body.Project(compilation.Types, layerPlace, MirProjectionKind.Field, index);
+    }
 
     // SPEC 4.7.1: the referent of the reference that a subscript's selected call returns, which the selection's published expansion names;
     // a selection by case selects its call per side (Selected, MirBuilder.Cases.cs).

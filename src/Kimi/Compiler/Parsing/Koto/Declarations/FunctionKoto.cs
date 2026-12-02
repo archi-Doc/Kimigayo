@@ -5,12 +5,49 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Parsing;
 
-/// <summary>A capture spelling and acquisition operation.</summary>
-/// <param name="Name">The captured name.</param>
-/// <param name="IsMutable">Whether the environment binding is mutable.</param>
-/// <param name="Operation">The explicit operation, or null.</param>
-/// <param name="Span">The source span.</param>
-public readonly record struct CaptureKoto(string Name, bool IsMutable, string? Operation, SourceSpan Span);
+/// <summary>
+/// A capture entry of an anonymous function's capture list (SPEC 7.7.2): a captured name and its acquisition operation. It is a node,
+/// a child of its literal, so each entry is a part with its own range (DECISIONS R7-M150); it has no children and holds no record key.
+/// </summary>
+public sealed class CaptureKoto : Koto
+{
+    internal CaptureKoto(ref TokenReader reader, string name, bool isMutable, string? operation, SourceSpan span)
+        : base(ref reader, span)
+    {
+        this.Name = name;
+        this.IsMutable = isMutable;
+        this.Operation = operation;
+    }
+
+    /// <inheritdoc/>
+    public override KotoKind Akind => KotoKind.CaptureEntry;
+
+    /// <summary>Gets the captured name.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets a value indicating whether the environment binding is mutable.</summary>
+    public bool IsMutable { get; }
+
+    /// <summary>Gets the explicit operation, or null.</summary>
+    public string? Operation { get; }
+
+    /// <inheritdoc/>
+    public override void WriteTo(ref IndentedStringBuilder builder)
+    {
+        if (this.IsMutable)
+        {
+            builder.Append(TokenKind.Var.ToText());
+            builder.Append(' ');
+        }
+
+        builder.Append(this.Name);
+        if (this.Operation is { } operation)
+        {
+            builder.Append('@');
+            builder.Append(operation);
+        }
+    }
+}
 
 /// <summary>
 /// Describes a parsed function parameter.
@@ -281,7 +318,11 @@ public sealed class FunctionKoto : DeclarationKoto
     /// <summary>Gets or sets the end of the header, the closing parenthesis of the parameter list (SPEC 23.1 relates a closure end there).</summary>
     internal int HeaderEnd { get; set; }
 
-    internal void SetCaptures(CaptureKoto[]? captures) => this.Captures = captures;
+    internal void SetCaptures(CaptureKoto[]? captures)
+    {
+        this.Captures = captures;
+        this.Adopt(captures);
+    }
 
     internal void SetBaseInitializer(InvocationKoto initializer)
     {
@@ -507,6 +548,7 @@ public sealed class FunctionKoto : DeclarationKoto
         slots.List(this.typeConstraints);
         slots.List(this.effectBounds);
         slots.List(this.genericArguments);
+        slots.List(this.Captures);
         for (var i = 0; this.parameters is { } parameters && i < parameters.Count; i++)
         {
             var parameter = parameters[i];
@@ -568,18 +610,7 @@ public sealed class FunctionKoto : DeclarationKoto
                     builder.AppendCommaAndSpace();
                 }
 
-                if (captures[i].IsMutable)
-                {
-                    builder.Append(TokenKind.Var.ToText());
-                    builder.Append(' ');
-                }
-
-                builder.Append(captures[i].Name);
-                if (captures[i].Operation is { } operation)
-                {
-                    builder.Append('@');
-                    builder.Append(operation);
-                }
+                captures[i].WriteTo(ref builder);
             }
 
             builder.Append(']');

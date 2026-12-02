@@ -154,7 +154,7 @@ public sealed partial class Binding
                 return this.Reached(layer);
             case PathStep.UserIndex when this.IndexerCall(source, exclusive: false)?.BoundType is { } element:
                 return this.Reached(element);
-            case PathStep.SliceElement when (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0]) is { } slice:
+            case PathStep.SliceElement when (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType) is { } slice:
                 return this.Dereferenced(slice);
             case PathStep.Receiver when source.BoundSymbol is { } receiver:
                 return new(false, this.ReceiverOrigin(receiver));
@@ -174,11 +174,39 @@ public sealed partial class Binding
         BoundType? innermost = null;
         for (; BelowLayer(type) is { } below; type = below)
         {
-            innermost = type!.IsPointer || IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? type : innermost;
+            innermost = this.IsDereferencedLayer(type!) ? type : innermost;
         }
 
         return innermost;
     }
+
+    // SPEC 3.4.3, 4.8.2, 5.2, 13.5.5 (G1615): how many layers a path step past a value of `prefix` dereferences, by Dereference's rule: a
+    // Follow's, PairFollow's or RawFollow's one layer where it is a raw, borrow or pair layer (an object handle's payload is an own step);
+    // each such layer of the prefix's own layers that a Member, BorrowedElement or InlinePart step selects through (InnermostLayer's), and
+    // a SliceElement's Slice besides; none for any other step.
+    private int DereferencedLayers(PathStep step, BoundType? prefix)
+    {
+        switch (step)
+        {
+            case PathStep.Follow or PathStep.PairFollow or PathStep.RawFollow:
+                return prefix is not null && this.IsDereferencedLayer(prefix) ? 1 : 0;
+            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart or PathStep.SliceElement:
+                var count = step == PathStep.SliceElement ? 1 : 0;
+                for (; BelowLayer(prefix) is { } below; prefix = below)
+                {
+                    count += this.IsDereferencedLayer(prefix!) ? 1 : 0;
+                }
+
+                return count;
+            default:
+                return 0;
+        }
+    }
+
+    // Whether a path dereferences a layer it steps through (Dereferenced, InnermostLayer): a raw, borrow or pair layer; an object handle's
+    // or another own step's is no dereference.
+    private bool IsDereferencedLayer(BoundType layer)
+        => layer.IsPointer || (layer.Kind == BoundTypeKind.Semantics && IsBorrow(layer.Semantics)) || TryPairLayer(layer, out _, out _);
 
     // SPEC 5.7 Reading a Field, Typed paths (C-189): the dereference a step past a value of `prefix` makes, the one rule PathOrigin's steps
     // and the Place keys' walk (Binding.Select, PastThrough) read: a raw, borrow or pair layer's (Reached), a Slice's or UniqSlice's (its
@@ -186,8 +214,7 @@ public sealed partial class Binding
     private RawPath? Dereferenced(BoundType prefix)
         => prefix.Kind == BoundTypeKind.Slice ? new(true, prefix.Origin)
             : prefix is { Symbol.LibraryDeclaration: KimiDeclarationId.UniqSlice, OriginArguments: [var slice] } ? new(true, slice)
-            : TryPairLayer(prefix, out _, out _) ||
-                prefix.IsPointer || (prefix.Kind == BoundTypeKind.Semantics && IsBorrow(prefix.Semantics)) ? this.Reached(prefix) : null;
+            : this.IsDereferencedLayer(prefix) ? this.Reached(prefix) : null;
 
     // The layer a path dereferences: a raw pointer's Origin, a borrow's outer Origin, or a pair layer's slot; Dereferences is null for a
     // pair layer admitting a non-borrow case or a layer that is no borrow (U2).
