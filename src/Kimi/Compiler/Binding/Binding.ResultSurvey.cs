@@ -146,7 +146,7 @@ public sealed partial class Binding
             context.Conflict(conflict);
         }
 
-        // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M<n>): under a call's argument probe the Target
+        // SPEC 10.5.1 ¶1, 14.9.2 step 1, 4.3.1 Places (PLAN G924 B2, F's ruling 46; R7-M212): under a call's argument probe the Target
         // Result Type is the call's, so a join takes none from its typed sources before they are classified: a part awaiting its call is
         // checked at the parameter Type (WaitsForItsCall), an aggregate source's parts meet at the parameter's places, and any other join
         // forms step 2's Type when it decides (DecideResult), literals of its read Type and value reads included.

@@ -241,7 +241,7 @@ public partial class OriginRelationDiagnosticTest
     public void TypedPartsInConflictAtACallArgumentWaitForTheCall(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // U1.6g2 (SPEC 10.5.1's last paragraph, 14.9.2 steps 1 and 3, 7.7.4; DECISIONS R7-M<n>): step 3 applies at every position of a
+    // U1.6g2 (SPEC 10.5.1's last paragraph, 14.9.2 steps 1 and 3, 7.7.4; DECISIONS R7-M212): step 3 applies at every position of a
     // join's results; at a call argument a child position's Target Result Type is the parameter's element under each candidate (step 1),
     // so the anonymous function beside a Function Item or a Closure value takes `(i64) -> i64` there, where it fits and the typed part
     // is erased (c1; the Closure value c2). Parts that do not wait keep the position's Type and are adapted at the call (c3, ch_same).
@@ -367,7 +367,7 @@ public partial class OriginRelationDiagnosticTest
     // (f2), at a child position (e3) and in a labeled `do` (dl1). A failed join that waited binds its other sources at the Type its
     // position decided, so their own records stand beside the name's (g026, g196), as in their twins without it (g196_fix; in g026_fix
     // the selection holds no failed source, so its deferred calls are checked at g's bool under its one candidate and the call has no
-    // applicable candidate: SPEC 14.9.2 step 1, 10.5.1, DECISIONS R7-M<n>).
+    // applicable candidate: SPEC 14.9.2 step 1, 10.5.1, DECISIONS R7-M212).
     // The G340 remainder, a slot or an ambiguity that only the failed part could decide (g028; n1_ov, f2_ov, e3_ov, g238), is U1.6h's
     // (OriginRelationDiagnosticTest.FailedFits). A held join whose call completed its functions beside a failed Tuple element waits
     // by its outcome (DECISIONS BU-87), so its root judges it and its own conflict stands beside the name's (q14, G335 U1 review B1),

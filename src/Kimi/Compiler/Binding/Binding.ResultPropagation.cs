@@ -613,7 +613,7 @@ public sealed partial class Binding
     // results, one row per kind (PositionKind, ChildPositions). Typed: a part that awaits its call (AwaitsCall, of any kind; a waiting
     // nested join is flattened into its parts by AddResultPart, and a failed part is not Deferred) takes the Target Result Type at the
     // position (`target`), the step-1 Type where an outer expectation fixed one (at a call argument the selected candidate's parameter
-    // Type: ArgFlow ruling 63, R7-M<n>), and every other waiting part, or one with no `target`, its typed parts' common Type, with no
+    // Type: ArgFlow ruling 63, R7-M212), and every other waiting part, or one with no `target`, its typed parts' common Type, with no
     // call (U1.6g2); at depth 0 that is
     // DecideResult's step-2 Type, PositionType selecting over the same supplied Types; with no Type it has no part (Never or failed parts
     // only), and a waiting part there is a broken contract. Aggregate: each child position at its element of `target`. The sources are then bound at `target` as wholes

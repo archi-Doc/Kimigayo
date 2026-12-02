@@ -232,7 +232,7 @@ public partial class OriginRelationDiagnosticTest
     // no candidate whatever the name is (n1_typ), and a slot no failed part sits at is recorded (h5, as h4b). The join no longer binds
     // its literal at its default without a Type, so a default that cannot hold it writes nothing (lit_big; its twin lit_big_t is
     // valid), and a waited Closure's body is bound, so its own error is reported (clo_body, clo_body_typed; and clo_body_t, whose
-    // Closure fits ap's `(i64) -> i64` beside twice: SPEC 14.9.2 step 1, DECISIONS R7-M<n>). An unselected call publishes only what its waiting join judged (B4): the literal-only and Tuple joins b3a-b3e keep
+    // Closure fits ap's `(i64) -> i64` beside twice: SPEC 14.9.2 step 1, DECISIONS R7-M212). An unselected call publishes only what its waiting join judged (B4): the literal-only and Tuple joins b3a-b3e keep
     // their call's record alone. Over f(i64) and f(bool) a literal source removes f(bool), so h2_ovl_lit, n5, n4c and n4 keep one
     // candidate and the name's record alone, as h2_one (the kept-candidates rule of AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer);
     // the join, Dependent with the literal's candidate, is typed i64 (G103 C), so `let s: bool = r` gives its own record in h2_one and
@@ -276,7 +276,7 @@ public partial class OriginRelationDiagnosticTest
     // failed operator source. A typed join nested in it rests at its verdict, and its typed sources meet the selected Type when the root
     // binds it (BindWaitedSources: a resting join's bound sources keep their records), also where every typed part lies in nested joins
     // (two_nested, nested_failed, nested_never, tuple_two_nested). Such a nested join waits for its position, so its typed sources meet
-    // the call's Type under its one candidate (SPEC 14.9.2 step 1, DECISIONS R7-M<n>): x (i64) does not adapt to bool, and the call has
+    // the call's Type under its one candidate (SPEC 14.9.2 step 1, DECISIONS R7-M212): x (i64) does not adapt to bool, and the call has
     // no applicable candidate (two_nested, nested_failed, tuple_two_nested; nested_never, as w2). An inner literal that fits the tree's
     // own Type then meets the selected
     // one too, a dependent record rule W allows (inlit_fb's 5, deferred_fb's identity(4), nested_typed_fb's 8). Its twins: the name
@@ -285,7 +285,7 @@ public partial class OriginRelationDiagnosticTest
     // sibling (lit_sib) is checked at the one candidate's bool, which 8 does not fit (12.3), so the call has none. Over f(i64) and f(bool)
     // x removes f(bool), so fov keeps one candidate and the name's record alone (the kept-candidates rule of
     // AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer). Outside a call's argument probe no call decides such a join later, so it
-    // decides alone at step 2 (DECISIONS R7-M<n>): as an array or Dictionary literal's element beside a literal, x's i64 is the
+    // decides alone at step 2 (DECISIONS R7-M212): as an array or Dictionary literal's element beside a literal, x's i64 is the
     // element Type (SPEC 4.3) and the name's record stands alone (fa1-arr, fa1-arrl, fa1-dict).
     [Theory]
     [InlineData("fb", GBool1 + KX + "    return f(if c => undefinedName else => x)\n", "NoApplicableOverload_Kd f(if c => undefinedName else => x); UnresolvedBinding_Kd undefinedName")]
@@ -313,7 +313,7 @@ public partial class OriginRelationDiagnosticTest
     public void ATypedJoinWithAFailedSourceIsItsCallsJoin(string form, string body, string records)
         => AssertRecords($"{form} [G368 (1)]", body, records, null);
 
-    // U1.6h-4 (SPEC 14.9.2 steps 1-3, 10.5.1, 23.1.2; DECISIONS R7-M<n>): a failed source takes no part in whether its join's sources
+    // U1.6h-4 (SPEC 14.9.2 steps 1-3, 10.5.1, 23.1.2; DECISIONS R7-M212): a failed source takes no part in whether its join's sources
     // await (SourcesAwait, BoundSince), and one that fails when its join decides is the join's cause. At f's argument every nested join
     // holding a part that awaits the call waits for its position, so the anonymous functions are checked at f's `(bool) -> bool` under its
     // one candidate, never at twice's Item Type, and twice, which no erasure fits there, leaves f no applicable candidate: g192 keeps the

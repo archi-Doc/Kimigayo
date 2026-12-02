@@ -1315,7 +1315,7 @@ public partial class CallableOriginForwardingTest
     // instantiated parameter: valid through Items, an anonymous function, a Closure value, Items with different Origin rows (x05) and a
     // typed part that is q's only evidence (x09); the invalid twins' records name `s`, not the callee's `q`, and a borrow the result
     // retains through such a Tuple is the MIR's Loan conflict (a03). A waiting Case (x01) and a join whose anonymous source is
-    // checked at the instantiated parameter Type (x04, SPEC 14.9.2 step 1, 10.5.1; DECISIONS R7-M<n>) are guards. A join source's erasure is decided once, under
+    // checked at the instantiated parameter Type (x04, SPEC 14.9.2 step 1, 10.5.1; DECISIONS R7-M212) are guards. A join source's erasure is decided once, under
     // the use's premises (ErasureFits): Closure values admitted only by the caller's clause are valid at a value and a named call (y02c,
     // y02cn; fcd84d01e and the base crashed), and with the clause reversed the record is at `cb` (z01). PLAN G584 (SPEC 5.7 Fits,
     // 10.5.1, 15.6.4 steps 1-2): a Literal waits too, so a `null` at a raw layer stating the callee's Origin takes the instantiated

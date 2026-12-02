@@ -19,7 +19,7 @@ public partial class OriginRelationDiagnosticTest
     // 10.5.1, ArgFlow ruling 121), so at `(bool) -> bool` none fits and the first is selected (g254 and its twin without the inner join,
     // g254n: class-3 fixes of rows that held no candidate best), and at a generic callee the waiting callable `idg` binds T, so idg, which needs S and has none, is the one
     // record (g020, g020n; 10.5.3), the call's where no waiting callable is left (g020g, g040fix, and g040, whose closure waits
-    // for the call too: DECISIONS R7-M<n>). Their twins without the bound part are valid (g038mg, g038msv, g038ms0, g090mv, g038mv). PLAN G924 AF-2 (SPEC 4.3.1
+    // for the call too: DECISIONS R7-M212). Their twins without the bound part are valid (g038mg, g038msv, g038ms0, g090mv, g038mv). PLAN G924 AF-2 (SPEC 4.3.1
     // Places, 14.9.2 step 2, 10.8; F's rulings 77-78): at a generic slot the typed parts of a place meet without adaptation while the
     // candidate is tried, so a Function Type beside a Function Item makes `identity` inapplicable, whatever the expected result would
     // fill (g038, g038v1, g038v2: accepted before G924); a whole with a place of literals only binds nothing, the expected result
@@ -60,7 +60,7 @@ public partial class OriginRelationDiagnosticTest
     public void AConflictWaitsUntilItsCallTakesTheArgument(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
 
-    // P2 (SPEC 10.5.3, 14.9.2 steps 1 and 3, 10.5.1, 7.7.4; DECISIONS R7-M<n>, PLAN G957): a function name at a join source that needs no
+    // P2 (SPEC 10.5.3, 14.9.2 steps 1 and 3, 10.5.1, 7.7.4; DECISIONS R7-M212, PLAN G957): a function name at a join source that needs no
     // S is its Function Item, a typed part; at a call argument the join's Target Result Type is still the parameter Type under each
     // candidate (step 1), never its typed parts' step-2 Type, so a part beside it that awaits its call is checked there and the Item is
     // erased: an anonymous function (fs1, fs2, fs3, fs9, g180, c6, v1f) or `idg`, which needs S and takes it there (fs6, fs7, v1, v1n), at

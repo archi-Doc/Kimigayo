@@ -77,7 +77,7 @@ public class TypedBorrowConversionTest
     // borrow: nr-borrow); a borrow-role Origin compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the
     // target, valid or not (G203 (4): r3-vl2, r3-vl2l, r3-vo2, t2). A literal beside a borrow whose V holds an omitted Origin in a
     // `let`'s root join, which has no survey evidence, takes the read Type at the join's own step 2, which reads BesideLiterals as every
-    // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M<n>): t1n, and t1n_k at a
+    // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M212): t1n, and t1n_k at a
     // generic call's argument.
     [Theory]
     [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    take2(b, r@ref/(ref/i32))", null)] // n7

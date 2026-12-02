@@ -703,7 +703,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
     [InlineData("guard", "gt1n", ItemDeclarations + "    return g<(i64) -> bool>(twice)\n", "*: return g<(i64) -> bool>(twice) | ...")]
     [InlineData("guard", "gt2n", ItemDeclarations + "    return g<(i64) -> bool>(if c1 => twice else => twice)\n", "*: return g<(i64) -> bool>(if c1 => twice else => twice) | ...")]
 
-    // SPEC 14.9.2 steps 1 and 3, 10.5.1, 7.7.4 (PLAN G356 gt3, G957; DECISIONS R7-M<n>): at a call argument the Target Result Type is the
+    // SPEC 14.9.2 steps 1 and 3, 10.5.1, 7.7.4 (PLAN G356 gt3, G957; DECISIONS R7-M212): at a call argument the Target Result Type is the
     // parameter Type under each candidate, so every source of a join awaiting its call (an anonymous function, a reference that needs S, a
     // nested call or selection) is checked there and an Item is erased, at a slot an explicit Type argument fixes and at a non-generic
     // parameter alike, beside a typed local, a Closure local or in a Tuple element too. A Closure's written header that does not fit, or an

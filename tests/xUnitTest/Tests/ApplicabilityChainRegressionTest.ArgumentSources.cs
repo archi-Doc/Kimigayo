@@ -90,7 +90,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "q1n", RefSources + "    return one(if c => w else => true)\n", "*: return one(if c => w else => true) | ...")]
     [InlineData("guard", "q1fl", RefSources + "    let j = if c => w else => 2.5\n    return 0\n", "*: let j = if c => w else => 2.5 | ...")]
 
-    // SPEC 14.9.2 steps 1-2, 3.5.3, 10.5.1 (DECISIONS R7-M<n>): a join that decides at step 2 with no source awaiting its position forms
+    // SPEC 14.9.2 steps 1-2, 3.5.3, 10.5.1 (DECISIONS R7-M212): a join that decides at step 2 with no source awaiting its position forms
     // the common Type and each reference source is value-read at it: in a `let`, as an argument, in a Tuple element, as an anonymous
     // function's result, in a `match`, a `loop` and a nested selection, and from a `uniq` source, which adds no borrow (r2-dl ... rv3-uql;
     // before, the reference was lowered unread). Under a call's argument probe beside a part awaiting its call, the sources meet step 1's
