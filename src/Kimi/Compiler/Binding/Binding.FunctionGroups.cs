@@ -18,7 +18,8 @@ namespace Kimi.Compiler;
 //   value path's verdict (ValuePathFailure, for ReceiverShape) reads GroupOf before publication too: a member step has no gathered
 //   row, and its requirement row is the one RequirementMember stored and set Active for the step's receiver. A
 //   declaration's own chain with no use (a scope's init chain) is FunctionGroup.Of alone. ReferenceRequirements is the one decision
-//   that a use is a requirement reference (its Name a member access whose lookup gathered an active group from Constraints):
+//   that a use is a requirement reference (its Name a member access whose lookup gathered an active group from Constraints, or a
+//   requirement callee its creator pinned with its group, BindSelectedRequirement):
 //   GroupOf enumerates by it and the reference and item binders route by it, so no other reader decides it from the requirement
 //   table. The head is the walk's own head before publication (the verdict) and lookup's published head after it (GroupOf), never
 //   a selection: a selected declaration would enumerate a suffix of its chain. A null head is allowed only where lookup published a
@@ -32,10 +33,11 @@ public sealed partial class Binding
     private FunctionGroup GroupOf(Koto use, BindingSymbol? head)
         => new(head, this.ReferenceRequirements(use), GatheredGroupRows.GetValueOrDefault(ReferenceName(use)));
 
-    // SPEC 9.6: the active group lookup gathered from Constraints for the use's member access, or none. A requirement reference
-    // retains the requirement declaration, the conforming Self and its bound declaring Contract (Binding.RequirementItems.cs).
+    // SPEC 9.6: the active group lookup gathered from Constraints for the use's member access, or a pinned requirement callee's, or none.
+    // A requirement reference retains the requirement declaration, the conforming Self and its bound declaring Contract
+    // (Binding.RequirementItems.cs, Binding.SelectedRequirements.cs).
     private RequirementGroup? ReferenceRequirements(Koto use)
-        => ReferenceName(use) is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) && group.Active ? group : null;
+        => this.requirementGroups.TryGetValue(ReferenceName(use), out var group) && group.Active ? group : null;
 
     // SPEC 7.4.4, 9.5.1: a function group gathered at the alias stage from several declaration sources is checked at every use,
     // whatever its arguments. Every use passes one of two binders, which IsValueUse separates: the callee (BindCallCore) and the value

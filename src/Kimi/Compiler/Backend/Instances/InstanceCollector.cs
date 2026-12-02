@@ -68,11 +68,10 @@
 // row's Type argument, a part of the Item Type its site made).
 // Admission (K 4.6, X19): a new key is admitted once; its representative is the first composed substitution or Type, erased only into the
 // key (KD3). A request of a definition generic in its context whose substitution does not carry the instance it instantiates in
-// (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: the Item of a function declared in a specialization's
-// body, R5-M43; a Closure no instance closed, in its own identity: a held instance with an Origin position or a generic container's group
-// static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without a MIR body (Called) are the
-// capability table's gaps (an access of a static of a generic container's group is none: its declaration is, X33 (a), R5-M82); growth
-// (DECISIONS R5-M170):
+// (CarriesInstance, the instance of its chain, TyCtxt.Chain, DECISIONS R7-M153: a Closure no instance closed, in its own identity: a
+// generic container's group static, R5-M157, BU-60), OCC-X's refused witness and a requirement call's or requirement Item's witness without
+// a MIR body (Called) are the capability table's gaps (an access of a static of a generic container's group is none: its declaration is,
+// X33 (a), R5-M82); growth (DECISIONS R5-M170):
 // a 17th generation of an identity (a body's definition, a DropGlue's declaration) on an admission chain, its height grown
 // at each, and a 1,025th item of an identity are GenerationResourceLimit_Kd, once per key; a type-driven key whose Type is higher than
 // 128 is its erased Type's limit, recorded as a Layout limit is (DECISIONS R5-M171); a

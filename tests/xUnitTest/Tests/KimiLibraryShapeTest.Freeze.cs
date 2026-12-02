@@ -77,7 +77,7 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.ResultContexts"] = "released at the freeze: the library pass's result contexts, its working state, no reader reads after it (R7-N5 B2a-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.UniqIndexing"] = "never written: the library indexes no user Indexable and no view",
         ["NodeColumns.EarlyReads"] = "never written: the library declares no struct with a base (TheLibraryDeclaresNoStructWithABase), so no library lookup sees a clause not ready",
-        ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' working state, no reader reads after it (R7-N5 B3-2; TheFreezeReleasesTheLibrarysWorkingState)",
+        ["NodeColumns.RequirementGroups"] = "released at the freeze: the library pass's requirement groups, its member lookups' and pinned requirement callees' working state, no reader reads after it (R7-N5 B3-2, R7-P11a; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvedSlices"] = "released at the freeze: the library pass's range-value slices, its working state; IsResolvedSlice refuses a library node (R7-N5 B2b-2; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.SynthesizedCalls"] = "released at the freeze: the library pass's synthesized calls and their consumers, its working state, read only by that pass's checks (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
         ["NodeColumns.ResolvingTypes"] = "released at the freeze: BindType's cycle guard, the library pass's working state, every row reset as its BindType returns (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
@@ -472,12 +472,12 @@ public partial class KimiLibraryShapeTest
     // library base. The library pass writes its rows in the freeze compilation's Binding (whose pool keeps the result contexts it
     // rented; with either Release row skipped, NoLaterStepWritesTheLibraryLayer and TheLibraryLayerAfterARestartIsTheEmptyPrograms
     // find the library pass's 125 receiver operations and 204 result contexts) and the freeze releases the library's ResultContexts,
-    // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses), ResolvedSlices (B2b-2: its range-value
-    // slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and SynthesizedCalls (B1b-1: its synthesized calls)
-    // columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a reading compilation's first run has the
-    // library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze left at that stamp would answer the
-    // library pass's rows (and the freeze Binding's pooled contexts) there; released, no library node's row answers, a library slice's
-    // included, while the program's own `if` keeps its row.
+    // ReceiverOperations, RequirementGroups (B3-2: its 30 groups at library member accesses; R7-P11a: 36 with its pinned requirement
+    // callees'), ResolvedSlices (B2b-2: its range-value slices), ResolvingTypes (B1b-1: BindType's guard, whose pages hold no row) and
+    // SynthesizedCalls (B1b-1: its synthesized calls) columns: stamp 0, no row and no arena. Counters are per Binding (R8-M53): a
+    // reading compilation's first run has the library pass's counter value, 1 (FreezeLibrary refuses a rerun), so a column the freeze
+    // left at that stamp would answer the library pass's rows (and the freeze Binding's pooled contexts) there; released, no library
+    // node's row answers, a library slice's included, while the program's own `if` keeps its row.
     // R7-N5 B1b-2's MemberSelections, InferredConstructionTargets and QualificationStops (the library pass's member accesses' sides
     // and selections, its open construction qualifiers, its lookups' provisional stops) are released alike.
     [Fact]

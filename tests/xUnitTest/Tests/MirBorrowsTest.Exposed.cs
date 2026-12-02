@@ -1747,6 +1747,324 @@ public sealed partial class MirBorrowsTest
                 a = 2
                 return k
             """,
+        ["mvViewTwo"] = """
+            func mvViewTwo() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvReborrowElem"] = """
+            func mvReborrowElem() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                return x
+            """,
+        ["mvViewExcl"] = """
+            func mvViewExcl() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                let e = (rr@follow)[2]@uniq
+                e@follow = 1
+                return x
+            """,
+        ["mvViewExclBad"] = """
+            func mvViewExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let e = (rr@follow)[2]@uniq
+                let x = s[0]
+                e@follow = 1
+                return x
+            """,
+        ["mvArrayWrite"] = """
+            func mvArrayWrite() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                values[1] = 5
+                return x + values[1]
+            """,
+        ["mvElemRefBad"] = """
+            func mvElemRefBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let q = (rr@follow)[0]@ref
+                let x: i32 = q@follow
+                values[1] = 5
+                return x + values[1]
+            """,
+        ["mvViewThree"] = """
+            func mvViewThree() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let s = (rrr@follow@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvViewThreeExclBad"] = """
+            func mvViewThreeExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let s = (rrr@follow@follow)[0..2]
+                let e = (rrr@follow@follow)[2]@uniq
+                let x = s[0]
+                e@follow = 1
+                return x
+            """,
+        ["mvPathDirect"] = """
+            func mvPathDirect() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let x: i32 = rr@follow@follow
+                v = 5
+                return x + v
+            """,
+        ["mvReborrowRetBad"] = """
+            func mvReborrowRetBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x: i32 = a
+                return x
+            """,
+        ["mvReborrowUseBad"] = """
+            func mvReborrowUseBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x: i32 = a
+                v = 5
+                return x + v
+            """,
+        ["mvReborrowThreeBad"] = """
+            func mvReborrowThreeBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let a = rrr@follow@follow@follow@ref
+                let x: i32 = a
+                v = 5
+                return x + v
+            """,
+        ["mvFieldArray"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvFieldArray() -> i32
+                var v: i32 = 1
+                var w = W.init(r: v@ref)
+                var p = w@uniq
+                let pp = p@uniq
+                let x = pp@follow@follow.a[0]
+                v = 5
+                return x + v
+            """,
+        ["mvFieldFixedBad"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: [2 of i32] = [2 of 1]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvFieldFixedBad() -> i32
+                var v: i32 = 1
+                var w = W.init(r: v@ref)
+                var p = w@uniq
+                let pp = p@uniq
+                let x = pp@follow@follow.a[0]
+                v = 5
+                return x + v
+            """,
+        ["mvRefElemsBad"] = """
+            func mvRefElemsBad() -> i32
+                var v: i32 = 1
+                var refs: Array<ref/i32> = [v@ref]
+                var r = refs@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..1]
+                let e = s[0]
+                v = 5
+                let y = e@follow
+                return 0
+            """,
+        ["mvMixedView"] = """
+            func mvMixedView() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@ref
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvMixedViewBad"] = """
+            func mvMixedViewBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@ref
+                let s = (rr@follow)[0..2]
+                r[2] = 7
+                let x = s[0]
+                return x
+            """,
+        ["mvParamWrite"] = """
+            func mvParamWrite(values: uniq/Array<i32>) -> i32
+                var r = values@follow@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                values[1] = 5
+                return x
+            """,
+        ["mvParamElemRefBad"] = """
+            func mvParamElemRefBad(values: uniq/Array<i32>) -> i32
+                var r = values@follow@uniq
+                let rr = r@uniq
+                let q = (rr@follow)[0]@ref
+                let x: i32 = q@follow
+                values[1] = 5
+                return x
+            """,
+        ["mvClosure"] = """
+            func mvClosure() -> i32
+                let f = func () -> i32
+                    var values: Array<i32> = [1, 2, 3]
+                    var r = values@uniq
+                    let rr = r@uniq
+                    let s = (rr@follow)[0..2]
+                    let x = s[0]
+                    return x
+                return f()
+            """,
+        ["mvClosureElemRefBad"] = """
+            func mvClosureElemRefBad() -> i32
+                let f = func () -> i32
+                    var values: Array<i32> = [1, 2, 3]
+                    var r = values@uniq
+                    let rr = r@uniq
+                    let q = (rr@follow)[0]@ref
+                    let x: i32 = q@follow
+                    return x
+                return f()
+            """,
+        ["mvAccessor"] = """
+            struct B
+                public var a: Array<i32> = [1, 2, 3]
+                public init() => ()
+                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+            func mvAccessor() -> i32
+                var b = B.init()
+                var r = b@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow.items()@follow@ref
+                let x = a[0]
+                return x
+            """,
+        ["mvAccessorElemRefBad"] = """
+            struct B
+                public var a: Array<i32> = [1, 2, 3]
+                public init() => ()
+                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+            func mvAccessorElemRefBad() -> i32
+                var b = B.init()
+                var r = b@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow.items()
+                let e = a[0]@ref
+                let x: i32 = e@follow
+                return x
+            """,
+        ["mvDefaultArg"] = """
+            func mvPick(s: ref/Array<i32>, y: i32 = s[0]) -> i32 => y
+            func mvDefaultArg() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = mvPick(a)
+                return x
+            """,
+        ["mvDefaultArgExclBad"] = """
+            func mvPick(s: ref/Array<i32>, y: i32 = s[0]) -> i32 => y
+            func mvDefaultArgExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let e = (rr@follow)[2]@uniq
+                let x = mvPick(a)
+                e@follow = 1
+                return x
+            """,
+        ["mvHolderElem"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderElem() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].a[1]
+                v = 5
+                return x + v
+            """,
+        ["mvHolderFieldBad"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public var n: i32 = 2
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderFieldBad() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].n
+                v = 5
+                return x + v
+            """,
+        ["mvTupleElemPartBad"] = """
+            func mvTupleElemPartBad() -> i32
+                var v: i32 = 1
+                var pairs: Array<(i32, ref/i32)> = [(1, v@ref)]
+                var r = pairs@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..1]
+                let x: i32 = s[0].0
+                v = 5
+                return x + v
+            """,
+        ["mvFixedReborrowBad"] = """
+            func mvFixedReborrowBad() -> i32
+                var values: [3 of i32] = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                return x
+            """,
         ["rvDerefPlainOk"] = """
             struct KI
                 public var v: i32 = 0
@@ -4505,6 +4823,42 @@ public sealed partial class MirBorrowsTest
     [InlineData("wrapDirect", "")] // V by O-437 (b): the same without a local, `s.wrap().r@follow`
     [InlineData("wrapMixedBad", "wrapMixedBad: a = 2")] // I (O-364 (a)): on the path through the `if`, w.r is `s.n@ref`, a reference the body forms, so w holds a value no call returned
     [InlineData("wrapHopBad", "wrapHopBad: a = 2")] // I (O-437 (b): a reference the body forms keeps O-364 (a)): q reborrows w.r
+    // The referent bound at a conformance index's element (MV1, PLAN G1694): an index expression reads the referent of the reference
+    // `index` returns, the call's own result read directly (SPEC 4.7.1), so an element of a Type that holds no Loan carries none of the
+    // Loans of what that reference reaches (15.6's bound and its `v[0]` example). The start covers any root: an Array or view element of
+    // a Loan-free Type that a Loan-carrying holder holds, a plain local's (mvHolderElem) as well as one through a stored view or Reborrow.
+    // An element whose Type holds a Loan, a part of it included, and a Borrow the body forms of the element keep O-364 (a); a fixed
+    // array's element is a built-in projection (4.7.1), not a call's referent. Fail-before: each V row and the record lists of
+    // mvViewExclBad, mvViewThreeExclBad, mvMixedViewBad and mvDefaultArgExclBad.
+    [InlineData("mvViewTwo", "")] // V (4.7.1, 15.6's bound): `s[0]` of a view stored through two `uniq` layers carries nothing
+    [InlineData("mvReborrowElem", "")] // V (4.7.1, 15.6's bound): `a[0]` of a stored Reborrow, met before the Reborrow's Deref
+    [InlineData("mvViewExcl", "")] // V: s is not used after the exclusive element borrow
+    [InlineData("mvViewExclBad", "mvViewExclBad: (rr@follow)[2]@uniq")] // I (4.8.4, 15.6.2): the exclusive element borrow while s, which Loans the whole Array, is used after it; x carries nothing
+    [InlineData("mvArrayWrite", "")] // V (4.7.1, 15.6's bound): x carries nothing, so the Array's write meets no live Loan
+    [InlineData("mvElemRefBad", "mvElemRefBad: values[1]; mvElemRefBad: values[1] = 5; mvElemRefBad: values[1]; mvElemRefBad: x + values[1]")] // I (15.6, O-364 (a)): q is a Borrow the body forms through index's reference, so x carries r's uniq Loan on values
+    [InlineData("mvViewThree", "")] // V (4.7.1, 15.6's bound): a view through three layers, returned past values' end
+    [InlineData("mvViewThreeExclBad", "mvViewThreeExclBad: (rrr@follow@follow)[2]@uniq")] // I (4.8.4, 15.6.2): mvViewExclBad through three layers
+    [InlineData("mvPathDirect", "")] // V (15.6): the direct path reads through r's value, which reaches v alone
+    [InlineData("mvReborrowRetBad", "mvReborrowRetBad: var v: i32 = 1")] // I by SPEC 15.6 as written (the owner's O-619 (a)): a, a Reborrow the body forms, reaches r, which carries the uniq Loan on v
+    [InlineData("mvReborrowUseBad", "mvReborrowUseBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same used after v = 5
+    [InlineData("mvReborrowThreeBad", "mvReborrowThreeBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same through three layers
+    [InlineData("mvFieldArray", "")] // V (4.7.1, 15.6's bound): an `Array<i32>` Field's element beside a reference Field
+    [InlineData("mvFieldFixedBad", "mvFieldFixedBad: v = 5")] // I (4.7.1: a fixed array's element is a built-in projection, no call): x carries w's shared Loan on v
+    [InlineData("mvRefElemsBad", "mvRefElemsBad: v = 5")] // I (15.6): an `Array<ref/i32>` element keeps its Loan, its Type holding one
+    [InlineData("mvMixedView", "")] // V (4.7.1, 15.6's bound): a view through a shared layer over an exclusive one
+    [InlineData("mvMixedViewBad", "mvMixedViewBad: r[2] = 7")] // I (4.8.4): a write through r while s, which Loans the whole Array, is used after it
+    [InlineData("mvParamWrite", "")] // V (4.7.1, 15.6's bound): the write through the parameter meets no live Loan
+    [InlineData("mvParamElemRefBad", "mvParamElemRefBad: values[1]; mvParamElemRefBad: values[1] = 5")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow over a parameter's referent
+    [InlineData("mvClosure", "")] // V (4.7.1, 15.6's bound) in a Closure's body
+    [InlineData("mvClosureElemRefBad", ": var values: Array<i32> = [1, 2, 3]")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow in a Closure's body
+    [InlineData("mvAccessor", "")] // V (4.7.1, 15.6's bound): `a[0]` of a Reborrow of an accessor's result
+    [InlineData("mvAccessorElemRefBad", "mvAccessorElemRefBad: var b = B.init()")] // I (15.6, O-364 (a)): a Borrow the body forms of the accessor result's element
+    [InlineData("mvDefaultArg", "")] // V (7.2.3, 4.7.1, 15.6's bound): the default `s[0]` evaluated at the call
+    [InlineData("mvDefaultArgExclBad", "mvDefaultArgExclBad: (rr@follow)[2]@uniq")] // I (15.6.2): the exclusive element borrow through rr while a is used after it
+    [InlineData("mvHolderElem", "")] // V (4.7.1, 15.6's bound): `ws[0].a[1]` of a plain local, the inner `index`'s referent an `i32` read directly
+    [InlineData("mvHolderFieldBad", "mvHolderFieldBad: v = 5")] // I (O-364 (a)): `ws[0].n`, the element W holds a Loan, so its Field carries ws's shared Loan on v
+    [InlineData("mvTupleElemPartBad", "mvTupleElemPartBad: v = 5")] // I (15.6): the element `(i32, ref/i32)` holds a Loan, so its Loan-free part `.0` keeps it; the start tests the element's Type, not the part's
+    [InlineData("mvFixedReborrowBad", "mvFixedReborrowBad: var values: [3 of i32] = [1, 2, 3]")] // I by SPEC 15.6 as written (the owner's O-619 (a); 4.7.1: a fixed array's element is a built-in projection): mvReborrowElem's fixed-array twin, x carries r's uniq Loan on values
     [InlineData("rvDerefPlainOk", "")] // V, the control: r reaches x only, which carries nothing
     [InlineData("rvCopyUseBad", "rvCopyUseBad: kk = 2")] // I, the Copy by assignment into an initialized local: d carries w0's Loans and is read after (15.6 Holders' Copy sentence)
     [InlineData("rvPutROk", "")] // V, a Scalar argument the builder spills into a temporary before a borrow argument; d is not used after
@@ -4692,6 +5046,20 @@ public sealed partial class MirBorrowsTest
             "    var b: i32 = 5\n    let r = count(a@uniq)\n    var p: ref/i32 = b@ref\n    match r\n        .Ok(_) => return 0\n" +
             "        .Err(let code)\n            var s: i32 = 0\n«N:            if c => p = code\n»«N:            s = p@follow\n»" +
             "            return s\npublic func main() => ()\n";
+        long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0)).Work)];
+        output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
+    }
+
+    // The referent bound at a conformance index's element (MirBorrows.Values' Sources, MirSteps.Called; MV1) ends each walk at the
+    // element: N views and N Reborrows stored through two `uniq` layers, each read by an index into a local returned past the Array's
+    // end (N = 16, 32, 64; valid by SPEC 4.7.1 and 15.6's bound at every N, which Measured asserts).
+    [Fact]
+    public void AnElementReadThroughStoredViewsIsBoundedInLinearWork()
+    {
+        const string Head = "func shape() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n" +
+            "    var x: i32 = 0\n«N:    let s{0} = (rr@follow)[0..2]\n    x = s{0}[0]\n    let a{0} = rr@follow@follow@ref\n    x = a{0}[0]\n»" +
+            "    return x\npublic func main() => ()\n";
         long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0)).Work)];
         output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
         Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
