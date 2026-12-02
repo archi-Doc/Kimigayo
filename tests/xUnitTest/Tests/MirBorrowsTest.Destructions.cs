@@ -863,7 +863,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr2fv", "")] // `=` through two Derefs with a Field between (D-935)
     [InlineData("rr2i", "rr2i: y@follow = 5")] // through two Derefs: q's Loan read at the last Deref stays (D-935)
     [InlineData("rr2td", "")] // through two Derefs: w's Loan read through h.1's address stays (D-935); V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("adX2v", "adX2v: y = 5; adX2v: var k: i32 = 3")] // through two Derefs: v's Loan, held by x and h.1, stays (D-935)
+    [InlineData("adX2v", "adX2v: y = 5")] // through two Derefs: v's Loan, held by x and h.1, stays (D-935); `var k` went at raw C B1b (V, S2-h3, h4: the old x's drop stores through a raw layer and retains nothing, and the new x, which holds k's Loan, is destroyed before k ends)
     public void ADestructionRetainsAsItsDropsCall(string form, string expected)
     {
         var c = MirBuildTest.Compile(DropShapes + Form(DropForms, form));

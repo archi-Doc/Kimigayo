@@ -3483,7 +3483,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("uHandleBytesBodyBad", "uHandleBytesBodyBad: kk = 2")] // I, a handle's bytes
     [InlineData("uScalarBytesBodyBad", "uScalarBytesBodyBad: kk = 2")] // I, a lone u64's bytes
     [InlineData("uPtrBytesBodyBad", "uPtrBytesBodyBad: kk = 2")] // I, a raw pointer's bytes: its provenance, other used after
-    [InlineData("uPtrFieldBodyOk", "uPtrFieldBodyOk: kk = 2")] // I, PS.init()'s untied raw layer (15.6.4)
+    [InlineData("uPtrFieldBodyOk", "uPtrFieldBodyOk: kk = 2 Unsupported_Kd")] // V (S2-h4: PS.init()'s raw layer p reaches no storage the body does not own; `*q = spare` adds spare's Loan to other, unused after); the pun reader's located layout limit, as uPtrTupleBodyOk's, a raw C B1b class 4 named move from a Language error (RC-F56 item 3)
     [InlineData("uReborrowFieldBad", "uReborrowFieldBad: kk = 2")] // I, other holds spare and is used after
     [InlineData("uRefBytesBodyOk", "")] // V, nothing stored through q
     [InlineData("uScalarPartBodyOk", "")] // V, as uRefBytesBodyOk

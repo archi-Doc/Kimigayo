@@ -43,9 +43,10 @@ public sealed partial class RetentionTest
     // (DECISIONS BU-52's G266 fix 1, the TransferWrites gate covering the untied verdict; SPEC's rule by BU-67), so the Closure is no
     // untied store; removeAllWriteBad (MirBorrowsTest, G266's, kept apart) is the form where that matters. Guards: each row holds today
     // and must hold after the rows are published.
+    // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
-    [InlineData(Writer + "var a: Array<Writer> = []\na.truncate(0)\n", "truncate", "store 0: own {}, reached {} untied, referent store 0")]
-    [InlineData(Writer + "var a: Array<Writer> = []\na.removeAll(matching: func (v) => true)\n", "removeAll", "store 0: own {}, reached {} untied, referent store 0")]
+    [InlineData(Writer + "var a: Array<Writer> = []\na.truncate(0)\n", "truncate", "referent store 0")]
+    [InlineData(Writer + "var a: Array<Writer> = []\na.removeAll(matching: func (v) => true)\n", "removeAll", "referent store 0")]
     [InlineData("func g<T>(a: uniq/Array<T>) => a.truncate(0)\n", "truncate", "store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData("func g<T>(a: uniq/Array<T>) => a.removeAll(matching: func (v) => true)\n", "removeAll", "store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData(

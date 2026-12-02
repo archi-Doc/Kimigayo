@@ -1239,7 +1239,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("hPunWriteOk", "")] // V
     [InlineData("n13ParamBad", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("n13ParamOk", "")] // V
-    [InlineData("n13LensBad", "n13LensBad: kk = 2")] // I
+    [InlineData("n13LensBad", "")] // V from raw C B1b (S2-h2, h3, h4), a named move from `kk = 2`: stashL's raw value retains nothing, Lens2's raw layers are no borrow, and their unstated inner layers reach no storage the body does not own
     [InlineData("n13LensSharedOk", "")] // V
     [InlineData("uNarrowTwoBad", "uNarrowTwo: y = 5; uNarrowTwo: y2 = 6")] // I
     [InlineData("zIntMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)

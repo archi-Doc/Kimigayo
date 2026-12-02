@@ -518,8 +518,9 @@ public sealed partial class MirBorrowsTest
     // premise (nestPlainBad), and without it too (nestNoIdBad; the owner's O-423 (i), 15.6.4 "decided per argument, never per Origin":
     // set takes a T, which g may take from y, and writes what T hides, so T's hidden storage may keep y's Loans, p's included, as a part
     // y holds by value; formerly nestNoIdOk); outer's `T is U` holds in g's view, its instantiated reading at outer's S
-    // included (nestOuterIdBad, nestOuterNoIdOk). U's requirement setQ, handed to fReq's body, may store q through PlainR's own raw
-    // layer in storage the body does not own, so `y = 5` conflicts (rvNoIdReqOk, G964's twin). Its `var o` record, a pre-existing
+    // included (nestOuterIdBad, nestOuterNoIdOk). U's requirement setQ, handed to fReq's body, stores q through PlainR's own raw layer,
+    // which states no Origin, so it reaches no storage the body does not own and q, a raw argument, is retained nowhere (raw C B1b: S2-h3,
+    // h4): rvNoIdReqOk (G964's twin) is valid, its `y = 5` gone. Its `var o` record, a pre-existing
     // over-retention (open issue PLAN G989: o recorded as retaining its own `o@uniq` Loan), goes from B1a: no storage retains that Loan
     // (S2-h2: a raw layer is no borrow in what may retain it). V from B1a (S2-h2): idFormBad's `m@ref`, idEnclBad's and
     // idEnclNoPremBad's `let host` (a raw pointer taken through a shared borrow) and idRawStepBad's `var q` (one taken through `uniq`)
@@ -815,7 +816,7 @@ public sealed partial class MirBorrowsTest
                 "idFormBad: kk = 2", "idFormInBad: kk = 2", "idAbsBad: kk = 2", "idEnclBad: z = 5", "idEnclNoPremBad: z = 5",
                 "idRawStepBad: z = 5", "idFormGenBad: kk = 2", "retPlainWBad: y = 5", "retIdWBad: y = 5", "structIdBad: y = 5",
                 "structPlainBad: y = 5", "nestIdBad: y0 = 5", "nestId2Bad: y0 = 5", "nestPlainBad: y0 = 5", "nestNoIdBad: y0 = 5",
-                "nestOuterIdBad: y0 = 5", "rvNoIdReqOk: y = 5",
+                "nestOuterIdBad: y0 = 5", // rvNoIdReqOk's `y = 5` went at B1b (V, S2-h3, h4)
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -966,18 +967,21 @@ public sealed partial class MirBorrowsTest
     // only, BU-66 rule 3); BU's raw-sources Binding unit closes them, and S1′ lands with or after it. A raw pointer read through a `ref/`
     // parameter's Deref has no write authority (SPEC 5.2.1 condition 3, 15.6.4 item 1; DECISIONS R4-M249, G415-N3 P1): the parameter's
     // slot reaches E for reads only, so tiedShRefOk is valid (PLAN G419's false error before P1), and its `uniq/` twin tiedUniqRefBad errs.
+    // Raw C plan B1b (S2-h2, h3, h4): a raw value is no borrow, in an argument or in what may retain it, setQ's raw argument retains
+    // nothing, and m's raw layer stating no Origin reaches no storage the body does not own, so tiedOptBad, tiedTupBad and tiedRawBad are
+    // valid (S2-h12's `later` is the same shape); their names stay.
     [Theory]
-    [InlineData("tiedOptBad", "r.absorb(.Some(m))")]
-    [InlineData("tiedTupBad", "r.absorbT((m, 1))")]
-    [InlineData("tiedRawBad", "r.absorbR(m)")]
-    [InlineData("tiedOk", "")]
-    [InlineData("tiedShRefOk", "r.absorbR(rr@follow)", ", rr: ref/(raw/u8)")]
-    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", ", rr: uniq/(raw/u8)")]
-    public void ATiedAbstractValueRetainsARawLayerAnInputHoldsByValue(string name, string absorb, string parameters = "")
+    [InlineData("tiedOptBad", "r.absorb(.Some(m))", "")] // V (S2-h2, h3, h4), a named B1b move from `y = 5`, `S`
+    [InlineData("tiedTupBad", "r.absorbT((m, 1))", "")] // V (S2-h2, h3, h4), as tiedOptBad
+    [InlineData("tiedRawBad", "r.absorbR(m)", "")] // V (S2-h2, h3, h4), as tiedOptBad
+    [InlineData("tiedOk", "", "")]
+    [InlineData("tiedShRefOk", "r.absorbR(rr@follow)", "", ", rr: ref/(raw/u8)")]
+    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "y = 5|S", ", rr: uniq/(raw/u8)")]
+    public void ATiedAbstractValueRetainsARawLayerAnInputHoldsByValue(string name, string absorb, string expected, string parameters = "")
     {
         var c = MirBuildTest.Compile(Tied(name, absorb, parameters));
         Assert.Equal(
-            name.EndsWith("Ok", StringComparison.Ordinal) ? [] : [$"{name}: y = 5", $"{name}: S"],
+            expected.Length == 0 ? [] : expected.Split('|').Select(x => $"{name}: {x}").ToArray(),
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
@@ -1494,9 +1498,9 @@ public sealed partial class MirBorrowsTest
     // w, used after (`z = 5`, `inspect(w)`): a Field (flat, reborrow through rr), a nested instance's Field (nested), a Case payload
     // (optionNested), each call in a loop beside an independent conflict (looped: `k = 2`), a written `during r` local (duringUniq), one
     // whose value is null (duringNull: by the letter, the Origin decides), a part beside a shared one (twoUniq: v), a Tuple's or a struct's
-    // part (tuplePartD, fieldPartD: b) and a Field beside a static raw part (twoStatic, which also takes storage-end records at y, w and
-    // x: dependent records on a program rejected anyway, DECISIONS Q13; F1's open issue); the same over a shared borrow, a borrow of an
-    // i32, or a referent that holds no Loan stores nothing: sharedSupplied, paramShared, paramUniq (an input's referent
+    // part (tuplePartD, fieldPartD: b) and a Field beside a static raw part (twoStatic; its storage-end records at y, w and x went at raw
+    // C B1b: S2-h4 gives a raw layer stating `static` no route to storage the body does not own, V); the same over a shared borrow, a
+    // borrow of an i32, or a referent that holds no Loan stores nothing: sharedSupplied, paramShared, paramUniq (an input's referent
     // `ref/i32 during a` admits no local borrow), methodShared, methodUniq, ctorShared, i32Referent, loopShared, twoShared, tuplePart and
     // fieldPart (a part's referent i32), slotPart and slotKept (a slot's keeper's referent i32), paramSlot and t11 (one root, two part
     // borrows); a constructor lending the holder (reachedByStep) stores z's borrow, but nothing holding it is used after `z = 5` (SPEC 15.4;
@@ -1986,7 +1990,7 @@ public sealed partial class MirBorrowsTest
                 "nestedPointee: z = 5", "nestedPointee: inspect(w)", "mixed: z = 5", "mixed: inspect(v)", "tupleTyped: z = 5",
                 "tupleTyped: inspect(w)", "duringShared: h.put(z@ref) Unsupported_Kd", "duringUniq: z = 5",
                 "duringUniq: inspect(w)", "duringNull: z = 5", "twoUniq: z = 5", "twoUniq: inspect(v)", "twoStatic: z = 5", "twoStatic: inspect(w)",
-                "twoStatic: var y: raw/u8 during static = null", "twoStatic: var w: ref/i32 = x@ref", "twoStatic: var x = 1", "reborrow: z = 5",
+                "reborrow: z = 5", // twoStatic's `var y`, `var w` and `var x` went at B1b (V, S2-h4)
                 "reborrow: inspect(w)", "tuplePartD: z = 5", "tuplePartD: b", "fieldPartD: z = 5", "fieldPartD: b",
                 "claimUniq: h.put(z@ref) Unsupported_Kd", "regionRaw: h.put(z@ref) Unsupported_Kd",
             ],

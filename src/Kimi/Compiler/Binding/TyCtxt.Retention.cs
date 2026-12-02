@@ -64,14 +64,11 @@
 // retain it there, DECISIONS BU-66; each at or below a position of the output's writable storage: a value stored there brings its
 // whole Type, every layer but a callable's, a struct's or enum's stored content included), or of a result the call forms within its
 // storage (Raw.slice); never of its own pointee. A raw result layer with an Origin retains as that borrow would. A raw layer stating
-// no Origin that the call may write, not lent, in the result (a nominal Type's Fields included) or in input j's writable storage
-// (each position of it, a by-value input's included, DECISIONS BU-52), unties that output (its records' Untie), as a `static` layer
-// does, lent or not; one behind a borrow in the result (a Slice's or UniqSlice's elements included) is lent, not written, and unties
-// nothing. A published operation that transfers values (`exchange`, `swap`, an operation of SPEC 4.6 to 4.9, keyed by declaring
-// identity in Binding.Retention.Transfers.cs) writes only its own outputs (TransferWrites): a 4.9 operation its result and its
-// receiver's element storage; a raw layer at another output unties nothing (DECISIONS BU-52: an added value's Fields, payloads and
-// elements are no storage the operation writes). An operation of SPEC 4.6 to 4.9 writes the store at its borrowed receiver only in
-// the storage that receiver refers to (ReferentStores; 4.9.6).
+// no Origin or `static`, in the result or in storage the call may write, unties nothing: it reaches no storage the body does not own
+// (SPEC 15.6, S2-h4); only a result position stating a non-static Origin no input reaches unties (DECISIONS BU-278). A published
+// operation that transfers values (`exchange`, `swap`, an operation of SPEC 4.6 to 4.9, keyed by declaring identity in
+// Binding.Retention.Transfers.cs) keeps, at `exchange`'s and `swap`'s outputs, a target's old value (SPEC 15.7); an operation of
+// SPEC 4.6 to 4.9 writes the store at its borrowed receiver only in the storage that receiver refers to (ReferentStores; 4.9.6).
 // Content and Chain are two measures: Content what one read through the input carries (premises, step 4), Chain any chain of reads.
 // An input through which the callee's operation contract stores no value (KimiLibraryCatalog.NoStore, C-189, e.g. Raw.slice's storage;
 // SPEC 5.2 Placement, 5.6; the value `replace` and `exchange` place in their target, 15.7) is no output: the call writes no storage
@@ -129,8 +126,8 @@ internal enum RetentionUntie : byte
 /// <summary>What a call may retain in one storage (DECISIONS R4-M154): per input its kinds (<see cref="Kinds"/>, by the input slots
 /// <see cref="TyCtxt.Signature"/> numbers, the receiver at its written slot, a Callable signature's input positions, or a destruction's
 /// input 0), whether it may receive a pointer tied to no input and with which authority (<see cref="Untie"/>, <see cref="Untied"/> where
-/// it is not None: a raw layer stepping Unstated or Static that the call may write there, or for the result a position stating a
-/// non-static Origin reached from no input, outside a `during self` storage, design A3's Φ_E), and the conditions under which an input not
+/// it is not None: for the result only, a position stating a non-static Origin reached from no input, outside a `during self` storage,
+/// design A3's Φ_E), and the conditions under which an input not
 /// Value in <see cref="Kinds"/> is Value (<see cref="Pairs"/>: conjunctions, each of an input and the pairs of two Origins of the call's
 /// Type arguments, Self or declaring Type whose relations `Longer outlives Shorter` the fit needs and the premises do not prove, one per
 /// layer of a source's path the position's closure misses, the call's solved Origins' to judge; a pair `Joined` continues the previous

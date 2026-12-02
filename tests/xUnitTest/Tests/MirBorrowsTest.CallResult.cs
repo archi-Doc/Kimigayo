@@ -465,7 +465,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("kr1", "")] // V, a guard: the result's raw/u8 element keeps nothing; z's Loan rests in r's uniq layer, unused below, FIRST Base.
     [InlineData("op1", "")] // V, a guard: the same through an argument's raw/u8 element, FIRST Base.
     [InlineData("kr2", "")] // V by S2 h3 (dev records var y, var s, z = 5 through the result's raw/(raw/u8) element): the call stores nothing through its own pointer there, FIRST A2.
-    [InlineData("kr2u", "kr2u: z = 5; kr2u: var y: i32 = 1")] // I, kr2's twin: r, used after z = 5, keeps through its uniq layer s@uniq's Loan and the Loans s and z@ref carry (15.6.2, 15.6.6); dev's record at var s went with the composition
+    [InlineData("kr2u", "kr2u: z = 5")] // I, kr2's twin: r, used after z = 5, keeps through its uniq layer s@uniq's Loan and the Loans s and z@ref carry (15.6.2, 15.6.6); dev's record at var s went with the composition; `var y` went at raw C B1b (V, S2-h2, h4: r.0's raw/(raw/u8) holds nothing and reaches no storage the body does not own)
     public void ACallStoresNothingThroughItsOwnPointerAtItsResultsRawLayers(string form, string expected)
     {
         var c = MirBuildTest.Compile(CallResultForms[form] + "\npublic func main() => ()\n");
