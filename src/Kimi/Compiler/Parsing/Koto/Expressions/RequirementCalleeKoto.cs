@@ -7,10 +7,6 @@ internal sealed class RequirementCalleeKoto(Koto root) : ExpressionKoto(root.Cod
 {
     public override KotoKind Akind => KotoKind.Invalid;
 
-    internal BindingSymbol Contract { get; set; } = null!;
-
-    internal BoundType Self { get; set; } = null!;
-
     internal CallPlan? RequirementStorage { get; set; }
 
     public override void WriteTo(ref IndentedStringBuilder builder) => builder.Append("<requirement>");

@@ -21,7 +21,7 @@ public sealed partial class Binding
     // binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to a group holding
     // one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
     private bool LacksRequirementSubject(Koto use, BindingSymbol selected)
-        => selected.Declaration is FunctionKoto { IsRequirement: true } && use is not RequirementCalleeKoto && this.ReferenceRequirements(use) is null;
+        => selected.Declaration is FunctionKoto { IsRequirement: true } && this.ReferenceRequirements(use) is null;
 
     private BindingSymbol? RequirementMember(MemberAccessKoto member, BindingScope scope, BoundType type)
     {
@@ -223,17 +223,20 @@ public sealed partial class Binding
     }
 
     /// <summary>The `requirementGroups` family's one accessor (DECISIONS BU-220): a working-state family, the group a member access's
-    /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups,
-    /// MissingFailure, BindPropertyCall), kept in the member access's module's NodeColumns at its SyntaxId (null for none): a row of an
-    /// earlier pass reads none, so an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's
-    /// rows are released at its freeze (NodeColumns.Freeze). The groups are the Binding's pool's (requirementPool), which each pass
-    /// rewinds. Its members keep the names its readers use.</summary>
+    /// lookup through requirements fills in its pass (RequirementMember), or the group a pinned requirement callee's creator writes
+    /// (BindSelectedRequirement: the requirement's chain at the bound Contract and Self, its lookup-only Seen, Read,
+    /// PropertyRequirement and Properties empty), and the pass's later readers take (FunctionGroups, MissingFailure, BindPropertyCall),
+    /// kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so an edit that
+    /// leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
+    /// (NodeColumns.Freeze). A pinned callee never reaches BindFunctionItem or BindFunctionReference (BindCall takes a Resolved callee's
+    /// pinned symbol and never binds it as a value), so their requirement reference is always a member access's. The groups are the
+    /// Binding's pool's (requirementPool), which each pass rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)
     {
-        internal ref RequirementGroup? Ref(MemberAccessKoto member) => ref HirTables.Of(member).Families.RequirementGroups.Ref(member.SyntaxId, binding);
+        internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);
 
-        internal bool TryGetValue(MemberAccessKoto member, [NotNullWhen(true)] out RequirementGroup? group)
-            => (group = member.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(member.SyntaxId, binding) : null) is not null;
+        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out RequirementGroup? group)
+            => (group = node.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class RequirementGroup
