@@ -83,7 +83,6 @@ public sealed partial class Binding
     // The call pipeline's driver (DECISIONS R7-M132; the contract heads Binding.CallSelection.cs): after the form's entry, AP
     // (PrepareCallArguments), SV (NamedCandidates), EV and RK (SelectAt), InvalidDeclaration's dispatch, CO (CheckCallShapeContracts),
     // the dispatch of RK's other kinds, WC (CompleteSelected), then FB and CP (PublishSelected).
-    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
     private BoundType? BindCallCore(InvocationKoto call, BindingScope scope, BoundType? expected)
     {
         var callee = call.Method;
@@ -220,8 +219,16 @@ public sealed partial class Binding
                 : this.ReadIdentityLimit(call, scope, read) ? null : this.Record(call, BindingFailure.NotCallable, []);
         }
 
+        return this.SelectFromGroup(call, callee, generic, this.CallTargetOf(call, callee, group), candidates, unknownArgument, scope, expected);
+    }
+
+    // The pipeline from SV (NamedCandidates) for a call whose target and group are fixed: a written callee's (BindCallCore's arms) or a
+    // pin's. Its target's Symbol is the group's head (non-null: a written call returned at a null group, above).
+    [Transitional("R7", Reason = "The receiver's InvalidAssignment Fail records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the receiver node's own failure; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
+    private BoundType? SelectFromGroup(InvocationKoto call, Koto callee, GenericsKoto? generic, in CallTarget target, in FunctionGroup candidates, bool unknownArgument, BindingScope scope, BoundType? expected)
+    {
+        var group = target.Symbol!;
         var requirementGroup = candidates.Requirements;
-        var target = this.CallTargetOf(call, callee, group);
         var (evaluated, self, shape) = this.NamedCandidates(target, group, candidates, scope);
 
         // SPEC 6.3.4, 7.3.2-7.3.3: a group with a receiver shape acquires the call's Receiver Expression whole, a use that a special
