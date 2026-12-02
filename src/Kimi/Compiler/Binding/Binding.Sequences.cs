@@ -36,6 +36,20 @@ public sealed partial class Binding
     private static bool IsRangeShape(BoundType subject)
         => subject is { Symbol.LibraryDeclaration: KimiDeclarationId.Range or KimiDeclarationId.ClosedRange, Components.Count: 2 };
 
+    // SPEC 14.6.2, 15.1.6, 3.4.3: the Subject Place, the entry's receiver with no written position, takes the entry callee as its Parent,
+    // so Binding's position rules never read it as a Discard Context position; a written Iterable keeps the loop. BindIteration's Subject
+    // test is repeated here because each entry callee is built through here (BindEntryMember); a requirement entry's Subject keeps no
+    // Parent until PLAN G179 (3) builds that callee through here too.
+    private static Koto EntryCallee(ForKoto source, Koto operand, Koto callee)
+    {
+        if (ReferenceEquals(operand, source.Iteration!.Subject))
+        {
+            operand.Parent = callee;
+        }
+
+        return callee;
+    }
+
     private bool BindSequenceMember(MemberAccessKoto source, BindingScope scope, out BoundType? result)
     {
         result = null;
@@ -291,7 +305,7 @@ public sealed partial class Binding
     {
         if (source.EntryCall is not { Method: MemberAccessKoto { Right: IdentifierNameKoto name } written } call || name.IdentifierName != method || !ReferenceEquals(written.Left, operand))
         {
-            var member = new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method));
+            var member = EntryCallee(source, operand, new MemberAccessKoto(source, operand, new IdentifierNameKoto(source, method)));
             source.EntryCall = call = new InvocationKoto(source, member, []);
         }
         else
