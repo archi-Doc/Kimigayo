@@ -142,7 +142,8 @@ internal sealed partial class MirOrigins
     {
         gained = false;
         var ins = this.DerivedIns(m, out var site);
-        var (at, operands) = (this.Operands(m, site), this.MeetOperands(m));
+        var at = this.Operands(m, site);
+        var operands = this.MeetOperands(m);
         MirDataflow.Grow(ref this.choiceStart, operands + 1);
         MirDataflow.Grow(ref this.digits, operands);
         var (found, product) = (0, 1L);
@@ -199,7 +200,8 @@ internal sealed partial class MirOrigins
         var atoms = this.slice.Atoms;
         MirDataflow.Grow(ref this.reachStamps, atoms.Count);
         MirDataflow.Grow(ref this.reachQueue, this.lawNodes);
-        var (stamp, depth) = (++this.reachStamp, 0);
+        var stamp = ++this.reachStamp;
+        var depth = 0;
         if (atoms[start].Kind == OriginAtomKind.Fixed)
         {
             return this.Found(start, stamp, found);

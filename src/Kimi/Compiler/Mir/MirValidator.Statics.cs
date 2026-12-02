@@ -93,7 +93,8 @@ internal sealed partial class MirValidator
             for (var i = order.Length - 1; i >= 0; i--)
             {
                 var terminator = blocks[order[i]].Terminator;
-                var (from, slot) = (order[i] * words, Slot(body, terminator));
+                var from = order[i] * words;
+                var slot = Slot(body, terminator);
                 for (var edge = 0; edge < MirUses.Successors(terminator); edge++)
                 {
                     var into = MirUses.Successor(body, terminator, edge) * words; // Negative for no target.

@@ -409,13 +409,18 @@ public sealed partial class DiagnosticOwner
     }
 
     /// <summary>Takes a partition's records out as located facts (code, requirement, document and span; none for a record about an input
-    /// without a document) and discards the partition (PLAN G949 Stage 2 U2a: a refused library pass's records become its refusal's). The
+    /// without a document) and discards the partition (PLAN G949 Stage 2 U2a: a library pass's records, any of which refuses it, become its refusal's). The
     /// records are those <see cref="Finalize"/> would publish: a derived one whose prerequisites all lead to published direct Errors, in this
     /// partition or an earlier one such as the syntax its source failed, is left out by the same rule (SPEC 23.1.2).</summary>
     /// <param name="partition">A partition other than syntax.</param>
     /// <returns>The records, in their recorded order.</returns>
     internal LocatedRecord[] TakeLocated(DiagnosticPartition partition)
     {
+        if (this.partitions[(int)partition].Facts.Count == 0)
+        {
+            return []; // Nothing to take or discard: the freeze of a library without a record allocates nothing here.
+        }
+
         var facts = this.Candidates(DiagnosticPartition.Input, partition);
         var explained = Explain(facts);
         var records = new List<LocatedRecord>();

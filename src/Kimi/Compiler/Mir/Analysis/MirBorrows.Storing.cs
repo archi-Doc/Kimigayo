@@ -248,7 +248,8 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var (cap, rest) = (all ? 1 : int.MaxValue, rests ? 1 : int.MaxValue);
+        var cap = all ? 1 : int.MaxValue;
+        var rest = rests ? 1 : int.MaxValue;
         for (var i = 1; i < this.body.Locals.Length && this.body.Locals[i].Kind == MirLocalKind.Arg; i++)
         {
             (this.redirected[i], this.resting[i]) = (Math.Min(this.redirected[i], cap), Math.Min(this.resting[i], rest));
@@ -321,7 +322,13 @@ internal sealed partial class MirBorrows
         {
             case MirRvalueKind.Ref or MirRvalueKind.Storage:
                 var (input, part, depth) = this.Landing(rvalue.Place);
-                return input == 0 ? 0 : this.sets.Add(0, depth == 1 ? this.Own(input, part) : Past(input));
+                if (input == 0)
+                {
+                    return 0;
+                }
+
+                var entry = depth == 1 ? this.Own(input, part) : Past(input);
+                return this.sets.Add(0, entry);
             case MirRvalueKind.Aggregate:
                 var value = 0;
                 for (var o = rvalue.Start; o < rvalue.Start + rvalue.Count; o++)
@@ -362,7 +369,8 @@ internal sealed partial class MirBorrows
     // A Place's layer Derefs.
     private int Depth(MirPlace place)
     {
-        var (count, layers) = (this.placeSteps.Walk(place, reborrow: false, ref this.mustSteps), 0);
+        var count = this.placeSteps.Walk(place, reborrow: false, ref this.mustSteps);
+        var layers = 0;
         for (var i = 0; i < count; i++)
         {
             layers += Layer(this.mustSteps[i]) ? 1 : 0;
@@ -392,8 +400,13 @@ internal sealed partial class MirBorrows
 
         if (this.StoringInput(place.Root))
         {
-            return layers > 0 && this.redirected[place.Root] >= layers
-                ? (place.Root, layers > 1 ? -1 : OwnStepPart(this.mustSteps[first].Prefix, owned), layers) : default;
+            if (layers <= 0 || this.redirected[place.Root] < layers)
+            {
+                return default;
+            }
+
+            var ownPart = layers > 1 ? -1 : OwnStepPart(this.mustSteps[first].Prefix, owned);
+            return (place.Root, ownPart, layers);
         }
 
         if (first != 0 || layers != 1 || this.slots[place.Root] < 0 || this.sets.Elements(this.must[this.slots[place.Root]]) is not [(var element, _)])

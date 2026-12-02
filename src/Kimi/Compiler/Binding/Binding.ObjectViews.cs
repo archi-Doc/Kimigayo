@@ -28,7 +28,7 @@ public sealed partial class Binding
     // bound (JudgeErasedOwned, the one deferral path; the owner's O-481 (b), R7-O2 A1+A2's D2): the view's evidence stands until then.
     private bool RequireObjectErasure(Koto use, Koto operand, BoundType source, BoundType target)
     {
-        if (ReferenceEquals(source, target))
+        if (this.SameStructure(source, target))
         {
             return true;
         }
@@ -181,8 +181,8 @@ public sealed partial class Binding
     private BoundType? BindObjectUpcast(ConversionKoto conversion, BindingScope scope, BoundType actual, BoundType target)
         => this.ObjectUpcastFits(conversion, actual, target) ? this.ObjectUpcastResult(conversion, scope, actual, target) : null;
 
-    // Whether the target's View Target is a base of the operand's object Type whose erasure holds; false once the failure is recorded or
-    // depends on an invalid declaration.
+    // Whether the target's View Target is a base of the operand's object Type that fits the target and whose erasure holds; false once
+    // a failure is recorded or depends on an invalid declaration.
     private bool ObjectUpcastFits(ConversionKoto conversion, BoundType actual, BoundType target)
     {
         var core = actual.Components[0];
@@ -194,9 +194,17 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (ReferenceEquals(parent, target.Components[0]))
+            if (this.SameStructure(parent, target.Components[0]))
             {
-                return this.RequireObjectErasure(conversion, conversion.Left, core, target.Components[0]);
+                // SPEC 13.6.1, 15.8.1, 23.1.2: the matched base under the target's layer fits the target, and the payload's erasure
+                // holds; both are judged, their inputs independent.
+                var fits = this.FitsResult(ConversionBinding.ObjectUpcast, parent, target, conversion.Left, out var failure);
+                if (!fits)
+                {
+                    this.FailMismatch(conversion, conversion, actual, target, failure);
+                }
+
+                return this.RequireObjectErasure(conversion, conversion.Left, core, target.Components[0]) && fits;
             }
         }
 
@@ -237,7 +245,7 @@ public sealed partial class Binding
             result = this.types.Intern(BoundTypeKind.Semantics, null, target.Semantics, [target.Components[0]], origin: borrowed.Origin);
             if (target.Origin is not null)
             {
-                if (!this.CheckTypeUse(result, target, conversion, out var failure))
+                if (!this.CheckTypeUse(result, target, conversion, OriginVariance.Covariant, out var failure))
                 {
                     return failure.IsCondition ? this.RecordMismatch(conversion, conversion, result, target, failure)
                         : this.Record(conversion, BindingFailure.InvalidAssignment, []);

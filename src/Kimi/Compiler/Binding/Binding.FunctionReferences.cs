@@ -312,7 +312,7 @@ public sealed partial class Binding
                 {
                     for (var i = 0; i < target.GenericArguments.Count && i < written.TypeArguments.Count; i++)
                     {
-                        if (written.TypeArguments[i].BoundType is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(type, bound))
+                        if (written.TypeArguments[i].BoundType is { } type && frame.Types[i] is { } bound && SameExceptOmittedOrigins(this.types, type, bound))
                         {
                             this.SolveOmittedOrigins(type, bound, use);
                         }
@@ -633,7 +633,7 @@ public sealed partial class Binding
 
             if (frame.Types[i] is { } bound && !ReferenceEquals(bound, written))
             {
-                if (SameExceptOmittedOrigins(written, bound))
+                if (SameExceptOmittedOrigins(this.types, written, bound))
                 {
                     continue;
                 }
@@ -741,7 +741,7 @@ public sealed partial class Binding
                 }
 
                 if (frame.Types[i] is not { } argument ||
-                    (explicitReference is not null && (written is null || !SameExceptOmittedOrigins(written, argument))))
+                    (explicitReference is not null && (written is null || !SameExceptOmittedOrigins(this.types, written, argument))))
                 {
                     return null;
                 }

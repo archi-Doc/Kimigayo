@@ -139,11 +139,11 @@ public sealed partial class Binding
     // The program part's rows as tests read them (TyCtxtTest), every pass's rows being their own part's.
     internal IEnumerable<KeyValuePair<BoundOrigin, BorrowList>> ProgramBorrows => this.programPart.Borrows;
 
-    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context, a pointer conversion whose written target states an
-    // Origin; that Origin, null for any other node. The one classification of a claim (the publication's marks read it).
+    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context with a case the premises do not prove a fit
+    // (RawClaim Claim or Unproven, CheckPointerClaim's verdict); its stated Origin, null for any other node (the publication's marks
+    // read it).
     internal static BoundOrigin? ClaimedOrigin(Koto node)
-        => node is ConversionKoto { ConversionBinding: ConversionBinding.Pointer, Right.BoundType: { } target } conversion &&
-            target.IsPointer && target.RawOrigin is { } stated && KotoHelper.IsUnsafeContext(conversion) ? stated : null;
+        => node is ConversionKoto { RawClaim: RawClaim.Claim or RawClaim.Unproven, Right.BoundType.RawOrigin: { } stated } ? stated : null;
 
     // The Borrows of `atom`, appended to `members`; false where the atom has no entry (its reader's limit, never a default). It reads no
     // mark (R6.2): the marks are AtomMarks'.
@@ -520,7 +520,7 @@ public sealed partial class Binding
         var sources = this.LocalRegionSources(origin);
         for (var i = 0; i < sources.Length; i++)
         {
-            if (this.MayWrite(sources[i]))
+            if (this.MayWrite(sources[i].Origin))
             {
                 return true;
             }
@@ -534,7 +534,7 @@ public sealed partial class Binding
     {
         foreach (var source in this.LocalRegionSources(region))
         {
-            if ((this.AtomMarks(source) & LimitMarks.FittedExclusive) != 0)
+            if ((this.AtomMarks(source.Origin) & LimitMarks.FittedExclusive) != 0)
             {
                 return true;
             }

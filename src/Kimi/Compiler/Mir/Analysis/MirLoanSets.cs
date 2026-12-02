@@ -30,8 +30,8 @@ namespace Kimi.Compiler.Mir;
 /// <param name="rested">Whether it rests.</param>
 internal readonly struct TieredElement(int element, bool rested)
 {
-    private readonly int word = (uint)element < 1U << 30 ? (element << 1) | (rested ? 1 : 0)
-        : throw new InvalidOperationException($"A Loan-set element {element} is not below 2^30 (InternalInvariant).");
+    private readonly int word = ((uint)element < 1U << 30 ? element << 1
+        : throw new InvalidOperationException($"A Loan-set element {element} is not below 2^30 (InternalInvariant).")) | (rested ? 1 : 0);
 
     /// <summary>Gets the element.</summary>
     internal int Element => this.word >> 1;
@@ -392,7 +392,8 @@ internal sealed class MirLoanSets
         var (i, j, length) = (0, 0, 0);
         while (i < from.Length && j < other.Length)
         {
-            var (x, y) = (from[i], other[j]);
+            var x = from[i];
+            var y = other[j];
             run[length++] = Math.Min(x, y);
             i += (x >> 1) <= (y >> 1) ? 1 : 0;
             j += (y >> 1) <= (x >> 1) ? 1 : 0;

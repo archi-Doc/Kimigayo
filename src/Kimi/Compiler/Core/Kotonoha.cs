@@ -159,9 +159,10 @@ public sealed partial class Kotonoha
         this.nameFailures = null;
     }
 
-    /// <summary>Checks this module's source names (IMPL 20.1) and reports each independent failure (SPEC 23.1.2): every name not in NFC,
-    /// and every group of names equal under simple case folding, twins included, as one failure naming the whole group; a name not in
-    /// NFC joins no group. Memoized with the names and emptied when a document is recorded, so a repeated check allocates nothing.</summary>
+    /// <summary>Checks this module's source names (IMPL 20.1) and reports each independent failure (SPEC 23.1.2): every name not in NFC
+    /// (one that is not well-formed UTF-16 named by its position in logical declaration order), and every group of names equal under
+    /// simple case folding, twins included, as one failure naming the whole group; a name not in NFC joins no group. Memoized with the
+    /// names and emptied when a document is recorded, so a repeated check allocates nothing.</summary>
     /// <returns>The failures, as project preparation notes naming this module, in document order; empty when the names are valid.</returns>
     internal IReadOnlyList<string> CheckNames()
     {
@@ -171,12 +172,15 @@ public sealed partial class Kotonoha
             List<string>? failures = null;
             var first = new Dictionary<string, string>(this.sourceDocuments.Count, Helper.UnicodeNameHelper.SimpleCaseFolding);
             Dictionary<string, List<string>>? groups = null;
-            foreach (var document in this.sourceDocuments)
+            for (var index = 0; index < this.sourceDocuments.Count; index++)
             {
-                var name = this.LogicalName(document);
+                var name = this.LogicalName(this.sourceDocuments[index]);
                 if (!Helper.UnicodeNameHelper.IsNfc(name))
                 {
-                    (failures ??= []).Add($"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1).");
+                    // IMPL 20.1: an ill-formed name is named by its position, never echoed: no writer can encode it.
+                    (failures ??= []).Add(Helper.UnicodeNameHelper.IsWellFormed(name) ?
+                        $"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1)." :
+                        $"Module '{this.Name}': the name of source {index + 1} in logical declaration order is not well-formed UTF-16; logical names must be in Unicode Normalization Form C (IMPL 20.1).");
                 }
                 else if (!first.TryAdd(name, name))
                 {

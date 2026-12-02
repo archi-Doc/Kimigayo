@@ -437,22 +437,22 @@ public class ClosureEnvironmentOriginTest
 
     // On the MIR the same record is one (DECISIONS R4-M152): the returned value's row, A5's only record since R7-O1 H, and no validator
     // finding. The returned value is no longer an opaque node, so its Loan is built and the end of the call-local storage it borrows is a
-    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, none
-    // for a parameter's storage) and the published records stay one. The MIR had the conflict beside the Closure's record (t7d, e3) or
-    // two validator findings (an indented body).
+    // Loan conflict that rule W derives from the Refuted relation (SPEC 15.6.5's comment; R4-M132): the MIR side lists it (`end`, at a
+    // parameter's written Type since its storage ends with the body, G1549) and the published records stay one. The MIR had the
+    // conflict beside the Closure's record (t7d, e3) or two validator findings (an indented body).
     [Theory]
-    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", null)]
+    [InlineData(Main + "    let f = func (x: i32)\n        return x@ref\n    let r = f(1)\n", "x@ref", "i32")]
     [InlineData(Inspect + Main + "    let c = func ()\n        let l: i32 = 1\n        return l@ref\n    inspect(c())\n", "l@ref", "let l: i32 = 1")]
     [InlineData(Inspect + Main + "    let n: i32 = 4\n    let c = func [n] () => (1 + n)@ref\n    inspect(c())\n", "(1 + n)@ref", "(1 + n)")]
     [InlineData(Main + "    let f = func (x: i32)\n        let y = x\n        return y@ref\n", "y@ref", "let y = x")]
-    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string? end)
+    public void AResultOverCallLocalStorageIsOneRecordOnTheMir(string source, string text, string end)
     {
         var c = MirBuildTest.Compile(source);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var errors = MirTargetSide.MirSide(c).Where(static x => DiagnosticEntries.TryGet(x.Code, out var entry) && entry.Severity == DiagnosticSeverity.Error)
             .Select(static x => (x.Code, x.Node.ToString()!.Split('\n')[0].Trim())).ToArray();
-        Assert.Equal(end is null ? [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text)] : [(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
+        Assert.Equal([(DiagnosticCode.UnsatisfiedOriginRelation_Kd, text), (DiagnosticCode.ComparisonLoanConflict_Kd, end)], errors);
         Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -907,7 +907,9 @@ public class ClosureEnvironmentOriginTest
     // environment is asked (7.7.4; G230H-12 C-c). The literal's own header never selects an environment binding, in either order
     // (SPEC 15.8.2; G230H-12 C-a): a result Type naming the entry's source is the enclosing p's, so returning the binding is the
     // relation's record whether or not a body header formed the entries first (hdr_res_early, hdr_res_late), and a parameter Type
-    // naming it is p's too (hdr_par_early; its control hdr_par_late). That is a visibility row, not a scope (F's G230H-13): the
+    // naming it is p's too (hdr_par_early; its control hdr_par_late); with p's storage end, each result carries the capture's Loan by
+    // SPEC 15.6.4's per-argument retention (the receiver's referent names p's Origin), one record at p's end, as a local capture's is
+    // at the local's end (loc_ret; G1549, DECISIONS Q13). That is a visibility row, not a scope (F's G230H-13): the
     // parameters share the body's one space, so a body local repeating one is a duplicate (hdr_dup_par, SPEC 9.3), and an inner
     // literal in the body captures the environment binding (env_inner, SPEC 7.7.2), and an inner literal's own header names it
     // (hdr_outer_env, SPEC 7.7.2, 15.8.2; F's G230H-14 (ii)): returning the inner parameter's own Origin against it is Unknown
@@ -941,7 +943,7 @@ public class ClosureEnvironmentOriginTest
     [InlineData(
         "func f(p: ref/i32) -> i32\n    let c = func [zz] () -> i32\n        func h(v: ref/i32) -> i32\n            origin qq outlives v\n            return v@follow\n" +
             "        return 0\n    return c()\npublic func main() => ()\n",
-        "InvalidCaptureBinding_Kd func [zz]",
+        "InvalidCaptureBinding_Kd zz]",
         "MissingOriginBinding_Kd qq outlives")] // clo_bad_entry_hdr
     [InlineData(
         ApplyHead + "    return apply(func [p@ref] (k) -> i32\n        func h(v: ref/(ref/i32 during p) during p) -> i32 => 0\n" +
@@ -962,10 +964,16 @@ public class ClosureEnvironmentOriginTest
         "UnprovenOriginRelation_Kd p\n    return c()")] // hdr_res_late
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_early
+            "        func h(w: ref/i32 during p) -> i32 => 0\n        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_early
     [InlineData(
         "func f(p: ref/i32) -> ref/i32 during p\n    let c = func [p@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
-            "        return v\n    return c(p)\npublic func main() => ()\n")] // hdr_par_late
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd ref/i32) -> ref/i32 during p")] // hdr_par_late
+    [InlineData(
+        "func f(p: ref/i32) -> ref/i32 during p\n    let y = p\n    let c = func [y@ref] (v: ref/i32 during p) -> ref/i32 during v\n" +
+            "        return v\n    return c(p)\npublic func main() => ()\n",
+        "ComparisonLoanConflict_Kd let y = p")] // loc_ret
     [InlineData(
         "func f() -> i32\n    let c = func (v: i32) -> i32\n        let v = 2\n        return v\n    return c(1)\npublic func main() => ()\n",
         "DuplicateBinding_Kd v = 2")] // hdr_dup_par

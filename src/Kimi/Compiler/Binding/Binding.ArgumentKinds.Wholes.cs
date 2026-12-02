@@ -12,8 +12,9 @@ namespace Kimi.Compiler;
 // - Inputs: the wholes the evidence walk records (SlotSolution.InferComposite: the slot and the position's parts), the walks'
 //   positions (AddPartsAt, AddResultPart: a join's sources flattened, Never dropped), the slot's binding in the frame, and in the late
 //   pass each part's own Type (DefaultOf: O-341 (a)'s OwnType, written by DefaultArguments).
-// - Outputs: the slot's binding (BindWholes), or the candidate inapplicable where the places disagree; IsWholeEvidence, read by 7.4.4's
-//   comparison (ShapeEvidence).
+// - Outputs: the slot's binding (BindWholes), or the candidate inapplicable where the places disagree in structure; where they differ
+//   only in Origins (Position or Limit, SPEC 15.6.1), the binding by the first source's structure and the trial's OriginsAlone
+//   (R7-P7b-2 C1); IsWholeEvidence, read by 7.4.4's comparison (ShapeEvidence).
 // - Invariants: a whole is a tree of places (its root; a Tuple component; an array's or fill's one element place shared by every
 //   element; a Dictionary's key and value places). At a place the typed parts meet as 14.9.2 step 2 finds a common Type, its sentence on
 //   safe reference layers over one read Type with or without a literal beside them (SelectCommonType; the owner's O-352 (a)); a part's Type, or the slot's binding, at a place stands at each place below it (4.3.1 Places, ruling 27), and the Types at
@@ -81,10 +82,12 @@ public sealed partial class Binding
             }
         }
 
-        var conflict = false;
+        // Any failure leaves the place no evidence: this runs outside a trial, where no OriginsAlone fact is published, and 7.4.4's
+        // evidence does not change before G443.
+        var conflict = ComparisonFailureKind.None;
         var type = this.PlaceType(place, this.positionParts.Count, null, true, ref conflict);
         this.ClosePosition(place);
-        return !conflict && type is not null;
+        return conflict == ComparisonFailureKind.None && type is not null;
     }
 
     // Adds a whole's parts at its slot's root place: a join's sources (ComposedJoin), else the part (AddResultPart); false when the whole
@@ -109,8 +112,10 @@ public sealed partial class Binding
     }
 
     // The Type of the place [start, end) of a slot's wholes (the contract above); `exact` is the Type a part or the slot's binding at a
-    // place above stands at here. Null for a hole; `conflict` when the place's Types or skeletons disagree.
-    private BoundType? PlaceType(int start, int end, BoundType? exact, bool late, ref bool conflict)
+    // place above stands at here. Null for a hole. `conflict` joins (JoinFailure) what disagrees: Shape, with null, when the place's
+    // Types or skeletons disagree in structure; Position or Limit when its Types differ only in Origins (SPEC 15.6.1), the place then
+    // taking its first source's structure (R7-P7b-2 C1), whose difference from `exact` still refuses.
+    private BoundType? PlaceType(int start, int end, BoundType? exact, bool late, ref ComparisonFailureKind conflict)
     {
         if (start == end)
         {
@@ -131,24 +136,30 @@ public sealed partial class Binding
         }
 
         var scope = this.ConstraintScope(this.positionParts[start]);
-        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed);
+        var common = this.PositionType(start, end, scope, this.positionParts[start], out var typed, out var failure, out var structure);
+        if (structure is not null)
+        {
+            common = structure; // SPEC 15.6.1 (P7-F14 2, C1): only the Origins are unknown; the structure stays evidence.
+            conflict = JoinFailure(conflict, failure);
+        }
+
         if ((typed && common is null) || (common is not null && exact is not null && !this.SameBinding(common, exact)))
         {
-            conflict = true;
+            conflict = ComparisonFailureKind.Shape; // SPEC 10.8: two bindings of one place disagree in structure: refused.
             return null;
         }
 
         var known = exact ?? common;
         if (this.PartsShape(start, end) is not { } shape)
         {
-            return known ?? (late ? this.PlaceOwnType(start, end) : null);
+            return known ?? (late ? this.PlaceOwnType(start, end, ref conflict) : null);
         }
 
         // SPEC 10.2 row 2, 3.6 (PLAN G924 rule B): at a `ref/U` place the literals are owner temporaries of U (Materialization).
         var formed = known is null ? null : this.Materialization(shape, known, scope) ?? known;
         if (!this.SkeletonsAgree(start, end, shape, formed, out var fill))
         {
-            conflict = true;
+            conflict = ComparisonFailureKind.Shape;
             return null;
         }
 
@@ -163,7 +174,7 @@ public sealed partial class Binding
                 this.AddPartsAt(start, end, i);
                 var type = this.PlaceType(child, this.positionParts.Count, formed is null ? null : ExpectedChild(shape, i, formed), late, ref conflict);
                 this.ClosePosition(child);
-                if (conflict)
+                if (conflict == ComparisonFailureKind.Shape)
                 {
                     return null;
                 }
@@ -221,8 +232,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.2.1 (O-341 (a)): a hole's own Type in the late pass: the common Type of its parts' own Types (DefaultOf), none when a part
-    // has none (an anonymous function, an empty literal's element).
-    private BoundType? PlaceOwnType(int start, int end)
+    // has none (an anonymous function, an empty literal's element) or they differ in structure (the place then unbound, as before);
+    // where they differ only in Origins (Position or Limit), the first source's, `conflict` joining that kind (R7-P7b-2 C1).
+    private BoundType? PlaceOwnType(int start, int end, ref ComparisonFailureKind conflict)
     {
         var types = this.partTypes;
         types.Clear();
@@ -237,7 +249,13 @@ public sealed partial class Binding
             types.Add(own);
         }
 
-        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out _);
+        var common = this.SelectCommonType(types, this.ConstraintScope(this.positionParts[start]), this.positionParts[start], out var failure);
+        if (failure is ComparisonFailureKind.Position or ComparisonFailureKind.Limit)
+        {
+            common = FirstSource(types);
+            conflict = JoinFailure(conflict, failure);
+        }
+
         types.Clear();
         return common;
     }
@@ -262,9 +280,10 @@ public sealed partial class Binding
     private ref partial struct SlotSolution
     {
         // SPEC 10.5.1, 10.8 Solving: at the end of a pass, each slot's wholes recorded since `mark` and the slot's binding from the other
-        // evidence meet once (PlaceType) and bind the slot where no place is a hole; false when they disagree (the candidate is
-        // inapplicable). Removes the wholes it read.
-        internal readonly bool BindWholes(int mark, bool late)
+        // evidence meet once (PlaceType) and bind the slot where no place is a hole; false when they disagree in structure (the candidate
+        // is inapplicable). A place whose Types differ only in Origins binds by structure and sets OriginsAlone (SPEC 15.6.1, C1).
+        // Removes the wholes it read.
+        internal bool BindWholes(int mark, bool late)
         {
             var binding = this.Binding;
             var wholes = binding.wholes;
@@ -287,10 +306,12 @@ public sealed partial class Binding
                     }
                 }
 
-                var conflict = false;
+                var conflict = ComparisonFailureKind.None;
                 var type = binding.PlaceType(place, binding.positionParts.Count, exact, late, ref conflict);
                 binding.ClosePosition(place);
-                bound = !conflict && (type is null || binding.Infer(slot, type, this.Solve, this.Frame, lengths: true));
+                this.OriginsAlone |= conflict is ComparisonFailureKind.Position or ComparisonFailureKind.Limit;
+                bound = conflict is ComparisonFailureKind.None or ComparisonFailureKind.Position or ComparisonFailureKind.Limit &&
+                    (type is null || binding.Infer(slot, type, this.Solve, this.Frame, lengths: true));
             }
 
             wholes.RemoveRange(mark, wholes.Count - mark);

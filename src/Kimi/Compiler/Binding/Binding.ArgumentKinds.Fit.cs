@@ -254,10 +254,10 @@ public sealed partial class Binding
     // each source as that argument), at any position; an Aggregate position by each part's shape and then its child positions; a Typed
     // one by each typed part's own Type (FitsTypedPart), ranked once; an aggregate literal part of a Typed or waiting position by its
     // own parts (FitsWholeAt, rule A); any other part (a typed part of a waiting position: typed parts with no common Type, U1.6g (a))
-    // by its late Type (LateFits), which applies no late write: the writes the late fits record are dropped per candidate, as
-    // no reader applies them (TryPropagate computes its own). Every row is a pre-selection fit: the structural part alone, an erasure's
-    // Origin and Loan contract the conversion's after selection (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow
-    // ruling 184).
+    // by its late Type's structural part (LateType, FitsStructuralPartAt: R7-P7b-2 C2), which applies no late write: the writes the
+    // late Types record are dropped per candidate, as no reader applies them (TryPropagate computes its own). Every row is a
+    // pre-selection fit: the structural part alone, an erasure's Origin and Loan contract the conversion's after selection
+    // (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow ruling 184).
     private bool FitsJoin(Koto join, BoundType type)
     {
         var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
@@ -301,7 +301,7 @@ public sealed partial class Binding
                 (PartKind.Typed, _) when common is not null && this.TypedPositionPart(part) is { } own =>
                     this.FitsTypedPart(part, own, type, common, ref positionClass),
                 _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
-                _ => this.LateFits(part, type), // A typed part.
+                _ => this.LateType(part, type) is { } late && this.FitsStructuralPartAt(late, type, part), // A typed part (SPEC 10.1, 15.6.1).
             };
             if (!fits)
             {

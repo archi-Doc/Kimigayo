@@ -290,7 +290,7 @@ public sealed partial class Binding
         for (var i = 0; i < type.Components.Count; i++)
         {
             var component = below with { Signature = Below(at.Signature, DeclaredComponent(at.Signature, type, i)) };
-            this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this)), inside);
+            this.RetentionWalk(this.RetentionType(type.Components[i]), component, ComposeVariance(variance, ComponentVariance(type, i, this, null, default)), inside);
         }
 
         if (!inside && !past && at.Input >= 0 && (AdtDef.IsStruct(type) || AdtDef.IsEnum(type)))

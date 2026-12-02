@@ -516,6 +516,7 @@ public sealed partial class Binding
                 {
                     consumer.IsVerified = false;
                     consumer.Invalid = true;
+                    consumer.Overridden();
                     this.Invalidated(); // Under its source's own use it fails no node (the rounds' change signal).
                     consumer.Identity.IsVerified = false;
                     if (!ReferenceEquals(consumer.Use, source.Use))

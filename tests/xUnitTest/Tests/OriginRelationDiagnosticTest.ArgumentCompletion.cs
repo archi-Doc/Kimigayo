@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Diagnostics;
 using Xunit;
 
 namespace XunitTest;
@@ -80,6 +81,13 @@ public partial class OriginRelationDiagnosticTest
     private const string FFixed = "func f(x: [2 of i64]) -> i32 => 0\nfunc f(x: [2 of bool]) -> i32 => 1\n";
 
     private const string FArrays = "func f(x: Array<i64>) -> i32 => 0\nfunc f(x: Array<bool>) -> i32 => 1\n";
+
+    private const string D1Decls = "func apply<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
+        "func applyD<F>(d: Dictionary<string, F>) -> i32\n    F is Callable<(i64) -> i64>\n    return 0\n" +
+        "enum Wrap<F>\n    F is Callable<(i32) -> i32>\n    Fn(F)\n" + Stop + "func kx(x: i64) -> i32 => 0\nfunc kw(x: ref/i64) -> i32 => 0\n" +
+        "func k2(p: (i64, i64)) -> i32 => 0\nfunc ka(a: [2 of i32]) -> i32 => 0\nfunc keep<T>(v: T) -> i32 => 0\nfunc idf<T>(v: T) -> T => v@move\n" +
+        "func useR(r: ref/i32) => ()\n" +
+        "func probe(c: bool, e: bool, x: i64, y: i64, large: i64, tp: (i64, i64), fa: (i32) -> i32, fb: (i32) -> i32) -> i32\n";
 
     // D1 (BU's design review): a join whose sources are typed values decides its own Type (SPEC 10.5.1 independently typable, 14.9.2
     // step 2) at a named call and at a value call alike, so it gets the record a typed argument gets there, the same on both call kinds
@@ -374,6 +382,90 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("G335", "q14_fix", Apply2Pair + "    return apply2(if c => (if d => (func (v) => v, 1) else => (func (v) => v + 1, 2)) else => stop())\n", "TypeMismatch_Kd if d => (func (v) => v, 1) else => (func (v) => v + 1, 2)")]
     public void AFailedPartTakesNoPartInItsPosition(string unit, string form, string body, string records)
         => AssertRecords($"{form} [{unit}]", body, records, null);
+
+    // R7-I2 d1 (DECISIONS R7-M189; SPEC 14.9.2, 3.2.1, 10.5.1, 10.5.4, 23.1.2): a join's Target Result Type before its sources bind and
+    // what a Waiting join awaits are each one fact with one writer, the second republished by each binder of the join's held parts.
+    // Each form at a declaration and an argument, and the waiting ones under `match` and labeled `do`: step 1 (s1, s1a, s1c, s1w),
+    // step 2 and its withdrawals (s2, s2n, s2r, s2f, s2v), literal-only joins (s3, s3n, s3t), Never (s4a, s4b), a call's waiting join
+    // (w1; w1x, two anonymous functions with distinct Closure Types, SPEC 3.2.1 with 14.9.2 step 4; w2; w4 and w4j through a
+    // Dictionary; q14_fix above is w3), a Case construction's take (g1; g1f failing), a failing take at the call (g1b), a root's step 3
+    // before its held join decides (g2) and a function's inferred result (t1, t1g). d1 moves no record on any of them (nor on w1_do and
+    // g1b_do, the next theory). R7-P3 a2-3's w1_p and w1x_p pass w1 and w1x in parentheses, the join the call's completion reads (R7-M197).
+    [Theory]
+    [InlineData("s1", "    let a: i64 = if c => 1 else => x\n    return 0\n", "")]
+    [InlineData("s1_arg", "    return kx(if c => 1 else => x)\n", "")]
+    [InlineData("s1a", "    let a: [_ of i32] = if c => [1, 2] else => [3, 4]\n    return 0\n", "")]
+    [InlineData("s1a_arg", "    return ka(if c => [1, 2] else => [3, 4])\n", "")]
+    [InlineData("s1c", "    return kx(if c => 1 else => 2)\n", "")]
+    [InlineData("s1c_let", "    let a = kx(if c => 1 else => 2)\n    return 0\n", "")]
+    [InlineData("s1w", "    return kw(if c => idf(1) else => x)\n", "")]
+    [InlineData("s1w_let", "    let a = kw(if c => idf(1) else => x)\n    return 0\n", "")]
+    [InlineData("s2", "    let s = if c => large else => 1\n    return 0\n", "")]
+    [InlineData("s2_arg", "    return keep(if c => large else => 1)\n", "")]
+    [InlineData("s2n", "    let s = if c => large else => (if e => 1 else => 2)\n    return 0\n", "")]
+    [InlineData("s2n_arg", "    return keep(if c => large else => (if e => 1 else => 2))\n", "")]
+    [InlineData("s2r", "    var a1 = 1\n    var b1 = 2\n    let r = if c => a1@ref else => b1@ref\n    a1 = 3\n    useR(r)\n    return 0\n", "ComparisonLoanConflict_Kd a1 = 3")]
+    [InlineData("s2f", "    let f = if c => fa@move else => fb@move\n    return 0\n", "")]
+    [InlineData("s2f_arg", "    return keep(if c => fa@move else => fb@move)\n", "")]
+    [InlineData("s2v", "    return k2(if c => tp else => (y, 2))\n", "")]
+    [InlineData("s2v_let", "    let v = if c => tp else => (y, 2)\n    return 0\n", "")]
+    [InlineData("s3", "    let d = if c => 1 else => 2\n    return 0\n", "")]
+    [InlineData("s3_arg", "    return keep(if c => 1 else => 2)\n", "")]
+    [InlineData("s3n", "    let d = if c => (if e => 1 else => 2) else => 3\n    return 0\n", "")]
+    [InlineData("s3n_arg", "    return keep(if c => (if e => 1 else => 2) else => 3)\n", "")]
+    [InlineData("s3t", "    let t = if c => (1, 2.0) else => (3, 4.0)\n    return 0\n", "")]
+    [InlineData("s3t_arg", "    return keep(if c => (1, 2.0) else => (3, 4.0))\n", "")]
+    [InlineData("s4a", "    let a = loop => continue\n    return 0\n", "")]
+    [InlineData("s4b", "    let b = loop\n        continue\n        exit 1\n    return b\n", "")]
+    [InlineData("w1", "    return apply(if c => func (k) => k + 1 else => stop())\n", "")]
+    [InlineData("w1_let", "    let w = apply(if c => func (k) => k + 1 else => stop())\n    return 0\n", "")]
+    [InlineData("w1_m", "    return apply(match c\n        true => func (k) => k + 1\n        false => stop()\n    )\n", "")]
+    [InlineData("w1x", "    return apply(if c => func (k) => k + 1 else => func (k) => k * 2)\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
+    [InlineData("w1x_m", "    return apply(match c\n        true => func (k) => k + 1\n        false => func (k) => k * 2\n    )\n", "TypeMismatch_Kd match c")]
+    [InlineData("w1_p", "    return apply((if c => func (k) => k + 1 else => stop()))\n", "")]
+    [InlineData("w1x_p", "    return apply((if c => func (k) => k + 1 else => func (k) => k * 2))\n", "TypeMismatch_Kd if c => func (k) => k + 1 else => func (k) => k * 2")]
+    [InlineData("w2", "    return apply(if c => (if e => func (k) => k else => stop()) else => stop())\n", "")]
+    [InlineData("w4", "    return applyD([\"k\": if c => func (v) => v + 1 else => stop()])\n", "")]
+    [InlineData("w4j", "    return applyD(if c => [\"k\": func (v) => v + 1] else => stop())\n", "")]
+    [InlineData("g1", "    let w = Wrap.Fn(if c => func (k) => k else => stop())\n    return 0\n", "")]
+    [InlineData("g1_arg", "    return keep(Wrap.Fn(if c => func (k) => k else => stop()))\n", "")]
+    [InlineData("g1_m", "    let w = Wrap.Fn(match c\n        true => func (k) => k\n        false => stop()\n    )\n    return 0\n", "")]
+    [InlineData("g1_do", "    let w = Wrap.Fn(label s: do\n        if c => exit to s func (k) => k\n        exit to s stop()\n    )\n    return 0\n", "")]
+    [InlineData("g1b", "    return apply(if c => func (k) => undefinedName else => stop())\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1b_let", "    let w = apply(if c => func (k) => undefinedName else => stop())\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1b_m", "    return apply(match c\n        true => func (k) => undefinedName\n        false => stop()\n    )\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1f", "    let w = Wrap.Fn(if c => func (k) => undefinedName else => stop())\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1f_arg", "    return keep(Wrap.Fn(if c => func (k) => undefinedName else => stop()))\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1f_m", "    let w = Wrap.Fn(match c\n        true => func (k) => undefinedName\n        false => stop()\n    )\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g1f_do", "    let w = Wrap.Fn(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("g2", "    let t = if c => (if e => (1, 2) else => (3, 4)) else => (x, y)\n    return 0\n", "")]
+    [InlineData("g2_arg", "    return keep(if c => (if e => (1, 2) else => (3, 4)) else => (x, y))\n", "")]
+    [InlineData("g2_m", "    let t = match c\n        true => (if e => (1, 2) else => (3, 4))\n        false => (x, y)\n    \n    return 0\n", "")]
+    [InlineData("g2_do", "    let t = label s: do\n        if c => exit to s (if e => (1, 2) else => (3, 4))\n        exit to s (x, y)\n    \n    return 0\n", "")]
+    [InlineData("t1", "    let f = func () => if c => 1 else => 2\n    return 0\n", "")]
+    [InlineData("t1g", "    return 0\n\nfunc g0() => do => ()\n", "")]
+    public void AJoinsTargetAndWhatItAwaitsAreFormedOnce(string form, string body, string records)
+        => AssertRecords($"{form} [R7-I2 d1]", D1Decls + body, records, null);
+
+    // R7-I2 d1's labeled `do` twins of w1 and g1b (SPEC 10.5.1: each non-Never source is classified as the argument, 14.9.2 step 2):
+    // valid and one UnresolvedBinding_Kd at `undefinedName` by SPEC, they pin dev's records, an UnresolvedBinding_Kd at the call and an
+    // internal fault at `do`, read from the check (AssertRecords forbids an internal fault). d1 moves neither; the unit that fixes them
+    // makes these rows its fail-before rows. They are also the one public-layer observer of the call's republication (DECISIONS
+    // R7-M189): without it both rows move, which is G1632's suspect, not its fix. A Case construction's take, taken or failing, and a
+    // root's step 3 have none (their join is decided before Bind ends); the first unit that reads Awaiting between such a binder and
+    // the join's decision adds the row that tells them apart (I2D1-4, I2D1-8).
+    // open: PLAN G1632 (a labeled `do` argument with an anonymous-function source)
+    [Theory]
+    [InlineData("w1_do", "    return apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "InternalInvariant_Kd do; UnresolvedBinding_Kd apply(label s: do")]
+    [InlineData("g1b_do", "    return apply(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n", "InternalInvariant_Kd do; UnresolvedBinding_Kd apply(label s: do; UnresolvedBinding_Kd undefinedName")]
+    public void ALabeledDoArgumentWithAnAnonymousFunctionSourceKeepsItsOpenRecords(string form, string body, string records)
+    {
+        var source = D1Decls + body + Main;
+        var shown = string.Join("; ", DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error)
+            .Select(x => $"{x.Code} {(x.Span is { } span ? source.Substring(span.Start, span.Length).Split('\n')[0] : string.Empty)}")
+            .Order(StringComparer.Ordinal));
+        Assert.True(shown == records, $"{form}: expected [{records}], found [{shown}]");
+    }
 
     // B4 (R4's design review): a join inside a Tuple inside a join, nested to depth 1 to 32, at a named call and a value call, is valid
     // with `.None` leaves and, with one `.Some(true)` leaf, a Language error (SPEC 10.5.1 last paragraph, 14.9.2 step 4), the named call's

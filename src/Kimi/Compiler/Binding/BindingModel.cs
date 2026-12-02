@@ -550,7 +550,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool hasAbstractPart;
     private readonly int height;
 
-    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null)
+    internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null)
     {
         this.Id = id;
         this.Name = name;
@@ -578,7 +578,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         // Components are complete before interning, so these summaries are exact and never revisited.
         var raw = this.IsPointer && origin is not null;
         var found = (origin is not null && !raw) || originArguments is { Length: > 0 };
-        var slot = found || raw || kind == BoundTypeKind.Parameter;
+        var slot = found || raw || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
         var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
@@ -603,6 +603,23 @@ public sealed class BoundType : IEquatable<BoundType?>
             height = Math.Max(height, components[i].height + 1);
         }
 
+        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
+        // of the Type, open when that instance is; it carries that instance's Origins (the held row, TyCtxt.HeldContext; O-560 (a)), which
+        // no stored Type of the Closure holds (SPEC 3.2.1: a Closure stores only its captures, so `stores` reads none). `slot` summarizes
+        // the parts as PartsOf reads them (R7-P7b-3), so it reads the held row, and also a context-less Closure's or Item's own frame
+        // (`frame`, TyCtxt.OwnFrame). No other summary reads the frame: it is the Type's own identity, not an instance it is open in.
+        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
+        {
+            found |= held.carriesOrigin;
+            raw |= held.carriesRawOrigin;
+            slot |= held.carriesOriginOrSlot;
+            parameter |= held.containsParameter;
+            pair = MergeBinders(pair, held.pairLayerBinders);
+            abstractPart |= held.hasAbstractPart;
+        }
+
+        slot |= frame is { carriesOriginOrSlot: true };
+
         this.carriesOrigin = found;
         this.carriesRawOrigin = raw;
         this.storesOrigin = stores;
@@ -618,15 +635,6 @@ public sealed class BoundType : IEquatable<BoundType?>
         {
             parameter = true;
             abstractPart = true;
-        }
-
-        // DECISIONS BU-60: a closure's context its own Type's instance holds (a Field initializer's, target the closure itself) is a part
-        // of the Type, open when that instance is; it carries no Origin (TyCtxt.HeldContext erases it).
-        if (instanceContext is { Declaring: { } held } && ReferenceEquals(instanceContext.Target, symbol))
-        {
-            parameter |= held.containsParameter;
-            pair = MergeBinders(pair, held.pairLayerBinders);
-            abstractPart |= held.hasAbstractPart;
         }
 
         this.containsParameter = parameter;
@@ -763,7 +771,15 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Gates the well-formedness walks, premises and obligations; inference, fits and Loans read only written Origins.</remarks>
     internal bool StoresOrigin => this.storesOrigin;
 
-    /// <summary>Gets a value indicating whether this subtree carries an Origin, a raw layer's included, or a Type Parameter.</summary>
+    /// <summary>Gets a value indicating whether an Origin of this Type takes part in a relation: it stores one (SPEC 8.1.1,
+    /// <see cref="StoresOrigin"/>) or carries a written one (<see cref="CarriesOrigin"/>). The one gate of a local's regions (SPEC
+    /// 15.4.2) and of a call fit's relation (15.6.4; R7-P7b-2 A1).</summary>
+    /// <remarks>An own row's carried Origin is a stored one, so on own rows it reads as <see cref="StoresOrigin"/>.</remarks>
+    internal bool RelatesOrigin => this.storesOrigin || this.carriesOrigin;
+
+    /// <summary>Gets a value indicating whether this Type's parts as PartsOf reads them (its own, and its held row: a held context's
+    /// instance or its own frame, TyCtxt.OwnFrame) carry an Origin, a raw layer's included, a Type Parameter or a pair's target (SPEC
+    /// 8.1.1).</summary>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 
@@ -872,16 +888,6 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// name a Type through the diagnostics adapter.</summary>
     /// <returns>The spelling.</returns>
     public override string ToString() => Binding.DiagnosticTypeName(this);
-
-    // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
-    // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
-    // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides. A raw layer's Origin is
-    // compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
-    internal bool SameExceptOrigins(BoundType other)
-        => this.Kind == other.Kind && ReferenceEquals(this.Symbol, other.Symbol) && this.Name == other.Name && this.Semantics == other.Semantics && this.Length == other.Length &&
-            ReferenceEquals(this.LengthExpression, other.LengthExpression) && ReferenceEquals(this.InstanceContext, other.InstanceContext) &&
-            this.LengthArguments.AsSpan().SequenceEqual(other.LengthArguments) && this.Components.Count == other.Components.Count &&
-            this.OriginArguments.Count == other.OriginArguments.Count && ReferenceEquals(this.RawOrigin, other.RawOrigin);
 
     // SPEC 3.1's row of a numeric Core, the one table of its category and an integer Core's width in bits; isize and usize have the
     // profile's (SPEC 22; DECISIONS BU-130). A wrapping integer Type copies its argument's row (SPEC 3.1.1).

@@ -17,6 +17,7 @@ public sealed partial class CheckServiceTest : IDisposable
 {
     private const string Valid = "func one() -> i32 => 1\n";
     private const string Broken = "func one() -> i32 => 1 +\n";
+    private const string Several = "Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"}";
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-" + Guid.NewGuid().ToString("N"));
 
@@ -89,16 +90,19 @@ public sealed partial class CheckServiceTest : IDisposable
 
     // IMPL 20.1 (DECISIONS R5-M175): a source name not in NFC is a project preparation failure, checked before folding: a decomposed
     // letter, and U+037E (a non-identifier scalar whose canonical decomposition is ';'); a precomposed name and one whose marks are in
-    // canonical order are accepted.
+    // canonical order are accepted. A name that is not well-formed UTF-16 (<D800>, a lone surrogate) fails too, and its note names the
+    // source by its position, never the name (G1624, O-593 (a)): every note is well-formed.
     [Theory]
     [InlineData("e\u0301.kimi", false)]
     [InlineData("\u037E.kimi", false)]
     [InlineData("q\u0307\u0323.kimi", false)]
+    [InlineData("T<D800>.kimi", false)]
     [InlineData("\u00E9.kimi", true)]
     [InlineData("q\u0323\u0307.kimi", true)]
     public void SourceNamesAreInNfc(string file, bool normalized)
     {
         var project = this.WriteProject("App");
+        file = file.Replace("<D800>", "\uD800", StringComparison.Ordinal);
         var output = this.Run(project, inputs: new OverlayInputSource(new() { [Path.Combine(Path.GetDirectoryName(project)!, file)] = Valid }));
         if (normalized)
         {
@@ -111,21 +115,25 @@ public sealed partial class CheckServiceTest : IDisposable
         var failure = Assert.Single(output.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), failure.Code);
         Assert.Contains("Normalization Form C", failure.Note, StringComparison.Ordinal);
+        Assert.False(failure.Note!.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'));
     }
 
     // SPEC 23.1.2, IMPL 20.1 (DECISIONS R5-M175): each independent failure of a module's names is its own record: a name not in NFC,
-    // and each group of names equal under simple case folding, three names in one group naming them all.
+    // and each group of names equal under simple case folding, three names in one group naming them all; each name that is not
+    // well-formed UTF-16, named by its position in logical declaration order (G1624: T and U after B and S), its own record.
     [Fact]
     public void EachIndependentNameFailureIsReported()
     {
         var project = this.WriteProject("App");
         var folder = Path.GetDirectoryName(project)!;
-        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi" };
+        var files = new[] { "S.kimi", "s.kimi", "\u017F.kimi", "e\u0301.kimi", "B.kimi", "b.kimi", "T\uD800.kimi", "U\uD800.kimi" };
         var output = this.Run(project, inputs: new OverlayInputSource(files.ToDictionary(x => Path.Combine(folder, x), static _ => Valid)));
         Assert.Equal(CheckOutcome.Blocked, output.Outcome);
         Assert.All(output.Diagnostics, static x => Assert.Equal(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), x.Code));
         var notes = output.Diagnostics.Select(static x => x.Note!).ToArray();
-        Assert.Equal(3, notes.Length);
+        Assert.Equal(5, notes.Length);
+        Assert.Single(notes, static x => x.Contains("source 3 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
+        Assert.Single(notes, static x => x.Contains("source 4 in logical declaration order is not well-formed UTF-16", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("e\u0301.kimi", StringComparison.Ordinal) && x.Contains("Normalization", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'S.kimi', 's.kimi', '\u017F.kimi'", StringComparison.Ordinal));
         Assert.Single(notes, static x => x.Contains("'B.kimi', 'b.kimi'", StringComparison.Ordinal));
@@ -234,12 +242,13 @@ public sealed partial class CheckServiceTest : IDisposable
 
     // The Tatara plan's B7b8 (IMPL 20.3, SPEC 22 ¶1; design rows 1 and 3): artifact production takes the one selected target with a row.
     // linux-x64's pair is published under bin\x86_64-unknown-linux-musl\ (row 1's emit half); a target without a row is the location-only
-    // Unsupported_Kd at the project (row 3, D-1167 N6); several selected targets are their selection record; the check accepts each
-    // target. Fail-before: each is the gate's "Artifact production currently requires exactly one configured Windows x64 target.".
+    // Unsupported_Kd at the project (row 3, D-1167 N6); several configured targets without --Target are the selection's record (PLAN
+    // G1364); the check of each --Target accepts it. Fail-before: each is the gate's "Artifact production currently requires exactly one
+    // configured Windows x64 target."; G1364's: several were "Artifact production requires one selected target; select one with --Target.".
     [Theory]
     [InlineData("\"x86_64-unknown-linux-musl\"", "", "", null)]
     [InlineData("\"x86_64-unknown-linux-gnu\"", "", nameof(DiagnosticCode.Unsupported_Kd), null)]
-    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "", nameof(DiagnosticCode.ProjectPreparationFailed_Kd), "Artifact production requires one selected target; select one with --Target.")]
+    [InlineData("\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-musl\"", "", nameof(DiagnosticCode.ProjectPreparationFailed_Kd), "One of the configured targets must be selected.")]
     public async Task ArtifactProductionTakesOneSelectedTargetWithARow(string targets, string check, string code, string? note)
     {
         var folder = this.PathOf("Hello");
@@ -410,6 +419,21 @@ public sealed partial class CheckServiceTest : IDisposable
         loaded.AddSource(this.PathOf("App", "a0.kimi"), "func a0() -> i32 => 0\n");
         var module = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken)).Kotonoha;
         Assert.Equal(["a.kimi", "a0.kimi", "b.kimi", "c.kimi", "\uFF21.kimi", "\U0001F600.kimi"], module.SourceDocuments.Select(module.LogicalName));
+    }
+
+    // IMPL 20.2 and 20.3 (PLAN G1605): a project's settings are its file's, loaded once with the project, and the unit a command prepares
+    // reads that one configuration: dependency resolution takes it as the graph's root, so the test unit's compilation holds the project's
+    // own ProjectFile. Fail-before: BuildTarget passed the settings' serialization to the resolver, which loaded it again, and compiled a
+    // second Project over that copy, so the instances differ.
+    [Fact]
+    public void APreparedUnitReadsItsProjectsLoadedConfiguration()
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid));
+        Assert.True(
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            string.Join(", ", failures));
+        var compilation = Assert.IsType<Compilation>(loaded.PrepareTests(TestContext.Current.CancellationToken));
+        Assert.Same(loaded.ProjectFile, compilation.Project.ProjectFile);
     }
 
     // IMPL 20.1 (DECISIONS R5-M175): a name used twice in one module (an in-memory source beside the listed one) is the same failure.
@@ -667,29 +691,57 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal(records, output.Diagnostics.Select(static x => (x.Code, x.Note)));
     }
 
-    // IMPL 20.2, 20.3 and 20.6.1, DIAGNOSTICS §6 (PLAN G1011): the test target is the project's own selection (no target, a --Target the
-    // project does not configure) and then one target; each failure is one ProjectPreparationFailed_Kd record through the preparation's
-    // owner and leaves no target to prepare: Blocked in the check entry, and rendered by a command, whose preparation fails without an
-    // exception.
+    // IMPL 20.2, 20.3 and 20.6.1, DIAGNOSTICS §6 (PLAN G1011, G1364): a unit's target is the project's one selection, in either mode: no
+    // target configured, a --Target the project does not configure, or several without --Target is one ProjectPreparationFailed_Kd
+    // record through the preparation's owner and leaves no target to prepare: Blocked in the check entry, and rendered by a command,
+    // whose check or preparation fails without an exception; the sole target is the unit's. The product's none is
+    // TextOnlyPreparationFailuresBecomeBlockedDiagnostics. Fail-before (G1364): several without --Target were each checked in Product
+    // mode, accepted, and Test mode's note was "Select --Target when a test project has more than one configured target.".
     [Theory]
-    [InlineData("Targets={}", "", "At least one compilation target must be configured.")]
-    [InlineData("Targets={\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-gnu\"}", "", "Select --Target when a test project has more than one configured target.")]
-    [InlineData("", "x86_64-unknown-linux-gnu", "The selected target is not configured in this project.")]
-    public void EachTestTargetFailureIsAPreparationRecord(string settings, string target, string note)
+    [InlineData("Targets={}", "", CheckMode.Test, "At least one compilation target must be configured.")]
+    [InlineData(Several, "", CheckMode.Product, "One of the configured targets must be selected.")]
+    [InlineData(Several, "", CheckMode.Test, "One of the configured targets must be selected.")]
+    [InlineData("", "x86_64-unknown-linux-gnu", CheckMode.Product, "The selected target is not configured in this project.")]
+    [InlineData("", "x86_64-unknown-linux-gnu", CheckMode.Test, "The selected target is not configured in this project.")]
+    [InlineData("", "", CheckMode.Product, null)]
+    [InlineData("", "", CheckMode.Test, null)]
+    public async Task EachTargetSelectionIsOneTargetOrOnePreparationRecord(string settings, string target, CheckMode mode, string? note)
     {
         var ct = TestContext.Current.CancellationToken;
         var project = this.WriteProject("App", ("main.kimi", Valid), settings: settings);
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out _));
-        var output = CheckService.Run(loaded, target, CheckMode.Test, false, CheckInputSource.Disk, ct);
-        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
-        Assert.Equal((nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note), output.Diagnostics.Select(static x => (x.Code, x.Note)).Single());
+        var output = CheckService.Run(loaded, target, mode, false, CheckInputSource.Disk, ct);
+        (string Code, string? Note)[] records = note is null ? [] : [(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), note)];
+        Assert.Equal(note is null ? CheckOutcome.Completed : CheckOutcome.Blocked, output.Outcome);
+        Assert.Equal(records, output.Diagnostics.Select(static x => (x.Code, x.Note)));
 
         var console = new CapturingConsole();
         Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var command));
         command.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
-        Assert.Null(command.PrepareTests(ct));
-        Assert.Contains(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), console.Output, StringComparison.Ordinal);
-        Assert.Contains(note, console.Output, StringComparison.Ordinal);
+        Assert.Equal(note is null, mode == CheckMode.Product ? await command.Check(ct) : command.PrepareTests(ct) is not null);
+        Assert.Equal(note is not null, console.Output.Contains(nameof(DiagnosticCode.ProjectPreparationFailed_Kd), StringComparison.Ordinal));
+        Assert.Contains(note ?? string.Empty, console.Output, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.3 (PLAN G1364): a check takes the one selected target, never each configured one. An Application without a startup body
+    // that configures two targets is the selection's record without --Target, and its one target's MissingStartupBody_Kd with it.
+    // Fail-before: without --Target, each target was checked and MissingStartupBody_Kd was reported twice.
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("x86_64-pc-windows-msvc", 1)]
+    public async Task ACheckTakesTheOneSelectedTarget(string target, int startup)
+    {
+        var folder = this.PathOf("App");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "App.kimiproj");
+        File.WriteAllText(path, $"OutputKind=\"Application\" {Several}");
+        File.WriteAllText(Path.Combine(folder, "main.kimi"), "group Example\n");
+        var console = new CapturingConsole();
+        Assert.True(Project.TryCreate(new Kimigayo(console), null, path, out var project));
+        project.KimiOptions = new Kimi.Command.KimiOptions { Target = target };
+        Assert.False(await project.Check(TestContext.Current.CancellationToken));
+        Assert.Equal(startup, console.Output.Split(nameof(DiagnosticCode.MissingStartupBody_Kd)).Length - 1);
+        Assert.Equal(startup == 0, console.Output.Contains("One of the configured targets must be selected.", StringComparison.Ordinal));
     }
 
     // SPEC 23.4: a pending input is the state owner's decision; loading a project never turns it into a load failure.

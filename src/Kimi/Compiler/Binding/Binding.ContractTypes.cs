@@ -246,12 +246,12 @@ public sealed partial class Binding
             }
 
             var result = changed ? this.types.Rebuild(type, components.AsSpan(0, count), type.Origin, (BoundOrigin[])type.OriginArguments) : type;
-            if (TyCtxt.HeldType(type) is { } held)
+            if (this.types.HeldInstance(type) is { } held)
             {
                 // DECISIONS BU-60: the Type instance a closure's context holds is normalized with the Closure Type.
                 (var image, _, var heldPart) = this.ContractTypeAnswer(held, scope, self, normalize);
                 completion = Meet(completion, heldPart);
-                result = ReferenceEquals(image, held) ? result : this.WithContext(result, this.types.HeldContext(type.Symbol!, image));
+                result = this.WithContext(result, this.types.MapHeld(type, image));
             }
 
             result = this.ContractLength(result, scope, self, normalize, out var length);

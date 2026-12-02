@@ -13,8 +13,8 @@ public sealed partial class Binding
     // Bindings), so a nested call bound while it is evaluated keeps its own. The trial writes its verdict and facts into `row`, whose
     // ArgumentMap its caller wrote: State, DefaultsUsed, Unsolved (the required structural slots that no evidence binds, SPEC 10.8: an
     // Applicable or Waiting candidate with such slots stays rankable, and its selection is the inference-boundary record,
-    // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown and Acquisition, each on every path. It
-    // runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
+    // FailUnboundSlots), ClosureReceiver, IndependentRejection, ConstraintFailure, PremiseUnknown, OriginsAlone and Acquisition, each on
+    // every path. It runs under the solution's requirement reference (SPEC 8.6.4) and restores the enclosing reference and acquisition.
     private void TryCandidate(SlotSolution solution, BoundType? expected, Span<BoundArgumentOperation> operations, ref EvaluatedCandidate row)
     {
         if (this.MeasureCallInference)
@@ -44,6 +44,17 @@ public sealed partial class Binding
             // verdict over an unformed split (BU-240, PLAN G886; SPEC 10.1's unproven candidate): a trial that formed a Type no binding
             // represents rests on it (Pending, UnformedSplit) only where every check reading no unformed Type passed; an inapplicable
             // candidate is judged without it, its writes dropped. A proof's Error without one stays (InvalidDeclarationContext).
+            // SPEC 15.6.1, 10.1 (P7-F14 2): the same verdict, judged first, over a trial whose places differ only in Origins (Pending,
+            // OriginsAlone); it never sets the unformed count.
+            row.OriginsAlone = solution.OriginsAlone && state is not (CandidateApplicability.Inapplicable or CandidateApplicability.Error);
+            if (row.OriginsAlone)
+            {
+                this.trialPending = new(PendingJudgmentKind.OriginsAlone, solution.Function) { Epoch = this.frameEpoch };
+                row.PremiseUnknown = false;
+                row.State = CandidateApplicability.Pending;
+                return;
+            }
+
             if (this.UnformedSince(unformedMark) && state is not (CandidateApplicability.Inapplicable or CandidateApplicability.Error))
             {
                 this.trialPending = new(PendingJudgmentKind.UnformedSplit, solution.Function) { Epoch = this.frameEpoch };
@@ -404,7 +415,7 @@ public sealed partial class Binding
                 return CandidateApplicability.Error;
             }
 
-            solution.Fixed = this.FixCallSlots(call, function, declaringType, solution.ExplicitTypes, solution.ExplicitLengths, frame, solution.FixedConstruction);
+            solution.Fixed = this.FixCallSlots(solution);
             origins.Slice(0, function.Origins.Count).Clear();
             solution.InputSpan().Clear();
 
@@ -826,8 +837,7 @@ public sealed partial class Binding
             // Binding.OpenSlots (SPEC 10.8 Solving: a failed match makes the candidate inapplicable): a result holding an atom was formed by
             // the fills, and its fit holds at every atom, so where the fills agree in no structure (FillOpenSlots) the match decides (tw3).
             if (expected is not null && result is not null && ((result.ContainsOpenSlot && !expectedStructure) ||
-                (!this.FitsStructuralPartAt(result, this.ContractType(expected, scope), call) &&
-                ReferenceEquals(this.ExpectedAdaptation(call, result, this.ContractType(expected, scope), recordPair: false), result))))
+                !this.AdmitsAt(result, this.ContractType(expected, scope), call)))
             {
                 return CandidateApplicability.Inapplicable;
             }
@@ -862,7 +872,7 @@ public sealed partial class Binding
             // has refuted the candidate; the located limit only where nothing does.
             if (proof != ConstraintProof.Refuted)
             {
-                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations), true);
+                proof = CombineProof(proof, this.ErasedArgumentsEnvironment(operations, this.ResultErasure(call, result, expected, scope)), true);
             }
 
             // SPEC 8.3: a Pending candidate's explanation, published at the trial's final verdict (BU-240's split Unknown included), so a

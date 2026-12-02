@@ -293,8 +293,6 @@ public sealed partial class Binding
     {
         var (call, scope, expected) = (evaluation.Call, evaluation.Scope, evaluation.Expected);
         var explicitCount = evaluation.Generic?.TypeArguments.Count ?? 0;
-        ReadOnlySpan<BoundType?> explicitTypes = evaluation.ExplicitTypes.AsSpan(0, explicitCount);
-        ReadOnlySpan<BoundLength?> explicitLengths = evaluation.ExplicitLengths.AsSpan(0, explicitCount);
         ReadOnlySpan<EvaluatedCandidate> candidates = evaluation.Evaluated.AsSpan(0, evaluation.Count);
         var needed = false;
         for (var i = 0; i < candidates.Length; i++)
@@ -316,7 +314,8 @@ public sealed partial class Binding
         // Per candidate and slot: bits 1, 2 and 4 the collected modes, 8 differing witnesses, 16 the expected result's fill reached it.
         var modes = this.indexScratch.Rent(candidates.Length * slotStride);
         var bindings = this.infer.Rent(Math.Max(slotStride, explicitCount), call, scope); // The seeding copies the explicit arguments (FixCallSlots).
-        // Per candidate and slot: the frame's Fixed at its seeding, kept for the pairs compared below, when the frame holds the last one's.
+        // Per candidate and slot: its seeding's FixedSlots.Fixes, read by CollectTypes and kept for the pairs compared below, when the frame
+        // holds the last one's.
         var fixedSlots = this.flagScratch.Rent(candidates.Length * slotStride);
         var savedAcquisition = this.acquisitionFailure;
         try
@@ -333,11 +332,11 @@ public sealed partial class Binding
                 var owner = CallSlotOwner(function);
                 var count = CallSlotCount(function);
                 var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? member.Left.BoundType : candidates[c].DeclaringType;
-                var candidateSlots = this.FixCallSlots(call, function, declaring, explicitTypes, explicitLengths, bindings);
+                var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();
                 for (var g = 0; g < count; g++)
                 {
-                    fixedSlots[(c * slotStride) + g] = bindings.Fixed(g);
+                    fixedSlots[(c * slotStride) + g] = candidateSlots.Fixes(g);
                     if (bindings.Types[g] is { } fixedType)
                     {
                         modes[(c * slotStride) + g] = (int)this.ShapeOf(fixedType, function, true).Modes;
@@ -393,7 +392,7 @@ public sealed partial class Binding
 
                     if (source.BoundType is { } actual)
                     {
-                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots);
+                        var fixedPattern = FixedPattern.Of(this, pattern, candidateSlots, default);
                         if (this.AdaptInput(source, fixedPattern, actual, scope, null, declaring, out var adapted, out _, out _, deferAcquisition: true))
                         {
                             actual = adapted;
@@ -427,7 +426,7 @@ public sealed partial class Binding
                     if (pattern.Kind == BoundTypeKind.Parameter && pattern.Symbol is { } parameter && ContainerSlot(owner, parameter) is var slot && slot >= 0 && slot < count)
                     {
                         var at = (c * slotStride) + slot;
-                        if (bindings.Fixed(slot) || (fillOnly && modes[at] != 0))
+                        if (fixedSlots[at] || (fillOnly && modes[at] != 0))
                         {
                             return;
                         }

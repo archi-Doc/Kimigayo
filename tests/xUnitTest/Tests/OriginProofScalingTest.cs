@@ -122,7 +122,7 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     public void ALetsContravariantChainOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([8, 16, 32, 64], static n => LetChain(ChainView + SinkView, "Sink<T> during a", "Sink<T>", "input", n, string.Empty));
 
-    // SPEC 15.3.6, chapter 15 :442 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
+    // SPEC 15.3.6, chapter 15 :445 (G1502's ring, a4l-c1 S1; G1504 design.md r2.8's C4): the chain row closed into a ring by
     // `origin r0.source outlives r{n-1}.source`, so the n slots are one outlives cycle, one covariant variable V, the meet of every
     // x_i.source: each fit holds and each clause is V outlives V. Each size is valid. The ring is read once by OutlivesCycles and once by
     // V's UpperBound over its n members (CandidateSteps 2n; a walk per read-through atom was cubic). AssertLinearChain asserts it at
@@ -130,6 +130,14 @@ public class OriginProofScalingTest(ITestOutputHelper output)
     [Fact]
     public void ALetsRingOfOmittedSlotsGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], static n => LetChain(ChainView, "View<T>", "View<T>", "source", n, $"        origin r0.source outlives r{n - 1}.source\n"));
+
+    // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref/i32 during static` and n - 1 contravariant slots, each
+    // fit to the one before it, a fit to the last: a -> x1.s -> ... -> x{n-1}.s -> a is one outlives cycle, one invariant variable of n
+    // members whose covariant candidate is `static`, so keep(z1) holds. Each size is valid. The ring is read once by OutlivesCycles and once
+    // by its UpperBound (CandidateSteps 2n). AssertLinearChain asserts it at n = 16 to 128.
+    [Fact]
+    public void AVarRingThroughContravariantSlotsGrowsLinearly()
+        => this.AssertLinearChain([16, 32, 64, 128], VarRing);
 
     // PLAN G492-a (ii), the owner's O-426 (a): a diamond chain of 40 `var` definitions (x{i} and y{i} each bounded by x{i-1} and y{i-1},
     // so each solved value is a meet of the two regions one level up) read through a Closure: A5's split of a failed source (df, invalid:
@@ -151,6 +159,28 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             long[] work = [.. new[] { 10, 20, 40 }.Select(n => OriginWork(DiamondChain(form, n)))];
             output.WriteLine($"{form} N 10, 20, 40: origins {string.Join(", ", work)}");
             Assert.True(MirBorrowsTest.Grows(work, 2.5), $"{form}: origins {string.Join(", ", work)}");
+        }
+    }
+
+    // SPEC 15.3.6, 15.6.5 (DECISIONS R7-M185 R2, r2.4): a chain of n two-entry diamonds. r{i} is bounded by p, then by m{i} where
+    // s is ref (mk's result fit into c{i}'s header, the conditional bound stored first), then by n{i} in every case, and m{i} and n{i}
+    // are each bounded by r{i-1}: LocalRegionSources reaches r{i-1} first under {s} and again under no Condition, which replaces it and
+    // expands it again, at most twice per node. d returns r{n} against the written a. Each size is valid; the region reads and candidate
+    // steps grow linearly with n = 16 to 128 (asserted; the time is printed).
+    [Fact]
+    public void AChainOfConditionalDiamondsIsWalkedLinearly()
+    {
+        int[] sizes = [16, 32, 64, 128];
+        var rows = sizes.Select(static n =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var metrics = CarriedMetrics(ConditionalDiamonds(n));
+            return (Reads: metrics.RegionReads, Steps: metrics.CandidateSteps, Ms: watch.ElapsedMilliseconds);
+        }).ToArray();
+        output.WriteLine($"conditional diamonds N {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
+        foreach (var work in new[] { rows.Select(static x => x.Reads).ToArray(), rows.Select(static x => x.Steps).ToArray() })
+        {
+            Assert.True(work[0] != 0 && MirBorrowsTest.Grows(work[..3], 2.5) && MirBorrowsTest.Grows(work[1..], 2.5), string.Join(' ', rows));
         }
     }
 
@@ -454,6 +484,20 @@ public class OriginProofScalingTest(ITestOutputHelper output)
             : $"    let c = func [x{n}] () -> ref/i32 during q => x{n}\n    return 0\n").Append("public func main() => ()\n").ToString();
     }
 
+    // AChainOfConditionalDiamondsIsWalkedLinearly's program at `n` levels.
+    private static string ConditionalDiamonds(int n)
+    {
+        var source = new StringBuilder("public func main() => ()\nfunc mk<s2/U>(y: ref/i32 during q) -> s2/U during q\n    s2 is owner or ref\n    return $abort(\"no\")\n");
+        source.Append("func g<s/T>(w: ref/i32 during a, p: ref/i32 during static) -> i32\n    s is owner or ref\n    var r0 = p\n");
+        for (var i = 1; i <= n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var m{i} = r{i - 1}\n    var n{i} = r{i - 1}\n    var r{i} = p\n    let c{i} = func [r{i}] (y: s/T during r{i}) -> i32 => 0\n");
+            source.Append(CultureInfo.InvariantCulture, $"    let e{i} = c{i}(mk<s/T>(m{i}))\n    r{i} = n{i}\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    let d = func [r{n}] () -> ref/i32 during a => r{n}\n    return 0\n").ToString();
+    }
+
     private static string CarriedChain(int depth)
     {
         var source = new StringBuilder("func see(p: ref/i32) => ()\nfunc f(p: ref/i32)\n    let x0 = p\n");
@@ -676,6 +720,25 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(clauses).Append("public func main() => ()\n").ToString();
+    }
+
+    // l9-chain's program at n: `var a` and the n - 1 slots x{i}.s of its outlives cycle, then keep(z1).
+    private static string VarRing(int n)
+    {
+        var source = new StringBuilder("func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nstruct C {s}\n    public let call: (ref/i32 during s) -> i32\n" +
+            "    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(p: ref/i32 during static) -> i32\n    var a: ref/i32 = p\n");
+        for (var i = 1; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    var h{i}: Option<C{{x{i}}}> = .None\n");
+        }
+
+        source.Append("    let z1: ref/i32 during x1.s = a\n");
+        for (var i = 2; i < n; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $"    let z{i}: ref/i32 during x{i}.s = z{i - 1}\n");
+        }
+
+        return source.Append(CultureInfo.InvariantCulture, $"    a = z{n - 1}\n    let k = keep(z1)\n    return 0\npublic func main() => ()\n").ToString();
     }
 
     // A chain row's term walks (TermWalkWork), candidate steps (CandidateSteps) and the proof's worklist insertions at each

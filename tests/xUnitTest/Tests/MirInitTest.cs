@@ -1518,15 +1518,17 @@ public sealed class MirInitTest
     // SPEC 23.1.2 (DECISIONS R5-M63): a node Binding failed hides no independent problem of the children Binding resolved: a closure's
     // body is built wherever its creation stands (discarded, bound by a let, inside a let Binding rejects for its own reason, its Type
     // annotation, or a failed Index's kept operand; a result over the call's
-    // own storage fails only its returned value, whose relation is a row the Origin stratum also records, DECISIONS R4-M152), and a failed
+    // own storage fails only its returned value, whose relation is a row the Origin stratum also records, DECISIONS R4-M152, and whose
+    // conflict at n's storage end that relation alone causes is derived from it, R4-M132), and a failed
     // Index, Field, follow or `*p` evaluates its operands before its Opaque value, which does not use a moved operand again.
     [Fact]
     public void AFailedNodeKeepsTheProblemsOfItsResolvedChildren()
     {
         const string Body = "func (n: i32)\n        let t = \"x\"\n        _ = take(t@move, t@move)\n        return n@ref\n";
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    _ = " + Body));
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    let g = " + Body));
-        Assert.Equal(["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1"], Problems(Take + "func f()\n    let g: Missing = " + Body));
+        string[] closure = ["MovedPlace_Kd t 1", "UnsatisfiedOriginRelation_Kd n@ref 1", "ComparisonLoanConflict_Kd i32 1"];
+        Assert.Equal(closure, Problems(Take + "func f()\n    _ = " + Body));
+        Assert.Equal(closure, Problems(Take + "func f()\n    let g = " + Body));
+        Assert.Equal(closure, Problems(Take + "func f()\n    let g: Missing = " + Body));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + "func f(n: i32) -> i32\n    let s = \"x\"\n    return n[take(s@move, s@move)]\n"));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + Pair + "func f() -> i32\n    let s = \"x\"\n    return make(s@move, s@move).missing\n"));
         Assert.Equal(["MovedPlace_Kd s 1"], Problems(Take + "func f() -> i32\n    let s = \"x\"\n    return take(s@move, s@move)@follow\n"));
@@ -1647,6 +1649,19 @@ public sealed class MirInitTest
         "    return a[0]\n",
         "MovedPlace_Kd s 1")]
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
+        => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
+
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
+    // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
+    // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one
+    // Error would lose the move and report the index at the update).
+    [Theory]
+    [InlineData(
+        "func k(s: string) -> isize => 0\nfunc h(s: string) -> i32\n    var a: [3 of i32] = [1, 2, 3]\n    a[k(s@move)] += missing\n" +
+        "    let u = s@move\n    return a[0]\n",
+        "MovedPlace_Kd s 1")]
+    [InlineData("func f()\n    var a: [3 of i32] = [1, 2, 3]\n    var i: isize\n    a[i] += missing\n", "UninitializedPlace_Kd i 1")]
+    public void ARestingUpdateKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
     // SPEC 15.1.3, 15.1.4, 23.1.2 (DECISIONS Z17, R4-M232): an Opaque site's kept or located part is checked at

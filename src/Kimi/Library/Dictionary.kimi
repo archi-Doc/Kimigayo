@@ -119,8 +119,10 @@ public struct DictionaryUniqIterator<K, V> {source}
     public func next(self: uniq/Self) -> Option<(ref/K during source, uniq/V during source)>
         return Storage.splitFirst(self.state@uniq)
 
-/// The standard owning Dictionary iterator: each `next` transfers the next unreturned entry out (SPEC 22.2.2).
+/// The standard owning Dictionary iterator: each `next` transfers the next unreturned entry out (SPEC 22.2.2). It holds
+/// the consumed Dictionary's storage whole, its Handle's words (SPEC 4.9.7, 5.2.1, 5.7).
 public struct DictionaryOwningIterator<K, V>
+    K is Equatable
     Self is Iterator
     associate Iterator.Item is (K, V)
     var state: Storage.DictionaryOwnedRemainder<K, V>

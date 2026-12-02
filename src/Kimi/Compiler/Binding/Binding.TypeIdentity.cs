@@ -274,13 +274,18 @@ public sealed partial class Binding
     // key spent as well and holds the key's limit where its own frame wrote none. An entry other than its key past
     // PremiseClosureLimit is filed alone, Limited, with no rows, and its key is not filed: the key's own closure has its own budget, so
     // what is filed is a function of (entry, G) whichever reader closes first (SPEC 8.3.3). Otherwise the key, unless filed, is filed
-    // with E, its last round's rows that join its class in that round's table (R3.1: a prefix closure's E is empty), and its spending
-    // (an unfiled key is the entry itself: CloseRoot closes a key other than its root first), Limited past the budget, and each
-    // abstract member of E's rows not yet filed is filed under it (G1406-55 S3: a member reads its key's closure); a Limited
-    // closure is filed for the publication as a Complete one is (G1406-19). An entry other than the key is filed with the key's rows and
+    // with E, its last round's rows with a side in a class of Dec(key) in that round's table (IdentityClasses.Deciding, R7-C2c3 Dec;
+    // R3.1: a prefix closure's E is empty), and its spending (an unfiled key is the entry itself: CloseRoot closes a key other than its
+    // root first), Limited past the budget, and each abstract member of E's rows that join the key's class, not yet filed, is filed
+    // under it (G1406-55 S3: a member reads its key's closure; a row E keeps for another class of Dec(key) files nothing); a Limited
+    // closure is filed for the publication as a Complete one is (G1406-19). Row (5) at the key walks the projection members of Dec(key)
+    // in `goals` (CloseRoot's T(G); IdentityClasses.DecidingProjections), so a key on their chains closes as they do: each other link of
+    // their chains that is abstract, not yet filed, a key of T(G) in the key's part (IdentityClasses.SamePart: the same rows bound)
+    // and its own key in the last round's table is filed with the key's closure under its own key, with its own S3 (R7-C2c3 k32fix:
+    // one walk and one budget per component, part and view scope). An entry other than the key is filed with the key's rows and
     // the pair row `entry is key`, read with the request's Completion: the link its re-rootings rest on, which the restart's cleared rows
     // held (SPEC 8.3.3: the identities obtained before it are kept).
-    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion)
+    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
@@ -293,31 +298,53 @@ public sealed partial class Binding
         if (!known)
         {
             var start = this.identityClosed.Count;
+            var last = this.enumerateClasses;
+            last?.Deciding(key);
             foreach (var row in this.enumerateIdentities)
             {
-                if (this.enumerateClasses is { } last && (last.Joins(row.Fact.Subject!, key) || last.Joins(row.Fact.RequiredType!, key)))
+                // R7-C2c3 Dec (C2C3-11 item 2, C2C3-17, amending C2C3-6 item 2): E is the rows with a side whose class is in Dec(key) in
+                // the last round's table, the classes that decide the key's class, so whichever Type is the key, the rows that join it by
+                // replacement or Decomposition are kept.
+                if (last is not null && (last.Decided(row.Fact.Subject!) || last.Decided(row.Fact.RequiredType!)))
                 {
                     this.identityClosed.Add(row with { Availability = this.enumerateCompletion });
                 }
             }
 
             closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
-
-            // G1406-55 S3 (G1406-49 (4)): each abstract member E's rows hold is filed under the key's closure, as CloseAsked files a part
-            // read through its T(G) key, so a later entry at a member reads this closure and closes its class no second time.
-            for (var i = start; i < this.identityClosed.Count; i++)
+            FileMembers(closure, last);
+            var (members, on) = (this.enumerateMates.Count, false);
+            goals?.DecidingProjections(key, this.enumerateMates); // goals is a round's table, so the last round's is set (ExtendRound)
+            for (var m = members; m < this.enumerateMates.Count && !on; m++)
             {
-                var fact = this.identityClosed[i].Fact;
-                if (fact.Subject is { IsAbstractType: true } subject)
+                for (var link = this.enumerateMates[m]; !on; link = link.Components[0])
                 {
-                    this.identityRoots.TryAdd((scope, subject), closure);
-                }
-
-                if (fact.RequiredType is { IsAbstractType: true } required)
-                {
-                    this.identityRoots.TryAdd((scope, required), closure);
+                    on = ReferenceEquals(link, key);
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
                 }
             }
+
+            for (var m = members; on && m < this.enumerateMates.Count; m++)
+            {
+                for (var link = this.enumerateMates[m]; ; link = link.Components[0])
+                {
+                    if (link.IsAbstractType && !this.identityRoots.ContainsKey((scope, link)) && goals!.SamePart(link, key) &&
+                        ReferenceEquals(this.ClassKey(link, goals), link) && ReferenceEquals(this.ClassKey(link, last!), link))
+                    {
+                        FileMembers(File(link, this.identityClosures[closure] with { Key = link }), last);
+                    }
+
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            this.enumerateMates.RemoveRange(members, this.enumerateMates.Count - members);
         }
 
         if (ReferenceEquals(entry, key))
@@ -333,6 +360,33 @@ public sealed partial class Binding
         {
             this.identityClosures.Add(filing);
             return this.identityRoots[(scope, part)] = this.identityClosures.Count - 1;
+        }
+
+        // G1406-55 S3 (G1406-49 (4)): each abstract member of the filed key's rows E that join its class in the last round's table is
+        // filed under its closure, as CloseAsked files a part read through its T(G) key, so a later entry at a member reads this
+        // closure and closes its class no second time; a row E keeps for another class of Dec(key) files nothing (its sides have their
+        // own keys).
+        void FileMembers(int at, IdentityClasses? last)
+        {
+            var (own, start, count) = (this.identityClosures[at].Key, this.identityClosures[at].Start, this.identityClosures[at].Count);
+            for (var i = start; i < start + count; i++)
+            {
+                var fact = this.identityClosed[i].Fact;
+                if (!last!.Joins(fact.Subject!, own) && !last.Joins(fact.RequiredType!, own))
+                {
+                    continue;
+                }
+
+                if (fact.Subject is { IsAbstractType: true } subject)
+                {
+                    this.identityRoots.TryAdd((scope, subject), at);
+                }
+
+                if (fact.RequiredType is { IsAbstractType: true } required)
+                {
+                    this.identityRoots.TryAdd((scope, required), at);
+                }
+            }
         }
     }
 
@@ -643,7 +697,7 @@ public sealed partial class Binding
     // answer resting on a premise error (IdentityPremiseErrorRead: the error, not the limit). Its readers are the judges (IdentityProven,
     // IdentityRefuted), whose verdicts read the table itself, and the mismatch writer (RecordTypeMismatch).
     private IdentityClasses? IdentityRead(BindingScope scope, BoundType? a, BoundType b, IdentityClasses? classes)
-        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(a, b)) ||
+        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
@@ -687,7 +741,7 @@ public sealed partial class Binding
         var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
-        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(left, right)) && classes.Refuted(left, right);
+        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(this.types, left, right)) && classes.Refuted(left, right);
     }
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a

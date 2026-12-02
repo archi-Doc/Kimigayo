@@ -71,7 +71,9 @@ internal sealed partial class MirEffects
         MirDataflow.Grow(ref this.readers, count);
         MirDataflow.Grow(ref this.dependentHeads, count);
         MirDataflow.Grow(ref this.readHeads, count);
-        var (words, slots, classWords) = (((2 * this.fieldIds.Count) + 63) >> 6, (this.fixedIds.Count + 63) >> 6, this.initIds.Count > 0 ? 1 : 0);
+        var words = ((2 * this.fieldIds.Count) + 63) >> 6;
+        var slots = (this.fixedIds.Count + 63) >> 6;
+        var classWords = this.initIds.Count > 0 ? 1 : 0;
         var row = words + slots + classWords;
         MirDataflow.Grow(ref this.keys, count * row);
         MirDataflow.Grow(ref this.keyScratch, row);
@@ -190,7 +192,8 @@ internal sealed partial class MirEffects
     private bool Evaluate(int node)
     {
         var store = this.Of(node);
-        var (facts, start) = (store[node], this.Start(store, node));
+        var facts = store[node];
+        var start = this.Start(store, node);
         var body = this.program.Body(facts.Owner);
         this.Evaluations++;
         cases.Select(body, node - this.Base(facts.Owner));

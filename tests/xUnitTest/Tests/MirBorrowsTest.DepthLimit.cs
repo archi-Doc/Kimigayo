@@ -75,13 +75,15 @@ public sealed partial class MirBorrowsTest
         }
     }
 
-    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a): a Dictionary nest's owning iteration keeps dev's storage-height bound though the owned remainder
-    // now holds the consumed Dictionary's Handle whole: 62 levels accepted, one deeper A5's resource record alone (R7-T1: no collector record).
+    // SPEC 8.15.3, IMPL 21.3.2 (R8-K1a, PLAN G1466): a Dictionary nest's owning iteration is bounded by the owned remainder's storage height.
+    // The remainder holds the consumed Dictionary's storage whole, its Handle's words with `buffer: raw/(K, V) during self`, which reaches K
+    // and V one raw layer and one tuple level above the Handle: 60 levels accepted, one deeper A5's resource record alone (R7-T1: no
+    // collector record). The owner's O-599 (a) moved the bound from 62 to 60: 61 and 62 levels gain OwnershipDepthLimit_Kd.
     [Fact]
-    public void ADictionaryOwningIterationsBoundIsDevs()
+    public void ADictionaryOwningIterationsBoundIsSixtyLevels()
     {
-        Assert.Empty(DiagnosticCorpus.Check(Program(62)).Diagnostics);
-        var rejected = DiagnosticCorpus.Check(Program(63)).Diagnostics;
+        Assert.Empty(DiagnosticCorpus.Check(Program(60)).Diagnostics);
+        var rejected = DiagnosticCorpus.Check(Program(61)).Diagnostics;
         Assert.Contains(rejected, static x => x.Code == DepthLimit);
         Assert.DoesNotContain(rejected, static x => x.Code == nameof(DiagnosticCode.Unsupported_Kd));
 
@@ -149,7 +151,7 @@ public sealed partial class MirBorrowsTest
 
     // Problem r2 §3 (design review 1, B3 and N3): no record where no check rests on a part past the bound: a5-w's twin at depth 10; p5,
     // whose deep-Typed d no Loan flows into; p6, a deep Tuple of i32 beside a borrow; a by-value store's destruction at return that is
-    // shallow (Store's drop, an Array) keeps only its own-step Warning, and an integer's gives nothing. A parameter's Drop is located at
+    // shallow (Store's drop, an Array, or an integer's storage end, PLAN G1549) keeps only its own-step Warning. A parameter's Drop is located at
     // its Type occurrence (DECISIONS BU-48's locations, settled (a), with dev 855c1ee31's G158 (3)).
     [Theory]
     [InlineData("a5-w-10", "")]
@@ -157,7 +159,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("p6", "")]
     [InlineData("shallowAtReturn", "Store OwnStepDeparture_Kd")]
     [InlineData("arrAtReturn", "ArrStore OwnStepDeparture_Kd")]
-    [InlineData("flatAtReturn", "")]
+    [InlineData("flatAtReturn", "FlatStore OwnStepDeparture_Kd")]
     public void NoCheckRestingOnTheBoundGivesNoRecord(string form, string expected)
         => Assert.Equal(Rows(expected), DepthRows(form).Select(static x => $"{x.Line} {x.Code}"));
 

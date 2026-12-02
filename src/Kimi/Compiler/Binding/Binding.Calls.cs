@@ -169,7 +169,7 @@ public sealed partial class Binding
 
             if (callable)
             {
-                return this.BindValueCall(call, scope, signature, receiverKind);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind);
             }
 
             if (several)
@@ -292,6 +292,12 @@ public sealed partial class Binding
                 return this.CompleteDependent(call, evaluation.FailedSignature!);
             }
 
+            if (selection == CallSelection.OriginsAlone)
+            {
+                // SPEC 15.6.1, 10.1 (P7-F14 2, temporary until G443): the selection rests on Origins alone: one located Unsupported_Kd.
+                return this.Fail(call, BindingFailure.Unsupported, true);
+            }
+
             if (selection == CallSelection.UnformedSplit)
             {
                 // DECISIONS BU-240 (temporary, PLAN G886; ClassifySelection; G812 rulings 139, 141): judged case by case; a candidate every
@@ -348,7 +354,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            return this.PublishSelected(in evaluation, winnerIndex, in shape, out defaults);
+            return this.PublishSelected(in evaluation, in candidates, winnerIndex, in shape, out defaults);
         }
         finally
         {
@@ -438,7 +444,7 @@ public sealed partial class Binding
     // the callee's publication and the call's plan. The call's Type, or null when it rests or fails on its record; `defaults` is rented
     // for the caller to return.
     [Transitional("R7", Reason = "The MissingType Fail after JudgeSelected records no problem (R7-E3 E3b-1, ruling 8 (2)): its input is the call's clause records; a Record there may duplicate a problem, until R7-E5's per-problem inputs (D-924) decide a dependent record.")]
-    private BoundType? PublishSelected(in CallEvaluation evaluation, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
+    private BoundType? PublishSelected(in CallEvaluation evaluation, in FunctionGroup candidates, int winner, in CandidateShape shape, out BoundDefaultArgument[]? defaults)
     {
         defaults = null;
         var call = evaluation.Call;
@@ -461,15 +467,14 @@ public sealed partial class Binding
             selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
         }
 
-        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructorMember && this.inferredConstructionTargets.Contains(constructorMember.Left) &&
-            !this.ValidateFixedConstruction(evaluation, selectedType, winner))
+        if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))
         {
-            return Complete(call, null);
-        }
+            if (!this.ValidateFixedConstruction(evaluation, candidates, shape, selectedType, winner))
+            {
+                return Complete(call, null);
+            }
 
-        if (selected.IsConstructor && selectedType is not null && callee is MemberAccessKoto constructedMember && this.inferredConstructionTargets.Contains(constructedMember.Left))
-        {
-            Complete(constructedMember.Left, selectedType);
+            Complete(((MemberAccessKoto)call.Method).Left, selectedType);
         }
 
         // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its

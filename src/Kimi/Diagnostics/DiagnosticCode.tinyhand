@@ -849,18 +849,10 @@
     Category="Input"
     Message="The project cannot be loaded"
 
-  + Name="TargetSelectionRequired_Kd"
-    Category="Input"
-    Message="Select a target in the session settings: this project configures several targets and none is the host target"
-
   + Name="UnsupportedTarget_Kd"
     Category="Input"
     Message="The target '{0}' is not supported by this compiler"
     Arguments="target:Text"
-
-  + Name="TestTargetUnavailable_Kd"
-    Category="Input"
-    Message="The tests of this project are not checked: testing requires a target with an executable profile"
 
   + Name="DocumentDesynchronized_Kd"
     Category="Input"

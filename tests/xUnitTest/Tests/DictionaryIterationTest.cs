@@ -213,6 +213,16 @@ public class DictionaryIterationTest
         Assert.True(at is null || source.Substring(record.Span!.Value.Start, record.Span.Value.Length) == at);
     }
 
+    // SPEC 8.3, 22.1 (the owner's O-585 (a), O-599 (a); PLAN G1466): the owning iterator holds the consumed Dictionary's storage and
+    // states its `K is Equatable`, so its formation over a key that is not Equatable is proven where it is written, one record at the Type.
+    [Fact]
+    public void AnOwningIteratorsKeyIsEquatable()
+    {
+        const string Source = "struct NoEq\n    public init() => ()\nfunc f(x: DictionaryOwningIterator<NoEq, i32>) => ()\npublic func main() => ()\n";
+        var record = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
+        Assert.Equal(("UnsatisfiedConstraint_Kd", "DictionaryOwningIterator<NoEq, i32>"), (record.Code, Source.Substring(record.Span!.Value.Start, record.Span.Value.Length)));
+    }
+
     // IMPL 21.3.2 (R8-K1a, R8-K1b-2; design review 2 item 2): `alignmentOf<T>` places `T` two levels deeper, `(u8, [0 of T])`. `clear`,
     // `reserve` and `shrinkToFit` read the Handle by path since R8-K1b-2 (no `(raw/Dictionary<K, V>, isize)` result one level above it), so
     // Binding's storage-nesting bound (StorageHeightLimit) cuts at the Dictionary's own nesting: each accepts the last depth, where

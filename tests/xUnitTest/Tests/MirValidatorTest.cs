@@ -513,13 +513,35 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
         BindingSymbol Function(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf()!;
         var held = c.Types.Signature(Function("pick"), null, -1, out _)!;
         Assert.True(held.CarriesOrigin);
-        Assert.True(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Ref, BoundType.I32)));
-        Assert.False(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Ref, BoundType.Boolean)));
-        Assert.False(MirTypes.Agree(held, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32)));
+        Assert.True(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Ref, BoundType.I32)));
+        Assert.False(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Ref, BoundType.Boolean)));
+        Assert.False(MirTypes.Agree(c.Types, held, c.Types.Reference(SemanticsKind.Uniq, BoundType.I32)));
         var same = Function("same");
         var (s, e) = (c.Types.Signature(same, null, 0, out _)!, c.Types.Signature(same, null, 1, out _)!);
-        Assert.False(MirTypes.Agree(s, e));
+        Assert.False(MirTypes.Agree(c.Types, s, e));
         Assert.Same(c.Types.Premised(same, s), c.Types.Premised(same, e));
+    }
+
+    // SPEC 8.2, 6.1.3 (R7-P7b-2, the owner's O-560 (a)): Closure Types whose held instances differ only in Origins agree (cvj's
+    // Box<ref/i32 during static>.k and Box<ref/i32>.k; b1-selfjoin's self.f and other.f), and ones whose held instances differ otherwise
+    // do not (Box<ref/i32>.k and Box<ref/bool>.k).
+    [Fact]
+    public void HeldClosureTypesAgreeModuloTheirInstancesOrigins()
+    {
+        var c = MirBuildTest.Compile(
+            "struct Box<T>\n    T is Copy\n    public var v: T\n    public var k = func [] (y: T) -> isize => 4\n    public init(v: T) => self.v = v\n" +
+            "func pick(s: ref/i32 during static, x: ref/i32, t: ref/bool) -> isize\n    let hs = Box<ref/i32 during static>.init(v: s).k\n" +
+            "    let hx = Box<ref/i32>.init(v: x).k\n    let hb = Box<ref/bool>.init(v: t).k\n    return 4\n" +
+            "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n    public var f = func [] (x: T) -> T => x\n" +
+            "    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
+            "    public func both(self: ref/Self, other: ref/(Box2<T> during a)) -> i32\n        origin a == source\n        let p = self.f\n" +
+            "        let q = other.f\n        return 1\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Empty(c.BuildMir().Findings);
+        BoundType Local(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(x => x.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
+        Assert.True(MirTypes.Agree(c.Types, Local("hs"), Local("hx")));
+        Assert.True(MirTypes.Agree(c.Types, Local("p"), Local("q")));
+        Assert.False(MirTypes.Agree(c.Types, Local("hx"), Local("hb")));
     }
 
     // G131 (DECISIONS R5-M33): only check-only blocks read a Temp whose only writes are diverging Calls' destinations, an argument's here;

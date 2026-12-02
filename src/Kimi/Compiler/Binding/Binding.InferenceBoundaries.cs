@@ -11,7 +11,8 @@ public sealed partial class Binding
     // adaptation, or as the target projection of a pair slot (the one owner of the own-slot kinds). With MentionsSlots, its input is a
     // Type of the callee's declaration (a parameter pattern, S, or a Callable Constraint's subject or required signature), never a Type
     // of the call's scope, whose caller may be the callee or share its Container's slots (G1406-68). Whether a slot is open is its
-    // seeding's mark (SlotFrame.Open), and whether it is bound is the frame's; neither is read from a binding's symbol.
+    // seeding's mark (SlotFrame.OpenMarks), and whether it is bound is the frame's; neither is read from a binding's symbol or from its
+    // identity with the slot.
     private static int OwnSlot(BoundType type, Koto function)
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
             type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
@@ -53,18 +54,48 @@ public sealed partial class Binding
             : (length.Left is { } left && MentionsLength(left, function, slots)) || (length.Right is { } right && MentionsLength(right, function, slots));
 
     // The callee's Type and length slots that are still unbound (SPEC 10.8: a slot is either).
-    private static SlotSet UnboundSlots(FunctionKoto function, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ref SlotSet slots)
+    private static SlotSet UnboundSlots(Koto binder, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ref SlotSet slots)
     {
         slots.Clear();
-        for (var g = 0; g < CallOwnSlots(function).Count; g++)
+        for (var g = 0; g < CallOwnSlots(binder).Count; g++)
         {
-            if (CallOwnSlots(function)[g] is LengthParameterKoto ? lengths[g] is null : arguments[g] is null)
+            if (CallOwnSlots(binder)[g] is LengthParameterKoto ? lengths[g] is null : arguments[g] is null)
             {
                 slots.Add(g);
             }
         }
 
         return slots;
+    }
+
+    // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
+    // that `fixedSlots` does not fix (FixedSlots.Fixes) and in which FittedPattern formed no layer (`formed`); a FixedSlots without an
+    // owner holds no call slot (a value call's).
+    private bool NamesOpenSlot(BoundType pattern, in FixedSlots fixedSlots, in SlotSet formed)
+    {
+        if (fixedSlots.Owner is not { } owner)
+        {
+            return false;
+        }
+
+        var count = CallSlotCount(owner);
+        var open = this.RentSlotSet(count);
+        try
+        {
+            for (var slot = 0; slot < count; slot++)
+            {
+                if (!fixedSlots.Fixes(slot) && !formed.Contains(slot))
+                {
+                    open.Add(slot);
+                }
+            }
+
+            return MentionsSlots(pattern, owner, open);
+        }
+        finally
+        {
+            this.ReturnSlotSet(open);
+        }
     }
 
     // G1406-72, G1406-74 (SPEC 10.5.2, 10.8, 8.2.3, 8.3.3; it supersedes G1406-66's closure-key rule): whether the Limited S reading
@@ -132,9 +163,9 @@ public sealed partial class Binding
     // 10.5); a slot whose binding holds an open atom is as unbound for the candidate's Constraints (Binding.OpenSlots, PLAN G924 v3-A).
     private void UnsolvedSlots(InvocationKoto call, in FnSig signature, ReadOnlySpan<BoundType?> arguments, ReadOnlySpan<BoundLength?> lengths, ReadOnlySpan<int> mapping, ref SlotSet unsolved)
     {
-        var function = signature.Function!;
-        UnboundSlots(function, arguments, lengths, ref unsolved);
-        for (var g = 0; g < CallOwnSlots(function).Count; g++)
+        var binder = signature.Binder;
+        UnboundSlots(binder, arguments, lengths, ref unsolved);
+        for (var g = 0; g < CallOwnSlots(binder).Count; g++)
         {
             if (arguments[g] is { ContainsOpenSlot: true } || lengths[g] is { ContainsOpenSlot: true })
             {
@@ -142,12 +173,12 @@ public sealed partial class Binding
             }
         }
 
-        var waiting = new WaitingSlots(ref unsolved, CallSlotOwner(function));
-        for (var a = 0; a < call.ArgumentNodes.Count; a++)
+        var waiting = new WaitingSlots(ref unsolved, CallSlotOwner(binder));
+        for (var a = 0; a < mapping.Length; a++)
         {
             if (this.ParameterOf(signature, mapping[a]) is { } pattern)
             {
-                this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(function), waiting);
+                this.TakeWaiting(call.ArgumentNodes[a], pattern, CallSlotOwner(binder), waiting);
             }
         }
     }

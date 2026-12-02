@@ -184,17 +184,18 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < part.OriginArguments.Count; i++)
+            var parts = this.PartsOf(part);
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                if (includeOrigins && part.OriginArguments[i].Kind != OriginKind.Static)
+                if (includeOrigins && parts.Origins[i].Kind != OriginKind.Static)
                 {
                     return true;
                 }
             }
 
-            for (var i = 0; i < part.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                if (this.FirstVisit(part.Components[i], query) && Dependent(part.Components[i]))
+                if (this.FirstVisit(parts.Types[i], query) && Dependent(parts.Types[i]))
                 {
                     return true;
                 }
@@ -326,7 +327,7 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
@@ -813,7 +814,9 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.12b, J1): a proposition is identified by its normalized complete Types (SPEC 8.3.1), its Contract
         // reference's arguments included (R7-C2c2 c2-5a: a completed projection there is interpreted as in the subject, 8.2.3), each in
-        // its class's form in the proposition's view, so request and facts meet here.
+        // its class's form in the proposition's view, so request and formed facts meet here. Enumerate's row (2) Contract references
+        // are not formed (SupplyOf, normalize off): they meet the formed request through J2 (RowsRefine: IdentityClasses.Same,
+        // R7-C2c3 P4).
         var subject = this.NormalizedForm(constraint.Subject, scope, out completion);
         var required = constraint.RequiredType;
         if (required is not null)
