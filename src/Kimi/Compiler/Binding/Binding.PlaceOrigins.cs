@@ -287,7 +287,7 @@ public sealed partial class Binding
             slot is InvocationKoto)
             ? this.PlaceAtom(this.PlaceOriginBinder(slot), PlaceOriginSlot(slot), slot.BoundSymbol, slot) : this.PlaceOrigin(source));
 
-    // SPEC 13.5.6, 15.6.3 (R7-M<m'>): the Origin an adaptation's Borrow of `value` to `semantics` takes where `value`'s Type in the case
+    // SPEC 13.5.6, 15.6.3 (R7-M201): the Origin an adaptation's Borrow of `value` to `semantics` takes where `value`'s Type in the case
     // judged is `operand`, which every former of an adapted Borrow's Type (AdaptedType's cases, the typed case route, AdaptObjectBorrow)
     // and FitsResult's outer fit read: a value Borrow depends on the borrowed slot (SlotOrigin); an object Borrow follows the operand to
     // its object (FollowOrigin): a Copy of an `objref` keeps the view's Origin, a Reborrow of a view is contained in the view and the

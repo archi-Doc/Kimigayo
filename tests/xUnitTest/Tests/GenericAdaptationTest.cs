@@ -180,7 +180,7 @@ public class GenericAdaptationTest
     // SPEC 3.4.2, 13.5.5, 13.5.6, 8.14 (PLAN G766): a case that Reborrows an object view lends the object, as the concrete @objuniq does,
     // so a let slot storing an objuniq view lends it exclusively in each case, an upcast case (SPEC 13.6.1) included; a value borrow's
     // case still borrows the let slot, a shared layer still denies and two live Reborrows conflict. A case Borrow through a field lives
-    // within the layers reaching it, the shorthand's too, through an exclusive layer as well (15.6.3, R7-M<m'>); the typed case route's
+    // within the layers reaching it, the shorthand's too, through an exclusive layer as well (15.6.3, R7-M201); the typed case route's
     // Copy of a view keeps the view's Origin, which outlives the reference reaching it (13.5.6, 15.3.4).
     [Theory]
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objuniq\n    t is objuniq", "let y = q@s\n    y.n = 1", null, null)]
