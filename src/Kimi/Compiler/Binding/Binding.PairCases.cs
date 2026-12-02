@@ -453,6 +453,27 @@ public sealed partial class Binding
         binders.Clear();
     }
 
+    // SPEC 8.15: the one enumeration of the Semantics cases of the resolved pair binders in scope of `node` (PairBinders): cases 0 to the
+    // product of their admitted sets less one, at most PairBinder.CaseBound, each the assignment PairBinder.Case decodes, so case i is a
+    // case mask's bit i (AcquisitionCaseMask). A conversion's guard reads it too. Its binder list and assignment are nested scratch.
+    private ResolvedCases Cases(Koto node)
+    {
+        var binders = this.RentBinders();
+        this.PairBinders(node, binders);
+        var resolved = 0;
+        var count = 1;
+        foreach (var binder in binders)
+        {
+            if (binder.Resolved)
+            {
+                count *= System.Numerics.BitOperations.PopCount((uint)binder.Admitted);
+                resolved++;
+            }
+        }
+
+        return new(this, binders, this.caseScratch.Rent(resolved), resolved, Math.Min(count, PairBinder.CaseBound));
+    }
+
     // SPEC 8.1.1 table: the complete Type of one case over the direct target; only a safe borrow keeps the outer-Origin slot (so the raw
     // case states none, as a raw argument's binding does, TyCtxt.PairBinding).
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
@@ -554,5 +575,41 @@ public sealed partial class Binding
         /// <param name="binding">The Binding whose scopes the use is in.</param>
         /// <returns>The scope.</returns>
         internal BindingScope Scope(Binding binding) => this.scope ??= binding.ConstraintScope(this.Use);
+    }
+
+    // Cases' enumeration: a foreach decodes each case into Current and returns the nested scratch at its end (Dispose), so a warm
+    // enumeration allocates nothing.
+    private ref struct ResolvedCases
+    {
+        private readonly Binding binding;
+        private readonly List<PairBinder> binders;
+        private readonly PairCase[] assignment;
+        private readonly int resolved;
+        private readonly int count;
+        private int index;
+
+        internal ResolvedCases(Binding binding, List<PairBinder> binders, PairCase[] assignment, int resolved, int count)
+            => (this.binding, this.binders, this.assignment, this.resolved, this.count, this.index) = (binding, binders, assignment, resolved, count, -1);
+
+        public readonly ReadOnlySpan<PairCase> Current => this.assignment.AsSpan(0, this.resolved);
+
+        public readonly ResolvedCases GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            if (++this.index >= this.count)
+            {
+                return false;
+            }
+
+            PairBinder.Case(this.binders, this.index, this.assignment.AsSpan(0, this.resolved));
+            return true;
+        }
+
+        public readonly void Dispose()
+        {
+            this.binding.caseScratch.Return(this.assignment, clearArray: true);
+            this.binding.ReturnBinders(this.binders);
+        }
     }
 }
