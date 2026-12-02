@@ -204,7 +204,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     {
         IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
         MemberAccessKoto member => Name(member.Right),
-        GenericsKoto { Identifier: { } identifier } => Name(identifier),
+        GenericsKoto { Identifier: var identifier } => Name(identifier),
         OriginApplicationKoto application => Name(application.Type),
         _ => null,
     };
@@ -229,7 +229,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     {
         TypeSemanticsKoto { IsTransparentWrapper: true, Type: { } inner } => this.ReferenceSymbol(inner) ?? query.SymbolOf(syntax),
         OriginApplicationKoto application => this.ReferenceSymbol(application.Type) ?? query.SymbolOf(syntax),
-        GenericsKoto { Identifier: { } identifier } => query.SymbolOf(syntax) ?? this.ReferenceSymbol(identifier),
+        GenericsKoto { Identifier: var identifier } => query.SymbolOf(syntax) ?? this.ReferenceSymbol(identifier),
         _ => query.SymbolOf(syntax),
     };
 
