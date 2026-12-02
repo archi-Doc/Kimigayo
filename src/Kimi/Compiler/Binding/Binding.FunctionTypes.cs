@@ -285,9 +285,8 @@ public sealed partial class Binding
     }
 
     // SPEC 7.7.4, 15.6.4 (the owner's O-28 (a), DECISIONS BU-116): whether a concrete Closure's result contract depends on its call
-    // receiver: its call's retention (TyCtxt.Retains, the one source, whose rule A keeps every input at a raw layer without an Origin that
-    // the call writes in its result) has the result retain the receiver, input 0, by its own value. A Function Item has no receiver
-    // input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a retention past its limits decides nothing
+    // receiver: its call's retention (TyCtxt.Retains, the one source) has the result retain the receiver, input 0, by its own value. A
+    // Function Item has no receiver input (TyCtxt.HasReceiverInput). Proven when independent, Refuted when it depends; a retention past its limits decides nothing
     // (Error): the Limit, and Deep where its receiver row lacks Value (Deep's rows are a lower bound, so a present Value row is decided
     // and refutes, while its absence proves nothing). Error is the located limit, at applicability (ErasedArgumentsEnvironment) and at
     // the erasure's value (ErasesToFunction) alike.

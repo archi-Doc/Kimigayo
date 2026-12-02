@@ -264,12 +264,14 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // SPEC 15.6.4 ("a callee that destroys a by-value input or the elements of its receiver includes that cleanup in its own contract"),
-    // 16.3.3, 4.9.6's destroying rows, beside APublishedDestroyingCallComposesItsRowsDestruction: a callee destroying a by-value Writer or
-    // a by-value Array of them (k1i, k2i), a discarded pop or Dictionary remove result (k3i, k7i), an Array indexed replacement (k4i) and a
-    // Dictionary clear (k5i) compose the destroyed Writer's drop, which stores q (addressing w, which carries y's Loan) into slot, so
-    // `y@follow = 5` errs while slot is used below; each null twin's drop stores nothing that carries y. clear's activation meets a live
-    // element Loan whatever the drop (k8i). A Dictionary's indexed replacement of a dropping value is not here: on dev its valid twin is
-    // rejected at the Dictionary's storage end, as a write through an exclusive reference destroying such a value is (Z12b's gap).
+    // 16.3.3, 4.9.6's destroying rows, beside APublishedDestroyingCallComposesItsRowsDestruction: a discarded pop or Dictionary remove
+    // result (k3i, k7i), an Array indexed replacement (k4i) and a Dictionary clear (k5i) compose the destroyed Writer's drop, which stores
+    // q (addressing w, which carries y's Loan) into slot, so `y@follow = 5` errs while slot is used below; each null twin's drop stores
+    // nothing that carries y. V from B1a (S2-h3: a raw argument retains nothing, and neither does a destruction whose drop stores
+    // through a raw layer): a callee destroying a by-value Writer or a by-value Array of them (k1i, k2i) keeps nothing. clear's activation
+    // meets a live element Loan whatever the drop (k8i). A Dictionary's indexed replacement of a dropping value is not here: on dev its
+    // valid twin is rejected at the Dictionary's storage end, as a write through an exclusive reference destroying such a value is (Z12b's
+    // gap).
     [Fact]
     public void ADestroyingCallComposesTheDropsOfWhatItDestroys()
     {
@@ -300,7 +302,7 @@ public sealed partial class MirBorrowsTest
         var c = MirBuildTest.Compile(text.ToString());
         Assert.Equal(
             [
-                "k1i: y@follow = 5", "k2i: y@follow = 5", "k3i: y@follow = 5", "k4i: y@follow = 5", "k5i: y@follow = 5", "k7i: y@follow = 5",
+                "k3i: y@follow = 5", "k4i: y@follow = 5", "k5i: y@follow = 5", "k7i: y@follow = 5",
                 "k8i: ws.clear() CallActivationConflict_Kd",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
@@ -309,14 +311,15 @@ public sealed partial class MirBorrowsTest
     // 2d-10's records (DIAGNOSTICS A6's table): an activation meeting a shared element Loan is CallActivationConflict_Kd at the call,
     // with the Loan's Borrow, its holder's next use and the receiver's reservation (e1i, k8i); an exclusive element Loan the reservation
     // meets where it is formed is ComparisonLoanConflict_Kd at the receiver, with no reservation fact (e7i, R4-M68); a write meeting a
-    // Loan a collection or a destroyed part's store keeps is ComparisonLoanConflict_Kd at the write, witnessed by the next use of the
-    // value that keeps it: the removed element's call, the Dictionary's implicit Borrow at `inspect(d)`, the slot's call (e13i, e16i, k1i).
+    // Loan a collection keeps is ComparisonLoanConflict_Kd at the write, witnessed by the next use of the value that keeps it: the
+    // removed element's call and the Dictionary's implicit Borrow at `inspect(d)` (e13i, e16i). k1i is valid from B1a (S2-h3: eat's
+    // destruction of x stores through a raw layer and retains nothing).
     [Fact]
     public void AnF8ProblemsRecordsFollowA6()
         => Assert.Equal(
             [
                 "values.append(3): Anchor values[0]@ref, Use inspect(r), Reservation values", "values: Anchor values[0]@uniq, Use u@follow = 2",
-                "x = 5: Anchor x@ref, Use inspect(r)", "x = 5: Anchor x@ref, Use d", "y@follow = 5: Anchor y@follow@ref, Use usep(slot)",
+                "x = 5: Anchor x@ref, Use inspect(r)", "x = 5: Anchor x@ref, Use d",
                 "ws.clear(): Anchor ws[0]@ref, Use inspect(r), Reservation ws",
             ],
             Witnessed(DropShapes + """
