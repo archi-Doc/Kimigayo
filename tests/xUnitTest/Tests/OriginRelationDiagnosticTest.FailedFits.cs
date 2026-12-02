@@ -284,7 +284,9 @@ public partial class OriginRelationDiagnosticTest
     // candidate (10.5.1; PLAN G924 AF-3b, design-af3 R2.1); x fitting the one candidate (fi) keeps the name's record alone, and a literal
     // sibling (lit_sib) is checked at the one candidate's bool, which 8 does not fit (12.3), so the call has none. Over f(i64) and f(bool)
     // x removes f(bool), so fov keeps one candidate and the name's record alone (the kept-candidates rule of
-    // AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer).
+    // AnAmbiguityRestsOnlyWhereTheKeptCandidatesDiffer). Outside a call's argument probe no call decides such a join later, so it
+    // decides alone at step 2 (DECISIONS R7-M<n>): as an array or Dictionary literal's element beside a literal, x's i64 is the
+    // element Type (SPEC 4.3) and the name's record stands alone (fa1-arr, fa1-arrl, fa1-dict).
     [Theory]
     [InlineData("fb", GBool1 + KX + "    return f(if c => undefinedName else => x)\n", "NoApplicableOverload_Kd f(if c => undefinedName else => x); UnresolvedBinding_Kd undefinedName")]
     [InlineData("value_fb", "func fh(x: bool) -> i32 => 0\n" + KX + "    let h = fh\n    return h(if c => undefinedName else => x)\n", "TypeMismatch_Kd x; UnresolvedBinding_Kd undefinedName")]
@@ -305,6 +307,9 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("lit_sib", GBool1 + "func k(c: bool, d: bool, x: bool) -> i32\n    return f(if c => undefinedName else if d => x else => 8)\n", "NoApplicableOverload_Kd f(if c => undefinedName else if d => x else => 8); UnresolvedBinding_Kd undefinedName")]
     [InlineData("w1", GBool1 + KX + "    return f(if c => true else => x)\n", "NoApplicableOverload_Kd f(if c => true else => x)")]
     [InlineData("w2", "func stop() -> Never => $abort(\"stop\")\n" + GBool1 + KX + "    return f(if c => stop() else => x)\n", "NoApplicableOverload_Kd f(if c => stop() else => x)")]
+    [InlineData("fa1-arr", KX + "    let a = [if c => undefinedName else => x, 1]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("fa1-arrl", KX + "    let a = [1, if c => undefinedName else => x]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("fa1-dict", KX + "    let m = [\"a\": if c => undefinedName else => x, \"b\": 1]\n    return 0\n", "UnresolvedBinding_Kd undefinedName")]
     public void ATypedJoinWithAFailedSourceIsItsCallsJoin(string form, string body, string records)
         => AssertRecords($"{form} [G368 (1)]", body, records, null);
 

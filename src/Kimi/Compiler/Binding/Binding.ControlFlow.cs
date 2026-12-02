@@ -203,7 +203,7 @@ public sealed partial class Binding
     // under each candidate, never at its typed sources' step-2 Type. The probe's own join waits for its call (ClassifiedByCall, which
     // records it first); a nested one waits for its position (DecidedLater), whose join then holds the same part.
     private bool WaitsForItsCall(Koto node, ResultContext context, bool awaiting)
-        => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || this.DecidedLater(node))
+        => context.HasTyped && context.Cause is not null ? (this.ClassifiedByCall(node, null) || (this.UnderArgumentProbe(node) && this.DecidedLater(node)))
             : awaiting && (AwaitingAggregateSource(context) is { } shape ? this.ClassifiedByCall(node, shape)
                 : this.HoldsPartAwaitingCall(node) && (this.ClassifiedByCall(node, null) || this.DecidedLater(node)));
 
