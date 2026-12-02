@@ -282,6 +282,18 @@ public sealed class HoverProjectionTest
         Assert.Contains("Premise: T is Right effect confined", info.Effects);
     }
 
+    // SPEC 8.11.1, 8.4.3, 8.9.2 (R7-M164): `S is Q<i32>` guarantees exactly the bounds of Q<i32> and its ancestors; Q's
+    // `(P<T>).value confined` under T := i32 bounds the call's Requirement Identity (P.value, P<i32>), read through the bound reference
+    // from Q's own table, and P<i32> declares none, so one declaring Contract and one premise.
+    [Fact]
+    public void ABoundReferenceReadsItsDeclarationsEffectBounds()
+    {
+        const string text = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q<T>: P<T>\n    effect (P<T>).value confined\nfunc f<S>(s: ref/S) -> i32\n    S is Q<i32>\n    return s.value(1)\n";
+        var info = At(Project(text), text.LastIndexOf("value(1)", StringComparison.Ordinal));
+        string[] expected = ["Call: s.value(1)", "Requirement: P.value", "Available bound: confined", "Declared by: Q", "Premise: S is Q<i32> effect confined (in f)"];
+        Assert.Equal(expected, info.Effects!.Split('\n').Select(static x => x.Trim()));
+    }
+
     // R7-C2c2 c2-3b (SPEC 8.2.3, 8.3.3): two parameters of one identity class each state the Contract; the evidence of a requirement
     // call names the premise on the conforming Type as written, whatever the order of the premises. The call's conforming Type is T
     // for a receiver of either parameter (U is read through `U is T`).

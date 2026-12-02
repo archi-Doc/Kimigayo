@@ -25,12 +25,11 @@ namespace Kimi.Compiler.Mir;
 // runs (`replaying`, Carry's); the Call's plan.
 // Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches ({Φ_E} besides into
 // an untied storage), the values of the inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
-// MirBorrows.Holders' WriteSlots), and the result into the destination, which replaces the destination's write slot (Rewrite); Φ_E for an
-// untied result; into E what the call may store through its own pointer at a raw layer of its result (KeepResult, DECISIONS R4-M245);
+// MirBorrows.Holders' WriteSlots), and the result into the destination, whose write slot takes what it puts there (MirBorrows.Flow's Store,
+// MirBorrows.Holders' WriteStored); Φ_E for an untied result; into E what the call may store through its own pointer at a raw layer of its result (KeepResult, DECISIONS R4-M245);
 // in the checks replay, whether a store is undecided,
 // two facts: the limit, where its W reached a
-// holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's pair whose Origins the view's Origin class does not class
-// where its Value would store one (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
+// holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's input past the mask's 64 (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
 // change what W writes; the location records their join (MirBorrows.Locations). A record's pairs
 // (StorageRetention.Pairs: Origins of the call's Type arguments) are judged by MirOrigins.Outlives under the view's class: one that holds
 // makes its input Value (Solved, memoized per record, body, view and site for the program version).
@@ -73,7 +72,7 @@ internal sealed partial class MirBorrows
     // output's store reaches (Keep) and into E what the call may store past its result's raw layers (KeepResult), then the result into the
     // destination; Φ_E for an untied result. A Value callee's value is read with
     // the arguments', the callee operand's position (Input): a Closure's call receiver (R4-M148). In the checks replay, an undecided store sets the location's limit.
-    private void Call(ulong[] state, in MirTerminator call)
+    private void Call(ulong[] state, in MirTerminator call, int block)
     {
         MirDataflow.Grow(ref this.argValues, call.Count + 1);
         MirDataflow.Grow(ref this.argReferents, call.Count + 1);
@@ -134,7 +133,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.Destroying(state, call);
+        this.Destroying(state, call, block);
 
         result = untie != RetentionUntie.None ? this.sets.Union(result, this.escapedSet) : result;
         result = this.sets.Union(result, this.unformedSet); // Never certainly null (PLAN G598): a call without a row may return any pointer.
@@ -143,11 +142,9 @@ internal sealed partial class MirBorrows
             return;
         }
 
+        // The Call's last reader of `sourceSlots`: Store's write slot update (MirBorrows.Holders' WriteStored) reruns KeepsSourced, which
+        // refills them, so every step that reads them (Keep's and KeepResult's Deliver, Destroying's) comes before it.
         this.Store(state, call.Place, result, 0, issue: false);
-        if (this.writeCount > 0 && call.Place is { Projection: 0, Root: >= 0 and var into })
-        {
-            this.Rewrite(state, into, -1); // A new call's result replaces its holder's write slot (MirBorrows.Holders' WriteSlots).
-        }
     }
 
     // The store through one output: W from its argument's value (at a referent store, its first step alone; R4-M143), each holder taking its
@@ -222,8 +219,8 @@ internal sealed partial class MirBorrows
     }
 
     // What an output's store may put in a Loan-free Case payload: the values of the inputs at the call's source slots (MirBorrows.Holders'
-    // SourceSlots, found once per call by Call or a drop's Compose; no Mixing runs between, as a view with write slots ran it before
-    // numbering) that its record holds (Sourced).
+    // SourceSlots, found once per call by Call or a drop's Compose; no Mixing runs between, since Mixing runs in Holders, before the write
+    // slots are numbered, and never during the solve) that its record holds (Sourced).
     private int Sourcing(OutputRetention written)
     {
         var value = 0;
@@ -252,11 +249,13 @@ internal sealed partial class MirBorrows
     // What one record stores: each input's value by its kinds, its pairs judged (Solved); none for no record.
     private int RecordValue(ulong[] state, in MirTerminator call, StorageRetention? record)
     {
-        var (value, proven) = (0, record is null ? 0 : this.Solved(state, call, record));
+        var value = 0;
+        var proven = record is null ? 0 : this.Solved(state, call, record);
         for (var i = 0; record is not null && i < record.Kinds.Length; i++)
         {
             var kind = Proven(record.Kinds[i], proven, i);
-            var (operand, position) = (this.Input(call, this.slotPositions[i]), this.slotPositions[i]);
+            var operand = this.Input(call, this.slotPositions[i]);
+            var position = this.slotPositions[i];
             value = kind == RetentionKind.None ? value : this.sets.Union(value, this.Retained(state, operand, position, kind));
         }
 
@@ -264,12 +263,11 @@ internal sealed partial class MirBorrows
     }
 
     // The inputs a record's pairs make Value at the call (DECISIONS R4-M154, Revisions 2 and 10), a bit per input: those with a conjunction
-    // whose every pair is proven under the view's Origin class (MirOrigins.Outlives at the call's site, Holds). A conjunction with a pair
-    // the class leaves Undecided and none refuted, or of an input past the mask's 64, leaves its input undecided: a limit at the call where
-    // its Value would store a Loan or an address; one resting on a recorded failure (MirRelation.Rests) is neither proven nor undecided,
-    // so it stores as an undecided one does and the call records nothing of its own. Memoized per record, body, view and site for the
-    // program version:
-    // Outlives resolves the pair's Origins at the site (OriginAtUse), so two calls sharing a record are judged apart.
+    // whose every pair is proven under the view's Origin class (MirOrigins.Outlives at the call's site, Holds). An input past the mask's 64
+    // is undecided: a limit at the call where its Value would store a Loan or an address; one resting on a recorded failure
+    // (MirRelation.Rests) is neither proven nor undecided, so it stores as an undecided one does and the call records nothing of its own.
+    // Memoized per record, body, view and site for the program version: Outlives resolves the pair's Origins at the site (OriginAtUse), so
+    // two calls sharing a record are judged apart.
     private ulong Solved(ulong[] state, in MirTerminator call, StorageRetention record)
     {
         if (record.Pairs.IsEmpty)
@@ -285,23 +283,24 @@ internal sealed partial class MirBorrows
             var pairs = record.Pairs;
             for (var start = 0; start < pairs.Length;)
             {
-                var (input, end) = (pairs[start].Input, start + 1);
+                var input = pairs[start].Input;
+                var end = start + 1;
                 while (end < pairs.Length && pairs[end].Joined)
                 {
                     end++;
                 }
 
                 var bit = 1UL << Math.Min(input, 63);
-                var holds = input >= 63 ? MirRelation.Undecided : this.Holds(pairs[start..end], site);
-                entry.Proven |= holds == MirRelation.Holds ? bit : 0;
-                entry.Undecided |= holds == MirRelation.Undecided ? bit : 0; // A resting or failing input is neither (no record of its own).
+                entry.Undecided |= input >= 63 ? bit : 0; // A resting or failing input is neither (no record of its own).
+                entry.Proven |= input < 63 && this.Holds(pairs[start..end], site) == MirRelation.Holds ? bit : 0;
                 start = end;
             }
         }
 
         for (var i = 0; this.replaying && i < record.Kinds.Length && (entry.Undecided & ~entry.Proven) >> Math.Min(i, 63) != 0; i++)
         {
-            var (operand, position) = (this.Input(call, this.slotPositions[i]), this.slotPositions[i]);
+            var operand = this.Input(call, this.slotPositions[i]);
+            var position = this.slotPositions[i];
             this.limit |= (entry.Undecided & ~entry.Proven & (1UL << Math.Min(i, 63))) != 0 && (record.Kinds[i] & RetentionKind.Value) == 0 &&
                 this.sets.Elements(this.Retained(state, operand, position, RetentionKind.Value)) is [.., var last] && last.Element >= this.loanBase;
         }
@@ -310,7 +309,7 @@ internal sealed partial class MirBorrows
     }
 
     // Whether one conjunction of a record's pairs holds at the call's site (MirOrigins.Outlives): its pairs' greatest answer (Fails over
-    // Undecided over Rests over Holds).
+    // Rests over Holds).
     private MirRelation Holds(ReadOnlySpan<(int Input, BoundOrigin Longer, BoundOrigin Shorter, bool Joined)> conjunction, SourceRef site)
     {
         var holds = MirRelation.Holds;

@@ -11,8 +11,8 @@ namespace XunitTest;
 
 /// <summary>A5's Origin stratum, Refuted part (2a0-D §6; docs/dev/DECISIONS.md R4-M113): every row of a body's C1-F4 view and every
 /// containment edge of its Refs is an edge of one graph per class of views; a finite Origin reaching an edge into a fixed one is
-/// <c>UnsatisfiedOriginRelation_Kd</c> at that edge's site with its Reason and facts; an Unclassed end is the located limit (row 9); a
-/// Dependent node is never a source or a judged target, only passing on what reaches it (R4-M118).</summary>
+/// <c>UnsatisfiedOriginRelation_Kd</c> at that edge's site with its Reason and facts; a Dependent node is never a source or a judged
+/// target, only passing on what reaches it (R4-M118).</summary>
 public sealed partial class MirOriginsTest
 {
     // A local whose clause names `zz`, an unknown Origin: its pending slot `x.s` stays Unbound (a Binding failure), a Dependent node
@@ -339,7 +339,7 @@ public sealed partial class MirOriginsTest
     // declaration (SPEC 14.10.3, 15.3.4; PLAN G410); and MeetTrans in a function and in both parts of a constructor's slice, whose call
     // regions satisfy every row (U3-design.md's twelfth amendment: valid, the located limit before); and a Closure's and a local Function
     // Type's result `ref/(ref/i32 during q)` during the per-call Origin of an input naming `q` (PLAN G216 (b)'s r1 and r2, SPEC 15.3.4): the
-    // nested signature's declaration row, judged by Binding from its inputs (R7-O3 U-O3; the located limit before, an Unclassed end).
+    // nested signature's declaration row, judged by Binding from its inputs (R7-O3 U-O3; the located limit before, at an end no row classed).
     [Theory]
     [InlineData(NestedResult + "ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
     [InlineData(NestedFunctionType + "ref/(ref/i32 during q)) -> Option<ref/(ref/i32 during q)> = func (p) => Option.Some(p)\n    let o = h(q@ref)\n    return 0\n")]
@@ -384,7 +384,7 @@ public sealed partial class MirOriginsTest
     }
 
     // DECISIONS R4-M101 (b), by construction: a default's rows are its template's, judged once in its DefaultTemplate body, and a caller's
-    // Ref inside the inline copy adds no containment, so no caller body forms an Unclassed node from a template's atom (R4-M69, R4-M97).
+    // Ref inside the inline copy adds no containment, so no caller body reads a template's atom, which no row of it classes (R4-M69, R4-M97).
     [Theory]
     [InlineData("func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\nfunc h(a: i32 = pick(3@ref, 4@ref)) -> i32 => a\nfunc caller() -> i32 => h()\n")]
     [InlineData("func pick(x: ref/i32 during s, y: ref/i32 during s) -> i32 => x@follow\nfunc d(n: i32, k: i32 = pick(n@ref, n@ref)) -> i32 => k\nfunc caller() -> i32 => d(3)\n")]

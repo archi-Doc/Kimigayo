@@ -38,7 +38,7 @@ public sealed partial class Binding
     // SPEC 10.8: an Origin that the evidence's own binder quantifies, such as a per-call input, never becomes the solution of an Origin
     // inside a slot. The slot keeps the structure and Semantics, and each such Origin is replaced by an open region of the call (SPEC
     // 15.3.6): a local region that holds no Loans, is never displayed, and that other evidence for the slot fills.
-    internal static bool HasOpenOrigin(BoundType type)
+    internal bool HasOpenOrigin(BoundType type)
     {
         if (!type.CarriesOrigin)
         {
@@ -50,17 +50,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (IsOpen(type.OriginArguments[i]))
+            if (IsOpen(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (HasOpenOrigin(type.Components[i]))
+            if (this.HasOpenOrigin(parts.Types[i]))
             {
                 return true;
             }
@@ -106,56 +107,6 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `type` holds an open region that the known call signature of `source` supplied.
-    private static bool HasOpenOriginFrom(BoundType type, Koto source)
-    {
-        if (!type.CarriesOrigin)
-        {
-            return false;
-        }
-
-        if (From(type.Origin, source))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            if (From(type.OriginArguments[i], source))
-            {
-                return true;
-            }
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (HasOpenOriginFrom(type.Components[i], source))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        static bool From(BoundOrigin? origin, Koto source)
-        {
-            if (origin is null)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (From(origin.Operands[i], source))
-                {
-                    return true;
-                }
-            }
-
-            return origin.Open && ReferenceEquals(origin.Binder, source);
-        }
-    }
-
     // Whether an Origin is a call's own region (OpenUnsolvedOrigins), keyed from UnsolvedKey, far from every argument evidence key.
     private static bool IsCallRegion(BoundOrigin origin) => origin is { Kind: OriginKind.Inference, Open: true } && origin.Slot < UnsolvedKey / 2;
 
@@ -179,7 +130,7 @@ public sealed partial class Binding
     // region, or a meet holding one. "Every relation of the call over [its region] is a body row: Binding neither judges nor drops
     // it", so the formation walk leaves it (CheckTypeOriginRelations) to the row the call's step 3 forms for the Type the call
     // instantiates: an input's (RequireInputPremises, JudgePositionRows) or its result's, a constructor's construction Type included
-    // (RequireResultClause, the other caller: RequireResultPremises, JudgeCallClauses). A Type derived from these holds the call's region
+    // (RequireResultClause, the other caller: RequireResultPremises, FormCallClauses). A Type derived from these holds the call's region
     // only through them and rests on their rows. Every other declared relation keeps the formation proof.
     private static bool CallRowRelation(BoundOrigin longer, BoundOrigin shorter) => HoldsCallRegion(longer) || HoldsCallRegion(shorter);
 
@@ -268,6 +219,57 @@ public sealed partial class Binding
         }
     }
 
+    // Whether `type` holds an open region that the known call signature of `source` supplied.
+    private bool HasOpenOriginFrom(BoundType type, Koto source)
+    {
+        if (!type.CarriesOrigin)
+        {
+            return false;
+        }
+
+        if (From(type.Origin, source))
+        {
+            return true;
+        }
+
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
+        {
+            if (From(parts.Origins[i], source))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (this.HasOpenOriginFrom(parts.Types[i], source))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        static bool From(BoundOrigin? origin, Koto source)
+        {
+            if (origin is null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < origin.Operands.Count; i++)
+            {
+                if (From(origin.Operands[i], source))
+                {
+                    return true;
+                }
+            }
+
+            return origin.Open && ReferenceEquals(origin.Binder, source);
+        }
+    }
+
     // Whether `type` names the Origin parameter `slot` of `binder` (EvidenceNames): a node of its Origin summary, a meet's operand included.
     private bool MentionsOriginSlot(BoundType type, Koto binder, int slot)
     {
@@ -283,13 +285,17 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (DECISIONS BU-104, superseding BU-51's region clause): after a candidate's solve, every Origin of
-    // the callee without a candidate (no evidence, no equality, no result and no representative), whatever names it, a supplied
-    // parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses; the
-    // premises the call's judgment visits over it are that region's bounds (a result-only `s` of `constant() -> ref/i32 during s`, one
-    // only a default names, the Origins only a join's or an aggregate's `.None` leaves name). It needs no annotation and is never
-    // replaced by static. It is the call's open region (CallRegion); the input Origins are opened too (an elided parameter Origin a
-    // Never argument leaves without one, SPEC 10.8; PLAN G410). `origins` and `inputs` are the callee binder's slots, a Function
-    // Type's none and its per-call inputs.
+    // the callee that the solve leaves unsolved (no evidence, no equality, no result and no representative), whatever names it, a
+    // supplied parameter's premise included, is a local region of the call, solved with the body's other local regions by its uses
+    // until a `let` declaration fixes it (SPEC 15.4.4); the premises the call's judgment visits over it, the waiting part's fit
+    // included, are that region's bounds, recorded on its row (a result-only `s` of `constant() -> ref/i32 during s`, one only a default
+    // names, the Origins only a join's or an aggregate's `.None` leaves name), and whether it has a candidate (SPEC 15.3.6) is read
+    // from those bounds: one that a `let` declaration fixes (LocalRegion.FixedByDeclaration) and that has none recorded once no body is
+    // being bound (HasRecordedBound) has none, and a Closure body that carries it reads it as a fixed Origin with no premise (15.6.5;
+    // OriginClasses' FormingCallRegion).
+    // It needs no annotation and is never replaced by static. It is the call's open region (CallRegion); the input Origins are opened
+    // too (an elided parameter Origin a Never argument leaves without one, SPEC 10.8; PLAN G410). `origins` and `inputs` are the callee
+    // binder's slots, a Function Type's none and its per-call inputs.
     private void OpenUnsolvedOrigins(Koto call, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
     {
         for (var i = 0; i < origins.Length; i++)
@@ -325,8 +331,8 @@ public sealed partial class Binding
     // recomputes (Binding.TypeMemo's invariant), and every walk of that table is an existence walk or one whose revisit repeats what it
     // adds, so the nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
-        => IsCallRegion(region) && region.Binder is { BoundType: { } result } && this.Region(region) is not { Parents.Count: not 0 } &&
-            this.OccurrenceVariance(result, region, this) == OriginVariance.Covariant;
+        => IsCallRegion(region) && region.Binder is { BoundType: { } result } && !this.HasRecordedBound(region) &&
+            this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;
 
     // SPEC 15.8.2, 15.6.4, 15.3.6 (B1; DECISIONS BU-104): a value call's instance of its callee Closure's call result atom, the per-call
     // result Origin P8 publishes where a source was left out: a region of the calling body that only the call's result names, so with no
@@ -360,26 +366,27 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer && OpensAsSlotRegion(outer) ? this.OpenSlotOrigin(outer, this.SlotRegion(call, slot, ordinal++), opened) : type.Origin;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
                 var covariant = OriginArgumentPolarity(type, i, polarity, this) == 1;
-                origins[i] = covariant && OpensAsSlotRegion(type.OriginArguments[i])
-                    ? this.OpenSlotOrigin(type.OriginArguments[i], this.SlotRegion(call, slot, ordinal++), opened) : type.OriginArguments[i];
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = covariant && OpensAsSlotRegion(parts.Origins[i])
+                    ? this.OpenSlotOrigin(parts.Origins[i], this.SlotRegion(call, slot, ordinal++), opened) : parts.Origins[i];
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenSlotOrigins(type.Components[i], call, slot, this.SlotComponentPolarity(type, i, polarity), ref ordinal, opened);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.OpenSlotOrigins(parts.Types[i], call, slot, this.SlotComponentPolarity(type, i, polarity), ref ordinal, opened);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -421,24 +428,25 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer ? this.OpenKnownOrigin(outer, binder, source) : null;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.OpenKnownOrigins(type.Components[i], binder, source);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.OpenKnownOrigins(parts.Types[i], binder, source);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.OpenKnownOrigin(type.OriginArguments[i], binder, source);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.OpenKnownOrigin(parts.Origins[i], binder, source);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -476,7 +484,7 @@ public sealed partial class Binding
     {
         for (var g = 0; g < selected.GenericArguments.Count; g++)
         {
-            if (slots[g] is { } solution && HasOpenOriginFrom(solution, argument))
+            if (slots[g] is { } solution && this.HasOpenOriginFrom(solution, argument))
             {
                 return this.Record(
                     call,
@@ -520,24 +528,25 @@ public sealed partial class Binding
         }
 
         var origin = type.Origin is { } outer ? this.ReplaceOpenOrigin(outer, source, signature, fixedOnly) : null;
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ReplaceOpenOrigins(type.Components[i], source, signature, fixedOnly);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.ReplaceOpenOrigins(parts.Types[i], source, signature, fixedOnly);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.ReplaceOpenOrigin(type.OriginArguments[i], source, signature, fixedOnly);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.ReplaceOpenOrigin(parts.Origins[i], source, signature, fixedOnly);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -585,25 +594,31 @@ public sealed partial class Binding
             return type;
         }
 
+        var (parts, otherParts) = (this.PartsOf(type), this.PartsOf(other));
+        if (parts.Types.Count != otherParts.Types.Count || parts.Origins.Count != otherParts.Origins.Count)
+        {
+            return type;
+        }
+
         var origin = Fill(type.Origin, other.Origin, takeOpen);
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.FillOpenOrigins(type.Components[i], other.Components[i], takeOpen);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.FillOpenOrigins(parts.Types[i], otherParts.Types[i], takeOpen);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = Fill(type.OriginArguments[i], other.OriginArguments[i], takeOpen)!;
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = Fill(parts.Origins[i], otherParts.Origins[i], takeOpen)!;
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {

@@ -12,21 +12,69 @@ public sealed partial class Binding
 {
     // Whether an Origin of the Type's parts, a raw layer's included, is a local region or a pending atom; a Function or Function Item part
     // keeps its own, so no Origin summary answers it, and each distinct part is visited once per query (DECISIONS BU-19, BU-63).
-    internal bool HasLocalRegion(BoundType type) => this.LocalRegionPart(type, this.visitedParts.Begin(this.storageVersion));
+    internal bool HasLocalRegion(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.LocalRegionPart(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // SPEC 15.6, 15.6.5: the Origin, read at a use, through which a value of a Type carries `origin`, judged without flow: one the Type
     // names (a meet operand included) or a local region with `origin` among its sources; null when the value does not carry it. Each
     // distinct part is visited once per query (DECISIONS BU-19, BU-63): a part met again carried nothing, since a carrier ends the walk.
-    internal BoundOrigin? CarrierOf(BoundType type, BoundOrigin origin, Koto use) => this.CarrierPart(type, origin, use, this.visitedParts.Begin(this.storageVersion));
+    internal BoundOrigin? CarrierOf(BoundType type, BoundOrigin origin, Koto use)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.CarrierPart(type, origin, use, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // Whether an Origin of the Type's parts has region bounds; each distinct part is visited once per query (DECISIONS BU-19).
-    internal bool HasRegionBounds(BoundType type) => this.RegionBoundsPart(type, this.visitedParts.Begin(this.storageVersion));
+    internal bool HasRegionBounds(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RegionBoundsPart(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     // SPEC 15.3.6, 15.4.4, 10.8 (PLAN G492-a (ii) revision 2): a Type as a selection reads it at `use`, an argument's Type its evidence,
     // with each `let` region of the use's own body read as its value (RegionValueAtUse); one call is one query of rewrittenParts, each
     // distinct part rebuilt once. A Function or Function Item part is a contract and keeps its own Origins.
     internal BoundType RegionValuesAt(BoundType type, Koto use)
-        => this.regionValues == 0 || !this.HasLocalRegion(type) ? type : this.RegionValuesPart(type, use, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (this.regionValues == 0 || !this.HasLocalRegion(type))
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RegionValuesPart(type, use, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // SPEC 15.4.4, 15.6.5 (PLAN G492-a (ii) revision 2): whether a local region of a body takes part in a fit at `use`, each Type read
     // there (RegionValuesAt), so a `let` region of the use's own body takes part as its value: the fit then leaves its Origin positions
@@ -66,17 +114,18 @@ public sealed partial class Binding
             return own;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var typeParts = this.PartsOf(type);
+        for (var i = 0; i < typeParts.Origins.Count; i++)
         {
-            if (this.RegionCarrier(type.OriginArguments[i], origin, use) is { } argument)
+            if (this.RegionCarrier(typeParts.Origins[i], origin, use) is { } argument)
             {
                 return argument;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < typeParts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.CarrierPart(type.Components[i], origin, use, query) is { } part)
+            if (this.FirstVisit(typeParts.Types[i], query) && this.CarrierPart(typeParts.Types[i], origin, use, query) is { } part)
             {
                 return part;
             }
@@ -101,17 +150,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (HasLocalRegion(type.OriginArguments[i]))
+            if (HasLocalRegion(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.LocalRegionPart(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query) && this.LocalRegionPart(parts.Types[i], query))
             {
                 return true;
             }
@@ -132,17 +182,18 @@ public sealed partial class Binding
             return true;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (this.HasRegionBounds(type.OriginArguments[i]))
+            if (this.HasRegionBounds(parts.Origins[i]))
             {
                 return true;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query) && this.RegionBoundsPart(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query) && this.RegionBoundsPart(parts.Types[i], query))
             {
                 return true;
             }
@@ -161,15 +212,32 @@ public sealed partial class Binding
     // (DECISIONS R8-M56), are marked so (MarkMerged; PLAN G922 U1).
     private BoundType LocalBorrowType(BoundType type, Koto owner, Koto value, int slot)
     {
-        if (!InfersStoredType(owner) || !type.StoresOrigin)
+        if (!InfersStoredType(owner) || !type.RelatesOrigin)
         {
             return type;
         }
 
         var query = IsMutableDeclaration(owner) ? 0u : this.rewrittenParts.Begin(this.storageVersion);
         var merged = 0u; // MarkMerged's visitedParts query, begun at the first part met again.
-        var result = Open(type, OriginVariance.Covariant);
-        _ = this.CheckTypeUse(type, result, value, out _);
+        BoundType result;
+        try
+        {
+            result = Open(type, OriginVariance.Covariant);
+        }
+        finally
+        {
+            if (merged != 0)
+            {
+                this.visitedParts.End(merged);
+            }
+
+            if (query != 0)
+            {
+                this.rewrittenParts.End(query);
+            }
+        }
+
+        _ = this.CheckTypeUse(type, result, value, OriginVariance.Covariant, out _);
         return result;
 
         BoundType Open(BoundType current, OriginVariance variance)
@@ -206,27 +274,34 @@ public sealed partial class Binding
             }
 
             // A complete generic binding and a callable's quantified signature are contracts, not local storage slots.
-            if (!current.StoresOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
+            if (!current.RelatesOrigin || current.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Parameter)
             {
                 return current;
             }
 
-            var components = this.RentTypes(current.Components.Count);
-            var arguments = this.originScratch.Rent(current.OriginArguments.Count);
+            // SPEC 15.4.2, 6.1.3 (O-560 (a); design-b23-stop7 §1): the local's Type is inferred over every part, its held row's included
+            // (PartsOf), each at its variance (OriginArgumentVariance, PartVariance), and rebuilt through RebuildParts.
+            var parts = this.PartsOf(current);
+            var components = this.RentTypes(parts.Types.Count);
+            var arguments = this.originScratch.Rent(parts.Origins.Count);
             try
             {
                 var origin = current.Origin is { } own ? Region(own, variance) : null;
-                for (var i = 0; i < current.OriginArguments.Count; i++)
+                for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = Region(current.OriginArguments[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
+                    arguments[i] = Region(parts.Origins[i], ComposeVariance(variance, this.OriginArgumentVariance(current, i, this)));
                 }
 
-                for (var i = 0; i < current.Components.Count; i++)
+                for (var i = 0; i < parts.Types.Count; i++)
                 {
-                    components[i] = Open(current.Components[i], ComposeVariance(variance, ComponentVariance(current, i, this)));
+                    components[i] = Open(parts.Types[i], ComposeVariance(variance, this.PartVariance(current, i, this, null, default)));
                 }
 
-                return this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count));
+                return this.RebuildParts(
+                    current,
+                    this.types.Rebuild(current, components.AsSpan(0, current.Components.Count), origin, arguments.AsSpan(0, current.OriginArguments.Count)),
+                    components.AsSpan(0, parts.Types.Count),
+                    arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
             {
@@ -245,22 +320,23 @@ public sealed partial class Binding
     // opening (visitedParts). A contract part keeps its own Origins, which are no regions of `owner`.
     private void MarkMerged(BoundType part, Koto owner, uint query)
     {
-        if (!part.StoresOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
+        if (!part.RelatesOrigin || part.Kind is BoundTypeKind.Function or BoundTypeKind.FunctionItem)
         {
             return;
         }
 
         Mark(part.Origin);
-        for (var i = 0; i < part.OriginArguments.Count; i++)
+        var parts = this.PartsOf(part);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            Mark(part.OriginArguments[i]);
+            Mark(parts.Origins[i]);
         }
 
-        for (var i = 0; i < part.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(part.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.MarkMerged(part.Components[i], owner, query);
+                this.MarkMerged(parts.Types[i], owner, query);
             }
         }
 
@@ -283,22 +359,23 @@ public sealed partial class Binding
         read = type;
         if (type.CarriesAnyOrigin && type.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem))
         {
-            var components = this.RentTypes(type.Components.Count);
-            var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+            var parts = this.PartsOf(type);
+            var components = this.RentTypes(parts.Types.Count);
+            var arguments = this.originScratch.Rent(parts.Origins.Count);
             try
             {
-                for (var i = 0; i < type.Components.Count; i++)
+                for (var i = 0; i < parts.Types.Count; i++)
                 {
-                    components[i] = this.RegionValuesPart(type.Components[i], use, query);
+                    components[i] = this.RegionValuesPart(parts.Types[i], use, query);
                 }
 
-                for (var i = 0; i < type.OriginArguments.Count; i++)
+                for (var i = 0; i < parts.Origins.Count; i++)
                 {
-                    arguments[i] = this.RegionValueAtUse(type.OriginArguments[i], use);
+                    arguments[i] = this.RegionValueAtUse(parts.Origins[i], use);
                 }
 
                 var origin = type.Origin is { } own ? this.RegionValueAtUse(own, use) : null;
-                read = this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count));
+                read = this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
             }
             finally
             {
@@ -318,7 +395,17 @@ public sealed partial class Binding
     // rewrittenParts (DECISIONS BU-19), as PublishedResult is: a part's resolution is a function of the part and `body`, so each distinct
     // part is resolved once (PLAN G492-a (ii)).
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body)
-        => this.ResolveLocalResultOrigins(type, body, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.ResolveLocalResultOrigins(type, body, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     private BoundType ResolveLocalResultOrigins(BoundType type, ExecutableBody body, uint query)
     {
@@ -338,18 +425,19 @@ public sealed partial class Binding
             return type;
         }
 
-        var components = this.RentTypes(type.Components.Count);
-        var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
         try
         {
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.ResolveLocalResultOrigins(type.Components[i], body, query);
+                components[i] = this.ResolveLocalResultOrigins(parts.Types[i], body, query);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = Resolve(type.OriginArguments[i]);
+                arguments[i] = Resolve(parts.Origins[i]);
             }
 
             var origin = type.Origin is { } outer ? Resolve(outer) : null;
@@ -358,7 +446,7 @@ public sealed partial class Binding
                 origin = Resolve(raw);
             }
 
-            return this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, arguments.AsSpan(0, type.OriginArguments.Count), type.LengthExpression, type.InstanceContext, type.LengthArguments, type.Binder);
+            return this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count));
         }
         finally
         {
@@ -395,10 +483,10 @@ public sealed partial class Binding
                 return origin;
             }
 
-            var result = sources[0];
+            var result = sources[0].Origin;
             for (var i = 1; i < sources.Length; i++)
             {
-                result = this.Meet(result, sources[i]);
+                result = this.Meet(result, sources[i].Origin);
             }
 
             return result;

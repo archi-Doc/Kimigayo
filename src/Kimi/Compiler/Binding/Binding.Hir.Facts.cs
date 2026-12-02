@@ -30,13 +30,14 @@ public sealed partial class Binding
     /// the acquired node, in its column or its plan row); or the declaration of a stored Property whose value the builder reads, a static
     /// one (its uses' Place) or one with a written initializer (each constructor), not published <see cref="HirOp.Body"/>: a static with
     /// no initializer, or a declaration whose parts are unverified or whose slots are unstated. A declaration whose own Type failed is Body
-    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834). Each has its causes
-    /// (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
+    /// with its failed slot, which is that failure's published fact (PLAN G1073, DECISIONS D-834); or a write holding its undecided
+    /// placement, not published Error (<see cref="HirTables.UndecidedPlacement"/>; DECISIONS R5-M195, R7-M&lt;m&gt;), whose placed value the
+    /// builder derives. Each has its causes (<see cref="RestingCauses"/>), which the publisher checks (<see cref="HirTables.Broken"/>).</summary>
     /// <param name="node">A published node.</param>
     /// <param name="op">Its published Op.</param>
     /// <returns>Whether it is a failure fact.</returns>
-    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.AdjustOf(node).Acquire == HirAcquire.Failed ||
-        HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
+    internal static bool FailureFact(Koto node, HirOp op) => op == HirOp.Error || HirTables.UndecidedPlacement(node) ||
+        HirTables.AdjustOf(node).Acquire == HirAcquire.Failed || HirTables.PlanOf(node).Adjust.Acquire == HirAcquire.Failed ||
         (op != HirOp.Body && node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Let or PropertyDeclarationKind.Var } property &&
         (property.InitializerKoto is not null || property.Parent is DeclarationContainerKoto { HasStaticMembersOnly: true }));
 
@@ -51,9 +52,9 @@ public sealed partial class Binding
     /// adapter (or a <c>$tryWrite</c>'s status) and writes, each with its two arguments and a value's Type; a for loop its Type and
     /// its entry, step, iterator symbol and decomposition; a match or a try its current plan, settled (not pending), whose Invalid
     /// positions are leaves that test, select and bind nothing and whose other positions are buildable
-    /// (<see cref="BoundPatternKind.Invalid"/>); a dictionary literal its lookup; a closure's creation its definition with a Signature
-    /// (a closure's parts, which HirPublisher.Parts publishes, its definition and its slots stated, whatever the creation, DECISIONS
-    /// R5-M63 (1) as amended); a
+    /// (<see cref="BoundPatternKind.Invalid"/>); a dictionary literal its lookup; a closure's creation its Type, which a failed
+    /// environment or a failed slot leaves null, beside its parts (which HirPublisher.Parts publishes: its definition and its slots
+    /// stated, whatever the creation, DECISIONS R5-M63 (1) as amended); a
     /// conversion its binding (a case adaptation its plan); a Tuple literal its Type, an array literal a fixed-array Type or, without a
     /// fill, an Array Type, and an enum Case construction its plan; a declared local its symbol; a name its symbol and, but for a
     /// function's name Binding resolved, whose value its consumer forms from the selection, and an accessor's <c>storage</c> of a Field
@@ -102,8 +103,8 @@ public sealed partial class Binding
                 return BoundMatch.Of(this, node) is { IsCurrent: true, Pending: false } && this.SlotsStated(node);
             case HirOp.DictionaryLiteral:
                 return CallPlan.Of(this, node) is { } find && Complete(find);
-            case HirOp.Closure:
-                return this.ClosureParts((FunctionKoto)node) && ((FunctionKoto)node).ClosureDefinition!.Signature is not null;
+            case HirOp.Closure: // Its definition's parts and the creation's Type, both read by Closure; a failed environment's has none.
+                return this.ClosureParts((FunctionKoto)node) && HirTables.TypeOf(node) is not null;
             case HirOp.Convert:
                 return ((ConversionKoto)node).ConversionBinding is not ConversionBinding.None and var binding &&
                     (binding != ConversionBinding.CaseAdaptation || HirTables.PlanOf(node).Plan is ExplicitAdaptationPlan);
@@ -229,7 +230,7 @@ public sealed partial class Binding
 
     // The facts a Closure's parts are published with (HirPublisher.Parts; DECISIONS R5-M63 (1) as amended by PLAN G1110): the definition
     // this binding published and every slot of the literal stated, whatever the creation. The creation (HasFacts' Closure row) also needs
-    // the definition's Signature, which a failed slot leaves null.
+    // its own Type, which the literal's binding completes only when no slot and no environment failed.
     private bool ClosureParts(FunctionKoto literal) => literal.ClosureDefinition is not null && this.SlotsStated(literal);
 
     // PLAN G1073 (SPEC 23.1.2): whether every slot a node declares is stated (Stated): a declared local's; a definition's result and

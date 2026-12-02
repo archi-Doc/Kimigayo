@@ -123,7 +123,7 @@ public sealed partial class FunctionCodegenTest
 
     // SPEC 4.7.3, 22.2 (DECISIONS R5-M124, R8-K1a): the storage bodies read the Handle's words: borrowStorage and borrowStorageUniq the
     // first link (32) and the live count (24), no remainder's init storing the slot stride (slotStride's, 24 for Small and i32, is computed
-    // where a slot is addressed), ownStorage moving the 56-byte Handle whole into its remainder; the bodies keyAt and valueAt (R8-K1b)
+    // where a slot is addressed), ownStorage moving the 56-byte Handle whole as its remainder (G1466); the bodies keyAt and valueAt (R8-K1b)
     // address the slot, keyAt at the key's byte offset 16 (valueAt's offset is computed from K's stride and V's alignment, which the
     // natives run; the stride is observed by the allocation-byte natives, R8-K1b-2); a Dictionary's length is its live count, the word at 24.
     [Fact]

@@ -26,7 +26,17 @@ public sealed partial class Binding
     // keeps its own per-call Origins. A part's result depends on the part alone, so each distinct part is rewritten once per call
     // (rewrittenParts; DECISIONS BU-19, PLAN G309).
     private BoundType PublishedResult(FunctionKoto function, ExecutableBody body, BoundType type)
-        => this.PublishedParts(function, body, type, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.PublishedParts(function, body, type, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (PublishedResult); a leaf is cheaper to rewrite again than to record.
     private BoundType PublishedPart(FunctionKoto function, ExecutableBody body, BoundType part, uint query)
@@ -52,28 +62,27 @@ public sealed partial class Binding
             return type;
         }
 
-        var components = this.RentTypes(type.Components.Count);
-        var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = false;
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.PublishedPart(function, body, type.Components[i], query);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.PublishedPart(function, body, parts.Types[i], query);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = this.PublishedOrigin(function, body, type.OriginArguments[i]);
-                changed |= !ReferenceEquals(arguments[i], type.OriginArguments[i]);
+                arguments[i] = this.PublishedOrigin(function, body, parts.Origins[i]);
+                changed |= !ReferenceEquals(arguments[i], parts.Origins[i]);
             }
 
             var origin = type.Origin is { } outer ? this.PublishedOrigin(function, body, outer) : null;
             changed |= !ReferenceEquals(origin, type.Origin);
-            return changed
-                ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count))
-                : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {

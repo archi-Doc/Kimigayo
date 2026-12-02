@@ -38,7 +38,7 @@ namespace Kimi.Compiler.Mir;
 // holders the value names where one keeps provenance, or whose structure or layout states no bytes, is may: a check only a store
 // through it meets is the located Unsupported_Kd.
 // Invariants: each (holder state, key) is scanned once per run; a warm run allocates nothing; the tier is an entry's, never a set's
-// (MirLoanSets: the decided tier dominates); the own-step Warning and an activation's own scan do not read it.
+// (MirLoanSets: the decided tier dominates); an activation's own scan does not read it.
 // Must not: decide a pun by Type alone where the write's overlap with a raw pointer of the Place is not established (undecided, never
 // a Language error); read a size, an offset or a stride value (Layout's); read a Type's structure for the chain's step (TyCtxt.Leading).
 internal sealed partial class MirBorrows
@@ -124,11 +124,11 @@ internal sealed partial class MirBorrows
             return;
         }
 
-        var output = this.OutputAt(position);
+        var output = this.OutputAt(this.planned, position);
         var index = this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View); // The fold Keep's walk of the output reads.
         if (output is null)
         {
-            this.CarriedInput(state, value, index); // Route 1 where the plan has no output (MirBorrows.Reach).
+            this.CarriedInput(state, value, index, this.planned); // Route 1 where the plan has no output (MirBorrows.Reach).
         }
 
         if (!this.Below(index))
@@ -156,9 +156,16 @@ internal sealed partial class MirBorrows
     private int PunRead(int root, int i, int pointer, int read)
     {
         var prefix = root < 0 ? null : cases.TypeOf(new MirPlace(root, this.walk[i].Prefix));
-        var judged = this.walk[i].Class == MirStepClass.Raw || prefix?.SafeReferent is not { } referent
-            ? prefix is { IsPointer: true, Components: [var to] } ? this.PunRead(cases.Type(to), pointer, read) : read
-            : types.Punnable(cases.Type(referent)) ? this.PunRead(cases.Type(referent), pointer, read) : read;
+        int judged;
+        if (this.walk[i].Class == MirStepClass.Raw || prefix?.SafeReferent is not { } referent)
+        {
+            judged = prefix is { IsPointer: true, Components: [var to] } ? this.PunRead(cases.Type(to), pointer, read) : read;
+        }
+        else
+        {
+            judged = types.Punnable(cases.Type(referent)) ? this.PunRead(cases.Type(referent), pointer, read) : read;
+        }
+
         return judged == read || this.walk[i].Kind != MirProjectionKind.Deref || !this.LentExactly(new MirPlace(root, this.walk[i].Prefix))
             ? judged : read;
     }
@@ -171,7 +178,11 @@ internal sealed partial class MirBorrows
     // is the located Unsupported_Kd, the class above), unless the read carries Φ_E already; Φ_W only from an entry not shared (R4-M170).
     private int PunRead(BoundType type, int pointer, int read)
     {
-        var (on, open, positive, kept, writable) = (!this.OffGrid(pointer), false, false, false, false);
+        var on = !this.OffGrid(pointer);
+        var open = false;
+        var positive = false;
+        var kept = false;
+        var writable = false;
         this.Work += this.sets.Count(pointer);
         foreach (var (element, _) in this.sets.Elements(pointer))
         {
@@ -183,7 +194,12 @@ internal sealed partial class MirBorrows
             }
         }
 
-        var answer = positive && !open && !kept ? Extent.Positive : open || positive ? Extent.Open : Extent.None;
+        var answer = (positive, open, kept) switch
+        {
+            (true, false, false) => Extent.Positive,
+            (_, true, _) or (true, _, _) => Extent.Open,
+            _ => Extent.None,
+        };
         if (answer == Extent.None || (answer == Extent.Open && this.sets.Contains(read, Escaped)))
         {
             return read;
@@ -200,10 +216,10 @@ internal sealed partial class MirBorrows
         return this.sets.Union(read, writable ? add : this.sets.Remove(add, this.writableSet));
     }
 
-    // The call's output through the input at `position` (the plan's Writes, as Keep reads them), null where none.
-    private OutputRetention? OutputAt(int position)
+    // The call's output through the input at `position` (the Writes of the plan it is given, as Keep reads them), null where none.
+    private OutputRetention? OutputAt(CallRetention? plan, int position)
     {
-        foreach (var written in this.planned is null ? default : this.planned.Writes)
+        foreach (var written in plan is null ? default : plan.Writes)
         {
             if (this.slotPositions[written.Output] == position)
             {

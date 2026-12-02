@@ -37,36 +37,20 @@ internal sealed partial class InstanceCollector
         _ => null,
     };
 
-    // SPEC 4.4.1: whether a declaration's schema has a length slot.
-    private static bool HasLengthSlot(BindingSymbol declaration)
-    {
-        var slots = declaration.Schema?.GenericSlots ?? [];
-        for (var i = 0; i < slots.Count; i++)
-        {
-            if (slots[i].Kind == GenericSlotKind.Length)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // K 4.9: the subject of a record caused at a site of a body whose item's Site is given: an item's, or a new key's before admission (its
     // requesting site, the Site Admit gives it).
     private SourceRef Subject(SourceRef site, MirBody body, in SourceInfo source)
         => this.Located(body, source) is var located && located.Module < this.rootModules ? located : site;
 
-    // SPEC 6.1.3, 8.13.3 (DECISIONS R5-M43, R5-M157, BU-60): whether the substitution of a definition generic in its context carries the
-    // instance it instantiates in, that of the declaration whose instance it holds (TyCtxt.EnclosingDeclaration), as its binder (a Closure's
-    // context, R5-M36) or its declaring Type (Binding writes one level into a generic function; a held context, BU-60). A closed declaration
-    // has none to carry; a member or top-level declaration has no enclosing one, its own substitution being its instance (Instantiable's
-    // contract). A declaring Type holds its declaration's Type arguments only, a length slot's being Never (Binding.SelfType; SPEC 4.4.1:
-    // only functions have length slots), so it carries the instance of an enclosing declaration without one (PLAN G149-w: else every
-    // instance of a length-generic function shared one item of its nested function, whose lengths no key held).
+    // SPEC 6.1.3, 8.13.3 (DECISIONS R5-M43, R5-M157, BU-60, R7-M153): whether the substitution of a definition generic in its context
+    // carries the instance it instantiates in, that of its chain (TyCtxt.Chain): its holder's as its binder (a Closure's context, R5-M36),
+    // or its whole chain, each enclosing function's slots and lengths in its columns and the Container's occurrence as its declaring Type
+    // (Binding's own columns completed by TyCtxt.Compose and TyCtxt.SubstOfItem; a held context, BU-60). A closed declaration has none to
+    // carry; a member or top-level declaration has no enclosing one, its own substitution being its instance (Instantiable's contract).
     private bool CarriesInstance(Subst subst, BindingSymbol definition)
-        => this.types.EnclosingDeclaration(definition) is not { } enclosing || !this.types.Instantiates(enclosing) ||
-            ReferenceEquals(subst.Target, enclosing) || (ReferenceEquals(subst.Declaring?.Symbol, enclosing) && !HasLengthSlot(enclosing));
+        => this.types.Chain(definition) is var chain && (chain.Holder is not { } holder || !this.types.Instantiates(holder) ||
+            ReferenceEquals(subst.Target, holder) || (subst.Types.Length == chain.Width &&
+            (chain.Container is not { } container || !this.types.Instantiates(container) || ReferenceEquals(subst.Declaring?.Symbol, container))));
 
     // The checks of a body's request that read only the request, its definition and substitution, never its body (DECISIONS R5-M183);
     // false when one refused it with its record. `erased` is the substitution's erased form, null for a definition that does not
@@ -81,8 +65,8 @@ internal sealed partial class InstanceCollector
         }
 
         // SPEC 6.1.3, 8.13.3: an instance of a definition generic in its context holds the instance it instantiates in; a substitution that
-        // does not carry it is the EnclosingInstance gap (Capability's row: a nested function's call until a representation of the chain,
-        // DECISIONS R5-M43; a Closure in no instance, the closure's own identity, R5-M157, BU-60).
+        // does not carry it is the EnclosingInstance gap (Capability's row: a Closure in no instance, the closure's own identity, R5-M157,
+        // BU-60).
         if (erased is not null && !this.CarriesInstance(subst!, definition!))
         {
             this.Report(Capability.Code(CapabilityGap.EnclosingInstance), site);

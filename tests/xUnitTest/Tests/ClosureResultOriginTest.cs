@@ -31,6 +31,10 @@ public partial class ClosureResultOriginTest
 
     private const string FailLiteral = "func [x@ref] () -> i32 => x@follow";
 
+    // A maker's parameter's storage ends with its body (G1549), so the Loan its returned literal's `@ref` capture keeps is A5's conflict
+    // at the parameter's written Type, a record added beside the literal's on a program already rejected (counted, DECISIONS Q13).
+    private const string ParameterEnd = Conflict + " i32";
+
     private const string Confined = "struct Item\n    public var value: i32 = 7\n    drop => Console.writeLine(\"drop\")\nfunc apply<F>(f: F) -> i32\n" +
         "    F is Callable<owner, () -> i32>\n        effect confined\n    return f@move()\npublic func main() => ()\nfunc entry() -> i32\n";
 
@@ -96,6 +100,7 @@ public partial class ClosureResultOriginTest
     [InlineData("let n = 7\nlet outer = func [n] () => func [n@ref] () => n\nlet inner = outer()")]
     [InlineData("func apply(f: () -> i32) -> i32 => f()\nlet n: i32 = 4\nlet get = func [n] () => n@ref\nlet r = apply(func [get] () => get()@follow)")]
     [InlineData("var x: i32 = 1\nlet u = x@uniq\nvar outer = func [u] () -> i32\n    let i = func [u] () => u@move\n    let p = i@move()\n    p@follow = 2\n    return 0\n_ = outer()")]
+    [InlineData("struct C {s}\n    public let call: (ref/i32 during s) -> i32\n    public init(call: (ref/i32 during s) -> i32) => self.call = call@move\nfunc f(t: ref/i32, p: ref/i32) -> i32\n    let k = func [p] ()\n        var a: ref/i32 = p\n        var h: Option<C{x}> = .None\n        let z: ref/i32 during x.s = p\n        a = z\n        return a\n    return 0\nlet n = 7\nlet r = f(n@ref, n@ref)\nlet c = C.init(func (v: ref/i32) -> i32 => 5)")] // l6-resolve: V (SPEC 15.3.6, 15.6.5, 15.8.2): a = (p and x.s), x.s an inferred region, and k's result is outlived by its sources
     public void AResultOverTheEnvironmentIsAccepted(string source)
     {
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
@@ -111,7 +116,7 @@ public partial class ClosureResultOriginTest
     // record, so Binding is complete, and P9 images the Closure's call result atom, a per-call Origin (SPEC 15.8.2), as its call's own
     // call result region in the calling body (B1; P9's Unbound image went with R7-O1 H): a value read in place, called after its `let` or
     // called directly (`outer(3)()`, whose inner call's result names that region, not the maker's atom: F1 is not reached) gives no
-    // record beside the literal's (23.1.2; the direct call's located limit went with B1).
+    // record beside the literal's (23.1.2; the direct call's located limit went with B1) but `ParameterEnd`.
     [Theory]
     [InlineData("let outer = func (x: i32) => func [x@ref] () => x\nlet a = outer(3)\nlet r = a()", "func [x@ref] () => x")]
     [InlineData("let outer = func (x: i32)\n    return func [x@ref] () => x\nlet a = outer(3)\nlet r = a()", "func [x@ref] () => x")]
@@ -127,16 +132,16 @@ public partial class ClosureResultOriginTest
     [InlineData("let outer = func (x: i32) => func [x@ref] () => x\nlet r = outer(3)()", "func [x@ref] () => x")]
     [InlineData("let outer = func (x: i32)\n    return func [x@ref] () => x\nlet r = outer(3)()", "func [x@ref] () => x")]
     public void AFailedReturnedLiteralKeepsItsDefinitionPendingG280(string source, string literal, string? use = null)
-        => Assert.Equal($"{Unsatisfied} {literal}" + (use is null ? string.Empty : $"; {use}"), Records(source));
+        => Assert.Equal($"{ParameterEnd}; {Unsatisfied} {literal}" + (use is null ? string.Empty : $"; {use}"), Records(source));
 
     // DECISIONS R4-M152 (round 3, BU's re-check 2): a returned value P8 failed whose result is `ref/i32`, passed to a generic
     // `F is Callable<() -> i32>`, keeps beside the record at the literal an independent NoApplicableOverload_Kd, since a valid Closure of
     // that signature gets it too (dev had a derived NotCallable_Kd); the literal's record is A5's one (R7-O1 H; its twin at the `return`,
-    // H5, R4-M108, went with Binding's).
+    // H5, R4-M108, went with Binding's), with `ParameterEnd`.
     [Fact]
     public void AFailedReturnedLiteralsCallableUseKeepsItsIndependentRecord()
         => Assert.Equal(
-            "UnsatisfiedOriginRelation_Kd func [x@ref] () => x; NoApplicableOverload_Kd apply(a@ref)",
+            ParameterEnd + "; UnsatisfiedOriginRelation_Kd func [x@ref] () => x; NoApplicableOverload_Kd apply(a@ref)",
             Records("func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\nlet outer = func (x: i32)\n    return func [x@ref] () => x\n" +
                 "let a = outer(3)\nlet r = apply(a@ref)"));
 
@@ -151,7 +156,7 @@ public partial class ClosureResultOriginTest
     // selection at the argument, `UnprovenConstraint_Kd a` (BU-107; R1-a reads the complete region at once; F's R1-a ruling 1 (e), the
     // Middle's agreement on C-488: dev's NoApplicableOverload_Kd at the call came from the maker's atom refuted at step 5, another body's
     // root there); `applyG(a@ref)`'s premise bound relates a region of the calling body, so it gives no record beside the literal's
-    // (23.1.2; dev's located limit at `a@ref`, the view's row 9, went with B1).
+    // (23.1.2; dev's located limit at `a@ref`, the view's row 9, went with B1). Each row also has `ParameterEnd`.
     [Theory]
     [InlineData(Apply + Use + "    let outer = func (x: i32) => func [x@ref] () -> i32 => x@follow\n" + ApplyA, "func [x@ref] () -> i32 => x@follow", "UnprovenConstraint_Kd a", null)]
     [InlineData(Apply + Use + "    let outer = func (x: i32) => (func [x@ref] () -> i32 => x@follow)\n" + ApplyA, "(func [x@ref] () -> i32 => x@follow)", "UnprovenConstraint_Kd a", null)]
@@ -175,7 +180,7 @@ public partial class ClosureResultOriginTest
         "f@move")]
     public void AUseOfAFailedReturnedLiteralReadsItsDefinition(string source, string literal, string? use, string? effect)
     {
-        var expected = $"{Unsatisfied} {literal}" +
+        var expected = $"{ParameterEnd}; {Unsatisfied} {literal}" +
             (use is null ? string.Empty : $"; {use}") +
             (effect is null ? string.Empty : $"; {nameof(DiagnosticCode.UnsatisfiedEffectBound_Kd)} {effect}");
         Assert.Equal(expected, Records(source));
@@ -206,18 +211,19 @@ public partial class ClosureResultOriginTest
     // argument (d_var, d_raw_var; dev's NoApplicableOverload_Kd at the call, the owner's O-523 (a)). The same in a nested Closure that calls
     // the maker through a captured reference (b_nested_call, b_raw_nested_call: the Constraint failure at the argument, not dev's
     // NoApplicableOverload_Kd at the call); the raw family's value used by a generic borrow in a nested Closure or after a move to another
-    // `let` is accepted (b_raw_nested_gen, b_raw_move: valid, dev's located limit at the use; R7-M66 Open r01's class).
+    // `let` is accepted (b_raw_nested_gen, b_raw_move: valid, dev's located limit at the use; R7-M66 Open r01's class). Each FailMaker
+    // row also has `ParameterEnd`.
     [Theory]
     [InlineData("f_raw_two", Generic + RawUse + RawMaker + "    var a = outer(p)\n    a = outer(p)\n    let s = applyG(a@ref)\n" + MainUnit, "")]
-    [InlineData("f_g_var", Generic + Use + FailMaker + "    var a = outer(3)\n    a = outer(4)\n    let r = applyG(a@ref)\n" + MainUnit, Unsatisfied + " " + FailLiteral)]
-    [InlineData("f_g_twice", Generic + Use + FailMaker + "    let a = outer(3)\n    let b = outer(4)\n    let r = applyG(a@ref)\n    let t = applyG(b@ref)\n" + MainUnit, Unsatisfied + " " + FailLiteral)]
+    [InlineData("f_g_var", Generic + Use + FailMaker + "    var a = outer(3)\n    a = outer(4)\n    let r = applyG(a@ref)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral)]
+    [InlineData("f_g_twice", Generic + Use + FailMaker + "    let a = outer(3)\n    let b = outer(4)\n    let r = applyG(a@ref)\n    let t = applyG(b@ref)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral)]
     [InlineData("d_raw_let", Apply + RawUse + RawMaker + "    let a = outer(p)\n    let r = apply(a)\n" + MainUnit, "UnprovenConstraint_Kd a")]
-    [InlineData("d_direct", Apply + Use + FailMaker + "    let r = apply(outer(3))\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
+    [InlineData("d_direct", Apply + Use + FailMaker + "    let r = apply(outer(3))\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("d_raw_direct", Apply + RawUse + RawMaker + "    let r = apply(outer(p))\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("x_pair_let", "func run(f: () -> i32) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\n" + RawUse + RawMaker + "    let a = outer(p)\n    let n = run(a)\n" + MainUnit, "AmbiguousBinding_Kd run(a)")]
-    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; Unsupported_Kd a")]
+    [InlineData("d_var", Apply + Use + FailMaker + "    var a = outer(3)\n    let r = apply(a)\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; Unsupported_Kd a")]
     [InlineData("d_raw_var", Apply + RawUse + RawMaker + "    var a = outer(p)\n    let r = apply(a)\n" + MainUnit, "Unsupported_Kd a")]
-    [InlineData("b_nested_call", Apply + Use + FailMaker + "    let g = func [outer@ref] () -> i32 => apply(outer(3))\n    let n = g()\n" + MainUnit, Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
+    [InlineData("b_nested_call", Apply + Use + FailMaker + "    let g = func [outer@ref] () -> i32 => apply(outer(3))\n    let n = g()\n" + MainUnit, ParameterEnd + "; " + Unsatisfied + " " + FailLiteral + "; UnprovenConstraint_Kd outer(3)")]
     [InlineData("b_raw_nested_call", Apply + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32 => apply(outer(p))\n    let n = g()\n" + MainUnit, "UnprovenConstraint_Kd outer(p)")]
     [InlineData("b_raw_nested_gen", Generic + RawUse + RawMaker + "    let g = func [outer@ref, p] () -> i32\n        let a = outer(p)\n        return applyG(a@ref)\n    let n = g()\n" + MainUnit, "")]
     [InlineData("b_raw_move", Generic + RawUse + RawMaker + "    let a = outer(p)\n    let b = a@move\n    let r = applyG(b@ref)\n" + MainUnit, "")]

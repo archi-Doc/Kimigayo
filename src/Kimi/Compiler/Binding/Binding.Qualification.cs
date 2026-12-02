@@ -16,6 +16,7 @@ public sealed partial class Binding
         Inherited,
         Case,
         TypePath, // SPEC 9.6 (F's N1c rulings 38, 41): an instance member reached through a Type path, which supplies no receiver.
+        ValuePath, // SPEC 9.6 ¶2, 7.3.2 (O-569 (a)): a function group with no receiver shape reached through a value path, which supplies one.
     }
 
     private enum QualificationNamespace : byte
@@ -24,8 +25,8 @@ public sealed partial class Binding
         Value,
     }
 
-    // A qualification failure's facts. Cause: the cause the check wrote where it failed (F's N1c ruling 44's N1), TypePath for a Type path's
-    // member (SelectMember); none for an unqualified Name's stop, whose cause its member and base clause state (Receiver, Case, Inherited).
+    // A qualification failure's facts. Cause: the cause the check wrote where it failed (F's N1c ruling 44's N1), TypePath or ValuePath for a
+    // path's member (SelectMember); none for an unqualified Name's stop, whose cause its member and base clause state (Receiver, Case, Inherited).
     internal readonly record struct QualificationFact(
         BindingScope Container,
         BindingScope Scope,
@@ -214,20 +215,24 @@ public sealed partial class Binding
 
         var fact = this.qualificationFailures[node];
         var container = fact.Container.Owner.BoundSymbol!;
-        if (fact.Cause == QualificationCause.TypePath)
+        if (fact.Cause is QualificationCause.TypePath or QualificationCause.ValuePath)
         {
-            // The TypePath cause's row (SPEC 9.6; F's N1c rulings 41, 44): the member and its declaring Type (the Container), the member's
-            // declaration related; its own Note and no Label or repair (its evidence alternative is not the 9.5 stop's), since the use is qualified.
+            // A path's cause (SPEC 9.6; F's N1c rulings 41, 44; O-569 (a)): the member and the scope declaring it (the Container), the member's
+            // declaration related; the cause's own Note and related label and no Label or repair (its evidence alternative is not the 9.5
+            // stop's), since the use is qualified and a value path's receiver is evaluated.
+            var (note, label) = fact.Cause == QualificationCause.TypePath
+                ? ($"'{fact.Name}' is an instance member of {container.Name} and needs a receiver, which a Type path does not supply", "instance member")
+                : ($"'{fact.Name}' is a Type function of {container.Name} and takes no receiver, which a value path supplies", "Type function");
             node.ReportIn(
                 store,
                 requirement,
                 DiagnosticCode.QualificationRequired_Kd,
                 fact.Name,
                 container.Name,
-                note: $"'{fact.Name}' is an instance member of {container.Name} and needs a receiver, which a Type path does not supply",
+                note: note,
                 at: fact.At,
-                evidence: [QualificationCause.TypePath],
-                related: [("declaration", fact.Member.Declaration, "instance member")]);
+                evidence: [fact.Cause.Value],
+                related: [("declaration", fact.Member.Declaration, label)]);
             return;
         }
 
@@ -346,7 +351,7 @@ public sealed partial class Binding
             if (fact.Type)
             {
                 var candidates = default(TypeCandidates);
-                this.AddTypeCandidates(ref candidates, MemberTypes(member.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity);
+                this.AddTypeCandidates(ref candidates, MemberTypes(member.Scope, fact.Name), fact.Scope, fact.Role, fact.Arity, fact.At);
                 selected = !candidates.Ambiguous && candidates.Match is not null;
                 if (!selected)
                 {

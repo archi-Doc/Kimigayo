@@ -6,6 +6,12 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // SPEC 6.1.4's table (ConstraintRole, in its order): what each row's readers ask of it (RolePart). An input condition is formed at a
+    // reference and supplied; an implementation requirement supplied; a closed condition judged at its declaration; a conformance or opt-out
+    // none of them (its own check); a specification formed.
+    private static readonly RoleColumn[] RoleColumns =
+        [RoleColumn.Formed | RoleColumn.Supplied, RoleColumn.Supplied, RoleColumn.Closed, RoleColumn.None, RoleColumn.None, RoleColumn.Formed];
+
     // The compilation's level of the interned constraints (PLAN G949 Stage 2 U4): those interned after the library's seal; the library's
     // are LibraryLayer.Constraints, found first (InternConstraint).
     private readonly Dictionary<ConstraintKey, BoundConstraint> constraints = new();
@@ -114,32 +120,18 @@ public sealed partial class Binding
         => (constraint.Contract is { } contract && IntrinsicContract.Of(contract.Intrinsic).SelfRequirement) ||
         (constraint.Kind == ConstraintKind.Not && constraint.Left?.Contract?.Intrinsic == IntrinsicKind.ObjectPayload);
 
-    // SPEC 6.1.4, 8.4.3: whether a condition of a Contract's clause is an implementation requirement, a condition on the conforming Self:
-    // one of its Types (subject, required Type, Contract reference, an `or` or `not` operand's) names the Contract's Self. An obligation of
-    // every conformer, never an input condition of a reference to the Contract, which is a condition only on the Contract's parameters.
-    // Its conditions are ReferenceInputCondition's; an associated requirement (`associate X is R`: the subject `Self.(C).X`) is one whole.
-    private static bool IsImplementationRequirement(BoundConstraint condition)
-        => (condition.Subject is { } subject && NamesContractSelf(subject)) || (condition.RequiredType is { } required && NamesContractSelf(required)) ||
-        (condition.Contract?.Type is { } reference && NamesContractSelf(reference)) ||
-        (condition.Left is { } left && IsImplementationRequirement(left)) || (condition.Right is { } right && IsImplementationRequirement(right));
-
-    private static bool NamesContractSelf(BoundType type)
-    {
-        if (IsContractSelf(type))
-        {
-            return true;
-        }
-
-        for (var i = 0; type.HasAbstractPart && i < type.Components.Count; i++)
-        {
-            if (NamesContractSelf(type.Components[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    // SPEC 6.1.4 (8.3.1: one condition of a clause's `and` split): the row of `condition`, a condition of the Contract's or Type
+    // declaration's clause `clause`; the one selection. The clause's form first: a Contract's `associate` is an implementation requirement
+    // in any binding state (its subject `Self.(C).X`); a `Self` clause whose condition names no Contract's Self (a Type declaration's, or one
+    // whose subject failed) is a conformance or opt-out, the declaration's own (8.4.3, 8.7.1). Then the condition's inputs (Dependence): the
+    // Contract's Self, an implementation requirement; another input, Contract arguments included, an input condition; none, a closed
+    // condition (a declaration obligation), or a Type declaration's specification (8.5.1).
+    private static ConstraintRole Role(IsKoto clause, BoundConstraint condition)
+        => clause.IsAssociatedConstraint && clause.Parent is ContractKoto ? ConstraintRole.ImplementationRequirement
+        : (condition.Dependence & ConstraintDependence.ContractSelf) != 0 ? ConstraintRole.ImplementationRequirement
+        : IsSelfConstraint(clause) ? (condition.Kind == ConstraintKind.Not ? ConstraintRole.OptOut : ConstraintRole.Conformance)
+        : condition.ReadsInput ? ConstraintRole.InputCondition
+        : clause.IsAssociatedConstraint ? ConstraintRole.Specification : ConstraintRole.ClosedCondition;
 
     // J1's one test (R7-C2c2 c2-5c, CC-36 C4): a reading can differ from what is written only through an associated projection in it
     // (`projection`: a constraint's HasAssociatedProjection, or an environment's, any of its facts') or an identity premise in the view
@@ -151,76 +143,38 @@ public sealed partial class Binding
     private BindingScope? ArmScope(MatchKoto match, Koto body)
         => KotoHelper.IsSelectionBody(match, body) ? this.scopes.GetValueOrDefault(match.Arms[body.SelectionArm].Pattern) : null;
 
-    // Whether a Type depends on a generic input; a Contract's Self counts only with `contractSelf`, since a Contract clause on
-    // Self is an obligation of every conformer rather than a closed proposition. An existence walk: each distinct part visited once
-    // (DECISIONS BU-19, BU-55).
-    private bool DependentType(BoundType type, bool unresolvedProjection = true, bool contractSelf = false, bool includeOrigins = true)
+    // Whether a Type depends on a generic input other than a Contract's Self: its column's Inputs (BoundType.NamedInputs; DECISIONS
+    // BU-302), and with `unresolvedProjection` an associated projection among its parts (NamesAssociatedProjection).
+    private bool DependentType(BoundType type, bool unresolvedProjection = true)
+        => (type.NamedInputs & ConstraintDependence.Inputs) != 0 || (unresolvedProjection && type.NamesAssociatedProjection);
+
+    // SPEC 6.1.4: whether a Type names an input, a Contract's Self included: the fact Role reads (TypeInputs). An absent Type names none.
+    // PendingAssociatedType and ProjectionSpecification read it for a projection's subject and Contract reference.
+    private bool NamesInputs(BoundType? type) => type is { NamedInputs: not ConstraintDependence.None };
+
+    // SPEC 6.1.4 (BoundConstraint.Dependence): the inputs a proposition's own Types name, joined at insertion from the columns
+    // (BoundType.NamedInputs) of its subject, its required Type and its Contract reference (ContractReferenceType, after its Type is
+    // tested as SubstituteConstraint does, so an own reference collapsed to its symbol counts its arguments); the constructor joins its
+    // operands'.
+    private ConstraintDependence TypeInputs(in ConstraintKey key)
+        => (key.Subject?.NamedInputs ?? ConstraintDependence.None) | (key.RequiredType?.NamedInputs ?? ConstraintDependence.None) |
+            (key.Contract is { Type: not null } contract ? this.ContractReferenceType(contract).NamedInputs : ConstraintDependence.None);
+
+    // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
+    // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
+    // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateConstraintEnvironments, SourceStates), the
+    // supply Supplied (ContractSupply, ClauseHeads, a Type declaration's own premises in BindConstraint).
+    private BoundConstraint? RolePart(IsKoto clause, BoundConstraint condition, RoleColumn column)
     {
-        var query = this.visitedParts.Begin(this.storageVersion);
-        return Dependent(type);
-
-        bool Dependent(BoundType part)
+        if (condition.Kind != ConstraintKind.And)
         {
-            if ((part.Kind == BoundTypeKind.Parameter && (contractSelf || !IsContractSelf(part))) ||
-                part.Kind is BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation ||
-                (unresolvedProjection && part.Kind == BoundTypeKind.AssociatedProjection) || part.LengthExpression is not null ||
-                (includeOrigins && part.Origin is not null && part.Origin.Kind != OriginKind.Static))
-            {
-                return true;
-            }
-
-            foreach (var length in part.LengthArguments)
-            {
-                if (length is { IsConstant: false })
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < part.OriginArguments.Count; i++)
-            {
-                if (includeOrigins && part.OriginArguments[i].Kind != OriginKind.Static)
-                {
-                    return true;
-                }
-            }
-
-            for (var i = 0; i < part.Components.Count; i++)
-            {
-                if (this.FirstVisit(part.Components[i], query) && Dependent(part.Components[i]))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
-
-    private bool IsDependentConstraint(IsKoto clause)
-        => !IsSelfConstraint(clause) && clause.BoundConstraint is { } constraint && this.DependentConstraint(constraint);
-
-    private bool DependentConstraint(BoundConstraint constraint, bool contractSelf = false)
-        => (constraint.Subject is { } subject && this.DependentType(subject, unresolvedProjection: false, contractSelf)) ||
-        (constraint.RequiredType is { } required && this.DependentType(required, unresolvedProjection: false, contractSelf)) ||
-        (constraint.Left is { } left && this.DependentConstraint(left, contractSelf)) ||
-        (constraint.Right is { } right && this.DependentConstraint(right, contractSelf));
-
-    // SPEC 6.1.4, 8.3.1: what forming a reference to a Contract judges of its clause `clause`: the reference input condition, the clause's
-    // conditions (requirement precedence splits `and`; `or` and `not` are one condition each) that are not implementation requirements,
-    // conjoined in their order; null when every condition is one. Read by a reference's formation (CheckConstraints); the premise supply's
-    // gate is another contract, a clause that is not closed (DependentConstraint with the Contract's Self, both kinds).
-    private BoundConstraint? ReferenceInputCondition(BoundConstraint clause)
-    {
-        if (clause.Kind != ConstraintKind.And)
-        {
-            return IsImplementationRequirement(clause) ? null : clause;
+            return (RoleColumns[(int)Role(clause, condition)] & column) != 0 ? condition : null;
         }
 
-        var left = this.ReferenceInputCondition(clause.Left!);
-        var right = this.ReferenceInputCondition(clause.Right!);
+        var left = this.RolePart(clause, condition.Left!, column);
+        var right = this.RolePart(clause, condition.Right!, column);
         return left is null || right is null ? left ?? right
-            : ReferenceEquals(left, clause.Left) && ReferenceEquals(right, clause.Right) ? clause : this.InternConstraint(new(ConstraintKind.And, left: left, right: right));
+            : ReferenceEquals(left, condition.Left) && ReferenceEquals(right, condition.Right) ? condition : this.InternConstraint(new(ConstraintKind.And, left: left, right: right));
     }
 
     private ConstraintProof JudgeConstraintAtom(BoundConstraint proposition, BindingScope scope)
@@ -273,7 +227,7 @@ public sealed partial class Binding
                 return ConstraintProof.Unknown;
             }
 
-            return this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, null, out _)
+            return this.IdentityPremiseErrorRead(scope, subject, required) is not null && !this.IdentityRefuted(subject, required, scope, out _)
                 ? ConstraintProof.Unknown : ConstraintProof.Refuted;
         }
 
@@ -319,13 +273,13 @@ public sealed partial class Binding
                 return ConstraintProof.Proven;
             }
 
-            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || HasOpenOrigin(proposition.RequiredType!))
+            if (!TyCtxt.StorageMatches(proposition.RequiredType, signature) || this.HasOpenOrigin(proposition.RequiredType!))
             {
                 // SPEC 8.3.2, 10.7: only a known difference from the required signature, as compatibility compares it (a Never result
                 // fits any; Origins by subtyping, 15.6.1, never a difference, so both sides with every Origin static), refutes; a
                 // stand-in decides an open region's (PerCallCallables).
                 if (TyCtxt.StorageMatches(proposition.RequiredType, signature) ||
-                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, null, out var read))
+                    this.IdentityRefuted(this.types.Erase(this.CompatibleSignature(signature, proposition.RequiredType!)), this.types.Erase(signature), scope, out var read))
                 {
                     return ConstraintProof.Refuted;
                 }
@@ -369,7 +323,7 @@ public sealed partial class Binding
         var levels = PassPart.Interned(this.Library, this.Library.Layer.Constraints, this.constraints);
         if (PassPart.Find(levels, key, out var result) is null)
         {
-            result = new(key, this.ContainsAssociatedProjection(key.Subject) || this.ContainsAssociatedProjection(key.RequiredType) || this.ContainsAssociatedProjection(key.Contract?.Type));
+            result = new(key, this.ContainsAssociatedProjection(key.Subject) || this.ContainsAssociatedProjection(key.RequiredType) || this.ContainsAssociatedProjection(key.Contract?.Type), this.TypeInputs(key));
             levels.Open.Add(key, result);
         }
 
@@ -652,15 +606,20 @@ public sealed partial class Binding
             root = root.Components[0];
         }
 
-        // Only propositions dependent on generic inputs or the conforming Self are premises.
-        // Closed propositions are independently checked declaration obligations.
+        // `input`: which propositions this declaration's environment holds as its own premises, decided by the subject, the declaration
+        // kind and, in a struct or enum, the condition's inputs (Dependence): a generic-input subject, or a projection rooted in a
+        // Parameter or target projection; in a struct or enum, a clause on a subject other than `Self` whose condition reads an input,
+        // Contract arguments included (ReadsInput), assumed in the definition and proven at each use (SPEC 6.1.4), of which only the
+        // supplied part is a premise (`typeInput`, RolePart), a closed conjunct staying a declaration obligation; in a Contract, a `Self`
+        // clause with a table Self requirement. A Contract's other premises come from its own supply (ExpandContractPremises), never
+        // from here. Closed propositions are independently checked declaration obligations.
         // SPEC 8.7.3, 8.7: inside a Contract, `Self is K` for the table's Self requirements and `Self is not ObjectPayload` are
         // Self-dependent implementation requirements: premises for the Contract's own signatures, derived for every Type
         // that the Contract is available for, and obligations of every conformer.
         var contractSelfClause = scope.Owner is ContractKoto && IsSelfConstraint(clause) && IsSelfRequirement(requirement);
+        var typeInput = scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && requirement.ReadsInput;
         var input = symbol is { IsGenericInput: true } || (subject?.Kind == BoundTypeKind.AssociatedProjection && root?.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection);
-        input |= scope.Owner is StructKoto or EnumKoto && !IsSelfConstraint(clause) && this.DependentConstraint(requirement);
-        input |= contractSelfClause;
+        input |= typeInput || contractSelfClause;
         var closedSubject = closedScope && subject is not null && !this.DependentType(subject, unresolvedProjection: false);
         // SPEC 8.2.1 (PLAN G567-a; the owner's O-249 Q2 (a)): a subject whose path writes Type arguments is one only as an associated-Type
         // projection (`D<Z>.Item`), never as a nested Type reached through them (`W<Z>.Inner`). It reads the bound subject's kind, a
@@ -696,7 +655,8 @@ public sealed partial class Binding
             // R7-C3 gate 2: a clause that failed, or holds a recovery, adds its Error fact; the environment writer fails that premise
             // alone (ValidateConstraintEnvironments, FailPremise), so nothing else in the environment reads it.
             var environment = scope.Constraints ??= new();
-            this.AddConstraintFact(environment, requirement, origin: requirement.Kind == ConstraintKind.Error ? clause : null); // its origin (R7-E5 c1)
+            var premise = typeInput && requirement.Kind != ConstraintKind.Error ? this.RolePart(clause, requirement, RoleColumn.Supplied)! : requirement;
+            this.AddConstraintFact(environment, premise, origin: requirement.Kind == ConstraintKind.Error ? clause : null); // its origin (R7-E5 c1)
 
             if (requirement.Kind == ConstraintKind.Error && this.RecordedFailure(clause) != BindingFailure.None)
             {
@@ -806,7 +766,9 @@ public sealed partial class Binding
 
         // R7-C2c2 c2-4b (design R4.12b, J1): a proposition is identified by its normalized complete Types (SPEC 8.3.1), its Contract
         // reference's arguments included (R7-C2c2 c2-5a: a completed projection there is interpreted as in the subject, 8.2.3), each in
-        // its class's form in the proposition's view, so request and facts meet here.
+        // its class's form in the proposition's view, so request and formed facts meet here. Enumerate's row (2) Contract references
+        // are not formed (SupplyOf, normalize off): they meet the formed request through J2 (RowsRefine: IdentityClasses.Same,
+        // R7-C2c3 P4).
         var subject = this.NormalizedForm(constraint.Subject, scope, out completion);
         var required = constraint.RequiredType;
         if (required is not null)
@@ -847,7 +809,17 @@ public sealed partial class Binding
 
     // A proof's Type with its parameter identities substituted and its projections' images formed in the scope (proofParts' query).
     private BoundType NormalizeProofType(BoundType type, BindingScope scope, out Completion completion)
-        => this.NormalizeProofTypeCore(type, scope, this.proofParts.Begin(this.storageVersion), out completion);
+    {
+        var query = this.proofParts.Begin(this.storageVersion);
+        try
+        {
+            return this.NormalizeProofTypeCore(type, scope, query, out completion);
+        }
+        finally
+        {
+            this.proofParts.End(query);
+        }
+    }
 
     private BoundType NormalizeProofPart(BoundType type, BindingScope scope, uint query, out Completion completion)
     {

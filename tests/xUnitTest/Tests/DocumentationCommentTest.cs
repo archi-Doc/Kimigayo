@@ -90,7 +90,7 @@ public class DocumentationCommentTest
 
     // The header starts after the prelude (SPEC 2.3) at its first modifier or its introducer, also after a nested body in the header.
     [Theory]
-    [InlineData("/// d\npublic open struct S\n    public virtual func area(self) -> f64 => 0.0", "public open struct S")]
+    [InlineData("/// d\npublic open struct S\n    public virtual func area(self: objref/Self) -> f64 => 0.0", "public open struct S")]
     [InlineData("group G\n    /// d\n    public unsafe func f() => ()", "public unsafe func f()")]
     [InlineData("group G\n    /// d\n    #Test public func f() => ()", "public func f()")]
     [InlineData("open struct B\n    public virtual func s(self: objref/Self) -> i32 => 1\nstruct D : B\n    /// d\n    override func s(self: objref/Self) -> i32 => 2", "override func s(self: objref/Self) -> i32")]

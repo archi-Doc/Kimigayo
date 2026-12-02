@@ -21,7 +21,7 @@ public sealed partial class Binding
     // binder's winner, BindReference's group of one; never a gathered group's first: N1-13 B3; a function reference to a group holding
     // one is the reference reader's limit), and the Name records the miss that use records (UnresolvedBinding_Kd).
     private bool LacksRequirementSubject(Koto use, BindingSymbol selected)
-        => selected.Declaration is FunctionKoto { IsRequirement: true } && use is not RequirementCalleeKoto && this.ReferenceRequirements(use) is null;
+        => selected.Declaration is FunctionKoto { IsRequirement: true } && this.ReferenceRequirements(use) is null;
 
     private BindingSymbol? RequirementMember(MemberAccessKoto member, BindingScope scope, BoundType type)
     {
@@ -33,15 +33,7 @@ public sealed partial class Binding
         }
 
         var group = this.requirementGroups.Ref(member) ??= this.RentRequirementGroup(); // One group per member access per pass.
-        group.Members.Clear();
-        group.Contracts.Clear();
-        group.Seen.Clear();
-        group.Self = type;
-        group.Active = true;
-        group.Read = null;
-        group.PropertyRequirement = false;
-        group.Properties.Clear();
-        group.PropertyContracts.Clear();
+        group.Begin(type);
         var name = TypeSpelling(member.Right);
         if ((type.Symbol?.SelfOf ?? type.Symbol)?.Contract is { } own)
         {
@@ -198,7 +190,7 @@ public sealed partial class Binding
     {
         if (self is not null)
         {
-            type = this.ContractType(type, scope, self);
+            type = this.ContractType(type, scope, self, normalize: false); // Self alone: the caller's terms come after the one pass.
         }
 
         for (var i = 0; i < InputCount(binder) && i < inputs.Length; i++)
@@ -213,7 +205,7 @@ public sealed partial class Binding
 
         // PLAN G457, G707: the call's substitution in one pass over the callee's and its declaring Type's slots, so a Type argument naming
         // either's own slot or Origin (a call in its own body, a call from another member) keeps the caller's; then normalized in the
-        // caller's terms.
+        // caller's terms, never before (selfcall SF-18: a candidate's Types reach the caller's terms only as images of the one pass).
         var result = this.Substitute(type, SubstitutionOf(binder, declaringType, arguments, lengths, origins, inputs));
         return result is null ? null : this.ContractType(result, scope, self);
     }
@@ -231,17 +223,20 @@ public sealed partial class Binding
     }
 
     /// <summary>The `requirementGroups` family's one accessor (DECISIONS BU-220): a working-state family, the group a member access's
-    /// lookup through requirements fills in its pass (RequirementMember) and the pass's later readers take (FunctionGroups,
-    /// MissingFailure, BindPropertyCall), kept in the member access's module's NodeColumns at its SyntaxId (null for none): a row of an
-    /// earlier pass reads none, so an edit that leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's
-    /// rows are released at its freeze (NodeColumns.Freeze). The groups are the Binding's pool's (requirementPool), which each pass
-    /// rewinds. Its members keep the names its readers use.</summary>
+    /// lookup through requirements fills in its pass (RequirementMember), or the group a pinned requirement callee's creator writes
+    /// (BindSelectedRequirement: the requirement's chain at the bound Contract and Self, its lookup-only Seen, Read,
+    /// PropertyRequirement and Properties empty), and the pass's later readers take (FunctionGroups, MissingFailure, BindPropertyCall),
+    /// kept in the node's module's NodeColumns at its SyntaxId (null for none): a row of an earlier pass reads none, so an edit that
+    /// leaves a member access unlooked-up leaves it no group (PLAN D-942), and the library's rows are released at its freeze
+    /// (NodeColumns.Freeze). A pinned callee never reaches BindFunctionItem or BindFunctionReference (BindCall takes a Resolved callee's
+    /// pinned symbol and never binds it as a value), so their requirement reference is always a member access's. The groups are the
+    /// Binding's pool's (requirementPool), which each pass rewinds. Its members keep the names its readers use.</summary>
     private readonly struct RequirementGroupRows(Binding binding)
     {
-        internal ref RequirementGroup? Ref(MemberAccessKoto member) => ref HirTables.Of(member).Families.RequirementGroups.Ref(member.SyntaxId, binding);
+        internal ref RequirementGroup? Ref(Koto node) => ref HirTables.Of(node).Families.RequirementGroups.Ref(node.SyntaxId, binding);
 
-        internal bool TryGetValue(MemberAccessKoto member, [NotNullWhen(true)] out RequirementGroup? group)
-            => (group = member.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(member.SyntaxId, binding) : null) is not null;
+        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out RequirementGroup? group)
+            => (group = node.SyntaxOwner is { } table ? table.Hir.Families.RequirementGroups.Get(node.SyntaxId, binding) : null) is not null;
     }
 
     internal sealed class RequirementGroup
@@ -266,5 +261,19 @@ public sealed partial class Binding
 
         /// <summary>Gets or sets a value indicating whether a Property requirement matched the name.</summary>
         internal bool PropertyRequirement { get; set; }
+
+        // Starts the group's pass at a use: empty and active at `self` (RequirementMember, BindSelectedRequirement).
+        internal void Begin(BoundType self)
+        {
+            this.Members.Clear();
+            this.Contracts.Clear();
+            this.Seen.Clear();
+            this.Self = self;
+            this.Active = true;
+            this.Read = null;
+            this.PropertyRequirement = false;
+            this.Properties.Clear();
+            this.PropertyContracts.Clear();
+        }
     }
 }

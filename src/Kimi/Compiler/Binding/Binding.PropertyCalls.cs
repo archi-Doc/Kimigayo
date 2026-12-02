@@ -13,8 +13,8 @@ public sealed partial class Binding
     private readonly PropertyUpdateInputRows propertyUpdateInputs;
 
     // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment,
-    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult (UseOf reads the same role from the
-    // parent's HirOp: D-827).
+    // `++` or `--` (an update): a Property use's write role, read by its binding and IsGetterResult, and a target's own operation, read
+    // by UseOf whatever the write's verdict (SPEC 7.7.3; R7-M151).
     internal static bool IsWriteTarget(Koto node, out bool write)
     {
         var target = Grouped(node);
@@ -22,6 +22,10 @@ public sealed partial class Binding
         write = assignment && target.Parent!.Akind == KotoKind.Equals;
         return assignment || target.Parent?.Akind is KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement;
     }
+
+    // SPEC 15.6.4, DECISIONS R4-M154 r2.1: the declaration whose syntax binds a function's Origins and its inputs' Origins, an erased
+    // signature's Binder: an accessor view's BoundAccessor.Binder, else the function.
+    internal static Koto OriginBinder(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Binder ?? function;
 
     // SPEC 11.3: the function a custom accessor executes. A library accessor's is made once, by the library steps
     // (MakeLibraryAccessorFunctions) or an earlier use after its header, and read from then on without a write (census §8 item 1): what
@@ -33,9 +37,18 @@ public sealed partial class Binding
             return made;
         }
 
-        var function = accessor.ExecutionFunction ??= new(accessor);
-        function.RefreshAccessor();
+        var inputs = (accessor.Receiver is null ? AccessorInputs.None : AccessorInputs.Receiver) | (accessor.Input is null ? AccessorInputs.None : AccessorInputs.Input);
+        var function = accessor.ExecutionFunction ??= new(accessor.Declaration!, accessor.Property.Symbol.Name + "." + accessor.Kind, inputs);
+        function.RefreshAccessor(accessor.Declaration!);
+        for (var i = 0; i < function.Parameters.Count; i++)
+        {
+            var type = function.Parameters[i].Type;
+            HirTables.WriteMeaning(type, i == 0 && accessor.Receiver is not null ? accessor.Receiver : accessor.Input);
+            HirTables.WriteState(type, BindingState.Resolved);
+        }
+
         function.BoundSymbol ??= new(function.Name, BindingSymbolKind.Function, function, accessor.Property.Symbol.Scope);
+        HirTables.WriteAccessor(function, accessor);
         function.BoundSymbol.Type = accessor.Result;
         function.BoundSymbol.ReceiverIndex = accessor.Receiver is null ? -1 : 0;
         function.IsRequirement = accessor.Property.Declaration.IsContractRequirement;
@@ -63,9 +76,10 @@ public sealed partial class Binding
     // (Binding.Names), BindPropertyUpdate's two sides, CallsAccessor and DirectAccess.
     private static bool StorageAccess(Koto node, BoundAccessor accessor) => (IsSpecialField(node, out var special) && special.IsConstructor) || accessor.IsStandard;
 
-    // Whether Binding accesses a stored Property's storage directly at a node it did not refuse: the operation's accessor (an update's
-    // `get`), and an update's `set`, are the storage there (StorageAccess); otherwise the access binding binds their calls. Read by the
-    // access binding and by FailedField, for which it is the Field Op's storage fact, not an Op decision.
+    // Whether Binding accesses a stored Property's storage directly at a node (a stored destination its access refuses included,
+    // R7-M151): the operation's accessor (an update's `get`), and an update's `set`, are the storage there (StorageAccess); otherwise
+    // the access binding binds their calls. Read by the access binding and by FailedField, for which it is the Field Op's storage fact,
+    // not an Op decision.
     private static bool DirectAccess(Koto node, BoundProperty property)
     {
         var update = IsWriteTarget(node, out var write) && !write;
@@ -82,8 +96,9 @@ public sealed partial class Binding
     // a Property with a custom `get`, unless it is the synthesized direct storage or the final target of a write or an update whose `set`
     // is standard. That target locates the Field's Place, and the target's own getter is not called for it; an update's read by the
     // getter is a value, which no Place walk takes. A getter result, and every path rooted in it, stays a root (11.5). Read by
-    // NextPathStep, PlaceOriginSource, ElementAccess's path roots and ClosureEffects' owned-part climb; NextPathStep's InlinePart case,
-    // IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on their own (D-827).
+    // NextPathStep, Writes (a getter result offers no Write), PlaceOriginSource, ElementAccess's path roots and ClosureEffects'
+    // owned-part climb; NextPathStep's InlinePart case, IsBarePlace, IsStaticField and TakeJudgment still decide the Field's Place on
+    // their own (D-827).
     private static bool IsGetterResult(Koto node)
         => KotoHelper.UnwrapParentheses(node) is var place && place is not MemberAccessKoto { IsDirectStorage: true } &&
             place.BoundSymbol?.Property is { Getter.IsStandard: false } property && !(property.Setter.IsStandard && IsWriteTarget(place, out _));
@@ -164,7 +179,12 @@ public sealed partial class Binding
         var owner = node.Left.BoundType!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [referent], origin: this.PlaceOrigin(node.Left));
-        if (!this.AdaptInput(node.Left, FixedPattern.Open(type), owner, scope, null, null, out var adapted, out var quality, out var kind, receiver: true))
+        // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
+        var enclosing = this.acquisitionFailure;
+        this.acquisitionFailure = null;
+        var adapts = this.AdaptInput(node.Left, FixedPattern.Open(type), owner, scope, null, null, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
+        this.acquisitionFailure = enclosing;
+        if (!adapts)
         {
             this.FailWrite(node, node);
             return null;
@@ -276,24 +296,38 @@ public sealed partial class Binding
                     return false;
                 }
 
-                if (!this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true))
+                // SPEC 7.3.3, 11.3, 23.1.2 (rule D): the call's receiver row records a denied acquisition once and the call is judged on;
+                // a use that only the accessor's wrongly shaped written receiver rejects rests on that declaration.
+                var enclosing = this.acquisitionFailure;
+                this.acquisitionFailure = null;
+                var adapts = this.AdaptInput(receiver, FixedPattern.Open(required), actual, scope, selection.Path, declaringType, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
+                var refused = this.acquisitionFailure;
+                this.acquisitionFailure = enclosing;
+                if (!adapts || refused is not null)
                 {
-                    if (!this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
+                    if (this.ReceiverRestsOnAccessorShape(node, accessor, receiver, actual, declaringType, null, scope, false))
                     {
-                        this.FailWrite(node, node);
+                        return false;
                     }
 
-                    return false;
+                    if (!adapts)
+                    {
+                        this.FailWrite(node, node);
+                        return false;
+                    }
                 }
 
                 var proof = selection.Path is null ? ConstraintProof.Proven : this.ProjectedReceiverProof(accessor.Property.Symbol, accessor);
-                if (proof != ConstraintProof.Proven)
+                if (refused is { } denial)
+                {
+                    this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
+                }
+                else if (proof != ConstraintProof.Proven)
                 {
                     this.Fail(node, proof == ConstraintProof.Unknown ? BindingFailure.Unsupported : BindingFailure.UnprovenConstraint, proof == ConstraintProof.Unknown);
                     return false;
                 }
-
-                if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
+                else if (this.ObjectCases(actual, scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)
                 {
                     this.Fail(node, BindingFailure.Unsupported, true);
                     return false;
@@ -369,7 +403,7 @@ public sealed partial class Binding
 
                 result = this.SubstituteStoredOrigins(result, accessor.Binder, origins.AsSpan(0, originCount), inputs.AsSpan(0, inputCount));
 
-                call.CallStorage!.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
+                call.CallStorage!.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
                 call.CallStorage.RequirementContract = requirement?.PropertyContracts[0];
                 for (var i = 0; i < count; i++)
                 {
@@ -377,9 +411,11 @@ public sealed partial class Binding
                     rows[i] = new(i, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
                 }
 
+                // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
                 var solution = new SlotSolution
                 {
-                    Binding = this, Call = call, Binder = function, Origins = origins, Inputs = inputs, DeclaringType = declaringType, Rows = rows.AsSpan(0, count),
+                    Binding = this, Call = call, Binder = function, Signature = new(accessor), Origins = origins, Inputs = inputs, DeclaringType = declaringType,
+                    Rows = rows.AsSpan(0, count),
                 };
                 this.JudgeSelectedCall(call, solution, operations.AsSpan(0, count + 1), []);
                 this.RequireResultPremises(function, result, call); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.

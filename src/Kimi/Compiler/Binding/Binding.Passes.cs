@@ -188,17 +188,16 @@ public sealed partial class Binding
     }
 
     // PLAN G949 S1-1 (s11-design 2.3; DECISIONS BU-105 as BU-219 amends it): the library's freeze at the end of its pass, in three phases.
-    // Verify (writes nothing; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is written):
-    // the library pass asked for no rerun (it is the same in every run, so a rerun would ask again), it has no record of any kind (its
-    // issues, derived issues and non-failing records, warnings and lints included: each list is the pass's, which the program pass's
-    // reset empties, so a layer record would be dropped or explained by another pass's tables; a siteless height refusal too: its
-    // at-once report does not survive ReportDiagnostics, which invalidates the Binding partition and re-reports it only while the flag
-    // holds, and the program pass's ResetPass clears the flag, so a library one would be dropped silently; the term goes with the flag's
-    // Transitional, G651 a4. A startup record is never the library pass's: CheckStartup runs after a Final Bind, outside every pass,
-    // over the source modules only; and, from PLAN G949 Stage 2 U2a (C1 (x)), no record in the library module's syntax list), else it
-    // is refused: its records are reported by the per-record steps while its tables stand and kept as typed facts in the layer's
-    // refusal (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false
-    // returned and nothing stamped; its query states are complete (LibraryQueryFault); and every conformance path it made current is
+    // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
+    // written): the library pass asked for no rerun (it is the same in every run, so a rerun would ask again); it publishes no record of
+    // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
+    // Origin records outside them, its derived issues and a siteless height refusal; ReportNonFailingRecords: warnings and lints; no list
+    // is counted beside them. Each is the pass's: the program pass's reset empties the lists and clears the siteless flag, so a layer
+    // record would be dropped or explained by another pass's tables. A startup record is never the library pass's: CheckStartup runs
+    // after a Final Bind, outside every pass, over the source modules only), and, from PLAN G949 Stage 2 U2a (C1 (x)), no record is in
+    // the library module's syntax list; else it is refused: what the steps published is kept as typed facts in the layer's refusal
+    // (LibraryLayer.Refusal; a syntax record stays its module's list's, which the refusal only notes: form (R)), false returned and
+    // nothing stamped; its query states are complete (LibraryQueryFault); and every conformance path it made current is
     // verified, none at its limit (ImplTable.UnsettledPath) and no verification open (the obligation table, ObligationDepth; PLAN G949
     // Stage 2 U3: no reading compilation verifies a frozen path); and the Failed state's census is 0 (F's C2 ruling 318). Stamp (field stores only, each owner its own): every stamp the run made current on a library object or base store turns
     // Frozen, so it reads current in every later pass, but a working-state family's column, which its NodeColumns.Freeze row releases
@@ -214,14 +213,14 @@ public sealed partial class Binding
             throw new InvalidOperationException("The library pass asked for a rerun (InternalInvariant; PLAN G949 S1-1).");
         }
 
+        // The Binding partition holds only this pass's records (BeginBind discarded the semantic ones), so what the steps publish is the
+        // refusal.
         var diagnostics = this.compilation.Diagnostics;
-        var syntax = diagnostics.HasSyntaxRecords(this.Library.Kotonoha);
-        if (this.issues.Count + this.derivedIssues.Count != 0 || this.HasNonFailingRecords || this.sitelessHeightRefusal || syntax)
+        this.ReportFailures(this.issues, this.derivedIssues);
+        this.ReportNonFailingRecords();
+        var records = diagnostics.TakeLocated(DiagnosticPartition.Binding);
+        if (records.Length != 0 || diagnostics.HasSyntaxRecords(this.Library.Kotonoha))
         {
-            // The Binding partition holds only this pass's records (BeginBind discarded the semantic ones), so it is the refusal.
-            this.ReportFailures(this.issues, this.derivedIssues);
-            this.ReportNonFailingRecords();
-            var records = diagnostics.TakeLocated(DiagnosticPartition.Binding);
             this.Library.Layer.Refusal = new(records, diagnostics.FirstSyntaxRecord(this.Library.Kotonoha) ?? records[0]);
             return false;
         }
@@ -286,8 +285,8 @@ public sealed partial class Binding
         if (pass.Library is not null)
         {
             // The library module's place in the pass's set, never which pass runs (RB1): the facts a later pass would otherwise form
-            // lazily on a library object completed (PLAN G949 S1-1, B1: the effect bounds of every Contract the library declares or
-            // references, the scopes' view serials, the local regions' sources, each its owner's step over the pass's own stores).
+            // lazily on a library object completed (PLAN G949 S1-1, B1: the effect bounds of every Contract the library declares, the
+            // scopes' view serials, the local regions' sources, each its owner's step over the pass's own stores).
             this.CompleteEffectBounds();
             this.SettleViewSerials();
             this.CompleteLocalRegions();

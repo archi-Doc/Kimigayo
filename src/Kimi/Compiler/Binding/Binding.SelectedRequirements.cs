@@ -16,8 +16,16 @@ public sealed partial class Binding
         }
 
         var callee = (RequirementCalleeKoto)call.Method;
-        callee.Self = self;
-        callee.Contract = contract;
+        // SPEC 8.4.1, 8.6.4: the pinned callee is a requirement reference (ReferenceRequirements): its group is the requirement's own
+        // chain, as GroupOf enumerates it from the head, each member tried under the bound Contract, at Self.
+        var group = this.requirementGroups.Ref(callee) ??= this.RentRequirementGroup();
+        group.Begin(self);
+        foreach (var member in FunctionGroup.Of(requirement))
+        {
+            group.Members.Add(member);
+            group.Contracts.Add(contract);
+        }
+
         callee.BoundSymbol = requirement;
         callee.BoundType = requirement.Type;
         callee.BindingState = BindingState.Resolved;

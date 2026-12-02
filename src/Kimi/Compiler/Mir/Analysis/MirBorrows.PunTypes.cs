@@ -128,7 +128,9 @@ internal sealed partial class MirBorrows
             return (Extent.None, Extent.Positive);
         }
 
-        var (most, full, open) = (default((Extent Pointer, Extent Fixed)), (Extent.Positive, Extent.Positive), (Extent.Open, Extent.Open));
+        var most = default((Extent Pointer, Extent Fixed));
+        var full = (Extent.Positive, Extent.Positive);
+        var open = (Extent.Open, Extent.Open);
         if (type.Kind is BoundTypeKind.FixedArray or BoundTypeKind.Tuple)
         {
             // By index: a foreach over the interface would allocate an enumerator per call.
@@ -311,12 +313,19 @@ internal sealed partial class MirBorrows
             }
 
             var part = cases.Type(row);
-            result = !raw.Element ? Worse(result, this.Within(place, part, on && raw.Lead)) : Sized(type) switch
+            if (!raw.Element)
             {
-                Extent.Positive => Worse(result, this.Within(place, part, on && this.Step(place, type, -1))),
-                Extent.Open => this.Within(place, part, on: false) == PunWrite.Typed ? result : Worse(result, PunWrite.Undecided),
-                _ => result,
-            };
+                result = Worse(result, this.Within(place, part, on && raw.Lead));
+            }
+            else
+            {
+                result = Sized(type) switch
+                {
+                    Extent.Positive => Worse(result, this.Within(place, part, on && this.Step(place, type, -1))),
+                    Extent.Open => this.Within(place, part, on: false) == PunWrite.Typed ? result : Worse(result, PunWrite.Undecided),
+                    _ => result,
+                };
+            }
         }
 
         this.punRaw.RemoveRange(start, this.punRaw.Count - start);

@@ -40,6 +40,39 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.Equal(0, publish.GetProperty("params").GetProperty("diagnostics").GetArrayLength());
     }
 
+    // DECISIONS R7-M160, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
+    // HirTables.Revoke; after the open, a change to a second text and the change back, each text's diagnostics are a fresh session's.
+    [Fact]
+    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText()
+    {
+        var path = Path.Combine(this.directory, "Hello.kimi");
+        string[] texts = [Broken, "func one() -> i32 => true\n", Broken];
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
+        await client.OpenAsync(path, texts[0]);
+        for (var version = 1; version <= texts.Length; version++)
+        {
+            if (version > 1)
+            {
+                await client.ChangeAsync(path, version, LspTestClient.Full(texts[version - 1]));
+            }
+
+            var publish = (await client.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params");
+            Assert.Equal(version, publish.GetProperty("version").GetInt32());
+            Assert.Equal(await Fresh(texts[version - 1]), publish.GetProperty("diagnostics").ToString());
+        }
+
+        async Task<string> Fresh(string text)
+        {
+            await using var fresh = new LspTestClient();
+            await fresh.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
+            await fresh.OpenAsync(path, text);
+            var diagnostics = (await fresh.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params").GetProperty("diagnostics");
+            Assert.NotEqual(0, diagnostics.GetArrayLength());
+            return diagnostics.ToString();
+        }
+    }
+
     // DECISIONS R5-M180: a document opened under another spelling of its file gets its diagnostics and related locations under that
     // spelling; closed, its list is cleared under that spelling, where the client holds it.
     [Theory]
@@ -254,13 +287,14 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     }
 
     // IMPL 20.6.1 (the Tatara plan's B7b8): the test unit's target is the first product target with a row in the target table, so a
-    // linux-x64 or x86_64-unknown-none project's test unit is checked, and a target without a row leaves none
-    // (TestTargetUnavailable_Kd). Fail-before: the linux-x64 row is TestTargetUnavailable_Kd too (the Windows x64 comparison); the
-    // x86_64-unknown-none row (the Tatara plan's B9g; B9b's membership line, removed with TargetProfile.Staged as planned) recorded the
-    // location-only Unsupported_Kd at the project.
+    // linux-x64 or x86_64-unknown-none project's test unit is checked; a target without a row stays the unit's target, and test
+    // preparation records the location-only Unsupported_Kd at the project, as `kimi test` does (SPEC 23.4, PLAN G1617). Fail-before:
+    // the linux-x64 row was TestTargetUnavailable_Kd too (the Windows x64 comparison); the x86_64-unknown-none row (the Tatara plan's
+    // B9g; B9b's membership line, removed with TargetProfile.Staged as planned) recorded the location-only Unsupported_Kd at the
+    // project; the x86_64-unknown-linux-gnu row (G1617) was TestTargetUnavailable_Kd, logged "(Test): Blocked".
     [Theory]
     [InlineData("x86_64-unknown-linux-musl", null)]
-    [InlineData("x86_64-unknown-linux-gnu", "TestTargetUnavailable_Kd")]
+    [InlineData("x86_64-unknown-linux-gnu", "Unsupported_Kd")]
     [InlineData("x86_64-unknown-none", null)]
     public async Task ATestUnitTakesATargetWithARow(string target, string? code)
     {
@@ -277,17 +311,67 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
         var diagnostics = await client.PublishAsync(project);
         Assert.Contains(diagnostics.EnumerateArray(), x => x.GetProperty("code").GetString() == code);
+        Assert.Contains(client.Received, x => LspTestClient.IsLog(x, $"{project} (Test {target}): Blocked"));
     }
 
-    [Fact]
-    public async Task SeveralTargetsWithoutTheHostAskForASelection()
+    // SPEC 23.4, IMPL 20.3 and 20.6.1 (PLAN G1617): a Test unit is test preparation of its target, the session's or the first product
+    // target, as `kimi test --Target` is: a target the project does not configure is the selection's ProjectPreparationFailed_Kd, sent
+    // once with the Product unit's equal record, and a configured target without a row is the location-only Unsupported_Kd, at the
+    // project or the implicit source (targets null), an Application given its startup body (SPEC 22.4.1) so that only the Test unit
+    // records. The shutdown response follows every publication the Test unit's adoption made.
+    // Fail-before: each Test unit was TestTargetUnavailable_Kd, logged "(Test): Blocked".
+    [Theory]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", "\"x86_64-pc-windows-msvc\"", "ProjectPreparationFailed_Kd", "The selected target is not configured in this project.")]
+    [InlineData("\"allTargets\":true", "\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"", "Unsupported_Kd", null)]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", null, "Unsupported_Kd", null)]
+    [InlineData("\"target\":\"x86_64-unknown-linux-gnu\"", "\"x86_64-pc-windows-msvc\", \"x86_64-unknown-linux-gnu\"", "Unsupported_Kd", null)]
+    public async Task ATestUnitIsTestPreparationOfItsTarget(string settings, string? targets, string code, string? note)
     {
-        var project = this.WriteProject("App", ("main.kimi", Valid), "Targets={\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"}");
+        var source = Valid + (targets is null ? "::Kimi.Console.writeLine(\"Hello\")\n" : string.Empty) + "#Test\nfunc check()\n    $expect(true)\n";
+        var owner = targets is null ? this.PathOf("Hello.kimi") : this.WriteProject("App", ("main.kimi", source), $"Targets={{{targets}}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,{settings}}}");
+        await client.OpenAsync(targets is null ? owner : this.PathOf("App", "main.kimi"), source);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{owner} (Test"));
+        Assert.Equal($"{owner} (Test x86_64-unknown-linux-gnu): Blocked", log.GetProperty("params").GetProperty("message").GetString());
+
+        await client.RequestAsync("shutdown");
+        var publication = Assert.Single(client.Received, x => LspTestClient.IsPublish(x, LspTestClient.Uri(owner)));
+        var record = Assert.Single(publication.GetProperty("params").GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal(code, record.GetProperty("code").GetString());
+        var message = record.GetProperty("message").GetString();
+        if (note is null)
+        {
+            Assert.DoesNotContain("\nnote: ", message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.EndsWith("\nnote: " + note, message, StringComparison.Ordinal);
+        }
+    }
+
+    // SPEC 23.4, IMPL 20.3 (PLAN G1364): without a session target, a project's Product unit takes the project's sole target, the host's
+    // among several, and otherwise is checked as `kimi check` without --Target: the selection's ProjectPreparationFailed_Kd record (no
+    // target configured, or several without the host's). Fail-before: TargetSelectionRequired_Kd for both, without a note.
+    [Theory]
+    [InlineData("\"x86_64-unknown-linux-gnu\"", null)]
+    [InlineData("", "At least one compilation target must be configured.")]
+    [InlineData("\"x86_64-unknown-linux-gnu\", \"aarch64-unknown-linux-gnu\"", "One of the configured targets must be selected.")]
+    public async Task AProductUnitTakesTheProjectsSelection(string targets, string? note)
+    {
+        var project = this.WriteProject("App", ("main.kimi", Valid), $"Targets={{{targets}}}");
         await using var client = new LspTestClient();
         await client.InitializeAsync();
         await client.OpenAsync(this.PathOf("App", "main.kimi"), Valid);
+        if (note is null)
+        {
+            await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product x86_64-unknown-linux-gnu): Completed"));
+            return;
+        }
+
         var diagnostics = await client.PublishAsync(project);
-        Assert.Equal("TargetSelectionRequired_Kd", diagnostics[0].GetProperty("code").GetString());
+        var record = Assert.Single(diagnostics.EnumerateArray(), static x => x.GetProperty("code").GetString() == "ProjectPreparationFailed_Kd");
+        Assert.EndsWith("\nnote: " + note, record.GetProperty("message").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

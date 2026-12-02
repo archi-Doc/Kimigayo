@@ -1,8 +1,9 @@
 # One fixture owns its optimization-level results: each level's build, read from its pair's record (test-scalars.ps1's kimi tatara
 # sessions built them), and its executable's run; workers share only the run context. A build whose record is not linked is a failure,
-# whatever stopped it (its text is in the session's log); a missing input, a pair with no record (its line was not attempted)
-# or missing evidence is incomplete verification. Process outcomes are already classified by their owner; this worker never interprets
-# exception messages.
+# whatever stopped it (its text is in the session's log). A linked build runs only when the parent verified its file (the build's
+# executableSha256, which the run key also reads: the file had the hash its record names, IMPL 20.3.2); a missing input, a pair with
+# no record (its line was not attempted), an unverified linked build or missing evidence is incomplete verification. Process outcomes
+# are already classified by their owner; this worker never interprets exception messages.
 [CmdletBinding()]
 param([IO.FileInfo] $Fixture, [hashtable] $Context)
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,10 @@ try {
             $result.builds.Add([pscustomobject]@{ level = $build.level; manifest = $build.manifest; recordStatus = $record.status; log = $build.log })
             "build $($build.level): $($record.status); $($build.manifest); session log $($build.log)"
             if ($record.status -cne 'linked') { return }
+            if ($null -eq $build.executableSha256) {
+                Add-KimiFixtureProblem $result 'build' ([InvalidOperationException]::new("$($record.executable) does not have the hash its record names; see $($build.log)"))
+                return
+            }
             $target = Join-Path (Split-Path -Parent $build.record) ([IO.Path]::GetFileNameWithoutExtension($record.executable))
             $execution = Invoke-KimiFixtureProcess $target @{
                 stdout = $expected; stderr = $expectedError; exit = $exit; observationMilliseconds = $observation

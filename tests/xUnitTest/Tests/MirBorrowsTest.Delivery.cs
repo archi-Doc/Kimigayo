@@ -5,28 +5,20 @@ using Xunit;
 
 namespace XunitTest;
 
-/// <summary>A5 at a body's delivery (SPEC 6.3.4, 16.2.2, 15.6.3, 5.2.1 condition 3; DECISIONS R4-M156): a Return delivers local 0 to its
-/// caller, which uses it, so local 0's holder is live after the Return and every reader of a live holder counts the delivered value: a
-/// constructor's Field borrow it still carries is a Loan conflict at the Return, and a pointer it carries formed through its own step the
-/// own-step Warning.</summary>
+/// <summary>A5 at a body's delivery (SPEC 6.3.4, 16.2.2, 15.6.3; DECISIONS R4-M156): a Return delivers local 0 to its caller, which uses
+/// it, so local 0's holder is live after the Return and every reader of a live holder counts the delivered value: a constructor's Field
+/// borrow it still carries is a Loan conflict at the Return.</summary>
 public sealed partial class MirBorrowsTest
 {
-    // The delivery shapes: a guard with a `drop`, a holder of an object with a raw pointer, and the calls the constructors make.
+    // The delivery shapes: a guard with a `drop`, and the calls the constructors make.
     private const string DeliveryShapes = """
         struct Watch {w}
             public let r: ref/Cel during w
             public init(r: ref/Cel during w) => self.r = r
             drop => ()
-        struct Keep2
-            public var h: obj/Cell
-            public var q: raw/i32
-            public init(h: obj/Cell)
-                self.h = h@move
-                self.q = null
         group Del
             public func keepCel(slot: uniq/(ref/Cel during a), v: ref/Cel during a) => slot@follow = v
             public func seeCel(c: ref/Cel) => ()
-            public func usePtr(p: raw/i32) => ()
 
         """;
 
@@ -178,46 +170,6 @@ public sealed partial class MirBorrowsTest
                         self.view = r
                     drop
                         self.view = self.u@follow@ref
-
-                """));
-
-    // SPEC 5.2.1 condition 3 (DECISIONS R4-M156): the delivery ends the receiver as the constructor's holder, an ancestor of an owning value
-    // with no dereference between them, so a pointer formed through that value's own step and carried by the delivered value warns at the
-    // Return (delivered), as at an ordinary function's `return k` (ADepartureOfTheOwnerWarns), also where its Field was reset first, since a
-    // part write ends nothing the holder carries (reset; an ordinary Move warns there too, resetMoved); a pointer used only in the
-    // constructor does not (localPointer).
-    [Fact]
-    public void APointerTheDeliveredReceiverCarriesWarnsAtTheReturn()
-        => Assert.Equal(
-            ["init: self.h = hDelivered@move", "init: self.h = hReset@move", "resetMoved: k"],
-            this.Warnings(AnchorShapes + DeliveryShapes + """
-                struct Delivered
-                    public var h: obj/Cell
-                    public var q: raw/i32
-                    public init(hDelivered: obj/Cell)
-                        self.h = hDelivered@move
-                        self.q = self.h@follow.x@raw
-                struct Reset
-                    public var h: obj/Cell
-                    public var q: raw/i32
-                    public init(hReset: obj/Cell)
-                        self.h = hReset@move
-                        self.q = self.h@follow.x@raw
-                        self.q = null
-                struct LocalPointer
-                    public var h: obj/Cell
-                    public var q: raw/i32
-                    public init(hLocal: obj/Cell)
-                        self.h = hLocal@move
-                        let p = self.h@follow.x@raw
-                        Del.usePtr(p)
-                        self.q = null
-                func resetMoved()
-                    var k = Keep2.init(Kimi.Intrinsics.makeObj<Cell>(Cell.init()))
-                    k.q = k.h@follow.x@raw
-                    k.q = null
-                    let m = k@move
-                    usep(m.q)
 
                 """));
 

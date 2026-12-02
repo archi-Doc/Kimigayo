@@ -92,6 +92,12 @@ public sealed partial class Kotonoha
     [IgnoreMember]
     internal IReadOnlyList<DiagnosticKey>? OmittedDeclarations => this.omittedDeclarations;
 
+    /// <summary>Gets the marker of this module's first directive outside excluded syntax whose selection did not complete because a
+    /// Condition is an Error only through parts the syntax depth limit cut (IMPL 21.3.2, SPEC 19.3): its Compilation analyzes no
+    /// semantic check (<see cref="Compilation.RestsOnSelection"/>). Its writer is the directive selection (Parser.Directives).</summary>
+    [IgnoreMember]
+    internal CompileTimeSwitchKoto? RestingSelection => this.restingSelection;
+
     /// <summary>Gets the base of this module's logical source names (IMPL 20.1): its project's directory, normalized; for a
     /// module without a <see cref="Url"/> (the root) and a project without a directory, the current directory its compilation
     /// captured when created; empty for a module whose <see cref="Url"/> is not a full path (library, <c>$abort</c>, tests).
@@ -153,9 +159,10 @@ public sealed partial class Kotonoha
         this.nameFailures = null;
     }
 
-    /// <summary>Checks this module's source names (IMPL 20.1) and reports each independent failure (SPEC 23.1.2): every name not in NFC,
-    /// and every group of names equal under simple case folding, twins included, as one failure naming the whole group; a name not in
-    /// NFC joins no group. Memoized with the names and emptied when a document is recorded, so a repeated check allocates nothing.</summary>
+    /// <summary>Checks this module's source names (IMPL 20.1) and reports each independent failure (SPEC 23.1.2): every name not in NFC
+    /// (one that is not well-formed UTF-16 named by its position in logical declaration order), and every group of names equal under
+    /// simple case folding, twins included, as one failure naming the whole group; a name not in NFC joins no group. Memoized with the
+    /// names and emptied when a document is recorded, so a repeated check allocates nothing.</summary>
     /// <returns>The failures, as project preparation notes naming this module, in document order; empty when the names are valid.</returns>
     internal IReadOnlyList<string> CheckNames()
     {
@@ -165,12 +172,15 @@ public sealed partial class Kotonoha
             List<string>? failures = null;
             var first = new Dictionary<string, string>(this.sourceDocuments.Count, Helper.UnicodeNameHelper.SimpleCaseFolding);
             Dictionary<string, List<string>>? groups = null;
-            foreach (var document in this.sourceDocuments)
+            for (var index = 0; index < this.sourceDocuments.Count; index++)
             {
-                var name = this.LogicalName(document);
+                var name = this.LogicalName(this.sourceDocuments[index]);
                 if (!Helper.UnicodeNameHelper.IsNfc(name))
                 {
-                    (failures ??= []).Add($"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1).");
+                    // IMPL 20.1: an ill-formed name is named by its position, never echoed: no writer can encode it.
+                    (failures ??= []).Add(Helper.UnicodeNameHelper.IsWellFormed(name) ?
+                        $"Module '{this.Name}': source name '{name}' is not in Unicode Normalization Form C (IMPL 20.1)." :
+                        $"Module '{this.Name}': the name of source {index + 1} in logical declaration order is not well-formed UTF-16; logical names must be in Unicode Normalization Form C (IMPL 20.1).");
                 }
                 else if (!first.TryAdd(name, name))
                 {
@@ -219,6 +229,9 @@ public sealed partial class Kotonoha
 
     [IgnoreMember]
     private List<DiagnosticKey>? omittedDeclarations;
+
+    [IgnoreMember]
+    private CompileTimeSwitchKoto? restingSelection;
 
     /// <summary>Gets optional source-backed documentation, including generated source parses.</summary>
     [IgnoreMember]
@@ -312,6 +325,7 @@ public sealed partial class Kotonoha
         this.Syntax = new();
         this.GeneratedFunction = null;
         this.documentationSources = null;
+        this.restingSelection = null;
 
         if (this.sourceFormat != 1 || this.sourceLanguageVersion != Compilation.CurrentLanguageVersion ||
             this.sourceCompilerVersion != Compilation.CompilerVersion)
@@ -408,6 +422,11 @@ public sealed partial class Kotonoha
     /// <param name="cause">The key of the syntax Error.</param>
     internal void RecordOmission(DiagnosticKey cause)
         => (this.omittedDeclarations ??= []).Add(cause);
+
+    /// <summary>Records a directive whose selection did not complete because of a cut Condition; the first one is kept.</summary>
+    /// <param name="marker">The directive's marker.</param>
+    internal void RecordRestingSelection(CompileTimeSwitchKoto marker)
+        => this.restingSelection ??= marker;
 
     /// <summary>Adds executable top-level syntax to the generated function.</summary>
     /// <param name="codeContext">The parsing context that produced the syntax.</param>

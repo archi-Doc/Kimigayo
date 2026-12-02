@@ -1747,6 +1747,324 @@ public sealed partial class MirBorrowsTest
                 a = 2
                 return k
             """,
+        ["mvViewTwo"] = """
+            func mvViewTwo() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvReborrowElem"] = """
+            func mvReborrowElem() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                return x
+            """,
+        ["mvViewExcl"] = """
+            func mvViewExcl() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                let e = (rr@follow)[2]@uniq
+                e@follow = 1
+                return x
+            """,
+        ["mvViewExclBad"] = """
+            func mvViewExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let e = (rr@follow)[2]@uniq
+                let x = s[0]
+                e@follow = 1
+                return x
+            """,
+        ["mvArrayWrite"] = """
+            func mvArrayWrite() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                values[1] = 5
+                return x + values[1]
+            """,
+        ["mvElemRefBad"] = """
+            func mvElemRefBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let q = (rr@follow)[0]@ref
+                let x: i32 = q@follow
+                values[1] = 5
+                return x + values[1]
+            """,
+        ["mvViewThree"] = """
+            func mvViewThree() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let s = (rrr@follow@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvViewThreeExclBad"] = """
+            func mvViewThreeExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let s = (rrr@follow@follow)[0..2]
+                let e = (rrr@follow@follow)[2]@uniq
+                let x = s[0]
+                e@follow = 1
+                return x
+            """,
+        ["mvPathDirect"] = """
+            func mvPathDirect() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let x: i32 = rr@follow@follow
+                v = 5
+                return x + v
+            """,
+        ["mvReborrowRetBad"] = """
+            func mvReborrowRetBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x: i32 = a
+                return x
+            """,
+        ["mvReborrowUseBad"] = """
+            func mvReborrowUseBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x: i32 = a
+                v = 5
+                return x + v
+            """,
+        ["mvReborrowThreeBad"] = """
+            func mvReborrowThreeBad() -> i32
+                var v: i32 = 1
+                var r = v@uniq
+                var rr = r@uniq
+                let rrr = rr@uniq
+                let a = rrr@follow@follow@follow@ref
+                let x: i32 = a
+                v = 5
+                return x + v
+            """,
+        ["mvFieldArray"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvFieldArray() -> i32
+                var v: i32 = 1
+                var w = W.init(r: v@ref)
+                var p = w@uniq
+                let pp = p@uniq
+                let x = pp@follow@follow.a[0]
+                v = 5
+                return x + v
+            """,
+        ["mvFieldFixedBad"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: [2 of i32] = [2 of 1]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvFieldFixedBad() -> i32
+                var v: i32 = 1
+                var w = W.init(r: v@ref)
+                var p = w@uniq
+                let pp = p@uniq
+                let x = pp@follow@follow.a[0]
+                v = 5
+                return x + v
+            """,
+        ["mvRefElemsBad"] = """
+            func mvRefElemsBad() -> i32
+                var v: i32 = 1
+                var refs: Array<ref/i32> = [v@ref]
+                var r = refs@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..1]
+                let e = s[0]
+                v = 5
+                let y = e@follow
+                return 0
+            """,
+        ["mvMixedView"] = """
+            func mvMixedView() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@ref
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                return x
+            """,
+        ["mvMixedViewBad"] = """
+            func mvMixedViewBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@ref
+                let s = (rr@follow)[0..2]
+                r[2] = 7
+                let x = s[0]
+                return x
+            """,
+        ["mvParamWrite"] = """
+            func mvParamWrite(values: uniq/Array<i32>) -> i32
+                var r = values@follow@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..2]
+                let x = s[0]
+                values[1] = 5
+                return x
+            """,
+        ["mvParamElemRefBad"] = """
+            func mvParamElemRefBad(values: uniq/Array<i32>) -> i32
+                var r = values@follow@uniq
+                let rr = r@uniq
+                let q = (rr@follow)[0]@ref
+                let x: i32 = q@follow
+                values[1] = 5
+                return x
+            """,
+        ["mvClosure"] = """
+            func mvClosure() -> i32
+                let f = func () -> i32
+                    var values: Array<i32> = [1, 2, 3]
+                    var r = values@uniq
+                    let rr = r@uniq
+                    let s = (rr@follow)[0..2]
+                    let x = s[0]
+                    return x
+                return f()
+            """,
+        ["mvClosureElemRefBad"] = """
+            func mvClosureElemRefBad() -> i32
+                let f = func () -> i32
+                    var values: Array<i32> = [1, 2, 3]
+                    var r = values@uniq
+                    let rr = r@uniq
+                    let q = (rr@follow)[0]@ref
+                    let x: i32 = q@follow
+                    return x
+                return f()
+            """,
+        ["mvAccessor"] = """
+            struct B
+                public var a: Array<i32> = [1, 2, 3]
+                public init() => ()
+                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+            func mvAccessor() -> i32
+                var b = B.init()
+                var r = b@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow.items()@follow@ref
+                let x = a[0]
+                return x
+            """,
+        ["mvAccessorElemRefBad"] = """
+            struct B
+                public var a: Array<i32> = [1, 2, 3]
+                public init() => ()
+                public func items(self: ref/Self) -> ref/Array<i32> during self => self.a@ref
+            func mvAccessorElemRefBad() -> i32
+                var b = B.init()
+                var r = b@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow.items()
+                let e = a[0]@ref
+                let x: i32 = e@follow
+                return x
+            """,
+        ["mvDefaultArg"] = """
+            func mvPick(s: ref/Array<i32>, y: i32 = s[0]) -> i32 => y
+            func mvDefaultArg() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = mvPick(a)
+                return x
+            """,
+        ["mvDefaultArgExclBad"] = """
+            func mvPick(s: ref/Array<i32>, y: i32 = s[0]) -> i32 => y
+            func mvDefaultArgExclBad() -> i32
+                var values: Array<i32> = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let e = (rr@follow)[2]@uniq
+                let x = mvPick(a)
+                e@follow = 1
+                return x
+            """,
+        ["mvHolderElem"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderElem() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].a[1]
+                v = 5
+                return x + v
+            """,
+        ["mvHolderFieldBad"] = """
+            struct W {s}
+                public let r: ref/i32 during s
+                public var a: Array<i32> = [1, 2]
+                public var n: i32 = 2
+                public init(r: ref/i32 during s)
+                    self.r = r
+            func mvHolderFieldBad() -> i32
+                var v: i32 = 1
+                var ws = [W.init(r: v@ref)]
+                let x = ws[0].n
+                v = 5
+                return x + v
+            """,
+        ["mvTupleElemPartBad"] = """
+            func mvTupleElemPartBad() -> i32
+                var v: i32 = 1
+                var pairs: Array<(i32, ref/i32)> = [(1, v@ref)]
+                var r = pairs@uniq
+                let rr = r@uniq
+                let s = (rr@follow)[0..1]
+                let x: i32 = s[0].0
+                v = 5
+                return x + v
+            """,
+        ["mvFixedReborrowBad"] = """
+            func mvFixedReborrowBad() -> i32
+                var values: [3 of i32] = [1, 2, 3]
+                var r = values@uniq
+                let rr = r@uniq
+                let a = rr@follow@follow@ref
+                let x = a[0]
+                return x
+            """,
         ["rvDerefPlainOk"] = """
             struct KI
                 public var v: i32 = 0
@@ -3684,6 +4002,675 @@ public sealed partial class MirBorrowsTest
                 kk = 2
                 return n
             """,
+        ["vLaterMixed"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vLaterMixed() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(b@uniq)
+                let rr = res@uniq
+                rr@follow = res2@move
+                res2 = .Err(w)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["iLaterMixed"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func iLaterMixed() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(b@uniq)
+                let rr = res@uniq
+                var i: i32 = 0
+                while i < 2
+                    rr@follow = res2@move
+                    res2 = .Err(w)
+                    i = i + 1
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["vEarlierMixed"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vEarlierMixed() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var c: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(c@uniq)
+                res2 = .Err(w)
+                res2 = mk(b@uniq)
+                let rr = res@uniq
+                rr@follow = res2@move
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["iEarlierMixed"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func iEarlierMixed() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var c: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(c@uniq)
+                res2 = .Err(w)
+                let rr = res@uniq
+                rr@follow = res2@move
+                res2 = mk(b@uniq)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["vLaterMixedDirect"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vLaterMixedDirect() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(b@uniq)
+                res = res2@move
+                res2 = .Err(w)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["iLaterMixedDirect"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func iLaterMixedDirect() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(b@uniq)
+                var i: i32 = 0
+                while i < 2
+                    res = res2@move
+                    res2 = .Err(w)
+                    i = i + 1
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["vRefillOk"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vRefillOk() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                res = .Err(w)
+                res = mk(b@uniq)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["iRefillBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func iRefillBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                res = mk(b@uniq)
+                res = .Err(w)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["vLaterWholeOk"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vLaterWholeOk() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var res = mk(a@uniq)
+                var k: u64 = 0
+                match res@move
+                    .Ok(_) => k = 0
+                    .Err(let e) => k = e
+                res = .Err(w)
+                a = 2
+                kk = 2
+                return k
+            """,
+        ["iEarlierWholeBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func iEarlierWholeBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var res = mk(a@uniq)
+                var k: u64 = 0
+                res = .Err(w)
+                match res@move
+                    .Ok(_) => k = 0
+                    .Err(let e) => k = e
+                a = 2
+                kk = 2
+                return k
+            """,
+        ["wrapLaterPartOk"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func wrapLaterPartOk() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                let k = w.r@follow
+                w.r = s.n@ref
+                a = 2
+                return k
+            """,
+        ["wrapEarlierPartBad"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func wrapEarlierPartBad() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                w.r = s.n@ref
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["vArgRefillOk"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vArgRefillOk(p: Result<uniq/i32 during o, u64>) -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = p@move
+                res = mk(a@uniq)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["vBranchOtherPath"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func vBranchOtherPath(c: bool) -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var res = mk(a@uniq)
+                if c
+                    res = .Err(w)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        let k = e
+                        return 0
+            """,
+        ["tPartWholeOk"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tPartWholeOk() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                w.r = s.n@ref
+                w = s.wrap()
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["tWholePartBad"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tWholePartBad() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                w = s.wrap()
+                w.r = s.n@ref
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["tPartMoveBad"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tPartMoveBad() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                var v = s.wrap()
+                v.r = s.n@ref
+                w = v@move
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["tPartRefillMoveOk"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tPartRefillMoveOk() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                var v = s.wrap()
+                v.r = s.n@ref
+                v = s.wrap()
+                w = v@move
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["tCallPartRefillOk"] = """
+            func idr(x: ref/i32) -> ref/i32 during x => x
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tCallPartRefillOk() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w = s.wrap()
+                w.r = idr(s.n@ref)
+                w = s.wrap()
+                let k = w.r@follow
+                a = 2
+                return k
+            """,
+        ["tCallPartKeepsBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func errOf(x: uniq/i32, v: u64) -> Result<uniq/i32, u64> => .Err(v)
+            struct RV {s}
+                public var p: Result<uniq/i32 during s, u64>
+                public init(p: Result<uniq/i32 during s, u64>)
+                    self.p = p@move
+            func mkv(x: uniq/i32) -> RV during x => RV.init(p: .Ok(x))
+            func tCallPartKeepsBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var v = mkv(a@uniq)
+                v.p = errOf(b@uniq, w)
+                match v.p@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["tKeepsBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func errOf(x: uniq/i32, v: u64) -> Result<uniq/i32, u64> => .Err(v)
+            func tKeepsBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                res = errOf(b@uniq, w)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["tKeepsRefillOk"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func errOf(x: uniq/i32, v: u64) -> Result<uniq/i32, u64> => .Err(v)
+            func tKeepsRefillOk() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = errOf(b@uniq, w)
+                res = mk(a@uniq)
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["tThroughDirectBad"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tThroughDirectBad() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w1 = s.wrap()
+                var w2 = s.wrap()
+                w2.r = s.n@ref
+                let rw = w1@uniq
+                rw@follow = w2@move
+                let k = w1.r@follow
+                a = 2
+                return k
+            """,
+        ["tThroughDirectRefillOk"] = """
+            struct WV {s}
+                public var r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+            struct RS {s}
+                public let r: ref/i32 during s
+                public let n: i32
+                public init(r: ref/i32 during s, n: i32)
+                    self.r = r
+                    self.n = n
+                public func wrap(self: ref/Self) -> WV during self => WV.init(r: self.n@ref, n: 0)
+            func tThroughDirectRefillOk() -> i32
+                var a: i32 = 1
+                let s = RS.init(r: a@ref, n: 3)
+                var w1 = s.wrap()
+                var w2 = s.wrap()
+                w2.r = s.n@ref
+                w2 = s.wrap()
+                let rw = w1@uniq
+                rw@follow = w2@move
+                let k = w1.r@follow
+                a = 2
+                return k
+            """,
+        ["tWriteSourceMoveBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func put(dst: uniq/Result<uniq/i32 during s, u64>, v: u64) => ()
+            func tWriteSourceMoveBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                var res2 = mk(b@uniq)
+                put(res2@uniq, w)
+                res = res2@move
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
+        ["tLoopScopeBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func tLoopScopeBad() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res2 = mk(b@uniq)
+                var out: u64 = 0
+                var i: i32 = 0
+                while i < 2
+                    var res = res2@move
+                    res2 = .Err(w)
+                    match res@move
+                        .Ok(_) => out = 0
+                        .Err(let e) => out = e
+                    i = i + 1
+                a = 2
+                b = 2
+                kk = 2
+                return out
+            """,
+        ["tLoopScopeOk"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func tLoopScopeOk() -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res2 = mk(b@uniq)
+                var out: u64 = 0
+                var i: i32 = 0
+                while i < 2
+                    var res = res2@move
+                    match res@move
+                        .Ok(_) => out = 0
+                        .Err(let e) => out = e
+                    res2 = .Err(w)
+                    res2 = mk(b@uniq)
+                    i = i + 1
+                a = 2
+                b = 2
+                kk = 2
+                return out
+            """,
+        ["tArgThroughBad"] = """
+            func keep(slot: raw/(raw/u8), value: raw/u8) => ()
+            func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)
+            func tArgThroughBad(p: Result<uniq/i32 during o, u64>) -> u64
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: u64 = 3
+                keep(w@raw@raw/(raw/u8), spare)
+                var a: i32 = 0
+                var b: i32 = 0
+                var res = mk(a@uniq)
+                let rr = res@uniq
+                rr@follow = p@move
+                match res@move
+                    .Ok(_) => return 0
+                    .Err(let e)
+                        a = 2
+                        b = 2
+                        kk = 2
+                        return e
+            """,
     };
 
     // The coverage table's rows (a5v-u6-state.md), by exposure.
@@ -3836,6 +4823,42 @@ public sealed partial class MirBorrowsTest
     [InlineData("wrapDirect", "")] // V by O-437 (b): the same without a local, `s.wrap().r@follow`
     [InlineData("wrapMixedBad", "wrapMixedBad: a = 2")] // I (O-364 (a)): on the path through the `if`, w.r is `s.n@ref`, a reference the body forms, so w holds a value no call returned
     [InlineData("wrapHopBad", "wrapHopBad: a = 2")] // I (O-437 (b): a reference the body forms keeps O-364 (a)): q reborrows w.r
+    // The referent bound at a conformance index's element (MV1, PLAN G1694): an index expression reads the referent of the reference
+    // `index` returns, the call's own result read directly (SPEC 4.7.1), so an element of a Type that holds no Loan carries none of the
+    // Loans of what that reference reaches (15.6's bound and its `v[0]` example). The start covers any root: an Array or view element of
+    // a Loan-free Type that a Loan-carrying holder holds, a plain local's (mvHolderElem) as well as one through a stored view or Reborrow.
+    // An element whose Type holds a Loan, a part of it included, and a Borrow the body forms of the element keep O-364 (a); a fixed
+    // array's element is a built-in projection (4.7.1), not a call's referent. Fail-before: each V row and the record lists of
+    // mvViewExclBad, mvViewThreeExclBad, mvMixedViewBad and mvDefaultArgExclBad.
+    [InlineData("mvViewTwo", "")] // V (4.7.1, 15.6's bound): `s[0]` of a view stored through two `uniq` layers carries nothing
+    [InlineData("mvReborrowElem", "")] // V (4.7.1, 15.6's bound): `a[0]` of a stored Reborrow, met before the Reborrow's Deref
+    [InlineData("mvViewExcl", "")] // V: s is not used after the exclusive element borrow
+    [InlineData("mvViewExclBad", "mvViewExclBad: (rr@follow)[2]@uniq")] // I (4.8.4, 15.6.2): the exclusive element borrow while s, which Loans the whole Array, is used after it; x carries nothing
+    [InlineData("mvArrayWrite", "")] // V (4.7.1, 15.6's bound): x carries nothing, so the Array's write meets no live Loan
+    [InlineData("mvElemRefBad", "mvElemRefBad: values[1]; mvElemRefBad: values[1] = 5; mvElemRefBad: values[1]; mvElemRefBad: x + values[1]")] // I (15.6, O-364 (a)): q is a Borrow the body forms through index's reference, so x carries r's uniq Loan on values
+    [InlineData("mvViewThree", "")] // V (4.7.1, 15.6's bound): a view through three layers, returned past values' end
+    [InlineData("mvViewThreeExclBad", "mvViewThreeExclBad: (rrr@follow@follow)[2]@uniq")] // I (4.8.4, 15.6.2): mvViewExclBad through three layers
+    [InlineData("mvPathDirect", "")] // V (15.6): the direct path reads through r's value, which reaches v alone
+    [InlineData("mvReborrowRetBad", "mvReborrowRetBad: var v: i32 = 1")] // I by SPEC 15.6 as written (the owner's O-619 (a)): a, a Reborrow the body forms, reaches r, which carries the uniq Loan on v
+    [InlineData("mvReborrowUseBad", "mvReborrowUseBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same used after v = 5
+    [InlineData("mvReborrowThreeBad", "mvReborrowThreeBad: v = 5")] // I by SPEC 15.6 as written (the owner's O-619 (a)): the same through three layers
+    [InlineData("mvFieldArray", "")] // V (4.7.1, 15.6's bound): an `Array<i32>` Field's element beside a reference Field
+    [InlineData("mvFieldFixedBad", "mvFieldFixedBad: v = 5")] // I (4.7.1: a fixed array's element is a built-in projection, no call): x carries w's shared Loan on v
+    [InlineData("mvRefElemsBad", "mvRefElemsBad: v = 5")] // I (15.6): an `Array<ref/i32>` element keeps its Loan, its Type holding one
+    [InlineData("mvMixedView", "")] // V (4.7.1, 15.6's bound): a view through a shared layer over an exclusive one
+    [InlineData("mvMixedViewBad", "mvMixedViewBad: r[2] = 7")] // I (4.8.4): a write through r while s, which Loans the whole Array, is used after it
+    [InlineData("mvParamWrite", "")] // V (4.7.1, 15.6's bound): the write through the parameter meets no live Loan
+    [InlineData("mvParamElemRefBad", "mvParamElemRefBad: values[1]; mvParamElemRefBad: values[1] = 5")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow over a parameter's referent
+    [InlineData("mvClosure", "")] // V (4.7.1, 15.6's bound) in a Closure's body
+    [InlineData("mvClosureElemRefBad", ": var values: Array<i32> = [1, 2, 3]")] // I (15.6, O-364 (a)): mvElemRefBad's Borrow in a Closure's body
+    [InlineData("mvAccessor", "")] // V (4.7.1, 15.6's bound): `a[0]` of a Reborrow of an accessor's result
+    [InlineData("mvAccessorElemRefBad", "mvAccessorElemRefBad: var b = B.init()")] // I (15.6, O-364 (a)): a Borrow the body forms of the accessor result's element
+    [InlineData("mvDefaultArg", "")] // V (7.2.3, 4.7.1, 15.6's bound): the default `s[0]` evaluated at the call
+    [InlineData("mvDefaultArgExclBad", "mvDefaultArgExclBad: (rr@follow)[2]@uniq")] // I (15.6.2): the exclusive element borrow through rr while a is used after it
+    [InlineData("mvHolderElem", "")] // V (4.7.1, 15.6's bound): `ws[0].a[1]` of a plain local, the inner `index`'s referent an `i32` read directly
+    [InlineData("mvHolderFieldBad", "mvHolderFieldBad: v = 5")] // I (O-364 (a)): `ws[0].n`, the element W holds a Loan, so its Field carries ws's shared Loan on v
+    [InlineData("mvTupleElemPartBad", "mvTupleElemPartBad: v = 5")] // I (15.6): the element `(i32, ref/i32)` holds a Loan, so its Loan-free part `.0` keeps it; the start tests the element's Type, not the part's
+    [InlineData("mvFixedReborrowBad", "mvFixedReborrowBad: var values: [3 of i32] = [1, 2, 3]")] // I by SPEC 15.6 as written (the owner's O-619 (a); 4.7.1: a fixed array's element is a built-in projection): mvReborrowElem's fixed-array twin, x carries r's uniq Loan on values
     [InlineData("rvDerefPlainOk", "")] // V, the control: r reaches x only, which carries nothing
     [InlineData("rvCopyUseBad", "rvCopyUseBad: kk = 2")] // I, the Copy by assignment into an initialized local: d carries w0's Loans and is read after (15.6 Holders' Copy sentence)
     [InlineData("rvPutROk", "")] // V, a Scalar argument the builder spills into a temporary before a borrow argument; d is not used after
@@ -3900,7 +4923,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("caseWriteR2LaterBad", "caseWriteR2LaterBad: kk = 2")] // I (O-364 (a)); kk = 2 since C-370's landing (G935's rule R): the write slot keeps the value written, though w is overwritten after the call
     [InlineData("caseWriteR2ExposedBad", "caseWriteR2ExposedBad: kk = 2")] // I; kk = 2 since C-370's landing (G935's rule R): put writes through an exposed reference local, so every exposed local is written (Written's lost argument)
     [InlineData("caseWriteR2ExposedUseOk", "")] // V by O-383 (b), the cost the owner's O-383 (b) accepted (R4-M220 approximation (1)): the same with e used after a = 2; the lost argument's targets keep their bound
-    [InlineData("caseWriteR2BindUseOk", "")] // V: e's address taken, so no store of Flowing reads the bounded payload; Mixing runs before the slots are numbered where a call writes (MirBorrows.Holders' WriteSourced), so res keeps its write slot (a = 2 with G935's rule R while a later Mixing mixed res)
+    [InlineData("caseWriteR2BindUseOk", "")] // V: e's address taken, so no store of Flowing reads the bounded payload; Mixing runs before the slots are numbered (MirBorrows.Holders' Holders), so res keeps its write slot (a = 2 with G935's rule R while Mixing ran after the slots were numbered)
     [InlineData("rvResPartBad", "")] // V by O-383 (b), the cost the owner's O-383 (b) accepted: a Loan-free Case payload is bounded by its Case's Type, though it may hold a Loan-free part of an argument whose Type holds a Loan (15.6.4); accepted on every build
     [InlineData("rvResPartMixedBad", "rvResPartMixedBad: kk = 2")] // I (O-364 (a): the holder is also stored by the body, so no call's result only); kk = 2 since C-370's landing (G935's retention), the control of rvResPartBad
     [InlineData("rvResTupBad", "")] // V by O-383 (b), the same through a Tuple holding the reference and the u64 by value; accepted on every build
@@ -3920,7 +4943,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("cpyIntoBuiltBad", "cpyIntoBuiltBad: kk = 2")] // I (O-364 (a): res a value the body built), the control of cpyIntoD
     [InlineData("xchgOldD", "")] // V by O-383 (b): exchange's old contents hold w, which a raw store made carry r's Loan, in the Err payload
     [InlineData("xchgOldMixedBad", "xchgOldMixedBad: kk = 2")] // I (O-364 (a)), the control of xchgOldD
-    [InlineData("rvwRefillOk", "")] // V (15.6 Holders: a holder completely replaced no longer carries its old value's Loans): res refilled by a new call's result after put's write clears its write slot (MirBorrows.Holders' Rewrite; the review's B2)
+    [InlineData("rvwRefillOk", "")] // V (15.6 Holders: a holder completely replaced no longer carries its old value's Loans): res refilled by a new call's result after put's write clears its write slot (MirBorrows.Flow's Store; the review's B2)
     [InlineData("rvwRefillBad", "rvwRefillBad: kk = 2")] // I; kk = 2 since C-370's landing (G935's rule R): put writes the refilled res again
     [InlineData("caseWriteR2BindBad", "caseWriteR2BindBad: kk = 2")] // I; kk = 2 since C-370's landing (G935's rule R), through the same path
     // A store of the body through a borrow or raw Deref (G1093, R4-M250; SPEC 15.6 l. 547-548): a write through a reference adds
@@ -3960,6 +4983,38 @@ public sealed partial class MirBorrowsTest
     [InlineData("vRefOwnLoan", "")] // V (15.6 l. 548, 15.6.3): n reads a's and z's contents through h, which carry no Loan
     [InlineData("rwh", "rwh: kk = 2")] // I (15.6 l. 548, a reference the body forms): the body's Tuple (w@uniq, 2) stored through tt replaces the call's reference part
     [InlineData("rwhv", "")] // V: the same with a Loan-free z
+    // A store of the body is Φ_B in its holder's write slot, direct or through a Deref (G1446; SPEC 15.6 l. 547-548, 15.1.1, 7): a whole
+    // store completely replaces the holder's value, so a value the body stores before a refill or after the read does not decide the
+    // read. Each V row rests on the owner's O-383 (b) (the Case bound) or O-437 (b) (the referent bound); labels from SPEC before any
+    // run (artifacts/units/g1446 probes.txt and review-design-twins.txt).
+    [InlineData("vLaterMixed", "")] // V (l. 548; O-383 (b)): the value written through rr is mk(b)'s result; res2's later value is never read
+    [InlineData("iLaterMixed", "iLaterMixed: a = 2; iLaterMixed: b = 2; iLaterMixed: kk = 2")] // I: on the second iteration res receives the body's .Err(w) (l. 548, 547)
+    [InlineData("vEarlierMixed", "")] // V (l. 547; O-383 (b)): res2 completely replaced by mk(b)'s result before the Move through rr
+    [InlineData("iEarlierMixed", "iEarlierMixed: a = 2; iEarlierMixed: kk = 2")] // I: res receives the body's .Err(w) through rr (itConstStore's reason)
+    [InlineData("vLaterMixedDirect", "")] // V (l. 547; O-383 (b)): res completely replaced by mk(b)'s result Moved whole
+    [InlineData("iLaterMixedDirect", "iLaterMixedDirect: a = 2; iLaterMixedDirect: b = 2; iLaterMixedDirect: kk = 2")] // I: on the second iteration res holds the body's .Err(w); a and b by A5's holder-level join, counted (DECISIONS Q13)
+    [InlineData("vRefillOk", "")] // V (l. 547; O-383 (b)): the body's .Err(w) completely replaced by mk(b)'s result
+    [InlineData("iRefillBad", "iRefillBad: kk = 2")] // I: the body's .Err(w) last; e carries kk's Loan
+    [InlineData("vLaterWholeOk", "")] // V (O-383 (b)): at the read res holds mk(a)'s result only; the body's store comes after it
+    [InlineData("iEarlierWholeBad", "iEarlierWholeBad: kk = 2")] // I: the body's .Err(w) before the read; k carries kk's Loan
+    [InlineData("wrapLaterPartOk", "")] // V (O-437 (b)): the referent bound at the read; the part store comes after it
+    [InlineData("wrapEarlierPartBad", "wrapEarlierPartBad: a = 2")] // I (l. 548): k reads through a reference the body formed (wrapMixedBad without its `if`)
+    [InlineData("vArgRefillOk", "")] // V (l. 547, SPEC 7; O-383 (b)): the argument's value Moved once, then completely replaced by mk(a)'s result
+    [InlineData("vBranchOtherPath", "vBranchOtherPath: a = 2")] // V (15.6's Case bound read per path, O-550 (a)): rejected, A5 joins the write slots before the bounds (PLAN G1508)
+    [InlineData("tPartWholeOk", "")] // V (15.6 Holders; O-437 (b)): the whole store replaces w after the part store
+    [InlineData("tWholePartBad", "tWholePartBad: a = 2")] // I: the part store after the refill; k reads through a reference the body formed
+    [InlineData("tPartRefillMoveOk", "")] // V (O-437 (b); the whole Move, O-383 (b)): v refilled by wrap before its Move into w
+    [InlineData("tPartMoveBad", "tPartMoveBad: a = 2")] // I: w receives v's value, whose r the body formed
+    [InlineData("tCallPartRefillOk", "")] // V (O-437 (b)): the Call into a part, then a whole refill by wrap
+    [InlineData("tCallPartKeepsBad", "tCallPartKeepsBad: a = 2; tCallPartKeepsBad: b = 2; tCallPartKeepsBad: kk = 2")] // I (15.6.4): writing v.p ends none of v's Loans; errOf's Err payload keeps w's value; a and b counted (Q13)
+    [InlineData("tKeepsRefillOk", "")] // V (O-383 (b)): the KeepsSourced value completely replaced by mk(a)'s result before the read
+    [InlineData("tKeepsBad", "tKeepsBad: b = 2; tKeepsBad: kk = 2")] // I (15.6.4): errOf's Err payload keeps w's value; b counted (Q13; R4-M220 approximation (1))
+    [InlineData("tThroughDirectRefillOk", "")] // V (l. 548; O-437 (b)): w2 refilled by wrap before it is stored through rw; w1 holds only wrap's results
+    [InlineData("tThroughDirectBad", "tThroughDirectBad: a = 2")] // I (l. 548): w1 receives w2's value, whose r the body formed
+    [InlineData("tLoopScopeOk", "")] // V (l. 547; O-383 (b)): res2 completely replaced by mk(b)'s result before the back edge
+    [InlineData("tLoopScopeBad", "tLoopScopeBad: b = 2; tLoopScopeBad: kk = 2")] // I: the second iteration's res holds .Err(w); b by the loop head's join, counted (Q13)
+    [InlineData("tWriteSourceMoveBad", "tWriteSourceMoveBad: kk = 2")] // I (15.6.4): put may store w's value in res2, whose slot res's whole Move copies (V control: vRefillOk)
+    [InlineData("tArgThroughBad", "tArgThroughBad: a = 2")] // I (O-383 (b) bounds the body's own calls' results): res holds the caller's value, stored through rr (V control: vArgRefillOk)
     public void AValueReadFromAHolderCarriesItsLoansWhateverItsType(string form, string expected)
     {
         var c = MirBuildTest.Compile(ExposedShapes + FlowForms[form] + "\npublic func main() => ()\n");
@@ -3996,6 +5051,20 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
     }
 
+    // The referent bound at a conformance index's element (MirBorrows.Values' Sources, MirSteps.Called; MV1) ends each walk at the
+    // element: N views and N Reborrows stored through two `uniq` layers, each read by an index into a local returned past the Array's
+    // end (N = 16, 32, 64; valid by SPEC 4.7.1 and 15.6's bound at every N, which Measured asserts).
+    [Fact]
+    public void AnElementReadThroughStoredViewsIsBoundedInLinearWork()
+    {
+        const string Head = "func shape() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n" +
+            "    var x: i32 = 0\n«N:    let s{0} = (rr@follow)[0..2]\n    x = s{0}[0]\n    let a{0} = rr@follow@follow@ref\n    x = a{0}[0]\n»" +
+            "    return x\npublic func main() => ()\n";
+        long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0)).Work)];
+        output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
+    }
+
     // A read that reaches a write slot keeps its answer like any other follow (MirBorrows.Values' Sources): N calls writing one result
     // holder, a shared reference stored N more times with its Err payload's reference, then N Copies through it (N = 16, 32, 64; valid
     // by the owner's O-383 (b) at every N, which Measured asserts). The writes are write sources only where Binding retains the
@@ -4016,7 +5085,7 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
     }
 
-    // A store of the body through a reference into a call's result holder (MirBorrows.Holders' StoredThrough, R4-M250) is followed in
+    // A store of the body through a reference into a call's result holder (MirBorrows.Holders' WriteStored, R4-M250) is followed in
     // work linear in the body: N stores through one exclusive reference into a call's result holder, then N whole Moves of it, each
     // into a local that takes a write slot (a written local's Moves spread it), then the last one's Err payload Moved out, which carries
     // a's Loan and is not used after (N = 16, 32, 64; valid at every N, which Measured asserts).
@@ -4028,6 +5097,38 @@ public sealed partial class MirBorrowsTest
         const string Tail = "@move\n        .Ok(_) => return 0\n        .Err(let e)\n            let k = e\n            return 0\n" +
             "public func main() => ()\n";
         long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0) + $"    match r{n}" + Tail).Work)];
+        output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
+    }
+
+    // A call's result Moved whole through N locals, each refilled with the body's own value after its Move (MirBorrows.Holders'
+    // returned and write slots; MirBorrows.Flow's Store, direct path): N + 1 write slots, 2N direct stores, then the last one's Err
+    // payload returned past the lender's write (N = 16, 32, 64; valid by the owner's O-383 (b) and SPEC 15.6 l. 547 at every N,
+    // which Measured asserts).
+    [Fact]
+    public void ALocalRefilledAfterItsMoveStaysBoundedInLinearWork()
+    {
+        const string Head = "func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)\nfunc shape() -> u64\n    var a: i32 = 0\n" +
+            "    var r0 = mk(a@uniq)\n«N:    var r{1} = r{0}@move\n    r{0} = .Err(5)\n»";
+        const string Tail = "@move\n        .Ok(_) => return 0\n        .Err(let e)\n            a = 2\n            return e\n" +
+            "public func main() => ()\n";
+        long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0) + $"    match r{n}" + Tail).Work)];
+        output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
+    }
+
+    // A call's result refilled N times, by the body's own value and then by a call, in one local (MirBorrows.Holders' returned, written
+    // and WriteStored; MirBorrows.Flow's Store, direct path at a returning Call): one write slot, 2N + 1 direct stores, N + 1 of them returning
+    // Calls, then the last call's Err payload returned past the lender's write (N = 16, 32, 64; valid by the owner's O-383 (b) and SPEC 15.6
+    // l. 547 at every N, which Measured asserts).
+    [Fact]
+    public void ALocalRefilledByACallStaysBoundedInLinearWork()
+    {
+        const string Head = "func mk(x: uniq/i32) -> Result<uniq/i32, u64> => .Ok(x)\nfunc shape() -> u64\n    var a: i32 = 0\n" +
+            "    var r = mk(a@uniq)\n«N:    r = .Err(5)\n    r = mk(a@uniq)\n»";
+        const string Tail = "@move\n        .Ok(_) => return 0\n        .Err(let e)\n            a = 2\n            return e\n" +
+            "public func main() => ()\n";
+        long[] work = [.. new[] { 16, 32, 64 }.Select(n => Measured(Expand(Head, n, 0) + "    match r" + Tail).Work)];
         output.WriteLine($"N 16, 32, 64: work {string.Join(", ", work)}");
         Assert.True(Grows(work, 3), $"work {string.Join(", ", work)}");
     }

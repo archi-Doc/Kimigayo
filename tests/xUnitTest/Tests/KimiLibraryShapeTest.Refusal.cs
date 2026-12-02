@@ -104,6 +104,20 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(2, published.Length);
     }
 
+    // B's freeze diagnosis (class 1; raw-c freeze-diagnosis.md): a library whose only record is SPEC 5.7's Origin record at a Resolved
+    // node (RecordResolvedOrigin, published only by ReportOutsideIssues) is refused with it at its location; it was frozen and the record
+    // dropped. Unstated: a value with no stated raw Origin written into a `during self` layer (L2's item 1, Formatting.kimi:395-396);
+    // holder: a write of a `during self` layer's Place through no dereference outside its holder's constructors and drop.
+    [Theory]
+    [InlineData("public struct ZUnstated\n    var data: raw/u8 during self\n    public init() => self.data = null\n    public func grow(self: uniq/Self)\n        let memory = Raw.allocate<u8>(1)\n        self.data = memory\n", "memory\n")]
+    [InlineData("public struct ZHeld\n    public var data: raw/u8 during self\n    public init() => self.data = null\npublic group ZHolds\n    public func put() -> ZHeld\n        var held = ZHeld.init()\n        held.data = Raw.allocate<u8>(1)\n        return held@move\n", "held.data = Raw.allocate<u8>(1)\n")]
+    public void ALibraryWhoseOnlyRecordIsAResolvedOriginRecordIsRefusedWithIt(string library, string at)
+    {
+        var record = Assert.Single(RefusedLibrary(library).Library.Layer.Refusal!.Records);
+        Assert.Equal(Kimi.DiagnosticCode.UnsatisfiedOriginRelation_Kd, record.Code);
+        Assert.Equal(new SourceSpan(library.LastIndexOf(at, StringComparison.Ordinal), at.Length - 1), record.Span);
+    }
+
     // s6c2 and h2 (PLAN G949 Stage 2 U3; ruling 15): two compilations given one refused library each run no pass (the library table and
     // every level of its layer keep their counts: a refused library is never sealed, so an intern would write the shared layer), leave
     // no result, and publish the refusal in their own records, each record once, and the same again after a second Bind.

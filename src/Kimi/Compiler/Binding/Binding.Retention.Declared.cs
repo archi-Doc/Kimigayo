@@ -110,7 +110,15 @@ public sealed partial class Binding
     private BoundType? Viewed(BoundType? declared, out bool past)
     {
         past = false;
-        return this.Viewed(declared, 0, this.viewedParts.Begin(this.storageVersion), ref past);
+        var query = this.viewedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.Viewed(declared, 0, query, ref past);
+        }
+        finally
+        {
+            this.viewedParts.End(query);
+        }
     }
 
     private BoundType? Viewed(BoundType? declared, int depth, uint query, ref bool past)
@@ -170,7 +178,7 @@ public sealed partial class Binding
             return null;
         }
 
-        var reference = entry.Step is HoldStep.Shared or HoldStep.Exclusive && (entry.Flags & HoldFlags.Raw) == 0;
+        var reference = entry.IsReference;
         if (Hides(declared))
         {
             return reference || this.HiddenLayer(declared, entry) ? null : declared;

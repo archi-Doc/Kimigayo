@@ -64,13 +64,13 @@ internal sealed partial class MirBuilder
         this.CloseScope(scope);
     }
 
-    // SPEC 15.1.6: the Subject acquired once into its Subject Place, at its plan's borrow (a bare Place borrowed in place), else at its
-    // own Type, none for a Subject of no Type (KnownType, PLAN G1073): a failed Subject, whose Patterns are resting leaves with no access
-    // and whose guards read nothing of it (Guard), or a use of a failed getter Binding kept as the Subject (G492-a (iii) and D-823), whose
-    // patterns' accesses are the validator's findings (PLAN G1076's open issue), never a fault.
+    // SPEC 15.1.6: the Subject acquired once into its Subject Place, at its plan's borrow (a bare Place borrowed in place), else at the
+    // Type its binding read (BoundMatch.SubjectType), which a late rest of the expression leaves, as a local keeps its Type over a
+    // late-rested initializer: the value is then derived (Assign, rule W). None for a Subject that failed at binding, whose Patterns are
+    // resting leaves with no access and whose guards read nothing of it (Guard).
     private MirPlace HoldSubject(BoundMatch plan, Koto expression)
     {
-        var subject = this.Hold(plan.SubjectBorrow ?? KnownType(expression), expression, MirLocalRole.Subject);
+        var subject = this.Hold(plan.SubjectBorrow ?? plan.SubjectType, expression, MirLocalRole.Subject);
         this.Assign(subject, expression);
         return this.Made(subject);
     }
@@ -207,7 +207,7 @@ internal sealed partial class MirBuilder
                 var adjust = HirTables.AdjustOf(binding);
                 var place = this.selected[start + i];
                 var mutable = Binding.Reassignable(symbol);
-                var local = this.Live(this.body.AddLocal(new(type, MirLocalKind.Var, this.Info(binding, local: true), mutable, symbol.Name)), this.lexical);
+                var local = this.Live(this.body.AddLocal(compilation.Types, new(type, MirLocalKind.Var, this.Info(binding, local: true), mutable, symbol.Name)), this.lexical);
                 var value = adjust.Acquire == HirAcquire.Failed ? MirOperand.Move(this.Opaque(binding, type))
                     : this.Acquire(adjust, place, type, input: false, binding, new(local));
                 this.Use(new(local), value, binding);

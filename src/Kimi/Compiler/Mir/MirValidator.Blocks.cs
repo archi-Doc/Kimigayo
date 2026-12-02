@@ -239,7 +239,8 @@ internal sealed partial class MirValidator
             var sites = caseSites.Count;
             switch (statement.Kind)
             {
-                case MirStatementKind.StorageLive or MirStatementKind.StorageDead when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp):
+                case MirStatementKind.StorageLive when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp):
+                case MirStatementKind.StorageDead when local.Kind is not (MirLocalKind.Var or MirLocalKind.Temp or MirLocalKind.Arg):
                     this.Report(MirViolation.StorageLocal);
                     break;
                 // An EndBorrow ends the Loans a reference local holds; a local of no Type (PLAN G1073: the stand-in of a lend of a Place

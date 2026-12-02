@@ -244,12 +244,13 @@ public sealed partial class Binding
             this.start = facts.Count;
         }
 
-        // CheckTypeUse's root: also one FitPart per part outside every Callable comparison, appended to `parts`, which the root truncates.
-        internal RelationWalk(Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<FitPart> parts)
+        // CheckTypeUse's root: also one FitPart per part outside every Callable comparison, appended to `parts`, which the root truncates;
+        // `partQuery` is its query of enteredParts, which its reader begins and ends (CheckTypeUseParts).
+        internal RelationWalk(Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<FitPart> parts, uint partQuery)
             : this(owner, binding, use, facts)
         {
             this.parts = parts;
-            this.partQuery = binding.enteredParts.Begin(binding.storageVersion);
+            this.partQuery = partQuery;
         }
 
         // The first failure of the walk's last false answer.
@@ -285,7 +286,16 @@ public sealed partial class Binding
         {
             if (!this.formed)
             {
+                // The root's call: the walk's query of fittingParts (Intake) ends with it; a walk is fitted once.
                 (actual, expected) = this.Intake(actual, expected);
+                try
+                {
+                    return this.Fits(actual, expected, invariant, skipOrigin, instance);
+                }
+                finally
+                {
+                    this.owner.fittingParts.End(this.fitQuery);
+                }
             }
 
             if (this.parts is not { } parts || instance.Expected is not null || this.Discharged(actual, expected))
@@ -352,7 +362,7 @@ public sealed partial class Binding
             var inferredLength = expected.Kind == BoundTypeKind.FixedArray && expected.Length < 0;
             var openLength = actual.LengthExpression is { ContainsOpenSlot: true } || expected.LengthExpression is { ContainsOpenSlot: true };
             var same = actual.Kind == expected.Kind && actual.Semantics == expected.Semantics && ReferenceEquals(actual.Symbol, expected.Symbol) &&
-                ReferenceEquals(actual.InstanceContext, expected.InstanceContext) && actual.LengthArguments.AsSpan().SequenceEqual(expected.LengthArguments) &&
+                this.owner.types.SameContext(actual, expected) && actual.LengthArguments.AsSpan().SequenceEqual(expected.LengthArguments) &&
                 (inferredLength || openLength || (actual.Length == expected.Length && ReferenceEquals(actual.LengthExpression, expected.LengthExpression))) &&
                 actual.Components.Count == expected.Components.Count && actual.OriginArguments.Count == expected.OriginArguments.Count;
             this.metOpenSlot |= same && openLength && !ReferenceEquals(actual.LengthExpression, expected.LengthExpression);
@@ -441,10 +451,11 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < actual.OriginArguments.Count; i++)
+            var (actualParts, expectedParts) = (this.owner.PartsOf(actual), this.owner.PartsOf(expected));
+            for (var i = 0; i < actualParts.Origins.Count; i++)
             {
-                var a = actual.OriginArguments[i];
-                var b = expected.OriginArguments[i];
+                var a = actualParts.Origins[i];
+                var b = expectedParts.Origins[i];
                 if (ReferenceEquals(a, b) || structural)
                 {
                     continue;
@@ -487,28 +498,16 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < actual.Components.Count; i++)
+            for (var i = 0; i < actualParts.Types.Count; i++)
             {
-                var a = actual.Components[i];
-                var b = expected.Components[i];
-                if (actual.Kind == BoundTypeKind.Constructed && actual.Symbol?.Schema is { } schema)
-                {
-                    var variance = schema.GenericSlots[i].OriginVariance;
-                    var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
-                    if (both || variance == OriginVariance.Covariant ? !this.Fits(a, b, both, instance: instance) : !this.Fits(b, a, instance: instance))
-                    {
-                        holds = false;
-                        if (!this.Goes(instance))
-                        {
-                            this.components = this.components.Within(i);
-                            return false;
-                        }
-                    }
+                var a = actualParts.Types[i];
+                var b = expectedParts.Types[i];
 
-                    continue;
-                }
-
-                if (!this.Fits(a, b, invariant || IsInvariantLayer(actual, this.binding, this.use, instance), instance: instance))
+                // SPEC 15.3.5: a part's variance is PartVariance's, the canonical table, read in this walk's relation context (`use`,
+                // `instance`); an Open mark's parts are never walked (Relate stops on it) (B's rulings (m), (z15)).
+                var variance = this.owner.PartVariance(actual, i, this.binding, this.use, instance);
+                var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
+                if (both || variance == OriginVariance.Covariant ? !this.Fits(a, b, both, instance: instance) : !this.Fits(b, a, instance: instance))
                 {
                     holds = false;
                     if (!this.Goes(instance))
@@ -583,7 +582,7 @@ public sealed partial class Binding
         }
 
         private readonly bool OriginFits(BoundOrigin a, BoundOrigin b, in CallableInstance instance, ulong condition = 0)
-            => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.binding, this.use, condition) :
+            => instance.Actual is not null ? InstanceOutlives(a, b, instance, this.owner, this.binding, this.use, condition) :
                 this.binding is null ? OriginOutlives(a, b) : this.binding.FitOrigin(a, b, this.use!, instance, condition);
 
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits

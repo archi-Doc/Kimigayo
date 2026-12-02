@@ -18,23 +18,56 @@ internal static partial class NativeToolchain
     // evicted, one per distinct staged input per process. A build of an input already kept reads no archive and no stored facts.
     internal static readonly ConcurrentDictionary<string, LinkInput> LinkInputs = new(StringComparer.Ordinal);
 
-    // A project's native build. A build reads no toolchain root and no LlvmBin: the options --ToolchainRoot and --LlvmBin (B6b4), a
-    // project's LlvmBin and a link manifest's toolchain member (B6b5) are errors, and Kimi reads KIMI_TOOLCHAIN_ROOT nowhere (B6b3)
-    // (Tatara designs A4 §2.1, B6b1).
+    // build --Native's failure kind: its last line's (BuildForCaller, Relay).
+    private const string Failure = "Failure";
+
+    // A project's native build, in a process whose Tatara is alive (IMPL 20.3.2, Fatal errors; PLAN G1411, DECISIONS T-M69): this one
+    // until one of its calls returned 2 (Tatara.FirstRefusal; tatara.h: every later call returns 2), then a fresh compiler process per
+    // build (InFreshProcess). The build whose call returned 2 failed as itself and is never retried. A build reads no toolchain root
+    // and no LlvmBin: the options --ToolchainRoot and --LlvmBin (B6b4), a project's LlvmBin and a link manifest's toolchain member
+    // (B6b5) are errors, and Kimi reads KIMI_TOOLCHAIN_ROOT nowhere (B6b3) (Tatara designs A4 §2.1, B6b1).
     internal static async Task Build(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
+        if (Tatara.FirstRefusal() is not null)
+        {
+            await InFreshProcess(project, paths, report, cancellationToken);
+            return;
+        }
+
         using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(paths.Manifest, cancellationToken));
         var row = ValidateManifest(document.RootElement);
         new NativeBuild(project, row, paths, document.RootElement, project.Directory, project.ProjectFile.Optimization, report, cancellationToken).Run();
     }
 
+    // build --Native <Name.link.json> <input> (IMPL 20.3.2, Fatal errors; started only by InFreshProcess): the native build of a pair
+    // that its caller generated and whose record's lock its caller holds. It takes no lock and runs Build on this process's fresh
+    // Tatara, with the pair's paths named as BuildManifest names them (IMPL 20.3.2: the files of OutputPath Name.ll); its manifest is
+    // full (BuildCommand, Solution.FullPath). Its standard output carries only its reports, each one line [severity, message]
+    // (JsonArray's text, which escapes every non-ASCII character), and on failure the last line [Failure, message]. Returns 0, or 1
+    // after a failure.
+    internal static async Task<int> BuildForCaller(Project project, string manifest, CancellationToken cancellationToken)
+    {
+        static void Write(string kind, string message) => Console.Out.WriteLine(new JsonArray(kind, message).ToJsonString());
+        try
+        {
+            using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest, cancellationToken));
+            var paths = ArtifactPaths.Create(ArtifactPaths.IrOf(manifest), project.ProjectFile.Optimization, ValidateManifest(document.RootElement));
+            await Build(project, paths, (severity, message) => Write(severity.ToString(), message), cancellationToken);
+            return 0;
+        }
+        catch (Exception ex) when (IsToolchainFailure(ex))
+        {
+            Write(Failure, ex.Message);
+            return 1;
+        }
+    }
+
     // Both CLI entry points consume the same checked artifact pair and native pipeline. A standalone
     // manifest carries expanded user-library assertions; no project reload or compiler initialization is needed. It builds the pair as
     // emit writes it: every path is named from the manifest's own name (ArtifactPaths), so its IR is the Name.ll beside it (CheckPair).
-    // It holds its record's lock (Begin) from its first write to its end.
+    // It holds its record's lock (Begin) from its first write to its end. The path is full (its command made it so, Solution.FullPath).
     internal static async Task BuildManifest(string path, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        path = Path.GetFullPath(path);
         var ir = ArtifactPaths.IrOf(path);
         using var output = await Begin(ArtifactPaths.RecordOf(ir), report, cancellationToken);
         using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, cancellationToken));
@@ -215,6 +248,91 @@ internal static partial class NativeToolchain
         return facts.Sha256 == sha256 ? LinkInput.Read(Tatara.Facts(facts.Inspection)) : throw new InvalidDataException($"The compiler's {subject} facts do not describe its bytes.");
     }
 
+    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): Kimi.exe beside this assembly, as tatara.dll is (IMPL
+    // 20.3.2: PATH is never searched; in tests this process is the test host, so not Environment.ProcessPath), a JobProcess (DECISIONS
+    // T-M12) running build --Native (BuildForCaller) in this process's directory under this caller's lock. It ends with this build: at
+    // the cancellation (killed, its exit awaited, the cancellation rethrown) and when this process ends (kill-on-close); its hidden
+    // console leaves Ctrl+C to this process. Its reports reach report in order after its exit; its failure is rethrown as the
+    // toolchain's IOException with its message, which the caller renders once, as an in-process failure. A start's failure is
+    // JobProcess's (a toolchain failure); any other exit, or a line outside the form, is an InvalidOperationException (a fault).
+    private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
+    {
+        using var child = new JobProcess(Path.Combine(AppContext.BaseDirectory, "Kimi.exe"), ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
+        using var stdout = new StreamReader(child.Stdout);
+        using var stderr = new StreamReader(child.Stderr);
+        var output = stdout.ReadToEndAsync(CancellationToken.None);
+        var errors = stderr.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await child.Exited.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            child.Kill();
+            await child.Exited;
+            await Task.WhenAll((Task)output, errors).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+
+        child.Kill(); // The descendants it left end with the build, as RunExecutable's do.
+        var text = await output;
+        var all = text + await errors;
+        string? failure = null;
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var (severity, message) = Relay(line, all);
+            if (failure is not null)
+            {
+                throw new InvalidOperationException("The native build's child process wrote after its failure: " + all);
+            }
+
+            if (severity is { } reported)
+            {
+                report(reported, message);
+            }
+            else
+            {
+                failure = message;
+            }
+        }
+
+        switch (child.ExitCode)
+        {
+            case 0 when failure is null:
+                return;
+            case 1 when failure is not null:
+                throw new IOException(failure);
+            default:
+                throw new InvalidOperationException($"The native build's child process exited with {child.ExitCode}: {all}");
+        }
+    }
+
+    // One line of build --Native's output: a JSON array of two strings [kind, message], the kind a DiagnosticSeverity's name (a report)
+    // or Failure (null: the build's failure).
+    private static (DiagnosticSeverity? Severity, string Message) Relay(string line, string output)
+    {
+        try
+        {
+            if (JsonNode.Parse(line) is JsonArray and [JsonValue kind, JsonValue message] && kind.TryGetValue(out string? name) && message.TryGetValue(out string? text))
+            {
+                if (name == Failure)
+                {
+                    return (null, text);
+                }
+
+                if (Enum.TryParse<DiagnosticSeverity>(name, out var severity))
+                {
+                    return (severity, text);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        throw new InvalidOperationException("The native build's child process broke its output's form: " + output);
+    }
+
     // IMPL 20.4's reuse rule and the hold's start in one step (StagedHold; DECISIONS T-M17's structural start): the staged copy the hash
     // names, <stem>.native/<hash><extension>, is opened for reading with read sharing only and hashed from that handle; when its bytes still have
     // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
@@ -390,7 +508,7 @@ internal static partial class NativeToolchain
                 {
                     Replace(executable, this.paths.Executable);
                 }
-                catch (Exception move) when (IsOutputFailure(move))
+                catch (Exception move) when (FileFailures.IsOutputFailure(move))
                 {
                     // Two output failures are one output failure naming both. Invalidate raises only output failures (WriteRecord's
                     // file writes and Replace), so any other failure there comes from a defect and propagates as itself, a fault no
@@ -399,7 +517,7 @@ internal static partial class NativeToolchain
                     {
                         Invalidate(this.paths.Record);
                     }
-                    catch (Exception invalidation) when (IsOutputFailure(invalidation))
+                    catch (Exception invalidation) when (FileFailures.IsOutputFailure(invalidation))
                     {
                         throw new IOException($"{move.Message} The build record was not invalidated again: {invalidation.Message}", move);
                     }
@@ -639,11 +757,12 @@ internal static partial class NativeToolchain
         // library files the link loads whole (DependencyClosure; a loaded unit references its strong undefined symbols and the names its
         // directives root, I); a symbol it references that two or more libraries define, a library input that is no library (no archive
         // and no object: a linked image or a bare import member, an unsupported native dependency whatever its Kind; T's rulings 24 and
-        // 54), a library whose loaded unit carries /entry: or is LLVM bitcode (an unsupported native dependency; LinkRoots), a unit it
-        // loads that its library's Kind does not admit and a declared import that its named library does not define (P:
-        // an input of that library the link loads whole, or its pick, defines the referenced form; NamedProvider, PLAN G1333), unless
-        // the library has an input reported as no library or as an archive without an index, whose record P's would rest on (T's ruling
-        // 61), fail the build before the link, every line in one failure: the native build's input failure, the record left incomplete.
+        // 54), a library whose loaded unit carries a linker directive Tatara does not admit (D, /entry: among them) or is LLVM bitcode
+        // (an unsupported native dependency; LinkRoots, T-M67), a unit it loads that its library's Kind does not admit and a declared
+        // import that its named library does not define (P: an input of that library the link loads whole, or its pick, defines the
+        // referenced form; NamedProvider, PLAN G1333), unless the library has an input reported as no library or as misindexed (an
+        // archive whose symbol index does not agree with its members; T-M68), whose record P's would rest on (T's ruling 61), fail the
+        // build before the link, every line in one failure: the native build's input failure, the record left incomplete.
         private void CheckDependencies(Tatara tatara, ObjectMember module, List<StagedLibrary> libraries, Dictionary<string, (string Library, string Form)> declared)
         {
             var inputs = new (string Name, LinkClass Admits, LinkInput Input)[libraries.Count];
@@ -739,15 +858,16 @@ internal static partial class NativeToolchain
 
     /// <summary>A staged input's facts as the dependency step reads them (LinkAmbiguity, design §2): Tatara's inspection, live or stored
     /// (<c>Facts</c>; ReadInputFacts); an archive's <c>Picks</c>, for each symbol its index names, the member the first entry names, and whether that
-    /// member's definition of it is a copy (text kind 5): one rule on every format, since lld-link loads the member the index names and an
-    /// llvm-ar or GNU index lists definers in member order, the member ld.lld loads (T's ruling 48); <c>Whole</c>, an input that is no
+    /// member's definition of it is a copy (text kind 5): one rule on every format, since lld-link loads the member the index names and
+    /// ld.lld 22.1.8 the first member defining it, one member when the index agrees (Agrees; T-M68); <c>Whole</c>, an input that is no
     /// archive and of form o or b (LLVM bitcode), the forms either linker loads whole (lld-link refuses a short import file and a linked
     /// image given as inputs, ld.lld's static link a shared object; the step reports each as no library before the link; T's rulings 53,
     /// 54 and 56);
     /// <c>Classes</c>, each member's class (Kind, kind-design.md §2);
-    /// <c>Unindexed</c>, an archive whose index is empty while a member defines an external symbol, of which the step has no pick while a
-    /// linker may still load members (T's rulings 48 and 51).</summary>
-    internal sealed record LinkInput(ObjectFacts Facts, Dictionary<string, (int Member, bool Copy)> Picks, bool Whole, LinkClass[] Classes, bool Unindexed)
+    /// <c>Misindexed</c>, an archive whose symbol index does not agree with its members (Agrees; an empty index while a member defines an
+    /// external symbol among them), whose <c>Picks</c> are empty: the step has no pick while a linker may still load members (T's
+    /// rulings 48 and 51; T-M68).</summary>
+    internal sealed record LinkInput(ObjectFacts Facts, Dictionary<string, (int Member, bool Copy)> Picks, bool Whole, LinkClass[] Classes, bool Misindexed)
     {
         /// <summary>Reads an input's facts once.</summary>
         /// <param name="facts">Tatara's inspection of the staged input, live or stored.</param>
@@ -769,8 +889,36 @@ internal static partial class NativeToolchain
                 's' => LinkClass.Image,
                 _ => x.DefinedExternal.Any(static s => s.Kind == 'I') ? LinkClass.Import : LinkClass.Code,
             });
-            var unindexed = facts.IsArchive && facts.Index.Count == 0 && facts.Members.Any(static x => x.DefinedExternal.Count > 0);
-            return new(facts, picks, !facts.IsArchive && facts.Members[0].Form is 'o' or 'b', [.. classes], unindexed);
+            var misindexed = facts.IsArchive && !Agrees(facts, picks);
+            if (misindexed)
+            {
+                picks.Clear();
+            }
+
+            return new(facts, picks, !facts.IsArchive && facts.Members[0].Form is 'o' or 'b', [.. classes], misindexed);
+        }
+
+        // Whether an archive's symbol index agrees with its members (IMPL 20.4; DECISIONS T-M68): for each external symbol a member defines
+        // (text kind 2), the index's first entry for it (picks) names the first member in archive order that defines it, the member both
+        // lld-link (the index's first entry) and ld.lld 22.1.8 (member order; it ignores the index) load for it, and every name the index
+        // lists is one a member defines. The index's later entries for a name are not judged: for them neither linker loads a member the
+        // step does not join. The verdict is the archive's, whatever names the program references.
+        private static bool Agrees(ObjectFacts facts, Dictionary<string, (int Member, bool Copy)> picks)
+        {
+            var named = new HashSet<string>(StringComparer.Ordinal);
+            for (var member = 0; member < facts.Members.Count; member++)
+            {
+                var defined = facts.Members[member].DefinedExternal;
+                for (var i = 0; i < defined.Count; i++)
+                {
+                    if (named.Add(defined[i].Name) && !(picks.TryGetValue(defined[i].Name, out var pick) && pick.Member == member))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return picks.Count == named.Count;
         }
     }
 
@@ -799,13 +947,13 @@ internal static partial class NativeToolchain
     // Each whole library input and each pick is judged against its library's Kind, which admits one class (Admits); an inconsistent
     // pick still joins, so every other failure is found (Kind, kind-design.md §2 with its corrections 1-3). A library input that is no
     // archive and not of form o or b is no library, whatever its Kind, and is reported before the link (T's rulings 24, 53 and 54). An
-    // archive without a symbol index that defines a symbol has a line of its own and no pick (T's ruling 48). A joined unit of LLVM
-    // bitcode (b) or carrying /entry: (E) gives its library a line (B, E; LinkRoots R-E and design 2.4) and still joins; an /entry: name
-    // is IMPL 20.4's reference, but its records would rest on that failed directive, so it is not resolved (R-D). Each declared import's
-    // named library must define its referenced form in an input the link loads whole or in its pick (P, Provide; NamedProvider), over
-    // every input staged under that name (T's ruling 62), unless one of them was reported as no library or as an archive without an
-    // index (T's ruling 61); a B or E line judges a loaded unit, not the input, so P still judges its library (ruling 67a). P reads
-    // neither the object nor the closure, so its verdict is the same at every level and in any order.
+    // archive whose index does not agree with its members has a line of its own and no pick (T's ruling 48; T-M68). A joined unit of LLVM
+    // bitcode (b) or carrying a directive Tatara does not admit (D; /entry: among them) gives its library a line (B, D; LinkRoots R-E,
+    // T-M67) and still joins; an /entry: name is IMPL 20.4's reference, but its records would rest on that failed directive, so it is
+    // not resolved (R-D). Each declared import's named library must define its referenced form in an input the link loads whole or in
+    // its pick (P, Provide; NamedProvider), over every input staged under that name (T's ruling 62), unless one of them was reported
+    // as no library or as misindexed (T's ruling 61; T-M68); a B or D line judges a loaded unit, not the input, so P still judges its
+    // library (ruling 67a). P reads neither the object nor the closure, so its verdict is the same at every level and in any order.
     private sealed class DependencyClosure
     {
         private readonly (string Name, LinkClass Admits, LinkInput Input)[] inputs;
@@ -814,8 +962,8 @@ internal static partial class NativeToolchain
         private readonly Stack<string> pending = new();
         private readonly HashSet<(int Input, int Member)> joined = [];
         private readonly List<(string From, string To)> alternates = []; // The joined units' unused /alternatename: pairs.
-        private readonly HashSet<string> failed = new(StringComparer.Ordinal); // The libraries with an input reported as no library or unindexed.
-        private readonly List<(string Library, string Head, string? Symbol)> libraryLines = []; // K's, the index's, E's and B's: head, symbols.
+        private readonly HashSet<string> failed = new(StringComparer.Ordinal); // The libraries with an input reported as no library or misindexed.
+        private readonly List<(string Library, string Head, string? Symbol)> libraryLines = []; // K's, the index's, D's and B's: head, symbols.
         private readonly List<(string Symbol, string Line)> symbols = []; // The ambiguous symbols' and P's lines.
 
         // The whole files: their definitions first, then their references; each whole library input judged (K). A library input that
@@ -823,7 +971,7 @@ internal static partial class NativeToolchain
         // the link, on both formats. For a linked image (s) that is T's ruling 24 (LLD refuses it with an ordinary error and Tatara runs
         // again: lld-link a DLL, "unknown file type"; ld.lld's static link a shared object, "attempted static link of dynamic object",
         // T's ruling 56); a bare import member (i, COFF's only) must never reach LLD, which refuses it with a fatal() that ends Tatara
-        // for the process (T's rulings 53 and 54). Each archive without an index that defines a symbol is recorded (ruling 48).
+        // for the process (T's rulings 53 and 54). Each misindexed archive is recorded (Agrees; ruling 48, T-M68).
         internal DependencyClosure((string Name, LinkClass Admits, LinkInput Input)[] inputs, ObjectMember module)
         {
             this.inputs = inputs;
@@ -850,9 +998,9 @@ internal static partial class NativeToolchain
                     this.libraryLines.Add((name, Declared(name, admits) + $"its input is {form}, not a library", null));
                     this.failed.Add(name);
                 }
-                else if (input.Unindexed)
+                else if (input.Misindexed)
                 {
-                    this.libraryLines.Add((name, $"Native library '{name}' is an archive that has no symbol index, which is not supported", null));
+                    this.libraryLines.Add((name, $"Native library '{name}' is an archive whose symbol index does not agree with its members, which is not supported", null));
                     this.failed.Add(name);
                 }
             }
@@ -863,8 +1011,8 @@ internal static partial class NativeToolchain
 
         // P (NamedProvider; SPEC 22.6, IMPL 21.2): a declared import's named library defines its referenced form (Defines); otherwise
         // one line, keyed by the symbol, naming the libraries that define the form and, for an import form, those that define the
-        // symbol. A library with an input reported as no library or as an archive without an index is not judged: P would read that
-        // failed input, so its line would rest on that record (T's ruling 61).
+        // symbol. A library with an input reported as no library or as misindexed is not judged: P would read that failed input, so its
+        // line would rest on that record (T's ruling 61).
         internal void Provide(string symbol, string library, string form)
         {
             if (this.failed.Contains(library) || this.Defines(library, form))
@@ -877,7 +1025,7 @@ internal static partial class NativeToolchain
             this.symbols.Add((symbol, $"Native function '{symbol}' is imported from {library}, which does not define '{form}'{clause}."));
         }
 
-        // The closure, then every line (design §3; Kind §3; NamedProvider §3; LinkRoots §3): the libraries' (K's, the index's, E's and
+        // The closure, then every line (design §3; Kind §3; NamedProvider §3; LinkRoots §3): the libraries' (K's, the index's, D's and
         // B's) in Ordinal library order, each line's symbols in Ordinal order, then the ambiguous symbols' and P's in Ordinal symbol
         // order (for one symbol the ambiguity line first), libraries in Ordinal order.
         internal string[] Failures()
@@ -972,9 +1120,9 @@ internal static partial class NativeToolchain
         }
 
         // A unit joins once: its strong references and rooted names (I) are referenced, its /alternatename: pairs kept, and a bitcode
-        // unit or an /entry: gives its library's line (B, E: an unsupported native dependency; LinkRoots R-E and design 2.4). The unit
-        // still joins, so its own references are resolved; an /entry: name is not, since its records would rest on that failed
-        // directive (R-D).
+        // unit or a directive Tatara does not admit gives its library's line (B, D: an unsupported native dependency; LinkRoots R-E and
+        // design 2.4; T-M67). The unit still joins, so its own references are resolved; an /entry: name is not, since its records would
+        // rest on that failed directive (R-D).
         private void Join(int input, int member)
         {
             if (!this.joined.Add((input, member)))
@@ -1007,11 +1155,11 @@ internal static partial class NativeToolchain
                     case 'A':
                         this.alternates.Add((directive.Name, directive.Target!));
                         break;
-                    case 'E':
-                        this.libraryLines.Add((name, $"Native library '{name}' sets the entry point to '{directive.Name}' in a linker directive of an object that the link would load, which is not supported", null));
+                    case 'D':
+                        this.libraryLines.Add((name, $"Native library '{name}' holds the linker directive '{directive.Name}' in an object that the link would load, which is not supported", null));
                         break;
                     default:
-                        throw new InvalidOperationException($"No directive kind '{directive.Kind}': Tatara publishes I, A and E.");
+                        throw new InvalidOperationException($"No directive kind '{directive.Kind}': Tatara publishes I, A and D.");
                 }
             }
         }

@@ -236,8 +236,8 @@ public sealed partial class MirBuildTest
     public void APairLayerAcquisitionIsMarkedWithItsBorrow()
     {
         var c = Compile("func inner<s/T>(a: s/T, b: i32) -> ()\n    s is ref or uniq\n    return\nfunc pairs<s/T>(p: s/T, item: T)\n    s is ref or uniq\n" +
-            "    var v = p\n    inner(v, 1)\n    let t = (v, 1)\n    let c = func [v] () => ()\n    var x = item@move\n    inner(x@(s/T), 2)\n" +
-            "    let a = x@(s/T)\n");
+            "    var v = p\n    inner(v, 1)\n    let t = (v, 1)\n    let c = func [v] () => ()\n    var x = item@move\n    inner(x@s, 2)\n" +
+            "    let a = x@s\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "pairs" });
@@ -418,6 +418,101 @@ public sealed partial class MirBuildTest
         var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "same" or "pick" or "f" });
         Assert.DoesNotContain(body.Statements.ToArray(), static x => x.Rvalue is { Kind: MirRvalueKind.BinaryOp, Op: (byte)MirBinaryOp.Eq or (byte)MirBinaryOp.Ne });
         Assert.Equal(conflict, program.Problems.All.ToArray().Any(static x => x.Code == DiagnosticCode.ComparisonLoanConflict_Kd));
+    }
+
+    // SPEC 3.5.3, 8.2.3 (PLAN G355, G697; R7-C3e): a value read follows a ref or uniq layer an identity premise gives as it follows a written
+    // one, at every read position (an operator's operand, a condition, a result, an argument, a typed binding, an assignment's source, a
+    // range bound, a Field's receiver: f1 under a written premise, f2 through `T is U`; V by 8.2.3, 6.2.2, 13.4), since a local's Type is
+    // the Type the body's premises make it (MirBody.AddLocal): the body validates, records nothing and copies no Place of a Type
+    // parameter's own Type (fail-before: `copy _2` at T, the validator's findings, InternalInvariant_Kd).
+    [Theory]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return -y * y\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return (y << 1@u8) + (y & 1)\n")]
+    [InlineData("func f<T>(x: ref/bool during a, y: T) -> bool\n    T is ref/bool during a\n    return not y\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is uniq/i32 during a\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> bool\n    T is uniq/i32 during a\n    return y == 1\n")]
+    [InlineData("func f<T, U>(x: ref/i32 during a, y: T) -> i32\n    T is U\n    U is ref/i32 during a\n    return y + 1 + (-y)\n")]
+    [InlineData("func f<T, U>(x: ref/i32 during a, y: T) -> i32\n    T is ref/U during a\n    U is i32\n    return y + 1\n")]
+    [InlineData("func f<T>(x: ref/bool during a, y: T) -> i32\n    T is ref/bool during a\n    if y\n        return 1\n    return 0\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return y\n")]
+    [InlineData("func g(v: i32) -> i32 => v\nfunc f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    return g(y)\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    let z: i32 = y\n    return z\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    s = y\n    return s\n")]
+    [InlineData("func f<T>(x: ref/i32 during a, y: T) -> i32\n    T is ref/i32 during a\n    var s = 0\n    for i in 0..y\n        s += i\n    return s\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T>(w: ref/i32 during a, s: T) -> i32\n    T is ref/Pair during a\n    return s.a\n")]
+    [InlineData("struct Pair\n    public var a: i32 = 0\n    public var b: i32 = 0\nfunc f<T, U>(w: ref/i32 during a, s: T) -> i32\n    T is U\n    U is ref/Pair during a\n    return s.a\n")]
+    public void APremiseGivenLayerIsReadToItsTerminal(string source)
+    {
+        var program = Compile(source).BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.DoesNotContain(program.Records(MirRecordClass.Construction), static x => x.Subject.Module == 0);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
+        Assert.DoesNotContain(body.Operands.ToArray(), x => x.Kind == MirOperandKind.Copy && body.TypeOf(x.Place) is { Kind: BoundTypeKind.Parameter });
+    }
+
+    // SPEC 8.2.3, 10.2, 9.6, 13.4, 3.4.3, 5.4 (PLAN G355, G593; R7-C3e): a Place spelled T is the Type the body's premises make it
+    // (MirBody.AddLocal), so a layer an identity premise gives is followed as a written one: an argument whose parameter takes fewer layers
+    // (b02, b07, and at `h(v: ref/i32)` r3's uniq layer and r3r's ref over ref, V by 8.2.3, 10.2, 13.4; outer layers add no dependency),
+    // a receiver (b03 = cr2v's form, b06; cr2s under a ref layer), a comparison (i1, m1u, m1v, m1w), `@follow` on an object handle (o3, o4) and a raw pointer's conversion (r5, r6) are built with no record or finding, a cast from
+    // the pointer is a Pointer cast (r6, fail-before IntToPointer: wrong code), and the invalid twin iu1, a follow of the moved handle, keeps
+    // its Language record (fail-before: InternalInvariant_Kd at each). r7's `p + 1` is MirValidatorTest's raw-displacement
+    // body. Each row: f's premise, its parameters, its result, its statements, the module-0 problems and a text of f's MIR ("" for none).
+    [Theory]
+    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "g(x)\n    return 0", "", "")]
+    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "x.bump()\n    return 0", "", "")]
+    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return x.look()", "", "")]
+    [InlineData("T is uniq/Meter during a", "x: T, w: ref/i32 during a", "i32", "return lk(x)", "", "")]
+    [InlineData("T is uniq/i32 during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
+    [InlineData("T is ref/(ref/i32 during a) during a", "x: T, w: ref/i32 during a", "i32", "return h(x)", "", "")]
+    [InlineData("T is ref/Meter during c", "m: T, w: ref/i32 during c", "i32", "return m.look()", "", "")]
+    [InlineData("T is uniq/i32 during o", "l: T, r: T, w: ref/i32 during o", "bool", "return l == r", "", "")]
+    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return l == w", "", "")]
+    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return w == l", "", "")]
+    [InlineData("T is uniq/i32 during o", "l: T, w: ref/i32 during o", "bool", "return 1 == l", "", "")]
+    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "bool", "return l@follow == \"a\"", "", "")]
+    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "i32", "return len(l@follow)", "", "")]
+    [InlineData("T is objref/string during o", "l: T, w: ref/i32 during o", "i32", "let k = l@move\n    return len(l@follow)", "MovedPlace_Kd l@follow", "")]
+    [InlineData("T is raw/i32", "p: T", "usize", "return p@usize", "", " as usize (Pointer)")]
+    [InlineData("T is raw/i32", "p: T", "raw/u8", "return p@raw/u8", "", " as raw/u8 (Pointer)")]
+    public void APremiseGivenLayerIsFollowedAsAWrittenOne(string premise, string parameters, string result, string statements, string problems, string text)
+    {
+        var c = Compile("struct Meter\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n" +
+            "    public func look(self) -> i32 => self.n\nfunc g(m: uniq/Meter) => m.bump()\nfunc lk(m: ref/Meter) -> i32 => m.n\n" +
+            $"func len(s: ref/string) -> i32 => 0\nfunc h(v: ref/i32) -> i32 => 0\nfunc f<T>({parameters}) -> {result}\n    {premise}\n    {statements}\n" +
+            "public func main() => ()\n");
+        Assert.Empty(c.Binding.Issues);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.Equal(
+            problems.Split('|', StringSplitOptions.RemoveEmptyEntries),
+            program.Problems.All.ToArray().Where(static x => x.Subject.Module == 0).Select(x => $"{x.Code} {c.SyntaxOf(x.Subject)}"));
+        var dump = new StringBuilder();
+        MirDump.Write(program, 0, dump);
+        Assert.Contains(text, dump.ToString()[dump.ToString().IndexOf("fn f @", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    // SPEC 8.2.3, 13.5.5, 3.4.3 (R7-C3e commit 3, design 8 point 3; R8-M9): a method of a conditional conformance's block reads the block's
+    // premise and its own in one scope, so `l: T` under the block's `T is U` and the method's `U is objref/string during o` is the handle
+    // `@follow` walks, and Binding's target agrees with the Place below it as it is (V): `check` accepts, and the comparison reads the
+    // handle's referent.
+    [Fact]
+    public void AFollowUnderABlockAndAMethodPremiseReachesItsTargetAsItIs()
+    {
+        const string Source = "contract C\nstruct S<T, U>\n    var n: i32 = 0\n    Self is C when T is U\n" +
+            "        public func f(self, l: T, w: ref/i32 during o) -> bool\n            U is objref/string during o\n" +
+            "            return l@follow == \"a\"\npublic func main() => ()\n";
+        var c = Compile(Source);
+        Assert.Empty(c.Binding.Issues);
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        Assert.DoesNotContain(program.Problems.All.ToArray(), static x => x.Subject.Module == 0);
+        Assert.Equal(string.Empty, MirBorrowsTest.Records(Source));
+        var dump = new StringBuilder();
+        MirDump.Write(program, 0, dump);
+        var f = dump.ToString()[dump.ToString().IndexOf("fn f @", StringComparison.Ordinal)..];
+        Assert.Contains("_2: objref/string arg l", f, StringComparison.Ordinal);
+        Assert.Contains("= &(*_2): ref/string", f, StringComparison.Ordinal);
     }
 
     // SPEC 7.7.3, 15.6.4 (DECISIONS R4-M41): a Value callee names the Callable signature its callee declares, a TypeToken constant: the

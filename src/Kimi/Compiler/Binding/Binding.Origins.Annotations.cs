@@ -8,12 +8,14 @@ namespace Kimi.Compiler;
 // (BindOrigin, BindOriginName, through the candidate a name resolves to: OriginCandidate) or an omitted one (OmittedOrigin), and a
 // binder's inputs, whose atoms the omitted Origins of its signature are. A result slot's default (SPEC 15.4.3 rule 3) whose inputs'
 // Owned read a region with no answer while a body is bound is judged at Final (R7-O2 O2-F: ProveDefaultOwned, the slot's
-// DeferredDefaults row and its obligation, JudgeDeferredDefault). Until then the slot's provisional Origin is its own pending atom (the
-// atom PendingOrigin forms), which every reader names; Final proves it, and the atom reads as its completion at the intakes every Origin
-// passes (CompletedOrigin: DeclaredAtUse and SuppliedAtUse, RegionValue, the C1-F4 view's InternAtom, the Hover printer), or
-// refutes it, and the atom stays Unbound resting on the failed slot (UnboundCause's path b). Before Final, DeferredIn and DeferredAtomIn
-// are the one reading of "names an uncompleted deferred atom" (a comparison's row, LeavesBodyRows; an erasure's deferral).
-// Must not: publish `static` or any other Origin for a deferred slot before Final, or complete a refuted atom.
+// DeferredDefaults row and its obligation, JudgeDeferredDefault). Until then the slot's provisional Origin is its default's meet with
+// its own pending atom (the atom PendingOrigin forms; the atom alone over `static`: Provisional), which every reader names and a call
+// images operand by operand as any result's; Final proves the atom, which reads as `static` at the intakes every Origin passes
+// (CompletedOrigin: DeclaredAtUse and SuppliedAtUse, RegionValue, the C1-F4 view's InternAtom, the Hover printer), so the slot reads as
+// its default, or refutes it, and the atom stays Unbound resting on the failed slot (UnboundCause's path b) while the meet's other
+// operands are judged (rule W). Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
+// (a comparison's row, LeavesBodyRows; an erasure's deferral).
+// Must not: publish an Origin without the pending atom for a deferred slot before Final, or complete a refuted atom.
 public sealed partial class Binding
 {
     private readonly DeferredDefaultRows deferredDefaults;
@@ -21,9 +23,10 @@ public sealed partial class Binding
     // The deferred defaults Final proved this pass (CompletedOrigin's gate: no reading changes while it is 0).
     private int completedDefaults;
 
-    // SPEC 15.4.4 (R7-O2 O2-F): `origin` with each deferred slot's atom that Final proved read as the default it completes to, a meet
-    // operand by operand; an atom not proven, and any other Origin, as it is. The one completion reading: every reader of an Origin after
-    // the slot's resolution passes through it (DeclaredAtUse, SuppliedAtUse, RegionValue, InternAtom, HoverTypeName, SemanticQuery.OriginOf).
+    // SPEC 15.4.4 (R7-O2 O2-F): `origin` with each deferred slot's atom that Final proved read as `static`, the identity of a meet (so a
+    // slot's provisional meet reads as its default), a meet operand by operand; an atom not proven, and any other Origin, as it is. The
+    // one completion reading: every reader of an Origin after the slot's resolution passes through it (DeclaredAtUse, SuppliedAtUse,
+    // RegionValue, InternAtom, HoverTypeName, SemanticQuery.OriginOf).
     // It is a step before the receiver resolution (DECISIONS R4-M133): a Closure's environment Borrow stays its own atom here, which a
     // record's Supplier and the displays read; a reader that judges reads ResolveReceiver over it (Binding.OriginProof.cs).
     internal BoundOrigin CompletedOrigin(BoundOrigin origin)
@@ -35,7 +38,7 @@ public sealed partial class Binding
 
         if (origin.Kind == OriginKind.Unbound)
         {
-            return this.DeferredAtom(origin) is { Proven: true } row ? row.Completion : origin;
+            return this.DeferredAtom(origin) is { Proven: true } ? BoundOrigin.Static : origin;
         }
 
         if (origin.Kind != OriginKind.Intersection)
@@ -125,12 +128,35 @@ public sealed partial class Binding
         return false;
     }
 
+    // The conversion whose target holds `syntax`: Type syntax holds no conversion, so it is the first conversion above, reached from its Right.
+    private static ConversionKoto? AdaptationTargetOf(Koto syntax)
+    {
+        for (var current = syntax; current.Parent is { } parent; current = parent)
+        {
+            if (parent is ConversionKoto conversion)
+            {
+                return ReferenceEquals(conversion.Right, current) ? conversion : null;
+            }
+        }
+
+        return null;
+    }
+
     private BoundType? BoundInputType(Koto owner, int index)
         => ReferenceEquals(owner, this.closureHeader) && InputType(owner, index) is SyntaxFormKoto { Akind: KotoKind.InferredType }
             ? this.closureHeaderInputs!.Components[index]
             : owner is PropertyAccessorKoto accessor ? index == 0 ? Accessor(accessor).Receiver : Accessor(accessor).Input : InputType(owner, index)?.BoundType;
 
     private TypeBindingContext TypeContext(Koto syntax, BindingScope scope)
+    {
+        // SPEC 15.4.2, 13.5.1: a conversion target where the declaration's row has no omission rule for a body expression (Explicit,
+        // InstanceStorage) reads AdaptationTarget; Local (R4-M112, SPEC 15.4.4), StaticStorage, Result and Parameter keep their rows.
+        var row = this.DeclarationContext(syntax, scope);
+        return row.Position is TypePosition.Explicit or TypePosition.InstanceStorage && AdaptationTargetOf(syntax) is { } conversion
+            ? new(TypePosition.AdaptationTarget, conversion) : row;
+    }
+
+    private TypeBindingContext DeclarationContext(Koto syntax, BindingScope scope)
     {
         for (var current = syntax; current.Parent is { } parent; current = parent)
         {
@@ -562,15 +588,13 @@ public sealed partial class Binding
             var inputCount = InputCount(context.Owner);
             for (var i = 0; i < inputCount; i++)
             {
-                var type = this.BoundInputType(context.Owner, i);
-                if (type?.Origin is not { } input || (!IsBorrow(type.Semantics) && type.Kind != BoundTypeKind.SemanticsApplication))
+                if (this.BoundInputType(context.Owner, i) is not { } type || DirectBorrowSlot(type, out var condition) is not { } input)
                 {
                     continue;
                 }
 
                 meet = meet is null ? input : this.Meet(meet, input);
-                guaranteedBorrow |= IsBorrow(type.Semantics) || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition)) ||
-                    (type.Symbol?.WholeType is { } whole && this.HasSemanticsRole(whole, SemanticsMask.ValueBorrow | SemanticsMask.ObjRef | SemanticsMask.ObjUniq, scope));
+                guaranteedBorrow |= condition == 0 || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
             }
 
             if (meet is not null)
@@ -581,8 +605,8 @@ public sealed partial class Binding
                     return null;
                 }
 
-                return !guaranteedBorrow && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows(meet) is not ConstraintProof.Proven and var unowned
-                    ? this.MissingOrigin(use, unowned) : this.deferredDefaults[use]?.Atom ?? meet;
+                return !guaranteedBorrow && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
+                    ? this.MissingOrigin(use, unowned) : Provisional(meet);
             }
 
             if (InSpecializationArgument(context.Owner))
@@ -597,19 +621,8 @@ public sealed partial class Binding
 
             if (requirement != LoanRequirement.Uniq)
             {
-                if (aggregateSlot >= 0)
-                {
-                    this.failedCause = null;
-                    for (var i = 0; i < inputCount; i++)
-                    {
-                        if (this.BoundInputType(context.Owner, i) is { } input && this.ProveDefaultOwned(input, use, aggregateSlot, BoundOrigin.Static) is not ConstraintProof.Proven and var proof)
-                        {
-                            return this.MissingOrigin(use, proof);
-                        }
-                    }
-                }
-
-                return this.deferredDefaults[use]?.Atom ?? BoundOrigin.Static;
+                return aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var proof
+                    ? this.MissingOrigin(use, proof) : Provisional(BoundOrigin.Static);
             }
         }
 
@@ -631,22 +644,52 @@ public sealed partial class Binding
             return null; // SPEC 15.3.1, 23.1.2: a set that failed as a repeat declares nothing; its slot's omission rests on that DuplicateBinding_Kd (RestOnRepeatedSet's rule).
         }
 
+        if (context.Position == TypePosition.AdaptationTarget)
+        {
+            // SPEC 13.5.1, 15.4.2, 15.3.6, 8.14: an open stand-in of the body for an Origin the conversion supplies: the operation's, which
+            // BindCaseAdaptation selects with, or the operand's, which the typed borrow or pointer step takes (NamesOperand) and a
+            // reinterpretation leaves inferred (SPEC 5.4); another conversion's target is not supported yet (PLAN G203 (1)).
+            if (SuppliesOrigin(use, aggregateSlot, (ConversionKoto)context.Owner))
+            {
+                return this.OpenOrigin(use, aggregateSlot);
+            }
+
+            _ = this.Fail(use, BindingFailure.Unsupported);
+            return null;
+        }
+
         this.Record(use, BindingFailure.MissingOrigin, []);
         return null;
 
-        ConstraintProof OwnedWithoutConditionalBorrows(BoundOrigin completion)
+        // SPEC 15.4.4 (R7-O2 O2-F): the slot's provisional Origin over its default `basis` (static, or the borrowed inputs' meet): with a
+        // deferred row, the meet with its pending atom, which Final reads as `static` once proven (CompletedOrigin).
+        BoundOrigin Provisional(BoundOrigin basis) => this.deferredDefaults[use] is { } row ? this.Meet(basis, row.Atom) : basis;
+
+        // SPEC 15.4.3 rule 1, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the case it is stored in, by PairCases.StoredSlot
+        // (a borrow's in every case, 0; a pair layer's, the original's o included, in its binder's borrow cases, a binder out of reach
+        // MaxValue), or null for any other input and a layer stored in no case.
+        BoundOrigin? DirectBorrowSlot(BoundType type, out ulong condition)
+        {
+            condition = 0;
+            var at = new UseScope(use);
+            return IsBorrow(type.Semantics) || TryPairLayer(type, out _, out _) ? this.StoredSlot(type, ref at, out condition, default) : null;
+        }
+
+        // SPEC 15.4.3 rule 3: every input Owned, rule 1's pair operands at their target (their borrow cases are rule 1's) and every other
+        // input whole, whose pair cases SymbolicCapability judges one by one.
+        ConstraintProof OwnedWithoutConditionalBorrows()
         {
             this.failedCause = null;
             var count = InputCount(context.Owner);
             for (var i = 0; i < count; i++)
             {
                 var input = this.BoundInputType(context.Owner, i);
-                if (input?.Kind == BoundTypeKind.SemanticsApplication)
+                if (input is not null && TryPairLayer(input, out _, out var target) && DirectBorrowSlot(input, out _) is not null)
                 {
-                    input = input.Components[0];
+                    input = target;
                 }
 
-                if (input is not null && this.ProveDefaultOwned(input, use, aggregateSlot, completion) is not ConstraintProof.Proven and var proof)
+                if (input is not null && this.ProveDefaultOwned(input, use, aggregateSlot) is not ConstraintProof.Proven and var proof)
                 {
                     return proof;
                 }
@@ -656,16 +699,15 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default `completion` (static, or the
-    // borrowed inputs' meet). A proof that is not Proven and whose reading met ValueIn's deferral fact (a local region of a body being
-    // bound, or a deferred slot's atom not yet completed) while a body is bound is no verdict: the slot takes its own pending atom, the
-    // input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
+    // SPEC 15.4.3 rule 3, 15.4.4, 8.3.3 (R7-O2 O2-F): an input's Owned for a result slot's default. A proof that is not Proven and whose
+    // reading met ValueIn's deferral fact (a local region of a body being bound, or a deferred slot's atom not yet completed) while a body
+    // is bound is no verdict: the slot's provisional Origin takes its own pending atom (Provisional), the input joins the slot's row and the slot's obligation (one per slot and body, Discharge ResultDefault) has JudgeObligations judge
     // the row at Final, in a candidate trial as at a commitment. Each resolution of the slot clears the row where it starts, so the
     // row is the slot's last resolution's: a commitment after trials replaces theirs, and a literal a trial reads and nothing commits keeps
     // the trial's. This rests on one order, which call selection keeps: within a pass no resolution of a slot follows its literal's
     // commitment (a probe after it would make the probe's inputs, for a literal with inferred parameters, the judged row). An input two
     // parameters share may be appended twice; its one verdict is judged twice at most.
-    private ConstraintProof ProveDefaultOwned(BoundType input, Koto use, int slot, BoundOrigin completion)
+    private ConstraintProof ProveDefaultOwned(BoundType input, Koto use, int slot)
     {
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
@@ -677,16 +719,17 @@ public sealed partial class Binding
             return proof;
         }
 
-        var row = this.deferredDefaults[use] ??= new(this.OriginAtom(use, OriginKind.Unbound, slot), completion);
+        var row = this.deferredDefaults[use] ??= new(this.OriginAtom(use, OriginKind.Unbound, slot));
         row.Inputs.Add(input);
         this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.ResultDefault));
         return ConstraintProof.Proven;
     }
 
     // SPEC 15.4.4, 8.3.3, 23.1.2 (R7-O2 O2-F): at Final, a slot whose last default resolution deferred (its row) completes as a
-    // pending Origin does: proven Owned over complete candidates, its atom reads as the default (CompletedOrigin); not, it records its
-    // missing Origin as at the header and its atom stays Unbound, resting on the failed slot (UnboundCause, path b), so a relation or
-    // Type that names it rests by what it names (Rests, rule W; A5's Dependent end).
+    // pending Origin does: proven Owned over complete candidates, its atom reads as `static` (CompletedOrigin), so the slot as its
+    // default; not, it records its missing Origin as at the header and its atom stays Unbound, resting on the failed slot (UnboundCause,
+    // path b), so a relation or Type that names it rests by what it names, the other operands of its meet judged (Rests, rule W; A5's
+    // Dependent end and MeetNode).
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
@@ -724,17 +767,18 @@ public sealed partial class Binding
             return atom;
         }
 
-        for (var i = 0; i < type.OriginArguments.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Origins.Count; i++)
         {
-            if (this.DeferredIn(type.OriginArguments[i]) is { } argument)
+            if (this.DeferredIn(parts.Origins[i]) is { } argument)
             {
                 return argument;
             }
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.DeferredAtomIn(type.Components[i]) is { } component)
+            if (this.DeferredAtomIn(parts.Types[i]) is { } component)
             {
                 return component;
             }
@@ -762,7 +806,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // The row whose provisional Origin `atom` is (a deferred slot's own pending atom), or null.
+    // The row whose pending atom `atom` is (a deferred slot's own, an operand of its provisional Origin), or null.
     private DeferredDefault? DeferredAtom(BoundOrigin atom)
         => atom is { Kind: OriginKind.Unbound, Binder: { } slot } && this.deferredDefaults[slot] is { } row && ReferenceEquals(row.Atom, atom) ? row : null;
 
@@ -792,14 +836,12 @@ public sealed partial class Binding
         }
     }
 
-    /// <summary>A result slot's last default resolution when it deferred (R7-O2 O2-F): the slot's own pending atom, its provisional
-    /// Origin every reader names until Final; the default it completes to (static, or the borrowed inputs' meet); the inputs whose Owned
-    /// it deferred; and whether Final proved them (then CompletedOrigin reads the atom as the default).</summary>
-    internal sealed class DeferredDefault(BoundOrigin atom, BoundOrigin completion)
+    /// <summary>A result slot's last default resolution when it deferred (R7-O2 O2-F): the slot's own pending atom, which its provisional
+    /// Origin (the default's meet with it) names until Final; the inputs whose Owned it deferred; and whether Final proved them (then
+    /// CompletedOrigin reads the atom as `static`, so the provisional Origin as the default).</summary>
+    internal sealed class DeferredDefault(BoundOrigin atom)
     {
         internal BoundOrigin Atom => atom;
-
-        internal BoundOrigin Completion => completion;
 
         internal List<BoundType> Inputs { get; } = new(1);
 

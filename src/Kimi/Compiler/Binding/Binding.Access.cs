@@ -162,7 +162,17 @@ public sealed partial class Binding
     // SPEC 9.4: the first Type a Type names whose accessibility does not cover a and b, or null, each distinct part judged once per call
     // (DECISIONS BU-55, BU-58): a part met again was covered, or the walk has ended. An Access record relates it (RecordAccess).
     private BindingSymbol? InaccessibleType(BoundType type, BindingSymbol a, BindingSymbol b)
-        => this.InaccessiblePart(type, a, b, this.visitedParts.Begin(this.storageVersion));
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.InaccessiblePart(type, a, b, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
 
     private BindingSymbol? InaccessiblePart(BoundType type, BindingSymbol a, BindingSymbol b, uint query)
     {
@@ -290,6 +300,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(conditional, BindingFailure.Access);
                         this.Fail(path.Use, BindingFailure.Access);
@@ -330,6 +341,7 @@ public sealed partial class Binding
                     {
                         path.Invalid = true;
                         path.IsVerified = false;
+                        path.Overridden();
                         this.RecordAccess(clause, inaccessible, null);
                         this.Fail(path.Use, BindingFailure.Access);
                     }

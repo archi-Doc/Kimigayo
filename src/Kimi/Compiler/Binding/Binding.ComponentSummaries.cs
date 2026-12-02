@@ -23,8 +23,7 @@ namespace Kimi.Compiler;
 // reaches are iterated together from no exclusion to their least fixed point, which a family cut keeps finite; a warm rebind allocates
 // nothing; a nested definition's inherited arguments are parts (InheritedArguments), except for a definition the declaration D's own
 // instance holds, read in D's formals: it inherits only D's slots and static (SPEC 6.3.3), which the instance's own arguments already
-// are, so storage adds nothing for them (InheritedArguments' withheld answer is for a Type read outside its frame, which a summary's walk
-// in D's formals never is).
+// are, so storage adds nothing for them.
 // Must not instantiate storage, decide Copy, re-derive a leaf rule, record a Language error or cap a result silently.
 public sealed partial class Binding
 {
@@ -227,7 +226,15 @@ public sealed partial class Binding
             {
                 if (types[t].BindingState != BindingState.Invalid && StoredTypeOf(types[t]) is { } stored)
                 {
-                    this.Scan(summary, stored, t, this.scannedParts.Begin(this.storageVersion));
+                    var query = this.scannedParts.Begin(this.storageVersion);
+                    try
+                    {
+                        this.Scan(summary, stored, t, query);
+                    }
+                    finally
+                    {
+                        this.scannedParts.End(query);
+                    }
                 }
             }
         }
@@ -330,29 +337,36 @@ public sealed partial class Binding
         var before = (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
         var types = summary.Declaration.Adt!.Types;
         var query = this.summaryParts.Begin(this.storageVersion);
-        for (var t = 0; t < types.Count; t++)
+        try
         {
-            // As the stored walk judged an instantiated Field: Invalid is Error, an unbound or unresolved one Unknown.
-            if (types[t].BindingState == BindingState.Invalid)
+            for (var t = 0; t < types.Count; t++)
             {
-                summary.Fail(types[t]);
-            }
-            else if (StoredTypeOf(types[t]) is not { } stored)
-            {
-                summary.Unresolved = true;
-            }
-            else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
-            {
-                summary.Unresolved |= !invalid;
-                if (invalid)
+                // As the stored walk judged an instantiated Field: Invalid is Error, an unbound or unresolved one Unknown.
+                if (types[t].BindingState == BindingState.Invalid)
                 {
-                    summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
+                    summary.Fail(types[t]);
+                }
+                else if (StoredTypeOf(types[t]) is not { } stored)
+                {
+                    summary.Unresolved = true;
+                }
+                else if (this.OperandContexts(stored) is var (invalid, unresolved) && (invalid || unresolved))
+                {
+                    summary.Unresolved |= !invalid;
+                    if (invalid)
+                    {
+                        summary.Fail(this.InvalidOperandContext(stored)!); // OperandContexts' walk and predicate: an Invalid node.
+                    }
+                }
+                else
+                {
+                    this.Walk(summary, stored, t, query);
                 }
             }
-            else
-            {
-                this.Walk(summary, stored, t, query);
-            }
+        }
+        finally
+        {
+            this.summaryParts.End(query);
         }
 
         return before != (summary.ExcludesOwned, summary.Error, summary.Unresolved, summary.Family, summary.Projections.Count, summary.Sites.Count);
@@ -401,8 +415,8 @@ public sealed partial class Binding
             return;
         }
 
-        // A nested definition's inherited arguments are parts (InheritedArguments); a withheld instance is the located limit at the
-        // stored Type. A definition this declaration's own instance holds, in its identity, adds nothing (the contract's invariant).
+        // A nested definition's inherited arguments are parts (InheritedArguments); an image that is not readable is the located limit at
+        // the stored Type. A definition this declaration's own instance holds, in its identity, adds nothing (the contract's invariant).
         var own = type is { Kind: BoundTypeKind.Closure or BoundTypeKind.FunctionItem, InstanceContext: null, Symbol: { } nested } &&
             ReferenceEquals(this.types.EnclosingDeclaration(nested), summary.Declaration);
         if ((own ? BoundType.Unit : this.InheritedArguments(type)) is not { } inherited)

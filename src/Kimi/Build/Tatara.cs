@@ -91,7 +91,7 @@ internal sealed unsafe partial class Tatara
     // The first cause of a call's return of 2 (tatara.h: the instance refuses every later call), or null while none returned 2.
     internal string? Refusal { get; private set; }
 
-    // The instance's refusal (a session ends on it, Tatara design A3 §2.4), or null, also while none is loaded.
+    // The instance's refusal (a session ends on it, Tatara design A3 §2.4; a later native build runs in a fresh process, NativeToolchain.Build), or null, also while none is loaded.
     internal static string? FirstRefusal()
     {
         lock (Gate)
@@ -182,7 +182,7 @@ internal sealed unsafe partial class Tatara
     // "<llvm-nm's letter> <name>" (kinds 1 and 2).
     private static ObjectSymbol Symbol(string line) => new(line[2..], line[0]);
 
-    // "I <name>", "E <name>" or "A <from>=<to>" (kind 6; <from> holds no '=').
+    // "I <name>", "D <token>" or "A <from>=<to>" (kind 6; <from> holds no '=').
     private static ObjectDirective Directive(string line)
     {
         var equals = line.IndexOf('=', 2);
@@ -309,7 +309,7 @@ internal sealed unsafe partial class Tatara
     /// <param name="Defined">Text kind 2: each member's defined external symbols, a block per member.</param>
     /// <param name="Forms">Text kind 4: each member's form, a line per member.</param>
     /// <param name="Comdats">Text kind 5: each member's definitions that admit copies, a block per member.</param>
-    /// <param name="Directives">Text kind 6: each member's .drectve references, a block per member.</param>
+    /// <param name="Directives">Text kind 6: each member's .drectve references and unsupported options, a block per member.</param>
     /// <param name="Index">Text kind 7: the archive's symbol index, a line per entry.</param>
     /// <param name="DefaultLibrary">Flag kind 1: a member names a default library.</param>
     /// <param name="Archive">Flag kind 2: the input is an archive.</param>
@@ -428,12 +428,12 @@ internal readonly record struct ObjectFacts(IReadOnlyList<ObjectMember> Members,
 /// <summary>A member of an inspected input (an object is one): <c>Form</c> (text kind 4: <c>o</c> a relocatable object, <c>i</c> a COFF
 /// short import member, <c>s</c> a linked image, <c>b</c> LLVM bitcode); <c>Undefined</c> and <c>DefinedExternal</c>, its symbols in
 /// llvm-nm's order (kinds 1 and 2); <c>Comdats</c>, the defined names whose section admits copies (kind 5); <c>Directives</c>, its
-/// .drectve's references in their order (kind 6).</summary>
+/// .drectve's references and unsupported options in their order (kind 6).</summary>
 internal readonly record struct ObjectMember(char Form, IReadOnlyList<ObjectSymbol> Undefined, IReadOnlyList<ObjectSymbol> DefinedExternal, IReadOnlyList<string> Comdats, IReadOnlyList<ObjectDirective> Directives);
 
-/// <summary>A reference a COFF member's .drectve makes (text kind 6): <c>Kind</c> <c>I</c>, a <c>Name</c> lld-link roots (/include:'s or
-/// /export:'s; no <c>Target</c>); <c>E</c>, /entry:'s <c>Name</c> (no <c>Target</c>); <c>A</c>, /alternatename:'s
-/// <c>Name</c>=<c>Target</c>.</summary>
+/// <summary>A reference or unsupported option of a COFF member's .drectve (text kind 6): <c>Kind</c> <c>I</c>, a <c>Name</c> lld-link
+/// roots (/include:'s or /export:'s); <c>A</c>, /alternatename:'s <c>Name</c>=<c>Target</c>; <c>D</c>, a token whose option a loaded
+/// member may not carry (DECISIONS T-M67), as its <c>Name</c>; no <c>Target</c> but A's.</summary>
 internal readonly record struct ObjectDirective(char Kind, string Name, string? Target);
 
 /// <summary>An entry of an archive's symbol index (text kind 7): the <c>Member</c> it names, by position in

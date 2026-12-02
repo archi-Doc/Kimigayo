@@ -155,7 +155,7 @@ public sealed partial class Binding
             if (missing)
             {
                 use.BindingFailure = BindingFailure.None;
-                this.prerequisites.Remove(use);
+                this.ClearRests(use);
             }
 
             this.Fail(use, BindingFailure.Unsupported, missing);

@@ -64,7 +64,7 @@ public sealed partial class OriginRowsTest
 
     // SPEC 15.6.1: in the library, the milestones, the goldens and the accepting SPEC variants, each Origin row lies once in the slice of the
     // body Binding formed it in; Binding's declaration judge consumes a declaration's rows (DECISIONS BU-26), so none remains; every
-    // body's slice builds, so no contract breaks (the view throws, BU-102); no row names another declaration's universal atom (+cen: I-1's
+    // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
     // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
@@ -74,12 +74,7 @@ public sealed partial class OriginRowsTest
             var program = MirBuildTest.LibraryRange(c); // Every library body, the library case's layers' constructors included (PLAN G951 U2-T).
             foreach (var body in program.Bodies)
             {
-                var slice = c.Types.OriginRows(body.Key.Body);
-                foreach (var atom in slice.Atoms)
-                {
-                    var foreign = atom is { Kind: OriginAtomKind.Unclassed, Atom.Kind: OriginKind.Parameter or OriginKind.Input };
-                    Assert.False(foreign, $"{name}: {atom.Atom.Name} of another declaration");
-                }
+                Assert.NotNull(c.Types.OriginRows(body.Key.Body)); // Its rows' atoms classed: another declaration's throws (row 1, Z9 c2).
             }
 
             foreach (var o in Rows(c, library))

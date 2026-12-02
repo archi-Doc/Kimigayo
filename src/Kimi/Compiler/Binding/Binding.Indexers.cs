@@ -163,7 +163,7 @@ public sealed partial class Binding
     }
 
     // Whether a registered Indexable conformance of the receiver's declaration takes a Range or ClosedRange key for the receiver: its
-    // bound reference instantiated for `core` and normalized in `scope` (a key named through a projection, as NamesReference reads it).
+    // instance at `core` (ConformanceInstance) normalized in `scope` (a key named through a projection, as NamesReference reads it).
     private bool TakesRangeKey(BoundType core, BindingSymbol indexable, BindingScope scope)
     {
         if (core.Symbol is not { Declaration: StructKoto or EnumKoto } owner || this.ConformancesOf(owner) is not { } identities)
@@ -178,7 +178,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (this.StoredType(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
+            if (this.ConformanceInstance(formal, core) is { } instance && this.ContractType(instance, scope) is { Components: [var key] } && IsRangeShape(key))
             {
                 return true;
             }

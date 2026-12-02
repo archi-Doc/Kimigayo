@@ -7,10 +7,10 @@
 // kimi.exe, or tatara.dll beside Kimi.dll), so a native build launches no tool and reads no toolchain root, and whose dependency step
 // reads each staged library's facts (a program's input: Tatara's inspection of its staged copy; a compiler supply file: its stored
 // inspection, its catalog facts read at adoption, which must name the staged hash; SupplyFacts), kept per process by the staged hash
-// (LinkInputs), and fails an ambiguous or unsupported native dependency (a library input that is no library, an archive without a
-// symbol index, a loaded unit carrying /entry: or of LLVM bitcode), one inconsistent with its declared Kind, or an import its named
-// library does not define (IMPL 20.4), as the build's input failure before the link (LinkAmbiguity, Kind, NamedProvider, LinkRoots);
-// the built Application's run;
+// (LinkInputs), and fails an ambiguous or unsupported native dependency (a library input that is no library, an archive whose symbol
+// index does not agree with its members, a loaded unit carrying a linker directive Tatara does not admit or of LLVM bitcode), one
+// inconsistent with its declared Kind, or an import its named library does not define (IMPL 20.4), as the build's input failure before
+// the link (LinkAmbiguity, Kind, NamedProvider, LinkRoots); the built Application's run;
 // toolchain verify's self-check of what the compiler carries (NativeToolchain.Verification.cs, two steps: its Tatara's start check and
 // its supplies' bytes against the catalog and their stored facts against those bytes), which reads no directory and runs no tool, so
 // no code here launches an LLVM tool; the toolchain's identity with the compiler's supplies (IMPL 20.4's reserved libraries, embedded
@@ -28,7 +28,8 @@
 // CompilerRelease; CompilationBuildMetadata, which
 // Project.Build reads and passes; and of Kimi.Diagnostics the record writer DiagnosticOwner.Report, DiagnosticCode, DiagnosticPartition and DiagnosticSeverity. Beside the compiler it reads
 // project configuration: Project with its KimiOptions, ProjectFile, NativeConfiguration and NativeLibraryInput; and of Misc JobProcess,
-// Kimi's launcher for the programs it runs, in which the run's program runs (PLAN G1188).
+// Kimi's launcher for the programs it runs, in which the run's program runs (PLAN G1188), and FileFailures, the output and sharing
+// failure predicates (PLAN G1623).
 // Output: the pair, the build record, the staged libraries, the object and the executable, each published by
 // replacement, the executable last: linked to a private name, it moves into place after the success record that names its hash, and a
 // failed move invalidates the record again, so its path keeps the previous executable until a build succeeds (IMPL 20.3.2; Tatara
@@ -59,7 +60,7 @@
 // JsonException) raised by the host's report or a defect here prints as the toolchain's failure; any other type is a fault.
 // Tatara's failures (design A2 §5) are the toolchain's: a Tatara that does not load or does not match an InvalidDataException naming the
 // remedy; a failed call (return 1, or 2 after which every later call in the process fails naming the first cause) an IOException
-// "Tatara failed: <operation>" with LLVM's or LLD's text, as a tool's failure is.
+// "Tatara failed: <operation>" with LLVM's or LLD's text, as a tool's failure is; after a 2 each later build runs in a fresh compiler process (Build, PLAN G1411).
 // The embedded catalog's reads (ToolchainIdentity) fail as its type initializer (TypeInitializationException), a compiler fault; a
 // malformed stored facts file (Tatara.Inspection.Read's InvalidOperationException) is one as well.
 // toolchain verify states the catalog's invariant (Tatara B6b3): a supply whose embedded bytes differ from its row's SHA-256, or whose
@@ -114,7 +115,7 @@ internal static partial class NativeToolchain
                 output = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 break;
             }
-            catch (IOException ex) when (IsSharingFailure(ex))
+            catch (IOException ex) when (FileFailures.IsSharingFailure(ex))
             {
                 if (!waiting)
                 {
@@ -122,7 +123,7 @@ internal static partial class NativeToolchain
                     waiting = true;
                 }
             }
-            catch (Exception ex) when (IsOutputFailure(ex))
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
                 throw new IOException($"{NotBegun}: {record}. {ex.Message}", ex);
             }
@@ -137,7 +138,7 @@ internal static partial class NativeToolchain
             begun = true;
             return output;
         }
-        catch (Exception ex) when (IsOutputFailure(ex))
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
         {
             throw new IOException($"{NotBegun}. {ex.Message}", ex);
         }
@@ -171,7 +172,7 @@ internal static partial class NativeToolchain
     // (JobProcess).
     internal static async Task<int> RunProject(Project project, CancellationToken cancellationToken)
     {
-        var paths = project.ArtifactTarget(out _) is { } row ? ArtifactPaths.Create(project, row) : null;
+        var paths = project.ArtifactTarget() is { } row ? ArtifactPaths.Create(project, row) : null;
         if (paths is null || project.ProjectFile.OutputKind != OutputKind.Application || !File.Exists(paths.Record) || !File.Exists(paths.Executable))
         {
             throw new InvalidDataException("No built Application is available. Run 'kimi build' first.");
@@ -210,7 +211,7 @@ internal static partial class NativeToolchain
             throw new FileNotFoundException("Executable not found: " + executable);
         }
 
-        using var program = new JobProcess(executable, workingDirectory, null, sharesInput: true);
+        using var program = new JobProcess(executable, [], workingDirectory, null, sharesInput: true);
         var output = Task.WhenAll(
             program.Stdout.CopyToAsync(Console.OpenStandardOutput(), CancellationToken.None),
             program.Stderr.CopyToAsync(Console.OpenStandardError(), CancellationToken.None));

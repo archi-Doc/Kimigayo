@@ -52,7 +52,7 @@ public sealed partial class Binding
             {
                 if (IsWithin(pending.Binder!, local.InitializerKoto!) && ReferenceEquals(this.OpenInitializer(pending, obligation.Use), local))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(local, slot--, this.OccurrenceVariance(type, pending, this));
+                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(local, slot--, this.OccurrenceVariance(type, pending, null, this));
                 }
                 else if (!bound)
                 {
@@ -69,7 +69,7 @@ public sealed partial class Binding
         this.originStateVersion++;
         foreach (var replacement in declaration.Forming.Replacements)
         {
-            this.RecordRegionBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local);
+            this.RecordRegionBound(this.ResolveOrigin(replacement.Value, declaration), replacement.Key, local, 0);
         }
 
         return this.RewriteOrigins(type, declaration);
@@ -143,14 +143,15 @@ public sealed partial class Binding
                 Bind(p);
             }
 
-            for (var i = 0; i < Math.Min(pattern.OriginArguments.Count, value.OriginArguments.Count); i++)
+            var (patternParts, valueParts) = (this.PartsOf(pattern), this.PartsOf(value));
+            for (var i = 0; i < Math.Min(patternParts.Origins.Count, valueParts.Origins.Count); i++)
             {
-                Bind(pattern.OriginArguments[i]);
+                Bind(patternParts.Origins[i]);
             }
 
-            for (var i = 0; i < Math.Min(pattern.Components.Count, value.Components.Count); i++)
+            for (var i = 0; i < Math.Min(patternParts.Types.Count, valueParts.Types.Count); i++)
             {
-                Match(pattern.Components[i], value.Components[i]);
+                Match(patternParts.Types[i], valueParts.Types[i]);
             }
         }
 
@@ -163,7 +164,7 @@ public sealed partial class Binding
                 declaration ??= this.OriginDeclarationFor(owner);
                 if (!declaration.Forming.Replacements.TryGetValue(pending, out var previous) || !IsLocalRegion(previous))
                 {
-                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.OccurrenceVariance(declared, pending, this));
+                    declaration.Forming.Replacements[pending] = this.LocalRegionSlot(owner, slot--, this.OccurrenceVariance(declared, pending, null, this));
                     this.originStateVersion++;
                 }
             }

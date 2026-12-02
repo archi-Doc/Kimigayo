@@ -77,6 +77,20 @@ public partial class CallOriginRelationTest
     [InlineData("enum E2 {a}\n    origin a outlives static\n    One(ref/i32 during a)\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let e = E2.One(st())\n    return 0\n")]
     // ec2v
     [InlineData("enum E3 {a}\n    origin a outlives static\n    Two(Option<ref/i32 during a>)\n\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let e = E3.Two(.Some(st()))\n    return 0\n")]
+    // rc1v's waiting part with its `let` region read in a Closure (PLAN G1544 2a, design d5 §D5.3; fail-before on 27ce27522e: Q-879's
+    // UnprovenOriginRelation_Kd at `t`): the waiting fit's `static` or `p`, proven by k's premises, is the call region's candidate (SPEC
+    // 15.3.6), which the Closure reads (15.6.5's Closure sentence).
+    // rc1r-cap
+    [InlineData("func mk1r(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc k() -> i32\n    let t = mk1r(.Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n")]
+    // c3b3r-cap
+    [InlineData("func mk3r(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    origin p outlives static\n    let t = mk3r(.Some(p))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n")]
+    // h-p-pre
+    [InlineData("func mk3r(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    origin p outlives static\n    let t = mk3r(.Some(p))\n    let g = func () -> ref/i32 during p => t\n    return 0\n\n")]
+    // h-static-param
+    [InlineData("func mk3r(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32 during static) -> i32\n    let t = mk3r(.Some(p))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n")]
+    // h-var-pre (G1544-12 B2's twin): the call region's bound is `a`'s `var` region, followed to `p` (SPEC 15.3.6); the premise that
+    // proves the fit adds no bound and removes none.
+    [InlineData("func mk3r(x: Option<ref/i32 during q>) -> ref/i32 during q => $abort(\"no\")\nfunc k(p: ref/i32) -> i32\n    origin p outlives static\n    var a = p\n    let t = mk3r(.Some(a))\n    let g = func () -> ref/i32 during p => t\n    return 0\n\n")]
     // hole6_ok
     [InlineData("func mk(p: Option<ref/(ref/i32 during a) during b>, u: Option<ref/(ref/i32 during e) during a>, w: Option<ref/(ref/i32 during d) during b>, y: ref/i32 during b, z: ref/i32 during e, x: ref/i32 during (a and d), f: (ref/i32 during a, bool) -> i32) -> i32 => 0\nfunc k(c: bool, s: ref/i32 during static) -> i32\n    let short = 2\n    return mk(if c => .None else => .None, if c => .None else => .None, if c => .None else => .None, s, s, s, func [s] (v, c2) => mk(if c2 => .None else => .None, if c2 => .None else => .None, if c2 => .None else => .None, s, s, v, func [] (v2, c3) => 0))\n")]
     // The solve of the callee's other variables (D1's Origin half): a clause that bounds another variable through the waited one (reading RF7), an invariant end, an equality, an associate.
@@ -273,6 +287,35 @@ public partial class CallOriginRelationTest
     [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let n: i32 = 1\n    a = n@ref\n    var b = p\n    let o: Option<ref/(ref/i32)> = .Some(a@ref)\n    let r = keep(o, b@ref)\n    let g = func [r] () -> ref/i32 during b\n        return r\n    return g()@follow\n", "UnprovenOriginRelation_Kd@r")] // cap15e's invalid twin: a's candidate (p and n@ref) read in turn, n@ref does not outlive p
     // cap12
     [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] (q: ref/i32) -> ref/i32 during q\n        return r\n    return 0\n", "Unsupported_Kd@r")]
+    // cap12v, cap12's valid twin (G1544): k's candidate is a's region, read in turn to p, so the Closure's result holds (SPEC 15.3.6,
+    // 15.6.5); the waiting part's fit is a bound recorded on k's region, so it stays a call region still forming.
+    [InlineData("func keep0(x: Option<ref/(ref/i32 during k) during c>) -> ref/i32 during k => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    let r = keep0(.Some(a@ref))\n    let g = func [r] () -> ref/i32 during p => r\n    return 0\n", "")]
+    // g239-jo4n (G1544; jo4z's form under a let): hb's per-call input b is named only by the waiting .None and by a Never argument, so
+    // it has no bound and no candidate (SPEC 15.3.6), and the Closure, checked on the assumed path (14.10.3), reads k's region as a fixed
+    // Origin with no premise: Unknown at k (15.6.5).
+    [InlineData("func hb(x: Option<ref/i32 during b>, b: ref/i32) -> ref/i32 during b => $abort(\"no\")\nfunc use() -> i32\n    let k = hb(.None, $abort(\"x\"))\n    let g = func () -> ref/i32 during static => k\n    return 0\n", "UnprovenOriginRelation_Kd@k")]
+    // c5-pair-i (G1544 2a; the Middle's C5 twin): in the ref case the waiting fit gives q the bound b, which outlives static; in the
+    // owner case `during q` binds a borrow-only slot, so q has no bound and no candidate, a local region of k's body (SPEC 15.3.6), and
+    // `t outlives static` is not proven. A definition is valid only when every case is (8.15.2). The proof under the ref case alone is
+    // not recorded in the region graph, whose entry is case-free (FitOrigin), so the record is dev's.
+    [InlineData("// c5-pair-i\nfunc mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "UnprovenOriginRelation_Kd@t")]
+    // c5-pair-vs (G1544 2a r3; dev at 27ce27522e or later: UnprovenOriginRelation_Kd at `t`): y's proven case-free fit records
+    // `static` on q; x's, proven in the ref case alone, is omitted, and its b outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).
+    [InlineData("// c5-pair-vs\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move), .Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
+    // c5-pair-v (G1544-20; dev at d3d7f1c08: UnprovenOriginRelation_Kd at `t`): c5-pair-i's ref case alone. Every admitted case of
+    // s is a borrow, so x's fit has Condition 0 and records b on q, which outlives `static` by k's clause (SPEC 15.3.6, 8.15.2).
+    [InlineData("// c5-pair-v\nfunc mk<s2/U>(x: Option<s2/U during q>) -> ref/i32 during q\n    s2 is ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
+    // c5-pair-ws (vs without the clause): x's unproven fit is a row, so b bounds q beside `static` and does not outlive it in the ref
+    // case; the call region with a recorded bound reads as forming, so the located limit, the same as dev.
+    [InlineData("// c5-pair-ws\nfunc st() -> ref/i32 during static => $abort(\"no\")\nfunc mk<s2/U>(x: Option<s2/U during q>, y: Option<ref/i32 during q>) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b) -> i32\n    s is owner or ref\n    let t = mk<s/T>(.Some(x@move), .Some(st()))\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "Unsupported_Kd@t")]
+    // Guards with y a `static` parameter: c5-pair-vw's clause proves x's ref-case fit; c5-pair-w and c5-pair-wr (`s is ref` alone)
+    // leave it a row, so b bounds q beside `static`: the located limit, the same as dev.
+    // c5-pair-vw
+    [InlineData("// c5-pair-vw\nfunc mk<s2/U>(x: Option<s2/U during q>, y: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b, p: ref/i32 during static) -> i32\n    s is owner or ref\n    origin b outlives static\n    let t = mk<s/T>(.Some(x@move), p)\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "")]
+    // c5-pair-w
+    [InlineData("// c5-pair-w\nfunc mk<s2/U>(x: Option<s2/U during q>, y: ref/i32 during q) -> ref/i32 during q\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b, p: ref/i32 during static) -> i32\n    s is owner or ref\n    let t = mk<s/T>(.Some(x@move), p)\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "Unsupported_Kd@t")]
+    // c5-pair-wr
+    [InlineData("// c5-pair-wr\nfunc mk<s2/U>(x: Option<s2/U during q>, y: ref/i32 during q) -> ref/i32 during q\n    s2 is ref\n    return $abort(\"no\")\nfunc k<s/T>(x: s/T during b, p: ref/i32 during static) -> i32\n    s is ref\n    let t = mk<s/T>(.Some(x@move), p)\n    let g = func () -> ref/i32 during static => t\n    return 0\n\n", "Unsupported_Kd@t")]
     // cap15
     [InlineData("func keep<T>(x: Option<ref/T during c>, y: ref/T during c) -> T => $abort(\"no\")\nfunc use(p: ref/i32) -> i32\n    var a = p\n    var b = p\n    let r = keep(.Some(a@ref), b@ref)\n    let g = func [r] () -> ref/i32 during b\n        return r\n    return g()@follow\n", "Unsupported_Kd@r")]
     // Two overloads (10.1 Unknown applicability, 10.4): the selected candidate shows at `let z: i32 = r`.

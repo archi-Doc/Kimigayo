@@ -7,7 +7,7 @@
 // Sealed proofs and the Type statements the operator domain composes (TyCtxt.HasBuiltinArithmetic, TyCtxt.OperatorCompares,
 // BoundType.IsPointer). Output: the destruction walk and the drop, observation, Loan-holding with what a call may write past a value
 // (its guard), raw, exclusivity, shared-layer, selection, view-start, premised (Premised: the one premising MIR reads, only an abstract
-// part; PLAN G355's interim readers' until R7-Y5), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
+// part), agreement, Never (IsNever), borrow-kind, pointer-cast, integer and
 // operator-domain facts (Operates, the operator table's domain, which the Backend's operator columns read too), and the pairing of the
 // arithmetic Contracts with MIR's operators (ArithmeticOperations, read by Contract through ArithmeticOperation).
 // Inline storage is traversed under each fact's documented bounds and Type rules; what destroying a value does is the one Destruction walk
@@ -30,6 +30,7 @@
 // facts.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler.Mir;
@@ -233,42 +234,44 @@ internal static partial class MirTypes
     internal static bool HoldsIntegerConstant(BoundType type)
         => IsArithmeticInteger(type) || ReferenceEquals(type, BoundType.Char) || type.IsPointer;
 
-    // SPEC 8.2, 8.2.3: a Type as the body's identity premises make it (TyCtxt.Premised; itself in a body without a definition), since MIR Types
-    // keep a premised parameter (DECISIONS BU-72). A Type without an abstract part is its own, as premises change only abstract parts (the
-    // Contract environment's rewrite of its Origins alone is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them).
-    // Read by Agrees, IsNever, the validator's compared operand (MirValidator.Types), the builder's image of a compared Place (Image, its
-    // comparison walk) and PLAN G355's interim readers (G986: A5's storing rule, the drop rule, A2's root), which read it until R7-Y5.
+    // SPEC 8.2, 8.2.3: a Type as the body's identity premises make it (TyCtxt.Premised; itself in a body without a definition). A Type
+    // without an abstract part is its own, as premises change only abstract parts (the Contract environment's rewrite of its Origins alone
+    // is not applied: no reader's answer reads Origins, MirTypes.Agree ignores them). Read by MirBody's two points where a Type enters a
+    // Place (AddLocal and Selects), by Agrees, by IsNever (a call's published result) and by the validator's compared operand
+    // (MirValidator.Types, whose operands include Consts).
     [return: NotNullIfNotNull(nameof(type))]
     internal static BoundType? Premised(TyCtxt types, MirBody body, BoundType? type)
         => type is { HasAbstractPart: true } && body.Key.Decl is { } definition ? types.Premised(definition, type) : type;
 
     // SPEC 3.1.3, 8.2.3: whether a Type is Never in the body: Never itself, or an abstract Type the body's identity premises make Never (T
     // under `T is Never`; only an abstract Type takes another's head, so a concrete Type is answered by the reference test alone and costs
-    // no premising), since MIR Types keep a premised parameter (DECISIONS BU-72). The one statement the Never value's rules read, the
-    // builder's and the validator's (DECISIONS R4-M62, R5-M38). PLAN G355's interim (G704): removed when MIR Types are the identical Types
-    // (R7-Y5), where this is the reference test again.
+    // no premising). A Place's Type is formed (MirBody.AddLocal and MirBody.Selects), but a call's result as Binding publishes it keeps the
+    // parameter for a Value callee (`k: () -> T`, `return k()`), which the premised branch answers (PLAN G355, G704). The one statement
+    // the Never value's rules read, the builder's and the validator's (DECISIONS R4-M62, R5-M38).
     internal static bool IsNever(TyCtxt types, MirBody body, BoundType? type)
         => ReferenceEquals(type, BoundType.Never) || (type is { IsAbstract: true } && ReferenceEquals(Premised(types, body, type), BoundType.Never));
 
     // SPEC 8.2: the one agreement under premises: Types agree as they are (Agree) or as the body's premises make them (E and S under
     // `E is S`), which the validator checks every Type by.
     internal static bool Agrees(TyCtxt types, MirBody body, BoundType? expected, BoundType? actual)
-        => Agree(expected, actual) || (expected is not null && actual is not null && Agree(Premised(types, body, expected), Premised(types, body, actual)));
+        => Agree(types, expected, actual) || (expected is not null && actual is not null && Agree(types, Premised(types, body, expected), Premised(types, body, actual)));
 
     /// <summary>Gets whether two Types agree, the one Type agreement of MIR: equal but for the Origins and Origin arguments of either Type
     /// and its components, which an assignment or a call relates instead of equating (SPEC 15.3) and the ownership analysis checks (R4).
-    /// Interned Types that carry no Origin agree only when identical; an unknown Type (null) agrees with any.</summary>
+    /// Interned Types that carry no Origin agree only when identical; an unknown Type (null) agrees with any. Closure contexts agree as
+    /// TyCtxt.SameContext compares them: a held instance modulo its Origins (R7-P7b-2).</summary>
+    /// <param name="types">The compilation's Type context.</param>
     /// <param name="left">A Type.</param>
     /// <param name="right">The other Type.</param>
     /// <returns>Whether they agree.</returns>
-    internal static bool Agree(BoundType? left, BoundType? right)
+    internal static bool Agree(TyCtxt types, BoundType? left, BoundType? right)
     {
         if (ReferenceEquals(left, right) || left is null || right is null)
         {
             return true;
         }
 
-        if (!AgreeShallow(left, right))
+        if (!AgreeShallow(types, left, right))
         {
             return false;
         }
@@ -282,7 +285,7 @@ internal static partial class MirTypes
         agreed.Clear();
         try
         {
-            return AgreeComponents(left, right, agreed);
+            return AgreeComponents(types, left, right, agreed);
         }
         finally
         {
@@ -290,21 +293,21 @@ internal static partial class MirTypes
         }
     }
 
-    private static bool AgreePart(BoundType? left, BoundType? right, HashSet<(BoundType Left, BoundType Right)> agreed)
+    private static bool AgreePart(TyCtxt types, BoundType? left, BoundType? right, HashSet<(BoundType Left, BoundType Right)> agreed)
     {
         if (ReferenceEquals(left, right) || left is null || right is null)
         {
             return true;
         }
 
-        return AgreeShallow(left, right) && (left.Components.Count == 0 || !agreed.Add((left, right)) || AgreeComponents(left, right, agreed));
+        return AgreeShallow(types, left, right) && (left.Components.Count == 0 || !agreed.Add((left, right)) || AgreeComponents(types, left, right, agreed));
     }
 
-    private static bool AgreeComponents(BoundType left, BoundType right, HashSet<(BoundType Left, BoundType Right)> agreed)
+    private static bool AgreeComponents(TyCtxt types, BoundType left, BoundType right, HashSet<(BoundType Left, BoundType Right)> agreed)
     {
         for (var i = 0; i < left.Components.Count; i++)
         {
-            if (!AgreePart(left.Components[i], right.Components[i], agreed))
+            if (!AgreePart(types, left.Components[i], right.Components[i], agreed))
             {
                 return false;
             }
@@ -314,8 +317,8 @@ internal static partial class MirTypes
     }
 
     // Agree's tests of one pair apart from its components: two distinct Types without an Origin never agree, and the Kind, Semantics,
-    // Symbol, lengths, Closure context and arity are equal.
-    private static bool AgreeShallow(BoundType left, BoundType right)
+    // Symbol, lengths and arity are equal and the Closure contexts the same (TyCtxt.SameContext: a held instance modulo its Origins).
+    private static bool AgreeShallow(TyCtxt types, BoundType left, BoundType right)
     {
         if ((!left.CarriesAnyOrigin && !right.CarriesAnyOrigin) || left.Kind != right.Kind || left.Semantics != right.Semantics ||
             !ReferenceEquals(left.Symbol, right.Symbol))
@@ -328,7 +331,7 @@ internal static partial class MirTypes
             return false;
         }
 
-        return ReferenceEquals(left.InstanceContext, right.InstanceContext) && left.Components.Count == right.Components.Count &&
+        return types.SameContext(left, right) && left.Components.Count == right.Components.Count &&
             left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments);
     }
 
@@ -446,4 +449,25 @@ internal static class MirDepths
     /// <summary>Notes a meeting past the bound, where the walk does not enter the slot's Type.</summary>
     /// <param name="at">The slot, Past where never met.</param>
     internal static void Meet(ref byte at) => at = at == 0 ? Past : at;
+
+    /// <summary>Gets whether the walk enters a Type it meets within the bound (<see cref="Enter(ref byte, int)"/>), over the destruction
+    /// walk's per-query slots, one for each Type it meets.</summary>
+    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
+    /// <param name="type">The Type met.</param>
+    /// <param name="depth">The depth of the meeting.</param>
+    /// <returns>Whether the walk enters it.</returns>
+    internal static bool Enter(Dictionary<BoundType, byte> slots, BoundType type, int depth)
+        => Enter(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _), depth);
+
+    /// <summary>Notes a meeting past the bound (<see cref="Meet(ref byte)"/>), over the destruction walk's per-query slots.</summary>
+    /// <param name="slots">The walk's slots by Type (by interned identity), the Type's added where never met.</param>
+    /// <param name="type">The Type met past the bound.</param>
+    internal static void Meet(Dictionary<BoundType, byte> slots, BoundType type)
+        => Meet(ref CollectionsMarshal.GetValueRefOrAddDefault(slots, type, out _));
+
+    /// <summary>Gets, at the walk's end, whether a slot stays <see cref="Past"/>: a Type met past the bound is never entered within it, so
+    /// the parts past the bound give Deep, which the walk's reader joins (DECISIONS R4-M153's revision 3).</summary>
+    /// <param name="slots">The walk's slots by Type, read after the walk.</param>
+    /// <returns>Whether a slot stays Past.</returns>
+    internal static bool StaysPast(Dictionary<BoundType, byte> slots) => slots.ContainsValue(Past);
 }

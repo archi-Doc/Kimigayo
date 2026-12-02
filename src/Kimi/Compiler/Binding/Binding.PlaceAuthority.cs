@@ -13,10 +13,10 @@ namespace Kimi.Compiler;
 //   one diagnostic for a capability it denies (AccessFailure), and continued through the Place's own layers (ReferentAuthority);
 //   whether the path passes a conformance selection (PathPrefix.Conformance, SPEC 4.7.1, 5.4: an address through one has `index`'s
 //   shared authority; the address mark reads it);
-//   whether a Place offers Write as a whole Place (Writable, the question of an assignment's whole target; a pair layer's owner-case
-//   operand reads its fold's), and what a part's owner grants it or lends it (WritableOwner, LendsOwner: the one reading
-//   of SPEC 15.1.5's writable roots for a part, a writable temporary's included, WritableTemporary, whose whole Temporary Place no
-//   lowering writes yet, IsTemporaryPlace); whether a receiver can be
+//   whether a Place offers Write as a whole Place (Writable, the question of an assignment's whole target; a getter result offers
+//   none, SPEC 11.5; a pair layer's owner-case operand reads its fold's), and what a part's owner grants it or lends it
+//   (WritableOwner, LendsOwner: the one reading of SPEC 15.1.5's writable roots for a part, a writable temporary's included,
+//   WritableTemporary, whose whole Temporary Place no lowering writes yet, IsTemporaryPlace); whether a receiver can be
 //   exclusively acquired for indexUniq or an exclusive view (ExclusivelyAcquirable, SPEC 15.1.5; its denial,
 //   ExclusiveAcquisitionDenial); whether a Place offers Take (OffersTake, and TakeJudgment for a repair candidate) and may be
 //   borrowed in a mode (BorrowablePlace; as SPEC lends it: LendsPlace and, for a handle, LendsHandle, with the static root), with the
@@ -355,16 +355,22 @@ public sealed partial class Binding
     // from its owner prefix's and a stored Field by its own permission (PathFold, Writes); a shared layer anywhere on the path grants
     // Read only. A Temporary Value is none, also parenthesized: it is no Place expression (SPEC 13.7.1, the owner's O-438 (a)). Nor yet
     // is a writable temporary's whole Temporary Place (IsTemporaryPlace): SPEC grants it Write, but no lowering writes it whole, so
-    // AccessFailure names the write Unsupported.
+    // AccessFailure names the write Unsupported. Nor is a getter result (SPEC 11.5, 3.6), whatever its Property's permission, so no
+    // payload of an owning handle it holds offers Write (13.5.5's read-only owning path); a setter's call is its target's own (Writes).
     private bool Writable(Koto node) => this.PathFold(node, []).Writable;
 
     // Writable's rule for one prefix of a folded path (PathFold): `node`, whose path grants access under the empty assignment, raw when
     // it is a raw Place's root or an inline part of one (SPEC 5.2), owner the prefix it is selected from (Owner).
     private bool Writes(Koto node, SemanticsKind access, bool raw, PathPrefix? owner)
     {
-        if (node.BoundSymbol?.Property is { IsStored: false, Setter.IsPresent: true })
+        if (node.BoundSymbol?.Property is { Setter.IsPresent: true } property && IsWriteTarget(node, out _) && (!property.IsStored || !StorageAccess(node, property.Setter)))
         {
-            return true; // The accessor's Receiver Expression checks its own capability.
+            return true; // A setter's call (CallsAccessor's set): its Receiver Expression checks its own capability (rule D).
+        }
+
+        if (IsGetterResult(node))
+        {
+            return false; // SPEC 11.5, 3.6: a getter result's Temporary Place offers no Write, whatever its Property's own permission.
         }
 
         // SPEC 5.2, 5.7: binding mutability does not decide pointee write permission, nor does any raw Origin (condition 3 of SPEC 5.2.1
@@ -567,7 +573,7 @@ public sealed partial class Binding
     // (HirTables.DestroysInPlace).
     private bool DestroysInPlace(DiscardKoto discard)
         => KotoHelper.UnwrapParentheses(discard.Operand) is ConversionKoto transfer &&
-            HirTables.PlanOf(transfer).Conversion == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
+            HirTables.Conversion(transfer) == ConversionBinding.Transfer && this.IsRawPlace(transfer.Left);
 
     // SPEC 3.5: a bare Place, as opposed to a Temporary Value or an explicit @ operation. Only a Place's
     // acquisition is restricted by the lending rule; a temporary transfers its ownership freely. SPEC 3.4.1, 5.2: a raw Place is a Place.

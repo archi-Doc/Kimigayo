@@ -30,6 +30,7 @@ fn init @17
       StorageDead(_2) @19
       drop _1 -> bb4 [elide] @18
   bb4:
+      StorageDead(_1) @18
       return @19
 fn init @33
   _0: Leaf return (Receiver) @33
@@ -60,8 +61,10 @@ fn init @33
       _3 = const () @41 s1
       FakeRead(_0) @33 s1
       StorageDead(_3) @41
+      StorageDead(_2) @40
       drop _1 -> bb3 [elide] @39
   bb3:
+      StorageDead(_1) @39
       return @41
 fn top-level#0 @109
   _0: () return @109
@@ -206,10 +209,10 @@ fn abandonInterleaved @182
       switch copy _9 [0: bb5, otherwise: bb4] @198 s1
   bb3:
       _3 = Adt case 0(move _4, const "payload", move _8): Made @188 s1
-      drop _3 -> bb14 [keep] @188 s1
+      drop _3 -> bb15 [keep] @188 s1
   bb4:
       StorageDead(_9) @198 s1
-    * goto bb12 check bb13 @200 s2
+    * goto bb13 check bb14 @200 s2
   bb5:
       StorageDead(_9) @198 s1
     * _8 = const 1_i32 @202 s3
@@ -220,38 +223,42 @@ fn abandonInterleaved @182
       _0 = move _10 @182
       goto bb6 @182
   bb8:
-      drop _2 -> bb9 [keep] @185 s1
-  bb9:
-      StorageDead(_2) @185 s1
+      StorageDead(_1) @183
       goto bb7 @182
+  bb9:
+      drop _2 -> bb10 [keep] @185 s1
   bb10:
+      StorageDead(_2) @185 s1
+      goto bb8 @182
+  bb11:
       StorageDead(_8) @197 s1
       StorageDead(_7) @195 s1
       StorageDead(_6) @193 s1
-      drop _5 -> bb11 [keep] @193 s1
-  bb11:
+      drop _5 -> bb12 [keep] @193 s1
+  bb12:
       StorageDead(_5) @193 s1
       StorageDead(_4) @192 s1
       StorageDead(_3) @188 s1
-      goto bb8 @182
-  bb12:
-      _10 = const () @200 s2
-      goto bb10 @200 s2
+      goto bb9 @182
   bb13:
-      unreachable check bb3 @199 s1
+      _10 = const () @200 s2
+      goto bb11 @200 s2
   bb14:
+      unreachable check bb3 @199 s1
+  bb15:
       StorageDead(_8) @197 s1
       StorageDead(_7) @195 s1
       StorageDead(_6) @193 s1
-      drop _5 -> bb15 [keep] @193 s1
-  bb15:
+      drop _5 -> bb16 [keep] @193 s1
+  bb16:
       StorageDead(_5) @193 s1
       StorageDead(_4) @192 s1
       StorageDead(_3) @188 s1
       _0 = const () @184 s1
-      drop _2 -> bb16 [keep] @185 s1
-  bb16:
+      drop _2 -> bb17 [keep] @185 s1
+  bb17:
       StorageDead(_2) @185 s1
+      StorageDead(_1) @183
       return @184
 fn abandonNested @203
   _0: () return @203
@@ -274,10 +281,10 @@ fn abandonNested @203
   bb1:
       _3 = Adt case 0(const "inner", move _4): Nest @211 s1
       _2 = Adt case 0(const "outer", move _3): Wrap @206 s1
-      drop _2 -> bb9 [keep] @206 s1
+      drop _2 -> bb10 [keep] @206 s1
   bb2:
       StorageDead(_5) @217 s1
-    * goto bb7 check bb8 @219 s2
+    * goto bb8 check bb9 @219 s2
   bb3:
       StorageDead(_5) @217 s1
     * _4 = const 1_i32 @221 s3
@@ -288,22 +295,26 @@ fn abandonNested @203
       _0 = move _6 @203
       goto bb4 @203
   bb6:
+      StorageDead(_1) @204
+      goto bb5 @203
+  bb7:
       StorageDead(_4) @216 s1
       StorageDead(_3) @211 s1
       StorageDead(_2) @206 s1
-      goto bb5 @203
-  bb7:
-      _6 = const () @219 s2
-      goto bb6 @219 s2
+      goto bb6 @203
   bb8:
-      unreachable check bb1 @218 s1
+      _6 = const () @219 s2
+      goto bb7 @219 s2
   bb9:
-      drop _3 -> bb10 [elide] @211 s1
+      unreachable check bb1 @218 s1
   bb10:
+      drop _3 -> bb11 [elide] @211 s1
+  bb11:
       StorageDead(_4) @216 s1
       StorageDead(_3) @211 s1
       StorageDead(_2) @206 s1
       _0 = const () @205 s1
+      StorageDead(_1) @204
       return @205
 fn returnInPayload @222
   _0: () return @222
@@ -324,12 +335,12 @@ fn returnInPayload @222
       switch copy _4 [0: bb3, otherwise: bb2] @231 s1
   bb1:
       _2 = Adt case 0(const "outer", move _3): Pay @225 s1
-      drop _2 -> bb12 [keep] @225 s1
+      drop _2 -> bb13 [keep] @225 s1
   bb2:
       StorageDead(_4) @231 s1
       StorageLive(_5) @233 s2
     * _5 = const "inner" @235 s2
-    * goto bb9 check bb10 @236 s2
+    * goto bb10 check bb11 @236 s2
   bb3:
       StorageDead(_4) @231 s1
     * _3 = const 1_i32 @238 s3
@@ -340,26 +351,30 @@ fn returnInPayload @222
       _0 = move _6 @222
       goto bb4 @222
   bb6:
-      StorageDead(_3) @230 s1
-      StorageDead(_2) @225 s1
+      StorageDead(_1) @223
       goto bb5 @222
   bb7:
-      drop _5 -> bb8 [keep] @233 s2
-  bb8:
-      StorageDead(_5) @233 s2
+      StorageDead(_3) @230 s1
+      StorageDead(_2) @225 s1
       goto bb6 @222
+  bb8:
+      drop _5 -> bb9 [keep] @233 s2
   bb9:
-      _6 = const () @236 s2
-      goto bb7 @236 s2
+      StorageDead(_5) @233 s2
+      goto bb7 @222
   bb10:
-      drop _5 -> bb11 [keep] @233 s2
+      _6 = const () @236 s2
+      goto bb8 @236 s2
   bb11:
+      drop _5 -> bb12 [keep] @233 s2
+  bb12:
       StorageDead(_5) @233 s2
       unreachable @232 s1
-  bb12:
+  bb13:
       StorageDead(_3) @230 s1
       StorageDead(_2) @225 s1
       _0 = const () @224 s1
+      StorageDead(_1) @223
       return @224
 fn returnEnum @239
   _0: Option<string> return @241
@@ -383,12 +398,12 @@ fn returnEnum @239
       switch copy _4 [0: bb3, otherwise: bb2] @252 s1
   bb1:
       _2 = Adt case 0(const "outer", move _3): Pay @246 s1
-      drop _2 -> bb12 [keep] @246 s1
+      drop _2 -> bb13 [keep] @246 s1
   bb2:
       StorageDead(_4) @252 s1
       StorageLive(_5) @255 s2
     * _5 = Adt case 0(const "result"): Option<string> @255 s2
-      goto bb9 check bb10 @254 s2
+      goto bb10 check bb11 @254 s2
   bb3:
       StorageDead(_4) @252 s1
     * _3 = const 1_i32 @263 s3
@@ -399,42 +414,46 @@ fn returnEnum @239
       _0 = move _6 @239
       goto bb4 @239
   bb6:
-      StorageDead(_3) @251 s1
-      StorageDead(_2) @246 s1
+      StorageDead(_1) @240
       goto bb5 @239
   bb7:
-      drop _5 -> bb8 [elide] @255 s2
-  bb8:
-      StorageDead(_5) @255 s2
+      StorageDead(_3) @251 s1
+      StorageDead(_2) @246 s1
       goto bb6 @239
+  bb8:
+      drop _5 -> bb9 [elide] @255 s2
   bb9:
-      _6 = move _5 @254 s2
-      goto bb7 @254 s2
+      StorageDead(_5) @255 s2
+      goto bb7 @239
   bb10:
-      _7 = move _5 @254 s2
-      drop _5 -> bb11 [elide] @255 s2
+      _6 = move _5 @254 s2
+      goto bb8 @254 s2
   bb11:
+      _7 = move _5 @254 s2
+      drop _5 -> bb12 [elide] @255 s2
+  bb12:
       StorageDead(_5) @255 s2
       unreachable check bb1 @253 s1
-  bb12:
+  bb13:
       StorageDead(_3) @251 s1
       StorageDead(_2) @246 s1
       StorageLive(_8) @265 s1
     * _8 = Adt case 1(): Option<string> @265 s1
-      goto bb15 check bb16 @264 s1
-  bb13:
-      drop _8 -> bb14 [elide] @265 s1
+      goto bb16 check bb17 @264 s1
   bb14:
-      StorageDead(_8) @265 s1
-      goto bb5 @239
+      drop _8 -> bb15 [elide] @265 s1
   bb15:
-      _6 = move _8 @264 s1
-      goto bb13 @264 s1
-  bb16:
-      _9 = move _8 @264 s1
-      drop _8 -> bb17 [elide] @265 s1
-  bb17:
       StorageDead(_8) @265 s1
+      goto bb6 @239
+  bb16:
+      _6 = move _8 @264 s1
+      goto bb14 @264 s1
+  bb17:
+      _9 = move _8 @264 s1
+      drop _8 -> bb18 [elide] @265 s1
+  bb18:
+      StorageDead(_8) @265 s1
+      StorageDead(_1) @240
       unreachable @245
 fn loopAbandon @270
   _0: () return @270
@@ -525,6 +544,7 @@ fn loopAbandon @270
   bb15:
       StorageDead(_8) @287 s1
       _0 = const () @272 s1
+      StorageDead(_1) @271
       return @272
   bb16:
       _11 = Adt case 0(const "a", move _12): Pay @290 s5
@@ -712,6 +732,7 @@ fn conditionalEnum @339
       goto bb8 @369 s1
   bb12:
       StorageDead(_2) [clear f0] @342 s1
+      StorageDead(_1) @340
       return @341
 fn conditionText @375
   _0: string return @376
@@ -785,10 +806,10 @@ fn completedTemporary @378
       StorageDead(_12) @400 s1
       StorageDead(_11) @399 s1
       StorageDead(_10) @389 s1
-      drop _5 -> bb19 [keep] @389 s1
+      drop _5 -> bb20 [keep] @389 s1
   bb9:
       StorageDead(_13) @401 s1
-    * goto bb17 check bb18 @403 s4
+    * goto bb18 check bb19 @403 s4
   bb10:
       StorageDead(_13) @401 s1
     * _12 = const 1_i32 @405 s5
@@ -799,33 +820,37 @@ fn completedTemporary @378
       _0 = move _14 @378
       goto bb11 @378
   bb13:
-      drop _2 -> bb14 [keep] @381 s1
-  bb14:
-      StorageDead(_2) @381 s1
+      StorageDead(_1) @379
       goto bb12 @378
+  bb14:
+      drop _2 -> bb15 [keep] @381 s1
   bb15:
+      StorageDead(_2) @381 s1
+      goto bb13 @378
+  bb16:
       StorageDead(_12) @400 s1
       StorageDead(_11) @399 s1
       StorageDead(_10) @389 s1
-      drop _5 -> bb16 [keep] @389 s1
-  bb16:
+      drop _5 -> bb17 [keep] @389 s1
+  bb17:
       StorageDead(_5) @389 s1
       StorageDead(_4) @388 s1
       StorageDead(_3) @384 s1
-      goto bb13 @378
-  bb17:
-      _14 = const () @403 s4
-      goto bb15 @403 s4
+      goto bb14 @378
   bb18:
-      unreachable check bb8 @402 s1
+      _14 = const () @403 s4
+      goto bb16 @403 s4
   bb19:
+      unreachable check bb8 @402 s1
+  bb20:
       StorageDead(_5) @389 s1
       StorageDead(_4) @388 s1
       StorageDead(_3) @384 s1
       _0 = const () @380 s1
-      drop _2 -> bb20 [keep] @381 s1
-  bb20:
+      drop _2 -> bb21 [keep] @381 s1
+  bb21:
       StorageDead(_2) @381 s1
+      StorageDead(_1) @379
       return @380
 fn designatorBaselines @406
   _0: () return @406

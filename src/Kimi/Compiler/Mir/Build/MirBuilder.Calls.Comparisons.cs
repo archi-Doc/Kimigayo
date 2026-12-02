@@ -102,18 +102,9 @@ internal sealed partial class MirBuilder
             return operand;
         }
 
-        // SPEC 8.2.3, 13.4: a Place whose Type the body's premises make another (T is uniq/string) is walked as that Type, every layer of
-        // it: a shared borrow of it, retyped by a copy into a reference to the premised Type (MirTypes.Agrees admits it), whose referent the
-        // walk then follows, since MIR Types keep the parameter (DECISIONS BU-72).
-        var place = operand.Place;
-        if (this.body.TypeOf(place) is { } actual && MirTypes.Premised(compilation.Types, this.body, actual) is var premised && !MirTypes.Agree(actual, premised))
-        {
-            var view = this.Temp(compilation.Types.Reference(SemanticsKind.Ref, premised), node);
-            this.Set(view, MirRvalue.Use(this.body.AddOperand(this.Borrow(SemanticsKind.Ref, place, node))), node);
-            place = this.body.Project(compilation.Types, view, MirProjectionKind.Deref, 0);
-        }
-
-        return this.Inspected(this.FollowTo(place, type), node);
+        // SPEC 8.2.3, 13.4: a Place whose Type the body's premises make another (T is uniq/string) has that Type (MirBody.AddLocal), so the
+        // walk follows its every layer.
+        return this.Inspected(this.FollowTo(operand.Place, type), node);
     }
 
     // SPEC 13.4: a tuple operator is one Requirement call of its Contract's own requirement on its Self (TyCtxt.Synthesized) under the
@@ -122,7 +113,9 @@ internal sealed partial class MirBuilder
     // operator's, then shared borrows of their terminal Places (SPEC 3.4.3), the Never value as it is (it fits any operand, SPEC 3.8).
     private void Composite(MirPlace result, CallPlan call, BindingSymbol contract, Koto node, MirBinaryOp relation)
     {
-        var (left, right, self) = (call.ArgumentOperations[0], call.ArgumentOperations[1], call.ConformingType!);
+        var left = call.ArgumentOperations[0];
+        var right = call.ArgumentOperations[1];
+        var self = call.ConformingType!;
         var start = this.arguments.Count;
         var view = this.Operand(left.Source!, left.AdaptedType ?? left.ParameterType);
         this.arguments.Add(Builds(right.Source!, HirTables.AdjustOf(right.Source!)) ? this.Secure(view, left.Source!) : view);
@@ -133,7 +126,7 @@ internal sealed partial class MirBuilder
         this.arguments.Add(this.Inspected(this.FollowTo(view.Place, self), node));
         var requirement = contract.Contract!.OwnRequirement()!; // Equatable's equals, Comparable's compare.
         var mode = relation is MirBinaryOp.Gt or MirBinaryOp.Ge ? ComparisonMode.Reversed : ComparisonMode.Operator;
-        var subst = compilation.Types.Synthesized(requirement, self, contract.Type!);
+        var subst = compilation.Types.Synthesized(requirement, self, null); // SPEC 13.4: run by declaration, no Contract reference (SF-15).
         this.Invoke(result, new(MirCalleeKind.Requirement, requirement, subst, (int)mode), start, node);
     }
 

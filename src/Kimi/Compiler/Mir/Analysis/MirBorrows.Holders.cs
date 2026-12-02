@@ -6,8 +6,8 @@ namespace Kimi.Compiler.Mir;
 // with each Loan's reservation holder and named holder mapped to slots. A local is a holder when its case Type may hold a Loan, it is
 // exposed (Holding), or a store of the body gives it a value read from a holder (Flowing), the least such set; a local that holds only
 // calls' results and Case payloads of them (Returned) gives none from a Case payload that holds no Loan (MirBorrows.Values' Unheld)
-// but what a call's write source stored in it, which its write slot, in the flow region, carries (WriteSlots), and all it holds once a
-// store of the body through a Deref put a value of its own there (Φ_B, StoredThrough; R4-M250).
+// but what a call's write source stored in it, which its write slot, in the flow region, carries (WriteSlots), and all it holds where a
+// store, direct or through a Deref, put a value that is no call's result there since its last whole store (Φ_B, WriteStored; R4-M250).
 // A holder a kept Drop past the destruction walk's bound drops has a drop slot right after its own, in its region, whose state is
 // always empty: drop-liveness, the liveness that only such a Drop gives (MirBorrows.Liveness; DECISIONS R4-M153).
 // A local of no Type, a slot Binding failed or a value derived from one (PLAN G1073), holds nothing (rule W): neither Holding nor
@@ -26,12 +26,14 @@ internal sealed partial class MirBorrows
     private int[] flowEdges = []; // Flowing's edges, two entries each: the local a store gives the value, and its source's next edge.
     private int[] mixFirst = []; // By local: its first edge in mixEdges, -1 for none (Mixing).
     private int[] mixEdges = []; // Mixing's edges, two entries each: the local a whole Move or Copy gives the value, and its source's next edge.
-    private bool[] mixed = []; // By local: whether it may hold a value that is neither a call's result nor a Case payload of one (Mixing).
-    private bool[] written = []; // By local: whether a call's write source or a store through a Deref may store in it (Mixing, Writes).
+    private bool[] returned = []; // By local: a direct store gives it a call's result, or a whole Move or Copy a returned local's (Mixing).
+    // By local: a value that is no call's result may reach it: a store of the body's own value, a local that is not returned, a store
+    // through a Deref or a call's write source (Mixing, Writes).
+    private bool[] written = [];
     private int[] writeSlots = []; // By local: its write slot, -1 for none; set where writeCount > 0.
     private int[] slotWrites = []; // By holder slot: its local's write slot, -1 for none; set where writeCount > 0.
     private int writeCount; // The view's write slots, -1 before the slots are numbered.
-    private bool mixedKnown; // Whether mixed is the view's (Returned); Run resets it per view.
+    private bool mixedKnown; // Whether Mixing has run in the view (Returned, Holders); Run resets it per view.
     private bool mixedWrites; // Whether Mixing met a call's write it counted before Flowing decided the holders (Carries).
     private bool flowed; // Whether Flowing has decided the view's holders (Carries).
     private int[] pointedBy = []; // By local: the Written walk that followed it.
@@ -72,9 +74,9 @@ internal sealed partial class MirBorrows
         this.Unfollow();
         this.Flowing();
         this.flowed = true;
-        if (this.mixedKnown ? this.mixedWrites : this.WriteSourced())
+        if (!this.mixedKnown || this.mixedWrites)
         {
-            this.Mixing(); // With the holders (Carries), before the write slots are numbered: none runs after where a call writes.
+            this.Mixing(); // Before the write slots are numbered, with the holders (Carries).
         }
 
         var deep = this.DroppedDeep();
@@ -221,9 +223,10 @@ internal sealed partial class MirBorrows
         => operand.Kind == MirOperandKind.Const || operand.Place.Root < 0 || this.Unheld(operand.Place)
             ? edges : Linked(ref this.flowEdges, this.flowFirst, (operand.Place.Root, to), edges);
 
-    // Whether a local holds only calls' results and Case payloads of them (SPEC 15.6 Holders' Case-payload sentence; the owner's O-383
-    // (b)): every value the body stores in it is one (Mixing, computed once per view at the first Place that asks, so a body without
-    // such a Place pays nothing).
+    // Whether a local is returned, so the Case and referent bounds may read it (SPEC 15.6 Holders' Case-payload sentence; the owner's
+    // O-383 (b)): a direct store gives it a call's result, or a whole Move or Copy a returned local's; where a value that is no call's
+    // result may reach it too (written), its write slot decides per point (MirBorrows.Values' Read). Mixing, once per view: at the first
+    // Place that asks while Flowing decides the holders, else in Holders.
     private bool Returned(int local)
     {
         if (!this.mixedKnown)
@@ -231,39 +234,36 @@ internal sealed partial class MirBorrows
             this.Mixing();
         }
 
-        return !this.mixed[local];
+        return this.returned[local];
     }
 
-    // The locals that may hold a value that is neither a call's result nor a Case payload of one nor a reference held as a part of one,
-    // the least such set: an argument (the caller's value), a local an Assign stores into (through no borrow or raw Deref, Through) other
-    // than whole by a Move or Copy of another local's whole value, of a Case payload of it, or of a reference it holds as a part (Whole),
-    // a local a Call returns into a part of, a Call's whole destination whose result keeps an input's own value that may carry a Loan in
-    // a Loan-free part (KeepsSourced), and a local such a Move or Copy gives the value of one of them: a call's result stays one while it
-    // is Moved or Copied whole from local to local, a Case payload of it is bounded as it is (the owner's O-383 (b); a Field or element of
-    // the result that is no reference stays the holder's part, O-364 (a)), and a reference Copied out of a Field, Tuple element or Case
-    // payload of it is what the owner's O-437 (b) means by "a reference the call returns as a part of its result" (the referent bound,
-    // MirBorrows.Values' Sources). What a store puts in its holder is Puts' (the one classifier, which StoredThrough reads at a store
-    // through a Deref). A pointer the body formed on such a local does not make it one of them: a call's write may store a value a
-    // Loan-free Case payload may hold and that may carry a Loan in a local (Writes), and a store of the body through a borrow or raw
-    // Deref (Through) may store in every exposed local (SPEC 15.6: a write through a reference adds the written value's Loans to every
-    // holder it may reach; a holder only a shared Loan names is written by no valid program, 15.6.2; R4-M250): the local stays a call's
-    // result, written, as is a local such a Move or Copy gives its value, and its write slot carries what the writes store, Φ_B where
-    // such a store put a value of the body's own (WriteSlots, StoredThrough; a view with a write source or such a store runs Mixing
-    // before the slots are numbered, WriteSourced). An edge per such Move or Copy, then a worklist from the others, each edge once,
-    // linear in the body.
+    // The returned and the written locals, of one meaning, "at this point the local may hold a value that is no call's result", whose one
+    // representation is Φ_B in the local's write slot (R4-M250). A local is returned where a direct store gives it a call's result (Puts'
+    // ResultValue: a Call's whole destination whose result keeps no input's own value that may carry a Loan in a Loan-free part,
+    // KeepsSourced) or a whole Move or Copy gives it a returned local's whole value, Case payload or held reference (Whole): a call's
+    // result stays one while it is Moved or Copied whole from local to local, a Case payload of it is bounded as it is (the owner's O-383
+    // (b); a Field or element of the result that is no reference stays the holder's part, O-364 (a)), and a reference Copied out of a
+    // Field, Tuple element or Case payload of it is what the owner's O-437 (b) means by "a reference the call returns as a part of its
+    // result" (the referent bound, MirBorrows.Values' Sources). No store fills an argument (Filled), so none is returned, and a local that
+    // no direct store fills is not returned: it holds no call's result. A local is written where a value that is no call's result may
+    // reach it: a direct store of the body's own value (Puts' BodyValue: an Assign other than such a whole Move or Copy, a part store, a
+    // KeepsSourced Call), a whole Move or Copy of a local that is not returned, a store of the body through a borrow or raw Deref
+    // (Through), which may store in every exposed local (SPEC 15.6: a write through a reference adds the written value's Loans to every
+    // holder it may reach; a holder only a shared Loan names is written by no valid program, 15.6.2), and a call's write that may store
+    // a value a Loan-free Case payload may hold and that may carry a Loan (Writes). A local both returned and written takes a write slot,
+    // which every store into it updates by what Puts makes of the value (WriteSlots, WriteStored), so its bounds are decided per point; a
+    // local that is not returned holds no call's result at any point (a write through a reference ends none of its Loans, and a call's
+    // write keeps its kind, R4-M220) and is read whole. Run once per view before the write slots are numbered (Holders). An edge per such
+    // Move or Copy, then a worklist from the others, each edge once, linear in the body.
     private void Mixing()
     {
         var locals = this.body.Locals;
-        MirDataflow.Grow(ref this.mixed, locals.Length);
+        MirDataflow.Grow(ref this.returned, locals.Length);
         MirDataflow.Grow(ref this.written, locals.Length);
         MirDataflow.Grow(ref this.mixFirst, locals.Length);
         Array.Fill(this.mixFirst, -1, 0, locals.Length);
+        Array.Clear(this.returned, 0, locals.Length);
         Array.Clear(this.written, 0, locals.Length);
-        for (var i = 0; i < locals.Length; i++)
-        {
-            this.mixed[i] = locals[i].Kind == MirLocalKind.Arg;
-        }
-
         var (edges, lost) = (0, false);
         this.mixedWrites = false;
         for (var b = 0; b < this.body.Blocks.Length; b++)
@@ -277,47 +277,49 @@ internal sealed partial class MirBorrows
                     continue;
                 }
 
-                var through = this.Through(statement.Place); // A store through a Deref writes every exposed local (StoredThrough).
-                lost |= through;
-                if (statement.Place.Root is >= 0 and var to && !through && !this.mixed[to])
+                var to = this.Filled(statement.Place);
+                lost |= to < 0 && this.Through(statement.Place); // A store through a Deref writes every exposed local (WriteStored).
+                if (to >= 0)
                 {
-                    var from = this.Puts(s, statement.Place.Projection != 0);
+                    var from = this.Puts(s, statement.Place.Projection != 0); // Never ResultValue at an Assign.
                     edges = from >= 0 ? Linked(ref this.mixEdges, this.mixFirst, (from, to), edges) : edges;
-                    this.mixed[to] = from < 0;
+                    this.written[to] |= from < 0;
                 }
             }
 
             if (data.Terminator is { Kind: MirTerminatorKind.Call, Target: >= 0, Place: var place })
             {
-                var through = this.Through(place);
-                lost |= through;
-                if (place.Root >= 0 && !through)
+                var into = this.Filled(place);
+                lost |= into < 0 && this.Through(place);
+                if (into >= 0)
                 {
-                    this.mixed[place.Root] |= this.Puts(this.Location(b, data.Count), place.Projection != 0) == BodyValue;
+                    var from = this.Puts(this.Location(b, data.Count), place.Projection != 0);
+                    this.returned[into] |= from == ResultValue;
+                    this.written[into] |= from == BodyValue;
                 }
             }
 
             lost |= data.Terminator.Kind == MirTerminatorKind.Call && this.Writes(data.Terminator);
         }
 
-        var writes = false;
+        this.Spread(this.returned);
         for (var i = 0; i < locals.Length; i++)
         {
-            this.written[i] |= lost && this.Exposed(i);
-            writes |= this.written[i];
+            this.written[i] |= !this.returned[i] || (lost && this.Exposed(i)); // A Whole edge from a local not returned writes its target.
         }
 
-        this.Spread(this.mixed);
-        if (writes)
-        {
-            this.Spread(this.written);
-        }
-
+        this.Spread(this.written);
         this.mixedKnown = true;
         this.Work += locals.Length + this.body.Statements.Length + this.body.Blocks.Length + edges;
     }
 
-    // Spreads a flag by local over Mixing's edges, each edge once (a written local's mixed targets are mixed already).
+    // The local a store at a Place fills directly (Mixing's destination, at an Assign and a returning Call), or -1: a store through a
+    // borrow or raw Deref fills no local directly (Through; it writes every exposed one, Mixing's `lost`), and no store fills an argument
+    // (its value at entry is the caller's, which no call of the body returned; SPEC 7: a parameter's storage is never reassigned).
+    private int Filled(MirPlace place) =>
+        place.Root >= 0 && this.body.Locals[place.Root].Kind != MirLocalKind.Arg && !this.Through(place) ? place.Root : -1;
+
+    // Spreads a flag by local over Mixing's edges, each edge once.
     private void Spread(bool[] flag)
     {
         this.flowQueue.Clear();
@@ -345,17 +347,17 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The write slots (A3 3): a local a call's write source or a store through a Deref may store in (written) that holds only calls'
-    // results takes one in the flow region, which the call's write source (MirBorrows.Calls' Keep) and the store (StoredThrough) join and
-    // a whole store replaces (Rewrite), so a Case payload the Case bound empties, or a referent the referent bound empties, carries what
-    // the writes stored, and all its holder holds where the slot holds Φ_B (MirBorrows.Values' Read); the count.
+    // The write slots (A3 3): a returned local that a value that is no call's result may reach (written) takes one in the flow region,
+    // which the call's write source (MirBorrows.Calls' Keep), a part store and a store through a Deref join and a whole direct store
+    // replaces (MirBorrows.Flow's Store, by WriteStored), so a Case payload the Case bound empties, or a referent the referent bound empties,
+    // carries what the writes stored, and all its holder holds where the slot holds Φ_B (MirBorrows.Values' Read); the count.
     private int WriteSlots()
     {
         var (locals, count) = (this.body.Locals.Length, 0);
         MirDataflow.Grow(ref this.writeSlots, locals);
         for (var i = 0; i < locals; i++)
         {
-            this.writeSlots[i] = this.mixedKnown && this.written[i] && !this.mixed[i] ? this.holderCount++ : -1;
+            this.writeSlots[i] = this.returned[i] && this.written[i] ? this.holderCount++ : -1;
             count += this.writeSlots[i] >= 0 ? 1 : 0;
         }
 
@@ -373,7 +375,8 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        var (receiver, lost) = (this.Receiver(call), false);
+        var receiver = this.Receiver(call);
+        var lost = false;
         this.SourceSlots(call, retention.Result.Kinds.Length, receiver);
         foreach (var written in retention.Writes)
         {
@@ -395,7 +398,7 @@ internal sealed partial class MirBorrows
     // own value then rides in the result, in a part whose Type holds no Loan, with the Loans of its holder, which the Case bound cannot
     // tell from a payload that carries nothing (SPEC 15.6 Holders' Case-payload sentence, 15.6.4: an Origin-free input's own value at a
     // result position that can hold it; the owner's O-383 (b) read per result, not per Case: the per-Case record, D-733, is the exact form
-    // that will replace it, and caseOwnElseOk its known limit). Mixing then leaves the call's whole destination unbounded.
+    // that will replace it, and caseOwnElseOk its known limit). Puts then reads the result as the body's own value (BodyValue).
     private bool KeepsSourced(in MirTerminator call)
     {
         if (this.Broken(call) || this.Retaining(call) is not { IsLimit: false } retention)
@@ -418,61 +421,10 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    // Whether a store of the view passes a borrow or raw Deref (StoredThrough) or a call of it has a write source (an output whose record
-    // holds a source slot, Sourced), so Mixing decides the written locals before the slots are numbered (Holders); a view without either
-    // keeps Mixing lazy. Each statement, each block, each call's retention lookup, each input SourceSlots tests and each output's source
-    // slot count as Work.
-    private bool WriteSourced()
-    {
-        this.Work += this.body.Statements.Length + this.body.Blocks.Length;
-        for (var b = 0; b < this.body.Blocks.Length; b++)
-        {
-            ref readonly var data = ref this.body.Blocks[b];
-            for (var s = data.Start; s < data.Start + data.Count; s++)
-            {
-                if (this.body.Statements[s].Kind == MirStatementKind.Assign && this.Through(this.body.Statements[s].Place))
-                {
-                    return true;
-                }
-            }
-
-            if (data.Terminator is not { Kind: MirTerminatorKind.Call } call)
-            {
-                continue;
-            }
-
-            this.Work++;
-            if (call.Target >= 0 && this.Through(call.Place))
-            {
-                return true;
-            }
-
-            if (this.Broken(call) || this.Retaining(call) is not { IsLimit: false } retention || retention.Writes.IsEmpty)
-            {
-                continue;
-            }
-
-            this.SourceSlots(call, retention.Result.Kinds.Length, this.Receiver(call));
-            foreach (var written in retention.Writes)
-            {
-                foreach (var slot in this.sourceSlots)
-                {
-                    this.Work++;
-                    if (Sourced(written, slot))
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
     // A call's source slots, found once per call (the landing hunk's Revision 2: one scan per output was N outputs x N inputs where
     // each output's record retains an input): the input slots whose input is no constant and whose Type holds no Loan, into
     // sourceSlots, the input at Position (a composed drop's receiver at receiver 0). Each output's record is then asked at these slots
-    // alone (Sourced: Writes, WriteSourced, MirBorrows.Calls' Keep). Each input tested counts as Work. An input whose Type holds a Loan
+    // alone (Sourced: Writes, MirBorrows.Calls' Keep). Each input tested counts as Work. An input whose Type holds a Loan
     // is no write source: a Loan-free Case payload is bounded by its Case's Type (the owner's O-383 (b)): it carries no Loan whatever
     // reached it: a part an input holds by value, a value read through a borrowed input, or reference bits written through a raw
     // pointer (SPEC 15.6.4), as for a call's result (MirBorrows.Values' Sources; the rows rvResPartBad, rvwPartBad, xchgFieldD,
@@ -555,35 +507,28 @@ internal sealed partial class MirBorrows
         return false;
     }
 
-    // What a store of the body through a borrow or raw Deref joins into the write slot of each holder it reaches (MirBorrows.Flow's
-    // Store; SPEC 15.6: a write through a reference "adds the written value's Loans to every holder it may reach and ends none";
-    // R4-M250), by what it puts there (Puts, `part` where steps follow its last Deref): a whole Move or Copy of a local that holds only
-    // calls' results gives that local's write slot (none without one), a call's result nothing; a value of the body's own, a mixed
-    // local's included, gives Φ_B, which makes a read the bounds empty read whole from that point on (MirBorrows.Values' Read) until a
-    // whole store replaces the slot (Rewrite).
-    private int StoredThrough(ulong[] state, bool part)
+    // What a store into a local with a write slot puts there (MirBorrows.Flow's Store, on its direct path and on its path through a borrow
+    // or raw Deref; SPEC 15.6 Holders: a whole store completely replaces the holder's value, writing a part ends none of its Loans, and a
+    // write through a reference "adds the written value's Loans to every holder it may reach and ends none"; R4-M250), by what Puts makes
+    // of the value (`part` where the store writes a part of its holder): a call's result nothing; a whole Move or Copy of a returned local
+    // that local's write slot (nothing without one); the body's own value or a value of a local that is not returned Φ_B, which makes a
+    // read the bounds empty read whole from that point on (MirBorrows.Values' Read) until a whole direct store replaces the slot (Store).
+    // At a returning Call, Puts reruns KeepsSourced, which clears and refills `sourceSlots`: Store is the Call's last reader of that list
+    // (MirBorrows.Calls' Call, after Keep, KeepResult and Destroying's Deliver), so no later step may read it after WriteStored.
+    private int WriteStored(ulong[] state, bool part)
     {
         var from = this.Puts(this.planLocation, part);
-        return from == ResultValue ? 0
-            : from < 0 || this.mixed[from] ? this.builtSet
-            : this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
-    }
-
-    // A whole store into a local with a write slot, the start or end of its storage included, replaces the slot (SPEC 15.6 Holders: a
-    // holder completely replaced no longer carries the Loans of its old value; the review's B2): cleared, then joined with the write slot
-    // of the local whose value, Case payload or reference part a Move or Copy stores (Whole), if any, so the value moved carries what the writes
-    // stored in its source and nothing older; a call's result stored has none (MirBorrows.Flow's Assign and storage statements,
-    // MirBorrows.Calls' Call). A slot grows only by the writes and Moves between two such stores.
-    private void Rewrite(ulong[] state, int to, int from)
-    {
-        if (this.writeSlots[to] >= 0)
+        if (from == ResultValue)
         {
-            this.AddSlot(this.writeSlots[to], 0, 0, Cleared, issue: false);
-            if (from >= 0 && this.writeSlots[from] >= 0)
-            {
-                this.AddSlot(this.writeSlots[to], this.Set(state[this.writeSlots[from]]), 0, Joined, issue: false);
-            }
+            return 0;
         }
+
+        if (from < 0 || !this.returned[from])
+        {
+            return this.builtSet;
+        }
+
+        return this.writeSlots[from] >= 0 ? this.Set(state[this.writeSlots[from]]) : 0;
     }
 
     // Of a Place's steps, whether a Deref is its first and none other: 1 for that, 0 for no Deref, -1 for a deeper one.
@@ -607,7 +552,8 @@ internal sealed partial class MirBorrows
     }
 
     // What the store at a location (an Assign's or a returning Call's) puts into its destination holder, the one classifier of it, read
-    // by Mixing at a direct destination and by StoredThrough at one through a Deref (SPEC 15.6 Holders; the owner's O-383 (b); R4-M250),
+    // by Mixing at every direct destination and by WriteStored at every store into a local with a write slot, direct or through a Deref
+    // (SPEC 15.6 Holders; the owner's O-383 (b); R4-M250),
     // where `part` says that the store writes a part of the holder: the local whose whole value, Case payload or held reference a whole
     // Move or Copy stores (Whole), a call's result that keeps no source slot's input by Value (ResultValue, KeepsSourced), else a value
     // of the body's own (BodyValue).
@@ -634,7 +580,8 @@ internal sealed partial class MirBorrows
         }
 
         // A whole Place of no Type (the delivery into _0 or a derived temp's read, PLAN G1073, MirCases.KnownTypeOf) is no reference (rule W).
-        var (at, reference) = (from.Projection, cases.KnownTypeOf(from)?.SafeReferent is not null);
+        var at = from.Projection;
+        var reference = cases.KnownTypeOf(from)?.SafeReferent is not null;
         while (at != 0 && (this.Payload(at) || (reference && this.body.Projections[at].Kind == MirProjectionKind.Field)))
         {
             at = this.body.Projections[at].Prefix;

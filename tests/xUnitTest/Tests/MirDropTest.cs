@@ -55,10 +55,10 @@ public sealed partial class MirDropTest
     {
         Assert.Equal(
             [
-                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb22 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
-                "drop _8 -> bb7 [elide]", "drop _2 -> bb13 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb15 [keep]",
-                "drop _3 -> bb16 [keep]", "drop _6 -> bb18 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
-                "drop _5 -> bb23 [elide]", "drop _4 -> bb24 [elide]", "drop _3 -> bb25 [elide]", "drop _2 -> bb29 [keep]",
+                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb23 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
+                "drop _8 -> bb7 [elide]", "drop _2 -> bb14 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb16 [keep]",
+                "drop _3 -> bb17 [keep]", "drop _6 -> bb19 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
+                "drop _5 -> bb24 [elide]", "drop _4 -> bb25 [elide]", "drop _3 -> bb26 [elide]", "drop _2 -> bb30 [keep]",
             ],
             Lines(
                 Resource + "func third(ok: bool) -> Result<Resource, i32>\n    if ok => return .Ok(make())\n    return .Err(7)\n" +
@@ -77,11 +77,11 @@ public sealed partial class MirDropTest
                 "drop _6 -> bb6 [elide]", "StorageDead(_2) [clear f0]"],
             Lines(Resource + "func f(flag: bool)\n    let r = make()\n    if flag => consume(r@move)\n", "f"));
         Assert.Equal(
-            ["flags 1 [set f0]", "drop _2 -> bb6 [flag f0] [clear f0]", "_6 = move _2 [clear f0]", "drop _6 -> bb5 [elide]"],
+            ["flags 1 [set f0]", "drop _2 -> bb6 [flag f0] [clear f0]", "_6 = move _2 [clear f0]", "drop _6 -> bb5 [elide]", "StorageDead(_2) [clear f0]"],
             Lines(Resource + "func f(flag: bool, r: Resource)\n    if flag => consume(r@move)\n", "f"));
         const string Exits = Resource + "func log() => ()\nfunc f(flag: bool) -> i32\n    let r = make()\n    defer => log()\n    if flag\n" +
             "        consume(r@move)\n        return 1\n    return 2\n";
-        Assert.Contains("drop _2 -> bb12 [flag f0] [clear f0]", Lines(Exits, "f"));
+        Assert.Contains("drop _2 -> bb13 [flag f0] [clear f0]", Lines(Exits, "f"));
         Assert.Equal(
             ["drop _2 -> bb10 [keep]", "drop _6 -> bb6 [elide]", "drop _2 -> bb8 [elide]", "drop _8 -> bb9 [elide]"],
             Lines(Resource + "func f(flag: bool)\n    var r = make()\n    if flag\n        consume(r@move)\n        r = make()\n", "f"));
@@ -114,7 +114,7 @@ public sealed partial class MirDropTest
     {
         const string Source = "func fail() -> Never => $abort(\"no\")\nfunc takeA(a: Array<i32>) => ()\nfunc f(y: i32, c: bool)\n" +
             "    var t: (i32, Array<i32>) = (y, [y])\n    takeA(t.1@move)\n    return\n    t.1 = if c => [y] else => fail()\n";
-        Assert.Contains("drop _3 -> bb18 [open (.1 keep)]", Lines(Source, "f"));
+        Assert.Contains("drop _3 -> bb19 [open (.1 keep)]", Lines(Source, "f"));
     }
 
     // SPEC 15.1.3, 16.3.2: a layer whose Type declares a drop must be complete wherever that drop runs: a Partial Move not restored on every
@@ -199,6 +199,44 @@ public sealed partial class MirDropTest
         => Assert.Contains(
             Lines($"func f<T>(s: (string, T), c: bool)\n    T is {premise}\n    if c => _ = s.1@move\n", "f"),
             x => x.StartsWith("drop _1 ", StringComparison.Ordinal) && x.EndsWith(verdict, StringComparison.Ordinal));
+
+    // SPEC 16.3, 8.2.3 (R7-C3e, C3E-3 and C3E-4; PLAN G355): the destruction walk reads a declared part as the instance gives it (`v: H.Item`),
+    // while a Drop's tree reads it as the body's premises make it (Pair under `H.Item is Pair`), so after a move below it the tree would
+    // write an Open row whose child step names no part of the walk's Type, and the walk would miss the parts still owned. A2 refuses that
+    // row: at a runtime Drop one located Unsupported_Kd at the Drop's subject (a parameter's written Type, an Overwrite's assignment) and
+    // the row Keep with no child rows, after a destructor's MovedPlace_Kd, the arm's record, at the same subject; at a check-only Drop Keep
+    // with no record (fail-before: G168's Unsupported_Kd at the Field, InternalInvariant_Kd at the element step). The refusal cuts rows,
+    // not checks: a destructor below the refused part (`p.v.k: Kept` under `H.Item is Pair3`; I by 15.1.3) keeps its independent
+    // MovedPlace_Kd (SPEC 23.1.2; fail-before on dbdef41f00: Unsupported_Kd alone; dev: both at `p.v.k`). Every part below moved
+    // (s1) is refused too, as `p.v` keeps its own state and its row is Open. The siblings the walk names are accepted (fail-before: G168's
+    // Unsupported_Kd at the Field): the moved part assigned again (s2), the declared part overwritten whole, an Overwrite whose root is the
+    // formed part (s4). Each row: H.Item's premise, f's parameters after p, its statements, the module's problems and the end of `drop
+    // _1`'s line ("" for none).
+    [Theory]
+    [InlineData("Pair", "", "return p.v.a@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("[2 of Res]", "", "return p.v[0]@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", ", r: S<H>", "var q = p@move\n    let a = q.v.a@move\n    q = r@move\n    return a@move", "Unsupported_Kd q = r@move 1", "")]
+    [InlineData("Kept", "", "return p.v.a@move", "MovedPlace_Kd S<H> 1|Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair3", "", "return p.v.k.a@move", "Unsupported_Kd S<H> 1|MovedPlace_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "let a = p.v.a@move\n    fail()", "", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "let a = p.v.a@move\n    let b = p.v.b@move\n    return a@move", "Unsupported_Kd S<H> 1", "[open (.0 keep)]")]
+    [InlineData("Pair", "", "var q = p@move\n    let a = q.v.a@move\n    q.v.a = a@move\n    return Res.init()", "", "")]
+    [InlineData("Pair", "", "var q = p@move\n    let a = q.v.a@move\n    q.v = make()\n    return a@move", "", "")]
+    public void AMoveBelowAPartTheWalkCannotNameIsRefused(string item, string parameters, string statements, string problems, string drop)
+    {
+        var source = "func fail() -> Never => $abort(\"no\")\nfunc make() -> Pair => fail()\ncontract Holder\n    associate Item\n" +
+            "struct Res\n    var n: i32 = 0\n    public init() => ()\n    drop => ()\n" +
+            "struct Pair\n    public var a: Res\n    public var b: Res\n" +
+            "struct Kept\n    public var a: Res\n    public var b: Res\n    drop => ()\n" +
+            "struct Pair3\n    public var k: Kept\n    public var r: Res\n" +
+            "struct S<H>\n    H is Holder\n    public var v: H.Item\n" +
+            $"func f<H>(p: S<H>{parameters}) -> Res\n    H is Holder\n    H.Item is {item}\n    {statements}\n";
+        Assert.Equal(problems.Split('|', StringSplitOptions.RemoveEmptyEntries), Problems(source));
+        if (drop.Length > 0)
+        {
+            Assert.Contains(Lines(source, "f", all: true), x => x.StartsWith("drop _1 ", StringComparison.Ordinal) && x.EndsWith(drop, StringComparison.Ordinal));
+        }
+    }
 
     // SPEC 6.3, 13.7.1: a constructor's first placement of a Field destroys nothing (Elide), and a placement after a conditional one
     // destroys the old value under a flag.
@@ -376,14 +414,14 @@ public sealed partial class MirDropTest
     // every runtime path. A Tuple holding a Dictionary literal or a join operand, initialized on some paths and partly moved (ro1, ro5-ro8,
     // the B1 fix's wrong-code shapes), keeps dev's group: its component follows the own bit, so it is destroyed only where the Tuple was.
     [Theory]
-    [InlineData("func g1(x: Never) -> i32\n    let t: (ResA, ResB) = (ResA.init(1), x)\n    return 5\n", "g1", "drop _2 -> bb7 [keep]")]
-    [InlineData("func g2(x: Never) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), x, ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g2", "drop _2 -> bb11 [open (.0 elide)]")]
-    [InlineData("func g3(x: Never) -> i32\n    let s: Array<ResB> = [ResB.init(1), x]\n    return 5\n", "g3", "drop _2 -> bb7 [keep]")]
-    [InlineData("func g4(x: Never) -> i32\n    let t: (ResA, (ResB, ResB)) = (ResA.init(1), (ResB.init(2), x))\n    keep(t.0@move)\n    return 5\n", "g4", "drop _2 -> bb12 [open (.0 elide)]")]
+    [InlineData("func g1(x: Never) -> i32\n    let t: (ResA, ResB) = (ResA.init(1), x)\n    return 5\n", "g1", "drop _2 -> bb8 [keep]")]
+    [InlineData("func g2(x: Never) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), x, ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g2", "drop _2 -> bb12 [open (.0 elide)]")]
+    [InlineData("func g3(x: Never) -> i32\n    let s: Array<ResB> = [ResB.init(1), x]\n    return 5\n", "g3", "drop _2 -> bb8 [keep]")]
+    [InlineData("func g4(x: Never) -> i32\n    let t: (ResA, (ResB, ResB)) = (ResA.init(1), (ResB.init(2), x))\n    keep(t.0@move)\n    return 5\n", "g4", "drop _2 -> bb13 [open (.0 elide)]")]
     [InlineData("func g5(c: bool) -> i32\n    if c\n        fail()\n        let t: (ResA, ResB, ResA) = (ResA.init(1), fail(), ResA.init(3))\n        keep(t.0@move)\n    return 5\n", "g5", "drop _5 -> bb12 [open (.0 elide)]")]
     [InlineData("func g6(c: bool) -> i32\n    if c\n        fail()\n        let s: Array<ResB> = [ResB.init(1), fail()]\n    return 5\n", "g6", "drop _5 -> bb8 [keep]")]
-    [InlineData("func g7(c: bool) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), ResB.init(2), ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g7", "drop _2 -> bb12 [open (.0 elide)]")]
-    [InlineData("func g8(c: bool, d: bool) -> i32\n    var v: (ResA, ResB)\n    if d\n        v = if c => (ResA.init(1), (return 1)) else => (ResA.init(1), ResB.init(2))\n        keep(v.0@move)\n    return 5\n", "g8", "drop _3 -> bb11 [open f0 (.0 elide)] [clear f0]")]
+    [InlineData("func g7(c: bool) -> i32\n    let t: (ResA, ResB, ResA) = (ResA.init(1), ResB.init(2), ResA.init(3))\n    keep(t.0@move)\n    return 5\n", "g7", "drop _2 -> bb13 [open (.0 elide)]")]
+    [InlineData("func g8(c: bool, d: bool) -> i32\n    var v: (ResA, ResB)\n    if d\n        v = if c => (ResA.init(1), (return 1)) else => (ResA.init(1), ResB.init(2))\n        keep(v.0@move)\n    return 5\n", "g8", "drop _3 -> bb12 [open f0 (.0 elide)] [clear f0]")]
     [InlineData("func r1()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, Dictionary<i32, ResB>)\n        if i == 0\n            t = (ResA.init(1), [1: ResB.init(2)])\n            keep(t.0@move)\n        i = i + 1\n", "r1", "[open f0 (.0 elide)]")]
     [InlineData("func r5()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, ResB)\n        if i == 0\n            t = (ResA.init(1), ResB.init(2))\n            keep(t.0@move)\n        i = i + 1\n", "r5", "[open f0 (.0 elide)]")]
     [InlineData("func r7()\n    var i: i32 = 0\n    while i < 2\n        var t: (ResA, ResB)\n        if i == 0\n            t = (ResA.init(1), if i == 0 => ResB.init(2) else => ResB.init(3))\n            keep(t.0@move)\n        i = i + 1\n", "r7", "[open f0 (.0 elide)]")]

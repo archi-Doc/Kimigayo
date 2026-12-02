@@ -129,7 +129,7 @@ public static class EmissionArtifacts
         {
             return compilation.Generate(output);
         }
-        catch (Exception ex) when (IsOutputFailure(ex))
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
         {
             Fail(compilation, DiagnosticCode.ArtifactPublicationFailed_Kd, ex.Message);
             return false;
@@ -138,7 +138,7 @@ public static class EmissionArtifacts
 
     // An output, configuration or supply failure a publication step throws (DECISIONS R5-M165); any other exception is a fault (R5-M169).
     internal static bool IsPublicationFailure(Exception ex)
-        => IsOutputFailure(ex) || ex is InvalidDataException or ArgumentException or NotSupportedException;
+        => FileFailures.IsOutputFailure(ex) || ex is InvalidDataException or ArgumentException or NotSupportedException;
 
     // A publication failure, at the project, beside the generation's records (R5-M181).
     private static void Fail(Compilation compilation, DiagnosticCode code, string? cause)
@@ -321,10 +321,7 @@ public static class EmissionArtifacts
             {
                 File.Delete(path);
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
             }
         }

@@ -40,4 +40,7 @@ public sealed class CharLiteralKoto : ExpressionKoto
         this.WriteAttributeChainTo(ref builder, KotoWriteOptions.AppendSpace);
         builder.AppendVerbatim(this.rawLiteral);
     }
+
+    internal override void ForEachRecordKey(ref RecordKeys keys)
+        => this.Cause = keys.Key(this.Cause);
 }

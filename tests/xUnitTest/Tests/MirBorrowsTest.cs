@@ -2214,7 +2214,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 15.6.3 (A3 E8; 23a, 34a, 34c, 29a): destroying a Move Path in place ends every Loan whose path it exactly prefixes, across
     // borrow Derefs: replacing a holder ends the children through it, but a constant index ends nothing borrowed at a runtime one (so
     // k34a's later selection guard, which lends arr shared where it locates arr[i] (G94), meets c as its write does), and a deep borrow of
-    // a holder still meets its children.
+    // a holder still meets its children. k23b repeats k23a's replacement in two loops in turn, valid by the same rule in every iteration:
+    // c's Loan reaches each loop's replacement by that loop's Join, not by a store there, and the second is ended after the first emptied
+    // c's slot (E8's held slots keep a flow slot to the end of the Run, MirBorrows.Solve).
     [Fact]
     public void DestroyingAMovePathEndsTheLoansItPrefixes()
         => Assert.Equal(
@@ -2229,6 +2231,18 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let c = rr@follow@follow@uniq
                     rr = slot2@uniq
                     rr@follow@follow = 7
+                    c@follow = 1
+                func k23b(flag: bool, p: uniq/(uniq/i32 during a))
+                    var z = 3
+                    var slot2 = z@uniq
+                    var rr = p@move
+                    let c = rr@follow@follow@uniq
+                    while flag
+                        rr = slot2@uniq
+                        rr@follow@follow = 7
+                    while flag
+                        rr = slot2@uniq
+                        rr@follow@follow = 8
                     c@follow = 1
                 func k29a()
                     var t = 1
@@ -3356,12 +3370,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    inner11(x@(s/T), peek(x@ref))
+                    inner11(x@s, peek(x@ref))
                 func p139d<s/T>(p: s/T, item: T) -> ()
                     s is ref or uniq
                     T is Copy
                     var x = item
-                    let a = x@(s/T)
+                    let a = x@s
                     let k = peek(x@ref)
                     inner11(a, k)
                 func pN3<s/T>(p: s/T) -> ()
@@ -3869,8 +3883,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
 
     // V16 (A3 6.3, shapes 1–6): N Copies of one reference, N loops with three live references and N writes through one reference keep the
     // work linear; a straight line of N borrowed locals, N borrow/write pairs of one root and N borrow/write pairs in loops grow it within
-    // the bound's dense terms, quadratically at most: each write, StorageLive and StorageDead ends its Loans in every holder, each borrow's
-    // temporary included ((ended points) × holders), and N references used at the end make each borrow scan the live holders (accesses ×
+    // the bound's dense terms, quadratically at most: each write, StorageLive and StorageDead ends its Loans in every held slot, each borrow's
+    // temporary included ((ended points) × held slots), and N references used at the end make each borrow scan the live holders (accesses ×
     // live nodes). N loops that each write a root, borrow it again into one reference and read it (review V1) leave k Loans in the
     // reference in loop k, an output quadratic in N: the worklist settles each loop before the next (R4-M65), so the passes stay constant
     // and the work and the Loan-set bytes (ν) are dense, not cubic. One operation with N operands, each carrying a Loan and each an
@@ -3925,9 +3939,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // each set's content and an output's referents once, so N copies of a holder carrying K Loans in one operation, a call moving N
     // arguments with K holders live across it, N retention rows of one argument carrying K Loans and N rows into one output carrying K cost
     // N + K, not N × K. N × K is linear in each, so the rule is the mixed difference over N = 32, 128 and K = 32, 64, which cancels the
-    // terms in N or K alone: within a quarter step per (N, K) pair. The work and ν are also linear in N at K = 32 and, where the shape
-    // builds its K holders linearly (the copies), in K at N = 32. N stores into E in a loop of a value carrying K Loans (Z18b's E stores,
-    // gathered at each entry into E: one union per entry, in every pass that plans the location) stay linear in N.
+    // terms in N or K alone: within a quarter step per (N, K) pair. The work and ν are also linear in N at K = 32, over N = 32, 96 and 224:
+    // steps of 64 and 128 holders' words, so a term counted per 64-holder word (A3 6.2's ⌈H/64⌉ at each gathering location,
+    // MirBorrows.CheckSets' Based pass) grows by its slope in each step. Where the shape builds its K holders linearly (the copies), the
+    // work is also linear in K at N = 32. N stores into E in a loop of a value carrying K Loans (Z18b's E stores, gathered at each entry
+    // into E: one union per entry, in every pass that plans the location) stay linear in N.
     [Theory]
     [InlineData(
         "func shape()\n«K:    var x{0} = {0}\n»    let t = («K:x{0}@ref, »1)\n    var z = 1\n    let q = z@ref\n    _ = («N:t, »z)\n    inspect(q)\n",
@@ -3949,17 +3965,23 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         "func shape(flag: bool, out: uniq/(ref/i32 during a), «K:x{0}: uniq/i32 during a, »m: i32)\n    var v = x0@follow@ref\n" +
         "«K:    if flag\n        v = x{0}@follow@ref\n»    while flag\n«N:        out@follow = v\n»",
         false)]
+
+    // The Var twin (G768-E8): K let-bound y_k, three endings each; dev's End gives 6 per (N, K) pair, which `mixed` rejects.
+    [InlineData(
+        "func shape(flag: bool, out: uniq/(ref/i32 during a), «K:x{0}: uniq/i32 during a, »m: i32)\n«K:    let y{0} = x{0}@move\n»" +
+        "    var v = y0@follow@ref\n«K:    if flag\n        v = y{0}@follow@ref\n»    while flag\n«N:        out@follow = v\n»",
+        false)]
     public void ALocationReadsEachEntryOnce(string template, bool linearInK)
     {
         var at = new Dictionary<(int N, int K), (long Work, long Bytes)>();
-        foreach (var (n, k) in new[] { (32, 32), (64, 32), (128, 32), (32, 64), (128, 64), (32, 128) })
+        foreach (var (n, k) in new[] { (32, 32), (96, 32), (224, 32), (128, 32), (32, 64), (128, 64), (32, 128) })
         {
             at[(n, k)] = Measured(Prelude + Expand(template, n, k));
         }
 
         var mixed = at[(128, 64)].Work - at[(128, 32)].Work - at[(32, 64)].Work + at[(32, 32)].Work;
-        long[] work = [at[(32, 32)].Work, at[(64, 32)].Work, at[(128, 32)].Work];
-        long[] bytes = [at[(32, 32)].Bytes, at[(64, 32)].Bytes, at[(128, 32)].Bytes];
+        long[] work = [at[(32, 32)].Work, at[(96, 32)].Work, at[(224, 32)].Work];
+        long[] bytes = [at[(32, 32)].Bytes, at[(96, 32)].Bytes, at[(224, 32)].Bytes];
         long[] inK = [at[(32, 32)].Work, at[(32, 64)].Work, at[(32, 128)].Work];
         output.WriteLine($"N at K 32: work {string.Join(", ", work)}, bytes {string.Join(", ", bytes)}");
         output.WriteLine($"K at N 32: work {string.Join(", ", inK)}; mixed {mixed}");
@@ -4002,7 +4024,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // A3 12 E8, V16 (review B3): destroying a Move Path ends the Loans of its subtree as one set, made once per path, so N borrow/write pairs
-    // of one root make Loan-set bytes (ν) linearly, though their work is dense ((ended points) × holders).
+    // of one root make Loan-set bytes (ν) linearly, though their work is dense ((ended points) × held slots).
     [Fact]
     public void TheEndedSetsOfAMovePathAreMadeOnce()
     {
@@ -4064,7 +4086,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     }
 
     // V16: A5 on a program version it checked before allocates nothing: its sets, tables, call rows (an intrinsic's too), addresses (a raw
-    // Ref's, a `during self` layer's), a Chain row's closure, the own-step Warning's tags and the dataflow keep their storage.
+    // Ref's, a `during self` layer's: selfRead's beside a Loan, ownStepOnly's alone), a Chain row's closure and the dataflow keep their
+    // storage.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRunAllocatesNothing()
@@ -4080,13 +4103,12 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
             "    var s = D.init(r: x@uniq)\n    let c = s.r@follow@uniq\n    s = D.init(r: y@uniq)\n    c@follow = 1\nfunc escaped()\n" +
             "    let fallback = Data.init()\n    let packet: Packet = .Data(Data.init())\n    var saved = fallback@ref\n    match packet\n" +
             "        .Data(let d) if save(saved@uniq, d) => ()\n        _ => ()\n    inspect(saved)\nfunc raw()\n    var x = 1\n" +
-            "    let p: raw/(ref/i32) = Raw.allocate(1)\n    unsafe => Raw.initialize(p, x@ref)\n    x = 2\nfunc departed()\n    var b = Buf<i32>.init(4)\n" +
+            "    let p: raw/(ref/i32) = Raw.allocate(1)\n    unsafe => Raw.initialize(p, x@ref)\n    x = 2\nfunc ownStepOnly()\n    var b = Buf<i32>.init(4)\n" +
             "    let p = b.data\n    let c = b@move\n    _ = p == null\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
         Assert.Equal(10, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // chained's `var y = 1` from U3c.
-        Assert.Single(program.Problems.All.ToArray(), static x => x.Code == DiagnosticCode.OwnStepDeparture_Kd && x.Subject.Module == 0);
     }
 
     // V16, design §8 (DECISIONS R4-M154): A5's second pass over a program allocates nothing, the Origin stratum's and the Loan stratum's

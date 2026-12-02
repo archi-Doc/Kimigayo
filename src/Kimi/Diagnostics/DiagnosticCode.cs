@@ -169,8 +169,6 @@ public enum DiagnosticCode
     CallReservationConflict_Kd,
     CallActivationConflict_Kd,
     PlacementActivationConflict_Kd,
-    OwnStepDeparture_Kd,
-    UnretainedRawStore_Kd,
 
     InvalidDependencyConfiguration_Kd,
     UnresolvedDependencyGraph_Kd,
@@ -194,9 +192,7 @@ public enum DiagnosticCode
 
     ProjectPreparationFailed_Kd,
     ProjectLoadFailed_Kd,
-    TargetSelectionRequired_Kd,
     UnsupportedTarget_Kd,
-    TestTargetUnavailable_Kd,
     DocumentDesynchronized_Kd,
     CheckFaulted_Kd,
     PositionAlwaysFails_Kd,

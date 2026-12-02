@@ -106,7 +106,7 @@ public sealed partial class CheckServiceTest
         Assert.Null(failure.Span);
         Assert.Equal("The project file is missing.", failure.Note);
 
-        var unlocated = Assert.Single(CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, default).Diagnostics);
+        var unlocated = Assert.Single(CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, default).Diagnostics);
         Assert.Equal(-1, unlocated.Source);
         Assert.Null(unlocated.Note);
     }

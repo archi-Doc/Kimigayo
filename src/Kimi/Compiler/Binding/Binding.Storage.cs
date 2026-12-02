@@ -216,7 +216,7 @@ public sealed partial class Binding
         }
 
         var stored = this.StoredType(this.WithUnstatedOrigins(declared), owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
-        return stored is { ContainsNested: true } && this.types.Instantiates(owner.Symbol) ? this.CloseHeldNested(stored, owner) : stored;
+        return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
 
     // The read form of a member's declared Type under an instance (StoredType's): KeptType without its marks.
@@ -260,7 +260,17 @@ public sealed partial class Binding
         }
 
         var site = this.OpenQuerySite(declaration);
-        var completed = this.CompletedParts(part, declaration, this.completedParts.Begin(this.storageVersion));
+        var query = this.completedParts.Begin(this.storageVersion);
+        BoundType? completed;
+        try
+        {
+            completed = this.CompletedParts(part, declaration, query);
+        }
+        finally
+        {
+            this.completedParts.End(query);
+        }
+
         this.CloseQuerySite(site);
         return completed;
     }
@@ -309,14 +319,14 @@ public sealed partial class Binding
 
             var parts = components.AsSpan(0, part.Components.Count);
             var completed = changed ? this.types.Rebuild(part, parts, part.Origin, (BoundOrigin[])part.OriginArguments) : part;
-            if (TyCtxt.HeldType(part) is { } held)
+            if (this.types.HeldInstance(part) is { } held)
             {
                 if (this.CompletedPart(held, declaration, query) is not { } image)
                 {
                     return null;
                 }
 
-                completed = ReferenceEquals(image, held) ? completed : this.WithContext(completed, this.types.HeldContext(part.Symbol!, image));
+                completed = this.WithContext(completed, this.types.MapHeld(part, image));
             }
 
             return completed.Kind == BoundTypeKind.AssociatedProjection ? this.CompletedProjection(completed, declaration) : completed;
@@ -352,7 +362,18 @@ public sealed partial class Binding
     // dependent, is not marked. A declared part is never a Semantics family (a family
     // comes only from an expression's adaptation): one is a broken contract. A part's result depends on the part alone, so each distinct
     // part is marked once per call (DECISIONS BU-19, BU-58).
-    private BoundType WithUnstatedOrigins(BoundType declared) => this.MarkedParts(declared, this.rewrittenParts.Begin(this.storageVersion));
+    private BoundType WithUnstatedOrigins(BoundType declared)
+    {
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.MarkedParts(declared, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (WithUnstatedOrigins), each distinct one with components marked once per query; a leaf is cheaper to mark
     // again than to record.
@@ -414,7 +435,22 @@ public sealed partial class Binding
     // MIR local states Unstated (MirValidator's Local row). Only a part carrying a raw Origin is walked, and a part's result depends on the
     // part alone, so each distinct part is rewritten once per call (DECISIONS BU-19, PLAN G309).
     private BoundType? WithoutUnstated(BoundType? kept)
-        => kept is null || !kept.CarriesRawOrigin ? kept : this.UnmarkedParts(kept, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (kept is null || !kept.CarriesRawOrigin)
+        {
+            return kept;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.UnmarkedParts(kept, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (WithoutUnstated), each distinct one carrying a raw Origin, so with components, rewritten once per query.
     private BoundType UnmarkedPart(BoundType part, uint query)
@@ -634,7 +670,18 @@ public sealed partial class Binding
     // stay bounded by the headers times the parts.
     // Temporary (DECISIONS BU-267): deleted with its gate when the proof's stored-Type reads demand the Signature query during the headers (R7-D2
     // d2 / C2 b, PLAN G381's removal).
-    private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope) => this.DemandHeaders(type, kind, scope, this.headerParts.Begin(this.storageVersion));
+    private void DemandContainedHeaders(BoundType type, IntrinsicKind kind, BindingScope scope)
+    {
+        var query = this.headerParts.Begin(this.storageVersion);
+        try
+        {
+            this.DemandHeaders(type, kind, scope, query);
+        }
+        finally
+        {
+            this.headerParts.End(query);
+        }
+    }
 
     private void DemandHeaders(BoundType type, IntrinsicKind kind, BindingScope scope, uint query)
     {
@@ -831,8 +878,22 @@ public sealed partial class Binding
     // part alone, so each distinct part is substituted once per call (DECISIONS BU-19, PLAN G309).
     private BoundType SubstituteStoredOrigins(
         BoundType type, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, Koto? correspondingBinder = null)
-        => arguments.IsEmpty && images.IsEmpty && correspondingBinder is null
-            ? type : this.StoredOriginParts(type, binder, arguments, images, correspondingBinder, this.rewrittenParts.Begin(this.storageVersion));
+    {
+        if (arguments.IsEmpty && images.IsEmpty && correspondingBinder is null)
+        {
+            return type;
+        }
+
+        var query = this.rewrittenParts.Begin(this.storageVersion);
+        try
+        {
+            return this.StoredOriginParts(type, binder, arguments, images, correspondingBinder, query);
+        }
+        finally
+        {
+            this.rewrittenParts.End(query);
+        }
+    }
 
     // A component's result (SubstituteStoredOrigins); a leaf is cheaper to substitute again than to record.
     private BoundType StoredOriginPart(BoundType part, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, Koto? correspondingBinder, uint query)
@@ -867,8 +928,9 @@ public sealed partial class Binding
         }
 
         var length = correspondingBinder is null ? type.LengthExpression : this.CorrespondingLength(type.LengthExpression, binder, correspondingBinder);
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         var lengths = correspondingBinder is null ? type.LengthArguments : this.lengthScratch.Rent(type.LengthArguments.Length);
         try
         {
@@ -882,19 +944,19 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.StoredOriginPart(type.Components[i], binder, arguments, images, correspondingBinder, query);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.StoredOriginPart(parts.Types[i], binder, arguments, images, correspondingBinder, query);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.SubstituteStoredOrigin(type.OriginArguments[i], binder, arguments, images);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.SubstituteStoredOrigin(parts.Origins[i], binder, arguments, images);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, origins.AsSpan(0, type.OriginArguments.Count), length, type.InstanceContext, lengths.AsSpan(0, type.LengthArguments.Length), type.Binder) : type;
+            return changed ? this.RebuildParts(type, this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, origins.AsSpan(0, type.OriginArguments.Count), length, type.InstanceContext, lengths.AsSpan(0, type.LengthArguments.Length), type.Binder), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {

@@ -145,9 +145,10 @@ public sealed partial class Binding
     // a trial's receiver and arguments, ValueCalls, Enums and a fixed destination's selected adaptation (ExpectedAdaptation), which read
     // it, and ResultPremises, whose writes the enclosing trial takes as its candidate's acquisition. Structs, ShapeEvidence, BindCall and
     // ExpectedAdaptation save and restore it, a selection query restores it at its end (EndSelectionQuery), and each trial (TryCandidate)
-    // and SelectAt start from none. A caller that does not defer (an explicit borrow, a property update, an accessor receiver, a probe of a
-    // fixed destination) refuses the input and records its own failure, so it never leaves the channel set for an enclosing trial (a
-    // closure body bound per candidate).
+    // and SelectAt start from none. A caller that does not defer (a probe of a fixed destination) refuses the input and records its own
+    // failure, so it never leaves the channel set for an enclosing trial (a closure body bound per candidate). An accessor's receiver
+    // defers under a save and restore: BindPropertyCall records the denial; BindName's accessor adaptation and a property update's
+    // storage receiver (BindPropertyUpdate) defer only to drop it, which the accessor call or CheckDestination records.
     private AcquisitionFailure? acquisitionFailure;
 
     private bool RequireAcquisition(Koto source, BindingFailure failure, bool @object, bool deferAcquisition)
@@ -247,6 +248,31 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 10.3 (a fixed expected Type), 10.1 step 6 (DECISIONS R7-M194): whether 10.2's structural part admits a candidate's known
+    // result `actual` at the fixed Type `expected` before selection, with no operation built and nothing recorded: it fits with no
+    // operation, or a row adapts it (AdaptedAt: its root's erasure, or its one implicit operation). The expected-result filter's one
+    // reading: TryCandidateCore, ItemPartFails and ProbeValueCall.
+    private bool AdmitsAt(BoundType actual, BoundType expected, Koto use)
+        => this.FitsStructuralPartAt(actual, expected, use) || this.AdaptedAt(actual, expected, use) is not null;
+
+    // SPEC 10.2, 7.7.4 (DECISIONS R7-M194): the Type a row of 10.2 other than "its complete Type" delivers for a known Type `actual` at
+    // the fixed Type `expected`, probed (no operation built, nothing recorded), in the rows' order: `expected` where the root erases to
+    // it (the erasure row: a Function Item or a concrete Closure at a common Function Type, ErasureSignatureFits; a part of an aggregate
+    // never erases here), else the one implicit operation's (ExpectedAdaptation's probe); null where neither delivers another Type.
+    // AdmitsAt and LateAdaptation read it.
+    private BoundType? AdaptedAt(BoundType actual, BoundType expected, Koto use)
+        => this.ErasureSignatureFits(actual, expected, use) ? expected
+            : this.ExpectedAdaptation(use, actual, expected, recordPair: false) is var adapted && !ReferenceEquals(adapted, actual) ? adapted : null;
+
+    // SPEC 10.3, 7.7.4's second bullet, 10.1 step 5 (DECISIONS R7-M194): a candidate's known result admitted at the fixed Type `expected`
+    // as one more erased position, whose environment ErasedArgumentsEnvironment judges as an argument's: a Function Item or Closure root
+    // at a Function Type was admitted by the erasure row and is erased at `call`; any other is none. The Kind test restates the row's
+    // shape (ErasureSignatureFits, ErasedArgumentEnvironment), which is sound because 10.2's rows are disjoint by shape.
+    private BoundArgumentOperation ResultErasure(Koto call, BoundType? result, BoundType? expected, BindingScope scope)
+        => result is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure } && expected is not null &&
+            this.ContractType(expected, scope) is { Kind: BoundTypeKind.Function } contract
+            ? new(call, result, contract, ArgumentOperationKind.Value, ArgumentAdaptation.Erasure) : default;
+
     // SPEC 3.5.3 value read: the safe value-reference layers of an operand are followed to their terminal Type, which is
     // read only when it is a read Type; any other referent, Copy or not, is never read implicitly. The node keeps its
     // reference Type.
@@ -317,6 +343,17 @@ public sealed partial class Binding
             return fixedExpectation || this.AcquiresBare(source, source.BoundType ?? erased, deferAcquisition);
         }
 
+        if (receiver && judged && !explicitBorrow && pattern is { Semantics: SemanticsKind.Uniq, Components: [var lentReferent] } && BelowLayer(actual) is not null &&
+            this.ExclusiveAcquisitionDenial(source) is { } denied)
+        {
+            // SPEC 7.3.2, 7.3.3, 15.6.2, 15.1.5: a Receiver Expression (an accessor call's or a method trial's) below a layer whose path or
+            // layers deny its exclusive acquisition is denied as its written twin `p@follow@uniq` is (SharedPathAccess, or InvalidAssignment
+            // for a binding), its Type formed as lent at the receiver's referent with that Borrow's Origin (FollowOrigin, an owning handle's
+            // own Place included) so its call is judged; the deferring caller records it.
+            adapted = this.types.Reference(SemanticsKind.Uniq, lentReferent, this.FollowOrigin(source, actual));
+            return this.RequireAcquisition(source, denied, false, deferAcquisition);
+        }
+
         if (pattern.IsObjectBorrow && TryPairLayer(actual, out var whole, out _) && this.ObjectCases(actual, scope, out _) is var layerCases && layerCases != SemanticsMask.None)
         {
             // SPEC 10.2, 8.14, 8.15.2: an object pair layer is adapted to a fixed object borrow by this rule in each of its cases, on the
@@ -332,7 +369,7 @@ public sealed partial class Binding
                 {
                     ReadOnlySpan<PairCase> selected = [new(whole.Symbol!, mode)];
                     if (!this.AdaptInput(source, fixedPattern, this.CaseType(actual, selected), scope, path, declaringType, out adapted, out _, out _, explicitBorrow, receiver, fixedExpectation, false, deferAcquisition) ||
-                        !this.FitsStructuralPartAt(adapted, pattern, source))
+                        fixedPattern.NamesOpenSlot || !this.FitsStructuralPartAt(adapted, pattern, source))
                     {
                         this.acquisitionFailure ??= before;
                         return false;
@@ -345,11 +382,12 @@ public sealed partial class Binding
         }
 
         if (!receiver && IsTransfer(source) && actual is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref or SemanticsKind.Uniq or SemanticsKind.ObjRef or SemanticsKind.ObjUniq } &&
-            ((pattern.Kind == BoundTypeKind.Semantics && !TyCtxt.StorageMatches(actual, pattern)) || pattern.Kind == BoundTypeKind.Primitive))
+            pattern.Kind is BoundTypeKind.Semantics or BoundTypeKind.Primitive && (fixedPattern.NamesOpenSlot || !TyCtxt.StorageMatches(actual, pattern)))
         {
-            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred
-            // reference is passed only to an expectation of its own Type.
-            return false;
+            // SPEC 10.2: an explicit @move runs first and is not corrected by a later adaptation, so a transferred reference is passed,
+            // unadapted, only to an expectation of its own Type. A pattern naming an open slot is completed from it by inference (SPEC
+            // 10.2.2 item 1), and the candidate's fit judges the completed Type here (FixedPattern.Open: NamesOpenSlot is false).
+            return fixedPattern.NamesOpenSlot;
         }
 
         var projected = path is not null;
@@ -381,7 +419,7 @@ public sealed partial class Binding
             // SPEC 10.2: where the reference does not fit but its Copy referent does, the referent is read. The conjuncts are asked in
             // that order: the reference's fit, its terminal (ReadTerminal), the terminal's fit, then whether it is a read Type (SPEC
             // 3.5.3), so no read-Type question is asked of a terminal that does not fit (G1406-75).
-            if (!this.FitsTypeAt(actual, pattern, source, out _, null) && this.ReadTerminal(actual, scope) is { } read &&
+            if (!fixedPattern.NamesOpenSlot && !this.FitsTypeAt(actual, pattern, source, out _, null) && this.ReadTerminal(actual, scope) is { } read &&
                 this.FitsTypeAt(read, pattern, source, out _, null) && this.IsReadType(read, scope, source))
             {
                 adapted = read;
@@ -410,7 +448,7 @@ public sealed partial class Binding
         // A comparison's Copy read is a temporary value, even though its syntax retains ref/T.
         // Borrow that snapshot; borrowing the original storage would change left-to-right semantics.
         if (!projected && pattern.Semantics == SemanticsKind.Ref && this.ReadsReferent(source) &&
-            ScalarReferent(actual) is { } snapshot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _, null))
+            ScalarReferent(actual) is { } snapshot && !fixedPattern.NamesOpenSlot && this.FitsTypeAt(snapshot, pattern.Components[0], source, out _, null))
         {
             adapted = this.PreparedBorrowType(source, pattern);
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
@@ -420,7 +458,7 @@ public sealed partial class Binding
 
         // SPEC 7.3, 9.6.1, 10.2: a receiver through a pair layer, projected to the base declaring its member as every receiver is, or one
         // shared reference to its target at a fixed ref/U; an exclusive borrow of an owned argument keeps its explicit spelling (SPEC 15.1.5).
-        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, pattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
+        if ((receiver || pattern.Semantics == SemanticsKind.Ref) && this.TryPairReceiver(source, fixedPattern, actual, scope, projected ? declaringType : null, out adapted, out kind, recordPair))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             return true;
@@ -429,7 +467,7 @@ public sealed partial class Binding
         // A shared receiver can inspect an open payload or its selected base without granting replacement authority.
         // The selected implementation still supplies the per-operation proof before the call is accepted.
         if (receiver && pattern.Semantics == SemanticsKind.Ref && declaringType is not null &&
-            this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && ReferenceEquals(pattern.Components[0], declaringType) &&
+            this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
             (projected || ReferenceEquals(view, declaringType)) &&
             ((objects & SemanticsMask.Object) == 0 || this.LendsHandle(source, this.LendFold(source, scope, false), out _)))
         {
@@ -439,7 +477,7 @@ public sealed partial class Binding
             return true;
         }
 
-        if (!projected && declaringType is not null && this.TryPayloadProjection(source, pattern, actual, scope, out adapted))
+        if (!projected && declaringType is not null && !fixedPattern.NamesOpenSlot && this.TryPayloadProjection(source, pattern, actual, scope, out adapted))
         {
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = ArgumentOperationKind.PayloadProjection;
@@ -448,7 +486,7 @@ public sealed partial class Binding
 
         var target = pattern.Semantics;
         BoundType referent;
-        if (explicitBorrow && actual.Kind == BoundTypeKind.Semantics && actual.Semantics != SemanticsKind.Owner && ReferenceEquals(pattern.Components[0], actual))
+        if (explicitBorrow && actual.Kind == BoundTypeKind.Semantics && actual.Semantics != SemanticsKind.Owner && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], actual))
         {
             // SPEC 13.5.6: an explicit @ref/@uniq on a slot storing a reference or handle borrows that slot and
             // adds one layer; a temporary reference value is materialized first (SPEC 3.6).
@@ -468,24 +506,23 @@ public sealed partial class Binding
 
         if (actual.SafeReferent is { } actualReferent)
         {
-            if (!explicitBorrow && ReferenceEquals(pattern.Components[0], actual))
+            if (!explicitBorrow && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], actual))
             {
                 return false; // SPEC 10.2: no implicit borrow of a reference slot.
             }
 
             if (!explicitBorrow && !projected && (target == SemanticsKind.Ref || (receiver && target == SemanticsKind.Uniq && BelowLayer(actualReferent) is not null)) &&
-                this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
+                !fixedPattern.NamesOpenSlot && this.SharedReferenceThroughLayers(actual, pattern.Components[0], scope, out var layers) is { } shared &&
                 (target == SemanticsKind.Uniq
-                    ? layers > 1 && (this.ExclusiveAcquisitionDenial(source) is not { } layered || this.RequireAcquisition(source, layered, false, deferAcquisition))
+                    ? layers > 1
                     : layers > 1 || actual.Semantics == SemanticsKind.Uniq))
             {
                 // SPEC 10.2, 7.3.3, 15.6.3: safe value-reference layers ending in the parameter's referent yield one reference to it,
                 // contained in the layers and, unless one is shared, in those that reach the source: shared at a fixed ref/U (10.2's row);
                 // exclusive for a Receiver Expression below several layers whose path and layers grant it (7.3.3's p@follow@uniq on the
-                // path of 3.4.3; ExclusivelyAcquirable, the mode ReceiverThroughLayers' recorded read takes), and otherwise denied as that
-                // written twin is, with its Type formed as lent for the fit (ExclusiveAcquisitionDenial). One stored uniq layer at
-                // uniq/U is the Reborrow below (PLAN G147 (2) (c)). The walk's Origin is the shared mode's fallback alone: the exclusive
-                // mode dereferences a concrete uniq top layer, so ReferentOrigin answers there.
+                // path of 3.4.3; ExclusivelyAcquirable, the mode ReceiverThroughLayers' recorded read takes), a denied one is the receiver
+                // arm's above. One stored uniq layer at uniq/U is the Reborrow below (PLAN G147 (2) (c)). The walk's Origin is the shared
+                // mode's fallback alone: the exclusive mode dereferences a concrete uniq top layer, so ReferentOrigin answers there.
                 adapted = this.types.Reference(target, pattern.Components[0], this.ReferentOrigin(source, actual, layers) ?? shared.Origin);
                 quality = ArgumentAdaptation.CrossSemanticsBorrow;
                 kind = layers > 1 ? ArgumentOperationKind.ReferenceRead : ArgumentOperationKind.Reborrow;
@@ -494,17 +531,6 @@ public sealed partial class Binding
 
             if (target == SemanticsKind.Uniq && (actual.Semantics != SemanticsKind.Uniq || this.ReachedThroughShared(source)))
             {
-                if (receiver && !explicitBorrow)
-                {
-                    // SPEC 7.3.3, 15.6.2, 15.1.5: a receiver whose referent a shared layer reaches (its own `ref` layer, or its path) or whose
-                    // path passes a selection its receiver's binding denies (ReachedThroughShared reads both) is denied as its written twin
-                    // `p@follow@uniq` is; its Type is formed as lent, for the fit. ExclusiveAcquisitionDenial names SharedPathAccess for the
-                    // shared layer and InvalidAssignment for the binding; no denial is a broken contract.
-                    adapted = this.types.Reference(target, actualReferent, actual.Origin);
-                    var denied = this.ExclusiveAcquisitionDenial(source) ?? throw new InvalidOperationException("A receiver a shared layer reaches has no exclusive-acquisition denial (InternalInvariant; R7-E4 E4a-3).");
-                    return this.RequireAcquisition(source, denied, false, deferAcquisition);
-                }
-
                 // SPEC 3.5.1: a stored uniq reached through a shared path has no Reborrow, so its bare acquisition needs the Move a bare
                 // Place never makes (TransferRequired, DECISIONS BU-45), deferred as every bare acquisition's; a written one is its own.
                 return actual.Semantics == SemanticsKind.Uniq && !explicitBorrow &&
@@ -626,8 +652,7 @@ public sealed partial class Binding
             return false;
         }
 
-        // SPEC 15.6.3: a Reborrow of an object view is contained in the view and the layers reaching it; a handle lends its object from its Place.
-        var origin = actual.IsObjectBorrow ? this.ReferentOrigin(source, actual)! : this.PlaceOrigin(source);
+        var origin = this.BorrowOrigin(source, actual, pattern.Semantics);
         adapted = this.types.Intern(BoundTypeKind.Semantics, null, pattern.Semantics, [actual.Components[0]], origin: origin);
         return true;
     }
@@ -642,7 +667,7 @@ public sealed partial class Binding
             set
             {
                 HirTables.Of(node).Families.Adaptations.Ref(node.SyntaxId, binding) = value;
-                if (binding.FormsBorrows)
+                if (binding.RecordsFacts)
                 {
                     binding.AdaptationBorrow(value, binding.borrows); // An adaptation is a borrow fact of its node (Binding.RawOrigins.Borrows).
                 }

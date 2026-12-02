@@ -142,12 +142,16 @@ public sealed partial class Binding
                 schema.Origins[0].Variance = OriginVariance.Covariant;
                 schema.Origins[0].Requirement = new(LoanRequirement.Ref, default);
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
+                schema.GenericSlots[0].Position = StoragePosition.Stored;
+                schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
             // SPEC 15.3.5: a Loan<T> Field is analyzed as storing its borrow Type T.
             if (node.BoundSymbol?.LibraryDeclaration == KimiDeclarationId.Loan && schema.GenericSlots.Count == 1)
             {
                 schema.GenericSlots[0].OriginVariance = OriginVariance.Covariant;
+                schema.GenericSlots[0].Position = StoragePosition.Stored;
+                schema.GenericSlots[0].OuterPosition = StoragePosition.Stored;
             }
 
             if (!OriginRequirementRows.TryGetValue(node, out var work))
@@ -278,7 +282,15 @@ public sealed partial class Binding
         {
             if (collectEdges)
             {
-                this.CollectRequirementEdges(type, work, this.visitedParts.Begin(this.storageVersion));
+                var query = this.visitedParts.Begin(this.storageVersion);
+                try
+                {
+                    this.CollectRequirementEdges(type, work, query);
+                }
+                finally
+                {
+                    this.visitedParts.End(query);
+                }
             }
             else
             {
@@ -298,12 +310,19 @@ public sealed partial class Binding
             source.Dependents.Add(consumer);
         }
 
-        for (var i = 0; i < type.Components.Count; i++)
+        var parts = this.PartsOf(type);
+        for (var i = 0; i < parts.Types.Count; i++)
         {
-            if (this.FirstVisit(type.Components[i], query))
+            if (this.FirstVisit(parts.Types[i], query))
             {
-                this.CollectRequirementEdges(type.Components[i], consumer, query);
+                this.CollectRequirementEdges(parts.Types[i], consumer, query);
             }
+        }
+
+        // SPEC 15:393 (R7-P7b-3): RequirementPart walks a stored Closure's signature, so the declarations it names are sources too.
+        if (type.Kind == BoundTypeKind.Closure && this.ClosureSignature(type) is { } signature && this.FirstVisit(signature, query))
+        {
+            this.CollectRequirementEdges(signature, consumer, query);
         }
     }
 

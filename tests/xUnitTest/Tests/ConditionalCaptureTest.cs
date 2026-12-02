@@ -96,13 +96,18 @@ public sealed class ConditionalCaptureTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
+    // SPEC 23.1.2 (DECISIONS R7-M150): the body is bound beside the failed entry, whose binding keeps the source's Type as
+    // `let value = value` would; its discard's TransferRequired is its own.
     [Fact]
     public void ACaseWithoutAPlanIsTheEntrysTransferRequired()
     {
         var source = "func f<s/T>(value: s/T) -> ()\n    s is owner or uniq\n    var h = func [value] () -> ()\n        _ = value@follow\n    h()\n" + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(nameof(DiagnosticCode.TransferRequired_Kd), error.Code);
-        Assert.Equal("value", source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
+        var errors = DiagnosticCorpus.Check(source).Diagnostics.Where(static x => x.Severity == DiagnosticSeverity.Error)
+            .OrderBy(static x => x.Span!.Value.Start).ToArray();
+        Assert.Equal(
+            [(nameof(DiagnosticCode.TransferRequired_Kd), "value"), (nameof(DiagnosticCode.TransferRequired_Kd), "value@follow")],
+            errors.Select(x => (x.Code, source.Substring(x.Span!.Value.Start, x.Span.Value.Length))));
+        var error = errors[0];
         Assert.Contains("in the Semantics case s = owner (SPEC 8.14)", error.Note, StringComparison.Ordinal);
         Assert.Contains(error.Repairs!, static x => x.Title.Contains("@move", StringComparison.Ordinal));
     }

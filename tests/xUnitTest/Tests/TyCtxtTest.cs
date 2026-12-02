@@ -528,7 +528,7 @@ public sealed partial class TyCtxtTest
 
         Assert.Equal(
             ["Exclusive [i32 excl]", "Shared [i32]", "Shared [i32]", "Exclusive [i64 excl, i32 excl]", "Exclusive [bool excl, i32 excl]", "Shared [bool]",
-                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl, i32 excl]", "Shared [i32, i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
+                "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32]", "Exclusive [i32 excl]", "Shared [i32, i64]"],
             rows);
     }
 
@@ -1061,6 +1061,40 @@ public sealed partial class TyCtxtTest
         Assert.Equal(expected, FitRows(declarations, body, Binding.LimitMarks.FittedIntoHolder));
     }
 
+    // SPEC 5.7 Fits and claims, 13.5.5, 14.3 (G843): a claim, formed in an unsafe context in any admitted case, marks the Origin it states
+    // Claimed, a claim with an unproven fit also FittedIntoHolder; a fit marks as it does outside one, since an Unsafe Block relaxes no
+    // ownership check: a narrowing fit FittedIntoHolder, a fit of the same Origin nothing.
+    [Theory]
+    [InlineData("func g(y: raw/u64, r: ref/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64, r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkPlain
+    [InlineData("func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)", "func f<s/T>(y: s/(u64), r: ref/u32) -> raw/u32 during r Input 1:  Claimed")] // claimMarkCase
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkOut
+    [InlineData("func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(y: raw/u64 during static, r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkIn
+    [InlineData("func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r\n    s is owner\n    return y@(raw/u32 during r)", "func f<s/T>(y: s/(raw/u64 during static), r: uniq/u32) -> raw/u32 during r Input 1:  FittedIntoHolder, FittedExclusive")] // fitMarkCaseOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    return y@(raw/u32 during r)", "")] // fitSameOut
+    [InlineData("func g(r: uniq/u32, y: raw/u64 during r) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "")] // fitSameIn
+    [InlineData("func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)", "func g(x: ref/u32, r: ref/u32, y: raw/u64 during x) -> raw/u32 during r Input 1:  Claimed, FittedIntoHolder")] // unprovenClaimIn
+    public void AClaimMarksItsStatedOriginInEveryCase(string declarations, string marked)
+    {
+        var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        Assert.Equal(marked.Length == 0 ? [] : marked.Split('|'), BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal) || x.Contains("FittedIntoHolder", StringComparison.Ordinal)));
+    }
+
+    // G843: claimMarkRead, claimMarkCase's claim of an exclusive input borrow's Origin, has its plain twin's cell (SPEC 5.7, 13.5.5).
+    [Fact]
+    public void ACaseClaimOfAnExclusiveOriginHasThePlainClaimsCell()
+    {
+        static string Cell(string declarations)
+        {
+            var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+            return string.Join("|", c.Binding.Issues.Select(static x => x.Code.ToString()).Concat(BorrowRows(c).Where(static x => x.Contains("Claimed", StringComparison.Ordinal)).Select(static x => x[x.IndexOf(" Input", StringComparison.Ordinal)..])));
+        }
+
+        var plain = Cell("func g(y: raw/u64, r: uniq/u32) -> raw/u32 during r\n    unsafe => return y@(raw/u32 during r)");
+        Assert.Contains("Claimed", plain, StringComparison.Ordinal);
+        Assert.Equal(plain, Cell("func f<s/T>(y: s/(u64), r: uniq/u32) -> raw/u32 during r\n    s is raw\n    unsafe => return y@(raw/u32 during r)"));
+    }
+
     // SPEC 5.7 Authority, 5.2.1 condition 3 under O-498 Q1 (i) (Z6 Revision 8; the owner's O-507 (B)): a value that may write (its Origin's
     // members where it is bound do not all keep only shared Loans, or it is itself marked) fitted into a raw layer marks the atom the layer
     // states FittedExclusive, and through a local region's finite sources the region of the holder initialized into the local: d04's x
@@ -1442,11 +1476,11 @@ public sealed partial class TyCtxtTest
         static string Initialized(Koto node) => node is VariableKoto variable ? variable.NameKoto.IdentifierName : Initialized(node.Parent!);
     }
 
-    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60): a Field initializer's Closure read through an owner holds the owner's instance modulo Origins as
-    // its context's declaring Type, by substitution: one Closure Type for every read of one instance, another for another instance. An
-    // owner instance whose erased form has an Origin position, static or not, is held erased, and its readers see no instance
-    // (NestedInstance): the Closure's body is its own identity, closed in no instance (PLAN G300). The owner's (a) (2026-10-31): the
-    // context is formed from the closed instance modulo Origins, and the gate is the readers' view, not a staged context.
+    // SPEC 6.1.3, 6.3.3 (DECISIONS BU-60, the owner's O-560 (a)): a Field initializer's Closure read through an owner holds the owner's
+    // instance with its Origins as its context's declaring Type (HeldContext): one Closure Type for every read of one instance, another for
+    // another instance, also for one that differs only in Origins (`static` is kept), whose erased instances are one. The Closure's
+    // substitution is that context (SubstOfClosure). The read keeps `static`, and the local it initializes opens it (SPEC 15.4.4; R7-P7b-2,
+    // design-b23-stop7 §1).
     [Fact]
     public void AFieldInitializersClosureHoldsItsOwnersInstance()
     {
@@ -1455,17 +1489,53 @@ public sealed partial class TyCtxtTest
             "    let c = Box<i32>.init().f\n    let d = Box<ref/i32 during static>.init().f\n    let e = Box<ref/i32>.init().f\n    return 0\n";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var variables = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        var types = "abcde".Select(name => variables.Single(x => x.NameKoto.IdentifierName == name.ToString()).InitializerKoto!.TypeOf()!).ToArray();
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "reads");
-        var types = "abcde".Select(name => body.Locals[Enumerable.Range(0, body.Locals.Length).Single(x => body.Locals[x].Name == name.ToString())].Type!).ToArray();
+        var local = body.Locals[Enumerable.Range(0, body.Locals.Length).Single(x => body.Locals[x].Name == "d")].Type!;
+        Assert.Equal(OriginKind.Inference, TyCtxt.HeldType(local)!.Components[0].Origin!.Kind);
         Assert.Same(types[0], types[2]);
         Assert.NotSame(types[0], types[1]);
         Assert.Equal(["Box<i32>", "Box<i64>"], types[..2].Select(x => TyCtxt.Name(x.InstanceContext!.Declaring!)));
-        Assert.Same(types[3], types[4]);
+        Assert.NotSame(types[3], types[4]);
         var held = TyCtxt.HeldType(types[3])!;
-        Assert.Same(c.Types.Erase(held), held);
-        Assert.Equal("Box<ref/i32>", TyCtxt.Name(held));
-        Assert.Null(TyCtxt.NestedInstance(types[3]));
-        Assert.True(c.Types.SubstOfClosure(types[3]) is { IsIdentity: true } context && ReferenceEquals(context.Target, types[3].Symbol));
+        Assert.Same(BoundOrigin.Static, held.Components[0].Origin);
+        Assert.Equal("Box<ref/i32>", TyCtxt.Name(c.Types.Erase(held)));
+        Assert.Same(c.Types.Erase(held), c.Types.Erase(TyCtxt.HeldType(types[4])!));
+        Assert.Same(types[3].InstanceContext, c.Types.SubstOfClosure(types[3]));
+    }
+
+    // SPEC 8.13.3, 6.1.3 (R7-P7b-2, the owner's O-560 (a), design-b2a D): a Field initializer's Closure read in its own frame (no context)
+    // and through an instance that differs from it only in Origins (a held context) are two Types that erase to one whose context is null
+    // (TyCtxt.EraseParts), so their keys are one: key6's self.q and w.q (View during static). The locals they initialize are two Types
+    // too, as d's opens its held Origin (SPEC 15.4.4, design-b23-stop7 §1), and erase to the same one. Under a declared Origin equality
+    // the instance is the own frame's (SPEC 8.2.3): b1-selfjoin's `both` declares `origin a == source`, so other.f (Box2<T> during a)
+    // is read in the own frame, one Type with self.f and no context.
+    [Fact]
+    public void AnOwnFrameReadAndAnOriginOnlyInstanceReadEraseToOne()
+    {
+        const string SelfJoin = "struct Box2<T> {source}\n    T is Copy\n    public var v: T\n    public let d: ref/i32 during source\n" +
+            "    public var f = func [] (x: T) -> T => x\n    public init(v: T, d: ref/i32 during source)\n        self.v = v\n        self.d = d\n" +
+            "    public func both(self: ref/Self, other: ref/(Box2<T> during a), c: bool) -> i32\n        origin a == source\n" +
+            "        let p = self.f\n        let q = other.f\n        let g = if c => self.f else => other.f\n        return 1\nConsole.writeLine(\"ok\")\n";
+        var c = MirBuildTest.Compile(InstanceCollectorTest.ViewKey);
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var key6 = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        var (x, y) = (Read(key6, "c"), Read(key6, "d"));
+        Assert.NotSame(x, y);
+        Assert.Same(c.Types.Erase(x), c.Types.Erase(y));
+        Assert.Null(c.Types.Erase(x).InstanceContext);
+        Assert.Same(c.Types.Erase(Local(key6, "c")), c.Types.Erase(Local(key6, "d")));
+
+        var j = MirBuildTest.Compile(SelfJoin);
+        Assert.True(j.Binding.Result.IsComplete, MinimalEmissionTest.Describe(j));
+        var selfJoin = KotoTree.Walk(j.Kotonoha.RootKoto).OfType<VariableKoto>().ToArray();
+        Assert.Same(Read(selfJoin, "p"), Read(selfJoin, "q"));
+        Assert.Null(Read(selfJoin, "p").InstanceContext);
+
+        static BoundType Read(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).InitializerKoto!.TypeOf()!;
+
+        static BoundType Local(VariableKoto[] variables, string name) => variables.Single(v => v.NameKoto.IdentifierName == name).SymbolOf()!.Type!;
     }
 
     // DECISIONS BU-71: a Type's height is 0 for a leaf (a Primitive, a struct without arguments, a Type parameter), else 1 + the greatest

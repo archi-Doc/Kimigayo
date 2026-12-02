@@ -1,16 +1,16 @@
-defaulttemplate give3#1 @143
-  _0: i32 return @140
-  _1: ref/i32 arg a (PreparedInput) @141
+defaulttemplate give3#1 @145
+  _0: i32 return @142
+  _1: ref/i32 arg a (PreparedInput) @143
   bb0:
-    * _0 = const 2_i32 @143
-      return @143
-defaulttemplate give3#2 @145
-  _0: i32 return @140
-  _1: ref/i32 arg a (PreparedInput) @141
-  _2: ref/i32 arg b (PreparedInput) @142
-  bb0:
-    * _0 = const 3_i32 @145
+    * _0 = const 2_i32 @145
       return @145
+defaulttemplate give3#2 @147
+  _0: i32 return @142
+  _1: ref/i32 arg a (PreparedInput) @143
+  _2: ref/i32 arg b (PreparedInput) @144
+  bb0:
+    * _0 = const 3_i32 @147
+      return @147
 fn init @7
   _0: Box return (Receiver) @7
   _1: () temp @8
@@ -35,6 +35,8 @@ fn f @9
     * _3 = const () @13
       StorageDead(_3) @13
       _0 = const () @13
+      StorageDead(_2) @10
+      StorageDead(_1) @11
       return @13
 setter level.Set @19
   _0: () return @19
@@ -52,6 +54,8 @@ setter level.Set @19
       StorageDead(_4) @24 s1
       StorageDead(_3) @23 s1
       _0 = const () @22 s1
+      StorageDead(_2) @19
+      StorageDead(_1) @19
       return @22
 fn init @26
   _0: Gauge return (Receiver) @26
@@ -83,6 +87,8 @@ fn give2 @30
     * _3 = const () @33
       StorageDead(_3) @33
       _0 = const () @33
+      StorageDead(_2) @32
+      StorageDead(_1) @31
       return @33
 fn inner @34
   _0: () return @44
@@ -99,15 +105,19 @@ fn inner @34
       _0 = move _3 @34
       goto bb1 @34
   bb3:
+      StorageDead(_2) @43
       drop _1 -> bb4 [elide] @41
   bb4:
+      StorageDead(_1) @41
       goto bb2 @34
   bb5:
       _3 = const () @46 s1
       goto bb3 @46 s1
   bb6:
+      StorageDead(_2) @43
       drop _1 -> bb7 [elide] @41
   bb7:
+      StorageDead(_1) @41
       unreachable @45
 fn named @47
   _0: () return @47
@@ -130,6 +140,8 @@ fn named @47
   bb2:
       StorageDead(_5) @55 s1
       _0 = const () @50 s1
+      StorageDead(_2) @49
+      StorageDead(_1) @48
       return @50
 fn unbound @59
   _0: () return @59
@@ -152,6 +164,8 @@ fn unbound @59
   bb2:
       StorageDead(_5) @70 s1
       _0 = const () @63 s1
+      StorageDead(_2) @61
+      StorageDead(_1) @60
       return @63
 fn setter @75
   _0: () return @75
@@ -177,6 +191,7 @@ fn setter @75
       StorageDead(_3) @84 s1
       _0 = const () @77 s1
       StorageDead(_2) @78 s1
+      StorageDead(_1) @76
       return @77
 fn captures @89
   _0: () return @89
@@ -185,8 +200,8 @@ fn captures @89
   _3: closure () -> () var c @96 s1
   _4: i32 temp @98 s1
   _5: uniq/i32 temp @98 s1
-  _6: closure () -> () var d @100 s1
-  _7: uniq/i32 temp @102 s1
+  _6: closure () -> () var d @102 s1
+  _7: uniq/i32 temp @104 s1
   s1: lexical in s0 @91
   bb0:
       StorageLive(_2) @92 s1
@@ -199,124 +214,134 @@ fn captures @89
       _3 = Closure(move _4, move _5): closure () -> () @98 s1
       StorageDead(_5) @98 s1
       StorageDead(_4) @98 s1
-      StorageLive(_6) @100 s1
-      StorageLive(_7) @102 s1
-    * _7 = &uniq _2: uniq/i32 @102 s1
-      _6 = Closure(move _7, copy _1): closure () -> () @102 s1
-      StorageDead(_7) @102 s1
+      StorageLive(_6) @102 s1
+      StorageLive(_7) @104 s1
+    * _7 = &uniq _2: uniq/i32 @104 s1
+      _6 = Closure(move _7, copy _1): closure () -> () @104 s1
+      StorageDead(_7) @104 s1
       _0 = const () @91 s1
-      StorageDead(_6) @100 s1
+      StorageDead(_6) @102 s1
       StorageDead(_3) @96 s1
       StorageDead(_2) @92 s1
+      StorageDead(_1) @90
       return @91
 closure @98
   _0: () return @98
   _1: ref/closure () -> () arg @98
   bb0:
-    * _0 = const () @99
-      return @99
-closure @102
-  _0: () return @102
-  _1: ref/closure () -> () arg @102
-  bb0:
-    * _0 = const () @103
-      return @103
-fn pairs @104
+    * _0 = const () @101
+      StorageDead(_1) @98
+      return @101
+closure @104
   _0: () return @104
-  _1: s/T arg p @111
-  _2: T arg item @113
-  _3: s/T var mut v @115 s1
-  _4: () temp @118 s1
-  _5: s/T temp @120 s1
-  _6: (s/T, i32) var t @122 s1
-  _7: s/T temp @125 s1
-  _8: T var mut x @127 s1
-  _9: () temp @132 s1
-  _10: s/T temp @134 s1
-  s1: lexical in s0 @114
+  _1: ref/closure () -> () arg @104
+  bb0:
+    * _0 = const () @107
+      StorageDead(_1) @104
+      return @107
+fn pairs @108
+  _0: () return @108
+  _1: s/T arg p @115
+  _2: T arg item @117
+  _3: s/T var mut v @119 s1
+  _4: () temp @122 s1
+  _5: s/T temp @124 s1
+  _6: (s/T, i32) var t @126 s1
+  _7: s/T temp @129 s1
+  _8: T var mut x @131 s1
+  _9: () temp @136 s1
+  _10: s/T temp @138 s1
+  s1: lexical in s0 @118
   b0: T ValueBorrow
   bb0:
-      StorageLive(_3) @115 s1
-    * _3 = acquire b0 _1 @117 s1
-      StorageLive(_4) @118 s1
-      StorageLive(_5) @120 s1
-    * _5 = acquire b0 _3 two-phase @120 s1
-      _4 = inner<s/T>(move _5, const 1_i32) -> bb1 @118 s1
+      StorageLive(_3) @119 s1
+    * _3 = acquire b0 _1 @121 s1
+      StorageLive(_4) @122 s1
+      StorageLive(_5) @124 s1
+    * _5 = acquire b0 _3 two-phase @124 s1
+      _4 = inner<s/T>(move _5, const 1_i32) -> bb1 @122 s1
   bb1:
-      drop _5 -> bb2 [elide] @120 s1
+      drop _5 -> bb2 [elide] @124 s1
   bb2:
-      StorageDead(_5) @120 s1
-      StorageDead(_4) @118 s1
-      StorageLive(_6) @122 s1
-      StorageLive(_7) @125 s1
-    * _7 = acquire b0 _3 @125 s1
-      _6 = Tuple(move _7, const 1_i32): (s/T, i32) @124 s1
-      drop _7 -> bb3 [elide] @125 s1
+      StorageDead(_5) @124 s1
+      StorageDead(_4) @122 s1
+      StorageLive(_6) @126 s1
+      StorageLive(_7) @129 s1
+    * _7 = acquire b0 _3 @129 s1
+      _6 = Tuple(move _7, const 1_i32): (s/T, i32) @128 s1
+      drop _7 -> bb3 [elide] @129 s1
   bb3:
-      StorageDead(_7) @125 s1
-      StorageLive(_8) @127 s1
-    * _8 = move _2 @130 s1
-      StorageLive(_9) @132 s1
-      StorageLive(_10) @134 s1
-    * _10 = adapt(copy _8, const type T): s/T input @134 s1
-      _9 = inner<s/T>(move _10, const 2_i32) -> bb4 @132 s1
+      StorageDead(_7) @129 s1
+      StorageLive(_8) @131 s1
+    * _8 = move _2 @134 s1
+      StorageLive(_9) @136 s1
+      StorageLive(_10) @138 s1
+    * _10 = adapt(copy _8, const type T): s/T shorthand input @138 s1
+      _9 = inner<s/T>(move _10, const 2_i32) -> bb4 @136 s1
   bb4:
-      drop _10 -> bb5 [elide] @134 s1
+      drop _10 -> bb5 [elide] @138 s1
   bb5:
-      StorageDead(_10) @134 s1
-      StorageDead(_9) @132 s1
-      _0 = const () @114 s1
-      drop _8 -> bb6 [keep] @127 s1
+      StorageDead(_10) @138 s1
+      StorageDead(_9) @136 s1
+      _0 = const () @118 s1
+      drop _8 -> bb6 [keep] @131 s1
   bb6:
-      StorageDead(_8) @127 s1
-      drop _6 -> bb7 [elide] @122 s1
+      StorageDead(_8) @131 s1
+      drop _6 -> bb7 [elide] @126 s1
   bb7:
-      StorageDead(_6) @122 s1
-      drop _3 -> bb8 [elide] @115 s1
+      StorageDead(_6) @126 s1
+      drop _3 -> bb8 [elide] @119 s1
   bb8:
-      StorageDead(_3) @115 s1
-      drop _2 -> bb9 [elide] @113
+      StorageDead(_3) @119 s1
+      drop _2 -> bb9 [elide] @117
   bb9:
-      drop _1 -> bb10 [elide] @111
+      StorageDead(_2) @117
+      drop _1 -> bb10 [elide] @115
   bb10:
-      return @114
-fn give3 @140
-  _0: () return @140
-  _1: i32 arg a @141
-  _2: i32 arg b @142
-  _3: i32 arg c @144
-  _4: () temp @146
+      StorageDead(_1) @115
+      return @118
+fn give3 @142
+  _0: () return @142
+  _1: i32 arg a @143
+  _2: i32 arg b @144
+  _3: i32 arg c @146
+  _4: () temp @148
   bb0:
-      StorageLive(_4) @146
-    * _4 = const () @146
-      StorageDead(_4) @146
-      _0 = const () @146
-      return @146
-fn namedDefault @147
-  _0: () return @147
-  _1: i32 arg x @148
-  _2: i32 arg y @149
-  _3: () temp @151 s1
-  _4: i32 temp (PendingSlot) @153 s1
-  _5: i32 temp (PendingSlot) @154 s1
-  _6: i32 temp b (PendingSlot) @151 s1
-  s1: lexical in s0 @150
-  s2: inlined in s1 @151
+      StorageLive(_4) @148
+    * _4 = const () @148
+      StorageDead(_4) @148
+      _0 = const () @148
+      StorageDead(_3) @146
+      StorageDead(_2) @144
+      StorageDead(_1) @143
+      return @148
+fn namedDefault @149
+  _0: () return @149
+  _1: i32 arg x @150
+  _2: i32 arg y @151
+  _3: () temp @153 s1
+  _4: i32 temp (PendingSlot) @155 s1
+  _5: i32 temp (PendingSlot) @156 s1
+  _6: i32 temp b (PendingSlot) @153 s1
+  s1: lexical in s0 @152
+  s2: inlined in s1 @153
   bb0:
-      StorageLive(_3) @151 s1
-      StorageLive(_4) @153 s1
-    * _4 = copy _1 @153 s1
-      StorageLive(_5) @154 s1
-      _5 = copy _2 @154 s1
-      StorageLive(_6) @151 s1
-    * _6 = const 2_i32 @143 s2
-      goto bb1 @143 s2
+      StorageLive(_3) @153 s1
+      StorageLive(_4) @155 s1
+    * _4 = copy _1 @155 s1
+      StorageLive(_5) @156 s1
+      _5 = copy _2 @156 s1
+      StorageLive(_6) @153 s1
+    * _6 = const 2_i32 @145 s2
+      goto bb1 @145 s2
   bb1:
-      _3 = give3(move _5, move _6, move _4) -> bb2 @151 s1
+      _3 = give3(move _5, move _6, move _4) -> bb2 @153 s1
   bb2:
-      StorageDead(_6) @151 s1
-      StorageDead(_5) @154 s1
-      StorageDead(_4) @153 s1
-      StorageDead(_3) @151 s1
-      _0 = const () @150 s1
-      return @150
+      StorageDead(_6) @153 s1
+      StorageDead(_5) @156 s1
+      StorageDead(_4) @155 s1
+      StorageDead(_3) @153 s1
+      _0 = const () @152 s1
+      StorageDead(_2) @151
+      StorageDead(_1) @150
+      return @152
