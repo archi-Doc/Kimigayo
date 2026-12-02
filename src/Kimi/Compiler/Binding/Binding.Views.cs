@@ -55,9 +55,9 @@ public sealed partial class Binding
     private InvocationKoto? BindViewCall(IndexKoto source, BindingScope scope, BoundType receiver, BoundType key, bool range, bool exclusive)
     {
         var found = range ? this.viewRangeCalls.TryGetValue(source, out var call) : this.indexerCalls.TryGetValue((source, exclusive), out call);
-        if (!found || call is null || !ReferenceEquals(((SyntheticKoto)((GenericsKoto)call.Method).Identifier!).Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
+        if (!found || call is null || !ReferenceEquals(call.CallStorage?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
         {
-            var callee = new SyntheticKoto(source) { Parent = source, Receiver = source.Left };
+            var callee = new SyntheticKoto(source) { Parent = source };
             call = new InvocationKoto(source, new GenericsKoto(source, callee, [new SyntheticKoto(source)]), [source.Right]);
             if (range)
             {
@@ -72,8 +72,9 @@ public sealed partial class Binding
         var generic = (GenericsKoto)call.Method;
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        ((SyntheticKoto)generic.Identifier!).Resolve(member, null, receiver);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key, null);
+        ((SyntheticKoto)generic.Identifier!).Resolve(member, null);
+        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key);
+        (call.CallStorage ??= new()).Pin = new(member, receiver, source.Left, Unrestricted: true);
         this.ResetSynthetic(call);
         this.ResetSynthetic(generic);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;

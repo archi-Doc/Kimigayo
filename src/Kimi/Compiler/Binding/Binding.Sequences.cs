@@ -277,10 +277,10 @@ public sealed partial class Binding
 
     // SPEC 14.6.2, 22.1: a built-in Type's entry conformance (a witness-table row) adds no member, so its entry is the requirement call at
     // the Subject, selected and instantiated as an operator's: the row's witness at a closed Self, the requirement at an abstract one.
-    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (CallReceiver), which
-    // AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands stay arguments. The
-    // callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a call by its span and
-    // argument count alone, so it would keep a stale member entry or Receiver.
+    // SPEC 14.6.2, 3.4.3, 7.3.3: the entry is called on a receiver, so the operand is the call's Receiver Expression (its pin's receiver,
+    // CallTargetOf), which AdaptInput's receiver rows acquire, through several stored layers as `p@follow@uniq`; an operator's operands
+    // stay arguments. The callee is built through EntryCallee and rebuilt unless it is this operand's: BindSelectedRequirement reuses a
+    // call by its span and argument count alone, so it would keep a stale member entry or Receiver.
     private BoundType? BindEntryRequirement(ForKoto source, BindingScope scope, BoundType subject, Koto operand, BindingSymbol entry)
     {
         if (source.EntryCall is not { Method: RequirementCalleeKoto { Receiver: { } receiver } } || !ReferenceEquals(receiver, operand))
