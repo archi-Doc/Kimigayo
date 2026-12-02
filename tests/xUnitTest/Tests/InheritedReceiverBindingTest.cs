@@ -136,9 +136,9 @@ public class InheritedReceiverBindingTest
     }
 
     // PLAN G1117 (R7-P9 U10b, M's f1; labels from SPEC 7.3.3, 9.6.1, 12.7): a member a base declares `uniq/Self`, reached through an object
-    // input at n = 0 (an owned obj handle, an objuniq view) or below safe layers, projects the receiver to that base exclusively, as a value
-    // input does (7.3.3's base row: the object-kind column is the same). The call selects its BaseBorrow, whose ObjectCallCompatible proof
-    // is G1117's located Unsupported_Kd at the call, never NoApplicableOverload_Kd; a shared view is denied at its Place.
+    // input at n = 0 (an owned obj handle, an objuniq view) or below safe layers, projects the receiver to that base exclusively, as a
+    // value input does (7.3.3's base row: the object-kind column is the same). The call selects its BaseBorrow, whose ObjectCallCompatible
+    // proof is G1117's located Unsupported_Kd at the call, never NoApplicableOverload_Kd; a shared view is denied at its Place.
     [Theory]
     [InlineData("func use()\n    var x = L.init()@obj\n    x.bump()", null)]
     [InlineData("func use(x: objuniq/L during a) => x.bump()", null)]

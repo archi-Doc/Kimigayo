@@ -133,7 +133,7 @@ public class ReferenceLayerAdaptationTest
     [InlineData("func f(r: ref/(objuniq/Meter during a)) => r.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("func f(slot: ref/(uniq/(obj/Meter) during a)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("func f(slot: uniq/(arc/Meter)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed)) => slot.poke()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M<m>, Q13 (recode): was NoApplicableOverload_Kd
+    [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed)) => slot.poke()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData(Gauge + "func f(slot: uniq/(rc/Gauge))\n    let n = slot.level", null)]
     [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    let n = slot.level", null)]
     [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level = 9", nameof(Kimi.DiagnosticCode.Unsupported_Kd))]

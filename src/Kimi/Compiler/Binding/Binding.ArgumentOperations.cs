@@ -511,10 +511,11 @@ public sealed partial class Binding
         }
 
         // SPEC 7.3.3, 9.6.1, 12.6: an object input's receiver at ref/B or uniq/B, for the base B declaring its member, is projected to that
-        // subobject in the receiver's mode with the original permission (7.3.3's base row: the object-kind column is the value-kind one), its
-        // object lent as a payload is (LendsObjectReceiver); a shared receiver also inspects an open payload without granting replacement
-        // authority. The selected implementation still supplies the per-operation proof after selection (ProjectedReceiverProof: an exclusive
-        // one is PLAN G1117's located limit); an exclusive open payload's own member has no such judgment yet, so it is not this row's.
+        // subobject in the receiver's mode with the original permission (7.3.3's base row: the object-kind column is the value-kind one),
+        // its object lent as a payload is (LendsObjectReceiver); a shared receiver also inspects an open payload without granting
+        // replacement authority. The selected implementation still supplies the per-operation proof after selection
+        // (ProjectedReceiverProof: an exclusive one is PLAN G1117's located limit); an exclusive open payload's own member has no such
+        // judgment yet, so it is not this row's.
         if (receiver && pattern.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq && declaringType is not null &&
             this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
             (projected || (pattern.Semantics == SemanticsKind.Ref && ReferenceEquals(view, declaringType))) &&
