@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
@@ -470,6 +471,12 @@ public sealed partial class Binding
     private static bool OwnVarRegion(BoundOrigin origin, Koto? body)
         => SlotRegion(origin) && IsMutableDeclaration(origin.Binder!) && ReferenceEquals(BodyOwner(origin.Binder!), body);
 
+    // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
+    // case (RegionValue's pass): a region slot of a `var` declaration that publishes no value. Any other Origin's value is fixed: a published
+    // value, or none. The one test of RegionValue's gate.
+    private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
+        => region is { Value: null } && SlotRegion(origin) && IsMutableDeclaration(origin.Binder!);
+
     // SPEC 15.3.6: whether a row's candidate is its strongest lower bound rather than the meet of its upper bounds: a contravariant row,
     // and an invariant one or one at no position without an upper bound (`bounded` false: OutlivesVariable.Bounded); a covariant row reads
     // only the meet. The one reading of which bounds the table takes: VarCandidate's candidate and FixWaiting's edges.
@@ -622,7 +629,7 @@ public sealed partial class Binding
                 return this.ValueIn(this.RegionValue(origin)!, function, request);
             }
 
-            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function, out _)
+            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
                 ? request is { } cases ? this.RegionValue(origin, cases).Value : this.RegionValue(origin)
                 : null) is { } candidate)
             {
@@ -692,12 +699,13 @@ public sealed partial class Binding
     {
         every = null;
         var region = this.Region(origin);
-        if (region is null || origin.Binder is not { } binder || !SlotRegion(origin) || region.Value is not null || !IsMutableDeclaration(binder))
+        if (!CandidateRegion(origin, region))
         {
             every = region?.Value is { } value ? this.ResolveReceiver(this.CompletedOrigin(value)) : null;
             return every;
         }
 
+        var binder = origin.Binder!;
         if (this.NoAnswerYet(origin))
         {
             this.readsUnboundedRegion |= this.RegionBounded(origin); // the root waits in a pass (r2.7)

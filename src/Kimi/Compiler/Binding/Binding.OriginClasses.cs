@@ -157,8 +157,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.5 (its Closure sentence and last clause; DECISIONS R7-O2 A1), 7.7.2, 15.3.6 (O-466 (b); D-993's bullet: a region reached
     // through a carried region's candidate is read in turn): whether the body of `function`, a Closure, carries `region`, a local region
-    // of an enclosing body, and what it reads it as (`value`, its RegionValue; null while it has no answer yet, RegionBounded). The one
-    // reading of carried regions, read once no body is being bound (Final, A5; the owner's O-471 (a)): the Closure's walk (CarriedWalk).
+    // of an enclosing body, which it reads as its value (RegionValue; none while it has no answer yet, RegionBounded). The one test of
+    // carried regions, read once no body is being bound (Final, A5; the owner's O-471 (a)): the Closure's walk (CarriedWalk).
     // While a body is bound no walk is read, so no reader sees a set formed from incomplete candidates: an own entry's region answers when
     // the walk's admission admits it (AdmittedEntry: in turn through the evaluating Closures' own entries, each recorded before its header,
     // R7-O2 O2-H, the owner's O-487 (a)), which reads no candidate; its `let` value is complete at its declaration (SPEC 15.4.4) and its
@@ -166,18 +166,9 @@ public sealed partial class Binding
     // binding naming the region carries nothing, though it is evaluated in one that does, and a region a nested signature only names is
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, StaticOrigin
     // (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
-    internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function, out BoundOrigin? value)
-    {
-        value = null;
-        if (!SlotRegion(region) || function is not Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } ||
-            !(this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region)))
-        {
-            return false;
-        }
-
-        value = this.RegionValue(region);
-        return true;
-    }
+    internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function)
+        => SlotRegion(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
+            (this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region));
 
     // The regions the body of `function` carries (CarriedRegions), formed once per Closure per region-graph version (BoundClosure.Walk,
     // WalkVersion) and read by CarriedRegion and the body's oracle (D3: one walk); none for a body that is no Closure's, and none while a
@@ -244,7 +235,7 @@ public sealed partial class Binding
     private bool AdmittedEntry(ExecutableBody evaluating, BoundOrigin region)
     {
         this.OriginProofMetrics?.CarriedAdmission();
-        return region.Body == evaluating || this.CarriedRegion(region, evaluating.Definition?.Declaration, out _);
+        return region.Body == evaluating || this.CarriedRegion(region, evaluating.Definition?.Declaration);
     }
 
     // CarriedRegion's walk, into `carried` (cleared first), read only once no body is being bound (CarriedWalk): each region its Closure's
