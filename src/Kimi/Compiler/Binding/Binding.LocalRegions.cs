@@ -337,12 +337,14 @@ public sealed partial class Binding
     // meet's operand, each region of that candidate read so in turn (O-466 (b)); a region a nested signature only names (SPEC 15.3.4) and
     // a region with no value stay, and so does a region with no answer yet (NoAnswerYet), which sets the deferral fact
     // (readsUnboundedRegion). A value names no region whose value names it back (RegionValue), so each read in turn ends; once no body
-    // is being bound each is read once per region-graph version (valueInReads). StaticOrigin's Owned judgment reads it.
-    internal BoundOrigin ValueIn(BoundOrigin origin, Koto? function)
+    // is being bound each is read once per region-graph version (valueInReads). StaticOrigin's Owned judgment reads it for a `request`:
+    // the case-free value (null; RegionValue(origin), so memoized), or a borrow pattern's case, whose non-borrows the request is
+    // (RegionValue(origin, request)), read at every read (PLAN G1584's per-(region, cases) memo).
+    internal BoundOrigin ValueIn(BoundOrigin origin, Koto? function, ulong? request)
     {
-        if (this.formingBody.IsBody)
+        if (this.formingBody.IsBody || request is not null)
         {
-            return this.ReadValueIn(origin, function);
+            return this.ReadValueIn(origin, function, request);
         }
 
         this.ReadsAtVersion();
@@ -351,7 +353,7 @@ public sealed partial class Binding
         var key = (origin, body);
         if (!this.valueInReads.TryGetValue(key, out var read))
         {
-            read = this.ReadValueIn(origin, function);
+            read = this.ReadValueIn(origin, function, null);
             if (this.waitingSet.Count == 0)
             {
                 this.valueInReads[key] = read; // A read while a pass closes may meet its waiting variables (r2.5).
@@ -609,20 +611,22 @@ public sealed partial class Binding
         return true;
     }
 
-    // ValueIn's one reading of `origin` in the body of `function`.
-    private BoundOrigin ReadValueIn(BoundOrigin origin, Koto? function)
+    // ValueIn's one reading of `origin` in the body of `function`, for `request` (ValueIn).
+    private BoundOrigin ReadValueIn(BoundOrigin origin, Koto? function, ulong? request)
     {
         this.OriginProofMetrics?.ValueInRead();
         if (origin.Kind != OriginKind.Intersection)
         {
             if (this.Region(origin) is { Value: not null } own && ReferenceEquals(own.Body, function))
             {
-                return this.ValueIn(this.RegionValue(origin)!, function);
+                return this.ValueIn(this.RegionValue(origin)!, function, request);
             }
 
-            if ((OwnVarRegion(origin, function) ? this.RegionValue(origin) : this.CarriedRegion(origin, function, out var value) ? value : null) is { } candidate)
+            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function, out _)
+                ? request is { } cases ? this.RegionValue(origin, cases).Value : this.RegionValue(origin)
+                : null) is { } candidate)
             {
-                return this.ValueIn(candidate, function);
+                return this.ValueIn(candidate, function, request);
             }
 
             // R7-O2 O2-F: a deferred slot's atom Final has not proven has no answer yet (DeferredIn), as a local region with no bound; a
@@ -635,7 +639,7 @@ public sealed partial class Binding
         var changed = false;
         for (var i = 0; i < origin.Operands.Count; i++)
         {
-            var operand = this.ValueIn(origin.Operands[i], function);
+            var operand = this.ValueIn(origin.Operands[i], function, request);
             changed |= !ReferenceEquals(operand, origin.Operands[i]);
             read = this.Meet(read, operand);
         }

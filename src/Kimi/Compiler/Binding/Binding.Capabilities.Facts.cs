@@ -52,19 +52,42 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.2.3: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static`, each region the judgment's body reads
-    // as its value read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, a region the body carries; R7-O2
-    // A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); a null Origin argument and an unproven Origin are Unknown.
+    // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
+    // judgment's cases (VaryingBinders), from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the
+    // judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound,
+    // a region the body carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read,
+    // so the deferral fact is ORed over them; a null Origin argument and an unproven Origin are Unknown, and a definition with no analyzed
+    // case (VaryingBinders null) is an Error resting on its CaseLimit record or its emptying environment (CheckCaseBound).
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
     // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope)
     {
+        var use = JudgedAt(scope);
+        if ((origin is null ? 0UL : this.VaryingBinders(use)) is not { } varying)
+        {
+            return ConstraintProof.Error;
+        }
+
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
-        var read = origin is null ? null : this.ValueIn(this.ResolveReceiver(this.CompletedOrigin(origin)), scope.Function);
-        if (read is not null && (this.ProvesOriginOutlives(read, BoundOrigin.Static, JudgedAt(scope)) || this.SolvedStatic(read, scope.Function)))
+        var proven = origin is not null;
+        if (proven)
+        {
+            var resolved = this.ResolveReceiver(this.CompletedOrigin(origin!));
+            for (var cases = varying; ; cases = (cases - 1) & varying)
+            {
+                var read = this.ValueIn(resolved, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
+                proven &= this.ProvesOriginOutlives(read, BoundOrigin.Static, use, varying & ~cases) || this.SolvedStatic(read, scope.Function);
+                if (cases == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (proven)
         {
             this.readsUnboundedRegion = held;
             return ConstraintProof.Proven;

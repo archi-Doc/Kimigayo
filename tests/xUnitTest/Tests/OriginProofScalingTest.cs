@@ -228,6 +228,22 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         Assert.True(MirBorrowsTest.Grows([.. rows.Select(static x => x.Work)], 2.5) && MirBorrowsTest.Grows([.. rows.Select(static x => x.Reads)], 2.5), string.Join(' ', rows));
     }
 
+    // SPEC 15.2.3, 8.15.2, 15.6.5 (PLAN G1667 (2), N3): `T is Owned` over a Tuple of four `var` regions whose values are `static`
+    // parameters, under b = 0 to 6 `owner or ref` binders (each a parameter's), and once with one more binder that admits only `ref`: the
+    // Owned judgment reads the regions once per borrow pattern of its varying binders, so ValueInReads doubles exactly with each varying
+    // binder from b = 1 (b = 0 reads the case-free value, memoized; a pattern's case is read anew, until PLAN G1584's per-(region, cases)
+    // memo), and a `ref`-only binder varies no pattern (the reads of b = 0). Each is valid.
+    [Fact]
+    public void AnOwnedJudgmentReadsEachBorrowPatternOnce()
+    {
+        var reads = Enumerable.Range(0, 7).Select(static b => CarriedMetrics(OwnedPatterns(b, false)).ValueInReads).ToArray();
+        var refOnly = CarriedMetrics(OwnedPatterns(0, true)).ValueInReads;
+        output.WriteLine($"ValueIn reads b 0 to 6: {string.Join(' ', reads)}; ref-only {refOnly}");
+        Assert.NotEqual(0, reads[0]);
+        Assert.All(Enumerable.Range(1, 6), b => Assert.Equal(reads[1] << (b - 1), reads[b]));
+        Assert.Equal(reads[0], refOnly);
+    }
+
     [Fact]
     public void AFixedReadWalksEachRegionOnce()
     {
@@ -584,6 +600,26 @@ public class OriginProofScalingTest(ITestOutputHelper output)
         }
 
         return source.Append(CultureInfo.InvariantCulture, $"    let z: ref/i32 during x{n}.s = p\n    let d = func [z] () -> ref/i32 during t => z\n    return 0\n").ToString();
+    }
+
+    // AnOwnedJudgmentReadsEachBorrowPatternOnce's program: b `owner or ref` binders (and one `ref`-only binder), four `var` regions of
+    // `static` parameters, and `need` over a Tuple of them.
+    private static string OwnedPatterns(int b, bool refOnly)
+    {
+        var binders = Enumerable.Range(0, b).Select(static i => (Name: $"s{i}", Type: $"T{i}", Admits: "owner or ref"))
+            .Concat(refOnly ? [("r", "R", "ref")] : []).ToArray();
+        var source = new StringBuilder("public func main() => ()\nfunc need<U>(u: U) -> ()\n    U is Owned\nfunc f");
+        if (binders.Length > 0)
+        {
+            source.Append('<').AppendJoin(", ", binders.Select(static x => $"{x.Name}/{x.Type}")).Append('>');
+        }
+
+        source.Append("(p0: ref/i32 during static, p1: ref/i32 during static, p2: ref/i32 during static, p3: ref/i32 during static")
+            .AppendJoin(string.Empty, binders.Select(static x => $", x{x.Name}: {x.Name}/{x.Type}")).Append(") -> i32\n")
+            .AppendJoin(string.Empty, binders.Select(static x => $"    {x.Name} is {x.Admits}\n"))
+            .Append("    var a0 = p0\n    var a1 = p1\n    var a2 = p2\n    var a3 = p3\n")
+            .Append("    need((a0, a1, a2, a3))\n    return 0\n");
+        return source.ToString();
     }
 
     private static string CarriedChain(int depth)

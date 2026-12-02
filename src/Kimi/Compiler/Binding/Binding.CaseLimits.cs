@@ -11,6 +11,7 @@
 // records stay visible (SPEC 23.1.2), but no case of them is verified: a case adaptation in them depends on the failure, and the HIR
 // publishes no part whose cases are not verified (PartsVerified). Its signature stays valid (KeepsSignature), so its calls are checked
 // normally. A definition without parts is never bounded; Closures, default templates and accessors share their definition's binders.
+// It publishes the borrow patterns a judgment analyzes (VaryingBinders), read by StaticOrigin's Owned judgment.
 // Must not bound an operation or keep the case count in a table: the report recomputes it.
 
 using Kimi.Compiler.Parsing;
@@ -137,6 +138,36 @@ public sealed partial class Binding
         var binders = this.caseBinders ??= new();
         this.PairBinders(body, binders);
         return PairBinder.CaseProduct(binders);
+    }
+
+    // SPEC 8.15.2: the borrow patterns a judgment at `use` analyzes, as the pair binders in its scope whose admitted set mixes a borrow
+    // with another Semantics (bit i in PairBinders' order, PairSlotCondition's bit): each subset of them is one pattern. A binder that
+    // admits only borrows has slots of Condition 0 and adds none. Null outside 1..CaseBound cases: the definition rests on its CaseLimit
+    // failure or on the environment that emptied a set (CheckCaseBound), so no case is analyzed. Within the bound at most 6 binders vary.
+    private ulong? VaryingBinders(Koto use)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(use, binders);
+            if (PairBinder.CaseProduct(binders) is <= 0 or > PairBinder.CaseBound)
+            {
+                return null;
+            }
+
+            var varying = 0UL;
+            for (var i = 0; i < binders.Count && i < 64; i++)
+            {
+                var admitted = binders[i].Admitted;
+                varying |= (admitted & SemanticsMask.Borrow) != 0 && (admitted & ~SemanticsMask.Borrow) != 0 ? 1UL << i : 0;
+            }
+
+            return varying;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
+        }
     }
 
     private void ReportCaseLimit(Koto definition, DiagnosticCollection? store, DiagnosticRequirement requirement)
