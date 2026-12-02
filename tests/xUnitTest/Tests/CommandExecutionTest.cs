@@ -592,7 +592,6 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("lsp help", 1, "report", "Unexpected input: help. Use kimi help lsp.")]
         [InlineData("build help", 1, "console", "Input not found")]
         [InlineData("Default", 1, "console", "Unknown command 'Default'. Use kimi help to list the commands.")]
-        [InlineData("version", 0, "console", "<version>")]
         [InlineData("test <lib> --list --allow-empty --Format json --filter Arith<D800>", 2, "stdout", "\"Invalid argument 7: not well-formed UTF-16\"")]
         [InlineData("test <lib> --list --results-dir R<D800>", 2, "report", "Invalid argument 4: not well-formed UTF-16", "Selected 0; exit 2.")]
         [InlineData("check <lib> --Format json --Target x<D800>", 1, "report", "Invalid argument 5: not well-formed UTF-16")]
@@ -610,7 +609,6 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Environment.ExitCode = 0;
                 line = line.Replace("<lib>", project, StringComparison.Ordinal).Replace("<win>", TargetProfile.Windows.Target, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
-                text = text.Replace("<version>", Arc.VersionHelper.VersionString, StringComparison.Ordinal);
                 await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
@@ -634,10 +632,10 @@ public sealed class CommandExecutionTest : IDisposable
             }
         }
 
-        // A help request at the command word (help, -help or --help in any case, then a command's name or none; R9-M20, IMPL silent) is
-        // answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's for no name,
-        // a name no command has or an option word; the words after the name are not read. Standard output is the usage and a line end,
-        // standard error and the console are empty, no command runs and the exit code is 0.
+        // A help request at the command word (help, -help or --help in any case, then a command's name or none; IMPL 20.3; R9-M20,
+        // R9-M<n>) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
+        // for no name, a name no command has or an option word; the words after the name are not read. Standard output is the usage
+        // and a line end, standard error and the console are empty, no command runs and the exit code is 0.
         [Theory]
         [InlineData("help", "")]
         [InlineData("help build", "build")]
@@ -678,8 +676,9 @@ public sealed class CommandExecutionTest : IDisposable
         // CLI's one console (the owner's O-584 (b): SPEC 23.3's rule made general; IMPL 20.3; R9-M25), on the CLI's own unit with its
         // production console: a run's Input error (p1) and, after its "Project: " line, its missing build (p2, on a host that runs the
         // Windows target), an unknown command (p9); test's Input error beside its summary (p10); check --Format json's document (g1);
-        // the version line (v1); a native build's protocol line (n1). Each row: the exit code, the text each stream holds (escapes
-        // surround a colored report) and absent from the other stream; an empty text, an empty stream.
+        // the version line of kimi alone (v1) and of a version request at the command word (v2; v3, a dashed spelling in another case
+        // whose later words are not read; IMPL 20.3, R9-M<n>); a native build's protocol line (n1). Each row: the exit code, the text
+        // each stream holds (escapes surround a colored report) and absent from the other stream; an empty text, an empty stream.
         [Theory]
         [InlineData("run <dir>/missing.kimi", 1, "Input not found", "")]
         [InlineData("run --no-build <hello>", 1, "No built Application is available.", "")]
@@ -687,6 +686,8 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("test <dir>/missing.kimi", 2, "Input not found", "Selected 0; exit 2.")]
         [InlineData("check <dir>/missing.kimi --Format json", 1, "", nameof(DiagnosticCode.ProjectLoadFailed_Kd))]
         [InlineData("", 0, "", "Kimi (<version>) by archi-Doc")]
+        [InlineData("version", 0, "", "Kimi (<version>) by archi-Doc")]
+        [InlineData("--Version --Target x", 0, "", "Kimi (<version>) by archi-Doc")]
         [InlineData("build --Native <dir>/missing.link.json <dir>/Hello.kimi", 1, "", "[\"Failure\",")]
         public async Task AReportIsWrittenToStandardErrorAndAProductToStandardOutput(string line, int expected, string report, string product)
         {
@@ -726,6 +727,34 @@ public sealed class CommandExecutionTest : IDisposable
                     Assert.DoesNotContain(text, other, StringComparison.Ordinal);
                 }
             }
+        }
+
+        // The first word alone names the command (IMPL 20.3; R9-M<n>): with the parser's environment variable naming check, a line
+        // without a command's name is kimi's, so its first word, a project check accepts, is an unknown command (exit 1); check does
+        // not run.
+        [Fact]
+        public async Task NoEnvironmentVariableNamesTheCommand()
+        {
+            var project = WriteTests(Path.Combine(this.directory, "Lib", "Lib.kimiproj"), string.Empty);
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var name = SimpleCommandLine.SimpleParser.CommandEnvironmentVariableName;
+            var command = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, "check");
+            try
+            {
+                Environment.ExitCode = 0;
+                await product.Execute(project, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(name, command);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            Assert.Equal(1, exit);
+            Assert.Contains($"Unknown command '{project}'. Use kimi help to list the commands.", console.Text, StringComparison.Ordinal);
         }
 
         // kimi test's selection (IMPL 20.6.4: "2: invalid options, settings or selection"): a missing input and a solution file nested
