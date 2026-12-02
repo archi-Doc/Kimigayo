@@ -1928,7 +1928,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("chainPastMNoStore", "")]
     [InlineData("chainPastMRests", "chainPastMRests: kk = 2")] // I at A4's text only (the twin's record, 15.6 Addresses; R4-M252's decided entry), V by S1-h18, FIRST A3a; raw C A4 removes the located Unsupported_Kd (S2-h17-h19), a named Q13 move
     [InlineData("chainPastMNoPun", "chainPastMNoPun: kk = 2")] // chainPastMRests' twin (raw C A4 §3.0): I at A4's text (`*(*q)` reads hh's content through g.1's address, 15.6 Addresses), V by S1-h18, FIRST A3a
-    [InlineData("rLaterWriteOk", "")] // V under 5.5, R under G1 (pun part); PLAN G788 stays open.
+    [InlineData("rLaterWriteOk", "")] // V under 5.5 (stash stores nothing into other), accepted from raw C B1a; with selfStoreRests, accepted from B1a too, PLAN G788 closes at raw C A4.
     [InlineData("rLaterWriteBad", "rLaterWriteBad: kk = 2")]
     [InlineData("sSeedRestedOk", "")]
     [InlineData("sSeedRestedRests", "sSeedRestedRests: kk = 2")] // I at A4's text only (the twin's record, 15.6 Addresses; R4-M252's decided entry), V by S1-h18, FIRST A3a; raw C A4 removes the located Unsupported_Kd (S2-h17-h19), a named Q13 move
@@ -2024,6 +2024,20 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", problems)}]");
     }
 
+    // SPEC 15.6.4 and 15.6 Holders (M's raw-c ruling 70; A3a fold r5 row 6): st5 stores v through t, whose second part is d, a Tuple
+    // five levels deep around a raw layer stating no Origin. W's punned reading of w's Loan against that layer's referent reached
+    // storage the body does not own and kept y's Loan whole (Unowned's written.All) until raw C A4 deleted the pun rule; now nothing
+    // past the raw layer is retained. d5Ok (d's raw element `h.1@raw`) and d5NoAddr (a null local in its place) are V: w may hold y's
+    // Loan and is unused after `y = 5`; their three records each go, FIRST A4. d5Bad is I at 12:5 and 13:5 (st5 may store v through
+    // t.0 into h.0, 15.6.4's per-argument retention, and h is read after `y = 5`); its 8:5 and 9:5 go, FIRST A4. Whole programs, their
+    // LABEL comment lines left out.
+    [Theory]
+    [InlineData("d5Ok", "")] // V (S2-h2), FIRST A4 (ruling 70).
+    [InlineData("d5NoAddr", "")] // V (S2-h2), FIRST A4 (ruling 70).
+    [InlineData("d5Bad", "12:5; 13:5")] // I at 12:5 and 13:5 (15.6.4, 15.6 Live); 8:5 and 9:5 went, FIRST A4 (ruling 70).
+    public void APunAtADeepRawLayerAddsNoReach(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(DeepRawForms[form])}]");
+
     // SPEC 5.2, 5.2.1 condition 5, 5.6 (C-457 R-c; OSF2's row 27 premise): C-457's peek, a volatile read of a ref's bits through a raw
     // pointer to it and then a follow of the ref through that pointer, is accepted. It does not observe Raw.readVolatile's NoStore row
     // (it is accepted without the row, as is its writeVolatile twin).
@@ -2067,4 +2081,63 @@ public sealed partial class MirBorrowsTest
     // (a raw pointer holding r's Loan), then its statements.
     private static string BodyRead(string form)
         => $"func {form}(flag: bool)\n    var kk: u8 = 1\n    let r = kk@uniq\n    var spare: raw/u8 = r@follow@raw\n{BodyReadForms[form]}\n";
+
+    // Ruling 70's d5 programs (`artifacts/units/raw-c/a3a/r5-twins`, temp/m-a3a5/progs/d5-*), their LABEL comment lines left out.
+    private static readonly Dictionary<string, string> DeepRawForms = new()
+    {
+        ["d5Ok"] = """
+            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func f5()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var h: (ref/i32, ref/i64) = (z@ref, q@ref)
+                var w: ref/i32 = z@ref
+                var d = (((((h.1@raw, 0), 1), 2), 3), 4)
+                var t = (w@uniq, d@uniq)
+                st5(t@uniq, y@ref)
+                y = 5
+                inspect(h)
+
+            public func main() => f5()
+            """,
+        ["d5NoAddr"] = """
+            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func f5()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var h: (ref/i32, ref/i64) = (z@ref, q@ref)
+                var w: ref/i32 = z@ref
+                var n: raw/(ref/i64) = null
+                var d = (((((n, 0), 1), 2), 3), 4)
+                var t = (w@uniq, d@uniq)
+                st5(t@uniq, y@ref)
+                y = 5
+                inspect(h)
+
+            public func main() => f5()
+            """,
+        ["d5Bad"] = """
+            func st5(t: uniq/((uniq/(ref/i32 during a) during b, uniq/((((((raw/(ref/i64 during k), i32), i32), i32), i32), i32)) during c)) during e, v: ref/i32 during a) => ()
+            func inspect<T>(value: T) => ()
+
+            func f5()
+                var y: i32 = 2
+                var z: i32 = 1
+                var q: i64 = 3
+                var h: (ref/i32, ref/i64) = (z@ref, q@ref)
+                var d = (((((h.1@raw, 0), 1), 2), 3), 4)
+                var t = (h.0@uniq, d@uniq)
+                st5(t@uniq, y@ref)
+                y = 5
+                inspect(h)
+
+            public func main() => f5()
+            """,
+    };
 }

@@ -2607,6 +2607,41 @@ public sealed partial class MirBorrowsTest
     public void ARawLayerStatingNoOriginRetainsNothing(string form, string expected)
         => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawLayerForms[form])}]");
 
+    // SPEC 5 "Raw pointers and ownership analysis" and 5.2.2 as S1-h18 to h26 revise them (raw C plan A3a; design §3): a raw pointer's
+    // value carries no Loan and reaches no holder, and a read, write, Take or borrow through it makes no storage retain anything. Until
+    // A3a's commit 2 these rows assert their cells at A3a's base (A4 landed): the raw value still carries its parents and the address of
+    // its Place (15.6 Addresses), and a write through it reaches them. bodywrite and f9twinref are (b′)'s guards (a body-formed pointer
+    // names nothing, so nothing is reached through it); rawparamread reads through a raw parameter, which keeps E until A3b (Q1 (a)).
+    // The whole programs (raw C corpus e2, f2-i01, f7-closure, e7 and x5; design §3's probes), their LABEL comment lines left out.
+    [Theory]
+    [InlineData("e2", "5:5")] // F (S1-h18, the plan's hole): valid, undefined at the write through p. FIRST A3a.
+    [InlineData("f2i01", "9:5")] // V (S1-h18): `w@follow@raw` keeps no Loan live. FIRST A3a (6:5, 10:5 and 10:10 went before A3a's base).
+    [InlineData("f7Closure", "7:5")] // F (S1-h18): the capture keeps no Loan. FIRST A3a.
+    [InlineData("e7", "11:5")] // F (S1-h23, 5.2.2 anchored): e carries its anchor alone, and put's write reaches nothing. FIRST A3a.
+    [InlineData("x5", "5:5")] // V (S2-h13, h15): a value holding only raw pointers carries no Loan. FIRST A3a.
+    [InlineData("bodyWrite", "")] // V: x is unused after y = 5. Must stay accepted.
+    [InlineData("bodyWriteUsed", "9:5")] // UB by S1-h20 (the write through p retains nothing). FIRST A3a.
+    [InlineData("f9TwinRef", "")] // V ((b′)): pp names nothing, so q reads nothing and the write through q reaches nothing. Must stay accepted.
+    [InlineData("rawParamRead", "9:5")] // A read through a raw parameter reaches E until A3b (Q1 (a)); it stays at A3a.
+    public void ARawPointerKeepsNoLoan(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");
+
+    // SPEC 15.6 Holders (raw C plan A3a, design §1.4; M raw-c ruling 23 O1): a store into a holder a write A5 reads no store of may change
+    // (an exclusive Loan of it, an Opaque use, a drop's receiver) carries Φ_N, which a value read from the holder carries on, so a write
+    // through a reference read from it reaches E where it names no direct Loan. guard2 and guard3 are I: a callee or a stored handle
+    // may write `.Some(s@uniq)` into o where A5 reads no store, and s is used after y = 2. nonewrite2 and scalarcarry2 are V false errors
+    // by a dead arm (the PLAN residue); nonewritesome and nonecall are accepted. None may move at A3a, except as A3a's Φ_N mutants
+    // decide (ruling 60 item 2).
+    [Theory]
+    [InlineData("noneWrite2", "7:5")]
+    [InlineData("noneWriteSome", "")]
+    [InlineData("noneCall", "")]
+    [InlineData("scalarCarry2", "11:5")]
+    [InlineData("guard2", "14:5")]
+    [InlineData("guard3", "14:5")]
+    public void AnExposedHoldersStoreCarriesPhiN(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(RawPointerForms[form])}]");
+
     // The Work a shape's body adds beside its twin's, both over the raw and chain shapes.
     private long Added(string shape, string twin)
         => Measured(Prelude + RawShapes + ChainShapes + shape).Work - Measured(Prelude + RawShapes + ChainShapes + twin).Work;
@@ -3718,6 +3753,209 @@ public sealed partial class MirBorrowsTest
                 let r = v.get(index: 0)
                 inspect(r)
                 b.push(2)
+            public func main() => ()
+            """,
+    };
+
+    // A3a's rows (design §3; raw C corpus e2, f2-i01, f7-closure, e7, x5; probes bodywrite, bodywriteused, f9twinref, rawparamread,
+    // nonewrite2, nonewritesome, nonecall, scalarcarry2, guard2 and guard3), their LABEL comment lines left out.
+    private static readonly Dictionary<string, string> RawPointerForms = new()
+    {
+        ["e2"] = """
+            func g()
+                var y: i32 = 1
+                let r = y@uniq
+                let p = r@follow@raw
+                y = 5
+                unsafe => *p = 7
+
+            g()
+            """,
+        ["f2i01"] = """
+            func usep<T>(p: raw/T) => ()
+
+            func i01()
+                var y: i32 = 1
+                let w = y@ref
+                var zs: Array<raw/i32> = [null]
+                for z in zs@uniq
+                    z@follow = w@follow@raw
+                y = 5
+                usep(zs[0])
+            public func main() => ()
+            """,
+        ["f7Closure"] = """
+            func f7()
+                var y: i32 = 1
+                let r = y@uniq
+                let p = r@follow@raw
+                let peek = func [p] () -> i32
+                    unsafe => return *p
+                y = 5
+                _ = peek()
+
+            f7()
+            """,
+        ["e7"] = """
+            func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
+
+            func anchored()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: [2 of ref/i32] = [z@ref, z@ref]
+                let p = x@raw@raw/(ref/i32)
+                unsafe
+                    let e = (*p)@uniq
+                    put(e, y@ref)
+                y = 5
+                inspect(x)
+            func inspect<T>(value: T) => ()
+            public func main() => ()
+            """,
+        ["x5"] = """
+            func untracked()
+                var y: i32 = 1
+                let r = y@ref
+                let t: (raw/i32, i32) = (r@follow@raw, 2)
+                y = 5
+                inspect(t)
+            func inspect<T>(value: T) => ()
+            public func main() => ()
+            """,
+        ["bodyWrite"] = """
+            func inspect<T>(value: T) => ()
+
+            func bodyWrite()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: ref/i32 = z@ref
+                let p = x@raw
+                unsafe => *p = y@ref
+                y = 5
+            public func main() => ()
+            """,
+        ["bodyWriteUsed"] = """
+            func inspect<T>(value: T) => ()
+
+            func bodyWriteUsed()
+                var z: i32 = 0
+                var y: i32 = 1
+                var x: ref/i32 = z@ref
+                let p = x@raw
+                unsafe => *p = y@ref
+                y = 5
+                inspect(x)
+            public func main() => ()
+            """,
+        ["f9TwinRef"] = """
+            func bodyF9Ref()
+                var z: i32 = 0
+                var y: i32 = 1
+                var s: ref/i32 = z@ref
+                var x: uniq/(ref/i32) = s@uniq
+                let pp = x@raw
+                unsafe
+                    let q = *pp
+                    q@follow = y@ref
+                y = 2
+            public func main() => ()
+            """,
+        ["rawParamRead"] = """
+            func rawParamRead(p: raw/(uniq/i32 during a))
+                var y: i32 = 1
+                let m: raw/(uniq/(ref/i32)) = p@raw/(uniq/(ref/i32))
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                unsafe
+                    let q = *m
+                    q@follow = y@ref
+                y = 5
+            public func main() => ()
+            """,
+        ["noneWrite2"] = """
+            func noneWrite()
+                var y: i32 = 1
+                var o: Option<uniq/(ref/i32)> = .None
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["noneWriteSome"] = """
+            func noneWriteSome(c: bool)
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                if c
+                    o = .Some(s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["noneCall"] = """
+            func put(t: uniq/(ref/i32 during a), v: ref/i32 during a) => ()
+
+            func noneCall()
+                var y: i32 = 1
+                var o: Option<uniq/(ref/i32)> = .None
+                match o@uniq
+                    .Some(let r) => put(r@follow, y@ref)
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["scalarCarry2"] = """
+            func touch(x: uniq/i32) => ()
+
+            func scalarCarry()
+                var y: i32 = 1
+                var x: i32 = 0
+                touch(x@uniq)
+                var t: (i32, Option<uniq/(ref/i32)>) = (x, .None)
+                match t.1@move
+                    .Some(let r) => r@follow = y@ref
+                    .None => ()
+                y = 2
+            public func main() => ()
+            """,
+        ["guard2"] = """
+            func keepO(slot: uniq/(Option<uniq/(ref/i32 during a) during a>)) => ()
+            func fill(v: uniq/(ref/i32 during a)) => ()
+
+            func guard2()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                keepO(o@uniq)
+                fill(s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+                let t = s
+            public func main() => ()
+            """,
+        ["guard3"] = """
+            func setSome(h: uniq/(Option<uniq/(ref/i32 during a) during a>) during b, v: uniq/(ref/i32 during a) during a)
+                h@follow = .Some(v)
+
+            func guard()
+                var y: i32 = 1
+                var z: i32 = 0
+                var s: ref/i32 = z@ref
+                var o: Option<uniq/(ref/i32)> = .None
+                var h = o@uniq
+                setSome(h, s@uniq)
+                match o@uniq
+                    .Some(let r) => r@follow@follow = y@ref
+                    .None => ()
+                y = 2
+                let t = s
             public func main() => ()
             """,
     };
