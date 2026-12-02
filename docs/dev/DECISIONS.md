@@ -16762,6 +16762,9 @@ its close)
     the Exclusive `for`'s entry call through stored layers (G179) adapts. The receiver half adapts for struct and Tuple terminals since
     PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`) and below a concrete top layer for every terminal since R7-M72; PLAN G1137
     keeps a pair top layer and the `objuniq` terminal; the `for` entry stays G179's.
+    Removed by R7-M200 (R7-P9 U7): the `for` entry's call adapts through stored layers, so `IterationEntry` no longer reports
+    `crossed`. PLAN G794 keeps no remainder: its row is closed, and this structure was its last part (its PLAN trace, G162's
+    "Also" sentence, closes too). A pair top layer and the `objuniq` terminal stay G1137's.
   - Removes BU-181's temporary structure.
 - **BU-213 A reached-through Place is named by the one walk, whose facts the walk alone decides** (Front, 2026-11-13; PLAN G813;
   Major; design reviews 1 REVISE and 2 ACCEPT WITH NOTES, implementation review 1 ACCEPT; the Middle's RP17 consent C-291, round 2
@@ -29417,7 +29420,9 @@ Closure row of `MirCases.Branch`).
   - Amends BU-212's temporary structure ("such an exclusive receiver has no adaptation yet (PLAN G162's remainder)" and "The receiver
     half adapts for struct and Tuple terminals since PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`; other terminals are PLAN
     G1137)"): below a concrete top layer every terminal adapts; PLAN G1137 keeps a pair top layer and the `objuniq` terminal; the
-    removal waits for the `for` entry alone (G179).
+    removal waits for the `for` entry alone (G179). Discharged by R7-M200: the `for` entry is a Receiver Expression, so this row
+    adapts it. Left (C2) gains no `for` site while `SubjectModeOf` makes a non-bare pair top ByValue (PLAN G162 (1)); that fix
+    (R7-P9 U10a half 2) brings the `for` to (C2)'s pair-top site.
 - **R7-M68 A Place's path is folded once from its root: `PathFold` and `LendFold`** (Back, 2026-11-21; D-941, Q-596, PLAN G1154,
   and G1161 (D-950) with it; Major, behaviour-preserving below 64 steps; design `d941-design.md` revision 3 with B's rulings 1-4;
   the Front's review on C-402 (B1) and its delta read; the Middle's RP17 consent on the 64+ outcomes) SPEC 3.4, 15.1.5, 15.6.2;
@@ -34504,6 +34509,37 @@ Closure row of `MirCases.Branch`).
     - an invariant root (SPEC 15.3.5 makes a safe borrow covariant in its outer Origin, and no rule asks for
       `X outlives SlotOrigin`; cv-var, a `var` that later takes a shorter borrow, stays accepted under the covariant root);
     - a clause in the case route (one form's clause).
+- **R7-M200 A `for` entry's input is its call's Receiver Expression** (Back, 2026-12-02; PLAN G179 (3), R7-P9 U7; Minor, an
+  acceptance mover; design `artifacts/units/r7p9/design-u7.md` with its addendum `design-u7-addendum.md`) SPEC 14.6.2, 3.4.3, 7.3.3,
+  15.1.6. Removes BU-212's temporary structure.
+  - **Rule.** SPEC 14.6.2 calls every entry "once on a receiver acquired by reference-path selection (3.4.3)", so the entry call's
+    input is its Receiver Expression, adapted by AdaptInput's receiver rows (R7-M72's through-layers row through two or more stored
+    layers). `Binding.CallReceiver` stays the one answer to a call's receiver and gains `RequirementCalleeKoto.Receiver`, which
+    `BindEntryRequirement` sets to the operand. A member entry (`BindEntryMember`) was already a receiver; an operator's requirement
+    call has no receiver, and its operands stay arguments.
+  - **Mark.** The receiver is marked on the entry call, not on the Subject acquisition (`AcquireSubject` serves `match` too).
+    `BindSelectedRequirement`'s signature is unchanged; it reuses the pre-built call, which `BindEntryRequirement` rebuilds unless
+    its Receiver is the operand. Both entry callees are built through `EntryCallee`, so the requirement entry's Subject Place also
+    takes its callee as Parent. That Subject is the Receiver, bound once and never as an argument, so the link gives it the loop's
+    Parent chain (ConstraintScope, premise anchoring) and no stray acquisition. P11's plan row keeps "a synthesized call's
+    receiver" for both synthesized callees.
+  - **Removed.** BU-212's `crossed` limit (`IterationEntry`'s out parameter and `BindUserIteration`'s guard), and
+    `MirBuilder.For`'s argument fallback for the entry's input.
+  - **Moves** (Q13; against U7a's head 32e76268c6 on dev 26fe0e005):
+    - Rejected to accepted, from `NoApplicableOverload_Kd` (Q17 class 3): an Exclusive `for` over a fixed array through two or
+      three `uniq` layers, over a call result through two, two nested such loops over distinct receivers, and through a bare pair
+      top `s/(uniq/...)` admitting uniq alone.
+    - Rejected to accepted, from the loop's located `Unsupported_Kd` (class 4): through a pair layer below a stored `uniq` layer, a
+      fixed array (under `s is uniq` or `s is owner or uniq`), an Array or a Dictionary under `s is owner or uniq`, and a user Type.
+    - Records moved on invalid programs, one class: an entry that failed the fit (`NoApplicableOverload_Kd`) or the located limit
+      (`Unsupported_Kd`) gives way to the program's own record: `NonNumericOperand_Kd` at the compound assignment, or one Loan
+      conflict at the loop, as the member-path analogs have.
+    - HIR and MIR of accepted programs: <RP17 result>. Every fixed-array `for` now takes its entry input as a receiver, not an
+      argument.
+  - **Rejected:**
+    - a `receiver` bool or optional receiver on `BindSelectedRequirement` (a steering parameter);
+    - marking the Subject in `AcquireSubject` (not a call's property);
+    - keeping `crossed` for the member entry alone (a clause for one form).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
