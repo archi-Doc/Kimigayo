@@ -34632,6 +34632,15 @@ Closure row of `MirCases.Branch`).
       15.6 as written, and no unit follows from direction (1).
   - **Not covered.** q4 and q7, which are I by SPEC 15.6 as written (the owner's O-619 (a)); MV1 pins them (mvReborrowRetBad,
     mvReborrowUseBad) with p03i (mvReborrowThreeBad) and the control p03v (mvPathDirect).
+- **R7-M204 A built-in sequence is selected below every layer of its receiver's own Type** (Back, 2026-12-02; PLAN G179 (1), (2); R7-P9 U6).
+  - **Rule:** A fixed array, Slice or Array selected by an index, and a fixed array, Slice, Array or Dictionary selected by metadata, is the receiver's own Type below every ref, uniq and qualifying pair layer. One fact states it: `Binding.CollectionBelowLayers` (Binding.ElementAccess), over `ReadTerminal`, which metadata reads itself. A Dictionary index keeps R7-M136's `OperandTerminal`.
+  - **Readers:** BindElement reads it in place of its one-layer `SafeReferent` read and hands the sequence to TryBindKeyedSelection; BindSequenceMember reads its `ReadTerminal` in place of its `SafeReferent` loop, so Utf8Slice metadata follows the same layers. So do NextPathStep (SliceElement and BorrowedElement), Prefix's conformance, Writes, IsBarePlace, Lends and IsSharedElement; PlaceOrigins' MeetStep and PlaceAuthority.Raw's Dereference, which find a SliceElement step's Slice through it; and PositionWarnings' CheckLiteralArguments, which reads a fixed array's length through it.
+  - **Authority:** Then's BorrowedElement row reads the Member row's `LayerAuthority` and `LayerCases`. An element below layers offers Write as a stored Field does: through an exclusive layer, and past an owner-keeping pair layer when `AcquirableByBinding` holds. It is lent as `LendsPart` lends a Field; a Slice's element is shared.
+  - **Rejected:**
+    - (a) `ReceiverThroughLayers` as the reader. It needs two layers, so a single pair layer escapes. MIR never reads a projected receiver's recorded read. Widening its terminal set masks F1 (U7a).
+    - (b) `OperandTerminal`. Its identity premises give a terminal that MIR's Place does not have (`MirViolation.Len` on a Parameter Place). That sequence stays the located `Unsupported_Kd` (Elements.cs's limit; PLAN G1700).
+    - (c) A per-arm walk. R7-M72 and R7-M136 already reject it.
+  - **MIR:** unchanged. HIR `Layers` counts every layer of a projected receiver, and Element and Metadata follow them (FollowLayers).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
