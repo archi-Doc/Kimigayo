@@ -3338,55 +3338,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     and that the implementation does not report SPEC 8.2.3's `cyclic` (an error before B too).
   - Rejected (B 7.2): non-decomposition; decomposing projections or Contract arguments; deriving Origin, length or Semantics relations
     from decomposition; Refuted by contradiction; constructed Constraint subjects; G′'s decision procedure in SPEC.
-- **R4-M116 G160-4's design (B′) and SPEC 15.6.4's raw arguments and 5.2.1's own-step Warning** (superseded in part by BU-66: a raw
-  input's own value at an abstract part and at a stated raw layer; superseded in part by R4-M154 (WK): R-B4's own-value rule (a raw
-  input's own value only where a layer can hold it) is rule 2's, for every input and for the borrows formed through it; superseded in part by R4-M193
-  (G673): OQ-2's facts Anchor and Use; 4b landed as R4-M120, 4c as R4-M124; owner, 2026-10-23, choices verbatim: OQ-3 「(a) 借用と同じに保持 (推奨)」, OQ-1 「(a) 逆参照を挟まない祖先
-  (推奨)」, OQ-2 「(a) OwnStepDeparture_Kd (推奨)」; R4-M95, R4-M105, BU-24 and the owner's two caps stay)
-  - SPEC 15.6.4 (OQ-3): a raw pointer argument is retained as a borrowed one, its pointee as the referent; its own value (its Loans and
-    the holders it addresses) only by a result or storage that can hold a value of its Type or by a result the call forms within its
-    storage, and never by storage the call writes through it; an untied raw result retains a raw argument with a read through it. Why:
-    once raw pointers carry Loans and addresses (G160), the letter retained a raw argument's own value wherever an Origin inside its
-    pointee may be retained, so `Raw.initialize(storage + i, x)` in `Array.initRepeating` kept the storage's `uniq` Loan in the Array,
-    making the library invalid, while a result holding a value read through a raw argument lost what the read carried. The
-    within-storage clause restates §5.2.2 and §5.6 (a borrow formed through a raw pointer, `Raw.slice`'s result included, carries what
-    the pointer reaches), and the untied clause applies "retained as a borrowed one" (§15.6's Holders); both are within OQ-3. One
-    Concept, One Canonical Form: one retention rule for borrowed and raw arguments; Local Reasoning: decided per argument from the
-    contract's Types; Explicit Semantics: the self-store exception is stated. Observation (R-N2): a callee that stores a converted
-    pointer where its contract's Type cannot hold the argument breaks its contract (undefined behavior); no text change (superseded at
-    unstated positions by R4-M131 and at stated ones by R4-M134). Rejected: keeping the letter and having each library body avoid
-    deriving raw store targets from remainders (impractical: every library raw store does so); an A5-only reading without SPEC text (a
-    departure from SPEC, which AGENTS forbids).
-  - SPEC 5.2.1 condition 3 (OQ-1): after the own-step limit, a Warning is required where an operation may end the owning value's stay
-    in its holder while a pointer formed through that own step may still be used: a Move or Take of the Place or of an ancestor with no
-    dereference between, a replacing write, its destruction, or an exclusive Borrow of the Place or of any ancestor, calls by `uniq`
-    included. Reading for A5: access paths are a body's, so the pointer's formation is in the body. Rejected: every ancestor through
-    dereferences with calls only (it warns on a Move of a reference whose referent stays); calls by `uniq` only (it misses
-    `let r = b@uniq; r@follow = make()`).
-  - OQ-2: `OwnStepDeparture_Kd`, Warning, Language, requirement `Ownership.OwnStepDeparture`, facts Anchor (the pointer's formation),
-    Use (the witness) and Evaluated (inside an inline default copy), no repair; new closed-vocabulary entries, added with DIAGNOSTICS by
-    4c. Rejected: `OwnStepPointerOutlivesOwner_Kd` (the owner is not destroyed; the record locates the departure).
-  - Design (the rulings on the review's PQ-1 to PQ-13): B′ as amended by the re-review. R-B2: G160-2c's untied rule also covers
-    writable storage a call writes a pointer into through an Unstated or Static raw layer, and A5 adds Φ_E to that input's write targets
-    (`fill(h)` storing `Raw.allocate(1)` into `h.p`, then `Raw.initialize(h.p, y@ref)`). R-B3: a raw input's own-layer Origin atom
-    yields no Value row of its own. R-B4: "can hold a value of its Type" is normalized Type identity with Origins fitted. R-B5: G160-2c
-    runs MirCensusTest and the Text, Utf8Writer and interpolation classes with the untied rule before merging, and a new problem stops
-    it. R-N1 amends PQ-3: the guard's Exclusive row walks the pointee as a Type argument; where that is wider than the keepers it holds
-    the view as a located `Unsupported_Kd` (superseded by R4-M147: the Exclusive row reads the layer's members, an unpublished list a
-    Limit).
-  - Owners and order: Binding's `RetentionInput` decides 15.6.4's row kinds, so raw arguments' rows are BU's G160-2c (B′ §3.2 as
-    amended; it starts on the owner's word for BU) and A5's `Retained` is unchanged. Order: 4a (behavior-preserving splits of the due
-    `MirBorrows.Values.cs`, `.Locations.cs`, `.Solve.cs` and `.Reports.cs`), BU's G160-2b (`RawStep` total), G160-2c, 4b (addresses;
-    an untracked Φ_E at raw formation and at call results that may hold a raw pointer, its false-error residual recorded; one located
-    `Unsupported_Kd` for a Borrow or read of a `during self` layer's Place or of an inline Place enclosing it, registered for X-2; r3
-    deleted), 4c (the Warning, which bypasses P13's hold), G160-5 (records, census; BU deletes `TyCtxt.RawMembers` without an instance
-    and `RawStep(raw)` if no reader remains, keeping `RawMembers(instance, …)` for P13's per-part guard, R4-M76).
-    A5's addresses read no Origin of a raw Type argument (BU's open item: Binding keeps one through a pair parameter where SPEC 8.1.1
-    drops it). The representation and its supersessions (R4-M36, R4-M73's Raw bullet, A3 E16, R4-M93's r3) are recorded with 4b.
-  - Not implemented (STATUS). Unverified until 4b: G160-2c's mechanism, the census and ledger beyond the prototypes, the Exclusive
-    guard row on a layer a Type argument supplies, the Warning, the located `Unsupported_Kd`'s census, cost and warm allocation.
-  - Superseded in part by R7-M195 (D-1548, raw-c A1): the own-step Warning (OQ-1, OQ-2, `OwnStepDeparture_Kd`) goes; B1a's D row
-    makes this entry a short line naming both commits.
+- **R4-M116** (owner, 2026-10-23; G160-4's design (B′), SPEC 15.6.4's raw arguments and 5.2.1's own-step Warning; superseded in part by BU-66,
+  R4-M154 and R4-M193; the owner's OQ-1 to OQ-3 verbatim in the full text; 4b landed as R4-M120, 4c as R4-M124) raw argument retention:
+  superseded by R7-M195 (OQ-1, OQ-2: A1, c0392afa0c; OQ-3 and the B′ design: B1a, 46b8dec161); full text: 9f63e36c9.
 - **R4-M117 The SPEC session of 2026-10-23: eleven raw-pointer, Tuple, retention and capture points** (owner, verbatim, the decision
   lines: 「SPECセッションを始めて下さい。 / 事前の決断事項と決定は、以下の通りです。 / 他にありますか？ / なければ、修正・レビューを進めてください。 / A. raw ポインタの書き込み権限（SPEC 5.2.1 条件 3） / 1.
   派生したポインタにも制限がかかるか / 第 1 の制限に「そこから派生したすべてのポインタ（コピー、変位、raw ポインタ型の間の変換、Origin を落とす fit）も」を加える / 2・3. 「Origin が属する
@@ -4010,6 +3964,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     - 4.8.2's "Slice members ... results retain `s.source`" was already inexact for `toArray` (pre-existing; its own "not the outer
       borrow" and the transfer rule settle it). Closed by O-570 (a) (owner, 2026-11-29, verbatim 「すべて推奨案」): the sentence now
       scopes retention to results that state `during source`.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A and R′ at unstated layers, condition 5, Retained dependencies and the transfer narrowing.
 - **R4-M128 C2's receiver facts on `BoundClosure` (2c-2)** (2026-10-25; superseded in part by R4-M145; under R4-M126 §2.1 and D-1, D-9;
   one acceptance change, the by-value positions below)
   - Facts (SPEC 7.7.3, 8.14), written only by `ClosureEffects` (`Binding.ClosureReceivers`): `BoundCapture.BareReborrows`, an
@@ -10651,6 +10606,9 @@ its close)
     unties; `unlinkOk` is SPEC-invalid (`Node.init` stores through the null `next` into storage the body does not own: R4's triage).
   - Amended by BU-179's D-933 line (Q-586): `exchange`'s `with` is a NoStore input, so no output; `TransferWrites`' Exchange arm is
     deleted and N5's `exchange` half is closed (its `append<raw/(raw/u8)>` store-1 half stays open).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A, R′, the transfer narrowing (`TransferKept`, `IteratorTransfer`), `retentionChained`
+    and `Holding.Lent`, `Unbounded`, `Loans`, `Any` and `Chained`. Stays: `RetentionKind.Chain` for safe, owning and stated layers;
+    `KimiLibraryCatalog.Added`, whose one reader is `KimiLibraryShapeTest` (PLAN G1709, P5).
 - **BU-41 An instance keeps its stored parts with their raw Origins: `TyCtxt.StoredParts`, `RawSupplied`** (superseded in part by
   BU-46; amended by BU-58: `TyCtxt.WrittenAt`) (2026-10-26; design S1′, with P13's v3; PLAN G148 (1), P13's U0, unit bu46; the owner's
   answers on P13, Q1 (a), Q2 (a) and 「進める (推奨)」, and SPEC 5.7's clarification ② of 2026-10-26) P13's per-part guard (R4-M76) reads, for
@@ -10904,6 +10862,8 @@ its close)
     no declaration's `Holds Any` statement applies, the holder's own Type's included, unless the declaring code acts there
     (`StorageAt.Routed`); the holder itself is still written as that hidden layer states it, and a declaration shown to the call
     keeps its statement.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): `Held`'s `unbounded` (the `Holds Any` read at Address), `RawReach`'s hold of no Type, N3's "rule A governs
+    every Origin-less layer", and BU-232's amendment of BU-46.
 
 - **BU-48 An unavailable C layout is judged by Layout and reported at each by-value use of the checked set at check on every pipeline;
   Binding publishes the declaration facts; a constructor's construction receiver is no use** (2026-10-27; superseded in part by
@@ -11418,7 +11378,7 @@ its close)
     a second rule for one write).
   - Superseded in part by BU-67 (2026-10-30, the owner's 「(B)」 on G264 S1): the interim class and S2's forms are correct errors under SPEC
     15.6's whole-holder text; rule A is SPEC's rule. Its test is now
-    `MirBorrowsTest.ARewrittenRawFieldLeavesItsValueReachingStorageTheBodyDoesNotOwn` (R4's 15.6.4 example unit).
+    `MirBorrowsTest.AWriteThroughARewrittenRawFieldRetainsNothing` (R4's 15.6.4 example unit; renamed by R7-M195 (B1a, 46b8dec161) when rule A went).
   - R4-M170 (S1′, 9f85ecc46): S1′'s ledger resolves no row of the interim's class (BU-67 had ruled it correct errors; its test is
     unchanged); the MIR-only rows it removes are 415c46cf5501 (count<S>) and fbcdc06e387e's record at `var local = first@move`, both
     reached only through a shared Loan.
@@ -12078,6 +12038,7 @@ its close)
       counts every component, so a raw Type argument a nested generic holds only past a shared layer (`struct Og { g: Gr<raw/u8> }`,
       `Gr<T> { f: rc/Bx<T> }`) is a raw source in a Tuple element and not in a Field. Both rows agree (`store 0: own {1 Value}`, from
       the handle); the atom walk's reading only adds rows (conservative).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): its raw-input rows (rule A's and R′'s readers) go; the abstract-part fill for safe parts stays.
 
 - **BU-70 A published row names the Callable input an operation calls: `PublishedRow.Calls`; `truncate` and `removeAll` have rows**
   (superseded in part by R7-M162: `Calls` no longer implies destruction, `Destroys` is the destroyed slots; its Open closed)
@@ -12870,6 +12831,8 @@ its close)
     row is a published Origin relation (D14, also Binding.CallRelations'), not a case of this rule.
   - Rejected: a fit by punnable Types only (raw storage also holds what `Raw.initialize` places through a cast); a referent-side
     parameter for Holds (a bool steering one rule); an A5-side widening (A5 derives no retention).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): an unstated raw layer's pointee is raw storage a value holds no more (a raw layer
+    stating no Origin holds nothing past it). Stays: the `during self` fit (stored content of any Type); `SelfAdmitted` (R4-M154) is the position test.
 
 - **BU-92 A dependency module's native supply is Binding's located limit at its import** (2026-11-04; PLAN G329, from R6-gen G9's
   design Q4) AGENTS Diagnostics: a valid form not implemented is the location-only `Unsupported_Kd`. Moves the report of this limit
@@ -13727,6 +13690,13 @@ its close)
   - Not covered: 7.7.4 names only the result, so a raw layer without an Origin that the Closure writes through a parameter still
     erases, though its concrete call retains the receiver there (T29/I30 probe w05); decided by the owner's O-33, 「(a)」: the write-through retention counts too (PLAN G532, a later unit).
   - Rejected: a second reading of rule A's trigger (a walk for an unstated raw result layer) beside `Binding.Retention`.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): the rule-A case is vacuous after S1-h12 (SPEC 15.6.4's rule A is removed, so no rule retains a
+    Closure's call receiver through a raw layer stating no Origin; the reason, rule A's retention of the receiver (R4-M131, BU-40), no longer holds). The owner's
+    O-28 (a) principle stays: a retention of the receiver counts as dependence. Consequences: O-37's old forms (ErasureAfterSelectionTest's t09, e01-e08) and
+    CallableOriginForwardingTest's e-dep-lone and e-dep-nl are now accepted (7.7.4 erases them); eraBad and eraArgBad give the located `Unsupported_Kd` at the
+    Closure (BU-116's "a retention past its limits"); e-dep-q, e-dep-p and e-dep-n, valid on dev, are invalid after B1a: `AmbiguousBinding_Kd` at `run(q, c@move)`,
+    since the erasure row now applies beside `run<F>` and an erasure and an Exact match are incomparable (S1-h12's consequence; S1 approved as O-606; no owner question).
+    The `instantiated` output keeps its producer (`Written`, for a by-value kept-Type input), pinned by a TyCtxtTest row (B1a's review commit).
 - **BU-118 An attribute is classified once, by the parser: `AttributeKind`** (2026-11-07; R7-N4, plan §5.1 N4 and §6, adopted with the plan; Major; one review, ACCEPT)
   - `AttributeKoto.Kind` is closed: Unknown, Layout, Test, LibraryImport. `Classify` is the one read of an attribute's Name, and that read moved from Binding to Parsing.
     Binding and `TestDefinition` read the kind. `Koto.FindAttribute` replaces `IsLibraryImport`, `HasLibraryImport` and `Marker`'s loop.
@@ -18133,31 +18103,9 @@ its close)
     Limit makes the contract the Limit".
   - Superseded in part by BU-257 (C-527, Q-747; the owner's C-527 Q1 (a)): `HiddenKinds`' reads (Content, Chain) are bounded by
     the Type the call binds (`CanCarryLoan`); the Value row and the fills stay in the callee's terms.
-- **BU-232 Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any` applies only where the declaring
-  code acts (PLAN G964)** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's
-  O-398 (a); reviews in Q-517's cells; D-742; Q-517 folded into Q-539, landing with the A5 one-tree landing) SPEC 15.6.4, 5.7 Calls.
-  Amends BU-46.
-  - Rule (F's ruling 7, F1): past the holder that a raw layer of the callee's kept binding addresses (the layer where the declared
-    counterpart ends, `HiddenLayer`), no declaration's `Holds Any` statement applies, the holder's own Type's included, unless the
-    declaring code acts there (`StorageAt.Routed`; SPEC 5.7 Calls' last sentence: a generic body writes only by the routes; 15.6.4
-    S3). The holder itself is still written as that hidden layer states it (route 1, O-312 (a)). A declaration shown to the call
-    keeps its statement (rvHolderDeclShownBad, keeperBorrowedOk: S-D).
-  - The declaring code's own actions are its one exception, each by SPEC 15.6.4's own sentence: "A destruction retains as a call of
-    each `drop` it runs", and a callee that destroys a by-value input includes that cleanup: a `drop` of a struct of the kept
-    binding holding the layer by value (`StorageAt.Dropped`, set under a Type whose declared counterpart `Hides`; a generic
-    container's `drop` is a generic body that acts by the routes, rvGenericDropOk); a callable the instantiated contract hands the
-    callee's body may retain an argument "by this section applied to that callable's signature": a handed callable that writes the
-    kept Type (`HandWrites`, the one test `OutputRetention.Handed` also reads, BU-231). "Its calls and destruction store within that
-    reach" bounds where, not what.
-  - Rows: genUntiedOk and guParamOk (V; Binding's record is right, A5 still rejects them as on dev: PLAN G1091), with
-    genUntiedUseBad (I); hidNestedOk, hidGenericOk and rvHolderDeclOk (V: a declaration
-    not shown to the call states no layer past the hidden holder) with their invalid twins.
-  - Not covered (F's ruling 8): the by-value kept input read in the callee's terms where its destruction runs no drop, with its one
-    owner for "a drop in the call runs the binding's declaring code", is D-761 (PLAN G975, class 3).
-  - Rejected: A5's F1 (a consumer overriding its owner's fact); a Scalar clause (5.7 Calls rules the pointee bound out for a
-    declaration's layer); p1 (`WithoutUnstated` of the pointee) and p2 (the state at the hidden layer itself): both newly accept
-    o312p1Bad; p3's hold-walk skip: newly accepts mixPartTBad; p2' without the exception: loses
-    `AConsumingCallRetainsItsArgumentsCleanup`'s destruction row; `Dropped` under any struct: rejects rvGenericDropOk.
+- **BU-232** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's O-398 (a); reviews in Q-517's cells; D-742;
+  Q-517 folded into Q-539, landing with the A5 one-tree landing; PLAN G964) Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any`
+  applies only where the declaring code acts: superseded by R7-M195 (B1a, 46b8dec161); full text: 9f63e36c9.
 - **BU-233 A user index's selection by case: the HIR publisher's need is three-valued, Mode 2 with its decider (PLAN G147 (2) (a))**
   (2026-11-20; Front, Binding; R7 plan Z23, D-874, Q-564, D-913; Major, class 1 wrong code; design
   `front\notes\G147\design-z23-binding.md` with F's ruling 1 (the review's C1-C4); joint head with the Middle's MIR half, R7-M59
