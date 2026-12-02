@@ -8,10 +8,9 @@ namespace Kimi.Compiler;
 // Responsibility: which published operation transfers values, which outputs it writes, and which stores it writes only where its
 // receiver refers (SPEC 4.9.6; DECISIONS BU-42).
 // Inputs: the callee of the contract being computed and its instantiated inputs.
-// Outputs: the contract's Transfer, its declaring-identity key (TransferKey), read by RetentionRows once per contract; the outputs it
-// writes (TransferWrites), where the hold walk's untie is read; from the identity key alone, the contract's CallRetention.ReferentStores
-// (ReferentStores) and whether its writes compose (StatesWrites); at the hold walk's raw layers stating no Origin, what an output
-// keeps where `exchange` or `swap` moves a target's old value (Moved).
+// Outputs: the contract's Transfer, its declaring-identity key (TransferKey), read by RetentionRows once per contract; from the identity
+// key alone, the contract's CallRetention.ReferentStores (ReferentStores) and whether its writes compose (StatesWrites); at the hold
+// walk's raw layers stating no Origin, what an output keeps where `exchange` or `swap` moves a target's old value (Moved).
 // Keys, each a published declaring identity, never a name or a file (SPEC 22.1): `exchange` and `swap` by their catalog IDs; an operation
 // of SPEC 4.6 to 4.9: a member of Array or Dictionary (4.9), of a Type of TransferTypes, or of the fixed array's two groups
 // (WitnessMembers.FixedArray, its members, and FixedArrayEntries, its entry witnesses, through KimiLibrary.MembersOf).
@@ -30,8 +29,7 @@ public sealed partial class Binding
     ];
 
     // The published operations that transfer values (SPEC 15.6.4): none; one of SPEC 4.6 to 4.8; `exchange` and `swap`, whose outputs
-    // take a target's old value (Moved); a 4.9 operation, which writes only its result and its receiver's element storage
-    // (TransferWrites).
+    // take a target's old value (Moved); a 4.9 operation (SPEC 4.9.6: ReferentStores).
     private enum Transfer : byte
     {
         None,
@@ -40,18 +38,6 @@ public sealed partial class Binding
         Swap,
         Elements,
     }
-
-    // Whether a transfer operation writes `output` there: a 4.9 operation's row is its complete published effect (SPEC 4.9.6), which
-    // writes its result and its receiver's element storage (ReceiverStorage), never through another argument (`append`'s added
-    // `raw/(raw/u8)`), so the hold walk unties no other output. (`exchange`'s `with` is no output: KimiLibraryCatalog.NoStore, 15.7.)
-    private static bool TransferWrites(Transfer transfer, BindingSymbol? callee, int output)
-        => output == CallRetention.ResultOutput || transfer != Transfer.Elements || ReceiverStorage(callee!, output);
-
-    // Whether `output` is the store at the callee's receiver (an input's writable storage, never the result), the one receiver predicate
-    // TransferWrites and ReferentStores read: a 4.9 operation's receiver's element storage, and for any operation of SPEC 4.6
-    // to 4.9 with a borrowed receiver the storage that receiver refers to (4.9.6). A member without a receiver (construction: its
-    // ReceiverIndex is -1, which is CallRetention.ResultOutput) has none, so the receiver narrowing never reaches its result (SPEC 4.9.6, 15.6.4).
-    private static bool ReceiverStorage(BindingSymbol callee, int output) => output >= 0 && output == callee.ReceiverIndex;
 
     // SPEC 15.7 (a call is checked against its declaration's identity, never its body): at a storage of `output` where the hold walk met a
     // raw layer stating no Origin that the output writes (Hold: Holding.Unstated), the old value a 15.7 operation moves there, with what it
@@ -106,13 +92,14 @@ public sealed partial class Binding
             callee?.BoundSymbol?.LibraryDeclaration is KimiDeclarationId.Replace or KimiDeclarationId.RawInitialize;
 
     // CallRetention.ReferentStores (SPEC 4.9.6; DECISIONS BU-42): under the identity key of an operation of SPEC 4.6 to 4.9 (`exchange` and
-    // `swap` have no receiver), the store at its receiver (ReceiverStorage) when the receiver is an exclusive borrow (BorrowReferent), whose
-    // referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the callee's own. The shared empty
-    // array for none.
+    // `swap` have no receiver), the store at its receiver (an input's writable storage, never the result) when the receiver is an exclusive
+    // borrow (BorrowReferent), whose referent is that storage; a shared borrow's storage is no store, and a receiver taken by value is the
+    // callee's own. A member without a receiver (construction: its ReceiverIndex is -1, CallRetention.ResultOutput) has none, so the
+    // narrowing never reaches its result (SPEC 4.9.6, 15.6.4). The shared empty array for none.
     private int[] ReferentStores(Transfer key, BindingSymbol? callee, ReadOnlySpan<BoundType> inputs)
     {
         var receiver = callee?.ReceiverIndex ?? CallRetention.ResultOutput;
-        return key is Transfer.Elements or Transfer.Values && ReceiverStorage(callee!, receiver) &&
+        return key is Transfer.Elements or Transfer.Values && receiver >= 0 &&
             this.BorrowReferent(inputs[receiver], out _, out var exclusive) is not null && exclusive ? [receiver] : [];
     }
 }
