@@ -139,16 +139,16 @@ public sealed partial class MirBorrowsTest
     // SPEC 7.2.3, 5.2.1 Retained dependencies (DECISIONS R4-M116 PQ-5; R4-M93's r3 removed): a default may write through a raw pointer it
     // reads from a slot, and those stores are part of the omitting call, which can make the call invalid only through the effects it
     // contributes: its own rows apply them at the call to the holders the slot's value reaches, while the template call stores nothing.
-    // A raw-only slot errs at `v = 5` by the omitting call's own row (rawRec); one beside an input the default never stores is valid
-    // (unrelated), its local twin's `var v = 1` SPEC's error (v's end while the call's row keeps v's Loan in raw storage, which may be used
-    // after every point, as `rawStoredLocal`'s); a raw pointer in a holder read past a shared layer writes nothing (hid, valid by
-    // condition 3); inputs whose values hold no Loan give none (rawParam). Between a template call and its call only other defaults run,
-    // and what they read back through the pointer the call retains per argument: a later default reading back the stored Loan into the
-    // result keeps it (window1) or into a holder the pointer addresses (window2); with no later use the call is valid (window3).
+    // V from B1a (S2-h3: a raw argument retains nothing): a raw-only slot keeps nothing the call stores through it, so rawRec's `v = 5`,
+    // unrelatedLocal's `var v = 1` and unrelated are valid; a raw pointer in a holder read past a shared layer writes nothing (hid, valid
+    // by condition 3); inputs whose values hold no Loan give none (rawParam). Between a template call and its call only other defaults
+    // run: a later default reading back the stored Loan into the result keeps it by the result's stated Origin (window1); a holder the
+    // pointer addresses keeps nothing (window2, V from B1a by S2-h2: a raw layer is no borrow in what may retain it); with no later use
+    // the call is valid (window3).
     [Fact]
     public void ADefaultsRawStoresAreItsCallsOwn()
         => Assert.Equal(
-            ["window1: v = 5", "window2: v = 5", "rawRec: v = 5", "unrelatedLocal: var v = 1"],
+            ["window1: v = 5"],
             AllProblems(Recursive + """
                 func store(p: raw/(ref/i32 during a), x: ref/i32 during a) -> i32
                     unsafe => Raw.initialize(p, x)
@@ -310,21 +310,19 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // R26-borrow reads its Loans' tier (R4-M198's undecided class; PLAN G793): a Reborrow of the slot that a Closure stores through its
-    // environment's pointer reaches storage the body does not own only where a u16 written at the Closure's address (its layout is not
-    // promised, IMPL 21.1.2) puns that pointer (SPEC 5.2), so the verdict rests on the write, the located Unsupported_Kd at its site (keepU);
-    // a second Reborrow the result keeps is decided beside it (keepB), as is the one Loan the result also keeps (keepS); an exclusive Borrow
+    // environment's pointer, past a u16 written at the Closure's address (its layout is not promised, IMPL 21.1.2), is kept by nothing:
+    // V from B1a (S2-h3: a raw argument retains nothing), so keepU is valid and keepB's verdict rests on no write, its kept Reborrow's
+    // record alone; the one Loan the result also keeps is decided (keepS); an exclusive Borrow
     // of the slot fails R26-access in every layout (keepX). Controls: no write (keepN) and a store through a parameter (keepE), whose
-    // record is at the store (SPEC 7.2.3 as clarified by O-254 Q2 A). keepN is invalid by O-254 Q1 D (the let capture's pointee layer is
-    // the Closure's own), which A5's rule W reads from U3c (the store through `other`, a raw layer without an Origin the call writes, reaches
-    // storage the body does not own; SPEC 15.6.4's composition): its record is at the call `c(rz@follow@raw)`, placed as keepECall's below. The tier is an entry's (DECISIONS R4-M252): a decided
+    // record is at the store (SPEC 7.2.3 as clarified by O-254 Q2 A). keepN is valid: `other`, a raw layer without an Origin the call
+    // writes, retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). The tier is an entry's (DECISIONS R4-M252): a decided
     // store of rz beside `other`, which rests on the u16 write, places its record at the store, so restBeside (invalid twice, SPEC 7.2.3
     // with 23.1.2: the store and the result) has both records, and restStoreOnly (invalid at the store) the store's alone.
     [Fact]
     public void ATemplateVerdictRestingOnAnUndecidedWriteIsTheLimit()
         => Assert.Equal(
             [
-                "keepU: z Unsupported_Kd", "keepN: c(rz@follow@raw) DefaultArgumentBorrow_Kd", "keepE: *p = rz@follow@raw DefaultArgumentBorrow_Kd",
-                "keepB: z Unsupported_Kd", "keepB: z DefaultArgumentBorrow_Kd", "keepS: z DefaultArgumentBorrow_Kd",
+                "keepE: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepB: z DefaultArgumentBorrow_Kd", "keepS: z DefaultArgumentBorrow_Kd",
                 "keepX: z@follow@uniq DefaultArgumentAccess_Kd", "restBeside: *p = (rz@follow@raw, other) DefaultArgumentBorrow_Kd",
                 "restBeside: z DefaultArgumentBorrow_Kd", "restStoreOnly: *p = (rz@follow@raw, other) DefaultArgumentBorrow_Kd",
             ],
@@ -427,26 +425,26 @@ public sealed partial class MirBorrowsTest
     // R26-borrow's place (SPEC 7.2.3 as clarified by the owner's O-254 Q2 A: a default that stores a value carrying an inspection Loan into
     // storage the body does not own, by a write or a call that may store it there, is invalid "with the error at that operation"; SPEC
     // 23.1.2): one record at each storing operation, and one at the Loan's site where the result's own value keeps the Loan ("Its result
-    // cannot keep a new Borrow or Reborrow of a preceding argument"), both when both hold: the result alone (keptOnly), a store or a call
-    // through a parameter (storedCopy, whose result is a Copy read through rz, which reaches the storage the store made carry rz's Loan:
-    // its result keeps it too, 15.6's read sentence and the value-flow rule H, a record added under DECISIONS Q13 rule W; keepECall: sink's
-    // pointee raw/i32 admits v, 5.7 Calls), two stores
+    // cannot keep a new Borrow or Reborrow of a preceding argument"), both when both hold: the result alone (keptOnly), a store through a
+    // parameter (storedCopy, whose result is a Copy read through rz, which reaches the storage the store made carry rz's Loan: its result
+    // keeps it too, 15.6's read sentence and the value-flow rule H, a record added under DECISIONS Q13 rule W), two stores
     // (keepETwice), a store or a call and the result (keepBoth, bothCall, keepBoth2), two Loans (twoLoans: rz stored, rw kept), the result
     // read back from the stored storage, a Tuple holding rz, or a Reborrow through it (readBack, resultTuple, reborrowChain, whose exclusive
     // Borrow is one subject: its record names the Borrow), a result that only addresses that storage (resultAddr: the store alone); an
     // exclusive Borrow of the slot, stored, is R26-access's at the Borrow beside the store's (uniqStored, SPEC 15.6.7). Valid: a null
     // store (keepENull), a Copy result (keepR), a let capture whose pointee holds no pointer (keepNLeaf: the Loan stays in w, a local)
     // and a store from which no path completes the default normally (storeAbort: the owner's O-274 (a), it keeps no Loan live past entry).
+    // V from B1a (S2-h3: a raw argument retains nothing): a call storing through a parameter's raw layer keeps nothing, so keepECall is
+    // valid and bothCall's record is its result's alone.
     [Fact]
     public void EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure()
         => Assert.Equal(
             [
                 "keptOnly: z DefaultArgumentBorrow_Kd", "storedCopy: *p = rz@follow@raw DefaultArgumentBorrow_Kd",
                 "storedCopy: z DefaultArgumentBorrow_Kd",
-                "keepECall: sink(p, rz@follow@raw) DefaultArgumentBorrow_Kd",
                 "keepETwice: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepETwice: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
                 "keepBoth: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth: z DefaultArgumentBorrow_Kd",
-                "bothCall: sink(p, rz@follow@raw) DefaultArgumentBorrow_Kd", "bothCall: z DefaultArgumentBorrow_Kd",
+                "bothCall: z DefaultArgumentBorrow_Kd",
                 "keepBoth2: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth2: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
                 "keepBoth2: z DefaultArgumentBorrow_Kd",
                 "twoLoans: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "twoLoans: z DefaultArgumentBorrow_Kd",
@@ -557,8 +555,9 @@ public sealed partial class MirBorrowsTest
                 """));
 
     // R26-borrow's place (SPEC 7.2.3; Z18b, a record selection under DECISIONS Q13): a location's records are added in Loan order
-    // (MirBorrows.Flow's eStores), so one call keeping two parameters' slot Loans through two outputs is one record whose Anchor is the
-    // location's first Loan, z's, in both admission orders.
+    // (MirBorrows.Flow's eStores), so one call keeping two parameters' slot Loans through two outputs would be one record whose Anchor is
+    // the location's first Loan, z's, in both admission orders. V from B1a (S2-h3: a raw argument retains nothing): sink2 keeps neither
+    // Loan, so both rows have no record (raw C plan B1a; a form storing two slot Loans at one location is owed to keep the Anchor rule).
     [Theory]
     [InlineData("i64", "i32", "rq@follow@raw, rz@follow@raw")]
     [InlineData("i32", "i64", "rz@follow@raw, rq@follow@raw")]
@@ -569,23 +568,19 @@ public sealed partial class MirBorrowsTest
             $"func two(z: uniq/i32 during a, q: uniq/i64 during a, p: raw/(raw/{first}), s: raw/(raw/{second}), y: i32 = label w: do\n" +
             $"    let rz: ref/i32 = z\n    let rq: ref/i64 = q\n    sink2(p, s, {arguments})\n    exit to w 0\n) => ()\n");
         var program = Analyze(c);
-        Assert.Equal(
-            [$"sink2(p, s, {arguments}): Anchor uniq/i32 during a"],
+        Assert.Empty(
             program.Problems.All.ToArray().Select((x, i) => (x, i)).Where(static x => x.x.Code == DiagnosticCode.DefaultArgumentBorrow_Kd && x.x.Subject.Module == 0)
                 .Select(x => $"{Line(c, x.x.Subject)}: {string.Join(", ", program.Problems.Facts(x.i).ToArray().Select(f => $"{f.Kind} {Line(c, f.Site)}"))}"));
     }
 
     // R26-borrow's place at a destruction (SPEC 7.2.3 as clarified by O-254 Q2 A, "or destruction that may store it there"; 15.6.4: a
     // destruction retains as a call of its drop would): the old x's drop, by the reassignment (keepDA2) or at the block's end (keepDE2,
-    // whose subject is the declaration), stores x.q, which carries rz's Loan by a Field write, through x.p into storage the body does not
-    // own. keepDA2's record at `var x` is the reconstructed x's scope end, whose holder state joins the Field writes (dependent, DECISIONS Q13).
+    // whose subject is the declaration), stores x.q, which carries rz's Loan by a Field write, through x.p, a raw layer without an Origin.
+    // V from B1a (S2-h3: neither does a destruction whose drop stores through a raw layer retain anything), so neither keeps rz's Loan
+    // past entry and both are valid.
     [Fact]
-    public void ATemplateDestructionStoringANewBorrowIsTheFailure()
-        => Assert.Equal(
-            [
-                "keepDA2: x = WriterI.init(q: null) DefaultArgumentBorrow_Kd", "keepDA2: var x = WriterI.init(q: null) DefaultArgumentBorrow_Kd",
-                "keepDE2: var x = WriterI.init(q: null) DefaultArgumentBorrow_Kd",
-            ],
+    public void ATemplateDestructionStoringThroughARawLayerRetainsNothing()
+        => Assert.Empty(
             AllProblems("""
                 struct WriterI
                     public var p: raw/(raw/i32)
@@ -728,8 +723,8 @@ public sealed partial class MirBorrowsTest
     }
 
     // V16: the template rules allocate nothing on a program version A5 checked before, R26-borrow's stores in E included (keepBoth2's
-    // two stores beside the kept result, keepDA2's destructions; EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure and
-    // ATemplateDestructionStoringANewBorrowIsTheFailure).
+    // two stores beside the kept result; EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure) and keepDA2's destructions, which
+    // store nothing from B1a (S2-h3; ATemplateDestructionStoringThroughARawLayerRetainsNothing).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void ATemplatesWarmRunAllocatesNothing()
@@ -751,7 +746,6 @@ public sealed partial class MirBorrowsTest
                 "fc: x DefaultArgumentBorrow_Kd", "fb: x@follow = 9 DefaultArgumentAccess_Kd", "excl: x DefaultArgumentBorrow_Kd",
                 "keepBoth2: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth2: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
                 "keepBoth2: z DefaultArgumentBorrow_Kd",
-                "keepDA2: x = WriterI.init(q: null) DefaultArgumentBorrow_Kd", "keepDA2: var x = WriterI.init(q: null) DefaultArgumentBorrow_Kd",
             ],
             Problems(c, program, DefaultCodes));
     }
