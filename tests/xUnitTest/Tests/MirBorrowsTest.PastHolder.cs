@@ -1256,7 +1256,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("keepShownBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("gHidOwnPtrOk", "")] // V, as keepHalfOk
     [InlineData("gShownOwnPtrBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
-    [InlineData("keepTHopUsedOk", "")] // V by the owner's O-353 (a); rejected: hop takes keepT<raw/(raw/u8)>'s instantiated Own record at the first step (Binding's, DECISIONS R4-M241)
+    [InlineData("keepTHopUsedOk", "")] // V by the owner's O-353 (a); accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, which gave hop keepT<raw/(raw/u8)>'s instantiated Own record at the first step)
     [InlineData("twoLayersBad", "")] // V from the window (S2-h3, ST-1): the old twoLayers shape, with no later use of hop or cell, FIRST A2.
     [InlineData("zUniqPastEnumHOk", "")] // V: through a borrow layer a non-punnable referent designates nothing at h
     [InlineData("zUniqPastRefHOk", "")] // V, the same

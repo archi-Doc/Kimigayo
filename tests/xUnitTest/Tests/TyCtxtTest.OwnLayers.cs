@@ -360,7 +360,10 @@ public sealed partial class TyCtxtTest
     // From B1a (S1-h12; S2-h2/h3: a raw layer stating no Origin retains nothing), output 0 over `raw/(raw/u8)` is gone where only that
     // layer's retention made it: the writer taking only the T, the shared-borrow callable, the writer of another kept Type (output 1
     // still lists U), the by-value input, both `Bx<T>` rows and the premise-free identity contract list no output 0, so the root
-    // rule's pair lists nothing either way.
+    // rule's pair lists nothing either way. The by-value input whose raw layers state Origins (the B1a review's inst-2 shape: slot's
+    // outer raw layer `during p`, the value `v: raw/u8 during q`, p and q g's borrows; RC-F44 C2) keeps output 0 instantiated: by
+    // S2-h3's text a raw layer, stated or not, is no borrow and retains nothing, but under ST-3 (b) B1a still retains through a raw
+    // layer that states an Origin, until C1b, which removes this write.
     [Theory]
     [InlineData("func f<T, E>(slot: uniq/T, y: E, set: (uniq/T, E) -> ()) => set(slot, y@move)\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("contract Absorb<E>\n    func absorb(self: uniq/Self, r: E) -> ()\nstruct HoldR\n    Self is Absorb<raw/u8>\n    public var held: raw/(raw/u8)\n    public init() => self.held = null\n    public func absorb(self: uniq/Self, r: raw/u8) -> () => ()\nfunc f<T, E>(slot: uniq/T, y: E)\n    T is Absorb<E>\n    slot.absorb(y@move)\n", "x: uniq/HoldR, v: raw/u8", "x, v", "0 kept: T")]
@@ -377,6 +380,7 @@ public sealed partial class TyCtxtTest
     [InlineData("func f<T, U, E>(slot: uniq/(T, U), y: E, set: (uniq/(T, U), E) -> ()) => ()\n", "x: uniq/(u64, raw/(raw/u8)), v: raw/u8, set: (uniq/(u64, raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T, U")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ())\n    T is U\n    return\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "0 kept: T")]
     [InlineData("func f<T, U, E>(slot: uniq/T, y: E, set: (uniq/U, E) -> ()) => ()\n", "x: uniq/(raw/(raw/u8)), v: raw/u8, set: (uniq/(raw/(raw/u8)), raw/u8) -> ()", "x, v, set@move", "")] // From B1a (S1-h12, S2-h2/h3)
+    [InlineData("func f<T, E>(slot: T, y: E) => ()\n", "p: uniq/(raw/u8), q: ref/u8, x: raw/(raw/u8) during p, v: raw/u8 during q", "x, v", "0 instantiated")] // Kept by ST-3 (b) until C1b (S2-h3's text retains nothing)
     public void AnOutputSaysWhetherAHandedCallableWritesItsKeptType(string callee, string parameters, string arguments, string expected)
     {
         var c = MinimalEmissionTest.Analyze(callee + $"func g({parameters})\n    f({arguments})\n");

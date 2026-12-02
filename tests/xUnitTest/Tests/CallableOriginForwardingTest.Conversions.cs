@@ -804,7 +804,11 @@ public partial class CallableOriginForwardingTest
     // Constraint record). A result whose raw layer states no Origin retains nothing (S1-h12, S2-h2/h3), so it keeps no receiver and the
     // erasure row applies (e-dep-*, which rule A kept from it): alone it is selected (e-dep-lone, e-dep-nl), and beside `run<F>` the call
     // is ambiguous, an erasure and an Exact match being incomparable (e-dep-q, e-dep-p, e-dep-n, as sarc2-*; valid while rule A held,
-    // invalid from B1a). Refuted wins over a part decided only once the body is bound
+    // invalid from B1a). A Closure whose result borrows what its environment owns (`func [values@move] () => values@ref`) depends on
+    // the call receiver (SPEC 15.8.2's "Borrow of environment-owned data"), so its erasure row is Refuted at applicability (SPEC 7.7.4,
+    // ReceiverIndependence): alone no candidate applies (dpe-lone, I), and beside `run<F>`, whose F binds the Closure's own Type (SPEC
+    // 10.8, an Exact match), `run<F>` is selected (dpe-q, V; without the Refuted verdict it would be ambiguous, as e-dep-q is). Both hold
+    // on A2 and from B1a alike (RC-F46). Refuted wins over a part decided only once the body is bound
     // (finref-q, x2-fr). A `var` region with no refuting bound recorded before the call is decided only once the body is bound: the
     // located limit at the argument (O-406 (a): v-late-q, valid, a false AmbiguousBinding_Kd before; e-owul, valid by the region's
     // candidate `static`, the owner's O-481 (b); v-nolate-*, fin1-q, invalid). Parameters alone stay Unknown, so ambiguous (n-ps-q, t-ss-q, sym-g; inh-* an inherited Type argument); a relation a
@@ -819,6 +823,8 @@ public partial class CallableOriginForwardingTest
     [InlineData("e-dep-nl", "func conv(a: usize) -> raw/u8 => a@raw/u8\nfunc run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => conv(address)\n    return run(q, c@move)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e-dep-p", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during p) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")] // I from B1a (S1-h12, S2-h2/h3)
     [InlineData("e-dep-q", "func run(q: ref/i32, f: (ref/i32 during q) -> raw/u8) -> i32 => 0\nfunc run<F>(q: ref/i32, f: F) -> i32 => 1\nfunc k(p: ref/i32, q: ref/i32, address: usize) -> i32\n    let c = func [address] (x: ref/i32 during q) -> raw/u8 => address@raw/u8\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")] // I from B1a (S1-h12, S2-h2/h3)
+    [InlineData("dpe-lone", "func run(f: () -> ref/Array<i32>) -> i32 => 0\nfunc k() -> i32\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    return run(c@move)\n", "NoApplicableOverload_Kd run(c@move)")] // I (SPEC 15.8.2, 7.7.4, 10.1 step 5)
+    [InlineData("dpe-q", "func run(f: () -> ref/Array<i32>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let values: Array<i32> = [11, 22]\n    let c = func [values@move] () => values@ref\n    return run(c@move)\n", "")] // V (SPEC 15.8.2, 7.7.4, 10.8)
     [InlineData("e-owul", "func run(f: () -> ref/i32 during static) -> i32 => 0\nfunc t(x: ref/i32 during static) -> i32\n    var s = x\n    let c = func [s] () => s\n    return run(c@move)\n", "Unsupported_Kd c@move")]
     [InlineData("inh-t", RunPair + "func k<T>(p: ref/i32, q: ref/i32, v: T) -> i32\n    let c = func [] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "AmbiguousBinding_Kd run(q, c@move)")]
     [InlineData("inh-tl", RunOne + "func k<T>(p: ref/i32, q: ref/i32, v: T) -> i32\n    let c = func [] (x: ref/i32 during q) -> i32 => 0\n    return run(q, c@move)\n", "UnprovenConstraint_Kd c@move")]

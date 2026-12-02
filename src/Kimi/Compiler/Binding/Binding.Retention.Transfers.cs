@@ -67,6 +67,8 @@ public sealed partial class Binding
         }
         else if (transfer == Transfer.Swap)
         {
+            // Precondition: `output` is one of `swap`'s two argument outputs, 0 or 1. Its result `()` holds no layer, so the hold walk
+            // never meets one at CallRetention.ResultOutput (-1) and never calls this there.
             kept[1 - output] |= RetentionKind.Chain;
         }
     }

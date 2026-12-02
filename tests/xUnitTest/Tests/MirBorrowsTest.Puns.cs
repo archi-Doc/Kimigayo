@@ -3131,7 +3131,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("closureMixedNoWriteOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("closureMixedLiveBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("closurePtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("borrowedTupleRests", "")] // V by S2-h3: the call's own-pointer cause goes, and the rested pun entry (A4's S2-h17 to h19) leaves a located Unsupported_Kd until A4, FIRST A2.
+    [InlineData("borrowedTupleRests", "")] // V by S2-h3; accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, and with it the rested pun entry's Unsupported_Kd that A2 left for A4: an early match of A4's).
     [InlineData("selfStoreRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("selfStoreEscBad", "selfStoreEscBad: other = r@follow@raw@raw/u8")]
     [InlineData("selfStoreNoEscOk", "")]
@@ -3274,7 +3274,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("cutHolderFirstOk", "")]
     [InlineData("walkOrderDecidedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("walkOrderDecidedOk", "")]
-    [InlineData("walkOrderRests", "")] // V by S2-h3: the call's own-pointer cause goes, and the rested pun entry (A4's S2-h17 to h19) leaves a located Unsupported_Kd until A4, FIRST A2. Limit (a) is keepU's.
+    [InlineData("walkOrderRests", "")] // V by S2-h3; accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, and with it the rested pun entry's Unsupported_Kd that A2 left for A4: an early match of A4's).
     [InlineData("walkOrderRestsOk", "")]
     [InlineData("walkOrderShapeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("walkOrderShapeOk", "")]
