@@ -135,6 +135,38 @@ public class InheritedReceiverBindingTest
         Assert.False(c.Binding.TryGetReceiverOperation(Call(c), out _));
     }
 
+    // PLAN G1117 (R7-P9 U10b, M's f1; labels from SPEC 7.3.3, 9.6.1, 12.7): a member a base declares `uniq/Self`, reached through an object
+    // input at n = 0 (an owned obj handle, an objuniq view) or below safe layers, projects the receiver to that base exclusively, as a value
+    // input does (7.3.3's base row: the object-kind column is the same). The call selects its BaseBorrow, whose ObjectCallCompatible proof
+    // is G1117's located Unsupported_Kd at the call, never NoApplicableOverload_Kd; a shared view is denied at its Place.
+    [Theory]
+    [InlineData("func use()\n    var x = L.init()@obj\n    x.bump()", null)]
+    [InlineData("func use(x: objuniq/L during a) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(obj/L) during a) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(objuniq/L during a) during b) => x.bump()", null)]
+    [InlineData("func use(x: uniq/(uniq/(obj/L) during a) during b) => x.bump()", null)]
+    [InlineData("func use(x: objref/L during a) => x.bump()", DiagnosticCode.SharedPathAccess_Kd)]
+    public void AnObjectInputProjectsAnExclusiveBaseReceiverToTheLimit(string use, DiagnosticCode? denied)
+    {
+        var c = CompilationTestHelper.ParseSuccess("open struct B\n    public var v: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.v += 1\nstruct L : B\n    public init() : base() => ()\n" + use);
+        Assert.False(c.Bind().IsComplete);
+        var issue = Assert.Single(c.Binding.Issues);
+        if (denied is { } code)
+        {
+            Assert.Equal(code, issue.Code);
+            return;
+        }
+
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>().Last();
+        Assert.True(c.Binding.TryGetReceiverOperation(call, out var plan));
+        Assert.Equal(ArgumentOperationKind.BaseBorrow, plan.Kind);
+        Assert.Equal(SemanticsKind.Uniq, plan.AdaptedType!.Semantics);
+        Assert.Equal("B", plan.BasePath!.Type.Symbol!.Name);
+        Assert.Equal(ConstraintProof.Unknown, plan.ObjectCompatibility);
+        Assert.Equal(DiagnosticCode.Unsupported_Kd, issue.Code);
+        Assert.Same(call, issue.Node);
+    }
+
     [Fact]
     public void StandardInheritedStorageDoesNotBorrowTheWholeBase()
     {

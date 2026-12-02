@@ -510,14 +510,17 @@ public sealed partial class Binding
             return true;
         }
 
-        // A shared receiver can inspect an open payload or its selected base without granting replacement authority.
-        // The selected implementation still supplies the per-operation proof before the call is accepted.
-        if (receiver && pattern.Semantics == SemanticsKind.Ref && declaringType is not null &&
+        // SPEC 7.3.3, 9.6.1, 12.6: an object input's receiver at ref/B or uniq/B, for the base B declaring its member, is projected to that
+        // subobject in the receiver's mode with the original permission (7.3.3's base row: the object-kind column is the value-kind one), its
+        // object lent as a payload is (LendsObjectReceiver); a shared receiver also inspects an open payload without granting replacement
+        // authority. The selected implementation still supplies the per-operation proof after selection (ProjectedReceiverProof: an exclusive
+        // one is PLAN G1117's located limit); an exclusive open payload's own member has no such judgment yet, so it is not this row's.
+        if (receiver && pattern.Semantics is SemanticsKind.Ref or SemanticsKind.Uniq && declaringType is not null &&
             this.ObjectCases(actual, scope, out var view) is var objects && objects != SemanticsMask.None && !fixedPattern.NamesOpenSlot && ReferenceEquals(pattern.Components[0], declaringType) &&
-            (projected || ReferenceEquals(view, declaringType)) &&
-            ((objects & SemanticsMask.Object) == 0 || this.OwnedLending(source, scope, false, false, receiver: true, fixedExpectation: false) == BindingFailure.None))
+            (projected || (pattern.Semantics == SemanticsKind.Ref && ReferenceEquals(view, declaringType))) &&
+            this.LendsObjectReceiver(source, scope, objects, pattern.Semantics == SemanticsKind.Uniq))
         {
-            adapted = this.types.Reference(SemanticsKind.Ref, declaringType, this.PlaceOrigin(source));
+            adapted = this.types.Reference(pattern.Semantics, declaringType, this.PlaceOrigin(source));
             quality = ArgumentAdaptation.CrossSemanticsBorrow;
             kind = projected ? ArgumentOperationKind.BaseBorrow : ArgumentOperationKind.PayloadProjection;
             return true;
