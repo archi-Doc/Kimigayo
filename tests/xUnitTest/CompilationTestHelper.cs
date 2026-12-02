@@ -27,6 +27,12 @@ internal static class CompilationTestHelper
         return library;
     }
 
+    // DECISIONS R7-M<m1>: a pinned call's explicit Type arguments, its pin's, written as their Types and separated by spaces.
+    internal static string PinnedTypes(InvocationKoto call) => string.Join(' ', HirTables.CallStorage(call)!.Pin!.Value.TypeArguments.Select(static x => x.ToString()));
+
+    // DECISIONS R7-M<m1>: a pinned call's requirement group, its pin's.
+    internal static Binding.RequirementGroup? PinnedRequirements(InvocationKoto call) => HirTables.CallStorage(call)!.Pin!.Value.Requirements;
+
     // Preparation and parsing only: callers choose when to Bind and analyze ownership.
     internal static Compilation Parse(string source, string? path = null)
     {
