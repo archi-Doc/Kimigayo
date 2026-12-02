@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using Kimi;
 using Kimi.Build;
 using Kimi.Checking;
@@ -270,6 +272,30 @@ public sealed class SolutionInputTest : IDisposable
         }
 
         Assert.Contains("No projects loaded", console.Text, StringComparison.Ordinal);
+    }
+
+    // IMPL 20.3.1 (PLAN G1631): a selected directory whose listing is denied passes Resolve and Directory.Exists by its attributes;
+    // its listing's failure (ListFiles' catch) is one Input error naming it, so its project search did not run. With the rule removed
+    // the same directory selects its project, so the error was the denial's. A guard: without the catch the UnauthorizedAccessException
+    // escapes the selection.
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void ADirectoryThatCannotBeListedIsOneInputError()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Access rules are Windows'.");
+        Directory.CreateDirectory(this.Full("D"));
+        this.Write("D/A.kimiproj", "{}");
+        var allow = TestFolder.Deny(new DirectoryInfo(this.Full("D")), FileSystemRights.ListDirectory);
+        try
+        {
+            Assert.Contains(this.Full("D"), Assert.Single(Assert.Throws<CommandInputException>(() => this.Select("D")).Messages), StringComparison.Ordinal);
+        }
+        finally
+        {
+            allow();
+        }
+
+        Assert.Equal(this.Full("D/A.kimiproj"), Assert.Single(this.Select("D")));
     }
 
     // SPEC 23.2.3: repeated paths select one unit, compared as the host compares paths (SourceIdentity.PathComparer), under the smallest
