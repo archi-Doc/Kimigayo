@@ -222,12 +222,13 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
 
     // SPEC 23.1.1, 23.1.2 (DECISIONS R4-M153's revision 3): a walk's answer is the Join of its parts' outcomes, the same in every order of
     // a Tuple's components, an Array element's components and a struct's Fields. Beside a part past the bound (deep, a Tuple of i32
-    // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes; the need
-    // walk, DECISIONS R7-M149: a string, whose release runs, and an abstract part, whose instance decides; the guard:
-    // an exclusive reference to a borrow, and a stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a
-    // Loan), and a Limit part outranks it (an abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a
-    // shared path, NamedLimit, in either order: gLimitP, gPLimit). The Loan answer (held) is decided by a borrow beside the deep part, and
-    // the deep part beside an i32 is Deep alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
+    // nested 40 deep: Deep alone) a decided part is the answer before and after it (Observation: a Logger, whose drop observes;
+    // MayNeedDrop, DECISIONS R7-M149: true where a part decides, a string, whose release runs, or an abstract part, whose instance
+    // decides, or where a Type stays past the bound, the deep part alone at 40; the guard: an exclusive reference to a borrow, and a
+    // stored raw layer stating x, read where x is bound since Z6's M3a: x's referent may hold a Loan), and a Limit part outranks it (an
+    // abstract part not proven Copy; Z6's named limit R6.1, a holder of an address taken past a shared path, NamedLimit, in either order:
+    // gLimitP, gPLimit). The Loan answer (held) is decided by a borrow beside the deep part, and the deep part beside an i32 is Deep
+    // alone. At depth 10 nothing is past the bound (deep: none) and each answer is the same.
     [Theory]
     [InlineData(40)]
     [InlineData(10)]
@@ -235,11 +236,11 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     {
         var deep = new string('(', depth) + "i32" + string.Concat(Enumerable.Repeat(", i32)", depth));
         var past = depth > 32 ? "Deep" : "None";
-        var observed = Rows("o", "Logger", "T", "Decided", "Limit");
-        var needed = Rows("n", "string", "T", "Decided", "Decided");
-        var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8 during x>", "Through", "Through");
-        var held = Rows("h", "ref/i32 during a", "i32", "Decided", past);
-        var parts = observed.Concat(needed).Concat(guarded).Concat(held);
+        var observed = Rows("o", "Logger", "T", "Decided", "Limit", past);
+        var dropped = Rows("n", "string", "T", "True", "True", (depth > 32).ToString());
+        var guarded = Rows("g", "uniq/(ref/i32 during a) during a", "Wrap<raw/u8 during x>", "Through", "Through", past);
+        var held = Rows("h", "ref/i32 during a", "i32", "Decided", past, past);
+        var parts = observed.Concat(dropped).Concat(guarded).Concat(held);
         var (body, c) = Probe(
             "struct Wrap<E>\n    var value: E\n    public init(value: E) => self.value = value@move\nstruct Two<A, B>\n    var a: A\n    var b: B\n" +
             $"func probe<T>(x: uniq/(ref/i32 during a) during a, {string.Join(", ", parts.Select(static x => $"{x.Name}: {x.Type}"))}, deep: {deep})\n" +
@@ -253,12 +254,12 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         string Answer(char walk, BoundType type) => walk switch
         {
             'o' => MirTypes.Observation(type, [], c.Types, body.Key.Decl, entered).ToString(),
-            'n' => Needed(type),
+            'n' => Drops(type),
             'h' => MirTypes.HoldsLoans(type, [], c.Types, walked, [], []).Loan.ToString(),
             _ => Guard(type),
         };
 
-        string Needed(BoundType type) => MirTypes.Need(c.Types, type, [], entered).ToString();
+        string Drops(BoundType type) => MirTypes.MayNeedDrop(c.Types, type, [], entered).ToString();
 
         string Guard(BoundType type)
         {
@@ -267,8 +268,8 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
         }
 
         // Each container of each order of a decided part (D) or a second part (L: a Limit part, or the guard's stored layer) and the deep
-        // part (P), and the deep part alone.
-        (string Name, string Type, string Answer)[] Rows(string walk, string decided, string limit, string decidedAnswer, string limitAnswer)
+        // part (P), and the deep part alone (deepAnswer).
+        (string Name, string Type, string Answer)[] Rows(string walk, string decided, string limit, string decidedAnswer, string limitAnswer, string deepAnswer)
         {
             (string Name, string Format)[] containers = [("Tuple", "({0}, {1})"), ("Array", "Array<({0}, {1})>"), ("Field", "Two<{0}, {1}>")];
             (string Name, string First, string Second, string Answer)[] orders =
@@ -277,7 +278,7 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             return
             [
                 .. containers.SelectMany(x => orders.Select(o => ($"{walk}{x.Name}{o.Name}", string.Format(culture, x.Format, o.First, o.Second), o.Answer))),
-                ($"{walk}Deep", deep, past),
+                ($"{walk}Deep", deep, deepAnswer),
             ];
         }
     }

@@ -49,12 +49,9 @@ internal sealed partial class MirBorrows
         this.Droppings();
         this.Addresses();
         this.Receivers();
-        this.BeginStoring();
-        this.producing |= this.owning; // The storing rule reads an own part formed without a Loan (MirBorrows.Storing; PLAN G581).
         if (!this.producing)
         {
-            // No input of a Loan-stratum producer, no problem (A3 6.1, D5; E7's γ, R3, a slot write, an own-step entry an access may
-            // depart and the storing rule's own part formed without a Loan need no Loan, R4-M141).
+            // No input of a Loan-stratum producer, no problem (A3 6.1, D5; E7's γ, R3 and a slot write need no Loan, R4-M141).
             return;
         }
 
@@ -122,10 +119,6 @@ internal sealed partial class MirBorrows
         {
             (this.chainHead, this.chainFirst) = (flow.Head(block), block);
             this.Enter(this.chainHead);
-            if (this.contract is not null)
-            {
-                this.EnterStoring();
-            }
         }
 
         var count = this.body.Blocks[block].Count;

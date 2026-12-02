@@ -46,13 +46,13 @@ internal sealed partial class MirBuilder
     // SPEC 14.6.2: the Subject acquired by the entry call into the iterator once, then each next() result decomposed as its plan's Some/None
     // match: Some binds the item for the body, None completes the loop with Unit. The body end and a continue clean the iteration up and call
     // next() again; an exit or a transfer out cleans it up, then the iterator and the Subject. A Subject borrowed in place is first held
-    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input (its receiver, or a requirement call's first argument).
+    // in its Subject Place as a match's is (SPEC 15.1.6), the entry's input, its receiver.
     private void For(MirPlace destination, ForKoto loop)
     {
         var plan = BoundMatch.Of(compilation.Binding, loop)!;
         var entry = CallPlan.Of(compilation.Binding, loop)!;
         var step = CallPlan.Of(compilation.Binding, loop, 1)!;
-        var input = entry.Receiver ?? entry.ArgumentOperations[0].Source;
+        var input = entry.Receiver!;
         if (ReferenceEquals(input, loop.Iteration!.Subject))
         {
             this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan, loop.Iterable).Root;

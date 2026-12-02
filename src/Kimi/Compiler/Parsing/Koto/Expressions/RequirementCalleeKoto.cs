@@ -9,5 +9,8 @@ internal sealed class RequirementCalleeKoto(Koto root) : ExpressionKoto(root.Cod
 
     internal CallPlan? RequirementStorage { get; set; }
 
+    /// <summary>Gets a requirement call's non-owning receiver view: a `for` entry's input (SPEC 14.6.2); none for an operator's.</summary>
+    internal Koto? Receiver { get; init; }
+
     public override void WriteTo(ref IndentedStringBuilder builder) => builder.Append("<requirement>");
 }

@@ -95,4 +95,16 @@ public class DynamicArrayIterationTest
         Assert.Empty(output.ToString());
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified);
     }
+
+    // SPEC 4.5, 15.3.5, 15.6.2 (raw-c A1, review-a0 S1, the Array twin of DictionaryIterationTest's owning rows): the owning iterator
+    // keeps the Loan of an element it stores, so a write of the lender before `next` is a Loan conflict. The C plan's A1-A4, B1a and
+    // B1b keep this row.
+    [Fact]
+    public void AnOwningIteratorKeepsTheLoansOfItsElements()
+    {
+        var c = MinimalEmissionTest.Analyze("func keep(r: ref/i32) => ()\nfunc f()\n    var x: i32 = 1\n    var a: Array<ref/i32> = [x@ref]\n    var it = (a@move).intoIterator()\n    x = 7\n    match it.next()\n        .Some(let r) => keep(r)\n        .None => ()\nf()\n");
+        Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
+        Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
+        Assert.False(c.Generate(TextWriter.Null));
+    }
 }

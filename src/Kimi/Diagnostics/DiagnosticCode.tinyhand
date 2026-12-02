@@ -748,18 +748,6 @@
     Message="An exclusive reference placed into this value is acquired exclusively, as a call argument is, and conflicts with a Loan on its referent that remains live, such as its own Reborrow child"
     Evidence="case:Text"
 
-  + Name="OwnStepDeparture_Kd"
-    Severity="Warning"
-    Category="Language"
-    Message="This operation may end the owning value's stay in its holder while a pointer formed through its own step may still be used"
-    Evidence="case:Text"
-    Label="the owning value may leave its holder here"
-
-  + Name="UnretainedRawStore_Kd"
-    Category="Language"
-    Message="This store puts a parameter's own value in raw storage reached from that parameter, where its contract does not retain it"
-    Evidence="case:Text"
-
   + Name="InternalInvariant_Kd"
     Category="Internal"
     Message="An internal compiler invariant was violated while analyzing this construct; no artifact is produced. Please report this input"

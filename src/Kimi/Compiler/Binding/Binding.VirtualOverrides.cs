@@ -132,8 +132,8 @@ public sealed partial class Binding
             foreach (var fact in environment.DirectFacts)
             {
                 var bound = this.StoredConstraint(fact, selection.DeclaringType);
-                // Closed propositions are obligations, not assumptions (SPEC 8.3.3).
-                if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && this.DependentConstraint(bound))
+                // Closed propositions are obligations, not assumptions (SPEC 8.3.3); one on Contract arguments reads an input (ReadsInput).
+                if (!bound.HasUnresolved && bound.Kind != ConstraintKind.Error && bound.ReadsInput)
                 {
                     current.Add(bound);
                 }

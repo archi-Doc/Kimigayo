@@ -85,12 +85,12 @@ internal sealed partial class MirBorrows
     // σ(h), but Placed alone once two distinct vias that are not special read its Shared set in the instance at that tier. A special via,
     // which always reads it, is a reservation holder (a two-phase Loan's mode depends on it) or, where rule W runs, an escape holder (Kept
     // depends on it). Exact: within an instance and a tier the pass, its operand, the drop tier's holder and the tier a candidate is
-    // tagged at are fixed, so a candidate's flags, values and roots are; the first via (Tags.Via, a marker's, an own-step entry's) is
-    // already tagged; an activation's two holders (ActVia, ActOther) are set once two distinct vias tagged its Loan; Kept, a Loan's mode
-    // and the holders a Loan or address names (Reach, under the tier's read key) are the same under every non-special via. A read at
-    // Limit and one at the pass's tier tag apart and reach under different keys, so the record is per tier (PLAN G775): a decided read
-    // is never cut by Limit reads, whatever the order the gather reads the holders in. A cut read is scanned at `at`, the tier of σ(h)
-    // the record is keyed by, never at one of its Placed part alone, so a holder's read tags at one tier whichever via it is.
+    // tagged at are fixed, so a candidate's flags, values and roots are; the first via (Tags.Via, a marker's) is already tagged; an
+    // activation's two holders (ActVia, ActOther) are set once two distinct vias tagged its Loan; Kept, a Loan's mode and the holders a
+    // Loan or address names (Reach, under the tier's read key) are the same under every non-special via. A read at Limit and one at the
+    // pass's tier tag apart and reach under different keys, so the record is per tier (PLAN G775): a decided read is never cut by Limit
+    // reads, whatever the order the gather reads the holders in. A cut read is scanned at `at`, the tier of σ(h) the record is keyed by,
+    // never at one of its Placed part alone, so a holder's read tags at one tier whichever via it is.
     private ulong Scanned(ulong held, int via, MirOutcome at)
     {
         var shared = Shared(held);

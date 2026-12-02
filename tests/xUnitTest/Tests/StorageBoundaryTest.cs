@@ -11,6 +11,13 @@ namespace XunitTest;
 /// standard exclusive iterator's items are independent children (SPEC 15.6.3, 22.2.3).</summary>
 public class StorageBoundaryTest
 {
+    // A user Type's exclusive entry (SPEC 14.6.2): Cell's `iterateUniq` lends its value through the iterator Once (PairFollowTest reads it
+    // below a pair layer).
+    internal const string OnceCell = "struct Once {source}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during source\n    var slot: Option<uniq/i32 during source>\n" +
+        "    public init(r: uniq/i32 during source) => self.slot = .Some(r@move)\n    public func next(self: uniq/Self) -> Option<uniq/i32 during source>\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n" +
+        "struct Cell\n    Self is UniqIterable\n    associate UniqIterable.IteratorType(a) is Once during a\n    public var value: i32 = 1\n    public init() => ()\n" +
+        "    public func iterateUniq(self: uniq/Self during a) -> Once during a\n        return Once.init(self.value@uniq)\n";
+
     private const string Values = "var values: Array<i32> = [1, 2, 3]\n";
 
     [Fact]
@@ -87,11 +94,7 @@ public class StorageBoundaryTest
     [Fact]
     public void AForItemIsReborrowedWhileTheIteratorLives()
     {
-        const string Source = "struct Once {source}\n    Self is Iterator\n    associate Iterator.Item is uniq/i32 during source\n    var slot: Option<uniq/i32 during source>\n" +
-            "    public init(r: uniq/i32 during source) => self.slot = .Some(r@move)\n    public func next(self: uniq/Self) -> Option<uniq/i32 during source>\n        return Kimi.Intrinsics.exchange(self.slot@uniq, with: .None)\n" +
-            "struct Cell\n    Self is UniqIterable\n    associate UniqIterable.IteratorType(a) is Once during a\n    public var value: i32 = 1\n    public init() => ()\n" +
-            "    public func iterateUniq(self: uniq/Self during a) -> Once during a\n        return Once.init(self.value@uniq)\n" +
-            "var cell = Cell.init()\nfor v in cell@uniq\n    v@follow += 1\n    let w = v@follow@ref\n    require w == v else => $abort(\"reborrow\")\nrequire cell.value == 2 else => $abort(\"value\")\nConsole.writeLine(\"split\")";
+        const string Source = OnceCell + "var cell = Cell.init()\nfor v in cell@uniq\n    v@follow += 1\n    let w = v@follow@ref\n    require w == v else => $abort(\"reborrow\")\nrequire cell.value == 2 else => $abort(\"value\")\nConsole.writeLine(\"split\")";
         ScalarEmissionTest.EmitFixture("StorageBoundaryForReborrow", Source, "split\n");
     }
 
