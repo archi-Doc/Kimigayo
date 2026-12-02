@@ -144,7 +144,7 @@ public sealed partial class Binding
         => KotoHelper.IsSelectionBody(match, body) ? this.scopes.GetValueOrDefault(match.Arms[body.SelectionArm].Pattern) : null;
 
     // Whether a Type depends on a generic input other than a Contract's Self: its column's Inputs (BoundType.NamedInputs; DECISIONS
-    // BU-<n>), and with `unresolvedProjection` an associated projection among its parts (NamesAssociatedProjection).
+    // BU-302), and with `unresolvedProjection` an associated projection among its parts (NamesAssociatedProjection).
     private bool DependentType(BoundType type, bool unresolvedProjection = true)
         => (type.NamedInputs & ConstraintDependence.Inputs) != 0 || (unresolvedProjection && type.NamesAssociatedProjection);
 

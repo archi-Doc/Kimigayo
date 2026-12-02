@@ -850,8 +850,8 @@ public sealed partial class RecursiveContractTest
     // it Unknown). `or` and `not` are one condition; 8.3.1's `and` split gives each conjunct its role, so a closed conjunct stays the
     // declaration's obligation, never its own premise (mx-st-u). A closed obligation is judged at its declaration, and a use rests on
     // it (cp-n). A Contract's own premise that feeds itself at a closed subject reaches the implementation limit at the Contract (ex-v,
-    // bl-cyc: 8.3.3's limit report; their PLAN row). A declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on its
-    // PLAN row.
+    // bl-cyc: 8.3.3's limit report; PLAN G1672). A declaration's premise refuted for every binding (sc-v2, st-x, both-v) waits on
+    // PLAN G1671.
     [InlineData("G1418", "cl-v1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
     [InlineData("G1418", "cl-n1", QIsFs + "contract D<U>\n    Q is F<U>\nfunc probe<T>(t: ref/T)\n    T is D<i32>\n    ()\n", "InvalidConstraint_Kd: T is D<i32> | InvalidConstraint_Kd: func probe<T>(t: ref/T)")]
     [InlineData("G1418", "or-v", QIsFs + "contract D<U>\n    Q is F<U> or F<i64>\nfunc probe<T>(t: ref/T)\n    T is D<S>\n    ()\n", "")]
@@ -888,7 +888,7 @@ public sealed partial class RecursiveContractTest
     // G1418 r7 (SPEC 23.1.2, 8.7): a Contract's failed clause keeps dev's records where its Error premise is read, at the Contract, its
     // conformer and its use (failc-n, r7-cn, r7-cu). Through refinements one interned Error is the condition of each parent's failed
     // clause, and L's environment names the first parent written as its clause: L's record rests on A's syntax record in `L : A, B` and
-    // stays in `L : B, A`, a dependent record either way (its PLAN row: a per-supplier origin column).
+    // stays in `L : B, A`, a dependent record either way (PLAN G1675: a per-supplier origin column).
     [InlineData("guard", "failc-n", "contract C\n    Self is Missing\nstruct S\n    Self is C\n", "InvalidConstraint_Kd: Self is C | InvalidConstraint_Kd: Self is Missing | InvalidConstraint_Kd: struct S | UnresolvedBinding_Kd: Self is Missing")]
     [InlineData("guard", "r7-cn", "contract L<E>\n    associate View is Missing\nstruct S\n    Self is L<i32>\n", "AssociatedTypeInferenceFailed_Kd: Self is L<i32> | InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]
     [InlineData("guard", "r7-cu", "contract L<E>\n    associate View is Missing\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "InvalidConstraint_Kd: contract L<E> | UnresolvedBinding_Kd: associate View is Missing")]

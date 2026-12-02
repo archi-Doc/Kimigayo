@@ -623,7 +623,7 @@ public sealed class BoundType : IEquatable<BoundType?>
 
         slot |= frame is { carriesOriginOrSlot: true };
 
-        // SPEC 6.1.4 (DECISIONS BU-<n>): the inputs the Type names (NamedInputs), from the one per-part test over the Type and every part
+        // SPEC 6.1.4 (DECISIONS BU-302): the inputs the Type names (NamedInputs), from the one per-part test over the Type and every part
         // PartsOf reads: its own Origin arguments and components, then its held row's (TyCtxt.HeldInstance's rule: the held instance, else
         // the own frame), whose own test is no part of this Type's.
         var inputs = Binding.IsContractSelf(this) ? ConstraintDependence.ContractSelf : ConstraintDependence.None;
