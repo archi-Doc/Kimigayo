@@ -130,7 +130,7 @@ internal sealed partial class MirBuilder
         var receiver = ((IndexKoto)node).Left;
         var value = this.Taken(call, receiver);
         var result = this.Hold(call.ReturnType, node);
-        this.Call(result, call, node, null, (receiver, value));
+        this.Call(result, call, node, null, null, (receiver, value));
         return this.body.Project(compilation.Types, this.Made(result), MirProjectionKind.Deref, 0);
     }
 

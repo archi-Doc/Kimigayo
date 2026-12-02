@@ -137,8 +137,9 @@ public class DependencyConfigurationTest
     // IMPL 20.2 (PLAN G1363, G1365): an ill-typed value, a map position whose value is not a map, OutputKind's rule and the
     // NativeLibraries record rules are the configuration's failures, each its own note naming its setting or position (SPEC 23.1.2),
     // never a reader exception. A failed setting reads as its default, so the configuration's rules still report (t11, t12). A settings
-    // map's entries are read alone (PLAN G1606): a failed entry, target or record array is left out at every occurrence of its name and
-    // its siblings' rules still report, and a nil stays as read. The rows are the R9 probes' (c, g, t), the review's (m: one per map
+    // map's entries, an array's elements and a target's records are read alone (PLAN G1606, G1642): a failed entry, target or self record
+    // is left out at every occurrence of its name, a failed element alone, and its siblings' rules still report, and a nil stays as read.
+    // A repeated setting is its own note at its key, and its value is read as a first occurrence's (PLAN G1643, IMPL 20.2). The rows are the R9 probes' (c, g, t), the review's (m: one per map
     // position; r: the moved record rules) and G1606's (from the first Dependencies row); a shorthand record's rules are ValidateSupply's.
     [Theory]
     [InlineData("OutputKind={", OutputKindNote)]
@@ -172,8 +173,8 @@ public class DependencyConfigurationTest
     [InlineData("TestDependencies=5", "TestDependencies must be a map.")]
     [InlineData("NativeLibraries={t={{Name=\"codec\" Kind=\"static\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
     [InlineData("NativeLibraries={t={{Kind=\"static\" Input=\"a.lib\"}}}", "A self-targeted NativeLibraries record requires a Name.")]
-    [InlineData("NativeLibraries={t={\"x\"}}", "NativeLibraries has an ill-typed value.")]
-    [InlineData("NativeLibraries={t={null}}", "NativeLibraries has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={\"x\"}}", "NativeLibraries target 't' record 1 has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={null}}", "NativeLibraries target 't' record 1 has an ill-typed value.")]
     [InlineData("NativeLibraries={t={codec=5}}", "NativeLibraries target 't' entry 'codec' has an ill-typed value.")]
     [InlineData("NativeLibraries={t={codec={Package={PackageId=\"example.codec\" PackageVersion=\"1\"} Kind=\"static\" Input=\"a.lib\"}}}", SupplyNote)]
     [InlineData("NativeLibraries={t={codec=null}}", SupplyNote)]
@@ -195,6 +196,23 @@ public class DependencyConfigurationTest
     [InlineData("NativeRequirements={t=null}", "NativeRequirements target entries must be mappings.")]
     [InlineData("NativeRequirements={t={codec={Kind=\"static\"} x=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'x' has an ill-typed value.")]
     [InlineData("NativeRequirements={t={codec=5}} NativeLibraries={t={codec={Input=\"a.lib\"}}}", "NativeRequirements target 't' entry 'codec' has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
+    [InlineData("Alias={5 \" \"}", "Alias element 1 has an ill-typed value.", "Alias requires nonempty Container paths.")]
+    [InlineData("Alias={5 6}", "Alias element 1 has an ill-typed value.", "Alias element 2 has an ill-typed value.")]
+    [InlineData("PackageSources={5 {PackageId=\"a\"}}", "PackageSources element 1 has an ill-typed value.", "PackageSources entries require either Store or PackageId, PackageVersion and Package.")]
+    [InlineData("TestSources={5 \"*.kimi\"}", "TestSources element 1 has an ill-typed value.", "TestSources requires explicit project-relative paths without globs.")]
+    [InlineData("KotonohaArray={5 {Name=\"Math\" Version=\"1\"}}", "KotonohaArray element 1 has an ill-typed value.", "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.")]
+    [InlineData("Targets={5 \"t\"}", "Targets element 1 has an ill-typed value.")]
+    [InlineData("NativeLibraries={t={5 {Name=\"codec\" Input=\"a.lib\"}}}", "NativeLibraries target 't' record 1 has an ill-typed value.", "NativeLibraries entry 'codec' requires Kind \"static\" or \"import\" after requirement expansion.")]
+    [InlineData("NativeLibraries={t={{Name=\"codec\" Input=\"a.lib\"} {Name=\"codec\" Kind=\"static\" Input=\"b.lib\"}}}", "Duplicate native entry: t/codec")]
+    [InlineData("Dependencies={} Dependencies=5", "Duplicate Dependencies setting.", "Dependencies must be a map.")]
+    [InlineData("Dependencies={} Dependencies={b=5}", "Duplicate Dependencies setting.", "Dependencies entry 'b' has an ill-typed value.")]
+    [InlineData("NativeRequirements={} NativeRequirements={t=5}", "Duplicate NativeRequirements setting.", "NativeRequirements target 't' must be a map.")]
+    [InlineData("Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}} Dependencies={a={PackageId=\"a\" PackageVersion=\"1\"}}", "Duplicate Dependencies setting.")]
+    [InlineData("NativeRequirements={t={codec={Kind=\"static\"}}} NativeRequirements={t={codec={Kind=\"import\"}}}", "Duplicate NativeRequirements setting.")]
+    [InlineData("Test={} Test={Timeout=5}", "Duplicate Test setting.", "Test has an ill-typed value.")]
+    [InlineData("Optimization=\"O0\" Optimization=5", "Duplicate Optimization setting.", "Optimization has an ill-typed value.")]
+    [InlineData("Alias={\"a\"} Alias={5}", "Duplicate Alias setting.", "Alias element 1 has an ill-typed value.")]
+    [InlineData("Optimization=\"O0\" Optimization=\"O2\"", "Duplicate Optimization setting.")]
     public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
