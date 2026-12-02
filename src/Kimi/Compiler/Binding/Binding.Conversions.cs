@@ -194,7 +194,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.4.2: `target` with each target omission replaced by `operand`'s Origin in its place, on the layers where both agree as
-    // NamesOperand compares them (TyCtxt.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)).
+    // NamesOperand compares them (TyCtxt.SameExceptOrigins); below a layer where they differ an omission stays (PLAN G203 (1)). Its
+    // parts are Binding's nested scratch: the components rented before the recursion (each inner layer rents and returns above them),
+    // the Origin arguments after it, both returned in reverse order once Rebuild has interned the layer, so a warm take allocates nothing.
     private BoundType TakeOmissions(BoundType target, BoundType operand, ConversionKoto conversion)
     {
         if (!target.CarriesOrigin || !this.types.SameExceptOrigins(target, operand))
@@ -202,19 +204,31 @@ public sealed partial class Binding
             return target;
         }
 
-        var components = new BoundType[target.Components.Count];
-        for (var i = 0; i < components.Length; i++)
+        var count = target.Components.Count;
+        var components = this.RentTypes(count);
+        var arguments = Array.Empty<BoundOrigin>();
+        try
         {
-            components[i] = this.TakeOmissions(target.Components[i], operand.Components[i], conversion);
-        }
+            for (var i = 0; i < count; i++)
+            {
+                components[i] = this.TakeOmissions(target.Components[i], operand.Components[i], conversion);
+            }
 
-        var arguments = new BoundOrigin[target.OriginArguments.Count];
-        for (var i = 0; i < arguments.Length; i++)
+            var argumentCount = target.OriginArguments.Count;
+            arguments = this.originScratch.Rent(argumentCount);
+            for (var i = 0; i < argumentCount; i++)
+            {
+                arguments[i] = IsTargetOmission(target.OriginArguments[i], conversion) ? operand.OriginArguments[i] : target.OriginArguments[i];
+            }
+
+            var origin = IsTargetOmission(target.Origin, conversion) ? operand.Origin : target.Origin;
+            return this.types.Rebuild(target, components.AsSpan(0, count), origin, arguments.AsSpan(0, argumentCount));
+        }
+        finally
         {
-            arguments[i] = IsTargetOmission(target.OriginArguments[i], conversion) ? operand.OriginArguments[i] : target.OriginArguments[i];
+            this.originScratch.Return(arguments, clearArray: true);
+            this.typeScratch.Return(components, clearArray: true);
         }
-
-        return this.types.Rebuild(target, components, IsTargetOmission(target.Origin, conversion) ? operand.Origin : target.Origin, arguments);
     }
 
     // SPEC 14.9.3, 14.10.3 (DECISIONS BU-6): an operand of Type Never that is no Place is a Never value, which a conversion only passes

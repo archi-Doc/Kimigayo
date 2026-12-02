@@ -106,5 +106,17 @@ public class AdaptationTargetBindingTest
     public void AnotherTargetsOmittedOriginIsUnsupported(string declarations)
         => Assert.Equal(["Unsupported_Kd: ref/i32"], RawPointerSyntaxTest.Records(declarations));
 
+    // SPEC 15.4.2 (PLAN G203 (1)): a conversion target's omissions taken from the operand (TakeOmissions) are built on Binding's nested
+    // scratch, so a warm rebind allocates nothing: a typed borrow whose V takes its omission (here before its mismatch).
+    [Theory]
+    [Trait("Purpose", "Allocation")]
+    [InlineData("func keep<T>(x: T) => ()\nfunc g(b: ref/i32, q: ref/(ref/i32 during b))\n    keep(q@ref/(ref/i32))", "TypeMismatch_Kd")] // tb
+    public void AWarmConversionTakesItsTargetsOmissionsWithoutAllocation(string declarations, params string[] records)
+    {
+        var c = MinimalEmissionTest.Analyze(declarations + "\npublic func main() => ()\n");
+        Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
+        Assert.Equal(records, c.Binding.Issues.Select(static x => x.Code.ToString()));
+    }
+
     private static string Describe(Compilation c) => string.Join("; ", c.Binding.Issues);
 }
