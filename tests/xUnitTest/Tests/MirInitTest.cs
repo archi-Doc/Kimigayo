@@ -1651,7 +1651,7 @@ public sealed class MirInitTest
     public void ARejectedWriteKeepsItsWrite(string source, string expected)
         => Assert.Equal(expected.Length == 0 ? [] : expected.Split(" | "), Problems(source));
 
-    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M<m>): an update whose route rests over a typed target keeps its write (steps 1, 2 and
+    // SPEC 13.7.2, 23.1.2 (DECISIONS R5-M195, R7-M190): an update whose route rests over a typed target keeps its write (steps 1, 2 and
     // 4), only its computed value derived: its target's operands are evaluated, so a move there is a later use's MovedPlace_Kd, as the
     // `=` row above has, and an uninitialized index is reported at its own node. Guards: each passes before and after (an update made one
     // Error would lose the move and report the index at the update).
