@@ -347,6 +347,9 @@ public class PairFollowTest
         "struct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\n    public func load(self: ref/Self) -> i32 => self.weight\n" +
         "func g(v: ref/i32) -> i32 => v + 0\nfunc both(a: ref/i32, b: uniq/i32) -> i32 => 0\n";
 
+    // SPEC 7.3.3, 15.1.6: an object receiver below a pair top layer over an owning handle (Layered's Node is a value struct).
+    private const string Dial = "struct Dial\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func poke(self: objuniq/Self) => ()\n    public func view(self: objref/Self) -> ref/i32 => self.n@ref\n";
+
     // PLAN G1122: a Meter read, viewed and updated through several layers.
     private const string Meter =
         "struct Meter\n    public var n: i32 = 0\n    public computed level: i32\n        get() -> i32 => self.n\n        set(value: i32) -> () => self.n = value\n" +
@@ -808,6 +811,8 @@ public class PairFollowTest
     // Rows 28-31 capture an object pair layer, an environment entry by the rule of its cases (7.7.2): a read under `objref` or
     // `objref or objuniq` is valid, a write through the objref case is invalid with its records (BU-177), and a capture of the owning
     // `obj or rc` handles is invalid, with the concrete twin's record (G254b narrowed G721's interim row (1) to families).
+    // Rows 32-34 are rows 5, 22 and an `objuniq/Self` call below a `uniq` layer, with n = 0's verdicts (3.4.3: the per-case rule reads
+    // the terminal below the layers).
     [Theory]
     [InlineData("o: obj/Node", "s is objref or objuniq", "    var p = o@move\n    let y = p@s\n    let v = y.n\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let v = y.n\n", "")]
@@ -840,6 +845,9 @@ public class PairFollowTest
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", "")]
     [InlineData("y: s/Node", "s is objref or objuniq", "    let g = func [y] () -> i32\n        y.n = 1\n        return 0\n    let v = g()\n", nameof(DiagnosticCode.InvalidAssignment_Kd) + "," + nameof(DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("y: s/Node", "s is obj or rc", "    let g = func [y] () -> i32 => y.n\n    let v = g()\n", nameof(DiagnosticCode.TransferRequired_Kd))]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.get()\n", "")]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.peek()\n", nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("r: uniq/(s/Node during k) during b", "s is objref or objuniq", "    let v = r.claim()\n", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
     public void AnObjectPairLayerHasItsViewTargetsMembers(string parameter, string premise, string body, string code)
     {
         var check = DiagnosticCorpus.Check(
@@ -1022,7 +1030,8 @@ public class PairFollowTest
     // Shared `for` over a user Type below such a pair calls its entry on the Subject as the written call does (SPEC 14.6.2). PLAN G1137's
     // pair-top half (R7-M<m>; SPEC 3.4.3, 7.3.3, 10.2, 15.6.3): a receiver and a fixed ref/U argument below a pair top layer over a ref
     // or uniq layer are one reference read, as their concrete twins are: an inner ref restarts the result's dependency, an owner case
-    // adds none.
+    // adds none. Its object half (SPEC 7.3.3, 13.5.5): an object receiver below a pair top layer over an owning handle, or below a uniq
+    // layer over an object pair layer, takes the object-kind row at that terminal.
     [Theory]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or ref\n    let r: ref/i32 = x\n    return 0")]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or uniq\n    let r: ref/i32 = x\n    return 0")]
@@ -1060,6 +1069,9 @@ public class PairFollowTest
     [InlineData("func f(x: ref/(ref/Dictionary<i32, i32> during c) during b) -> ref/i32 during c\n    return x.index(1)")]
     [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during c)) -> ref/i32 during c\n    s is owner\n    return x.index(1)")]
     [InlineData("func f(x: uniq/Dictionary<i32, i32> during c) -> ref/i32 during c\n    return x.index(1)")]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is uniq\n    p.poke()")]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T) -> i32\n    s is ref or uniq\n    return p.view()@follow")]
+    [InlineData("func f<t/T>(r: uniq/(t/Node during k) during b, m: t/T) -> i32\n    t is objref or objuniq\n    return r.load()")]
     public void LayeredPairReadsVerify(string source)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);
@@ -1069,7 +1081,8 @@ public class PairFollowTest
     // Their invalid twins report the violation itself (an Origin, a Loan, a shared path, a pair admitting raw, a wrong referent); an
     // Exclusive `for` through such a pair is the loop's located limit (PLAN G162, G179). PLAN G1122: a receiver through owner-only layers
     // keeps its Loan on the Place (a replacement, an exclusive call, a Move while its view is live). PLAN G1137: a result read through
-    // two uniq layers below a pair top layer depends on the outer layer too.
+    // two uniq layers below a pair top layer depends on the outer layer too, and an `objuniq/Self` receiver below a pair top layer
+    // admitting ref is invalid (SPEC 15.6.2).
     [Theory]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> ref/i32 during m0\n    s is owner or ref\n    return x", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData("func f<s/T>(x: ref/(s/i32 during m0), m: s/T) -> i32\n    s is owner or raw\n    let r: ref/i32 = x\n    return 0", DiagnosticCode.TypeMismatch_Kd)]
@@ -1087,6 +1100,7 @@ public class PairFollowTest
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    var h = p@move\n    let r = h.view()\n    h.add(1)\n    return r.n", DiagnosticCode.CallActivationConflict_Kd)]
     [InlineData(Meter + "func f<s/T, t/U>(p: s/(t/Meter during b), m: s/T, k: t/U) -> i32\n    s is owner\n    t is owner\n    let r = p.view()\n    let z = p@move\n    return r.n", DiagnosticCode.ComparisonLoanConflict_Kd)]
     [InlineData("func f<s/T>(m: s/T, x: s/(uniq/Dictionary<i32, i32> during b) during a) -> ref/i32 during b\n    s is uniq\n    return x.index(1)", DiagnosticCode.UnprovenOriginRelation_Kd)]
+    [InlineData(Dial + "func f<s/T>(p: s/(obj/Dial), m: s/T)\n    s is ref or uniq\n    p.poke()", DiagnosticCode.NoApplicableOverload_Kd)]
     public void LayeredPairReadsReject(string source, DiagnosticCode code)
     {
         var c = MinimalEmissionTest.Analyze(Layered + source);
