@@ -124,10 +124,10 @@ public sealed partial class Binding
         else
         {
             var query = this.BeginSelectionQuery();
-            var fixedCall = this.RentEvaluation(call, evaluation.Callee, null, evaluation.Scope, evaluation.Expected, shape);
+            var fixedCall = this.RentEvaluation(call, evaluation.Callee, evaluation.Target, null, evaluation.Scope, evaluation.Expected, shape);
             var ownStates = fixedCall.Inferences;
             fixedCall.Inferences = evaluation.Inferences; // BU-255: candidate i's trial solves on the call's state i.
-            fixedCall.Evaluated = this.RentCandidates(candidates, evaluation.Callee, evaluation.Scope, out _);
+            fixedCall.Evaluated = this.RentCandidates(candidates, evaluation.Target, evaluation.Scope, out _);
             fixedCall.Self = evaluation.Self;
             fixedCall.Requirements = evaluation.Requirements;
             fixedCall.Construction = construction;

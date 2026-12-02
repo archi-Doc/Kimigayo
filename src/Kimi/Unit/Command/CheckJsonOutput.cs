@@ -98,8 +98,9 @@ internal static class CheckJsonOutput
             return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
-        // IMPL 20.2.2: a project that omits LangVersion takes its solution's.
-        project!.SolutionLanguageVersion = solution.SolutionFile.Configuration.LangVersion;
+        // IMPL 20.2.2, 20.3: the unit takes its selection's settings (Solution.Configure); CheckService.Run then sets the check unit's
+        // own target and Debug.
+        solution.Configure(project!);
 
         // SPEC 23.2.1, 23.2.3: the unit's target is the project's selection (an implicit project's one target); the unit's check records
         // its failure, and unit.target is then the --Target value or the empty string.
