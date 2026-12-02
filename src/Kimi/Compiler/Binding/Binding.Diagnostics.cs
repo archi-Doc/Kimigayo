@@ -689,11 +689,11 @@ public sealed partial class Binding
     // limit, not a missing Name (DIAGNOSTICS.md rule 3): a Property requirement whose combined identities or access path are not yet
     // supported. A declaration this implementation does not support is written `#Unsupported` and never missed (UnsupportedUses).
     private BindingFailure MissingFailure(Koto name, BindingFailure missing)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
 
     // The premise rows' reading of a requirement member's miss (RequirementGroup.Read), which the miss's record reads.
     private IdentityClasses? RequirementRead(Koto name)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) ? group.Read : null;
+        => this.requirementGroups.TryGetValue(name, out var group) ? group.Read : null;
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's

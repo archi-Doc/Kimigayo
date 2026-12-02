@@ -10059,6 +10059,7 @@ its close)
     selection, which both pass. Removal condition: BU's reslice unit (PLAN G177) makes every range selection and every getter result a
     `NextPathStep` root (SPEC 4.8.2; `IsBarePlace`); `PlaceOriginSource` then walks `NextPathStep`'s Place steps up to the first node
     carrying an Origin, and the exception ends.
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): the raw-Origin chain's write and borrow half, a layer's write and borrow as an Origin relation (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), whose reason SPEC 5.7 (h31) no longer gives; J4 is `OwningLayerBorrow_Kd` and the write rule `HolderWrite`.
 - **BU-27** (2026-10-23; amended by R4-M145: a Place in Discard Context is a bare acquisition position; its Open discard sentence superseded by BU-98; designs A and B, B with A's
   `objuniq` Follow and A's residual issues; PLAN G226, G204, G192; unit bu27) A Borrow reached through safe borrow layers (`ref`,
   `uniq`, `objref`, `objuniq`, a pair layer by its admitted cases) is contained in each from its last dereference outward up to and
@@ -18768,6 +18769,7 @@ its close)
     Middle's Z5-M1 (PLAN G212).
   - **Rejected:** an admitting `HolderAccess.Move` (a mode that decides nothing); a Binding column of layer positions for A5 (a
     second copy of `TyCtxt.StoredStep`'s walk); an element-wise HIR lowering of the Move (a new form for one feature).
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): `JudgeHolderAccess` and its allowlist ("writes, updates and exclusive borrows", null-only writes) become `JudgeHolderWrite`, the published `HolderWrite` fact and J4's `OwningLayerBorrow_Kd`.
 - **BU-243 The borrows a body's Borrow atom belongs to: Binding's per-atom borrow publication** (Front, 2026-11-21; PLAN G148 (1),
   R7 plan Z6's first commit, Q-630; Major, a new representation and a key field, no verdict moved; F's G147 rulings 18, 19, 25, 28,
   36, 37, 50, 55, 58, 60, 65; the owner's O-476 (a)) SPEC 5.7 Origins, Fits and claims; 15.6.5; 15.1.6; 7.7.4; 5.4. Reads BU-27's HIR
@@ -22012,6 +22014,10 @@ structure is recorded here by the unit that first implements it.
     analysis would skip the program; PD29, PD31); a Koto-keyed set of warned nodes (ARCH Syntax identity, warm allocations); a
     copy of the old walk's synthesized-evaluation switch (rows 1-6 judge source syntax only); a reporter in each owning file
     (Binding.cs and Binding.Patterns.cs are over the token limit).
+  - Superseded in part by R7-M206 (raw-c C1a, 2026-12-03): "One walk of the source modules' evaluated syntax is the last step of
+    `Bind(Final)`" becomes one walk of the running pass's modules as the last step of every Final pass (`RunPass`), the library
+    pass's included, whose records refuse its freeze; the reason for the old scope, parity with the old `OwnershipAnalysis`, no
+    longer holds. The rest of this entry stands.
 - **R5-M32 FunctionFallthrough is result validation** (2026-10-18; plan Q12; under R5-M23 and R5-M31) SPEC 14.9.3 judges a Block
   body's structural end by Structural Completion: the end supplies Unit, which a declared result other than Unit cannot take (SPEC
   7.1). `Binding.EndArrival`, beside `AddBodyResult` in `Binding.ControlFlow.cs`, decides it once per function and accessor from the
@@ -26334,8 +26340,8 @@ structure is recorded here by the unit that first implements it.
     `SourceIdentity.TryFromPath` is the one non-throwing form, which `TryFromUri`, the LSP's project setting and its TestSources members
     also read (their copies gone); `FromPath` still rejects such a path
     (`HoverImprovementsTest.AHoverSnapshotLeavesOutADocumentNoClientCanName`).
-  - U9a-3a: the check of a module's names, `Kotonoha.CheckNames` (memoized with the names, emptied when a document is recorded), at one
-    site, `Project.CheckFrontEnd` once every source is established, for every source module (the root's and each dependency's): names
+  - U9a-3a: the check of a module's names, `Kotonoha.CheckNames` (a pure function of the paths and `Base`; R9-M27), at one site,
+    `Project.CheckFrontEnd`, before any source is consumed (R9-M27), for every source module (the root's and each dependency's): names
     equal under simple case folding (CaseFolding.txt's C and S, never full folding: ß and ss differ), twins included, are
     `ProjectPreparationFailed_Kd` at the root project file, Blocked before the front end (`CheckServiceTest`, accepted before). Each
     independent failure is its own record (SPEC 23.1.2): every module is checked, and each name not in NFC and each group of names equal
@@ -34515,6 +34521,60 @@ Closure row of `MirCases.Branch`).
   that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
   right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
   library's internal remainders would break their contracts).
+- **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (Front,
+  2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
+  Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
+  - **HolderWrite.** A write, a Case construction and a Field declaration publish one Flag, `HirTables.HolderWrite`: whether the write
+    puts a pointer (any source but the `null` literal) in a layer the destination's stored Type is or holds inline. `JudgeHolderWrite`
+    decides it and `RequiresUnsafe` reads it, so the write needs an unsafe context and records `UnsafeBlockRequired_Kd` outside one.
+    Every binding writes the fact at its start. The Flag is shared by class: each writer takes its reader's class guard
+    (`IsHolderWriteClass`; a comparison's `ComparisonActive` takes `Parser.IsComparison`), and a write on another class is
+    InternalInvariant.
+  - **J4 as an access denial.** `OwningLayerBorrow_Kd` (owner approval O-613 (a), 12-02 14:1x: a vocabulary entry). PlaceAuthority
+    states the verdict, `OwningLayerBorrow(stored)`, over the Place's stored part (`PathOrigin`'s Stored, `HoldsHolder`); it records
+    nothing. `RecordOwningLayerBorrow(place, at)` records it where each borrow is final: an explicit borrow's conversion arm head (the
+    typed arm after its adaptation branch, the `@uniq` arm), a case adaptation's exclusive case row (`CheckAdaptationCase`), and a
+    selected input's implicit Borrow (`JudgeSelectedInput`); commit 4 adds the `uniq` match binding. Evidence: the Place's text and
+    the stored Field's name.
+  - **RecordBeside.** One recorder of a problem beside its Resolved node, setting no slot; `RecordLocatedLimit` became its
+    `Unsupported_Kd` row. An equal problem at one node is kept once (`BindingReport.Condition`), so each conversion carries one record
+    whatever its case rows. The borrow stays Resolved, so A5 reaches it and an enclosing `unsafe` keeps its
+    `UnnecessaryUnsafeBlock_Kd`. The problem is an `OutsideIssues` row, so the Bind stays complete, as with the Origin record it
+    replaces.
+  - **Removed.** `JudgeHolderPlace` (Holder.cs keeps no access verdict) and its `RecordResolvedOrigin` site (the Origin-record ratchet
+    loses V7); BU-242's `JudgeHolderAccess`, its allowlist and its null-only writes; BU-24's reason that a layer's write and borrow
+    are Origin relations (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), which h31 no longer gives.
+  - **Temporary.** The `=` destination's and the Field initializer's `ReplaceHolder(marks, type, null)` stay until C1c after h44.
+  - **Rejected:** J4 in `OwnedLending` (the typed `E@(uniq/T)` and the raw-rooted `(*p).f@uniq` never reach it, and its verdict
+    fails the input in candidate trials); J4 in Holder.cs with RawOrigins' contract amended (an access verdict outside PlaceAuthority);
+    keeping `UnsatisfiedOriginRelation_Kd` (invented Origin evidence once C1b lands); a lint-time recomputation; a Koto-keyed set or
+    a bool for one record per node (the report's key keeps it); `RawClaim` reuse; h44's read rule at C1a (it would reject I11's
+    `during` reads early); the initializer node as a Field write's node (the declaration locates the write and the construction).
+- **R7-M206 The lint walk is the last step of every Final pass, over the running pass's modules** (Front, 2026-12-03; raw-c C1a
+  commits A and B; F's RC-F42 item 3 and RC-F45 on `artifacts/units/raw-c/c1a-library-lint.md`, design D2) SPEC §5, 5.3, 5.7 (S1
+  h31), 7.6, 14.3. Supersedes in part R5-M31; extends R8-M53 (as amended by PLAN G1684).
+  - Rule: `Binding.Lints.cs`'s walk (`WalkLints`) is the last step of every Final pass and visits the running pass's modules, the
+    library pass's included. Its owner is unchanged; its one call site is the pass driver's `RunPass` (was `Bind`, after
+    `ComposeResult`), under the walk's existing Final condition. `FreezeLibrary` gains no line: its clause refuses a library pass's
+    lint records like any other record, so a library body that SPEC rejects (an operation that needs an unsafe context outside one,
+    h31's write included) and a library lint warning (such as `UnnecessaryUnsafeBlock_Kd`) refuse the library at their location.
+  - Why R5-M31's scope no longer holds: its only recorded reason was parity with the old `OwnershipAnalysis`'s scope
+    (`draft/Sketches/R5 Step 0/Q8-design-2.md`:69, "source modules only"), which R6 removed. The library is now a pass of its own,
+    whose freeze refuses a record of any kind (R8-M53, G1684; B's ruling 40 (i)); the pass driver's invariant is that a step walks
+    the running pass's modules; SPEC exempts no library body. Until this entry no library pass was linted, so the freeze accepted
+    library bodies with a lint Error (pointer arithmetic or a call of an unsafe function outside an unsafe context: Q17 class 1),
+    and C1a's h31 write, an `UnsafeBlockRequired_Kd` lint, froze in a library.
+  - The real library's two such sites, pointer arithmetic in the `unsafe func` bodies of DictionaryStorage's `keyAt` and `valueAt`
+    (SPEC 7.6: an `unsafe func` grants no unsafe context to its own body), take the smallest unsafe block, one `return` statement
+    each (commit A, behaviour-preserving); the real library freezes with no record.
+  - The program pass's walk now runs before `ComposeResult`: the walk reads no Result (`ReportLints` reads `GuessedCompletion` at
+    report time). A rerun (`RunPass` false) walks nothing, as before.
+  - Cost: one walk of the library per freeze, once per process and target: warm +4.1 ms and +232 KB allocated, cold about +75-100 ms
+    and +538 KB; retained memory and program passes unchanged. That part of the cold time is JIT moved from the first program Bind
+    is unmeasured. No allocation bound moves.
+  - Rejected: a second call site in `FreezeLibrary` (D1: a second copy of a step for the library); a Binding publisher of
+    `UnsafeBlockRequired_Kd` for library bodies (a second publisher); a severity filter at the freeze (a second rule, against
+    R8-M53's "a record of any kind" and ruling 40 (i)).
 - **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
   closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
   `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
@@ -34561,7 +34621,7 @@ Closure row of `MirCases.Branch`).
   - **Rule.** SPEC 14.6.2 calls every entry "once on a receiver acquired by reference-path selection (3.4.3)", so the entry call's
     input is its Receiver Expression, adapted by AdaptInput's receiver rows (R7-M72's through-layers row through two or more stored
     layers). `Binding.CallReceiver` stays the one answer to a call's receiver and gains `RequirementCalleeKoto.Receiver`, which
-    `BindEntryRequirement` sets to the operand. A member entry (`BindEntryMember`) was already a receiver; an operator's requirement
+    `BindEntryRequirement` sets to the operand. Superseded in part by R7-M203: `BindSelectedRequirement` writes that Receiver into the call's pin (`CallPlan.Pin`), read through `CallTargetOf`; `CallReceiver` keeps only the written member arm. A member entry (`BindEntryMember`) was already a receiver; an operator's requirement
     call has no receiver, and its operands stay arguments.
   - **Mark.** The receiver is marked on the entry call, not on the Subject acquisition (`AcquireSubject` serves `match` too).
     `BindSelectedRequirement`'s signature is unchanged; it reuses the pre-built call, which `BindEntryRequirement` rebuilds unless
@@ -34632,6 +34692,42 @@ Closure row of `MirCases.Branch`).
       15.6 as written, and no unit follows from direction (1).
   - **Not covered.** q4 and q7, which are I by SPEC 15.6 as written (the owner's O-619 (a)); MV1 pins them (mvReborrowRetBad,
     mvReborrowUseBad) with p03i (mvReborrowThreeBad) and the control p03v (mvPathDirect).
+- **R7-M203 A call's target is a pipeline input; a synthesized call's is its creator's pin (R7-P11b, stage 1 of P11-D)** (2026-12-02;
+  Back; B's ruling 6 on `artifacts/units/r7p11/review-recut.md`, design `design-p11d.md`; extends R5-M9 and R7-M132) Every named call's
+  selection reads one input for its callee, `CallTarget` (the group's head symbol, the declaring Type its creator selected it in, the
+  call's receiver, and `Unrestricted`, whether source access judges it). `CallTargetOf` (Binding.Calls.cs) is the one place it is formed:
+  a written call's is its lookup's (the group the callee walk found, `CallReceiver`'s Value-side qualifier; its declaring Type stays
+  lookup's tables', `CallDeclaringType`); a synthesized call's is the pin its creator writes on the call's own plan before binding it,
+  `CallPlan.Pin` (Ranges, Views, ObjectCreation, Interpolation, BindSelectedRequirement; precedent `Evaluated`). `CallEvaluation.Target`
+  replaces `CallEvaluation.Receiver` and the `Koto callee` input of NamedCandidates and RentCandidates; the callee node stays in
+  `CallEvaluation.Callee` only as the call's publication and record location and as a written callee's lookup key. Selection reads a
+  callee's class only in one form test (Temporary, below): the Resolved-callee entry, the access bypass's `callee is SyntheticKoto`, CallDeclaringType's two class arms,
+  CallReceiver's synthetic arms and three receiver re-reads from syntax become reads of the target; a written callee bound before its
+  call is bound again (a waiting nested call) takes the callee walk like any other: a parenthesized function name is unwrapped and
+  selected again with its receiver (SPEC 12.5.2), a value callee returns its Type (design Revision 1: dev's eight twins, every cell
+  right). `Unrestricted` means a built-in operation's helper, fixed by that operation's rule by identity and named by no use, which
+  access (SPEC 9.4, a use of a Name) does not judge: the range functions (4.6.2), a view's position functions (4.7.1 item 1 and position
+  normalization; the same function named in source is judged, InaccessibleBinding_Kd) and an object creation's factory (13.6.2, 22.1;
+  public in Kimi.Intrinsics, so the fact is inert there). It is a published fact of the target, written by those three creators and
+  read once (RentCandidates); formatting and requirement targets are looked up and judged as before.
+  Deleted: `SyntheticKoto.DeclaringType`, `.Receiver` and Resolve's `declaringType`; `FormattingKoto.DeclaringType`; CallReceiver's
+  synthetic arms. Temporary, removal condition P11d (a pinned call's Method goes; `design-p11d-s3.md`, B's ruling S1 = (M)): the creators' writes of their callee's
+  symbol and state, read by the group-null path and ProbeSelection; the callee-form tests of TryCandidateCore's receiver-less check (Binding.CallSelection.Candidates.cs) and of a formatting write's record location (Binding.Problems.Candidates.cs); `RequirementCalleeKoto.Receiver` (R7-M200), the `for` entry's
+  receiver into BindSelectedRequirement. R5-M9 holds as written (the synthetic Kotos go at R7 after syntax-free selection): this is its
+  first stage, and P11d (stages 2 and 3) deletes the classes: a pinned call keeps its `InvocationKoto` without a Method, and its target,
+  explicit Type arguments and requirement group come from its pin (`design-p11d-s3.md`, B's ruling S1 = (M)). Rejected: E1, deleting the classes first (a synthesized call still needs a
+  Method, so a Binding-made Method would be a synthetic Koto under another name); a stage 2 alone (no class can go before the call's Method does;
+  P11c merged into P11d); a `pinned` bool or mode parameter on BindCallCore (a parameter steering the pipeline); a new callee Koto or a
+  side table keyed by the callee (a second home for the call's facts); a second record copying the call's inputs (R7-M132).
+- **R7-M204 A built-in sequence is selected below every layer of its receiver's own Type** (Back, 2026-12-02; PLAN G179 (1), (2); R7-P9 U6).
+  - **Rule:** A fixed array, Slice or Array selected by an index, and a fixed array, Slice, Array or Dictionary selected by metadata, is the receiver's own Type below every ref, uniq and qualifying pair layer. One fact states it: `Binding.CollectionBelowLayers` (Binding.ElementAccess), over `ReadTerminal`, which metadata reads itself. A Dictionary index keeps R7-M136's `OperandTerminal`.
+  - **Readers:** BindElement reads it in place of its one-layer `SafeReferent` read and hands the sequence to TryBindKeyedSelection; BindSequenceMember reads its `ReadTerminal` in place of its `SafeReferent` loop, so Utf8Slice metadata follows the same layers. So do NextPathStep (SliceElement and BorrowedElement), Prefix's conformance, Writes, IsBarePlace, Lends and IsSharedElement; PlaceOrigins' MeetStep and PlaceAuthority.Raw's Dereference, which find a SliceElement step's Slice through it; and PositionWarnings' CheckLiteralArguments, which reads a fixed array's length through it.
+  - **Authority:** Then's BorrowedElement row reads the Member row's `LayerAuthority` and `LayerCases`. An element below layers offers Write as a stored Field does: through an exclusive layer, and past an owner-keeping pair layer when `AcquirableByBinding` holds. It is lent as `LendsPart` lends a Field; a Slice's element is shared.
+  - **Rejected:**
+    - (a) `ReceiverThroughLayers` as the reader. It needs two layers, so a single pair layer escapes. MIR never reads a projected receiver's recorded read. Widening its terminal set masks F1 (U7a).
+    - (b) `OperandTerminal`. Its identity premises give a terminal that MIR's Place does not have (`MirViolation.Len` on a Parameter Place). That sequence stays the located `Unsupported_Kd` (Elements.cs's limit; PLAN G1700).
+    - (c) A per-arm walk. R7-M72 and R7-M136 already reject it.
+  - **MIR:** unchanged. HIR `Layers` counts every layer of a projected receiver, and Element and Metadata follow them (FollowLayers).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -34674,7 +34770,7 @@ Closure row of `MirCases.Branch`).
     from its row, a value call's solve its function binder's, a property call its accessor's header (`FnSig` of the accessor; its
     executing function declares no parameter symbols). The record carries the call's `Receiver`, written once by `RentEvaluation`; the
     two reads before the record exists (`RentCandidates`, and the receiver-shape check before `RentEvaluation`) call `CallReceiver`,
-    the rule's one owner. The record holds no form kind and no mode.
+    the rule's one owner. Superseded in part by R7-M203: the record carries the call's `Target` (`CallTarget`), whose `Receiver` replaces the `Receiver` field; the two reads before the record exists read the target `CallTargetOf` forms, and `CallReceiver` answers a written call's receiver only. The record holds no form kind and no mode.
   - **Table.** A call form supplies one row: its candidate source, its `FnSig` source (a function, an accessor, a Function Type, a
     Case's synthesized constructor), its receiver, its expected Type, its plan kind (`CallPlan.Set`, `CallPlan.SetValue`,
     `BoundEnumConstruction.Set`, an implicit constructor's decision row) and whether its construction target is inferred. A new form
@@ -38999,7 +39095,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - `Solution.ListFiles`, for a project or solution file name a selected directory lists, and `Solution.FullPath` (new), for a path made full from the invocation directory: the command's Input error. `FullPath` is called at the command call sites (`Resolve`, `TestOptions`' `--results-dir`, `run <exe>`, `build --Manifest`, `build --Native` (its input and pair), `toolchain verify --Report`), and `NativeToolchain.BuildManifest`, `BuildForCaller` and `Verify` no longer make their paths full, so the toolchain never throws the command layer's exception;
     - WorkspaceCheck's listing (`TryListCandidates`): an ill-formed project name is no candidate and leaves membership undetermined;
     - the temporary root (`TMP`, `TEMP`): the runner's steps begin with it, read once before the run directory (a runner failure, 3, nothing stored); `TestWorker.Run` takes that root.
-    - IMPL 20.1's note names an ill-formed source name by its position in logical declaration order, never echoing it, so two such names keep two records (`DiagnosticOwner` keys a whole-input record by its note). No writer changes: the G1012 result-step bullet's "a value it cannot encode is written as U+FFFD (PLAN G1624)" becomes "a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652)"; the writer's fault stays a defect's.
+    - IMPL 20.1's note names an ill-formed source name by its position in logical declaration order, never echoing it, so two such names keep two records (`DiagnosticOwner` keys a whole-input record by its note). No writer changes: the G1012 result-step bullet's "a value it cannot encode is written as U+FFFD (PLAN G1624)" becomes "a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652)"; the writer's fault stays a defect's. A failing source name reaches no record but its own (R9-M27), except a graph-mode read failure's note (PLAN G1702).
     - Acceptance moves (O-593 (a)): a project or solution file so named in a selected directory (accepted, now Blocked `ProjectLoadFailed_Kd`); an ill-formed input path (`run <exe>` ran it) or `--Manifest`, `--Report` or `--results-dir` value (dev built from, wrote to or stored at it); every command run from an ill-formed current directory with a relative input or none, a relative `--results-dir`, `build --Manifest` or `toolchain verify --Report` there, and `build --Native` started by hand there. The same failure, reported earlier: `check --Format json --Target x<D800>` (an option line, no document, for the unit's target-selection record) and `kimi test` over such a project file (an Input line for `CheckFaulted_Kd`, the identity's NFC normalization having thrown).
     - Tests: `CommandOptionsTest.AnArgumentIsReadByTheTable`, `ConsoleTests.AnOptionIsReadByTheOneTable` and `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead` (Windows: listed names, an input path, the current directory, `TMP`), `CheckSchedulerTest.AListedProjectNameThatIsNotWellFormedLeavesMembershipUndetermined`, `CheckServiceTest.SourceNamesAreInNfc` and `EachIndependentNameFailureIsReported`; each row with its well-formed twin.
     - Rejected: (b) the writers representing the value exactly (`"\ud800"`, which .NET's and Kimi's own JSON readers refuse; row 2b and `TMP` still need a rule); (c) `Unsupported_Kd`, a second failure kind at the same read points; (d) IMPL stating U+FFFD (two inputs, one document value; `check` needs a SPEC revision); a second check of source names beside IMPL 20.1's; an early return at the first ill-formed word.
@@ -39170,7 +39266,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Rejected: (a) fixing the copy in the envelope by adding the `.kimisln` and candidate branches (a third copy); (b) restructuring
     first, moving the solution's settings into `PrepareProject` (not behaviour-preserving: CompilationSpecificationTest,
     DependencyConfigurationTest and NativeToolchainTest seed `Solution.Projects` directly and rely on `Build`/`BuildCore`'s
-    assignment); (c) no limit, where several inputs take `Solution`'s present answer and newly accept an open owner question's
+    assignment; taken as a behavior change by R9-M26); (c) no limit, where several inputs take `Solution`'s present answer and
+    newly accept an open owner question's
     forms with an input silently dropped.
   - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` (F2, F3, F3', F5, F10, and guards F11 and the empty selection;
     R9-M23 replaced L1 with G1 and added R13 and A2);
@@ -39414,6 +39511,93 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     stream; the rule the removal needs, standard output holding only the product, is guarded by the JSON rows and
     `LspProcessTest.AssertOnlyFrames`.
   - Rejected: a severity split; a swap in `Main` or at the command entry; a writer choice in Arc.Unit's `ConsoleService`.
+- **R9-M26 A selected unit's settings are set once, at its load (PLAN G1631)** (Middle, 2026-12-03; Major; under IMPL 20.2.2,
+  20.3 and 20.3.1; amends R9-M17's Rejected (b); design review ACCEPT WITH CONDITIONS, implementation review ACCEPT)
+  - Cause: four commands and the JSON envelope each copied the selection's settings onto a unit before using it (`Solution.Build`,
+    `PrepareRun` and `BuildCore`; `TestCommand`; `CheckJsonOutput.Create`'s LangVersion), and `Project.CreateFromSource` copied the
+    options once more. Five copies of one rule, all equal on dev.
+  - Rule (IMPL 20.2.2: the solution's `LangVersion` applies where a project omits its own; IMPL 20.3: `--Target` and `--Debug`
+    hold in every selected project): `Solution.Configure(Project)` sets a unit's `KimiOptions` (the command's options; a solution
+    `LoadForBuild` did not fill, as under `build --Native`, holds the defaults, which nothing reads there) and
+    `SolutionLanguageVersion` (the solution's LangVersion) once, when the unit is loaded for the selection. Callers: `LoadProject`,
+    either kind (so `PrepareProject` and `build --Native`), and the check entry's own load (`CheckJsonOutput.Create`, until PLAN
+    G1653's one loader). Readers (`Compilation`'s fallback and Debug, `BuildTarget`'s resolution, the project's target selection,
+    `TestCatalog`) and every command's step set neither. An implicit unit a solution lists takes its LangVersion too: it omits one
+    (dev's reading, kept). `BuildTarget`'s resolution repeats Compilation's fallback order (PLAN G1701).
+  - Separate: `CheckService.Run` sets a check unit's own target and Debug (SPEC 23.2.1; the server's units too), a fresh
+    `{Target, Debug}` whose effect equals the command's for the envelope's unit. That is another contract, and it stays.
+  - Removed: the assignments in `Build`, `PrepareRun`, `BuildCore` and `TestCommand`, `CheckJsonOutput`'s assignment (now the
+    call), and `CreateFromSource`'s `KimiOptions` initializer (its options are read for the target only).
+  - Move (`Solution`'s API; no command's result moves): a project put into `Solution.Projects` by hand keeps its own settings, since
+    `Build`, `Check`, `Generate` and `PrepareRun` no longer copy them. R9-M17 rejected this move as G1259's restructuring commit,
+    because it is not behavior-preserving at this API. That reason still holds: here the move is not a restructuring but its own
+    behavior change, with a fail-first row. Of the three tests R9-M17 named, only
+    `CompilationSpecificationTest.LanguageVersionIsInheritedOverridableAndNeverSilentlyIgnored` relied on the copy. It now sets the
+    unit's `SolutionLanguageVersion` and checks the project, keeping every assertion. The other two carry settings whose effect
+    equals the solution's defaults.
+  - `Solution.ListFiles`' read-failure catch stays. A selected directory passes `Resolve` and `Directory.Exists` by its attributes,
+    and listing it can still fail (a denied listing, or the directory removed in between). IMPL 20.3.1 makes that the selection's
+    Input error. Its trigger is a Windows access rule (`TestFolder.Deny`, NativeToolchainTest's former `DenyCreatingFiles`), so
+    there is no product seam (R9-M17: selection reads the disk).
+  - Rejected: (a) setting them at `PrepareProject`'s `Projects[x] =`, which the envelope's load does not pass, so its copy would
+    stay; (b) a read-only `Projects`, which rebuilds three tests' in-memory projects on disk for no rule, since product code has one
+    writer; (c) the settings as parameters of `Project`'s loaders, whose signature reaches the server's `CheckService.Load` (G1653
+    decides the loader); (d) a `Project`-to-`Solution` reference, which the server's and tests' projects lack.
+  - Tests: `SolutionInputTest.ALoadedUnitCarriesItsSelectionsSettings` (fail-first: a project file's and an implicit unit's
+    settings right after `PrepareProject`); `SolutionInputTest.ADirectoryThatCannotBeListedIsOneInputError` (the catch's trigger,
+    a guard, with its listable counterpart); `CheckJsonOutputTest` F3' guards the envelope's call.
+- **R9-M27 IMPL 20.1's check before a source is consumed; the project identity as given (PLAN G1664, G1665)** (Middle, 2026-12-03;
+  Q-989; Major; under IMPL 20.1, 20.6.2 and SPEC 23.1.2, 23.2.2; amends R5-M175 U9a-3a and R9-M12's G1624 bullet)
+  - G1665, rule: `Project.CheckFrontEnd` checks each module's source names (IMPL 20.1) before it consumes any of that module's
+    sources, whatever the reads gave. The names are the paths of the inputs it reads and decodes itself: its reads (non-graph product
+    sources, and TestSources in every mode), a graph's sources (each decoded by `CreateDocument`) and the root's in-memory documents. A
+    source whose name fails (not in NFC, not well-formed, or a member of a fold group) is not established (SPEC 23.2.2): its read
+    failure is not reported, and it gets no `Diagnostics.AddInput`, no document and no parse, so its name failure is the only record
+    that names it and no source table holds its path. Every other source is consumed as before (`AddInput` in command order, one
+    `AddSources` per module), so its own records stand (SPEC 23.1.2), and a read or decoding failure of these inputs no longer hides a
+    name failure.
+  - Rule W's ground: each removed record comes from a check that reads the failing name directly. The read, desynchronization and
+    encoding records sit at that path; the parse files its records in the collection keyed by `LogicalName`, orders the document by
+    that name and gives documentation that name as its location. The name's own record is always reported, and the other sources'
+    records keep their content and order (`DiagnosticOwner.Finalize` orders by source index, then span).
+  - G1665, owner: `Kotonoha.CheckNames(paths, failed)` is the one check, a pure function of the paths and `Base` through
+    `LogicalName`'s path core (`NameOf`), so no reader outside Kotonoha chooses a base and a document's name is the name that was
+    checked. It returns the notes and adds each path a failure names to `failed`, one set per module (a root and a dependency in one
+    directory list the same paths). The record stays `ProjectPreparationFailed_Kd` at the root project file with IMPL 20.1's notes;
+    an ill-formed name is still named by its position among the module's names in `ScalarOrder`, the number dev gave whenever every
+    read succeeded. Deleted: the post-parse check site (`namesFailed`) and `CheckNames`' memo (`nameFailures` and its three resets),
+    which had no repeated reader; each name is computed twice per source (the check, then `LogicalName`'s memo), once per compilation.
+  - G1664: the test project identity is the text IMPL 20.6.2 names, as given: `TestProjectId`, else `PackageId`, else the input's
+    file name. `TestCatalog.TryProjectIdOf`'s `string.Normalize(FormC)` is deleted. It used the host's ICU data beside the pinned
+    Unicode 15.0.0 check, and it threw on U+FFFE, a well-formed noncharacter .NET refuses. Identities compare as exact strings, as SPEC
+    2.5, IMPL 20.2.1 and R5-M175's folding compare names.
+  - Moves (Q13):
+    - acceptance: (i) an identity on which the host's normalization threw (on ICU, one holding U+FFFE: `TestProjectId`, or a project
+      file `P<U+FFFE>.kimiproj` without `TestProjectId` and `PackageId`), Faulted (`CheckFaulted_Kd`, exit 2) before; (ii) two
+      selected projects whose identities differ only by normalization (`é`, `e<U+0301>`), "Conflicting project identity" (exit 2)
+      before; (iii) a non-NFC identity's TestIds, artifact identity and listed and JSON identity are its own text, and its listing and
+      result order (IMPL 20.6.4: name, path, identity, CaseId) follow that text and its CaseId;
+    - removed by rule W, on rejected programs: `SourceReadFailed_Kd`, `DocumentDesynchronized_Kd` and `InvalidSourceEncoding_Kd` at a
+      failing-name source, and every syntax record of its parse;
+    - added on rejected programs: `ProjectPreparationFailed_Kd` for a name failure a read or decoding failure used to hide, fold groups
+      with a failed member included;
+    - unchanged: `TestProjectId="\uD800"`, written as the escape, is refused at load ("Invalid UTF-8 text") and never reaches the
+      identity.
+  - Tests: `CheckServiceTest.ATestProjectIdIsTakenAsGiven` (U+FFFE; Faulted before), `CheckServiceTest.ASourceWhoseNameFailsIsNotConsumed`
+    (a non-NFC, an ill-formed and a fold-group name, each over a syntax error beside a broken `z.kimi`, and a non-NFC name beside an
+    undecodable `z.kimi`; before, the failing source's syntax record and Sources entry, or no NFC record) and
+    `CommandExecutionTest+ConsoleTests.ProjectIdentitiesCompareAsGiven` (exit 2 before). Mutants: the `Normalize` call fails the first
+    and the third; the post-parse site fails the second's four rows.
+  - Known limit (PLAN G1702): in graph mode (every Test-mode unit and every project with Dependencies) `DependencyResolver.Load` reads
+    every node's product sources, the root's included, before `CheckFrontEnd`. Its first read failure is `Unloaded(ex)`, a
+    `ProjectPreparationFailed_Kd` note with the exception's message (`DependencyLock.Validate`), and preparation fails before any name
+    is checked. So the note can echo a failing path (with U+FFFD when ill-formed), and the names behind it are never checked, the
+    resolver stopping at a node's first read failure.
+  - Rejected: normalizing over the pinned data (a new normalizer for a rule IMPL does not state); requiring an NFC identity (it narrows
+    IMPL 20.2's "nonempty string"); checking after `AddInput` (read records still name the source); parsing nothing on a name failure
+    (it loses independent records); the check inside `Kotonoha.AddSources` (a silent skip for API callers); consuming fold-group
+    members (a clause per rule); a check at each read point (folding is module-wide); recording failing documents unparsed
+    (`OnDeserialized` parses every recorded document).
 
 ## Tatara (adopted 2026-11-19)
 

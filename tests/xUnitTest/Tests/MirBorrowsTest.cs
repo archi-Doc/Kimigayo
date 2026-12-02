@@ -2184,7 +2184,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                 """));
 
     // SPEC 4.8.1, 4.8.2 (A3 E6, 42a, 42b, 42d): a Slice element is its handle's referent, so a borrow of one carries the backing's Loan
-    // and none on the handle variable.
+    // and none on the handle variable, also through reference layers to the handle (3.4.3, R7-P9 U6's rv3: its borrow and address).
     [Fact]
     public void ASliceIndexIsASharedDeref()
         => Assert.Equal(
@@ -2209,6 +2209,14 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(e)
                 func first<T>(s: Slice<T>) -> ref/T during s.source
                     return s[0]@ref
+                func pick(s: Slice<i32>) -> ref/i32 during s.source
+                    let r = s@ref
+                    let rr = r@ref
+                    return rr[0]@ref
+                func address(s: Slice<i32>) -> raw/i32
+                    let r = s@ref
+                    let rr = r@ref
+                    return rr[0]@raw
                 """));
 
     // SPEC 15.6.3 (A3 E8; 23a, 34a, 34c, 29a): destroying a Move Path in place ends every Loan whose path it exactly prefixes, across

@@ -162,7 +162,7 @@ public sealed partial class Binding
                 return this.Reached(layer);
             case PathStep.UserIndex when this.IndexerCall(source, exclusive: false)?.BoundType is { } element:
                 return this.Reached(element);
-            case PathStep.SliceElement when (next.BoundType?.Kind == BoundTypeKind.Slice ? next.BoundType : next.BoundType?.Components[0]) is { } slice:
+            case PathStep.SliceElement when (this.CollectionBelowLayers(next, next.BoundType) ?? next.BoundType) is { } slice:
                 return this.Dereferenced(slice);
             case PathStep.Receiver when source.BoundSymbol is { } receiver:
                 return new(false, this.ReceiverOrigin(receiver));

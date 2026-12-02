@@ -139,7 +139,7 @@ internal partial struct HirTables
     /// R5-M195): its plan row's Mode, which Binding writes where BindBinary's one destination check admitted the write
     /// (Binding.SetUndecidedPlacement), read with the write's final facts (Binding.Undecided), so a failure recorded after its binding is
     /// read too. Such an <c>=</c> keeps its write and places its Right, published as the Error (Binding.MisfitWrite); such an update
-    /// (SPEC 13.7.2; DECISIONS R7-M&lt;m&gt;) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
+    /// (SPEC 13.7.2; DECISIONS R7-M190) keeps its CompoundAssign and places a computed value derived from its rest (MirBuilder.Update).
     /// Either is a failure fact (Binding.FailureFact).</summary>
     /// <param name="node">A node.</param>
     /// <returns>Whether it is such a write.</returns>
