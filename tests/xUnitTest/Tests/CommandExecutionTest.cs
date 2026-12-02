@@ -485,7 +485,8 @@ public sealed class CommandExecutionTest : IDisposable
         // fails before its work as its input error (CommandExecution), toolchain verify included: each occurrence's text on the console
         // (standard error), nothing on standard output (check --Format json writes no document), no file written, exit 1. The reader
         // reads an option word after -- (an input word: no Kimi command forwards arguments after it, run takes no program arguments,
-        // IMPL 20.3; the owner's O-526), and the parser hands on nothing after an unenclosed | (it parses the first command only).
+        // IMPL 20.3; the owner's O-526), and the parser hands on nothing after a | word (a word like any other, O-627 (a): dev's ending
+        // stays until PLAN G1706).
         [Theory]
         [InlineData("build <lib> --ToolchainRoot C:\\tc", "--ToolchainRoot")]
         [InlineData("toolchain verify --ToolchainRoot x", "--ToolchainRoot")]
@@ -513,7 +514,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line.Replace("<lib>", Path.Combine(folder, "Lib.kimiproj"), StringComparison.Ordinal), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line.Replace("<lib>", Path.Combine(folder, "Lib.kimiproj"), StringComparison.Ordinal)), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -543,7 +544,7 @@ public sealed class CommandExecutionTest : IDisposable
             var report = Path.Combine(this.directory, "verify report.json");
             var product = TataraCommandTest.Unit(new());
             Environment.ExitCode = 0;
-            await product.Execute($"toolchain verify --Report \"{report}\"", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            await product.Execute(["toolchain", "verify", "--Report", report], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             var exit = Environment.ExitCode;
             Environment.ExitCode = 0;
             Assert.Equal(0, exit);
@@ -572,7 +573,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute($"test {Path.Combine(folder, "Lib.kimiproj")} {options}", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(["test", Path.Combine(folder, "Lib.kimiproj"), .. TataraCommand.Words(options)], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -606,7 +607,8 @@ public sealed class CommandExecutionTest : IDisposable
         // rows, repeated, without its value or with a value outside its listed set) is reported on the console (standard error) where it
         // is read: by every other command each, before its work (1), by test its first (2); --filter takes no option word as its value;
         // the default command and tatara take no option; a word of dashes alone is an input and an option after it is read; a quoted
-        // option word is an option (the parser hands it on unwrapped); command names ignore case (the Middle's R4). Every word after a
+        // option word is an option (a line's words unquote it, TataraCommand.Words, as the C runtime does a shell's); command names
+        // ignore case (the Middle's R4). Every word after a
         // command's name is its reader's (R9-M20): --help is an option no command takes, help an input, which the synopsis takes or
         // reports (IMPL 20.3, 20.3.1).
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
@@ -665,7 +667,7 @@ public sealed class CommandExecutionTest : IDisposable
                 Environment.ExitCode = 0;
                 line = line.Replace("<lib>", project, StringComparison.Ordinal).Replace("<win>", TargetProfile.Windows.Target, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
                 text = text.Replace("<version>", Arc.VersionHelper.VersionString, StringComparison.Ordinal);
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -712,7 +714,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -756,7 +758,7 @@ public sealed class CommandExecutionTest : IDisposable
             {
                 Environment.ExitCode = 0;
                 line = line.Replace("<hello>", hello, StringComparison.Ordinal).Replace("<dir>", this.directory, StringComparison.Ordinal);
-                await unit.Execute(line, unit.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await unit.Execute(TataraCommand.Words(line), unit.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -1123,7 +1125,7 @@ public sealed class CommandExecutionTest : IDisposable
 
                 Environment.ExitCode = 0;
                 line = line.Replace("<root>", this.directory, StringComparison.Ordinal).Replace("<D800>", "\uD800", StringComparison.Ordinal);
-                await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -1163,7 +1165,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute(line.Replace("<input>", project, StringComparison.Ordinal), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(TataraCommand.Words(line.Replace("<input>", project, StringComparison.Ordinal)), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {
@@ -1401,7 +1403,7 @@ public sealed class CommandExecutionTest : IDisposable
             try
             {
                 Environment.ExitCode = 0;
-                await product.Execute($"test --list --format json \"{input}\"", product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+                await product.Execute(["test", "--list", "--format", "json", input], product.Context.ServiceProvider, TestContext.Current.CancellationToken);
             }
             finally
             {

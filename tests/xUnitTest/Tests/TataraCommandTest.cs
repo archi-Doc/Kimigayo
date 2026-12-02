@@ -24,13 +24,13 @@ public sealed class TataraCommandTest : IDisposable
 
     public void Dispose() => Directory.Delete(this.directory, true);
 
-    // The gate's rows (§2.1): an empty line does nothing; an unknown first word, exit with an argument and an unenclosed '|' are that
+    // The gate's rows (§2.1): an empty line does nothing; an unknown first word, exit with an argument and a '|' word are that
     // line's error and the session continues; build in another case is build; a quoted path with a space is one argument; exit ends.
     [Theory]
     [InlineData("\n\n", 0, null)]
     [InlineData("frob x\n", 1, "Unknown command 'frob'. A kimi tatara line is build, run or exit.")]
     [InlineData("exit now\n", 1, "Use exit without arguments.")]
-    [InlineData("build Lib/Lib.kimiproj | build Lib/Lib.kimiproj\n", 1, "A line takes no unenclosed '|'")]
+    [InlineData("build Lib/Lib.kimiproj | build Lib/Lib.kimiproj\n", 1, "A line takes no '|' word")]
     [InlineData("BUILD Lib/Lib.kimiproj\n", 0, "Project: Lib (Lib.kimiproj)")]
     [InlineData("build \"With space/Lib.kimiproj\"\n", 0, "Project: Lib (Lib.kimiproj)")]
     public async Task ALineIsGatedByItsFirstWord(string lines, int exit, string? expected)
@@ -46,6 +46,35 @@ public sealed class TataraCommandTest : IDisposable
 
         Assert.Equal(exit != 0, text.Contains("Exit code: 1", StringComparison.Ordinal));
         Assert.Equal(lines.Contains("BUILD", StringComparison.Ordinal) || lines.Contains("With space", StringComparison.Ordinal) ? 2 : 1, Count(text, "Project: Lib (Lib.kimiproj)"));
+    }
+
+    // A line's words are a command line's (PLAN G1603; DECISIONS T-M69): Words reads a line as the C runtime reads the arguments after
+    // a program's name, the rule JobProcess writes a child's words by, so a line reads as kimi <line>: a space or a tab outside quotes
+    // ends a word; ',', braces, an apostrophe and '|' are a word's characters; a backslash is itself unless a run of them precedes a
+    // quote (2n: n, and the quote quotes; 2n+1: n and a quote); two quotes inside quotes are one quote; "" is an empty word.
+    [Theory]
+    [InlineData(" \t")]
+    [InlineData("build C:\\p,1\\a{b}\\it's\\x\\'q", "build", "C:\\p,1\\a{b}\\it's\\x\\'q")]
+    [InlineData("build \"With space/Lib.kimiproj\"", "build", "With space/Lib.kimiproj")]
+    [InlineData(" \tbuild  a\t", "build", "a")]
+    [InlineData("a\\\"b", "a\"b")]
+    [InlineData("\"a\\\\\" b", "a\\", "b")]
+    [InlineData("a\\\\b", "a\\\\b")]
+    [InlineData("\"a\"\"b\"", "a\"b")]
+    [InlineData("\"a\"\"b c\"", "a\"b c")]
+    [InlineData("x \"\"", "x", "")]
+    [InlineData("'a b'", "'a", "b'")]
+    [InlineData("a|b | c \"|\"", "a|b", "|", "c", "|")]
+    public void ALinesWordsAreACommandLinesWords(string line, params string[] words) => Assert.Equal(words, TataraCommand.Words(line));
+
+    // A line's path is one word (PLAN G1603): a path holding ',' reaches build whole, as kimi build p,1/Lib.kimiproj gives it.
+    [Fact]
+    public async Task ALinesPathIsOneWord()
+    {
+        this.Library("p,1");
+        var (code, text, _) = await this.Session("build p,1/Lib.kimiproj\n");
+        Assert.Equal(0, code);
+        Assert.Equal(1, Count(text, "Project: Lib (Lib.kimiproj)"));
     }
 
     // A line above the limit (32,767 code units, a command line's) is refused before every other rule, not cut, exit padded with
@@ -97,7 +126,7 @@ public sealed class TataraCommandTest : IDisposable
         try
         {
             Environment.ExitCode = 0;
-            await product.Execute(line, product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
         }
         finally
         {

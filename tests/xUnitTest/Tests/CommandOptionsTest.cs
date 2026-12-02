@@ -153,11 +153,11 @@ public class CommandOptionsTest
         Assert.All(named, x => Assert.True(x.IsCommandGroup, x.CommandName));
     }
 
-    // The words the parser hands a command for the line (CommandUnit's options: split, and a quoted word unwrapped).
+    // The words the parser hands a command for the line's words (TataraCommand.Words): each unchanged.
     private static string[] Words(string line)
     {
         var parser = new SimpleParser([typeof(ProbeCommand)], SimpleParserOptions.Standard with { RejectUnknownOptionNames = false, SuppressConsoleOutput = true });
-        Assert.True(parser.Parse("probe " + line));
+        Assert.True(parser.Parse(["probe", .. TataraCommand.Words(line)]));
         return parser.CurrentCommand!.OptionSet.RemainingArguments!;
     }
 
