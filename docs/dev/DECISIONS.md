@@ -33435,6 +33435,8 @@ Closure row of `MirCases.Branch`).
     - Amended by R7-M199 (PLAN G1691): a case target's per-case outer Origin lives within the Origin the case Borrow takes; FitsResult fits it to SlotOrigin (a class 1 before: owed-rv-esc2l).
     - `HoldsTargetOmission` (renamed from `HoldsTargetStandIn`) is the domain of three readers below the target's outer layer:
       the pointer step, the case-selecting routes' guard and the result survey (`IndependentTargetType`).
+      Amended by R7-M211: also the general path's NamesOperand call and its guard; the typed borrow arm's case guard reads
+      OmissionDecides, so it records only an omission that decides the verdict (pc1r1 is the case route's `TypeMismatch_Kd`).
     - In a local, the survey therefore gives no evidence where a Local variable lies below a target's outer layer: in a typed
       borrow's V, in a pointer's pointee or in another target's inner layer. A target without one keeps its evidence.
   - **Identity test.** A typed borrow `@ref/V` or `@uniq/V` asks NamesOperand for every V. A decided V takes its omissions from
@@ -33483,6 +33485,9 @@ Closure row of `MirCases.Branch`).
       join cannot reach (PLAN G1596).
     - BindCaseAdaptation taking the operand's omission: the outer Origin is the operation's, and a per-case NamesOperand would be
       a second identity mechanism (G203 (1)).
+      Amended by R7-M211: AgreeingCase enumerates the cases the case route judges (its binder, scope and SemanticsOrder) and
+      compares by SameStructure, Select's comparison, so it is no second identity; NamesOperand and BindCaseAdaptation stay as
+      ruled here.
     - An omission-kind flag read by the guards only.
     - The decided `TypeMismatch_Kd` before the case route, or its guard skipping on false: where V lacks the slot's pair layer,
       NamesOperand's false is no case's answer (d4oo, valid, is accepted per case; pc1o's stand-in would reach
@@ -34932,6 +34937,96 @@ Closure row of `MirCases.Branch`).
       approval through K); R7-M213 states it.)
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
+- **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
+  initializer's target reads AdaptationTarget** (2026-12-03; Back, Binding; R7-P9 U8, PLAN G203 (1) case targets and (3); Major, an
+  acceptance mover; the Middle's A5 consent <id>) SPEC 8.14, 8.15.2, 13.5.1, 13.5.6, 15.4.2.
+  - **The table.** NamesOperand (with TakeOmissions) is the one rule for a conversion target's omitted Origin, with a row per target
+    kind:
+    - a pointer `raw/U` compares U with the operand's pointee (unchanged; a difference is a reinterpretation, 5.4);
+    - a typed borrow `ref/V` or `uniq/V` compares V with the stored Type (R7-M176);
+    - every other target compares itself with the operand after the value read, in the general path before the case route. A
+      case target `s/U` compares U, since each case is the operation's layer over U (8.14; its outer Origin stays the operation's,
+      IsOperationOrigin). An undecided pair is the general path's located `Unsupported_Kd` (G203 (4)). It arises only where no
+      selector layer differs: a one-sided selector layer answers false at that layer, and the take comes from AgreeingCase's
+      complete Type.
+    - An object target (`obj`, `rc`, `arc`, `objref`, `objuniq`) has no row yet. `TakesOperandOrigins` excludes it, so the
+      AdaptationTarget row keeps its located `Unsupported_Kd` and the router its definition-proof rule for it (PLAN G203 (1)'s object
+      row).
+  - **Per case (8.15.2), at the selector layer only.** Where the case route's selector layer (`TryAdaptationSelector`) is on the
+    operand or stored Type alone, the target is compared with the one admitted case whose complete Type (`CaseType`) agrees with it
+    by `SameStructure`, selection's own comparison (`AgreeingCase`). It enumerates the binder, scope and SemanticsOrder that
+    BindCaseAdaptation's CheckAdaptationRows judges. Each case adds a distinct layer or none over the direct target, so at most one
+    agrees. TakeOmissions' rule is unchanged: it walks layer by layer (SameExceptOrigins is one layer) and consults no selector.
+    - NamesOperand stays one comparison. BindCaseAdaptation takes nothing and judges the taken target per case: pc1's and pc1r's
+      `TypeMismatch_Kd` is its None arm at the conversion.
+  - **StaticStorage.** `TypeContext` maps a static initializer's conversion target, like Explicit and InstanceStorage, to
+    AdaptationTarget. StaticStorage's `static` default no longer applies to it. An object target's omission there is the row's
+    located `Unsupported_Kd`, as in every other context (sobj; F's Binding read C1, B's ruling: dev's acceptance was a narrow subset).
+  - **The guards.** The general path has one guard after its taking, its case route's included (it replaces the selector-only
+    guard), and its own undecided arm. The typed borrow arm's case guard reads the same OmissionDecides (its second site, a
+    selecting conversion; B's ruling 3 on design Revision 4), so a case without an operation there is the case route's
+    `TypeMismatch_Kd` too (pc1r1, c3).
+    - The general path's guard records a left omission only where it decides the verdict and the route judging the conversion
+      takes none (`OmissionDecides`, one read of `Cases`): every resolved case's complete pair (CaseType) has an operation by
+      `ExplicitAdaptationPlan.Select`, the row CheckAdaptationRows reads (Origins aside), and some case's complete target still
+      holds the omission; and either the conversion selects, since the case route judges at its selector layer and takes nothing,
+      or the Types differ as written (SameStructure), which the general path judges as written (G1725's domain). A case without an
+      operation keeps its route's `TypeMismatch_Kd` (n2r, n2ro, n2r2, n2mr, npo), and an omission no case holds decides nothing
+      (n2, n2b accepted). The written difference gates only the general arm: n2m and n2mi agree as written.
+  - **The case enumeration (a new component).** One decode, `PairBinder.Case` (`BindingModel.cs`, beside Collect and CaseProduct,
+    the Semantics cases component's published entry), gives the one numbering of cases (the last resolved binder advancing fastest,
+    each through its admitted set in SemanticsMask order). One enumeration, `Binding.Cases(node)` with its `ResolvedCases` ref
+    struct (`Binding.PairCases.cs`), yields each case of the resolved pair binders in scope, at most CaseBound, in nested scratch
+    (warm allocation 0). It replaced CaseDigits and NthAdmitted, CaseFact's and AppendCases' decodes, AcquisitionCaseMask's loop and
+    MirCases.Select's decode (behaviour-preserving commit), and the guard reads it. TakeOmissions builds its layers on the same
+    nested scratch (RentTypes, originScratch; commit 1b), so a warm take allocates nothing. Not the same contract, so kept: BareAcquisition
+    and ReborrowedType (extending a given assignment by one binder), CheckAdaptationRows and AgreeingCase (one selector binder),
+    BodyCaseMask and the slot condition (binder bits), MirCases.Views (the inverse encoding; a Q9 candidate).
+    - Elsewhere the general path's own verdict stands. A plain difference keeps its `TypeMismatch_Kd` (mml, mmo, mmx), and a raw
+      layer's Origin fit its Identity, the left omission inferred (rawl, rawx).
+    - The located `Unsupported_Kd` stays at the target in five domains, each with its removal:
+      - an undecided pair: G203 (4);
+      - a target that keeps a pair layer of the selector's own binder below its compared U or V, so AgreeingCase finds no
+        agreeing case while every case has an operation (n2m V, n2mi I, tbv V): G203 (1)'s residue, removed when AgreeingCase
+        compares the case-mapped target (CaseType(target, case)) with the case-mapped operand. A valid program needs no take where
+        no admitted case's complete target holds the omission (n2, n2b: B's ruling on design R2.9 (2));
+      - a pointer form's pointee under a pair layer (ptrp, valid): PLAN G1724;
+      - an omission below a one-sided pair layer under a non-selector layer, where every case agrees (npr V, npt V): PLAN G1725.
+      - a case target whose pair binder admits one Semantics (`AdmittedSemantics(whole, scope).IsSingle()`, SPEC 8.2.3's
+        determined head, which no Type represents): it takes no omission, and the guard records it where every case has an
+        operation (ctv, mctr, ctra, mct, nest V; cti I; n2r, n2r2 keep the route's `TypeMismatch_Kd`). Its result `s/U` would
+        meet the head at a fit or a call as a Language error on a valid program (G1008). Removed when PLAN G1696 or G1008 lands.
+        npo (I) gets the general path's `TypeMismatch_Kd`, since its owner case disagrees.
+    - Every other target omission, in a local or not, keeps the general path's verdict.
+  - **Rejected:**
+    - SuppliesOrigin for every target with the row's Unsupported arm deleted. An object target's stand-in would reach
+      BindObjectAdaptation untaken, since creation's `rc/V` differs from the operand at the top layer, and become an unchecked result
+      Origin.
+    - A per-case NamesOperand: a second identity mechanism (R7-M176).
+    - Taking the operand's omission in BindCaseAdaptation (R7-M176).
+    - AgreeingCase with its own comparison: a one-layer test lets a wrong case agree (pc1r took the owner case, pc1r1 the ref
+      case; U8's review C1), and a recursive one would be a second walk beside SameStructure.
+    - A per-case taking at every pair layer inside TakeOmissions: the case route selects only at the top layer, so a nested layer
+      would be taken by a case no rule judges (U8's review C2).
+    - NamesOperand on a whole case target `s/U`: its outer Origin is the operation's open stand-in, a local region, so the pair is
+      undecided for a mirrored target (mct, mcti).
+    - Removing the guards before their domains' rows close.
+    - A guard on every omission TakeOmissions leaves (design Revision 1). It recorded a plain difference and a raw layer's fit,
+      newly rejecting rawl and replacing mml's and mmo's `TypeMismatch_Kd` in locals (F's P9-F12 B1).
+    - `ContainsPairLayer` as the guard's domain. A pair layer beside a plain difference or a raw fit (mxp, mxr) would lose its
+      verdict.
+    - A guard reading "an omission left" in a selecting conversion (design Revision 2): it rejected n2 and n2b, whose omission no
+      case holds (regression 1).
+    - A case loop per reader (Revision 2's AgreesOnlyPerCase beside AcquisitionCaseMask's): one more copy of the case enumeration.
+    - SameStructure of each case's complete pair as the guard's per-case verdict, with a selecting conversion guarded wherever a case
+      holds the omission (design Revision 3): a case without an operation lost its route's `TypeMismatch_Kd` to the limit (n2r,
+      regression 3). Select's verdict is the route's own.
+  - Supersedes R7-M147's rejection "Mapping StaticStorage" and amends R7-M176's per-case rejection (lines below).
+
+## DECISIONS: R7-M147, superseding line
+
+Anchor (dev, once): `    - Mapping StaticStorage (s3 and s4c would move).`
+Replace with:
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -35474,6 +35569,8 @@ Closure row of `MirCases.Branch`).
     conversion. The outer layer's own Origin is the operation's (13.5.1; a Borrow's new Loan, 13.5.6), which only the conversion's
     binding forms (SuppressOuter, `IsBorrowTarget`); outside a local the result survey takes no Type from such a target
     (`IndependentTargetType`), as dev's `MissingOriginBinding_Kd` target gave none.
+    - Amended by R7-M211: StaticStorage maps to the row too, and below the outer layer every target but an object form's
+      takes the open stand-in, which NamesOperand's table completes; an object target's stays the located `Unsupported_Kd`.
   - **NamesOperand** reads both Types at the use (`RegionValuesAt`, R8-M56), compares each layer as `BoundType.SameExceptOrigins`
     does (a raw layer's Origin exactly, BU-24; the judge's SameStructure) and each borrow-role Origin with the operand's:
     - identical: the same;
@@ -35505,7 +35602,8 @@ Closure row of `MirCases.Branch`).
     - Written Origins compared as written, not as read at the use (l2 a TypeMismatch, l1 accepted).
     - FillOpenOrigins, which by contract takes no Inference atom.
     - A Local-owner reuse, or a flag on Explicit (a mode).
-    - Mapping StaticStorage (s3 and s4c would move).
+    - Mapping StaticStorage (s3 and s4c would move). Superseded by R7-M211: with every non-object target taking the operand's
+      Origins, s3 and s4c stay accepted.
     - **A list of operand kinds** (`let` and parameters): a shape allowlist that misses decided forms such as equality-fixed `var`s
       (BU-262).
     - **A fourth identity case** (the `var` region after the `let` value and the written Origin). Q13 says a rule broken twice is not
