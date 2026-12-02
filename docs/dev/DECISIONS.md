@@ -17267,6 +17267,9 @@ its close)
     - Amended by R7-P11d-1 (2026-12-03, Back; c26a57d05f): a pinned requirement call's group is its pin's
       (`CallTarget.Requirements`, R7-M210), owned by its plan, so the family is a member access's again and
       `BindSelectedRequirement` no longer writes it; the library pass's groups released at the freeze are 30 again.
+    - Amended by R7-P11d-3a (2026-12-03, Back; 808f273a73): `propertyUpdateStorage` is deleted (no reader), and
+      `propertyUpdateInputs` is a Work family of `BoundType?`, a property update's destination Type written by
+      BindPropertyUpdate and read by the update's fit in the same pass, released at the freeze.
     - **`EnsurePassNode` stays for good** (B's B2a-2 ruling 5 and B2b ruling 8, the Front's C1 and C2 on C-403): its staged
       removal (ruling O3, B's ruling 2 of 2026-11-19, PLAN G1070, now closed) is withdrawn, since the frozen base never holds its
       five readers' families' library rows. By class: for a **released** family (`receiverOperations`:
@@ -34928,8 +34931,8 @@ Closure row of `MirCases.Branch`).
     subject or location; a write's failure stays located at its written value (a call pinned to Utf8Writer's
     write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
   - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
-    constructor (P11d-2); EvaluatedKoto and
-    FormattingKoto's operand operations by R7-M213 (P11d-3).
+    constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R7-M214.
   - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
     callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
   - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
@@ -34943,7 +34946,7 @@ Closure row of `MirCases.Branch`).
       the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
       formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
       P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
-      approval through K); R7-M213 states it.)
+      approval through K); R7-M214 states it.)
     - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
     - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
 - **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
@@ -35078,6 +35081,24 @@ Replace with:
     sources of differing reference layers (a second fix for the one missing step-2 fact: Revision 1 kept J
     beside literals only, and t03 and e16, whose sources differ in reference layers, then gave `InternalInvariant_Kd`); clearing J only where a part awaits its call (`AwaitsCall` is recorded after the survey, and only where
     J is already null); a value-read loop of its own after `SelectCommonType` (a second copy of `BindWaitedSources`' late adaptation).
+- **R7-M213 A prepared operand is its call's published argument position, which its consumer supplies (R7-P11d-3a, R5-M9, I4)**
+  (2026-12-03, Back with the Middle's read; design `artifacts/units/r7p11/design-p11d-3a.md`)
+  - A creator's prepared operand (a range key's length of the receiver the selection evaluated, an update setter's computed value, an
+    owning interpolation's heap, adapter and write storage operand) is the argument at its call's prepared position,
+    `CallPlan.Evaluated`, which Binding fixes where it creates the call. MIR's call builder takes it from the expansion by that
+    position (`prepared`, one per call, located at the call's node); a missing, extra or out-of-range one is a located
+    InternalInvariant_Kd without recovery. HasFacts exempts that position from having a Source. A written operand stays given by its
+    node. `ExpansionPlan.Evaluated` is removed.
+  - An update setter's prepared operation has no Source (SPEC 13.7.1: the value has no syntax); which setter is prepared is the use's
+    published write role (IsWriteTarget), and its judgment covers the parts after the prepared position.
+  - The setter's synthesized input and the update's storage receiver row (`EvaluatedKoto`, `propertyUpdateStorage`) are deleted. Two
+    kinds of prepared operand keep a node until R7-M214 (R9's ArgumentPart, or (S)-op in R7): a range key's receiver, and
+    FormattingKoto's operands, of which an owning interpolation's are given by position and `$tryWrite`'s writer stays a located node
+    at Evaluated -1, the last node-keyed prepared operand.
+  - **Reason:** R5-M9; I4 already publishes the position for expansions; one key per meaning (a position for a prepared operand, a
+    node for a written one).
+  - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
+    `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -39492,6 +39513,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Superseded in part by R9-M20 (2026-12-01): the clause "a help request runs no command and lists no options (PLAN G1367)":
     a help request at the command word lists each command's options (`KimiOptions.Usage`); after a command's name, `help` and
     `--help` are its reader's. `KimiOptions` also owns the `Commands` table and the input rule.
+  - Superseded in part by R9-M29 (2026-12-03): the clause "`TestOptions.Validate` raises the first (exit 2)":
+    `TestOptions.Validate` reports each invalid option and `test` returns 2 (O-623 (a)), as every other command reports each
+    (PLAN G1649).
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -39661,22 +39685,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `CheckServiceTest.APreparedUnitReadsItsProjectsLoadedConfiguration` (fail-before by assertion).
 - **R9-M19 A settings map's entries are read alone (PLAN G1606)** (Middle, 2026-12-01; Major; amends R9-M15's value read and
   construction; under SPEC 23.1.2 and IMPL 20.2; design review REVISE, then ACCEPT)
-  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items)` (ProjectFile.cs). A leaf is an element as
-    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header
-    and each item, a node's items recursively; the file is the root list. The value read of one element is the same writer over its
+  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items, bool Array)` (ProjectFile.cs; `Array` added by R9-M29). A leaf is an element as
+    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header and each item, a node's items recursively under the node's own header (map or array, R9-M29); the file is the root list. The value read of one element is the same writer over its
     path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
-  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by
-    `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and
-    each of their targets). A nil, a value read whole (Test, the array settings, every scalar), a NativeLibraries record array, a
-    repeated target and a header that fails are leaves.
-  - Rule: a leaf with a note fails; a node never fails. `Keep` leaves out every occurrence of a failed name, at every level: a
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil, a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
+  - Rule: an element fails when its key repeats or, as a leaf, its value adds a note (amended by R9-M29: a node fails by its key's repeat). `Keep` leaves out every occurrence of a failed name, at every level: a
     repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
     setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
     note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
     ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
     path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
-    target entries must be mappings."). A note inside
-    a record array fails its target, no longer the whole NativeLibraries.
+    target entries must be mappings."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
   - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
     for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
     (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
@@ -39996,6 +40015,38 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     option table (a column for one row, and `Usage` would disagree with `Read`); an IMPL revision listing `--Native` (IMPL already
     names it; a synopsis states inputs only); words only, `--help`, `--version` and `version` as errors (O-625 (b): needs a
     SimpleCommandLine switch no published version has).
+- **R9-M29 Every independent `test` option failure, every array element and every repeated setting is read and reported (PLAN
+  G1649, G1642, G1643)** (Middle, 2026-12-03; Major; under SPEC 23.1.2, IMPL 20.2, 20.6.2 and 20.3 as revised by the owner's
+  O-623 (a); amends R9-M19 and supersedes T-M15's consequence (5); design `artifacts\units\r9-g1649\design.md`)
+  - `test`'s options: `TestOptions.Validate` is the one collector. It throws one `CommandInputException` (R9-M21) holding the
+    reader's errors in argument order, then its own checks in order, each once: the input count, the conflict, each numeric option
+    that does not read (the `Numbers` whitelist, in the option table's order), `TestSettings.Validate`'s failures over the options,
+    `--results-dir`. `Number` reads an invalid value as its fallback, as construction reads a failed element as its default:
+    `Validate` has reported it and no reader runs before `Validate` succeeds; it reads only `Numbers` names (a `Debug.Assert`).
+    `Settings` is the merge only: the project's `Test` is validated in preparation and every rule reads one field, so the merge of
+    two validated parts cannot fail.
+  - The walk's element (amends R9-M19): every element of a container passes one sequence: its key (an array element has none), its
+    repeat against the container's own name set (one set per occurrence: per map setting, per native setting's targets, per target's
+    names; at the top level one check at the key for every setting, "Duplicate {key} setting."), its value by the position's shape
+    (`IsArraySetting`: Targets, KotonohaArray, PackageSources, TestSources, Alias, decided by the member's type), then the value read
+    of a leaf over its path, gated on the value's own notes only. An array setting or a NativeLibraries target's record array whose
+    header is an array is a node of elements; a repeated setting's or target's value is walked as a first occurrence's.
+    `Kept(Range Raw, List<Kept>? Items, bool Array)`: a node writes its header kind (the position's shape, never the header as read,
+    so `Dependencies={}` still writes a map); an array item is its value.
+  - Rule: an element fails when its key repeats or, as a leaf, its value adds a note. `Keep` leaves out every occurrence of a failed
+    name; an element without a name (an array element, a packaged record) is left out alone; a self-targeted record's name is its
+    `Name`, the key its target's dictionary reads, so a repeated record Name leaves out every occurrence (R1). A removed setting's
+    note is a value note: it fails the element and blocks its value read, as before. Notes: "Duplicate {key} setting." for every
+    top-level repeat (Test's "Repeated Test settings record." goes), `IllTyped("{setting} element {k}")`, `IllTyped("{position}
+    record {k}")`, 1-based; a walk's duplicate note precedes its value's notes (R3).
+  - Rejected: a `Number` kind in `KimiOptions`' table; collecting in `TestCommand`; the setting's shape read from its value; a node
+    only where a load rule reads the array; one array loop with a flag for both kinds; leaving out only a repeated record; a
+    six-setting repeat list at the key (a shape allowlist and a second rule for Test, R2).
+  - Tests: `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage` (t1-t5 and the order row) and `ValidOptionsAreRead`;
+    `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` rows a1-a6, r1, r2, d1-d8, a repeated
+    native setting's exact row and the moved rows :175, :176; `CommandExecutionTest+ConsoleTests.AnOptionIsReadByTheOneTable`
+    rows :566 and :570 and `ARemovedOptionIsAnInvalidTestOption` (a word after an invalid option is an input: the input count is
+    its own error).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -40573,8 +40624,9 @@ current plan's prefix (R7-M* during R7).
   - **Accepted consequences (T's ruling (A)):** (1) superseded by G1251 under R9-M13: `lsp` now reports removed options; (2) a help
     request (`kimi help ...`, `kimi build help ...`) runs no command and reports none; (3) a quoted `"--ToolchainRoot"` is reported:
     the parser hands the command the word unwrapped; (4) a line whose other option fails to parse (`--Target --ToolchainRoot`) shows
-    only the parser's error, since it runs no command; (5) `test` reports its first invalid option, as for every `test` option error
-    (`TestOptions` throws at the first).
+    only the parser's error, since it runs no command; (5) superseded by R9-M29 (the owner's O-623 (a)): `test` reports each
+    invalid option; the reason, `TestOptions` throwing at the first, no longer holds since R9-M21's `CommandInputException` carries
+    several messages.
   - **N4-4:** `toolchain.ps1`'s `Resolve-KimiToolchainRoot` reads no `KIMI_TOOLCHAIN_ROOT` and throws while it is set
     ("KIMI_TOOLCHAIN_ROOT was removed: unset it (the scripts take -ToolchainRoot <directory>)."), with or without `-ToolchainRoot`: a
     permanent statement of a removed input, so a shell that still sets it never has setup write a worktree's junction to the shared
