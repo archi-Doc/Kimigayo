@@ -2245,10 +2245,10 @@ public sealed partial class RetentionTest
     // `iterateUniq`, UniqSlice `sliceUniq` after Array's and `indexUniq`, ResolvedRange `iterateUniq`, whose contract has no row) and the
     // fixed array's (`sliceUniq`, `iterateUniq`, `tryGetPairUniq`). None where the receiver is no exclusive borrow (Array `slice`, a
     // shared one; `intoIterator`, by value, though its elements' pointees are a store) or the callee no such operation (SliceIterator's
-    // `next`). Fail-before: no row prints it. A `sliceUniq` receiver holds its raw elements past its exclusive borrow, a raw source whose
-    // chain the result's stated raw layer keeps (DECISIONS BU-66, A2; before `0 Value`). An iterator holds its raw elements only lent (a
-    // Slice's elements; UniqRemainder's `raw/E during source` and Loan), so `iterateUniq`'s result is not untied (SPEC 15.6.4; its Type
-    // argument has no Places, PLAN G935's untied trace).
+    // `next`). Fail-before: no row prints it. A `sliceUniq` receiver holds its raw elements past its exclusive borrow; the result's raw
+    // layer states no Origin, so it keeps the receiver's Value only (the rows below). An iterator holds its raw elements only lent (a
+    // Slice's elements; UniqRemainder's `raw/E` and Loan), so `iterateUniq`'s result is not untied (SPEC 15.6.4; its Type argument has
+    // no Places, PLAN G935's untied trace).
     // S2-h4 (raw-c B1b): a raw layer stating no Origin or `static`, in a result or in storage a call writes, unties nothing.
     [Theory]
     [InlineData("var a: Array<ref/i32> = []\nvar x = 1\na.append(x@ref)\n", "append", "store 0: own {0 Content, 1 Value}, reached {}, referent store 0")]
@@ -2263,20 +2263,25 @@ public sealed partial class RetentionTest
         "let a: Array<raw/u8> = [null]\nvar s = a.slice()\nlet it = s.iterateUniq()\n",
         "iterateUniq",
         "result {0 Content}, store 0: own {0 Content}, reached {}, referent store 0")]
+    // RC-F70, S2-h2 (raw-c L1b-u; before `0 Value Chain`): `UniqSlice.storage` states no Origin, so the result retains nothing past
+    // its `raw/u8` elements; the array's Loan stays through `UniqSlice.loan`.
     [InlineData(
         "var a: Array<raw/u8> = [null]\nvar s = a.sliceUniq()\nlet t = s.sliceUniq()\n",
         "sliceUniq",
-        "result {0 Value Chain}, referent store 0 | result {0 Value Chain}, store 0: own {0 Content}, reached {}, referent store 0")]
+        "result {0 Value}, referent store 0 | result {0 Value}, store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData(
         "var a: Array<raw/u8> = [null]\nvar s = a.sliceUniq()\nlet t = s.indexUniq(0)\n",
         "indexUniq",
         "result {0 Value}, store 0: own {0 Content}, reached {}, referent store 0")]
     [InlineData("var r = (0..2).resolve(5)\nlet it = r.iterateUniq()\n", "iterateUniq", "referent store 0")]
-    [InlineData("var f: [2 of raw/u8] = [null, null]\nlet s = f.sliceUniq()\n", "sliceUniq", "result {0 Value Chain}, referent store 0")]
+    // RC-F70, S2-h2 (raw-c L1b-u; before `0 Value Chain`): as above, through `UniqSlice.storage` and `UniqSlice.loan`.
+    [InlineData("var f: [2 of raw/u8] = [null, null]\nlet s = f.sliceUniq()\n", "sliceUniq", "result {0 Value}, referent store 0")]
+    // RC-F70, S2-h2 (raw-c L1b-u; before `0 Value Chain`): `UniqRemainder.storage` (`ArrayUniqIterator.state`) states no Origin, so
+    // the result retains nothing past its `raw/u8` elements; the array's Loan stays through `UniqRemainder.loan`.
     [InlineData(
         "var f: [2 of raw/u8] = [null, null]\nfor _ in f@uniq => _ = 0\n",
         "iterateUniq",
-        "result {0 Value Chain}, referent store 0")]
+        "result {0 Value}, referent store 0")]
     [InlineData(
         "var f: [2 of raw/u8] = [null, null]\nlet p = f.tryGetPairUniq(first: 0, second: 1)\n",
         "tryGetPairUniq",
