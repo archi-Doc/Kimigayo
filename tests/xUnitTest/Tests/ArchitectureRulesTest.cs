@@ -28,7 +28,7 @@ public class ArchitectureRulesTest
         "Binding/Binding.DiagnosticTypes.cs=1;Binding/Binding.LocalRegions.Types.cs=2;" +
         "Binding/Binding.OriginDeclarations.cs=1;Binding/Binding.OriginInheritance.cs=4;Binding/Binding.OriginSummaries.cs=2;" +
         "Binding/Binding.PlaceAuthority.Raw.cs=1;" +
-        "Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=3;Binding/Binding.RawOrigins.cs=3;" +
+        "Binding/Binding.RawOrigins.Holder.cs=3;Binding/Binding.RawOrigins.Steps.cs=2;Binding/Binding.RawOrigins.cs=3;" +
         "Binding/Binding.Storage.cs=3;Binding/Binding.TypeOrigins.cs=3;" +
         "Binding/Binding.TypeRelations.Origins.cs=5;Binding/Binding.TypeRelations.cs=2;" +
         "Binding/TyCtxt.Raw.cs=1;Binding/TyCtxt.Substitutions.cs=2;Binding/TyCtxt.cs=4";
@@ -564,8 +564,7 @@ public class ArchitectureRulesTest
     // G160-1 gives its raw arm (Storage, TypeRelations, OriginDeclarations, LocalRegions.Types, TypeRelations.Origins), a closure instance's
     // context change, which passes the raw role on, or an array literal's formation, never a raw layer. The raw role (BoundType.RawOrigin,
     // a Pointer that states one) is read and written only at its named sites; review checks the Intern calls whose Semantics is a variable.
-    // Mir/ has none: A5 reads a raw layer's step only through TyCtxt.Holdings and OwnLayers, a stored layer's from its declaration
-    // (design-final §15), and its members only through TyCtxt.RawMembers and TyCtxt.LayerMembers, never its Origin.
+    // Mir/ has none: A5 reads a raw layer's step only through TyCtxt.Holdings and OwnLayers, never its Origin.
     [Theory]
     [InlineData("Self-rebuilds of a Type", "src/Kimi/Compiler", SelfRebuild, SelfRebuildSites)]
     [InlineData("Reads and writes of the raw Origin role", "src/Kimi/Compiler", RawOriginRole, RawOriginRoleSites)]

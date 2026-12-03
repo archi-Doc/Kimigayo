@@ -6,8 +6,9 @@ using Xunit;
 
 namespace XunitTest;
 
-// C-189: the Binding facts A5's pun rule reads (the Middle's G667b), for the Middle's named programs and the design reviews' forms
-// (Q1-Q7), and C-211's leading step (the Middle's G667c). Fail-before: PlaceKey, Select, SameStructure, NoStore and Leading do not exist.
+// C-189: the Binding facts the Middle's G667b gave A5 (W's keys and designation judge since A4 deleted the pun rule, DECISIONS R7-M217),
+// for the Middle's named programs and the design reviews' forms (Q1-Q7). Fail-before: PlaceKey, Select, SameStructure and NoStore do not
+// exist.
 public sealed partial class TyCtxtTest
 {
     // pOver (I): the pun target's own layers with their step and pointee (a raw layer states no Origin but the owning mark, S1-h44).
@@ -89,89 +90,6 @@ public sealed partial class TyCtxtTest
         var into = new List<OwnLayer>();
         Assert.True(c.Types.OwnLayers(key, [], into));
         Assert.Equal(expected, Describe(into));
-    }
-
-    // C-211 (PLAN G667c): the one step of a Place's leading chain, the part the specification places at the Place's own address: a fixed
-    // array's element at any length (SPEC 4.1: element i at offset i * stride; the step reads no length), a `#Layout("C")` struct's first
-    // Field (IMPL 21.1.2: offset 0); no other Type promises one. Labels from SPEC before output: each step's kind (E: an element, F: a
-    // first Field) and Type, to the chain's end. The first written Field is MIR's Field 0, and they cannot differ: C layout has no base
-    // and one storage fragment (SPEC 6.7.1), a struct has no static Field, and stored Fields keep declaration order (AdtDef.Fields;
-    // a computed property is no stored Field): no row can tell them apart.
-    [Theory]
-    [InlineData("la", "", "E u16")] // A constant length.
-    [InlineData("lz", "", "E u16")] // Length 0.
-    [InlineData("ln", "", "E u16")] // A generic length.
-    [InlineData("lnn", "", "E [N of raw/u8]; E raw/u8")] // A nest of arrays.
-    [InlineData("lc", "", "F u32")]
-    [InlineData("lca", "", "F [2 of CNode]; E CNode; F u32")] // A C struct whose first Field is a fixed array of C structs.
-    [InlineData("lr", "*", "F u32")] // Past a dereference, which the step keeps.
-    [InlineData("lk", "", "")] // A Kimigayo-layout struct.
-    [InlineData("bare", "", "")] // A Tuple.
-    [InlineData("cell", "", "")] // An enum,
-    [InlineData("cell", "0", "")] // and its Case key.
-    [InlineData("h", "", "")] // A raw pointer.
-    [InlineData("oR", "", "F ref/u8")] // G808 (IMPL 21.1.3): a nonnull Option's Some payload is its whole word, at its address (the Some Case, component 0),
-    [InlineData("oU", "", "F uniq/u8")] // for each of IMPL's seven layer kinds;
-    [InlineData("oO", "", "F obj/OBox")]
-    [InlineData("oRc", "", "F rc/OBox")]
-    [InlineData("oA", "", "F arc/OBox")]
-    [InlineData("oOr", "", "F objref/OBox")]
-    [InlineData("oOu", "", "F objuniq/OBox")]
-    [InlineData("cl", "", "F Option<ref/u32>; F ref/u32")] // a C struct's first Field, then its payload;
-    [InlineData("oR", "0", "")] // the Some Case key is no step of its own;
-    [InlineData("oRaw", "", "")] // IMPL 21.1.3 excludes raw/T,
-    [InlineData("oOpt", "", "")] // Option<Option<R>>,
-    [InlineData("oTup", "", "")] // a Tuple containing a reference,
-    [InlineData("oI", "", "")] // a Scalar payload,
-    [InlineData("oT", "", "")] // and an abstract one (SPEC 8.15.1: a binding's).
-    public void C211TheLeadingStepIsThePartAtAPlacesOwnAddress(string root, string path, string expected)
-    {
-        var (c, _, p) = PunForms();
-        var key = PlaceKey.Root(p[root]);
-        foreach (var step in path.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            key = c.Types.Select(key, step == "*" ? 0 : int.Parse(step), []);
-        }
-
-        var rows = new List<string>();
-        var part = c.Types.Leading(key, [], out var element);
-        for (; part.Type is not null; part = c.Types.Leading(part, [], out element))
-        {
-            Assert.Same(key.Through, part.Through);
-            rows.Add($"{(element ? "E" : "F")} {Binding.DiagnosticTypeName(part.Type)}");
-        }
-
-        Assert.False(element); // `element` true always comes with a part: the chain's end, a null Type, is no element step.
-        Assert.Equal(expected, string.Join("; ", rows));
-    }
-
-    // C-211: total: an unbound key has no part.
-    [Fact]
-    public void C211AnUnboundKeyLeadsNowhere()
-    {
-        var (c, _, _) = PunForms();
-        Assert.Null(c.Types.Leading(new PlaceKey(null, null, null, -1, null), [], out var element).Type);
-        Assert.False(element);
-    }
-
-    [Fact]
-    [Trait("Purpose", "Allocation")]
-    public void C211AWarmLeadingStepAllocatesNothing()
-    {
-        var (c, _, p) = PunForms();
-        var (t, forms) = (c.Types, p.Values.ToArray());
-        void Read()
-        {
-            foreach (var form in forms)
-            {
-                for (var part = t.Leading(PlaceKey.Root(form), [], out _); part.Type is not null; part = t.Leading(part, [], out _))
-                {
-                }
-            }
-        }
-
-        Read();
-        Assert.Equal(0, AllocationMeasurement.Measure(Read));
     }
 
     // A call input's Type-level walk past a layer (the Middle's first step and past it): OwnLayers' Past key carries the dereference.

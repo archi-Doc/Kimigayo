@@ -14,11 +14,11 @@ namespace Kimi.Compiler;
 //   states there, which the hold walk reads; RawStepAt, a layer a contract's walk meets by its position,
 //   over SignatureStep, the walked signature's declared layer, and BinderStep, an Origin where it is bound; DECISIONS BU-113), which
 //   retention and A5 read, and the borrows its Origin belongs to, at one arm by the layer's position (within a scope, RawMembers, which
-//   InvalidRawOrigin also reads; or where the Origin is bound, AtomMembers, through retention's BinderReading and A5's StoredMembers),
+//   InvalidRawOrigin also reads; or where the Origin is bound, AtomMembers, through retention's BinderReading),
 //   each slot keeper walked once, a keeper cycle that changes its Type arguments, an Origin kind without a row or a raw layer's region
 //   slot an unanswered one (CallRetention.Limit, A5's OwnershipDepthLimit_Kd at the call, R4-M153), never a silent stop; the named
-//   limits a layer's Origin's limit marks give (Marks, one reader of Binding.AtomMarks; LimitsDeclared, LimitsBinder: A5's false,
-//   retention's binder reading with no members); a `during self` layer read as `raw/T` (ReadHolder); a layer's OwnedOrigins member
+//   limits a layer's Origin's limit marks give (Marks, one reader of Binding.AtomMarks; LimitsBinder: retention's binder reading with
+//   no members); a `during self` layer read as `raw/T` (ReadHolder); a layer's OwnedOrigins member
 //   (OwnedOrigin); the relations with an unstated end (UnstatedRelation, rulings S4); whether a write puts a pointer in a `during self`
 //   layer (JudgeHolderWrite, R7-M195); the borrows keeping a declared slot (Keepers, D15);
 //   and a Type with every raw layer's Origin dropped (WithoutRawOrigins): AdtDef's view of an instance's stored Types (Instance,

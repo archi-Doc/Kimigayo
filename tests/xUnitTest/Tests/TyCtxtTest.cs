@@ -717,8 +717,8 @@ public sealed partial class TyCtxtTest
         BoundType Payload(BoundType x) => Part(x, Array.FindIndex(x.Symbol!.Adt!.Cases, static y => y is { Payload.Length: > 0 }));
     }
 
-    // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the kept parts and a stored layer's members allocate nothing when warm, also on
-    // one whose kept part states Unstated (Holder2's Wrap); so do Binding's WrittenAt and StatesUnstated over the caller's scratch.
+    // design-final §15 (DECISIONS BU-41, BU-46, BU-58): the kept parts allocate nothing when warm, also on one whose kept part states
+    // Unstated (Holder2's Wrap); so do Binding's WrittenAt and StatesUnstated over the caller's scratch.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmStoredRawLayerReadAllocatesNothing()
@@ -728,19 +728,16 @@ public sealed partial class TyCtxtTest
         var holder2 = q["holder2"];
         var wrap = declared.Types.StoredParts(holder2, out _)[0]!;
         _ = declared.Types.StoredParts(wrap, out _);
-        var members = new List<RawMember>();
         var seen = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
         int[] one = [1];
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
-            members.Clear();
             if (TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
             {
                 throw new InvalidOperationException("A stored raw layer's reads changed.");
             }
 
-            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!) ||
-                !MembersAt(declared.Types, wrap, 0, [], members))
+            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!))
             {
                 throw new InvalidOperationException("A declared raw layer's reads changed.");
             }
@@ -1581,10 +1578,6 @@ public sealed partial class TyCtxtTest
         Assert.True(types.Holdings(KeptLayer(types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance, [], entries));
         return entries[0].Step;
     }
-
-    // RawMembers of the raw layer an instance stores at a part and inline positions, by the key a Holdings read gives it.
-    private static bool MembersAt(TyCtxt types, BoundType instance, int part, int[] positions, List<RawMember> members)
-        => types.RawMembers(KeptLayer(types, instance, part, positions), Binding.WrittenAt(instance, part, positions, out _), instance, members);
 
     // The compilation of DeclaredSource and its `probe`'s parameter Types by name.
     private static (Compilation C, Dictionary<string, BoundType> Parameters) DeclaredLayers()

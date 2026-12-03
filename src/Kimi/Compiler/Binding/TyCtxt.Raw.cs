@@ -2,16 +2,15 @@
 
 namespace Kimi.Compiler;
 
-// The raw layers an instance stores, read after Binding over Raw Origins (Binding.RawOrigins.Steps.cs, .Keepers.cs) and Binding's instance
-// storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-39, BU-41, BU-46; R4's constraint 2): the borrows such a
-// layer's Origin belongs to (RawMembers, A5's holding walk), the parts a
-// written input holds at its own address (OwnLayers) and the borrows each stated layer there belongs to among a call's inputs
-// (LayerMembers, without a reader until B2 deletes it), a Place's key (PlaceKey) one step along its path (Select, Base) or to the part at its own
-// address (Leading; C-189, C-211), which A5 reads (Select: its Place walk until A3a, MirBorrows.Lent; Leading: W's designation
-// judge until A3b, MirBorrows.Reach's Designates), whether a declaration states a
-// layer without an Origin (RawStated, Binding's), the stored parts through which a walk reaches the instance storing it
-// (StoredParts, retention's), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row),
-// and SPEC 5.2's punnable set (Punnable, its one owner), which PLAN G562's call retention fit is to read.
+// The raw layers an instance stores and the parts at a Place, read after Binding over Raw Origins (Binding.RawOrigins.cs), its Place keys
+// (Binding.Retention.PlaceKeys.cs) and its instance storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41,
+// BU-46; R4's constraint 2): whether a declaration states a layer without an Origin (RawStated, Binding's), which parts of a raw Place
+// are raw Places (RawPart), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row), an
+// operation's no-store inputs (NoStore), the parts a written input holds at its own address (OwnLayers) and the Type that names a kept
+// storage's entry (EntryType), which W's keys read (C-189), normalized identity with Origins equal (SameStructure, W's designation
+// judge), the nonnull Option's Some Case (NonnullSome, PLAN U8's), the stored parts through which a walk reaches the instance storing a
+// layer (StoredParts, retention's) and an instance's stored Types (Storage), and SPEC 5.2's punnable set (Punnable, its one owner),
+// which PLAN G562's call retention fit is to read.
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BoundType, bool> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
@@ -112,25 +111,6 @@ internal sealed partial class TyCtxt
         return answer;
     }
 
-    // SPEC 5.7 Origins, Calls (G160-4's (3a); DECISIONS BU-24; PLAN G148 (1), R7 plan Z6): the borrows the Origin of a raw layer a holder
-    // stores belongs to, by the key of the Holdings read that met it (the layer, the Type its declaration writes there, the holding
-    // instance), appended to `members`, read at one arm by `written`: a layer the declaration writes, within the instance (the keepers of
-    // the slots the instance binds its Origin to); any other (a Type argument supplies it), by the Origin's binder (Binding.AtomMembers).
-    // `self`, `static` and an unstated layer have none. Each member is the referent its borrow admits (a slot keeper's under the Type
-    // binding the slot) and whether it may keep an exclusive Loan; its Input is no index a reader reads. Total: false when the members are
-    // unanswered (a keeper cycle that changes its Type arguments, a keeper Binding's storage instantiation does not complete, an Origin kind
-    // without a row, a raw layer's region slot) and at the named limits of the Origin's limit marks (Binding.LimitMarks), by the one rule
-    // of each arm (Binding.LimitsDeclared, Binding.LimitsBinder). False appends no member. The key is the caller's: a `layer` that is no
-    // raw layer answers true with no members; Holdings publishes a Members entry only at a raw layer, so its reader cannot pass one.
-    internal bool RawMembers(BoundType layer, BoundType? written, BoundType holder, List<RawMember> members)
-        => binding.StoredMembers(layer, written, holder, members);
-
-    // SPEC 5.2.1, 5.7's table (PLAN G338, G583): the borrows a stated layer a written input holds at its own address belongs to (a raw
-    // parameter's own layer, or an element's, a Field's or a payload's that OwnLayers lists) among a call's instantiated inputs, Binding's
-    // one reading, the RawMembers query the storage walk makes at that layer, appended to `members`, each member's Input the slot it is
-    // found at; none for `self`, `static` or an unstated layer. False as RawMembers is.
-    internal bool LayerMembers(BoundType layer, ReadOnlySpan<BoundType> inputs, List<RawMember> members) => binding.LayerMembers(layer, inputs, members);
-
     // SPEC 5.2.1 Retained dependencies, 5.7 Calls, Reading and Writing a Field, 15.6.4 (PLAN G583, G598, C-189): the parts the value at a
     // Place's key holds at its own address, Binding's one reading (Binding.OwnLayers), so that the storage walk's output fold and W's keys
     // enumerate the same raw layers by one criterion. Input: a PlaceKey: a call input's key (W's InputKey: ParameterKey, or
@@ -140,13 +120,11 @@ internal sealed partial class TyCtxt
     // Case payloads (a Case key: its payload's components with the Case's written Types), a Closure's environment bindings, a pair layer's owner case, an own step's payload or elements (`obj/T`,
     // Array, Dictionary, `string`) and a `Loan<T>`'s argument (each part listed past it marked OwnLayer.Loan: a Type argument has no address,
     // SPEC 15.3.5, so a reader takes no write Type or key past it; until G416 U3a); any other Type argument adds nothing. Each part is
-    // read once per call and walked key (its Type, Written, Holder, Signature, whether it lies past a Loan's Type argument and its `let`
-    // mark: a part reached both through a Loan's Type argument and directly, or within a `let` and a `var` binding, is listed both ways)
-    // through Holdings as the contract's body sees it (a Closure part by ClosureEnvironment, DECISIONS R4-M148). At the key past a Closure
-    // call receiver's borrow (ReceiverKey's) each part within a `let` environment binding, at any depth by value, is marked OwnLayer.Let
-    // (SPEC 15.8.2: the call never writes it), the bindings told apart by component (BoundClosure.Captures); no other key marks a part.
-    // At the key past an erased destruction's receiver borrow (ErasedReceiverKey's, whose Type is its PlaceKey.ErasedPart) the first entry
-    // is P as one Abstract part, Kept Erase(P) (SPEC 16.3.3; DECISIONS R4-M52, BU-47), then what the unmarked key lists; the mark is read
+    // read once per call and walked key (its Type, Written, Holder, Signature and whether it lies past a Loan's Type argument: a part
+    // reached both through a Loan's Type argument and directly is listed both ways) through Holdings as the contract's body sees it (a
+    // Closure part by ClosureEnvironment, DECISIONS R4-M148). At the key past a Closure call receiver's borrow (ReceiverKey's) it lists
+    // the environment bindings (SPEC 15.8.2). At the key past an erased destruction's receiver borrow (ErasedReceiverKey's, whose Type
+    // is its PlaceKey.ErasedPart) the first entry is P as one Abstract part, Kept Erase(P) (SPEC 16.3.3; DECISIONS R4-M52, BU-47), then what the unmarked key lists; the mark is read
     // once, at the key. Only its Hidden is read there: Shown and WhollyHidden at a marked key are not the erased call's fact.
     // Output, appended to `into` in walk order: (layer, step, Past) for each raw layer met there, not gone past, its step that at the
     // Place: DeclaredStep under its holding instance; a `during self` layer's step is Own on every path (SPEC 5.7 Writing a Field, S1-h44:
@@ -161,7 +139,7 @@ internal sealed partial class TyCtxt
     internal bool OwnLayers(PlaceKey at, ReadOnlySpan<PairCase> cases, List<OwnLayer> into) => binding.OwnLayers(at, cases, into);
 
     // SPEC 15.6.4 (PLAN G935, C-370): the Type that names the Reached entry of the storage past a layer of `output`, at `key`, its
-    // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys Select, Base, Leading and OwnLayers give past
+    // Place on the called function's parameter path (TyCtxt.ParameterKey and the keys Select, Base and OwnLayers give past
     // it), and whether that Type is the kept one: where the output was read in the callee's terms (OutputRetention.Kept) and the key
     // lies in the binding of an abstract Type of the callee's own declaration (a Type parameter, or a pair target or projection rooted
     // at one; kept below the binding's root up to a raw layer the binding holds, a Scalar included), that kept Type, Kept; else the
@@ -186,35 +164,11 @@ internal sealed partial class TyCtxt
     // path's dereference kept, on a parameter path the declared base (Binding.Retention.PlaceKeys' one rule); Type null for any other Type.
     internal PlaceKey Base(PlaceKey at, ReadOnlySpan<PairCase> cases) => binding.Base(at, cases);
 
-    // SPEC 4.1, 6.7.1, IMPL 21.1.2, 21.1.3 (C-211, PLAN G667c, G808): the key of the part the specification places at a Place's own
-    // address, the one step of a Place's leading chain: a fixed array's element, whatever the array's length (element i is at offset
-    // i * stride; `element` true), a `#Layout("C")` struct's first Field in written order (offset 0; `element` false), or a nonnull
-    // Option's Some payload (NonnullSome: the payload is the Option's whole word; `element` false), each as Select steps it (the payload:
-    // the Some Case, then its component 0, MIR's Downcast and Field), the path's dereference kept. The first written Field is MIR's Field
-    // 0: a C-layout struct has no base and one storage fragment (SPEC 6.7.1), and AdtDef keeps stored Fields in declaration order. Type
-    // null for every other Type (a Kimigayo-layout struct, a Tuple, any other enum or a Case key, a Closure: IMPL 21.1.2-21.1.3 promise no
-    // offset there), for an unbound key and for a first Field Binding did not bind. `element` true always comes with a part (a fixed
-    // array's Type states its element at any length), so a reader takes the part of an element step without a null test; a null Type has
-    // `element` false. Reads no length: whether an array has an element is its reader's (A5's Sized). The answer's Type is a function of
-    // the key's Type, so a reader steps a Type that has no path (a written or stride Type, a chain row) as PlaceKey.Root of it. Total, a
-    // function of the key; allocates nothing warm. Must not decide a pun or a designation (A5's).
-    internal PlaceKey Leading(PlaceKey at, ReadOnlySpan<PairCase> cases, out bool element)
-    {
-        element = at is { Case: < 0, Type.Kind: BoundTypeKind.FixedArray };
-        if (element || (at is { Case: < 0, Type: { } type } && AdtDef.IsStruct(type) && type.Symbol!.Adt is { IsCLayout: true }))
-        {
-            return binding.Select(at, 0, cases);
-        }
-
-        return at.Case < 0 && this.NonnullSome(at.Type) is var some and >= 0
-            ? binding.Select(binding.Select(at, some, cases), 0, cases) : at with { Type = null, Written = null, Holder = null, Case = -1 };
-    }
-
     // IMPL 21.1.3 (G808): the nonnull Option: `Option<R>`, R a `ref`, `uniq`, `obj`, `rc`, `arc`, `objref` or `objuniq` layer, is one
     // pointer-sized word, null None and every valid R Some. The Some Case's ordinal (KimiLibrary.OptionSome) for such a Type; -1 for every
     // other (`Option<raw/T>`, `Option<Weak<S>>`, `Option<Option<R>>`, an Option of a Tuple, a Scalar, an abstract or a pair part, any
-    // other enum). The one statement of IMPL's R list: Leading reads it, and the Backend's Layout reads it with PLAN U8. Total; allocates
-    // nothing.
+    // other enum). The one statement of IMPL's R list, which the Backend's Layout is to read with PLAN U8 (no reader until then). Total;
+    // allocates nothing.
     internal int NonnullSome(BoundType? type)
         => type is { Semantics: Parsing.SemanticsKind.Owner, Components: [{ Kind: BoundTypeKind.Semantics } payload] } &&
             ReferenceEquals(type.Symbol, library.Option) && payload.Semantics is Parsing.SemanticsKind.Ref or Parsing.SemanticsKind.Uniq or
@@ -230,8 +184,8 @@ internal sealed partial class TyCtxt
     // the raw Origins it gives, `self` as Holder and Unstated on each raw layer its declaration writes without `during` (RawStated), by
     // part (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
     // Type. AdtDef's FieldType, CaseTypes and Base are these WithoutRawOrigins, null exactly where they are. A walk reaches through them
-    // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through Holdings and
-    // RawMembers on that instance and RawStated on the layer, never its Origin otherwise, so no premise, obligation or row names Holder or
+    // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through Holdings on
+    // that instance and RawStated on the layer, never its Origin otherwise, so no premise, obligation or row names Holder or
     // Unstated (design-final §13 A2). Binding's one substitution per instance and pass, an instance first reached after Binding
     // substituted on that first read; a warm read allocates nothing.
     internal ReadOnlySpan<BoundType?> StoredParts(BoundType instance, out BoundType? parent)

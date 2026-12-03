@@ -123,31 +123,30 @@ public sealed partial class TyCtxtTest
         "    var cUniq = func [q, var k] (v: raw/u8)\n        unsafe => (*q)@follow = null\n        k = 4\n    cUniq(spare)\n" +
         "public func main() => ()\n";
 
-    // SPEC 15.8.2, 7.7.2 (the owner's O-254 Q1 D, DECISIONS R4-M219; PLAN G941): at the key past a Closure call's receiver borrow
-    // (TyCtxt.ReceiverKey) each part within a `let` environment binding, at any depth by value, is marked Let: a `let` raw layer (cLet), a
-    // declaration's Field in a `let` binding (cStruct's h.p), a Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer
-    // Closure's `let inner` (outerLet); none within a `var inner` (outerVar), past a marked layer (cUniq: w2's borrow and hop's layer),
-    // past another Closure's exclusive reference (d: its `let cu` marked, c's q past it not) or at a root key (a result's, or a by-value
-    // receiver's: cLet's Closure as a root); a `let` and a `var` binding of one Type are both listed, only the `let` one marked (cSame).
-    // Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive (SPEC 7.7.3: an access through a raw
-    // pointer leaves the requirement unchanged).
-    // Fail-before: 14400eeb0 has no ReceiverKey and no Let mark, and lists cSame's second binding once.
+    // SPEC 15.8.2, 7.7.3 (DECISIONS R4-M148, BU-261; PLAN G941): at the key past a Closure call's receiver borrow (TyCtxt.ReceiverKey)
+    // OwnLayers lists the environment bindings' parts, at any depth by value: a raw layer (cLet), a declaration's Field (cStruct's h.p), a
+    // Tuple's element (cTup's t.0), a nested Closure's `var q` within the outer Closure's `let inner` (outerLet) or `var inner` (outerVar),
+    // past an exclusive layer (cUniq: w2's borrow and hop's layer) and past another Closure's exclusive reference (d: its `let cu`, c's q
+    // past it); a by-value receiver's root key (cLet's Closure as a root) lists the Closure's own parts. A `let` and a `var` binding written
+    // with one Type are both listed (cSame). Each Closure writes its `var k` capture, which adds no layered part, so its call is Exclusive
+    // (SPEC 7.7.3: an access through a raw pointer leaves the requirement unchanged).
+    // Fail-before: 14400eeb0 has no ReceiverKey.
     [Theory]
-    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address Let}")]
-    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
-    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}}")]
+    [InlineData("cLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("cStruct", true, "- Exclusive {raw/u64 Address}")]
+    [InlineData("cTup", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
+    [InlineData("outerLet", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
     [InlineData("outerVar", true, "- Exclusive {raw/ref/u8 Address {- Shared}}")]
-    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address Let {- Shared}; raw/ref/u8 Address {- Shared}}")]
-    [InlineData("d", true, "- Exclusive {- Exclusive Let {raw/ref/u8 Address {- Shared}}}")]
-    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address Let {- Exclusive {raw/u8 Address}}}")]
+    [InlineData("cSame", true, "- Exclusive {raw/ref/u8 Address {- Shared}; raw/ref/u8 Address {- Shared}}")]
+    [InlineData("d", true, "- Exclusive {- Exclusive {raw/ref/u8 Address {- Shared}}}")]
+    [InlineData("cUniq", true, "- Exclusive {raw/uniq/raw/u8 Address {- Exclusive {raw/u8 Address}}}")]
     [InlineData("cLet", false, "raw/ref/u8 Address {- Shared}")]
-    public void AReceiverKeyMarksThePartsOfItsLetBindings(string local, bool receiver, string expected)
+    public void AReceiverKeyListsItsEnvironmentBindings(string local, bool receiver, string expected)
     {
         var c = MinimalEmissionTest.Analyze(ReceiverKeysSource);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var closure = new MirBuilder(c).Build(SyntaxTable.LibraryModule + 1).Bodies.ToArray().SelectMany(static x => x.Locals.ToArray()).First(x => x.Name == local).Type!;
-        Assert.Equal(expected, Marks(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0));
+        Assert.Equal(expected, Layers(c.Types, receiver ? c.Types.ReceiverKey(closure) : PlaceKey.Root(closure), 0, "; ", static x => $"{x.Step}"));
     }
 
     // Binding's Limit: a growing Type answers false.
@@ -506,10 +505,6 @@ public sealed partial class TyCtxtTest
 
     // The keys' layers with their Hidden bit.
     private static string Hiding(TyCtxt types, PlaceKey key, int depth) => Layers(types, key, depth, ", ", static x => x.Hidden ? "H" : "S");
-
-    // The keys' layers with their step and Let mark.
-    private static string Marks(TyCtxt types, PlaceKey key, int depth)
-        => Layers(types, key, depth, "; ", static x => $"{x.Step}{(x.Let ? " Let" : string.Empty)}");
 
     // The keys' layers, each with its `column` text, and each Past key's nested (four keys deep).
     private static string Layers(TyCtxt types, PlaceKey key, int depth, string separator, Func<OwnLayer, string> column)

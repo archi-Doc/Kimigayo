@@ -7,9 +7,9 @@ namespace Kimi.Compiler;
 
 // Raw Origins, steps (SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-41, BU-46, BU-113; contract in Binding.RawOrigins.cs): the
 // authority a raw layer's Origin can keep, which retention and the TyCtxt views read after Binding: by its kind (StepOf), a layer a
-// contract's walk meets by its position (RawStepAt, over SignatureStep and BinderStep) and a layer an instance stores (its members
-// StoredMembers by a Holdings read's key; by WrittenAt, the Type its declaration writes there; the step from the layer its
-// declaration states, DeclaredStep, which the hold walk and RawStepAt read).
+// contract's walk meets by its position (RawStepAt, over SignatureStep and BinderStep) and a layer an instance stores (by WrittenAt, the
+// Type its declaration writes there; the step from the layer its declaration states, DeclaredStep, which the hold walk and RawStepAt
+// read).
 public sealed partial class Binding
 {
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24; R4's constraint 2): the authority a raw layer's Origin can keep where no declaration
@@ -98,31 +98,6 @@ public sealed partial class Binding
         return kept == HoldStep.Shared ? HoldStep.Shared : StepOf(raw);
     }
 
-    // A5's route to the members of a raw layer an instance stores (PLAN G148 (1), R7 plan Z6): the borrows its Origin under the instance's
-    // substitution belongs to, at one arm by `written`: a layer the declaration writes, within the instance (RawMembers: the keepers of
-    // the slots the instance binds it to); any other (a Type argument supplies it), by the Origin's binder (AtomMembers: the borrows of the
-    // scope that wrote it, a body's or an input's). `self`, `static` and an unstated layer have none. False where the members are
-    // unanswered, and at the named limits, by the Origin's limit marks at the layer's arm (LimitsDeclared, LimitsBinder). False appends
-    // no member (Z6's R5.4).
-    internal bool StoredMembers(BoundType layer, BoundType? written, BoundType holder, List<RawMember> members)
-    {
-        if (layer.RawOrigin is not { } origin || StepOf(origin) != HoldStep.Exclusive)
-        {
-            return true;
-        }
-
-        var first = members.Count;
-        var declared = written is { IsPointer: true };
-        var complete = declared ? this.RawMembers(origin, new ReadOnlySpan<BoundType>(in holder), members) : this.AtomMembers(origin, members);
-        complete = complete && !(declared ? LimitsDeclared(this.Marks(origin)) : LimitsBinder(this.Marks(origin)));
-        if (!complete)
-        {
-            members.RemoveRange(first, members.Count - first);
-        }
-
-        return complete;
-    }
-
     // A raw Origin as its signature writes it (DECISIONS BU-113): `x.s` denotes the slot argument of x's declared Type (the declaration's
     // own slot for `self.s`, the projection itself for an input whose Type omits it); any other Origin is itself.
     private static BoundOrigin? SlotArgument(BoundOrigin? origin)
@@ -157,13 +132,6 @@ public sealed partial class Binding
     // Whether an Origin is `origin` or a meet with it as an operand.
     private static bool Names(BoundOrigin? stated, BoundOrigin origin)
         => ReferenceEquals(stated, origin) || (stated?.Kind == OriginKind.Intersection && stated.Operands.Contains(origin));
-
-    // The named limits' rule at a declared layer (Z6's C1a, R7.1.2): a fit from another Origin, or a
-    // value that may write fitted through a region graph row (the fit's source may carry more authority than the slot's keepers admit, SPEC
-    // 5.7 Fits and claims under O-498 Q1 (i); Revision 8). LimitsBinder states the same rule since an address states no Origin (SPEC
-    // 5.7, S1-h39); B2 removes this arm with StoredMembers.
-    private static bool LimitsDeclared(LimitMarks marks)
-        => (marks & (LimitMarks.FittedIntoHolder | LimitMarks.FittedExclusive)) != 0;
 
     // The named limits' rule at the binder arm (Z6's C1a, R7.1, R6.8): a fit from another Origin or a value that may write fitted
     // through a region graph row (O-498 Q2 (b): the layer is read by its stated Origin only where nothing else is fitted into it;
@@ -227,8 +195,8 @@ public sealed partial class Binding
         var shared = SharedOnly(complete, CollectionsMarshal.AsSpan(this.binderReadingMembers)[start..]);
 
         // A layer the marks limit at this arm (LimitsBinder) has no members here, and steps by its kind, so retention reads it as itself
-        // (its pointee) while A5's StoredMembers answers false: the call keeps the located Unsupported_Kd (R6.8 (b2), R7.1). A false
-        // answer here would be CallRetention.Limit, another record (OwnershipDepthLimit_Kd) that retains nothing. Removal: the marks'.
+        // (its pointee; R6.8 (b2), R7.1). A false answer here would be CallRetention.Limit, another record (OwnershipDepthLimit_Kd) that
+        // retains nothing. Removal: the marks'.
         if (complete && LimitsBinder(this.Marks(origin)))
         {
             this.binderReadingMembers.RemoveRange(start, this.binderReadingMembers.Count - start);
