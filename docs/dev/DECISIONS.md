@@ -34782,7 +34782,8 @@ Replace with:
   `review-u2.md` and recheck `recheck-u2r2.md`, its implementation review `review-impl-u2.md`, and F's rulings G922-47 to G922-53
   (G922-52 and G922-53 on nclv); the owner's
   O-534 (path regions); the A5 corpus oracle (`artifacts\verify\f-g922u2-oracle`, 1,764 programs, 0 record differences); the
-  Middle's RP17 consent <C-n> and A5 consent on pbmplq and pbmtmq with their twins pbmpl and pbmtm <C-n>) SPEC 14.8.3, 15.1.6,
+  Middle's RP17 consent and A5 consent on pbmplq and pbmtmq with their twins pbmpl and pbmtm, `artifacts\units\g922\m-consent-u2.md`
+  phases 1 and 2, 2026-12-03) SPEC 14.8.3, 15.1.6,
   15.3.4, 15.4.4, 15.6.5. Amends BU-273 in part: BU-273's limit stays for every other form until U3; answers R8-M56's rejected
   option D.
   - **Representation.**
