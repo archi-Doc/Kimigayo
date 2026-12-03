@@ -24,7 +24,22 @@ public sealed partial class Binding
         => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed &&
             type.Semantics == SemanticsKind.Owner && type.Symbol?.Declaration is StructKoto;
 
-    private static bool HasRuntimeTypeDependency(BoundType type)
+    // Whether a part of a runtime test's Type is a Type parameter, a pair target, a Semantics application, an associated projection or
+    // a length expression (SPEC 13.6.4), each distinct part visited once in one query of visitedParts (DECISIONS BU-19, BU-55).
+    private bool HasRuntimeTypeDependency(BoundType type)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.RuntimeTypeDependency(type, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private bool RuntimeTypeDependency(BoundType type, uint query)
     {
         if (type.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsApplication or BoundTypeKind.AssociatedProjection ||
             type.LengthExpression is not null)
@@ -34,7 +49,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < type.Components.Count; i++)
         {
-            if (HasRuntimeTypeDependency(type.Components[i]))
+            if (this.FirstVisit(type.Components[i], query) && this.RuntimeTypeDependency(type.Components[i], query))
             {
                 return true;
             }
@@ -64,7 +79,7 @@ public sealed partial class Binding
         // SPEC 13.6.4: a target that is itself a Type parameter or an associated Type is invalid; a struct Core whose Type
         // arguments depend on them is valid but not implemented.
         var associated = test.Right.BoundSymbol?.Kind == BindingSymbolKind.AssociatedType;
-        if (!associated && !target.IsAbstractType && HasRuntimeTypeDependency(target))
+        if (!associated && !target.IsAbstractType && this.HasRuntimeTypeDependency(target))
         {
             return this.Fail(test, BindingFailure.Unsupported, true);
         }
@@ -84,7 +99,7 @@ public sealed partial class Binding
         // Do not invent an object Type for it or skip the target/transfer checks above.
         if (!ReferenceEquals(operand, BoundType.Never))
         {
-            if (HasRuntimeTypeDependency(operand))
+            if (this.HasRuntimeTypeDependency(operand))
             {
                 return this.Fail(test, BindingFailure.Unsupported, true);
             }

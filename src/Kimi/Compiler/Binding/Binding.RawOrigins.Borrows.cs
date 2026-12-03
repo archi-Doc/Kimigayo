@@ -365,7 +365,7 @@ public sealed partial class Binding
     // slicing index has no Borrow node; an address's Op is no Borrow, SPEC 5.4), an object upcast's view borrow (ViewBorrow), a Closure's
     // capture entries whose Adjust borrows or Reborrows, a match's Subject borrow and the Pattern bindings whose published Adjust borrows;
     // and its limit marks. The forms after the Borrow node's are disjoint, so one dispatch on the node's form reads each (the publisher's
-    // visit runs this at every node: the sealed forms first, then MatchKoto, the one with a subclass, TryKoto, whose test is the dearest).
+    // visit runs this at every node: the sealed forms first, then MatchKoto).
     private void PublishedNode(Koto node, HirOp op)
     {
         this.publishedFailure |= op == HirOp.Error || node.BindingState is BindingState.Unresolved or BindingState.Invalid;

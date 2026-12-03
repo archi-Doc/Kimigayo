@@ -364,8 +364,8 @@ public partial class Compilation
 
     /// <summary>Records a syntax edit. Every edit revokes the edited parent's row (<see cref="HirTables.Revoke"/>) and the whole
     /// source analysis, since Types, Origins, effects and certificates published by one declaration are used everywhere, and
-    /// renumbers the edited module at the next Bind; only Binding's own normalization of the syntax it is binding, such as a try
-    /// selection, is not an edit.</summary>
+    /// renumbers the edited module at the next Bind; only Binding's own normalization of the syntax it is binding is not an
+    /// edit.</summary>
     /// <param name="parent">The node whose children changed.</param>
     internal void NoteSyntaxEdit(Koto parent)
     {

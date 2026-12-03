@@ -47,7 +47,8 @@ public class BlockSyntaxParseTest
         var resultExit = Assert.IsType<ExitKoto>(labeledBody.Items[1]);
         Assert.Equal("resolve", resultExit.Label);
         Assert.IsType<NumberLiteralKoto>(resultExit.Expression);
-        Assert.Same(labeled.Target, KotoHelper.ResolveTransferTarget(resultExit));
+        Assert.True(KotoHelper.TransfersControl(resultExit, out var target));
+        Assert.Same(labeled.Target, target);
 
         var text = function.ToString();
         var roundTrip = ParseSuccess(text);

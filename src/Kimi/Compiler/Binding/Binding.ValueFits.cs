@@ -20,8 +20,7 @@ namespace Kimi.Compiler;
 //   (FitsValueAt, CheckTypeUse, a placing caller's FitsTypeAt) append the pass's raw fits (rawFits) through their walks' raw-fit sink.
 // - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations and the placing
 //   fits' raw fits; nothing below the root fits by Never (a Type holding Never is an ordinary Type). CheckTypeUse walks the relation
-//   once at its root and reads each part's answer from that walk (RelationWalk.FitPart), and once more at each invariant part the relation meets reversed, in the fit's
-//   own orientation; a reversed part's structure does not depend on the orientation (CheckTypeUseCore's precondition). A pair of
+//   once, at its root, and reads each part's answer from that walk (RelationWalk.FitPart, in the fit's orientation). A relation of
 //   composite parts the walk meets again is decomposed once (FitPart.Same), so a fit is linear in its distinct pairs.
 // - Prohibitions: a Type-to-Type comparison calls the relation's entries (IsSubtype, IsSubtypeAt, FitsStructuralPart), not these.
 public sealed partial class Binding
@@ -131,8 +130,7 @@ public sealed partial class Binding
     // fit's orientation would; the facts left for a record (RecordComparisonFacts) are those of the part whose failure is the fit's.
     // The use-site fit is a reader of its comparisons' region conjuncts (a Function value's conversion at the value, a literal's element,
     // a selected call's argument): it forms as the body's rows those of its comparisons that held, also when another part failed (SPEC
-    // 23.1.2). Its walks carry the row sink (comparisonRows), a reversed part's again too, whose repeated rows the obligations' set
-    // takes once (AddObligation).
+    // 23.1.2). Its walk carries the row sink (comparisonRows), whose repeated rows the obligations' set takes once (AddObligation).
     private bool CheckTypeUse(BoundType actual, BoundType expected, Koto use, OriginVariance root, out ComparisonFailure failure)
     {
         var rows = this.comparisonRows.Count;
@@ -158,11 +156,9 @@ public sealed partial class Binding
         return fits;
     }
 
-    // SPEC 15.3.5, 10.7: one walk of a part in this fit's orientation, decomposed: the root's, and an invariant part's that the relation
-    // walks reversed (an invariant layer or slot under a contravariant one): `polarity` makes the part `==` without its orientation, and
-    // a Function Type there is one oriented comparison (its per-call inputs and well-formedness are the implementation side's), so the
-    // part is walked as the fit composes it, once for the part and everything in it. The walk's parts are read from its first; the
-    // caller sets the cursor's next part again.
+    // SPEC 15.3.5, 10.7: the root's walk in this fit's orientation, decomposed: the walk passes each part in that orientation with the
+    // variance the fit composes for it, so every part is read where the decomposition reaches it. The walk's parts are read from its
+    // first.
     private bool CheckTypeUseParts(BoundType actual, BoundType expected, Koto use, OriginVariance polarity, ref FitCursor cursor)
     {
         var parts = this.fitParts;
@@ -171,7 +167,7 @@ public sealed partial class Binding
         try
         {
             var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, query) { Rows = this.comparisonRows, RawFits = this.rawFits };
-            _ = walk.Fits(actual, expected, polarity == OriginVariance.Invariant);
+            _ = walk.Fits(actual, expected, polarity);
             (actual, expected) = walk.Root; // F's C2 ruling 315: its parts are parts of the pair it walked, which the decomposition reads.
         }
         finally
@@ -189,11 +185,9 @@ public sealed partial class Binding
     // contravariant position reverses the relation, and an invariant or unused one makes it `==`, also for every position nested in it,
     // such as the slots of a Type argument stored through `uniq/T` or read by `(T) -> i32`.
     // Contract: a pair identity discharges has no part; any other pair is the walk's next part (`cursor.Next`), in this fit's
-    // orientation, or an invariant part the walk met reversed, which is walked once more (CheckTypeUseParts). Precondition: a reversed
-    // part's structure does not depend on the orientation, so the root walk does not end inside such a part while the fit's own walk of
-    // it holds; it would have entered no later part, and the decomposition would go on to components the walk never entered. A
-    // structural failure ends the decomposition where it ends the walk (CheckTypeUsePart), so no part after the walk's end is read. A
-    // pair that is not the walk's next part, or a read past the walk's parts, is a broken contract (InternalInvariant).
+    // orientation (the walk passes each part so). A structural failure ends the decomposition where it ends the walk (CheckTypeUsePart),
+    // so no part after the walk's end is read. A pair that is not the walk's next part, or a read past the walk's parts, is a broken
+    // contract (InternalInvariant).
     private bool CheckTypeUseCore(BoundType actual, BoundType expected, Koto use, OriginVariance polarity, ref FitCursor cursor)
     {
         if (ReferenceEquals(actual, expected))
@@ -204,42 +198,35 @@ public sealed partial class Binding
 
         // The walk's parts end at the list's end: a nested walk's parts are removed before the enclosing walk's next one is read.
         var part = cursor.Next < this.fitParts.Count ? this.fitParts[cursor.Next] : default;
-        var (a, b) = polarity == OriginVariance.Contravariant ? (expected, actual) : (actual, expected);
-        bool fits;
-        if (polarity == OriginVariance.Invariant && ReferenceEquals(part.Actual, b) && ReferenceEquals(part.Expected, a))
+        if (!ReferenceEquals(part.Actual, actual) || !ReferenceEquals(part.Expected, expected))
         {
-            fits = this.CheckTypeUseParts(actual, expected, use, polarity, ref cursor);
+            throw new InvalidOperationException($"CheckTypeUse's part `{actual}` into `{expected}` is not its walk's next part (InternalInvariant).");
         }
-        else if (ReferenceEquals(part.Actual, a) && ReferenceEquals(part.Expected, b))
-        {
-            cursor.Last = (part.FactStart, part.FactEnd);
-            cursor.Next++;
-            if (part.Same != 0)
-            {
-                // PLAN G492-a (ii): the walk entered this pair before (FitPart.Same), and the decomposition formed its obligations there,
-                // which are this meeting's; it answers that part's decomposition (Fails), and a part whose walk failed leaves the cursor
-                // as CheckTypeUsePart leaves it for a part whose walk failed. Where the earlier part's decomposition failed, its branch
-                // failed first, so this part's failure and facts are never the fit's.
-                if (!part.Holds)
-                {
-                    cursor.Failure = part.Failure;
-                }
 
-                fits = !this.fitParts[part.Same - 1].Fails;
-            }
-            else
+        cursor.Last = (part.FactStart, part.FactEnd);
+        cursor.Next++;
+        bool fits;
+        if (part.Same != 0)
+        {
+            // PLAN G492-a (ii): the walk entered this relation before (FitPart.Same), and the decomposition formed its obligations there,
+            // which are this meeting's; it answers that part's decomposition (Fails), and a part whose walk failed leaves the cursor as
+            // CheckTypeUsePart leaves it for a part whose walk failed. Where the earlier part's decomposition failed, its branch failed
+            // first, so this part's failure and facts are never the fit's.
+            if (!part.Holds)
             {
-                var index = cursor.Next - 1;
-                fits = this.CheckTypeUsePart(actual, expected, use, polarity, part, ref cursor);
-                if (!fits)
-                {
-                    this.fitParts[index] = this.fitParts[index] with { Fails = true };
-                }
+                cursor.Failure = part.Failure;
             }
+
+            fits = !this.fitParts[part.Same - 1].Fails;
         }
         else
         {
-            throw new InvalidOperationException($"CheckTypeUse's part `{actual}` into `{expected}` is not its walk's next part (InternalInvariant).");
+            var index = cursor.Next - 1;
+            fits = this.CheckTypeUsePart(actual, expected, use, polarity, part, ref cursor);
+            if (!fits)
+            {
+                this.fitParts[index] = this.fitParts[index] with { Fails = true };
+            }
         }
 
         cursor.Next = part.End;

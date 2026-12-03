@@ -17,37 +17,6 @@ public sealed partial class Binding
         => type.Kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsApplication or BoundTypeKind.SemanticsAdaptation or BoundTypeKind.TargetProjection &&
             type.Symbol is { } symbol ? ContainerSlot(function, symbol) : -1;
 
-    // Whether `type`, a Type of the callee's declaration (OwnSlot's input), names one of the callee's slots in `slots`: a Type slot
-    // directly, as the selector of an `s/U` application or as the target projection of a pair slot, or a length slot in a fixed array's
-    // length.
-    private static bool MentionsSlots(BoundType type, Koto function, SlotSet slots)
-    {
-        if (slots.IsEmpty)
-        {
-            return false;
-        }
-
-        if (OwnSlot(type, function) is >= 0 and var slot && slots.Contains(slot))
-        {
-            return true;
-        }
-
-        if (type.LengthExpression is { } length && MentionsLength(length, function, slots))
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            if (MentionsSlots(type.Components[i], function, slots))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // Whether a length names one of the callee's length slots in `slots`.
     private static bool MentionsLength(BoundLength length, Koto function, SlotSet slots)
         => length.Parameter is { } parameter ? ContainerSlot(function, parameter) is >= 0 and var slot && slots.Contains(slot)
@@ -66,6 +35,51 @@ public sealed partial class Binding
         }
 
         return slots;
+    }
+
+    // Whether `type`, a Type of the callee's declaration (OwnSlot's input), names one of the callee's slots in `slots`: a Type slot
+    // directly, as the selector of an `s/U` application or as the target projection of a pair slot, or a length slot in a fixed array's
+    // length. Each distinct part is visited once in one query of visitedParts (DECISIONS BU-19, BU-55; PLAN G140 U3: a closed pattern
+    // met as the identical Type, BU-294 (b), is walked whole).
+    private bool MentionsSlots(BoundType type, Koto function, SlotSet slots)
+    {
+        if (slots.IsEmpty)
+        {
+            return false;
+        }
+
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            return this.SlotPart(type, function, slots, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private bool SlotPart(BoundType type, Koto function, SlotSet slots, uint query)
+    {
+        if (OwnSlot(type, function) is >= 0 and var slot && slots.Contains(slot))
+        {
+            return true;
+        }
+
+        if (type.LengthExpression is { } length && MentionsLength(length, function, slots))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.FirstVisit(type.Components[i], query) && this.SlotPart(type.Components[i], function, slots, query))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // FixedPattern.NamesOpenSlot (DECISIONS BU-294 (b)): whether `pattern`, as the callee declares it (MentionsSlots' input), names a slot
@@ -90,7 +104,7 @@ public sealed partial class Binding
                 }
             }
 
-            return MentionsSlots(pattern, owner, open);
+            return this.MentionsSlots(pattern, owner, open);
         }
         finally
         {
@@ -131,7 +145,7 @@ public sealed partial class Binding
                 for (var c = 0; clauses is not null && c < clauses.Count; c++)
                 {
                     if (clauses[c] is IsKoto { BoundConstraint: { Kind: ConstraintKind.Callable, Subject: { } subject, RequiredType: { } required } } &&
-                        MentionsSlots(required, owner, boundary) && !MentionsSlots(subject, owner, unlinked))
+                        this.MentionsSlots(required, owner, boundary) && !this.MentionsSlots(subject, owner, unlinked))
                     {
                         return true;
                     }
@@ -197,7 +211,7 @@ public sealed partial class Binding
         }
 
         this.TakeWaiting(part, pattern, CallSlotOwner(function), new WaitingSlots(ref rest, CallSlotOwner(function)));
-        return !MentionsSlots(pattern, CallSlotOwner(function), rest);
+        return !this.MentionsSlots(pattern, CallSlotOwner(function), rest);
     }
 
     // The fixed expected call signature of a parameter (SPEC 10.5): the Callable signature of its F, `ref/F` or `uniq/F`, or its common
@@ -227,7 +241,7 @@ public sealed partial class Binding
 
             var pattern = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
             var signature = open.Contains(i) ? pattern : this.ExpectedCallSignature(function, pattern);
-            if (signature is null || !MentionsSlots(signature, CallSlotOwner(function), unsolved) ||
+            if (signature is null || !this.MentionsSlots(signature, CallSlotOwner(function), unsolved) ||
                 solution.Type(signature) is not null)
             {
                 return false;
@@ -244,7 +258,7 @@ public sealed partial class Binding
     private Koto? RestSlots(int start, BoundType pattern, FunctionKoto selected, ref SlotSet unsolved, ref SlotSet scratch)
     {
         var end = this.positionParts.Count;
-        if (!MentionsSlots(pattern, CallSlotOwner(selected), unsolved))
+        if (!this.MentionsSlots(pattern, CallSlotOwner(selected), unsolved))
         {
             return null;
         }
@@ -259,7 +273,7 @@ public sealed partial class Binding
             for (var g = 0; g < CallSlotCount(selected); g++)
             {
                 scratch.Add(g);
-                if (unsolved.Contains(g) && MentionsSlots(pattern, CallSlotOwner(selected), scratch))
+                if (unsolved.Contains(g) && this.MentionsSlots(pattern, CallSlotOwner(selected), scratch))
                 {
                     unsolved.Remove(g);
                 }
@@ -333,7 +347,7 @@ public sealed partial class Binding
                 var pattern = this.ParameterOf(solution.Signature, mapping[i])!;
                 var kind = this.KindOf(inner);
                 var signature = this.IsWaitingCallable(inner) ? this.ExpectedCallSignature(selected, pattern) : null;
-                var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
+                var holds = signature is { Kind: BoundTypeKind.Function, Components.Count: 2 } && this.MentionsSlots(signature, CallSlotOwner(selected), firstSlot);
                 if (holds && waiting is null)
                 {
                     waiting = argument;

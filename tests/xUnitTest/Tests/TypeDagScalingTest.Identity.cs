@@ -51,6 +51,25 @@ public partial class TypeDagScalingTest
         Assert.Equal(shape == "expanding" ? $"{n}*InvalidConstraint_Kd" : "clean", DiagnosticCorpus.RecordProfile("contract Tree\n    associate Child is Tree\n" + ring));
     }
 
+    // G563-18 (the owner's O-638 b; SPEC 8.3.3 Unbounded Types and Limits; artifacts/units/g563/bound-census.md): the fan-out hub, I (Y of
+    // Self.Next is Option<Y of Self.Next.Next>, and Self.Next is an All, so a K_i, whose clause holds there again: Y has no finite
+    // expansion). Every pass pair of its one set follows, N²(N+2)³ Follows; at n = 4 (6,912 units) the set is decided, one
+    // InvalidConstraint_Kd at each K_i; at n = 8 (128,000) and n = 16 (about 3·10⁶; over 60 s uncut) the decision passes PassPairLimit
+    // and is Limited: one AnalysisLimit_Kd at K0, the least supplier by full name, whatever the order of the declarations.
+    [Theory(Timeout = 30000)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public async Task AFanOutHubEndsAtThePassPairLimit(int n)
+    {
+        var program = "contract B\n    associate Next is All\n    associate Y\n"
+            + string.Concat(Enumerable.Range(0, n).Reverse().Select(i => $"contract K{i}: B\n    Self.(B).Next.(B).Y is Option<Self.(B).Next.(B).Next.(B).Y>\n"))
+            + "contract All: " + string.Join(", ", Enumerable.Range(0, n).Select(i => $"K{i}")) + "\n()\n";
+        var records = await Task.Run(() => CompilationTestHelper.RecordsAtLines(program), TestContext.Current.CancellationToken);
+        string[] expected = n == 4 ? [.. Enumerable.Range(0, n).Select(i => $"InvalidConstraint_Kd: contract K{i}: B")] : ["AnalysisLimit_Kd: contract K0: B"];
+        Assert.Equal(expected, records);
+    }
+
     // R7-C3 (F's C2 rulings 250 (1), 252, 255; SPEC 8.2.3): the premise fixpoint fails a chain of n premises before the bodies, one more
     // each round (written last premise first, the worst order: n rounds), so each premise's projection reads its failed side when its
     // record is made: the premise error at the declaration and one record at each projection, never an Unknown judged before its premise

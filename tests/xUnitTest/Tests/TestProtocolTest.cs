@@ -172,14 +172,15 @@ public class TestProtocolTest
         => Assert.Equal(messages, Assert.Throws<CommandInputException>(() => TestOptions.Read(args).Validate()).Messages);
 
     // A repeated --results-dir's later value is made full as the first is (PLAN G1715): its failure is the one path record, beside the
-    // repeat, with the host's text (IMPL 20.6.4: 2), which keeps the row out of the Theory.
+    // repeat, Solution.FullPath's naming the word with the host's text (IMPL 20.6.4: 2; PLAN G1760), which keeps the row out of the
+    // Theory.
     [Fact]
     public void EachResultsDirectoryValueIsMadeFull()
     {
         var host = Assert.ThrowsAny<ArgumentException>(() => Path.GetFullPath(string.Empty)).Message;
         var options = TestOptions.Read(["--results-dir", "R", "--results-dir", string.Empty]);
         var messages = Assert.Throws<CommandInputException>(() => options.Validate()).Messages;
-        Assert.Equal(new[] { "Repeated option: --results-dir", "Invalid path: --results-dir: " + host }, messages);
+        Assert.Equal(new[] { "Repeated option: --results-dir", "Invalid path: '': " + host }, messages);
     }
 
     [Fact]

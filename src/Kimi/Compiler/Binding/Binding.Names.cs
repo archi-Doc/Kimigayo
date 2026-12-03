@@ -47,10 +47,10 @@ public sealed partial class Binding
 
     private BoundType? BindName(IdentifierNameKoto node, BindingScope scope)
     {
-        var symbol = this.Lookup(node.IdentifierName, scope, node);
-        if (symbol is null)
+        var path = this.Lookup(node.IdentifierName, scope, node);
+        if (path.Symbol is not { } symbol)
         {
-            return this.FailUnselected(node, BindingFailure.MissingName);
+            return this.FailUnselected(node, BindingFailure.MissingName, path.Recorded);
         }
 
         return this.BindReference(node, symbol, scope);
@@ -139,7 +139,7 @@ public sealed partial class Binding
 
                 if (group.Single is { } single && LacksRequirementSubject(group.Requirements, single))
                 {
-                    return this.FailUnselected(node, BindingFailure.MissingName); // A group of one is its selection (N1-13 B3).
+                    return this.FailUnselected(node, BindingFailure.MissingName, null); // A group of one is its selection (N1-13 B3).
                 }
 
                 if (group.Single is { Declaration: FunctionKoto { IsAnonymous: false } named } && DirectCallOnly(named))

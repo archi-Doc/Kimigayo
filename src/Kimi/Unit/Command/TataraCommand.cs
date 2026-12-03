@@ -46,7 +46,7 @@ public sealed partial class TataraCommand(Kimigayo kimigayo, UnitContext unitCon
 
     public async Task Execute(string[] args, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, cancellationToken, async (_, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, args, cancellationToken, static (_, _) => null, async (_, _) =>
         {
             return await this.Run(Console.IsInputRedirected ? Console.OpenStandardInput() : null, cancellationToken).ConfigureAwait(false);
         }).ConfigureAwait(false);
