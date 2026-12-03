@@ -700,9 +700,10 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // A help request at the command word (help, -help or --help in any case, then a command's name or none; IMPL 20.3; R9-M20,
-        // R9-M28) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
-        // for no name, a name no command has or an option word; the words after the name are not read. Standard output is the usage
-        // and a line end, standard error and the console are empty, no command runs and the exit code is 0.
+        // R9-M28) is answered by kimi's own command from the tables: the named command's usage (KimiOptions.Usage, its name ignoring
+        // case), or every command's for no name, a name no command has or an option word; the words after the name are not read.
+        // Standard output is the usage and a line end, standard error and the console are empty, no named command runs and the exit
+        // code is 0.
         [Theory]
         [InlineData("help", "")]
         [InlineData("help build", "build")]
