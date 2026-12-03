@@ -439,8 +439,12 @@ public class ComponentSummaryTest
     [InlineData("G1612", "c5-height", SiteNodes + SiteContract + HeightW + "Plain\n", "UnsatisfiedConstraint_Kd: Self is HP", Explicit = true)]
     [InlineData("guard", "c5-height-v", SiteNodes + SiteContract + HeightW + "i32\n", "TypeHeightLimit_Kd: Self is HP")]
 
-    // SPEC 8.7.3, 8.1.1: a Proven ObjectPayload makes the Type an owner Type, so it fits `s is owner`; without the premise its Semantics is unknown.
-    [InlineData("C6", "g201", OwnerPair + "struct DP<X>\n    X is Has and ObjectPayload\n    let e: EP<X>\n", "", Explicit = true)]
+    // SPEC 8.7.3, 8.1.1: a Proven ObjectPayload makes the Type an owner Type, its own target (the owner row's `W` itself), so it fits `s is owner`
+    // in a Field, a signature and a call's pair slot; a pair target under `t is owner` is one too; without the premise its Semantics is unknown.
+    [InlineData("C6", "g201", OwnerPair + "struct DP<X>\n    X is Has and ObjectPayload\n    let e: EP<X>\n", "")]
+    [InlineData("C6", "g201-param", OwnerPair + "func use<X>(e: EP<X>)\n    X is Has and ObjectPayload\n    ()\n", "")]
+    [InlineData("C6", "g201-call", OwnerPair + "func take<s/T>(w: s/T, t: ref/T) -> ()\n    s is owner\n    T is Has\n    ()\nfunc use2<X>(x: X, y: ref/X) -> ()\n    X is Has and ObjectPayload\n    take(x@move, y)\n", "")]
+    [InlineData("guard", "g201-pair", OwnerPair + "struct DQ<t/U>\n    t is owner\n    U is Has\n    let e: EP<U>\n", "")]
     [InlineData("guard", "g201n", OwnerPair + "struct DP<X>\n    X is Has\n    let e: EP<X>\n", "UnprovenConstraint_Kd: let e: EP<X>")]
 
     // SPEC 15.2.3, 8.3.2: `contract Deep: Owned` proves every step of a stored projection of the formal; without it the step is Unknown.

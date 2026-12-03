@@ -13,7 +13,7 @@ namespace Kimi.Compiler.Mir;
 // arena it is), and the body is unverified.
 // Invariants: gen-only over a union of "not passed" (entry all set, a block's Borrows clear their statics' bits), so the least fixed point
 // is the meet over paths; one bit per static with one slot, whose Field is its slot.
-// Must not read liveness, a callee's or a Closure's Borrows, an address, an ensure or a read as a proof, a static with several slots
+// Must not read liveness, a callee's or a Closure's Borrows, a receiver entry, an ensure or a read as a proof, a static with several slots
 // (P42's per-access key, R4-M103), or syntax.
 internal sealed partial class MirBorrows
 {

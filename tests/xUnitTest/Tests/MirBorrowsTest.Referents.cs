@@ -60,18 +60,17 @@ public sealed partial class MirBorrowsTest
     // (reserveLateOk; a literal reserves nothing since R5-M129), swap (arrSwapOk),
     // a Dictionary's insertOrReplace (dictInsertOk), an Array of exclusive references (safeElemOk), a fixed array's sliceUniq (fixedSliceOk)
     // and a UniqSlice's indexUniq (uniqSliceIndexOk) write only their receiver's element storage, so a Loan an element's pointee keeps is not
-    // written into the receiver's other holders: each is valid, and its twin that uses the elements after `y = 5` (`t = q@ref`) errs there.
-    // A store past the referent stays W's: a receiver reaching E (appendParamBad). V from B1a (S2-h2: a result or storage holds a value
+    // written into the receiver's other holders: each is valid. Its twin that uses the elements after `y = 5` errs there only where the
+    // elements carry a Loan (safeElemBad, exclusive references: `t = q@ref`); the raw elements (`n@raw`, `w@raw@raw/u8`) carry no Loan and
+    // no address from raw C A3a (SPEC 5, S1-h18; S2-h5), so arrNode1Bad, arrNodeAppendBad, rawPairBad, appendMiddleBad, arrSwapBad,
+    // dictInsertBad, fixedSliceBad and appendParamBad (a receiver reaching E) are valid (FIRST A3a; each erred at `y = 5` until then). V from B1a (S2-h2: a result or storage holds a value
     // through a raw layer only at an owning raw layer's pointee; S2-h3: a raw argument retains nothing): pop's result holds nothing
     // through its raw layers (pop2Bad, reserveLateBad), and a user function's store through a raw argument retains nothing
     // (userWriteBad), so each is valid.
     [Fact]
     public void AReferentStoreWritesOnlyWhatItsReceiverRefersTo()
         => Assert.Equal(
-            [
-                "arrNode1Bad: y = 5", "arrNodeAppendBad: y = 5", "rawPairBad: y = 5", "appendMiddleBad: y = 5", "arrSwapBad: y = 5",
-                "dictInsertBad: y = 5", "safeElemBad: t = q@ref", "fixedSliceBad: y = 5", "appendParamBad: y = 5",
-            ],
+            ["safeElemBad: t = q@ref"],
             Problems(RawShapes + ReferentShapes + """
                 func arrNode1Ok()
                     var y: i32 = 1
@@ -349,10 +348,11 @@ public sealed partial class MirBorrowsTest
     // (clearObjBad, and clearObjOk, where the slot is used before), and so is a destruction a struct, an Option, a Tuple, a nested Array or
     // a Dictionary runs (clearLeafBad, clearWrapBad, clearOptBad, clearTupBad, clearArrBad, dictClearBad, dictReplaceBad). Over an
     // abstract `T` not proven Copy, the element's destruction is erased (16.3.3; BU-47's `0 Content store 0`) and an abstract part may be
-    // an exclusive reference (R4-M147, the owner's Q1 (a)), so it may store y's Loan past the element: clearGenBad and clearGenOk err at
-    // `y = 5` (no longer the located Unsupported_Kd at `a.clear()`), and reversedGen (Array.appendAll's form, whose store carries only
-    // Φ_E) stays valid. The classifier answers per definition: one generic struct's element Type destroys shallowly in a method proving
-    // it Copy (copied, valid) and not in one that does not (kept: `y = 5`).
+    // an exclusive reference (R4-M147, the owner's Q1 (a)); what it stores is the element's q, `w@raw@raw/u8`, a raw pointer whose value
+    // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so clearGenBad and clearGenOk are valid from raw C A3a (FIRST A3a; each
+    // erred at `y = 5` until then), and reversedGen (Array.appendAll's form, whose store carries only Φ_E) stays valid. The classifier
+    // answers per definition: one generic struct's element Type destroys shallowly in a method proving it Copy (copied) and not in one
+    // that does not (kept); both are valid from A3a for the same reason (kept erred at `y = 5` until then).
     [Fact]
     public void AReferentsDestructionIsComposedAtItsCall()
     {
@@ -519,11 +519,7 @@ public sealed partial class MirBorrowsTest
                     let used = slot == null
                     y = 5
             """);
-        Assert.Equal(
-            [
-                "kept: y = 5", "clearGenBad: y = 5", "clearGenOk: y = 5",
-            ],
-            Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
+        Assert.Empty(Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
     // DECISIONS R5-M129: an Array literal is one aggregate, which places its elements at construction through no receiver store, so their

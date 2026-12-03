@@ -1486,7 +1486,7 @@ public sealed partial class Binding
             }
 
             var admitted = binding.AdmittedSemantics(whole, this.scope!);
-            return (admitted & SemanticsMask.Borrow) == 0 ? (null, false) : (binding.OuterOrigin(layer), (admitted & ~SemanticsMask.Borrow) != 0);
+            return (admitted & SemanticsMask.Borrow) == 0 ? (null, false) : (binding.OuterOrigin(layer), PairBinder.MixesBorrow(admitted));
         }
 
         private byte Pair(BoundOrigin? a, BoundOrigin? b)
