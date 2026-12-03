@@ -190,6 +190,11 @@ internal sealed partial class MirBorrows
         var reads = (byte)0;
         var first = -1;
         this.writtenRoots.Clear();
+        if (this.RawTyped(place))
+        {
+            return 0; // A raw pointer carries no Loan, alone or as a part of a value (SPEC 15.6, 5): it reads nothing.
+        }
+
         while (true)
         {
             var hopped = false;
@@ -326,8 +331,9 @@ internal sealed partial class MirBorrows
     }
 
     // The one step walk (A3 5, E3) over a Place's first end steps in the walk buffer: val of that prefix (its layer) and the parents a
-    // borrow of it follows, from the last shared layer on the values its Derefs go through; a Deref's layer is its pointer's content (a
-    // punned reference adds no reach, SPEC 15.6 Holders). Read, Issued and Store's prefix read it.
+    // borrow of it follows, from the last shared layer on the values its Derefs go through; a borrow Deref's layer is its pointer's
+    // content, and past a raw Deref there is nothing (SPEC 5: a value read through a raw pointer carries no Loan, and a borrow through it
+    // carries its own new Loan alone, 5.2.2). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
         var layer = this.Root(state, root);
@@ -337,7 +343,7 @@ internal sealed partial class MirBorrows
             (parents, layer) = this.walk[i].Class switch
             {
                 MirStepClass.Shared => (layer, this.Content(state, layer)),
-                MirStepClass.Raw => (layer, this.Indirect(this.Content(state, layer))), // A fresh anchor (5.2.2); no reference (rule W).
+                MirStepClass.Raw => (0, 0), // Past a raw Deref nothing: its value and a borrow's parents (SPEC 5, 5.2.2; S1-h27, h28).
                 MirStepClass.Uniq => (this.sets.Union(parents, layer), this.Content(state, layer)),
                 _ => (parents, this.Indirect(layer)), // Rule W: a part of a holder is no Copy of a borrow it holds.
             };
