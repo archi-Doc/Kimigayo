@@ -495,7 +495,7 @@ public sealed partial class RecursiveContractTest
     // base relates nothing: n.parent's P2). Arguments are read in K's view (Q1 (a): v.norm-flat, v.norm-const); a reference in a
     // function's or a generic method's premise passes nothing (v.method, v.use-only, v.use-mutual); a use or a refiner of an erroneous
     // Contract rests on its record (m.r-expand-q, n.refiner: dependent records allowed, SPEC 23.1.2). x.mg-decl and m.r-expand-q are the
-    // Middle's RP17 B1 forms (c2-5a, C-562); g563-assoc is PLAN G563's form; SPEC's Stream waits (ARowAwaitsItsUnit, Q4 (a)). F's
+    // Middle's RP17 B1 forms (c2-5a, C-562); g563-assoc is PLAN G563's form; SPEC's Stream is G563's (AGrowingProjectionPathIsItsContractsError). F's
     // G563C-2 twins (p1/twins.txt): a base on no cycle whose clause K inherits stays clean, and so does a use of it (r2-base); a refiner
     // with a clause of its own rests on the erroneous Contract's record, with no record of its own (r2-refiner-rest). F's G563C-3 (the
     // Middle's C-562 re-read B4; labels p2/labels-p2.md): an argument is read as a proposition's is (NormalizedForm), so a completed
@@ -558,14 +558,67 @@ public sealed partial class RecursiveContractTest
     public void AnExpandingContractCycleIsItsContractsError(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G563-C]", program + "()\n", records);
 
+    // G563 (SPEC 8.3.3 Unbounded Types along a projection path; F's rulings G563-1 to G563-7; labels from SPEC before any run,
+    // artifacts/units/g563/twins): a Contract's ground identity fact `Self.λ.X is T`, and each Decomposition pair of its T(G), passes from
+    // (C, X), each Contract of Self.λ, to (C'', Y) for each Self-rooted Self.σ.Y in T, weight |σ| − |λ|, expanding under a constructor.
+    // A set holding an expanding pass and a positive cycle whose pairs all follow is InvalidConstraint_Kd at each supplying Contract,
+    // related to its forming clauses: SPEC's Stream, ps-assoc (through Link), ps-refiner (Self.Next is a Grow2: the fan-out to every
+    // Contract of Self.σ), ps-mixed-grow (+2 and −1: the relaxation) and ps-at-grow (a clause on an associate's path, recorded at its
+    // supplier D, not at E); a Decomposition pair forms no clause (ps-trans-grow; ps-nest-grow's inner pair). No growth: path equations
+    // (ps-eq, ps-mixed-flat, ps-trans by Decomposition), an `or` (ps-or), a Self.Next that is no Grow3 (ps-base), a net-0 lap (ps-net0)
+    // and Window's shape through Iterator's own fact (ps-lib-mix-flat). 8.2.3's cycles stay IdentityClasses' (ps-mixed-cyc: no G563 record).
+    // A growing set with a pair that does not follow cannot be decided on the graph: one located Unsupported_Kd at each supplying
+    // Contract, no clause failed (G563-3 item 2; removed by PLAN G563's pushdown-summary item): I programs ps-match-grow, ps-lib-grow and
+    // ps-lib-mix-grow (Iterator's own Item⇄LentItem fact closes the cycle; Iterator, an earlier supplier, gets nothing), and the support
+    // boundary STATUS names, V programs ps-match (a shortening clause under `Alt` beside a lengthening path equation) and ps-at.
+    [Theory]
+    [InlineData("spec-stream", "contract Stream\n    Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>\n    associate Next is Stream\n    associate Head\n", "InvalidConstraint_Kd: contract Stream <- Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>")]
+    [InlineData("ps-assoc", "contract Link\n    associate Next is Chain\ncontract Chain\n    associate Tail is Link\n    associate Head\n    Self.(Chain).Head is Option<Self.(Chain).Tail.(Link).Next.(Chain).Head>\n", "InvalidConstraint_Kd: contract Chain <- Self.(Chain).Head is Option<Self.(Chain).Tail.(Link).Next.(Chain).Head>")]
+    [InlineData("ps-refiner", "contract Base2\n    associate Next is Grow2\n    associate Head\ncontract Grow2: Base2\n    Self.(Base2).Head is Option<Self.(Base2).Next.(Base2).Head>\n", "InvalidConstraint_Kd: contract Grow2: Base2 <- Self.(Base2).Head is Option<Self.(Base2).Next.(Base2).Head>")]
+    [InlineData("ps-mixed-grow", "contract MixGrow\n    associate Next is MixGrow\n    associate A\n    associate B\n    Self.(MixGrow).A is Option<Self.(MixGrow).Next.(MixGrow).Next.(MixGrow).B>\n    Self.(MixGrow).Next.(MixGrow).B is Option<Self.(MixGrow).A>\n", "InvalidConstraint_Kd: contract MixGrow <- Self.(MixGrow).A is Option<Self.(MixGrow).Next.(MixGrow).Next.(MixGrow).B>; Self.(MixGrow).Next.(MixGrow).B is Option<Self.(MixGrow).A>")]
+    [InlineData("ps-trans-grow", "contract KG\n    associate Next is KG\n    associate W\n    associate B\n    Self.(KG).W is Option<Self.(KG).B>\n    Self.(KG).W is Option<Option<Self.(KG).Next.(KG).B>>\n", "InvalidConstraint_Kd: contract KG")]
+    [InlineData("ps-nest-grow", "contract KN\n    associate Next is KN\n    associate W\n    associate A\n    Self.(KN).W is Option<(Self.(KN).A, i32)>\n    Self.(KN).W is Option<(Option<Self.(KN).Next.(KN).A>, i32)>\n", "InvalidConstraint_Kd: contract KN")]
+    [InlineData("ps-at-grow", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    associate Next is D\n    Self.(D).P.(E).Up is Option<Self.(D).Next.(D).P.(E).Up>\n", "InvalidConstraint_Kd: contract D <- Self.(D).P.(E).Up is Option<Self.(D).Next.(D).P.(E).Up>")]
+    [InlineData("ps-base", "contract Base3\n    associate Next is Base3\n    associate Head\ncontract Grow3: Base3\n    Self.(Base3).Head is Option<Self.(Base3).Next.(Base3).Head>\n", "")]
+    [InlineData("ps-or", "contract SO\n    associate Next is SO\n    associate Head\n    Self.(SO).Head is Option<Self.(SO).Next.(SO).Head> or i32\n", "")]
+    [InlineData("ps-eq", "contract Pq\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Up\n", "")]
+    [InlineData("ps-mixed-flat", "contract MixFlat\n    associate Next is MixFlat\n    associate A\n    associate B\n    Self.(MixFlat).A is Self.(MixFlat).Next.(MixFlat).Next.(MixFlat).B\n", "")]
+    [InlineData("ps-net0", "contract Net0\n    associate M is Net0\n    associate N is Net0\n    associate A\n    associate B\n    Self.(Net0).A is Option<Self.(Net0).M.(Net0).B>\n    Self.(Net0).N.(Net0).B is Option<Self.(Net0).A>\n", "")]
+    [InlineData("ps-trans", "contract KT\n    associate Next is KT\n    associate W\n    associate B\n    Self.(KT).W is Option<Self.(KT).B>\n    Self.(KT).W is Option<Self.(KT).Next.(KT).B>\n", "")]
+    [InlineData("ps-lib-mix-flat", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).Next.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).P.(LendingIterator).LentItem(k.source))>\n", "")]
+    [InlineData("ps-mixed-cyc", "contract MixCyc\n    associate A\n    associate B\n    Self.(MixCyc).A is Option<Self.(MixCyc).B>\n    Self.(MixCyc).B is Self.(MixCyc).A\n", "InvalidConstraint_Kd: Self.(MixCyc).B is Self.(MixCyc).A")]
+    [InlineData("ps-match-grow", "contract PathGrow\n    associate Next is PathGrow\n    associate Alt is PathGrow\n    associate Up\n    Self.(PathGrow).Up is Self.(PathGrow).Next.(PathGrow).Alt.(PathGrow).Up\n    Self.(PathGrow).Alt.(PathGrow).Up is Option<Self.(PathGrow).Up>\n", "Unsupported_Kd: contract PathGrow")]
+    [InlineData("ps-lib-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P.(Iterator).Item is Option<Self.(D).Next.(D).P.(Iterator).Item>\n", "Unsupported_Kd: contract D")]
+    [InlineData("ps-lib-mix-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).Next.(D).P.(LendingIterator).LentItem(k.source))>\n", "Unsupported_Kd: contract D")]
+    [InlineData("ps-match", "contract PathMatch\n    associate Next is PathMatch\n    associate Alt is PathMatch\n    associate Up\n    Self.(PathMatch).Up is Self.(PathMatch).Next.(PathMatch).Up\n    Self.(PathMatch).Alt.(PathMatch).Up is Option<Self.(PathMatch).Up>\n", "Unsupported_Kd: contract PathMatch")]
+    [InlineData("ps-at", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "Unsupported_Kd: contract D")]
+    // d3-dec-next, V (SPEC 8.2.3 Decomposition, 8.3.3; K2 writes its own clauses, no identity is inherited): in K2's scope B is Option<Next.B>;
+    // Next is a Base, so Next.B is Option<Next.Next.B>, and Next.Next is a Root only, so Next.Next.B stays abstract and every expansion is
+    // finite (Base alone too). A valid program at the located Unsupported_Kd, the support boundary of G563-10 item 2 and G563-11 item 2: a
+    // Decomposition through a Contract premise on a projection whose Contract states the clauses (T(G)'s pairs of Base's clauses supplied at
+    // Self.Next leave K2's set undecided). PLAN G563's next step (b), the Decomposition over the supplier's own supply, accepts it.
+    [InlineData("d3-dec-next", "contract Root\n    associate Next is Root\n    associate W\n    associate B\ncontract Base: Root\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\ncontract K2: Root\n    Self.(Root).Next is Base\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\n", "Unsupported_Kd: contract K2: Root")]
+    // Class 4 at the same boundary (G563-10 item 2, G563-11; d4's review, artifacts/units/g563/review-d4.md): invalid programs rejected with
+    // the located Unsupported_Kd in place of their Language record. rv-at-restate, I (SPEC 8.3.3; ps-at-grow's D): D's P.Up has no finite
+    // expansion, the independent record at D (8.2.3); K4 restates D's clause at Q, a D. rv-trans-next, I (SPEC 8.2.3 Decomposition, 8.3.3;
+    // ps-trans-grow's KG): KG's B has no finite expansion, the independent record at KG; K2 (C is i32, Next is a KG) is valid alone, and its
+    // T(G) holds KG's clauses supplied at its Self.Next: d3-dec-next's I counterpart.
+    [InlineData("rv-at-restate", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    associate Next is D\n    Self.(D).P.(E).Up is Option<Self.(D).Next.(D).P.(E).Up>\ncontract K4\n    associate Q is D\n    associate Z\n    Self.(K4).Q.(D).P.(E).Up is Option<Self.(K4).Q.(D).Next.(D).P.(E).Up>\n", "Unsupported_Kd: contract D | Unsupported_Kd: contract K4")]
+    [InlineData("rv-trans-next", "contract KG\n    associate Next is KG\n    associate W\n    associate B\n    Self.(KG).W is Option<Self.(KG).B>\n    Self.(KG).W is Option<Option<Self.(KG).Next.(KG).B>>\ncontract K2\n    associate Next is KG\n    associate C\n    Self.(K2).C is i32\n", "Unsupported_Kd: contract KG | Unsupported_Kd: contract K2")]
+    // Pinned at their current cell, not SPEC's (G563-9 item 2; PLAN's class 1 row naming both twins, fixed by G563's d4): an ancestor's
+    // clause that closes a growing cycle only in its refiner's view stays accepted (I: in K's view Next is a K, so X is Option<Next.Next.Y>;
+    // SPEC 8.3.3 makes it InvalidConstraint_Kd at K only). A refiner reads only its direct facts; the ancestor's passes are its own view's.
+    [InlineData("r-inh-grow", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).Y is Self.(Base).X\n", "")]
+    [InlineData("r-inh-own-grow", "contract Base\n    associate Next is Base\n    associate X\n    associate Y\n    Self.(Base).Y is Self.(Base).X\ncontract K: Base\n    Self.(Base).Next is K\n    Self.(Base).X is Option<Self.(Base).Next.(Base).Y>\n", "")]
+    public void AGrowingProjectionPathIsItsContractsError(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [G563]", program + "()\n", records);
+
     // SPEC's expectation for rows a later unit decides, Explicit until then (c2-4's rows name their unit); k-prem2bx (valid: under `s is obj`, `r is obj` the pair row gives `s/Leaf` and `r/Leaf` one head, so Decomposition makes
     // them one Type and `return y@move` fits; value fits read no two-binder pair identity, TypeMismatch_Kd on dev too: the open issue
     // the docs request's 38' names); t17-pos-obj (valid: `s/Leaf` under `s is obj` and `obj/Leaf` are one Type, so `L is Conv<..>` proves
-    // `needConv`; a pair application at a Function position is never Same, rejected on dev too: the docs request's 40'); spec-stream
-    // (SPEC 8.3.3's Unbounded Types in a Contract's own premises, Head growing along a projection path: PLAN G563, F's G563C-1 Q4 (a)).
+    // `needConv`; a pair application at a Function position is never Same, rejected on dev too: the docs request's 40').
     [Theory(Explicit = true)]
     [InlineData("k-prem2bx", TwoBinderValue + "", "")]
-    [InlineData("spec-stream", "contract Stream\n    Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>\n    associate Next is Stream\n    associate Head\n", "*: Self.(Stream).Head is Option<Self.(Stream).Next.(Stream).Head>")]
     [InlineData("r3-outer", "contract Mark\ncontract Mark2\ncontract SubMark: Mark\ncontract Conv<X>\ncontract HolderM\n    associate Item is Mark\nfunc needMark<V>(v: ref/V)\n    V is Mark\n    ()\nfunc needCopy<V>(v: ref/V)\n    V is Copy\n    ()\nfunc needNotCopy<V>(v: ref/V)\n    V is not Copy\n    ()\nfunc useCall<F>(f: ref/F)\n    F is Callable<(i32) -> i32>\n    ()\nstruct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    Self is Mark\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct LeafC\n    Self is Conv<i32>\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Box<A>\n    public var a: A\nstruct S<U>\n    U is Mark\n    public var n: i32\n    public func m<T>(self)\n        T is Option<U>\n        T is Option<Leaf>\n        ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: public func m<T>(self) | ...")] // PLAN G851's named limit (Q1 (a): the struct's premise is validated in its own view)
     [InlineData("cyc-3u", "contract C\n    associate X\nfunc f<T>(x: T) -> i32\n    T is C\n    T is Option<T.(C).X>\n    let y: Option<T.(C).X> = x@move\n    return 0\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: T is Option<T.(C).X> | InvalidConstraint_Kd: func f<T>(x: T) -> i32")] // c2-4a's open item (PLAN, class 4, ruling 130): the use adds no InvalidConstraint_Kd; its TypeMismatch_Kd, kept after c2-4b, rests under C3-1's one Failed state (the row lists the two InvalidConstraint_Kd only; an
     // erroneous class's Types stay as written: ClassForm's contract)
