@@ -22,7 +22,7 @@ public partial class ModuleBindingTest
         var moved = Assert.Single(KotoTree.Walk(donor.RootKoto).OfType<FunctionKoto>(), node => node.Name == "moved");
         var call = Assert.IsType<InvocationKoto>(moved.ExpressionBody);
         var document = call.CodeContext.SourceDocument;
-        var span = call.Method.Span;
+        var span = call.Method!.Span;
         ParseTestHelper.Detach(moved, new CodeBlockKoto(moved.CodeContext));
         Assert.True(KotoHelper.Replace(old.Parent!, old, moved));
         Assert.Same(c.Kotonoha, call.Kotonoha);

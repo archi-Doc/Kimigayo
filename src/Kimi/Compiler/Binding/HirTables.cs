@@ -291,8 +291,7 @@ internal struct NodeColumns
     internal PagedColumn<Binding.OriginDeclaration?> InitializerOrigins; // Kept: the Origins a local's initializer omits (Binding.LocalOrigins.cs).
     internal PagedColumn<InvocationKoto?[]?> PropertyCalls; // Kept: a property access's synthesized accessor calls (Binding.PropertyCalls.cs).
     internal PagedColumn<MemberAccessKoto?> StorageProjections; // Kept: an accessor body's synthesized `self` storage projection (Binding.PropertyCalls.cs).
-    internal PagedColumn<MemberAccessKoto?> PropertyUpdateStorage; // Kept: a property update's synthesized storage access (Binding.PropertyCalls.cs).
-    internal PagedColumn<EvaluatedKoto?> PropertyUpdateInputs; // Kept: a property update's synthesized input (Binding.PropertyCalls.cs).
+    internal StampedColumn<BoundType?, Binding.PassCounter> PropertyUpdateInputs; // Work: a property update's destination Type, the running pass's working state, released at the freeze (Binding.PropertyCalls.cs).
     internal PagedColumn<InvocationKoto?[]?> IndexerCalls; // Kept: an index expression's synthesized `index` and `indexUniq` calls (Binding.Indexers.cs).
     internal PagedColumn<InvocationKoto?> ViewRangeCalls; // Kept: a view's range selection's synthesized `slice` call (Binding.Views.cs).
     internal PagedColumn<InvocationKoto?> RangeCalls; // Kept: a range or position key's synthesized PositionSyntax call (Binding.Ranges.cs).
@@ -313,7 +312,7 @@ internal struct NodeColumns
     internal StampedColumn<Koto?, Binding.PassCounter> ArrayInferenceShapes; // Pass: the written fixed-array shape an empty literal or a result target takes its evidence from (Binding.ArrayInference.cs).
     internal StampedColumn<Binding.ResultContext?, Binding.PassCounter> ResultContexts; // Work: a result target's context, the running pass's working state, released at the freeze (Binding.JoinFormation.cs).
     internal StampedColumn<Binding.UniqIndexing, Binding.PassCounter> UniqIndexing; // Pass: a user or view index expression's UniqIndexable fact (Binding.Indexers.cs).
-    internal StampedColumn<Binding.RequirementGroup?, Binding.PassCounter> RequirementGroups; // Work: a member access's lookup through requirements or a pinned requirement callee's group, the running pass's working state, released at the freeze (Binding.ContractCalls.cs).
+    internal StampedColumn<Binding.RequirementGroup?, Binding.PassCounter> RequirementGroups; // Work: a member access's lookup through requirements, the running pass's working state, released at the freeze (Binding.ContractCalls.cs).
     internal StampedColumn<int, Binding.PassCounter> MemberSelections; // Work: a member access's published side and lookup selection, as its row's index in the pass's rows plus 1, the running pass's working state, released at the freeze (Binding.MemberLookup.cs).
     internal StampedColumn<bool, Binding.PassCounter> InferredConstructionTargets; // Work: whether a construction qualifier leaves its own slots open for its construction to complete, the running pass's working state, released at the freeze (Binding.ContainerReferences.cs).
     internal StampedColumn<(uint Query, StructuralCompletion.Completion Completion), Binding.PassCounter> ResultCompletions; // Work: Binding's result, conversion and fallthrough checks' (Binding.ResultStructure) structural completion of a node in its query, a row of another query absent, released at the freeze (StructuralCompletion.cs).
@@ -369,7 +368,6 @@ internal struct NodeColumns
         this.InitializerOrigins.Grow(length);
         this.PropertyCalls.Grow(length);
         this.StorageProjections.Grow(length);
-        this.PropertyUpdateStorage.Grow(length);
         this.PropertyUpdateInputs.Grow(length);
         this.IndexerCalls.Grow(length);
         this.ViewRangeCalls.Grow(length);
@@ -442,6 +440,7 @@ internal struct NodeColumns
         this.ImplicitPairFollows.Freeze(binding);
         this.EffectBoundRejections.Freeze(binding);
         this.ReceiverOperations.Release();
+        this.PropertyUpdateInputs.Release();
         this.InferredArrayLengths.Freeze(binding);
         this.ArrayInferenceShapes.Freeze(binding);
         this.ResultContexts.Release();
@@ -502,7 +501,6 @@ internal struct NodeColumns
             InitializerOrigins = this.InitializerOrigins.Renumbered(length),
             PropertyCalls = this.PropertyCalls.Renumbered(length),
             StorageProjections = this.StorageProjections.Renumbered(length),
-            PropertyUpdateStorage = this.PropertyUpdateStorage.Renumbered(length),
             PropertyUpdateInputs = this.PropertyUpdateInputs.Renumbered(length),
             IndexerCalls = this.IndexerCalls.Renumbered(length),
             ViewRangeCalls = this.ViewRangeCalls.Renumbered(length),
@@ -573,8 +571,6 @@ internal struct NodeColumns
         this.InitializerOrigins.Retire();
         this.PropertyCalls.Retire();
         this.StorageProjections.Retire();
-        this.PropertyUpdateStorage.Retire();
-        this.PropertyUpdateInputs.Retire();
         this.IndexerCalls.Retire();
         this.ViewRangeCalls.Retire();
         this.RangeCalls.Retire();
@@ -611,8 +607,6 @@ internal struct NodeColumns
         this.InitializerOrigins.MoveTo(ref target.InitializerOrigins, from, to);
         this.PropertyCalls.MoveTo(ref target.PropertyCalls, from, to);
         this.StorageProjections.MoveTo(ref target.StorageProjections, from, to);
-        this.PropertyUpdateStorage.MoveTo(ref target.PropertyUpdateStorage, from, to);
-        this.PropertyUpdateInputs.MoveTo(ref target.PropertyUpdateInputs, from, to);
         this.IndexerCalls.MoveTo(ref target.IndexerCalls, from, to);
         this.ViewRangeCalls.MoveTo(ref target.ViewRangeCalls, from, to);
         this.RangeCalls.MoveTo(ref target.RangeCalls, from, to);

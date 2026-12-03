@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Xunit;
 
 namespace XunitTest;
@@ -119,6 +120,17 @@ public class ObjectCreationContractTest
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
         Assert.True(valid);
+    }
+
+    // SPEC 13.6.2, 22.1 (DECISIONS R7-M210): an object creation calls its factory with the source's Type as its explicit Type argument,
+    // the call's pin's, never a generic name's.
+    [Fact]
+    public void AnObjectCreationPinsItsSourceType()
+    {
+        var c = CompilationTestHelper.BindSuccess("func make() -> obj/i32\n    return 7@obj\n");
+        var call = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>().Select(c.Binding.CreationOf).OfType<InvocationKoto>().Single();
+        Assert.Null(call.Method); // A pinned call has no callee (DECISIONS R7-M210).
+        Assert.Equal("i32", CompilationTestHelper.PinnedTypes(call));
     }
 
     private static string Create(string input, string mode, bool factory)

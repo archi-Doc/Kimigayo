@@ -563,7 +563,7 @@ public sealed partial class Binding
         var baseInitializer = call.Parent is FunctionKoto { IsConstructor: true } constructor && ReferenceEquals(constructor.BaseInitializer, call);
         var type = baseInitializer
             ? this.SelectionBase((StructKoto)((FunctionKoto)call.Parent!).BoundSymbol!.Scope.Owner)!
-            : this.memberSelections[(MemberAccessKoto)call.Method].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
+            : this.memberSelections[(MemberAccessKoto)call.Method!].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
         var count = owner.BoundSymbol!.Schema!.Origins.Count;
         if (count == 0)
         {
@@ -602,7 +602,7 @@ public sealed partial class Binding
             var supplied = ExpectedConstructionOrigins(expected, type.Symbol);
             for (var i = 0; i < count; i++)
             {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.CallRegion(call.Method, i);
+                origins[i] ??= i < supplied?.Count ? supplied[i] : this.CallRegion(call.Method!, i);
             }
 
             return this.WithOrigins(type, null, origins.AsSpan(0, count));

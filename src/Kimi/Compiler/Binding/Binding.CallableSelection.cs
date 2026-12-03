@@ -155,7 +155,7 @@ public sealed partial class Binding
                     }
                 }
 
-                if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), null, []))
+                if (unknownArgument && AnyArgumentsMatch(evaluated.AsSpan(0, count), []))
                 {
                     return Complete(call, null); // As at a named call (BindCallCore): only argument matching's NoApplicable is reported.
                 }

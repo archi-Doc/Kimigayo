@@ -23,7 +23,7 @@ public sealed class OriginApplicationKoto : ApplicationKoto
     internal override Koto TypeComponent(int index) => this.Type;
 
     /// <summary>Gets the associated-Type name or projection.</summary>
-    public Koto Type => this.Target;
+    public Koto Type => this.Target!; // Its one constructor takes the written Type; only a pinned call has no target (InvocationKoto).
 
     /// <inheritdoc/>
     public override void ReplaceArgument(int index, Koto replacement)

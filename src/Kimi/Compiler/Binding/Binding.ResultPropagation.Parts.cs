@@ -235,25 +235,18 @@ public sealed partial class Binding
     private void CloseHeldParts(int start) => this.heldParts.RemoveRange(start, this.heldParts.Count - start);
 
     // SPEC 10.5.1 (DECISIONS BU-43): whether a join's results hold a part that awaits its call (AwaitsCall).
-    private bool HoldsPartAwaitingCall(Koto join) => this.AwaitedKinds(join) != 0;
-
-    // SPEC 10.5.1, 14.9.2 step 1 (ArgFlow ruling 63): whether a join's results hold a part checked against the expected Type at each
-    // candidate's Type, a nested call, construction or Case awaiting its call.
-    private bool HoldsCheckedPart(Koto join) => (this.AwaitedKinds(join) & ((1 << (int)PartKind.Call) | (1 << (int)PartKind.Case))) != 0;
-
-    // The kinds of the parts of a join's results that await their call (AwaitedKind), one bit each.
-    private int AwaitedKinds(Koto join)
+    private bool HoldsPartAwaitingCall(Koto join)
     {
         var start = this.positionParts.Count;
         this.AddResults(join);
-        var kinds = 0;
-        for (var i = start; i < this.positionParts.Count; i++)
+        var holds = false;
+        for (var i = start; i < this.positionParts.Count && !holds; i++)
         {
-            kinds |= this.AwaitedKind(this.positionParts[i]) is { } kind ? 1 << (int)kind : 0;
+            holds = this.AwaitsCall(this.positionParts[i]);
         }
 
         this.ClosePosition(start);
-        return kinds;
+        return holds;
     }
 
     // The first aggregate part of [start, end), which stands for the position's shape; null when there is none.
@@ -337,7 +330,7 @@ public sealed partial class Binding
     }
 
     // A typed part of a position, PositionType's (neither a literal nor an aggregate, with a supplied Type): its Type, which its
-    // evidence adapts (SlotSolution.InferAdaptedParts) and its fit fits (FitsTypedPart); null for any other part.
+    // evidence adapts (SlotSolution.InferAdaptedParts) and its fit fits by the typed row (FitsPosition); null for any other part.
     private BoundType? TypedPositionPart(Koto part)
         => !IsUnfittedLiteral(part) && !this.IsAggregatePart(part) ? this.SuppliedType(part) : null;
 

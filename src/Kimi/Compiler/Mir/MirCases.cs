@@ -101,19 +101,7 @@ internal sealed class MirCases(TyCtxt types)
         }
 
         (this.Body, this.width) = (body, binders.Count);
-        for (var b = binders.Count - 1; b >= 0; b--)
-        {
-            var admitted = (uint)binders[b].Admitted;
-            var size = BitOperations.PopCount(admitted);
-            for (var digit = index % size; digit > 0; digit--)
-            {
-                admitted &= admitted - 1;
-            }
-
-            index /= size;
-            this.view[b] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
-        }
-
+        PairBinder.Case(binders, index, this.view.AsSpan(0, binders.Count)); // A validated body's every binder is resolved (Count).
         return this.View;
     }
 

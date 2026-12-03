@@ -24,7 +24,7 @@ internal sealed partial class MirBuilder
             // SPEC 13.4.1, 14.10.3: the Contract call's receiver, its left operand, is its first pending slot, cleared until the operand is
             // evaluated into it (a call there pends after the slots): an inspection while the right operand is evaluated.
             this.inspections.Add(this.arguments.Count);
-            this.Call(result, call, node, first: null);
+            this.Call(result, call, node, first: null, prepared: null);
             this.inspections.RemoveAt(this.inspections.Count - 1);
         }
 

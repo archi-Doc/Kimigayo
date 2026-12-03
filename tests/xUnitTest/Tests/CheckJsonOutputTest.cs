@@ -17,7 +17,7 @@ namespace XunitTest;
 // project that cannot be loaded is a Blocked document.
 public sealed class CheckJsonOutputTest : IDisposable
 {
-    private const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
+    internal const string Broken = "struct Resource\n    public var value: i32\n    public init(value: i32) => self.value = value\n    drop => ()\nfunc consume(value: Resource) => ()\npublic func main()\n    let resource = Resource.init(1)\n    consume(resource)\n";
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-json-" + Guid.NewGuid().ToString("N"));
 
@@ -47,7 +47,8 @@ public sealed class CheckJsonOutputTest : IDisposable
     // holding other than one project, is Blocked with one ProjectLoadFailed_Kd per message ('|'-separated codes) on the unit, whose
     // project is "" (kimi.check/2; S1015's /3 moves it to the root); note i is in record i, and the last record holds the rest.
     // Fail-before: F2 checked C.kimiproj; F3, F3' and F5 were neither a project nor a source file; F10's project was the directory;
-    // G1, R13 and A2 met R9-M17's one-input limit. F11 is a guard: dev Blocked it too.
+    // G1, R13 and A2 met R9-M17's one-input limit; J1 was the source read's SourceReadFailed_Kd (PLAN G1653). F11 and J1' are guards:
+    // dev Blocked F11 too and checked J1'.
     [Theory]
     [InlineData("F2: IMPL 20.3.1: a directory holding more than one .kimisln is an error naming them", "C", "A.kimisln=Projects={}|B.kimisln=Projects={}", "C", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "More than one solution file in directory: ", "A.kimisln", "B.kimisln")]
     [InlineData("F3: IMPL 20.3.1: a .kimisln selects its projects", "A", "S.kimisln=Projects={\"A.kimiproj\"}", "A/S.kimisln", "A/A.kimiproj", null)]
@@ -58,6 +59,8 @@ public sealed class CheckJsonOutputTest : IDisposable
     [InlineData("G1: IMPL 20.3.1: a solution must be the only input word", "P", "S.kimisln=Projects={\"P.kimiproj\"}|Q.kimiproj=", "P/S.kimisln|P/Q.kimiproj", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "A solution must be the only input: ", "S.kimisln")]
     [InlineData("R13: SPEC 23.1.2: each input's failure is its own record", "A", "", "absent|.", "", nameof(DiagnosticCode.ProjectLoadFailed_Kd) + "|" + nameof(DiagnosticCode.ProjectLoadFailed_Kd), "Input not found", "No solution or project files found in directory: ")]
     [InlineData("A2: SPEC 23.2.3: repeated paths select one unit", "A", "", "A/A.kimiproj|A", "A/A.kimiproj", null)]
+    [InlineData("J1: IMPL 20.3.1, SPEC 23.2.3: a solution's listed .kimi that does not exist is the unit's load failure", "A", "S.kimisln=Projects={\"absent.kimi\"}", "A/S.kimisln", "A/absent.kimi", nameof(DiagnosticCode.ProjectLoadFailed_Kd), "Source file not found: ")]
+    [InlineData("J1': IMPL 20.3.1: a solution's listed .kimi that exists is its implicit unit", "A", "S.kimisln=Projects={\"main.kimi\"}", "A/S.kimisln", "A/main.kimi", null)]
     public void TheInputIsEveryCommandsSelection(string row, string name, string files, string inputs, string project, string? code, params string[] notes)
     {
         _ = row;
@@ -87,6 +90,9 @@ public sealed class CheckJsonOutputTest : IDisposable
         AssertBlockedInput(document, string.Empty, null);
     }
 
+    // SPEC 23.2.2: a cancelled token ends the check without a document. Any other OperationCanceledException in a unit's load is the
+    // unit's fault, never an Input failure (DECISIONS R9-M12, PLAN G1650: the token alone decides cancellation, and Project.Load observes
+    // none): a Faulted document, one CheckFaulted_Kd at the project file. Fail-before: the listing's exception left the command.
     [Fact]
     public void CancellationDoesNotBecomeAnInputFailure()
     {
@@ -94,7 +100,11 @@ public sealed class CheckJsonOutputTest : IDisposable
         cancellation.Cancel();
         Assert.Throws<OperationCanceledException>(() => CheckJsonOutput.Create(new KimiOptions(), [], cancellation.Token));
         var project = this.WriteProject("App", "main.kimi", "()");
-        Assert.Throws<OperationCanceledException>(() => CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], TestContext.Current.CancellationToken, new FailingDirectoryInput(new OperationCanceledException())));
+        var document = CheckJsonOutput.Create(new KimiOptions(), [Path.GetDirectoryName(project)!], TestContext.Current.CancellationToken, new FailingDirectoryInput(new OperationCanceledException()));
+        Assert.Equal(CheckOutcome.Faulted, document.Outcome);
+        var record = Assert.Single(document.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), record.Code);
+        Assert.Equal(project, Location(document, record));
     }
 
     private static void AssertBlockedInput(CheckDocument document, string path, string? reason)
@@ -164,6 +174,8 @@ public sealed class CheckJsonOutputTest : IDisposable
     // The disk's file reads, and a listing that fails.
     private sealed class FailingDirectoryInput(Exception failure) : CheckInputSource
     {
+        public override bool Exists(string path) => File.Exists(path);
+
         public override byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
 
         public override SourceContent ReadSource(string path) => throw new InvalidOperationException("No source should be read.");
@@ -289,7 +301,8 @@ public sealed class CheckJsonOutputTest : IDisposable
         var project = this.WriteProject("App", "main.kimi", "()");
         if (settings.Length != 0)
         {
-            File.WriteAllText(project, $"Targets={{\"{TargetProfile.Windows.Target}\"}} {settings}");
+            // A row's Targets replaces the default (IMPL 20.2: a setting written twice is an error).
+            File.WriteAllText(project, settings.Contains("Targets=", StringComparison.Ordinal) ? settings : $"Targets={{\"{TargetProfile.Windows.Target}\"}} {settings}");
         }
 
         var failure = thrown is null ? null : thrown == "held" ? new IOException(thrown) : (Exception)new InvalidOperationException(thrown);
@@ -299,6 +312,24 @@ public sealed class CheckJsonOutputTest : IDisposable
         Assert.Equal(notes.Length, document.Diagnostics.Length);
         Assert.All(document.Diagnostics, x => Assert.Equal(code, x.Code));
         Assert.All(notes, x => Assert.Single(document.Diagnostics, y => y.Note!.EndsWith(x, StringComparison.Ordinal)));
+    }
+
+    // SPEC 23.2.3 (PLAN G1653): an implicit unit is loaded by the one loader (Project.Load) as a project file is, so an internal failure
+    // in its load is the unit's fault at its input, one CheckFaulted_Kd at the .kimi. Fail-before: the source read's fault, without a
+    // location (an implicit project has no project file).
+    [Fact]
+    public void AnImplicitUnitsInternalLoadFailureIsFaultedAtItsInput()
+    {
+        Directory.CreateDirectory(this.directory);
+        var source = Path.Combine(this.directory, "Single.kimi");
+        File.WriteAllText(source, "()");
+        var document = CheckJsonOutput.Create(new KimiOptions(), [source], TestContext.Current.CancellationToken, new FailingInputSource(source, new InvalidOperationException("outer", new FormatException("inner"))));
+        Assert.Equal(CheckOutcome.Faulted, document.Outcome);
+        Assert.False(document.Accepted);
+        var record = Assert.Single(document.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), record.Code);
+        Assert.Equal("System.InvalidOperationException: outer ---> System.FormatException: inner", record.Note);
+        Assert.Equal(source, Location(document, record));
     }
 
     // Standard output carries the document alone; the exit code follows acceptance as in the text form.
@@ -330,6 +361,8 @@ public sealed class CheckJsonOutputTest : IDisposable
     }
 
     private static string Hash(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
+    private static string? Location(CheckDocument document, CheckDiagnostic record) => record.Source < 0 ? null : document.Sources[record.Source].Path;
 
     private string WriteProject(string name, string file, string text)
     {

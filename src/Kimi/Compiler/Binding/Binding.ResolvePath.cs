@@ -711,7 +711,7 @@ public sealed partial class Binding
         {
             if (node is GenericsKoto generic)
             {
-                node = generic.Identifier!;
+                node = generic.Identifier;
             }
 
             if (node is not MemberAccessKoto member)
@@ -899,7 +899,7 @@ public sealed partial class Binding
         switch (syntax)
         {
             case GenericsKoto generic:
-                return this.ResolvePath(generic.Identifier!, scope, role, generic.TypeArguments.Count);
+                return this.ResolvePath(generic.Identifier, scope, role, generic.TypeArguments.Count);
             case ParenthesizedTypeKoto parentheses:
                 return this.ResolvePath(parentheses.Type, scope, role, arity);
             case MemberAccessKoto member:
@@ -1140,7 +1140,7 @@ public sealed partial class Binding
         syntax = UnwrapTypeSyntax(syntax);
         if (syntax is GenericsKoto generic)
         {
-            return this.ResolveRootPath(generic.Identifier!, root, role, generic.TypeArguments.Count);
+            return this.ResolveRootPath(generic.Identifier, root, role, generic.TypeArguments.Count);
         }
 
         if (TypeSpelling(syntax) == "Kimi")

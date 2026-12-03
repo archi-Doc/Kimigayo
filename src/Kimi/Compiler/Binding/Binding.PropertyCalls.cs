@@ -9,7 +9,6 @@ public sealed partial class Binding
 {
     private readonly PropertyCallRows propertyCalls;
     private readonly StorageProjectionRows storageProjections;
-    private readonly PropertyUpdateStorageRows propertyUpdateStorage;
     private readonly PropertyUpdateInputRows propertyUpdateInputs;
 
     // SPEC 13.7.1: whether a node, taken as its outermost group (Grouped), is the target of `=` (write) or of a compound assignment,
@@ -118,17 +117,6 @@ public sealed partial class Binding
         }
     }
 
-    private EvaluatedKoto PropertyUpdateInput(Koto target, Koto update)
-    {
-        if (!this.propertyUpdateInputs.TryGetValue(target, out var input))
-        {
-            input = new(update);
-            this.propertyUpdateInputs.Add(target, input);
-        }
-
-        return input;
-    }
-
     private bool ValidPropertyWritePath(Koto node, BindingScope scope)
     {
         node = KotoHelper.UnwrapParentheses(node);
@@ -152,7 +140,7 @@ public sealed partial class Binding
     }
 
     // SPEC 13.7.1, 13.7.2 (DECISIONS BU-50): an update with a custom accessor completes its two sides once, as a read and a write
-    // complete theirs: the read Type (the node's) and the destination Type (its computed input's, PropertyUpdateDestination), to which
+    // complete theirs: the read Type (the node's) and the destination Type (its propertyUpdateInputs row, PropertyUpdateDestination), to which
     // the update's operation fits its result. A standard `get` reads and a standard `set` writes the Field's Place as the body reads it
     // (MemberRead), which also types the storage node; a custom accessor's Type is its call's. A side without a Type leaves the update
     // unresolved, as the read is. The storage is reached through the receiver the target names, located once as an exclusive borrow of
@@ -175,7 +163,7 @@ public sealed partial class Binding
             return this.Fail(target, BindingFailure.Unsupported);
         }
 
-        Complete(this.propertyUpdateInputs[node], destination);
+        this.propertyUpdateInputs[node] = destination;
         var owner = node.Left.BoundType!;
         var referent = this.LayerBelow(owner, scope) ?? owner;
         var type = this.types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [referent], origin: this.PlaceOrigin(node.Left));
@@ -191,25 +179,11 @@ public sealed partial class Binding
         }
 
         this.receiverOperations[node] = new(node.Left, owner, adapted, kind, quality, ParameterIndex: 0);
-        if (!this.propertyUpdateStorage.TryGetValue(node, out var storage))
-        {
-            // The stored field is reached through the receiver the update locates once; it takes that borrow's Type.
-            var receiver = new EvaluatedKoto(node.Left);
-            storage = new(node, receiver, node.Right) { IsDirectStorage = true };
-            receiver.Parent = storage;
-            this.propertyUpdateStorage.Add(node, storage);
-        }
-
-        Complete(storage.Left, adapted);
-        storage.BoundSymbol = property.Symbol;
-        Complete(storage, stored);
         return Complete(node, result);
     }
 
-    // SPEC 13.7.1: the destination Type of an update with a custom accessor (BindPropertyUpdate), to which its operation fits the result.
-    private BoundType? PropertyUpdateDestination(Koto target)
-        => this.propertyUpdateInputs.GetValueOrDefault(KotoHelper.UnwrapParentheses(target)) is { BindingState: BindingState.Resolved } input
-            ? input.BoundType : null;
+    // SPEC 13.7.1: the destination Type of an update with a custom accessor (BindPropertyUpdate, in this pass), to which its operation fits the result.
+    private BoundType? PropertyUpdateDestination(Koto target) => this.propertyUpdateInputs[KotoHelper.UnwrapParentheses(target)];
 
     // SPEC 13.7.1: the Type a custom accessor's bound call gives its use at `node`: a `set`'s value input (the destination Type), a
     // `get`'s result (the read Type).
@@ -336,9 +310,9 @@ public sealed partial class Binding
                 receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0, proof);
             }
 
-            // SPEC 13.7.1: the input the update at `node` computed (its propertyUpdateInputs row) stands for an operand the expansion
-            // already evaluated, the call's Evaluated argument; a write's input is its source operand.
-            var evaluated = input is not null && ReferenceEquals(input, this.propertyUpdateInputs.GetValueOrDefault(node));
+            // SPEC 13.7.1, 13.7.2 step 4: an update's set takes the result the update computed, which has no node: the operation at the
+            // call's Evaluated position (0), Source null, which the expansion gives (MirBuilder.Expansions); a write's input is its source operand.
+            var evaluated = accessor.Kind == PropertyAccessorKind.Set && IsWriteTarget(node, out var write) && !write;
             if (!this.propertyCalls.TryGetValue((node, accessor.Kind), out var call) ||
                 call.ArgumentNodes.Count != (input is null ? 0 : 1) + (receiver is null ? 0 : 1) ||
                 (input is not null && !ReferenceEquals(call.ArgumentNodes[0], input)) ||
@@ -351,19 +325,16 @@ public sealed partial class Binding
             }
 
             var function = this.AccessorFunction(accessor);
-            call.Method.BoundSymbol = function.BoundSymbol;
-            Complete(call.Method, null);
-            var operations = this.argumentOperationScratch.Rent(call.ArgumentNodes.Count + 1);
-            operations[call.ArgumentNodes.Count] = default; // Common call judgment's separate receiver slot.
+            call.Method!.BoundSymbol = function.BoundSymbol; // The accessor call's own name (above).
+            Complete(call.Method!, null);
+            var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).
+            var operations = this.argumentOperationScratch.Rent(length + 1);
+            operations[length] = default; // Common call judgment's separate receiver slot.
             Span<int> mapping = stackalloc int[2];
             var count = 0;
-            if (input is not null)
+            if (inputType is not null)
             {
-                if (evaluated)
-                {
-                    Complete(input, inputType); // The update supplies its checked Output, never the original RHS.
-                }
-
+                // The setter's value input: a write's source operand, or the update's checked Output (Source null), never the original RHS.
                 var slot = receiver is null ? 0 : 1;
                 mapping[count] = slot;
                 operations[count++] = new(input, inputType, inputType, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: slot);
@@ -405,19 +376,21 @@ public sealed partial class Binding
 
                 call.CallStorage!.Set(this, function.BoundSymbol!, result, null, mapping[..count], [], conformingType: requirement?.Self, declaringType: requirement is { } r ? this.ContractReferenceType(r.PropertyContracts[0]) : declaringType, origins: origins.AsSpan(0, originCount), inputOrigins: inputs.AsSpan(0, inputCount), operations: operations.AsSpan(0, count));
                 call.CallStorage.RequirementContract = requirement?.PropertyContracts[0];
-                for (var i = 0; i < count; i++)
+                // A written value and the receiver are typed parts: Evidence rows at their operations' parameter Types. An update's computed
+                // value (Evaluated 0) is no part: the update fits it to the destination (FitsUpdateResult), so the call judges the parts after it.
+                var judged = evaluated ? 1 : 0;
+                for (var i = judged; i < count; i++)
                 {
-                    // The update's value and the receiver are typed parts: Evidence rows at their operations' parameter Types.
-                    rows[i] = new(i, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
+                    rows[i] = new(i - judged, -1, 0, operations[i].Source!, operations[i].ParameterType, operations[i].ParameterType, Contribution.Evidence);
                 }
 
                 // The Signature is the accessor's header (FnSig): its executing function declares no parameter symbols (ParameterSymbol).
                 var solution = new SlotSolution
                 {
                     Binding = this, Call = call, Binder = function, Signature = new(accessor), Origins = origins, Inputs = inputs, DeclaringType = declaringType,
-                    Rows = rows.AsSpan(0, count),
+                    Rows = rows.AsSpan(judged, count - judged),
                 };
-                this.JudgeSelectedCall(call, solution, operations.AsSpan(0, count + 1), []);
+                this.JudgeSelectedCall(call, solution, operations.AsSpan(judged, count + 1 - judged), []);
                 this.RequireResultPremises(function, result, call); // SPEC 15.6.1, 15.6.4 step 3: the getter's result premises.
                 this.AddSynthesizedCall(node, call); // SPEC 11.3, 15.6.4 step 3: its Types' formation, judged as every call's, at the use (Check).
                 Complete(call, result);
@@ -476,42 +449,15 @@ public sealed partial class Binding
             => (value = this.GetValueOrDefault(node)) is not null;
     }
 
-    /// <summary>The `propertyUpdateStorage` family's one accessor (DECISIONS BU-220): a kept family, a property update's synthesized
-    /// storage access (SPEC 13.7.1), made once and reset in place by each pass (ResetSyntheticCalls), kept in its key node's module's
-    /// NodeColumns at its SyntaxId. Its members keep the names its readers use.</summary>
-    private readonly struct PropertyUpdateStorageRows(Binding binding)
-    {
-        internal FamilyRows<MemberAccessKoto?> Values => new(binding, static (table, _) => table.Hir.Families.PropertyUpdateStorage.Enumerate());
-
-        internal void Add(Koto node, MemberAccessKoto value)
-        {
-            ref var row = ref HirTables.Of(node).Families.PropertyUpdateStorage.Ref(node.SyntaxId);
-            row = row is null ? value : throw new ArgumentException($"`propertyUpdateStorage` already holds a row at `{node}`.", nameof(node));
-        }
-
-        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out MemberAccessKoto? value)
-            => (value = node.SyntaxOwner is { } table ? table.Hir.Families.PropertyUpdateStorage.Get(node.SyntaxId) : null) is not null;
-    }
-
-    /// <summary>The `propertyUpdateInputs` family's one accessor (DECISIONS BU-220): a kept family, a property update's synthesized input
-    /// (SPEC 13.7.1), made once and reset in place by each pass (ResetSyntheticCalls), kept in its key node's module's NodeColumns at its
-    /// SyntaxId. Its members keep the names its readers use.</summary>
+    /// <summary>The `propertyUpdateInputs` family's one accessor (DECISIONS BU-220): a work family, a property update's destination Type
+    /// (SPEC 13.7.1: its custom set's input, else its storage's), written by BindPropertyUpdate and read by the update's fit in the same
+    /// pass, kept in its key node's module's NodeColumns at its SyntaxId.</summary>
     private readonly struct PropertyUpdateInputRows(Binding binding)
     {
-        internal FamilyRows<EvaluatedKoto?> Values => new(binding, static (table, _) => table.Hir.Families.PropertyUpdateInputs.Enumerate());
-
-        internal EvaluatedKoto this[Koto node] => this.GetValueOrDefault(node) ?? throw new KeyNotFoundException($"No `propertyUpdateInputs` row at `{node}`.");
-
-        internal void Add(Koto node, EvaluatedKoto value)
+        internal BoundType? this[Koto node]
         {
-            ref var row = ref HirTables.Of(node).Families.PropertyUpdateInputs.Ref(node.SyntaxId);
-            row = row is null ? value : throw new ArgumentException($"`propertyUpdateInputs` already holds a row at `{node}`.", nameof(node));
+            get => node.SyntaxOwner is { } table ? table.Hir.Families.PropertyUpdateInputs.Get(node.SyntaxId, binding) : null;
+            set => HirTables.Of(node).Families.PropertyUpdateInputs.Ref(node.SyntaxId, binding) = value;
         }
-
-        internal EvaluatedKoto? GetValueOrDefault(Koto node)
-            => node.SyntaxOwner is { } table ? table.Hir.Families.PropertyUpdateInputs.Get(node.SyntaxId) : null;
-
-        internal bool TryGetValue(Koto node, [NotNullWhen(true)] out EvaluatedKoto? value)
-            => (value = this.GetValueOrDefault(node)) is not null;
     }
 }

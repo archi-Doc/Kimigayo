@@ -102,7 +102,7 @@ public class AggregateArgumentInferenceTest
     public void ElementsRejectWhatTheirPositionRejects(string source, string callee)
     {
         var c = MinimalEmissionTest.Analyze(source);
-        var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.Method.ToString() == callee);
+        var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>(), x => x.Method!.ToString() == callee);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingFailure.NoApplicableCandidate, call.FailureOf());
     }

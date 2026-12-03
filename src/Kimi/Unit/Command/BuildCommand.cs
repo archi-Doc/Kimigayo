@@ -1,5 +1,6 @@
 ﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
@@ -22,7 +23,7 @@ public class BuildCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
         {
             // A target, Debug or lock option: an error with a manifest, which carries the generation settings (IMPL 20.3, 20.3.2).
             var generationOptions = options.Target.Length != 0 || options.Debug || options.Locked;
@@ -33,7 +34,8 @@ public class BuildCommand : ISimpleCommand
                     throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
                 }
 
-                return this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0])) is { } project ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
+                _ = this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0]), CheckInputSource.Disk, out var project);
+                return project is not null ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
             }
 
             if (options.Manifest is { } manifest)
