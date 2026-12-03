@@ -79,6 +79,27 @@ public sealed class PairVarianceTest
         Assert.DoesNotContain(relations, static x => x.Relation == "==");
     }
 
+    // SPEC 8.3.4, 15.3.5 (R7-T3 M1): a use-site fit reads a pair layer's variance at the use, as the relation's walk does. A member clause
+    // `s is ref` narrows Holder's {ref, uniq} to {ref} there, so `s/(ref/i32)`'s target is covariant and a `var` of a local region takes
+    // both values (c3, valid); `s is uniq` (c3p) and no clause (c3pp) keep uniq, so the target is invariant and each value's `==` fails
+    // (p == q is unproven). The controls are valid: `s is ref` at Holder (c3-ctl) and c3's clause with fixed Origins (c3-fix).
+    [Theory]
+    [InlineData("ref or uniq", "        s is ref\n", false, "")] // c3
+    [InlineData("ref or uniq", "        s is uniq\n", false, "UnprovenOriginRelation_Kd 7:39 x@move|UnprovenOriginRelation_Kd 8:13 z@move")] // c3p
+    [InlineData("ref or uniq", "", false, "UnprovenOriginRelation_Kd 6:39 x@move|UnprovenOriginRelation_Kd 7:13 z@move")] // c3pp
+    [InlineData("ref", "", false, "")] // c3-ctl
+    [InlineData("ref or uniq", "        s is ref\n", true, "")] // c3-fix
+    public void AUseSiteFitReadsAPairLayersVarianceAtTheUse(string admitted, string clause, bool fixedOrigins, string records)
+    {
+        var (extra, origins, target) = fixedOrigins
+            ? (", w: ref/i32 during r", "        origin p outlives r\n        origin q outlives r\n        origin r outlives o\n", "ref/i32 during r")
+            : (string.Empty, string.Empty, "ref/i32");
+        var source = $"struct Holder<s/T> {{a}}\n    s is {admitted}\n    let item: s/T during a\n\n" +
+            $"    func probe(self: ref/Self, x: s/(ref/i32 during p) during o, z: s/(ref/i32 during q) during o{extra}) -> i32\n" +
+            $"{clause}{origins}        var y: s/({target}) during o = x@move\n        y = z@move\n        return 0\n\npublic func main() => ()\n";
+        Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source)));
+    }
+
     // SPEC 5.7, 15.3.5: a raw layer's Origin is a covariant position, so a slot a Loan<ref/...> Field and a raw layer state stays
     // covariant.
     [Fact]
