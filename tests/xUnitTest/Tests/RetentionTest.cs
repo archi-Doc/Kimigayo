@@ -419,12 +419,18 @@ public sealed partial class RetentionTest
 
     // PLAN G571, the handed-callable walk (TyCtxt.Handed; SPEC 15.6.4: a callable an input holds is handed to the callee's body): `h` holds
     // CB's callable on two routes, `f30` (the Function Type 34 entries down, past HandedBound) and `f0` (4 down); the deep Field first
-    // decides nothing. w's address may be stored where t reaches, so y's write while t lives conflicts (15.6); `zok` writes z, which no
-    // Loan names (the Middle's C-314 twins).
+    // decides nothing. The handed callable takes a raw value, which carries no Loan and reaches no holder (SPEC 5, S1-h18; S2-h5), so
+    // `w@raw@raw/i32` stored where t reaches keeps no Loan of y, and y's write while t lives is valid in either order (FIRST A3a; it
+    // conflicted until then by 15.6 Addresses, w's address carrying y's Loan), as `zok`'s write of z, which no Loan names (the Middle's
+    // C-314 twins). The walk's depth is observed by `f30` alone: a callable met only past HandedBound makes the call's contract the
+    // Limit (G408B-17, OwnershipDepthLimit_Kd; SPEC 15.6.4's recorded bound), so a walk that left f0's CB at f30's depth would give
+    // "f30 f0" that record (ruling 80; a safe argument cannot restore the CLC, since `(ref/i32) -> T` retains nothing of its input in
+    // an abstract T).
     [Theory]
-    [InlineData("f30 f0", "bad", "ComparisonLoanConflict_Kd y = 5")]
-    [InlineData("f0 f30", "bad", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("f30 f0", "bad", "")] // I at A4's text (15.6 Addresses: w's address carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
+    [InlineData("f0 f30", "bad", "")] // I at A4's text (15.6 Addresses: w's address carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
     [InlineData("f30 f0", "zok", "")]
+    [InlineData("f30", "bad", "OwnershipDepthLimit_Kd useH(t@uniq, w@raw@raw/i32, h@move)")]
     public void AHandedCallableIsFoundAtTheShallowestDepthItIsMetAt(string fields, string body, string records)
     {
         var shapes = "struct CB<T>\n    public var x: (i32, (i32, (raw/u8) -> T))\nstruct H<T>\n" + string.Concat(fields.Split(' ').Select(
@@ -590,11 +596,12 @@ public sealed partial class RetentionTest
         => Assert.Equal(expected, name.Length == 0 ? string.Empty : HoldingRecords(form));
 
     // Guards of dev's answer at a HeapBuffer, which takes its declared Fields until G-1 judges SPEC 22.9 (G416): a call may store a raw input
-    // there as in a raw Field (heapRawKept beside slotBad; SPEC 5.2.1: a value moved into raw storage keeps its Loans), and the buffer's own
-    // borrow conflicts (heapBytesBad).
+    // there as in a raw Field (heapRawKept beside slotBad), and the buffer's own borrow conflicts (heapBytesBad). A raw value carries no
+    // Loan (SPEC 5, S1-h18; S2-h5), so the stored `r@follow@raw` keeps no Loan of x and both stores are valid (FIRST A3a; each conflicted
+    // at `x = 2` until then: p carried x's Loan, which 5.2.1's retained dependencies kept in the storage).
     [Theory]
-    [InlineData("func heapRawKept()\n    var h = Text.heap(8)\n    var x: u8 = 1\n    let r = x@uniq\n    let p = r@follow@raw\n    put(h@uniq, p)\n    x = 2\n    let k = h@ref\n", "ComparisonLoanConflict_Kd x = 2")]
-    [InlineData("func slotBad()\n    var s = Slot.init()\n    var x: u8 = 1\n    let r = x@uniq\n    let p = r@follow@raw\n    s.put(p)\n    x = 2\n    let k = s@ref\n", "ComparisonLoanConflict_Kd x = 2")]
+    [InlineData("func heapRawKept()\n    var h = Text.heap(8)\n    var x: u8 = 1\n    let r = x@uniq\n    let p = r@follow@raw\n    put(h@uniq, p)\n    x = 2\n    let k = h@ref\n", "")] // I at A4's text (p carries x's Loan, kept in h by 5.2.1's retained dependencies); V by S1-h18 and S2-h5, FIRST A3a
+    [InlineData("func slotBad()\n    var s = Slot.init()\n    var x: u8 = 1\n    let r = x@uniq\n    let p = r@follow@raw\n    s.put(p)\n    x = 2\n    let k = s@ref\n", "")] // I at A4's text (p carries x's Loan, kept in s by 5.2.1's retained dependencies); V by S1-h18 and S2-h5, FIRST A3a
     [InlineData("func heapBytesBad()\n    var h = Text.heap(8)\n    let b = h.bytes()\n    h.clear()\n    let n = b.length\n", "CallActivationConflict_Kd h.clear()")]
     public void AHeapBufferHoldsByItsDeclaredFields(string form, string expected)
         => Assert.Equal(expected, HoldingRecords(form));

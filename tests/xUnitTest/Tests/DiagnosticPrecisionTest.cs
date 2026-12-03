@@ -530,8 +530,10 @@ public class DiagnosticPrecisionTest
     [InlineData("h03x", "alias Kimi.Weak<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:7")]
     [InlineData("h04x", "let w = Weak<rc/i32>.init()\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:9")]
     [InlineData("h11x", "alias Kimi.Intrinsics\nlet f = downgrade<rc/i32>\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 2:9")]
-    [InlineData("i09x", "alias Kimi.Intrinsics\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12")]
-    [InlineData("i11x", "alias Mine\nalias Kimi.Intrinsics\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12")]
+    // i09x, i11x: the call selects no candidate, so its literal's body is checked, unpublished (PLAN R1e, CheckUnselectedClosure):
+    // `Node.init(v: 1)` names no constructor (SPEC 6: no memberwise constructor), the body's own record (F's ruling R1E-6).
+    [InlineData("i09x", "alias Kimi.Intrinsics\nalias Mine\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
+    [InlineData("i11x", "alias Mine\nalias Kimi.Intrinsics\nstruct Node\n    public let v: i32\ngroup Mine\n    public func makeRcCyclic(build: (i32, i32) -> i32) -> i32 => build(1, 2)\nlet node = makeRcCyclic(func [] (weak) -> Node => Node.init(v: 1))\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 7:12", "UnresolvedBinding_Kd 7:51")]
     [InlineData("j02x", "alias Kimi.Intrinsics\nfunc apply<T>(f: T) -> i32 => 1\nlet n = apply(downgrade)\n", "Unsupported_Kd 3:15")]
     [InlineData("k01x", "alias Kimi.Intrinsics\nlet n = upgrade(1)\n", "Unsupported_Kd 2:9")]
     [InlineData("q02x", "func f(x: Kimi.Weak<rc/i32>.Foo) -> i32 => 1\nConsole.writeLine(\"ok\")\n", "Unsupported_Kd 1:11")]

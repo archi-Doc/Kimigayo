@@ -8,9 +8,8 @@ namespace Kimi.Compiler.Mir;
 // whole direct store replaces it, a part store joins it, and a store through a Deref joins the write slots of the holders it reaches,
 // each with what MirBorrows.Holders' WriteStored makes of the value), a Call's are MirBorrows.Calls' and a Drop's MirBorrows.Destructions'. A store into a holder's own Place changes its Placed part, one through a reference joins its Shared part
 // (MirBorrows.States, DECISIONS R4-M160). A store adds the markers its destination's role gives (MarkerOf): γ_H to the Loans issued
-// into a guard candidate H (E7); and Φ_N where it stores into an exposed holder (MirBorrows.Loans' Exposed; PLAN G598), into its own
-// Place or through a reference (a holder a shared Loan alone names is no exposed holder, and E carries Φ_E), since a pointer the body
-// formed may change the holder at any later point without a store A5 reads (a callee's scalar store, a pun); a call's W, MirBorrows.Calls.
+// into a guard candidate H (E7). A body's own store adds no Φ_N (raw C plan A3a): A5 sees the bytes it stores formed, and the write A5
+// reads no store record of reaches a holder only through a call's W, which adds Φ_N (MirBorrows.Calls' Deliver, route 1).
 internal sealed partial class MirBorrows
 {
     private const byte Cleared = 0;
@@ -22,12 +21,12 @@ internal sealed partial class MirBorrows
     private int entryCount;
 
     // E's stores by location (SPEC 7.2.3's stores into storage the body does not own; DIAGNOSTICS' `Store`): the union of what its
-    // entries put into E, each element at its tier (DECISIONS R4-M252), from its last plan, gathered where every entry is added
+    // entries put into E, from its last plan, gathered where every entry is added
     // (AddSlot), so a plan pays only its entries at E. A location's last plan in the forward solve is on its
     // converged state, as the replay's is, so from the solve's end every reached location holds the replay's sets. The transfer is
     // monotone in what a location stores into E (W's targets and received values grow with the state; Keep's covered-only stores are a
     // subset of its referents), so an element that entered a head's state from an earlier carry of a predecessor is in that
-    // predecessor's converged stores too. Read by R26-borrow's place (MirBorrows.Defaults' DefaultStores, its decided entries) and by the
+    // predecessor's converged stores too. Read by R26-borrow's place (MirBorrows.Defaults' DefaultStores) and by the
     // Store witness of what a check found in E (MirBorrows.Witnesses' EStore, every entry).
     private int[] eStores = [];
 
@@ -122,9 +121,9 @@ internal sealed partial class MirBorrows
     }
 
     // assign D := v (A3 5): a whole root replaced, a direct part joined (P1), through k Derefs every holder refs^k names joined (P10; past a
-    // raw pointer, the holders it addresses, and E where it carries Φ_E; MirBorrows.Reach's WriteTargets, every mode), into a static E
+    // raw pointer, nothing: SPEC 5; MirBorrows.Reach's WriteTargets, every mode), into a static E
     // joined; on either path each written holder's write slot (replaced by a whole direct store, else joined) given what the store puts
-    // there (MirBorrows.Holders' WriteStored; R4-M250); Φ_N into each exposed holder it writes.
+    // there (MirBorrows.Holders' WriteStored; R4-M250).
     private void Store(ulong[] state, MirPlace place, int value, int own, bool issue)
     {
         var (count, last, pointer) = this.WriteTargets(state, place); // `pointer`: what its last Deref goes through.
@@ -137,7 +136,6 @@ internal sealed partial class MirBorrows
             {
                 var arrived = this.Arrive(slot, receiving, whole, 0, value);
                 var issued = this.Arrive(slot, receiving, whole, 0, own);
-                arrived = place.Root >= 0 && this.Exposed(place.Root) ? this.sets.Union(arrived, this.unformedSet) : arrived;
                 this.AddSlot(slot, arrived, issued, whole ? Replaced : Joined, issue);
             }
 
@@ -160,11 +158,10 @@ internal sealed partial class MirBorrows
 
         var through = last == count - 1 ? pointer : 0; // A write of the whole referent (rule W's write-through).
         var written = this.writeCount > 0 ? this.WriteStored(state, last < count - 1) : 0;
-        foreach (var (target, root, _, by) in this.refs) // Every holder, whatever its mode, each at its entry's tier (a receipt).
+        foreach (var (target, _, _) in this.refs) // Every holder, whatever its mode.
         {
             var arrived = this.Arrive(target, receiving, false, through, value);
-            arrived = this.sets.At(root >= 0 && this.Exposed(root) ? this.sets.Union(arrived, this.unformedSet) : arrived, by);
-            this.AddSlot(target, arrived, this.sets.At(this.Arrive(target, receiving, false, through, own), by), JoinedThrough, issue);
+            this.AddSlot(target, arrived, this.Arrive(target, receiving, false, through, own), JoinedThrough, issue);
             if (written != 0 && this.slotWrites[target] >= 0)
             {
                 this.AddSlot(this.slotWrites[target], written, 0, Joined, issue: false); // Its write slot (MirBorrows.Holders' WriteSlots).

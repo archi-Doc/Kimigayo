@@ -882,9 +882,10 @@ public sealed partial class MirBorrowsTest
     //   Setter's, whose records are setterScopeBad's).
     // - `=` through two or more exclusive Derefs (D-935; their call forms are AChainRowIsAReadThroughTheArgument's): the receiver also
     //   carries the parent Loans, which a read through the intermediate reference's holder gives back, the own value the drop's store
-    //   never keeps (rule A): rr2v, rr3v (three) and rr2fv (a Field between) are valid; rr2i and rr2td keep what the read at the last
-    //   Deref carries (q's, and h.1's address of w: `y@follow = 5`), and adX2v keeps v's Loan, which the old x holds though h.1 holds it
-    //   too (`y = 5`; `var z` and the new x's `var k` are its own records on dev too).
+    //   never keeps (rule A): rr2v, rr3v (three) and rr2fv (a Field between) are valid; rr2i and rr2td are valid too, since what the read
+    //   at the last Deref carries is a raw pointer, which carries no Loan and no address (S1-h18, S2-h5; rr2i's `y@follow = 5` went at
+    //   raw C A3a), and adX2v keeps v's Loan, which the old x holds though h.1 holds it too (`y = 5`; `var z` and the new x's `var k` are
+    //   its own records on dev too).
     [Theory]
     [InlineData("localBad", "")] // Drop at `=`; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("localReachBad", "")] // Drop at `=`; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
@@ -927,10 +928,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("dictKeyReassignNullOk", "")] // Dictionary keys at `=`
     [InlineData("fixedReassignBad", "")] // fixed-array elements at `=`; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("fixedReassignNullOk", "")] // fixed-array elements at `=`
-    [InlineData("derefBad", "derefBad: y = 5")] // `=` through an exclusive reference: the drop's store keeps q, not r's Loan (D-918)
+    [InlineData("derefBad", "")] // `=` through an exclusive reference (D-918); the drop's store keeps q, a raw pointer, whose value carries no Loan: V by S1-h18, FIRST raw C A3a (P-f)
     [InlineData("derefOk", "")] // `=` through an exclusive reference (D-918)
     [InlineData("derefFieldOk", "")] // `=` through a reference a Tuple holds (D-918)
-    [InlineData("dictIndexBad", "dictIndexBad: y = 5")] // a Dictionary's indexed replacement, through indexUniq's reference (D-918)
+    [InlineData("dictIndexBad", "")] // a Dictionary's indexed replacement, through indexUniq's reference (D-918); V by S1-h18 (the stored raw pointer carries no Loan), FIRST raw C A3a (P-f)
     [InlineData("dictIndexOk", "")] // a Dictionary's indexed replacement (D-918)
     [InlineData("uniqElemOk", "")] // `=` through tryGetUniq's reference (D-918)
     [InlineData("derefInnerOk", "")] // `=` of a Field past an exclusive reference (D-918)
@@ -938,7 +939,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr2v", "")] // `=` through two exclusive Derefs (D-935)
     [InlineData("rr3v", "")] // `=` through three exclusive Derefs (D-935)
     [InlineData("rr2fv", "")] // `=` through two Derefs with a Field between (D-935)
-    [InlineData("rr2i", "rr2i: y@follow = 5")] // through two Derefs: q's Loan read at the last Deref stays (D-935)
+    [InlineData("rr2i", "")] // through two Derefs (D-935): q, read at the last Deref, is a raw pointer whose value carries no Loan: V by S1-h18, FIRST raw C A3a (P-f)
     [InlineData("rr2td", "")] // through two Derefs: w's Loan read through h.1's address stays (D-935); V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("adX2v", "adX2v: y = 5")] // through two Derefs: v's Loan, held by x and h.1, stays (D-935); `var k` went at raw C B1b (V, S2-h3, h4: the old x's drop stores through a raw layer and retains nothing, and the new x, which holds k's Loan, is destroyed before k ends)
     public void ADestructionRetainsAsItsDropsCall(string form, string expected)
@@ -977,28 +978,28 @@ public sealed partial class MirBorrowsTest
     // SPEC 4.9.6, 15.6.4, 16.3.3: a published destroying call composes the destruction its row lists at the call, after its own rows,
     // over the pre-call state: `clear` of an Array, `replace`'s old target, `insertOrReplace`'s unused key (keyParamBad: a parameter's
     // Dictionary, so 4.9.6's key dependencies also reach storage the body does not own); `truncate` and `removeAll` have their Bad rows in
-    // ATruncateOrRemoveAllComposesItsElementsDestruction. Each Bad errs at `y = 5` through the composition (DECISIONS R4-M150; before it,
-    // R4-M143's referent guard) or the key's dependencies; each null twin (the destroyed element's q is null, so its drop stores nothing
-    // that carries y) is valid, so the composition adds no Loan the drop does not store.
+    // ATruncateOrRemoveAllComposesItsElementsDestruction. Each Bad erred at `y = 5` through the composition (DECISIONS R4-M150; before it,
+    // R4-M143's referent guard) or the key's dependencies until raw C A3a: the drop stores q, a raw pointer whose value carries no Loan and
+    // reaches no holder (SPEC 5, S1-h18), so every row is valid (FIRST A3a, P-f), as each null twin is.
     // D-933 (SPEC 15.7, 15.6.4): `replace` writes only its target and places `with`'s value there, never writing through it, so the
     // target's own Loans (`x@uniq` past `r`, `o@uniq` past `r` to a Field, the element borrow) reach no storage through `with`'s raw Field:
     // replaceDerefOk, replaceSlotOk (`with` addresses a local slot), replaceFieldOk and replaceElementOk are valid (fail-before: records at
-    // the root's storage end and the later `@ref`); replaceValueBad's placed value carries w's Loan into x, and replaceDerefBad's old value's
-    // drop stores q, so each errs at `y@follow = 5` alone (fail-before: also at `var x` and `x@ref`).
+    // the root's storage end and the later `@ref`); replaceValueBad's placed value and replaceDerefBad's old value's drop carry only raw
+    // pointers, which carry no Loan (S1-h18), so both are valid from raw C A3a (until then each erred at `y@follow = 5`).
     [Theory]
-    [InlineData("arrClearBad", "arrClearBad: y = 5")]
+    [InlineData("arrClearBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
     [InlineData("clearNullOk", "")]
     [InlineData("truncateNullOk", "")]
     [InlineData("removeAllNullOk", "")]
-    [InlineData("replaceBad", "replaceBad: y = 5")]
+    [InlineData("replaceBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
     [InlineData("replaceNullOk", "")]
     [InlineData("replaceDerefOk", "")]
     [InlineData("replaceSlotOk", "")]
     [InlineData("replaceFieldOk", "")]
     [InlineData("replaceElementOk", "")]
-    [InlineData("replaceValueBad", "replaceValueBad: y@follow = 5")]
-    [InlineData("replaceDerefBad", "replaceDerefBad: y@follow = 5")]
-    [InlineData("keyParamBad", "keyParamBad: y = 5")]
+    [InlineData("replaceValueBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
+    [InlineData("replaceDerefBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
+    [InlineData("keyParamBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-f)
     [InlineData("keyParamNullOk", "")]
     public void APublishedDestroyingCallComposesItsRowsDestruction(string form, string expected)
     {
@@ -1117,8 +1118,9 @@ public sealed partial class MirBorrowsTest
     // destroying calls, a drop writing through a borrow Field and one through stated raw layers, and a Drop through an exclusive
     // reference, whose receiver is its Reborrow (D-918), also through two (D-935: the referent and the Remove nodes of rr2v, rr2td and
     // adX2v interned once); and a nested Function part's erased destruction taking route 1 at its receiver key (PLAN G1575), with the
-    // body's own store through the pointer route 1 reaches and a later use of the holder it addresses (fnPairSiblingBodyLiveBad: raw C
-    // A4 leaves fnPairSiblingBodyBad no record, so its live twin keeps the record-forming path; A3a restates it without raw layers).
+    // body's own record beside it (fnPairSafeLiveBad: raw C A3a leaves fnPairSiblingBodyLiveBad no record, since a raw pointer's value
+    // carries no Loan and a write through it no target, so a raw-free form over the same erased destruction keeps the record-forming
+    // path; M's raw-c ruling 72 item 4).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmDestructionAllocatesNothing()
@@ -1127,7 +1129,7 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBodyLiveBad")) })
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSafeLiveBad")) })
         {
             var c = MirBuildTest.Compile(source);
             var program = c.BuildMir();

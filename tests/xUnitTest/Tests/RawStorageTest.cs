@@ -349,7 +349,7 @@ public class RawStorageTest
     [Theory]
     [InlineData("()", "b.data = fresh", "UnsafeBlockRequired_Kd: b.data = fresh")]
     [InlineData("()", "b.data = shared", "UnsafeBlockRequired_Kd: b.data = shared")]
-    [InlineData("()", "unsafe => b.data += 1", "Unsupported_Kd: var b = Block.init()")]
+    [InlineData("()", "unsafe => b.data += 1", "")] // V from raw C A3a (S1-h18: the update writes a raw value, which carries no Loan, so none meets b's drop; the release of a displaced pointer is undefined behavior and unchecked); the located Unsupported_Kd at `var b` until then (its rested read's source, the own-step entry, went)
     [InlineData("()", "let w = b.data@uniq", "OwningLayerBorrow_Kd: b.data@uniq")]
     [InlineData("()", "b.pair = (fresh, 1)", "UnsafeBlockRequired_Kd: b.pair = (fresh, 1)")]
     [InlineData("()", "b.pair = (b.data, 1)", "UnsafeBlockRequired_Kd: b.pair = (b.data, 1)")]
@@ -451,7 +451,7 @@ public class RawStorageTest
     [InlineData("()", "b.pair = (null, 1, 2)", "UnresolvedBinding_Kd: null")]
     [InlineData("()", "b.arr = [nope, null, null]", "TypeMismatch_Kd: [nope, null, null] | UnresolvedBinding_Kd: nope")]
     public void AnOwningLayerIsWrittenInAnUnsafeContextAndNeverBorrowedExclusively(string construction, string use, string records)
-        => Assert.Equal(records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
+        => Assert.Equal(records.Length == 0 ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(Block.Replace("{0}", construction, StringComparison.Ordinal).Replace("{1}", use, StringComparison.Ordinal)));
 
     // SPEC 5.7 Writing a Field (h31; DECISIONS R7-M195): in an unsafe context a write puts any `raw/T` in an owning layer, with no claim,
     // on every path: a local holder's layer or an enclosing Tuple's element, a dereference (a local reference, a parameter's `@follow`,
@@ -644,7 +644,10 @@ public class RawStorageTest
         => Assert.Equal(records is null ? [] : records.Split(" | "), RawPointerSyntaxTest.Records(declarations));
 
     // SPEC 5.2.2, 5.6, 5.7 (D14): a borrow of a raw Place, and Raw.slice's result, lie within the Origin the pointer states, so neither
-    // reaches past the borrow the pointer was read through, whose Loan stays live while the borrow is used (SPEC 15.6.2). An implicit
+    // reaches past the borrow the pointer was read through. From raw C A3a the borrow carries its new Loan alone and the pointer carries
+    // none (SPEC 5, S1-h18; 5.2.2 as S1-h21 and h22 revise it: its accesses are the obligation of the code that forms it), so a write of
+    // the pointer's source while the borrow is used meets no Loan: those rows are valid, with undefined behavior at the read (until A3a
+    // the borrow's Loan stayed live while it was used, SPEC 15.6.2, and each erred at the write). An implicit
     // borrow (SPEC 10.2: a returned or stored value, a receiver, a Subject, an argument) is the same borrow (PLAN G688): the pointer's
     // Origin stated by a local typed path, a `during self` Field read through the receiver, or a slot Field.
     [Theory]
@@ -660,12 +663,12 @@ public class RawStorageTest
     [InlineData(SelfStore + "    public func get(self: ref/Self) -> ref/i32 during self\n        unsafe => return *self.data", null)]
     [InlineData(View + "func read(lens: ref/View<i32>, other: ref/i32) -> ref/i32 during other\n    unsafe => return *lens.at", "UnprovenOriginRelation_Kd: *lens.at")]
     [InlineData(View + "func read(lens: ref/View<i32>) -> ref/i32 during lens.source\n    unsafe => return *lens.at", null)]
-    [InlineData(View + "func f() -> i32\n    var b: i32 = 1\n    let u = b@uniq\n    let p = u@follow@raw\n    unsafe\n        let lens = View<i32>.init(*p)\n        b = 2\n        return *lens.at", "ComparisonLoanConflict_Kd: b = 2")]
-    [InlineData(Slots + "    unsafe\n        let k = (*p).c.slot()\n        b.n = 9\n        k@follow += 1\n    return b.n", "ComparisonLoanConflict_Kd: b.n = 9")]
+    [InlineData(View + "func f() -> i32\n    var b: i32 = 1\n    let u = b@uniq\n    let p = u@follow@raw\n    unsafe\n        let lens = View<i32>.init(*p)\n        b = 2\n        return *lens.at", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `b = 2` meets none; I (CLC at `b = 2`) until then
+    [InlineData(Slots + "    unsafe\n        let k = (*p).c.slot()\n        b.n = 9\n        k@follow += 1\n    return b.n", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `b.n = 9` meets none; I (CLC at `b.n = 9`) until then
     [InlineData(Slots + "    unsafe\n        let k = (*p).c.slot()\n        k@follow += 1\n        b.n = 9\n    return b.n", null)]
-    [InlineData("func f() -> i32\n    var o: Option<i32> = .Some(1)\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = o@uniq\n    let p = u@follow@raw\n    unsafe\n        match (*p)\n            .Some(let x) => keep = x\n            _ => ()\n    o = .None\n    return keep@follow", "ComparisonLoanConflict_Kd: o = .None")]
+    [InlineData("func f() -> i32\n    var o: Option<i32> = .Some(1)\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = o@uniq\n    let p = u@follow@raw\n    unsafe\n        match (*p)\n            .Some(let x) => keep = x\n            _ => ()\n    o = .None\n    return keep@follow", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `o = .None` meets none; I (CLC at `o = .None`) until then
     [InlineData("func f() -> i32\n    var o: Option<i32> = .Some(1)\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = o@uniq\n    let p = u@follow@raw\n    unsafe\n        match (*p)\n            .Some(let x) => keep = x\n            _ => ()\n    let v = keep@follow\n    o = .None\n    return v", null)]
-    [InlineData("func f() -> i32\n    var arr: Array<i32> = [1, 2]\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = arr@uniq\n    let p = u@follow@raw\n    unsafe\n        for x in (*p)\n            keep = x\n    arr = []\n    return keep@follow", "ComparisonLoanConflict_Kd: arr = []")]
+    [InlineData("func f() -> i32\n    var arr: Array<i32> = [1, 2]\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = arr@uniq\n    let p = u@follow@raw\n    unsafe\n        for x in (*p)\n            keep = x\n    arr = []\n    return keep@follow", null)] // V with undefined behavior, FIRST raw C A3a: the raw Place borrow carries its new Loan alone (S1-h21, h22) and p carries no Loan (S1-h18), so `arr = []` meets none; I (CLC at `arr = []`) until then
     [InlineData("func f() -> i32\n    var arr: Array<i32> = [1, 2]\n    let m: i32 = 0\n    var keep: ref/i32 = m@ref\n    let u = arr@uniq\n    let p = u@follow@raw\n    unsafe\n        for x in (*p)\n            keep = x\n    let v = keep@follow\n    arr = []\n    return v", null)]
     public void ARawPlaceBorrowLiesWithinThePointersOrigin(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(Buffer + declarations));

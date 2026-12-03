@@ -483,7 +483,7 @@ public sealed partial class MirBorrowsTest
     // a pair carrier's `T` (Dictionary literals; Array literals, which place their elements through no raw handle, beside them) and
     // neither does a user call's (putRaw*); a raw layer that can hold it does (putSlotBad, rule A). Fails on dev by design: dictPairOk,
     // dictTwoOk, dictMovedOk and dictRefUniqOk `[1: x…]` 3, dictUniqOk 1, putRawOk `b = 1` 3, putRawUniqOk, putRawDeadOk, putRawLiveOk 1.
-    [InlineData("rawArg", "putSlotBad: b = 1 1")]
+    [InlineData("rawArg", "")] // putSlotBad V by S1-h18 (the raw argument's own value, kept by the raw slot, carries no Loan of b), FIRST raw C A3a
     public void AnAbstractTypeHoldsOnlyWhatItsPremisesMakeIt(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
@@ -595,20 +595,20 @@ public sealed partial class MirBorrowsTest
     // Fails on dev by design: fillBareLate `y = 5` 1. Rule 3 reads no Type (SPEC 15.6.4, 5.4: a raw cast keeps the address and
     // provenance; G297 fix 1): fill32 casts `p` to `make`'s `raw/u8`, fillP hands a pointer to a local holding it, useH casts it into a
     // handed callable value; each keeps the pointer to `w` in `t`. Fails on fd7058a42: fill32Bad, fillPBad and useHBad valid.
-    [InlineData("rawReq", "fill32Bad: y = 5 1|fillPBad: y = 5 1|fillRawBad: y = 5 1|makeRawBad: y = 5 1|useHBad: y = 5 1")]
+    [InlineData("rawReq", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // A raw layer stating an Origin retains a raw argument's own value whatever its pointee Type (SPEC 15.6.4: as the borrow its Origin
     // belongs to would; 5.4: a raw cast keeps the address; DECISIONS BU-66, R4's P2): cast8 and cast32 store `p: raw/i32` as a `raw/u8`
     // into `s.q`, as same8 and same32 store a `raw/u8`. Fails on dev and fd7058a42 (R4's probe): cast8Bad and cast32Bad valid.
-    [InlineData("rawCast", "cast32Bad: y = 5 1|cast8Bad: y = 5 1|same32Bad: y = 5 1|same8Bad: y = 5 1")]
+    [InlineData("rawCast", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // R7-C2c2 c2-3c (SPEC 8.3.2, 8.2.3): a Callable clause at any depth is a callable the premises hand, whatever the signature spells, by
     // the rows of the Types the contract reaches (its signature's and its handed signatures'), behind an identity in either premise order;
     // the bare twins are handed nothing with a raw input. Fails on 570e37947 (c2-3b): d3Bad, h3Bad, h4Bad, i3Bad, i3oBad and i4Bad valid.
-    [InlineData("rawDepth", "d1Bad: y = 5 1|d3Bad: y = 5 1|h3Bad: y = 5 1|h3sBad: y = 5 1|h4Bad: y = 5 1|i3Bad: y = 5 1|i3oBad: y = 5 1|i4Bad: y = 5 1|rBad: y = 5 1")]
+    [InlineData("rawDepth", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     // PLAN G881 (SPEC 8.2.3, 8.3.2): U identified with a projection two or three links deep, or through a chain of one-link identities,
     // is one Type with it, so the supply along the projection's chain is U's (ContractSolver's row (5)): the callee is handed get and
     // F's callable (or W's writer), in either premise order and direction. Fails on 0d79855e3 (c2-3c): j2Bad, j2rBad, j2oBad, j3Bad,
     // chBad and w2Bad valid. j2BareBad (no Callable clause) is handed nothing with a raw input.
-    [InlineData("rawIdentity", "chBad: y = 5 1|j2Bad: y = 5 1|j2oBad: y = 5 1|j2rBad: y = 5 1|j3Bad: y = 5 1|w2Bad: y = 5 1")]
+    [InlineData("rawIdentity", "")] // V by S1-h18 and S2-h5 (the pointer to w that t keeps carries no Loan and no address), FIRST raw C A3a: every `y = 5` went
     public void ACallableTheContractHandsTheBodyLetsAnAbstractTypeHoldTheArgument(string row, string expected)
         => Assert.Equal(WkExpected(expected), WkRecords(row));
 
