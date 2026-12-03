@@ -39468,7 +39468,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     default and `DependencyConfiguration.Validate` runs (SPEC 23.1.2; the :83-84 rule widened from three maps to every setting).
     A settings map's entries are each read alone, and a failed entry, not its setting, is left out: R9-M19.
   - One owner of the shorthand's rules: `NativeLibrarySupplies.Deserialize` is structure-only and keeps a shorthand record as read
-    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record, a Package and a Name that differs from its key.
+    (`Name ??= key`), so `NativeConfiguration.ValidateSupply` reports its nil record (amended by R9-M31: the walk's element rule reports a nil record), a Package and a Name that differs from its key.
   - Prohibition (holds by it, not by structure): the value read's span runs only Tinyhand's formatters, generated code and
     initializers over `KotonohaIdentifier`, `DependencyReference`, `PackageSource`, `Testing.TestSettings`, `NativeRequirement`,
     `CompileTimeSetting`, `NativeLibraryInput` and `NativePackageTarget`. A member with a custom formatter or a rule in its setter
@@ -39579,21 +39579,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items, bool Array)` (ProjectFile.cs; `Array` added by R9-M29). A leaf is an element as
     read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header and each item, a node's items recursively under the node's own header (map or array, R9-M29); the file is the root list. The value read of one element is the same writer over its
     path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
-  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil, a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil (amended by R9-M31: a setting's nil is a leaf with no value read, an element's nil a failed leaf), a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
   - Rule: an element fails when its key repeats or, as a leaf, its value adds a note (amended by R9-M29: a node fails by its key's repeat). `Keep` leaves out every occurrence of a failed name, at every level: a
     repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
     setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
     note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
     ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
-    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
-    target entries must be mappings."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
+    path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements target entries must be mappings.") (amended by R9-M31: a nil target takes `ReadSettingMap`'s note, "NativeRequirements target 't' must be a map."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
   - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
     for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
     (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
   - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (its rows e1-e12, e14, n1, n2 and the
     two rows where both occurrences of a repeated name fail, and a nil target after a failed target, `NativeRequirements={t=5 u=null}`;
-    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard:
-    dev's cell).
+    row :174's note) and `ATopLevelNilMapSettingLoadsAsEmpty` (a guard: dev's cell) (amended by R9-M31: now `ANilSettingOrFieldIsNotWritten`).
 - **R9-M20 The command line's commands and usage are KimiOptions' tables; a command reads every word after its name (PLAN G1367)**
   (Middle, 2026-12-01; Q-956, D-1508; Major; amends R9-M13, supersedes T-M15's consequence (2) after a command's name)
   - `KimiOptions` owns two tables: `Commands` (each named command Kimi registers, with IMPL 20.3's synopsis, in IMPL's order), found by one
@@ -40023,6 +40021,44 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     catch's `OperationCanceledException` exclusion (R9-M12's G1650 rule); an `Exists` default on `CheckInputSource` (a silent
     default the snapshot would inherit); following every reference and refusing a `.kimi` in discovery's call (a clause for one
     caller where the configuration's own check exists).
+- **R9-M31 A nil is no value (PLAN G1644)** (Middle, 2026-12-03; Major; under the owner's O-628 (c), IMPL 20.2 and SPEC 23.1.2;
+  amends R9-M19 and R9-M15)
+  - Rule: a nil setting or record field is not written: the setting or field takes its Default, as an omitted key does (IMPL 20.2's
+    Default column; Tinyhand's member rule, under which a nil member keeps its initializer). A nil map entry, native target or
+    array element is an ill-typed value (IMPL 20.2), one note at load naming its position. A member has two spellings of "not
+    written" (no key, `null`): Principle 1 allows it for a distinct practical benefit, since Tinyhand, the format's own writer,
+    writes `null` for every unwritten member, and that text loads.
+  - Owner: the walk (`ProjectFile.ValidateMapNames`), at positions it already reads. At a setting's key, after the repeat and
+    removal checks (the `Removed` check moved there from the else arm), a nil is a leaf with no value read, which construction reads
+    as absent; this replaces the nil exemptions of OutputKind, the map settings and the native maps, and `Test=null` joins them. In
+    `ValidateTestMap` a nil field is skipped (`Test={Environment=null}` joins). One predicate, Tinyhand's `reader.IsNil`, fails a nil
+    at each element read: a map entry ("{setting} entry 'n' has an ill-typed value."), an array element ("{setting} element k"), a
+    native entry ("{map} target 't' entry 'n'") and a Test.Environment entry ("Test.Environment entry 'X'", which fails Test as any
+    note inside Test does). A nil native target is a target that is not a map: `ReadSettingMap`'s note ("{map} target 't' must be a
+    map.", M's R2). A NativeLibraries record already failed a nil. `Keep` leaves a failed element out (R9-M19).
+  - Consequence: a loaded configuration holds no null map, array, entry or element, and no null Test field. The consumers'
+    null clauses go in the same unit (NativeConfiguration, DependencyConfiguration, `Compilation.TryGetSetting`, `TestSettings`,
+    `NativeLibrarySupplies.Deserialize`, and KotonohaArray's two nil checks in Compilation's constructor and
+    `DependencyConfiguration.Collect`); each contract states that a configuration holds no null and that a C# caller's null is its
+    defect (Faulted). The rule applies to every project file `ProjectFile.Load` reads, a dependency's included (DependencyResolver),
+    so the moves below hold for a dependency's file too.
+  - Amends R9-M19: "A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`:
+    "NativeRequirements target entries must be mappings.")" becomes ReadSettingMap's note ("NativeRequirements target 't' must be a
+    map."); in "What makes a node", a setting's nil is a leaf with no value read and an element's nil a failed leaf; its test
+    `ATopLevelNilMapSettingLoadsAsEmpty` is now `ANilSettingOrFieldIsNotWritten`. Amends R9-M15's "so
+    `NativeConfiguration.ValidateSupply` reports its nil record": the walk's element rule reports it; ValidateSupply keeps a Package
+    and a Name that differs from its key. The reason that no longer holds for both: a nil element had no rule at the walk, so each
+    consumer owned one, about a dozen notes from five owners at three phases.
+  - Rejected: (a) a nil is the empty value everywhere (a missing value becomes a silent `{}` or `""` whose rules may accept it,
+    e.g. `Test={Environment={X=null}}` sets X to `""`; reverses R9-M19's rejected "an empty node for a nil"; needs element types the
+    walk does not have); (b) a nil is an error everywhere (Tinyhand's own text of a loaded ProjectFile no longer loads, 3 round-trip
+    tests, 22 rows; a value read that scans inside every value); (c2) a nil is not written everywhere (`Dependencies={a=null}` would
+    load with no dependency: a silent default that hides a failure). Inside (c): a nil member left out of the kept tree (the repeat's
+    `Keep` needs the occurrence); a `bool` on `ReadSettingMap` for member against element (a mode parameter); TestSettings keeping its
+    null value clause (a second owner of the element rule).
+  - Tests: `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` (rows :180, :186, :196 and s1-s8,
+    s3 `TestDependencies={a=null}` the defect's regression), `ANilSettingOrFieldIsNotWritten` (guards and the two Test rows),
+    `ARemovedSettingFailsTheLoad`'s `LlvmBin=null`.
 
 ## Tatara (adopted 2026-11-19)
 

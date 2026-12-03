@@ -20,7 +20,7 @@ App/sub/Helper.kimi    not a source unless listed in TestSources
 
 ## 20.2. Settings
 
-The surface syntax of `.kimiproj` and `.kimisln` is implementation-defined. An unknown or duplicate setting or an ill-typed value is an error.
+The surface syntax of `.kimiproj` and `.kimisln` is implementation-defined. An unknown or duplicate setting or an ill-typed value is an error. A nil (`null`) setting or record field is not written; a nil map entry, target or array element is an ill-typed value.
 
 | Setting | Type | Default | Owner |
 | --- | --- | --- | --- |
