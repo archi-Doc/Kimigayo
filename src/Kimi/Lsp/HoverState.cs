@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Checking;
+using Kimi.Compiler;
 using Kimi.Diagnostics;
 
 namespace Kimi.Lsp;
@@ -57,7 +58,7 @@ internal sealed class HoverState(HoverParticipant[] participants, bool markdown,
         {
             return this.FindCore(text, position);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or PendingInputException))
+        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
         {
             return new(null, default, "Hover request failed: " + ex.Message);
         }
@@ -169,7 +170,7 @@ internal sealed class HoverState(HoverParticipant[] participants, bool markdown,
         {
             return new(null, ex.Message);
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or PendingInputException))
+        catch (Exception ex) when (Compilation.OptionalHoverFailure(ex))
         {
             return new(null, "Hover request failed: " + ex.Message, false);
         }

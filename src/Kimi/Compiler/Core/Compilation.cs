@@ -263,27 +263,27 @@ public partial class Compilation
         var invalid = DependencyConfiguration.Validate(this.Project.ProjectFile);
         for (var i = 0; i < invalid.Count; i++)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.InvalidDependencyConfiguration_Kd, this.Project.FilePath, note: invalid[i]);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.InvalidDependencyConfiguration_Kd, this.Project.Input, note: invalid[i]);
         }
 
         var failed = invalid.Count != 0;
         if (!failed && this.Project.ProjectFile.Dependencies.Count != 0 && this.dependencyGraph is null)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnresolvedDependencyGraph_Kd, this.Project.FilePath);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnresolvedDependencyGraph_Kd, this.Project.Input);
             failed = true;
         }
 
-        var languageVersion = this.Project.ProjectFile.LangVersion ?? this.Project.SolutionLanguageVersion ?? CurrentLanguageVersion;
+        var languageVersion = this.Project.LanguageVersion;
         if (languageVersion != CurrentLanguageVersion)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.FilePath, languageVersion, CurrentLanguageVersion);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedLanguageVersion_Kd, this.Project.Input, languageVersion, CurrentLanguageVersion);
             failed = true;
         }
 
         List<(string Name, BasicValue Value)>? settings = null;
         foreach (var (name, setting) in this.Project.ProjectFile.CompileTimeSettings)
         {
-            if (this.TryGetSetting(this.Project.FilePath, name, setting, out var value))
+            if (this.TryGetSetting(this.Project.Input, name, setting, out var value))
             {
                 (settings ??= []).Add((name, value));
             }
@@ -297,7 +297,7 @@ public partial class Compilation
         var irTarget = IrTarget.Create(targetTriple);
         if (irTarget.PointerWidth == 0)
         {
-            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedTarget_Kd, this.Project.FilePath, target);
+            this.Diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.UnsupportedTarget_Kd, this.Project.Input, target);
             failed = true;
         }
 
@@ -423,7 +423,7 @@ public partial class Compilation
 
     // IMPL 20.2.1: a module's CompileTimeSettings entry is an identifier that reuses no built-in Condition Name, with one value. The
     // Names are fixed (SPEC 19.2.1), so the rule reads no target; the root's and each dependency's entries follow it, each failure its
-    // own record at its module's project file (SPEC 23.1.2).
+    // own record, the root's at the unit's input and a dependency's at its project file (SPEC 23.1.2).
     private bool TryGetSetting(string? path, string name, CompileTimeSetting setting, out BasicValue value)
     {
         if (this.TryGetIdentifier(name, out _) && TokenHelper.GetKeywordOrIdentifierKind(name).IsIdentifierOrContextualKeyword() &&

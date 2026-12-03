@@ -210,7 +210,7 @@ public sealed partial class Binding
     {
         if (this.sitelessHeightRefusal)
         {
-            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.FilePath); // Binding.TypeHeight.cs
+            this.compilation.Diagnostics.Report(DiagnosticPartition.Binding, DiagnosticCode.InternalInvariant_Kd, this.compilation.Project.Input); // Binding.TypeHeight.cs
         }
 
         for (var i = 0; i < issues.Count; i++)

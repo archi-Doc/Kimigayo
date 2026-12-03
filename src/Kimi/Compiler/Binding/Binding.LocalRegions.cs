@@ -402,10 +402,10 @@ public sealed partial class Binding
     // a Binding-time judgment in a body nested in it, as a Closure's body bound at its literal, reads the region, and Final reads the
     // candidate. Each bound is read as stored with its receivers resolved and a `let` region of its own body as its value. A body that
     // carries the region reads it as this value (CarriedRegion: the view's row 6, A5's split at a longer end, the body's oracle,
-    // StaticOrigin through ValueIn). A value naming a call's open region (PLAN G936's J2: the waiting part gives its bounds after
-    // selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no region is carried in
-    // turn through it and the body's oracle does not equate it (NamesOpenRegion, CarriedRegion's walk and UniversalRelations.Value), so
-    // that no premise proves what the limit leaves open, until G936's late solve. A `var` region's value is its own candidate in its
+    // StaticOrigin through ValueIn). A value naming a call region still forming (FormingCallRegion; PLAN G936's J2: the waiting part
+    // gives its bounds after selection) is a value here: A5's split meets that region as the located limit (MirOrigins.NestedLimit); no
+    // region is carried in turn through it and the body's oracle does not equate it (CarriedRegion's walk and UniversalRelations.Value),
+    // so that no premise proves what the limit leaves open, until G936's late solve. A `var` region's value is its own candidate in its
     // reading cycle (SPEC 15.3.6; the owner's O-544 (b), as a `let` region's in FixWaiting). The run reads the region's outlives cycle
     // (OutlivesCycles), then the reading cycles from it by FixWaiting's pass, whose edges are the bounds UpperBound and LowerEnds read
     // for the pass's request. Each closing set's members are read with every variable of the set waiting: a member reading its lower
@@ -1199,8 +1199,8 @@ public sealed partial class Binding
     // the same body; also the region's one bound, so a nested body that reads the region through its sources (DECISIONS BU-127) reads
     // that value's. A re-binding publishes the same region again (the same slot) with its value read anew. Published as an inclusion;
     // FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality). Each call region the value names, itself or a meet's
-    // operand, is marked fixed by this declaration (LocalRegion.FixedByDeclaration); whether it has a bound is read once no body is
-    // being bound (OriginClasses' FormingCallRegion), when the pass's bounds are all recorded.
+    // operand, is marked fixed by this declaration (LocalRegion.FixedByDeclaration), so it is no call region still forming
+    // (OriginClasses' FormingCallRegion, read once no body is being bound).
     private LocalRegion PublishRegionValue(BoundOrigin region, BoundOrigin value, Koto evidence)
     {
         var record = this.WrittenRegion(region);
@@ -1602,8 +1602,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6: whether a bound is recorded on `origin`'s row (LocalRegion.Parents, whose one writer is RecordRegionBound). The one
-    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use, and OriginClasses' FormingCallRegion
-    // once no body is being bound, read it.
+    // read of that fact: HasRegionBounds and CallRegionComplete (Binding.OpenOrigins) at a use read it.
     private bool HasRecordedBound(BoundOrigin origin) => this.Region(origin) is { Parents.Count: not 0 };
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
