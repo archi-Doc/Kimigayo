@@ -14,7 +14,7 @@ internal sealed class TestOptions
     private static readonly string[] Numbers =
         ["--jobs", "--case-diagnostic-count", "--case-diagnostic-bytes", "--case-log-bytes", "--run-diagnostic-count", "--run-diagnostic-bytes", "--run-log-bytes"];
 
-    private readonly Dictionary<string, string> values;
+    private readonly ILookup<string, string> values;
     private readonly List<string> inputs;
     private readonly List<string> errors;
 
@@ -27,13 +27,13 @@ internal sealed class TestOptions
     /// <summary>Gets the full path of <c>--results-dir</c>, or <see langword="null"/> for the input's default.</summary>
     internal string? ResultsDirectory { get; private set; }
 
-    internal bool List => this.values.ContainsKey("--list");
+    internal bool List => this.values.Contains("--list");
 
     internal bool Json => this.Get("--Format") == "json";
 
-    internal bool AllowEmpty => this.values.ContainsKey("--allow-empty");
+    internal bool AllowEmpty => this.values.Contains("--allow-empty");
 
-    internal int Jobs => this.values.ContainsKey("--no-parallel") ? 1 : this.Number("--jobs", Math.Max(1, Math.Min(Environment.ProcessorCount, 4)));
+    internal int Jobs => this.values.Contains("--no-parallel") ? 1 : this.Number("--jobs", Math.Max(1, Math.Min(Environment.ProcessorCount, 4)));
 
     /// <summary>Reads test's arguments (<see cref="KimiOptions.Read"/>) before any check, so the result form reads its <c>--Format</c>
     /// also when an option is invalid (<see cref="Validate"/>).</summary>
@@ -88,9 +88,10 @@ internal sealed class TestOptions
         }
     }
 
-    internal string? Get(string name) => this.values.GetValueOrDefault(name);
+    // An option's first value (the reader keeps each occurrence's), or null when it is absent.
+    internal string? Get(string name) => this.values[name].FirstOrDefault();
 
-    // A number option's value, or the fallback when it is absent or does not read: Validate has reported an invalid one, and every
+    // A number option's first value, or the fallback when it is absent or does not read: Validate has reported an invalid one, and every
     // reader runs after Validate succeeded, as construction reads a failed setting as its default (ProjectFile.Load).
     internal int Number(string name, int fallback)
     {

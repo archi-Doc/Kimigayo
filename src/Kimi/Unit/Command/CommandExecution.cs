@@ -20,7 +20,7 @@ internal static class CommandExecution
 {
     // The reader's errors, invalid options and inputs the synopsis does not take, are written before a command opens its inputs,
     // including the language server's protocol streams.
-    internal static bool TryReadOptions(Kimigayo kimigayo, string command, string[] arguments, out Dictionary<string, string> values, out List<string> inputs)
+    internal static bool TryReadOptions(Kimigayo kimigayo, string command, string[] arguments, out ILookup<string, string> values, out List<string> inputs)
     {
         values = KimiOptions.Read(command, arguments, out inputs, out var errors);
         foreach (var error in errors)

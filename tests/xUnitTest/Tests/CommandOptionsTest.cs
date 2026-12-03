@@ -9,14 +9,15 @@ namespace XunitTest;
 // O-527; PLAN G1236, G1237), on a line's words (TataraCommand.Words), which its command receives unchanged.
 public class CommandOptionsTest
 {
-    // A row: the command, its line, the values read ("name=value;...", in the table's spelling), the inputs and the invalid options'
-    // texts ("|" between two). Names ignore case (O-525); test reads the one table (G1236); the listed values ignore case, a Boolean is
-    // read as bool.TryParse reads it and a listed text is not trimmed (O-525, the Middle's D1); --locked and --no-build alone mean true
-    // (O-525); a value is never an option word, so a removed name after --filter leaves it without its value; a removed option is
-    // invalid with any value and every other invalid option is reported where it is read; a repeated option is invalid in any spelling
-    // (O-526 Q3); each command takes its rows (IMPL 20.3, 20.5, 20.6.2; restore's --Target, O-527); a word of dashes alone is an input,
-    // and an option after it is read (O-526 Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any,
-    // tatara and lsp none, toolchain the word verify, compared exactly, and each other input or a missing word is its own error.
+    // A row: the command, its line, the values read ("name=value,value;...": each occurrence's, in the table's spelling), the inputs
+    // and the invalid options' texts ("|" between two). Names ignore case (O-525); test reads the one table (G1236); the listed values
+    // ignore case, a Boolean is read as bool.TryParse reads it and a listed text is not trimmed (O-525, the Middle's D1); --locked and
+    // --no-build alone mean true (O-525); a value is never an option word, so a removed name after --filter leaves it without its
+    // value; a removed option is invalid with any value and every other invalid option is reported where it is read; a repeated option
+    // is invalid in any spelling (O-526 Q3), and each occurrence's value that reads is kept (PLAN G1715); each command takes its rows
+    // (IMPL 20.3, 20.5, 20.6.2; restore's --Target, O-527); a word of dashes alone is an input, and an option after it is read (O-526
+    // Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any, tatara and lsp none, toolchain the
+    // word verify, compared exactly, and each other input or a missing word is its own error.
     [Theory]
     [InlineData("check", "T --format json", "--Format=json", "T", "")]
     [InlineData("check", "T --FORMAT JSON", "--Format=json", "T", "")]
@@ -40,11 +41,12 @@ public class CommandOptionsTest
     [InlineData("check", "T --Target --LlvmBin", "", "T", "Missing value: --Target|--LlvmBin was removed: Kimi carries its toolchain.")]
     [InlineData("check", "T --LlvmBin a --LlvmBin b", "", "T a b", "--LlvmBin was removed: Kimi carries its toolchain.|--LlvmBin was removed: Kimi carries its toolchain.")]
     [InlineData("check", "T --bogus --Target=x", "", "T", "Unknown option: --bogus|Unknown option: --Target=x")]
-    [InlineData("check", "T --Debug true --debug false", "--Debug=true", "T", "Repeated option: --Debug")]
+    [InlineData("check", "T --Debug true --debug false", "--Debug=true,false", "T", "Repeated option: --Debug")]
     [InlineData("check", "T --Debug yes --debug true", "--Debug=true", "T", "Invalid value: --Debug yes|Repeated option: --Debug")]
     [InlineData("check", "T --Debug true --debug yes", "--Debug=true", "T", "Repeated option: --Debug|Invalid value: --Debug yes")]
     [InlineData("check", "T --Debug --Debug", "", "T", "Missing value: --Debug|Repeated option: --Debug|Missing value: --Debug")]
-    [InlineData("test", "T --Format json --Format text", "--Format=json", "T", "Repeated option: --Format")]
+    [InlineData("test", "T --Format json --Format text", "--Format=json,text", "T", "Repeated option: --Format")]
+    [InlineData("test", "T --jobs 2 --jobs x", "--jobs=2,x", "T", "Repeated option: --jobs")]
     [InlineData("restore", "T --Target w", "--Target=w", "T", "")]
     [InlineData("build", "T --Format json", "", "T json", "Unknown option: --Format")]
     [InlineData("restore", "T --Debug true --locked", "", "T true", "Unknown option: --Debug|Unknown option: --locked")]
@@ -68,7 +70,7 @@ public class CommandOptionsTest
         // <D800> is a lone surrogate (G1624, O-593 (a); IMPL 20.3): a word that is not well-formed UTF-16, wherever it is read, is an
         // invalid option named by its position among the command's words, never interpreted or echoed; every other word is read as before.
         var read = KimiOptions.Read(command, TataraCommand.Words(line.Replace("<D800>", "\uD800", StringComparison.Ordinal)), out var words, out var invalid);
-        Assert.Equal(values, string.Join(';', read.Select(x => x.Key + "=" + x.Value)));
+        Assert.Equal(values, string.Join(';', read.Select(x => x.Key + "=" + string.Join(',', x))));
         Assert.Equal(inputs, string.Join(' ', words));
         Assert.Equal(errors, string.Join('|', invalid));
     }
@@ -87,7 +89,7 @@ public class CommandOptionsTest
     public void ARemovedOptionIsNamedAsTheReaderBindsAnOption(string spelling, bool binds)
     {
         var values = KimiOptions.Read(CheckCommand.Name, TataraCommand.Words(spelling + " value"), out _, out _);
-        Assert.Equal(binds, values.GetValueOrDefault("--Target") == "value");
+        Assert.Equal(binds, values["--Target"].FirstOrDefault() == "value");
         var removed = spelling.Replace("Target", "LlvmBin", StringComparison.OrdinalIgnoreCase);
         _ = KimiOptions.Read(CheckCommand.Name, TataraCommand.Words(removed + " value"), out _, out var errors);
         Assert.Equal(binds, errors.Contains("--LlvmBin was removed: Kimi carries its toolchain."));
