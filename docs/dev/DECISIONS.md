@@ -39594,6 +39594,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `PublishArtifacts` (public signatures and their callers; `Project.Load` is at the parameter limit; a started publication must not
       observe the token, IMPL 20.3); carrying the check's token into the compiler core for the projections (no projection observes
       one).
+  - Amended by PLAN G1703 (R9, Q-1038, 2026-12-03; R9-M13's G1715 and G1703 amendment): kimi's unknown command is the reader's input
+    error, printed by `CommandExecution` before the action on the same console, exit 1. This removes "`DefaultCommand`'s unknown
+    command" from the first bullet's `CommandInputException` list, and replaces the "Public contracts" sentence "its unknown-command
+    message goes to the Kimigayo console, standard error, as every other command's Input error does (R9-M25)" with "its reader's
+    errors, the unknown command among them, go to the Kimigayo console, standard error, as every other command's do (R9-M25)".
   - Amended by PLAN G1720 (R9, Q-1040, 2026-12-03; design review ACCEPT WITH CONDITIONS, C1-C3 taken): recursive-delete messages
     name the directory Kimi formed and the exception's type, never the runtime's text.
     - Rule: host text Kimi receives as UTF-16 (a name, a path or an environment value, which can be ill-formed) reaches a message
@@ -39649,6 +39654,46 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (PLAN G1649).
   - Amended by R9-M32 (PLAN G1250): no debugger option is consumed before `KimiOptions.Read`; lsp's `--debugwait` is gone
   (IMPL 20.3 names no lsp option). Command names keep their case-insensitive reading, now `KimiOptions.CommandRow`'s alone.
+  - Amended by PLAN G1715 and G1703 (R9, Q-1038, 2026-12-03; Major; design review ACCEPT WITH CONDITIONS, C1-C3 taken; under SPEC
+    23.1.2 and IMPL 20.3; design `artifacts\units\r9-g1715\design.md` r2; commits 4a2810d37a, e24f0191ae, 7b2f0d2c20): the reader reads every word for
+    itself, so no word's failure is lost behind another word's. Two rules, one owner (`KimiOptions.Read`).
+    - Rule 1 (G1715): `Read` returns `ILookup<string, string>`, each occurrence's read value by row name in argument order (a rejected
+      value is its record and is not kept; an absent row is empty, so no consumer handles null). A consumer uses a row's first value
+      (`From`, `TestOptions.Get`; `List`, `AllowEmpty` and `Jobs` by `Contains`) and runs each of its own checks on every value
+      (`TestOptions.Validate`, R9-M29's G1715 line). A later `--Target`, `--Manifest`, `--Native` or `--Report` loses no check: its
+      check is the command's work, which no line with an invalid option reaches (IMPL 20.3; R9-M16), so PLAN G1715's family sentence
+      naming `--Target` did not hold. This replaces the first bullet's "the values by row name".
+    - Rule 2 (G1703): on kimi's own line (the empty command, which has no `Commands` row; R9-M20) the first word, when the reader took
+      it as an input, is "Unknown command '<word>'. Use kimi help to list the commands.", the reader's input error after the invalid
+      options, as every input error is (R9-M20's one order, `tatara --Target x`). No row takes the empty command, so no word there is
+      a value and a word's kind is its own: `inputs[0] == args[0]` holds exactly then. An option word there stays an invalid option of
+      `kimi` (`kimi --Target x`), an ill-formed word its position's record (never echoed), and a later input is not reported (IMPL is
+      silent). `DefaultCommand` hands the reader every word of a line that is no request, so its action runs only for a request: its
+      unknown-command throw is gone, and a line that is no request reaching the action is its broken contract
+      (`InvalidOperationException`, the command's fault), as `KimiOptions.Usage`'s unreachable arm.
+    - Moves (Q13; no acceptance, exit code, Language error, `Unsupported_Kd` or `InternalInvariant_Kd` moves; each line already
+      failed, so each added record is a restored independent one): `kimi test <in> --jobs 2 --jobs x` + "Invalid nonnegative integer:
+      --jobs"; `--jobs 2 --jobs 0` + the conflict; `--timeout 1s --timeout 0s` and `--recovery-grace 1s --recovery-grace x` + the
+      durations record; `--results-dir R --results-dir ""` + "Invalid path: --results-dir: <host text>" (each exit 2; `--Format json`'s
+      `errors` alike); `kimi bulid --Target x` (and `bulid --LlvmBin a`, `-- --Debug true`) + "Unknown command 'bulid'. ..." after the
+      option records, exit 1. Unchanged: `kimi --Target x`, `kimi <ill-formed> --Target x`, `kimi --Target x | --Debug true`, and
+      `kimi bulid x` and `kimi ""` (the same text, console and exit, now printed by `CommandExecution.TryReadOptions`).
+    - Tests: `CommandOptionsTest.AnArgumentIsReadByTheTable` (the values column joins every occurrence: `--Debug=true,false`,
+      `--Format=json,text`, `--jobs=2,x`; kimi's own rows `bulid --Target x`, `-- --Debug true` and `bulid x`, fail-first, with the held
+      `--Target x` and `<D800> --Target x`); `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage` t6-t9 and
+      `EachResultsDirectoryValueIsMadeFull` (fail-first: [Repeated] alone); `CommandExecutionTest+ConsoleTests.AnOptionIsReadByTheOneTable`
+      row `bulid --Target x` (fail-first). Mutants (the first and third run as the fail-first runs, commits 1 and 2 being those mutants; the others by reading): each `Validate` check reading the first value (t6-t9 or the Fact
+      fail); `TryAdd` restored (the reader rows and t6-t9); the no-row arm removed (the "" rows and the CLI row); the first input
+      reported instead of the first word (held `--Target x`); `args[0]` reported whatever its kind (held `--Target x` and `<D800>
+      --Target x`); `DefaultCommand` handing the reader `args[1..]` and keeping its throw (only the CLI row, the hand-off's regression).
+    - Rejected (G1715): number, duration and path kinds in the table (R9-M29 rejected a `Number` kind; second copies of TestSettings'
+      deadline rule and of a path's Input error; "Invalid nonnegative integer" would become "Invalid value"); a second `out` list of
+      later values (two representations of one row's values, a side table); a later value as dependent on its repeat (it fails without
+      the first; the reader already checks a Boolean or listed value at every occurrence); `Dictionary<string, List<string>>` (null in
+      four consumers; mutable once read). (G1703): `DefaultCommand` judging the first word before the reader (a `CommandExecution`
+      parameter for one caller, or a write outside it); every command's own checks running despite the reader's errors (PLAN G1758, a
+      different rule needing every action split); a default-command row (R9-M20); the unknown command at the loop head (a loop-head
+      clause for one command, against the reader's one order).
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -39865,6 +39910,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (`DefaultCommand`) in `CommandExecution.Execute` (R9-M28's G1705 amendment), which replaces the first bullet's "in
     `CommandUnit.Product.Execute`; no command runs"; the default command runs whenever the first word names no row, a request
     included, which replaces the R9-M32 bullet's "(it runs when the first word is no request and names no row)".
+  - Amended by PLAN G1703 (R9, Q-1038, 2026-12-03; R9-M13's G1715 and G1703 amendment, Rule 2): `KimiOptions.Read`'s input rule also
+    reads kimi's own line: its first word, when it is an input, is the reader's unknown command after the invalid options. This extends
+    the second bullet's "`KimiOptions.Read` reads the inputs by the synopsis" and the default-command bullet's "It has no `Commands`
+    row: its first word is the command word"; "No command checks a word its synopsis states" now holds without `DefaultCommand`'s
+    exception.
 - **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
   2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
   WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
@@ -40202,6 +40252,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       (D) `help` and `version` rows in `Commands` (no command in IMPL 20.3's table, `Usage` would list them, and the dashed spellings
       would need an exception in `CommandRow`; this entry's rejected `version` row); (E) the request's reading in `KimiOptions` (it
       removes nothing; R9-M32 rejected the reader in `KimiOptions`).
+  - Amended by PLAN G1703 (R9, Q-1038, 2026-12-03; R9-M13's G1715 and G1703 amendment): in the G1705 amendment's Rule, "any other first
+    word is an unknown command, as before, after the reader has read every word" becomes "any other first word is the reader's unknown
+    command, beside the line's other errors"; `DefaultCommand`'s action answers only a request.
 - **R9-M29 Every independent `test` option failure, every array element and every repeated setting is read and reported (PLAN
   G1649, G1642, G1643)** (Middle, 2026-12-03; Major; under SPEC 23.1.2, IMPL 20.2, 20.6.2 and 20.3 as revised by the owner's
   O-623 (a); amends R9-M19 and supersedes T-M15's consequence (5); design `artifacts\units\r9-g1649\design.md`)
@@ -40234,6 +40287,11 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     native setting's exact row and the moved rows :175, :176; `CommandExecutionTest+ConsoleTests.AnOptionIsReadByTheOneTable`
     rows :566 and :570 and `ARemovedOptionIsAnInvalidTestOption` (a word after an invalid option is an input: the input count is
     its own error).
+  - Amended by PLAN G1715 (R9, Q-1038, 2026-12-03; R9-M13's G1715 and G1703 amendment): each check of `TestOptions.Validate` reads every
+    value of its options and still reports once; the deadlines are TestSettings' one published rule (`DurationsFailure`) over every
+    `--timeout` and `--recovery-grace` value, and `--results-dir` makes each value full (the first is the directory, the first failure
+    the one record). This replaces the first bullet's "`TestSettings.Validate`'s failures over the options"; `Settings` is the merge
+    for `TestCommand` alone. Tests: `EachIndependentOptionFailureIsItsOwnMessage` t6-t9 and `EachResultsDirectoryValueIsMadeFull`.
 - **R9-M30 A selected unit is loaded once: `Project.Load` (PLAN G1653)** (Middle, 2026-12-03; Q-1008; Major; under IMPL 20.3.1,
   SPEC 23.1.2, 23.2.1 and 23.2.3; amends R9-M12's G1010 and G1650/G1654 bullets, R9-M15, R9-M24 and R9-M26; design review ACCEPT
   WITH CONDITIONS, its B1 taken; implementation review ACCEPT WITH CONDITIONS, its C1 taken as M5, M ruling 3)
