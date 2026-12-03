@@ -700,9 +700,10 @@ public sealed class CommandExecutionTest : IDisposable
         }
 
         // A help request at the command word (help, -help or --help in any case, then a command's name or none; IMPL 20.3; R9-M20,
-        // R9-M28) is answered by the tables: the named command's usage (KimiOptions.Usage, its name ignoring case), or every command's
-        // for no name, a name no command has or an option word; the words after the name are not read. Standard output is the usage
-        // and a line end, standard error and the console are empty, no command runs and the exit code is 0.
+        // R9-M28) is answered by kimi's own command from the tables: the named command's usage (KimiOptions.Usage, its name ignoring
+        // case), or every command's for no name, a name no command has or an option word; the words after the name are not read.
+        // Standard output is the usage and a line end, standard error and the console are empty, no named command runs and the exit
+        // code is 0.
         [Theory]
         [InlineData("help", "")]
         [InlineData("help build", "build")]
@@ -738,6 +739,48 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.Equal(KimiOptions.Usage(command).ReplaceLineEndings("\n") + "\n", stdout.ToString().ReplaceLineEndings("\n"));
             Assert.Equal(string.Empty, stderr.ToString());
             Assert.Equal(string.Empty, console.Text);
+        }
+
+        // A request's answer at the command word is written by kimi's own command in CommandExecution.Execute, as kimi alone's version
+        // line is (IMPL 20.3; R9-M12, R9-M28; PLAN G1705): a standard output that fails at the answer's line ends the command's own
+        // result as Faulted, one CheckFaulted_Kd without a location on the console, exit 1. Before G1705 the failing write of a request
+        // (r1-r4) left Execute, and the process ended with the runtime's unhandled-exception code; kimi alone (r0) was already the
+        // command's fault. The words after a request are not read (r2: no reader record), and neither stream holds anything.
+        [Theory]
+        [InlineData("", "Kimi (")]
+        [InlineData("version", "Kimi (")]
+        [InlineData("--Version --Target x", "Kimi (")]
+        [InlineData("help", "kimi ")]
+        [InlineData("HELP Build", "kimi build")]
+        public async Task ARequestsFailingWriteIsTheCommandsFault(string line, string failingLine)
+        {
+            var console = new TataraCommandTest.SessionConsole();
+            var product = TataraCommandTest.Unit(console);
+            var (output, error) = (Console.Out, Console.Error);
+            using var stdout = new FailingOutput { FailingLine = failingLine };
+            using var stderr = new StringWriter();
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            try
+            {
+                Environment.ExitCode = 0;
+                await product.Execute(TataraCommand.Words(line), product.Context.ServiceProvider, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                Console.SetOut(output);
+                Console.SetError(error);
+            }
+
+            var exit = Environment.ExitCode;
+            Environment.ExitCode = 0;
+            Assert.Equal(1, exit);
+            Assert.Equal(1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
+            Assert.Contains(DiagnosticFaults.Describe(DiagnosticFault.Exception), console.Text, StringComparison.Ordinal);
+            Assert.Contains("The host's console failed.", console.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unknown option", console.Text, StringComparison.Ordinal);
+            Assert.Equal(string.Empty, stdout.ToString());
+            Assert.Equal(string.Empty, stderr.ToString());
         }
 
         // Standard output carries only a command's product, written by its owner, and every report goes to standard error through the
