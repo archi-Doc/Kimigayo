@@ -153,16 +153,8 @@ public sealed partial class Binding
         this.comparisonRoot = default;
         this.fitRested = false;
         var (start, positionStart) = (parts.Count, positions.Count);
-        var query = this.enteredParts.Begin(this.storageVersion);
-        try
-        {
-            var walk = new RelationWalk(this, this, use, facts, parts, positions, query) { Rows = this.comparisonRows, RawFits = this.rawFits };
-            _ = walk.Fits(actual, expected, root);
-        }
-        finally
-        {
-            this.enteredParts.End(query);
-        }
+        var walk = new RelationWalk(this, this, use, facts, parts, positions) { Rows = this.comparisonRows, RawFits = this.rawFits };
+        _ = walk.Fits(actual, expected, root);
 
         var failed = -1;
         for (var i = start; i < parts.Count;)
