@@ -84,7 +84,7 @@ internal group Storage
     /// The shared Loan of its `source` Dictionary slot and the untaken live entries, followed in insertion order through
     /// the slot links; it does not own them.
     internal struct DictionaryRefRemainder<K, V> {source}
-        internal let storage: raw/u8 during source
+        internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
         internal let loan: Loan<ref/(K, V) during source>
@@ -94,7 +94,7 @@ internal group Storage
         /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it was given
         ///   (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/u8 during source, link: isize, count: isize)
+        internal init(storage: raw/u8, link: isize, count: isize)
             self.storage = storage
             self.link = link
             self.count = count
@@ -103,7 +103,7 @@ internal group Storage
     /// The parent Loan of its `source` Dictionary slot, shared access to the untaken keys and exclusive access to their
     /// values; keys never become exclusive references.
     internal struct DictionaryUniqRemainder<K, V> {source}
-        internal let storage: raw/u8 during source
+        internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
         internal let loan: Loan<uniq/(K, V) during source>
@@ -113,7 +113,7 @@ internal group Storage
         /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it transfers
         ///   (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/u8 during source, link: isize, count: isize)
+        internal init(storage: raw/u8, link: isize, count: isize)
             self.storage = storage
             self.link = link
             self.count = count
