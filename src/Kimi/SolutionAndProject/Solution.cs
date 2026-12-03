@@ -410,10 +410,6 @@ public class Solution
                 failures.Add($"Invalid solution configuration '{path}': {note}");
             }
         }
-        else if (file is null)
-        {
-            failures.Add($"Empty solution configuration '{path}'.");
-        }
 
         // A selected file's full path has a directory.
         var directory = Path.GetDirectoryName(path)!;

@@ -92,8 +92,9 @@ public partial record class ProjectFile
     // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text is
     // read by the configuration walk over Settings (ConfigurationText.Read); a constructed file then passes the configuration's rules.
-    // A nil is no value (DECISIONS R9-M31), so no map or array of a loaded file, and no entry or element of one, is null.
-    internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
+    // A nil is no value (DECISIONS R9-M31), so no map or array of a loaded file, and no entry or element of one, is null. Read returns
+    // null only with its note, so a load without a failure has its file.
+    internal static ProjectFile Load(ReadOnlySpan<byte> utf8)
     {
         List<string>? failures = null;
         var file = ConfigurationText.Read<ProjectFile>(utf8, Settings, "project file", ref failures);
@@ -105,7 +106,7 @@ public partial record class ProjectFile
             }
         }
 
-        return failures is null ? file : throw new ProjectConfigurationException(failures);
+        return failures is null ? file! : throw new ProjectConfigurationException(failures);
     }
 
     // The one mapping of OutputKind's text: the walk's rule (ConfigurationText's Output kind) and the setter's read; null for any other

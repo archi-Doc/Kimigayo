@@ -8,13 +8,13 @@ namespace Kimi;
 /// A user's configuration text, a project or solution file (IMPL 20.1, 20.2, 20.3.1): its one reader, <see cref="Read{T}"/>, shared by
 /// both kinds (<see cref="ProjectFile.Load"/> and the selection's read of a solution, Solution.ReadFile). Inputs: the file's bytes, its
 /// kind's settings table (ProjectFile.Settings, SolutionFile.Settings: one row per name the walk knows, each but a Removed one naming a
-/// member of the kind's record) and that record's type. Outputs: the record constructed from the kept elements, or null for a
-/// text that does not parse or a nil text, and one note per independent failure (SPEC 23.1.2); a nil is no value (DECISIONS R9-M31), so
-/// the record holds no null map, array, entry or element. Steps: the parse (ToBinary); the walk
-/// (ValidateMapNames), whose one dispatch is the table: one verdict at each key (unknown, removed, repeated), then the value by the
-/// row's Kind, the kinds whose read runs compiler code (Output, Supplies) read by the walk itself; the value read, Tinyhand alone over
-/// one element's path (TryRead); construction from the kept tree (Kept) with no catch, so a failed element reads as absent (a setting
-/// as its default). Prohibited: a second walk or name list for a file kind (the Test map's names are that map's own keys, read by
+/// member of the kind's record) and that record's type. Outputs: the record constructed from the kept elements, or null only for a text
+/// that does not parse (its one note; a root that is not a map, nil included, is ReadSettingMap's note), and one note per independent
+/// failure (SPEC 23.1.2); a nil is no value (DECISIONS R9-M31), so the record holds no null map, array, entry or element. Steps: the
+/// parse (ToBinary); the walk (ValidateMapNames), whose one dispatch is the table: one verdict at each key (unknown, removed,
+/// repeated), then the value by the row's Kind, the kinds whose read runs compiler code (Output, Supplies) read by the walk itself; the
+/// value read, Tinyhand alone over one element's path (TryRead); construction from the kept tree (Kept) with no catch, so a failed
+/// element reads as absent (a setting as its default). Prohibited: a second walk or name list for a file kind (the Test map's names are that map's own keys, read by
 /// ValidateTestMap, as each map's entries are its own); compiler code in a member's read (a custom formatter, a rule in a setter)
 /// outside the walk (DECISIONS R9-M15), since the value read's catch would hide its defect; any other catch. Tinyhand's text reader is
 /// one library call over the user's bytes with no compiler code inside, so whatever it raises is the file's failure: ToBinary surfaces
@@ -44,7 +44,7 @@ internal static class ConfigurationText
     /// <param name="settings">The file kind's settings table.</param>
     /// <param name="file">The file kind's noun ("project file"), which names the top-level position in its notes.</param>
     /// <param name="failures">Receives one note per independent failure.</param>
-    /// <returns>The record constructed from the kept elements; null for a text that does not parse (its one note) or a nil text.</returns>
+    /// <returns>The record constructed from the kept elements; null only for a text that does not parse (its one note).</returns>
     internal static T? Read<T>(ReadOnlySpan<byte> utf8, (string Name, Kind Kind, string? Text)[] settings, string file, ref List<string>? failures)
         where T : class
     {
@@ -66,11 +66,6 @@ internal static class ConfigurationText
         }
 
         var reader = new TinyhandReader(bytes);
-        if (reader.TryReadNil())
-        {
-            return null;
-        }
-
         var frame = new TinyhandReader(Frame(bytes, ValidateMapNames<T>(bytes, ref reader, settings, file, ref failures)));
         return TinyhandSerializer.Deserialize<T>(ref frame, TinyhandSerializerOptions.ConvertToString)!;
     }
