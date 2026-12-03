@@ -12,7 +12,8 @@ public sealed partial class MirBuildTest
     // SPEC 17.3 (M's A5 consent plan 3, C1-C3): one test of the Subject's success Case; the success payload moved into `$try.value` and
     // used; the failure value an Aggregate of the plan's failure Type, `.Err` holding `$try.error` as its ErrorFit converts it (an erased
     // error's Erasure), delivered to the target, whose check continuation is `unreachable check`; a Never payload or error read so
-    // (NeverRead), its path ending there. Rows: Option; Result with droppable T and E; T Never; E Never; an erased error (errerase-v).
+    // (NeverRead), its path ending there. Rows: Option; Result with droppable T and E; T Never; E Never; an erased error (errerase-v);
+    // one erased where the value and the error are one Type and its Owned part is deferred (same-def-v).
     [Theory]
     [InlineData(
         "func source() -> i32? => .Some(7)\nfunc run() -> i32?\n    let n = try source()\n    return .Some(n + 1)\n",
@@ -29,6 +30,9 @@ public sealed partial class MirBuildTest
     [InlineData(
         "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))\n",
         "S = fail<closure () -> ()>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> () (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> ()>|v = move (S as case 0).0|_ = move v|unreachable check")]
+    [InlineData(
+        "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())\n",
+        "S = same<closure () -> i32>(move _) ->|_ = discriminant(S)|e = move (S as case 1).0|_ = move e as () -> i32 (Erasure) proven|_ = Adt case 1(move _): Result<i32, () -> i32>|v = move (S as case 0).0|_ = move v|unreachable check")]
     public void ATryLowersFromItsPlan(string source, string expected)
     {
         var c = Compile(source);

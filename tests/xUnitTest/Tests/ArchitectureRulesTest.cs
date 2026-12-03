@@ -298,7 +298,6 @@ public class ArchitectureRulesTest
         "Binding.FunctionReferences.cs:ExplicitReferenceAgrees=1 sufficient",
         "Binding.FunctionReferences.cs:SolveOmittedOrigins=1 sufficient",
         "Binding.FunctionTypes.cs:ConvertFunctionValue=1 sufficient",
-        "Binding.FunctionTypes.cs:PublishedErasure=2 key", // R7-P11e: the try plan's erasure keyed by its error, not its value.
         "Binding.FunctionTypes.cs:SameExceptOmittedOrigins=1 sufficient",
         "Binding.FunctionWitnesses.cs:ProjectRequirementReceiver=1 declared",
         "Binding.Hir.Adjust.cs:DecidesAlike=2 key",
@@ -353,7 +352,8 @@ public class ArchitectureRulesTest
         "Binding.OriginPremises.cs:Environment=2 key", // PLAN G1082: a premise session environment's key, a comparison's required signature and each enclosing one.
         "Binding.OriginRequirements.cs:PairOrdinal=1 key",
         "Binding.Origins.Model.cs:Same=2 key", // DECISIONS BU-19 (RelationWalk.fittingParts): the Callable comparison a kept pair was related under, TypeMemo's further input.
-        "Binding.OwnedConversions.cs:JudgeErasedOwned=2 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
+        "Binding.OwnedConversions.cs:JudgeDeferredErasure=1 key", // R7-O2 O2-N's N-B3a: an Owned obligation's Type against the use's published subject, which deferral is the use's last
+        "Binding.OwnedConversions.cs:JudgeErasedOwned=1 key",
         "Binding.PairCases.cs:CaseType=1 unchanged",
         "Binding.PairCases.cs:PairSlotCondition=1 key",
         "Binding.ParameterShapes.cs:SameBinding=1 sufficient",
@@ -426,7 +426,6 @@ public class ArchitectureRulesTest
         "Binding.Storage.cs:MarkedParts=1 unchanged",
         "Binding.Storage.cs:StoredOriginParts=1 unchanged",
         "Binding.Structs.cs:PrepareTypeStorage=1 key",
-        "Binding.Try.cs:CheckErrorFit=1 key", // R7-P11e: whether the error's erasure has a key apart from the value's (F's A3).
         "Binding.Try.cs:TryFailure=1 record",
         "Binding.TypeArities.cs:AddTypeCandidates=1 declared",
         "Binding.TypeHeight.cs:Mark=1 key",

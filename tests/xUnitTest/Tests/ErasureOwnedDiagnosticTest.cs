@@ -225,8 +225,7 @@ public class ErasureOwnedDiagnosticTest
         Assert.True(c.Bind().IsComplete);
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "g");
         var part = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<StructKoto>().Single();
-        var erased = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsAnonymous).TypeOf(c); // The erased subject.
-        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BoundType), typeof(Koto)])!.Invoke(c.Binding, [use, erased, part]);
+        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(Koto)])!.Invoke(c.Binding, [use, part]);
         Assert.Equal(BindingFailure.InvalidConstraint, c.Semantics.FailureOf(use));
         typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
@@ -268,8 +267,7 @@ public class ErasureOwnedDiagnosticTest
         var held = impls.Paths.Single(static x => x.Type.Name == "W");
         Assert.Equal((BindingState.Invalid, BindingState.Resolved), (c.Semantics.StateOf(((ICheckCause)held).Use), c.Semantics.StateOf(recorded)));
         typeof(Binding).GetMethod("AddPendingPrerequisite", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [use, recorded]);
-        var erased = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsAnonymous).TypeOf(c); // The erased subject.
-        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(BoundType), typeof(ICheckCause)])!.Invoke(c.Binding, [use, erased, held]);
+        typeof(Binding).GetMethod("FailDerived", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(Koto), typeof(ICheckCause)])!.Invoke(c.Binding, [use, held]);
         typeof(Binding).GetMethod("SettleDerivedUses", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, []);
         Assert.Equal(BindingFailure.Internal, c.Semantics.FailureOf(use));
     }

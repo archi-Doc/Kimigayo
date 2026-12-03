@@ -192,14 +192,12 @@ public sealed partial class Binding
     // an Item, or a Closure with no signature, has none.
     private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
 
-    // SPEC 7.7.4, 17.3: the erasure of `actual` a use published: a use's own (its ErasedFunctionType over its Type), or, where `actual` is
-    // a try's error and not its value's Type (keyed by the plan's own Value), its failure value's, which has no node: its plan's Error
-    // into F, where ErrorFit erases it, with the plan (FailurePath; published before the erasure is judged, CheckErrorFit).
-    // RecordErasure and JudgeErasedOwned read it.
-    private static (BoundType? Value, BoundType? Erased, TryPlan? FailurePath) PublishedErasure(Koto use, BoundType actual)
-        => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure, FailureType: { } failure } plan &&
-            ReferenceEquals(plan.Error, actual) && !ReferenceEquals(plan.Value, actual)
-            ? (actual, failure.Components[1], plan) : (use.BoundType, use.ErasedFunctionType, null);
+    // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
+    // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at
+    // binding; its deferred Owned part, JudgeErasedOwned at Final); a consumer erases the try's value only after BindTry, the plan then
+    // settled or rejected (ErrorFit withdrawn). RecordErasure and JudgeErasedOwned read it.
+    private static TryPlan? ErasingFailurePath(Koto use)
+        => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure } plan ? plan : null;
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
@@ -224,7 +222,7 @@ public sealed partial class Binding
             this.DropComparisonRows(rows);
             if (!this.FailErasedOwned(node, actual, expected))
             {
-                _ = this.RecordErasure(node, actual, BindingFailure.Unsupported, [], unresolved: true);
+                _ = this.RecordErasure(node, BindingFailure.Unsupported, [], unresolved: true);
             }
 
             return false;
@@ -270,7 +268,7 @@ public sealed partial class Binding
 
         if (independence == ConstraintProof.Error)
         {
-            _ = this.RecordErasure(node, actual, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
+            _ = this.RecordErasure(node, BindingFailure.Unsupported, []); // A retention past its limits decides nothing: the located limit.
         }
 
         if (part == ErasurePart.Condition && fits)
@@ -286,7 +284,7 @@ public sealed partial class Binding
         (this.erasureOutcomes ??= new())[(actual, expected)] = new(part, owned);
         if (part == ErasurePart.Condition)
         {
-            this.RecordCondition(node, failure, actual);
+            this.RecordCondition(node, failure);
         }
         else if (part == ErasurePart.Owned)
         {
@@ -300,14 +298,14 @@ public sealed partial class Binding
     // (Unsupported; no facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part
     // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). Where the use's value
     // is the erased value it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists
-    // the use). A try's failure value has no node (PublishedErasure: the erasure its plan publishes on its failure path): the try keeps
-    // its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its stead (FailureType withdrawn), and the
-    // record is beside the try, a limit located there, a derived failure none.
-    private bool RecordErasure(Koto use, BoundType actual, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
+    // the use). A try's failure value has no node: while its failure path's own check judges the error's erasure (ErasingFailurePath,
+    // FailureType withheld), the try keeps its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its
+    // stead (its erasure withdrawn, ErrorFit), and the record is beside the try, a limit located there, a derived failure none.
+    private bool RecordErasure(Koto use, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
     {
-        if (PublishedErasure(use, actual).FailurePath is { } plan)
+        if (ErasingFailurePath(use) is { FailureType: null } plan)
         {
-            plan.FailureType = null;
+            plan.ErrorFit = default;
             if (failure != BindingFailure.InvalidConstraint)
             {
                 this.RecordBeside(use, failure, facts.IsEmpty ? [LocatedFact(use, use.Span)] : facts);

@@ -63,7 +63,8 @@ public partial class OptionalTryDiscardTest
     // SPEC 17.3, 23.1.2 (DECISIONS R7-M<p11e>; R7-P11e's twins, artifacts/units/r7p11/p11e-twins*): one record per failed check of the
     // try plan, at the try's span: the target's Type (InvalidTryReturn_Kd), the error's fit (TypeMismatch_Kd), the payload's use
     // (TryPayloadMismatch_Kd), a missing target the lint walk's InvalidJumpTarget_Kd as for a written `return` there, an erasure of the
-    // error its own record; a check reading a failed input of the same try records nothing (rule W). A valid form has none.
+    // error its own record, where the error and the value are one Type too; a check reading a failed input of the same try records
+    // nothing (rule W). A valid form has none.
     [Theory]
     [InlineData("ret-i", "Library", "func source() -> i32? => .None\nfunc run() -> i32 => try source()", "InvalidTryReturn_Kd@2:22")]
     [InlineData("both-i", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> bool => try source()", "InvalidTryReturn_Kd@2:23|TryPayloadMismatch_Kd@2:23")]
@@ -83,10 +84,15 @@ public partial class OptionalTryDiscardTest
     [InlineData("errborrow-i", "Library", "func fail() -> Result<i32, string> => .Err(\"e\")\nfunc run() -> Result<i32, ref/string> => .Ok(try fail())", "TypeMismatch_Kd@2:46")]
     [InlineData("errerase-both-i", "Library", "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run(text: string) -> Result<string, () -> ()>\n    let c = func [text@ref] () => ()\n    return .Ok(try fail(c@move))", "TypeMismatch_Kd@4:12|UnsatisfiedConstraint_Kd@4:16")]
     [InlineData("errcond-both-i", "Library", "func leak1(q: ref/i32) -> Option<ref/(ref/i32 during q) during static>\n    return .None\nfunc fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<string, (ref/i32) -> Option<ref/(ref/i32 during static) during static>> => .Ok(try fail(leak1))", "TypeMismatch_Kd@4:97|UnprovenOriginContract_Kd@4:101")]
+    [InlineData("same-def-i", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = n@ref\n    return .Ok(f())", "UnsatisfiedConstraint_Kd@6:13")]
+    [InlineData("same-ret-def-i", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<() -> i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let v: Result<() -> i32, () -> i32> = .Ok(try same(c@move))\n    r = n@ref\n    return v@move", "UnsatisfiedConstraint_Kd@6:47|UnsatisfiedConstraint_Kd@6:47")]
     [InlineData("toplam-v", "Application", "func getOpt() -> Option<i32> => .Some(1)\nlet f = func () -> Option<i32> => .Some(try getOpt())", "")]
     [InlineData("errsame-v", "Library", "func source() -> Result<i32, string> => .Ok(1)\nfunc run() -> Result<bool, string>\n    let n = try source()\n    return .Ok(n == 1)", "")]
     [InlineData("closure-v", "Library", "func getOpt() -> Option<i32> => .Some(1)\nfunc run() -> i32\n    let g = func () -> Option<bool> => .Some((try getOpt()) == 1)\n    return 0", "")]
     [InlineData("errerase-v", "Library", "func fail<E>(error: E) -> Result<i32, E> => .Err(error@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    return .Ok(try fail(c@move))", "")]
+    [InlineData("same-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run() -> Result<i32, () -> ()>\n    let c = func () => ()\n    let f = try same(c@move)\n    f()\n    return .Ok(1)", "")]
+    [InlineData("same-ret-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run() -> Result<() -> (), () -> ()>\n    let c = func () => ()\n    return .Ok(try same(c@move))", "")]
+    [InlineData("same-def-v", "Library", "func same<X>(x: X) -> Result<X, X> => .Err(x@move)\nfunc run(p: ref/i32 during static) -> Result<i32, () -> i32>\n    let n: i32 = 1\n    var r = p\n    let c = func [r] () -> i32 => r@follow\n    let f = try same(c@move)\n    r = p\n    return .Ok(f())", "")]
     [InlineData("rv-defclo-v", "Library", "func source() -> i32? => .Some(1)\nfunc run() -> i32?\n    defer\n        let g = func () -> i32? => .Some((try source()) + 1)\n        _ = g()\n    return .None", "")]
     public void RecordsEachFailedCheckOfThePlanOnce(string name, string kind, string source, string records)
     {

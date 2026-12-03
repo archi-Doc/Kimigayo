@@ -14,7 +14,8 @@ namespace Kimi.Compiler;
 //   since the normal value depends on the operand alone.
 // - Invariants: the plan is reused across rebinds and every field is written at each binding; FailureType null means the failure path
 //   is rejected with its record (RecordTry, an erasure's own record, the failed written result it rests on, or the lint walk's
-//   InvalidJumpTarget_Kd); the failure path is checked where and against what a written `return .None` / `return .Err(error)` at the
+//   InvalidJumpTarget_Kd), or, with ErrorFit (Move, Erasure), that its error's erasure is under the failure path's own check
+//   (ErasingFailurePath); the failure path is checked where and against what a written `return .None` / `return .Err(error)` at the
 //   try's position is, never against the expectation on the try.
 // - Prohibitions: no synthesized node; no record of a check that reads a failed input of the same try (SPEC 23.1.2).
 public sealed partial class Binding
@@ -29,7 +30,7 @@ public sealed partial class Binding
     }
 
     // SPEC 17.3: a try binds its operand with no expected Type; an owned Option<T> or Result<T, E> gives the plan, published before the
-    // failure path is checked (an erasure of the error reads it, PublishedErasure), and the try's value is T.
+    // failure path is checked (an erasure of the error reads it, ErasingFailurePath), and the try's value is T.
     private BoundType? BindTry(TryKoto attempt, BindingScope scope)
     {
         var operand = this.BindNode(attempt.Expression, scope);
@@ -97,10 +98,10 @@ public sealed partial class Binding
     }
 
     // SPEC 17.3, 10.2, 7.7.4: the error's fit into F by ordinary rules, in BindNode's order: the fit; else the erasure of a Closure or
-    // Function Item error (ErasesToFunction, the try its use), which the plan publishes before it is judged, so the erasure's value-side
-    // records are beside the try and withdraw FailureType (RecordErasure); else, with FailureType still published, the erasure recorded
-    // no part of its own (its Receiver, Shape or Dependence part), and the fit's record is beside the try. An erasure of an error whose
-    // Type is the try's value Type has no key of its own (PublishedErasure keys the plan by its Value): the located limit beside the try.
+    // Function Item error (ErasesToFunction, the try its use), judged as the failure path's own check: the plan names it (ErrorFit) and
+    // withholds FailureType until it passes (ErasingFailurePath), so its value-side records are beside the try and withdraw it
+    // (RecordErasure); else, with the erasure still named, it recorded no part of its own (its Receiver, Shape or Dependence part), and
+    // the fit's record is beside the try.
     private void CheckErrorFit(TryKoto attempt, TryPlan plan, BoundType error, BoundType result)
     {
         var expected = result.Components[1];
@@ -110,16 +111,14 @@ public sealed partial class Binding
             return;
         }
 
-        if (ReferenceEquals(plan.Value, error) && IsErasure(error, expected))
+        plan.ErrorFit = new(HirAcquire.Move, HirAdaptation.Erasure);
+        if (this.ErasesToFunction(attempt, error, expected))
         {
-            this.RecordBeside(attempt, BindingFailure.Unsupported, [LocatedFact(attempt, attempt.Span)]);
-            return;
+            plan.FailureType = result;
         }
-
-        (plan.FailureType, plan.ErrorFit) = (result, new(HirAcquire.Move, HirAdaptation.Erasure));
-        if (!this.ErasesToFunction(attempt, error, expected) && plan.FailureType is not null)
+        else if (plan.ErrorFit.Adaptation == HirAdaptation.Erasure)
         {
-            plan.FailureType = null;
+            plan.ErrorFit = default;
             this.RecordTry(attempt, error, expected, TryCheck.ErrorFit);
         }
     }
@@ -195,11 +194,13 @@ internal sealed class TryPlan
     internal Koto? Target { get; set; }
 
     /// <summary>Gets or sets the failure value's Type, the target's result (<c>Option&lt;U&gt;</c>, or a <c>Result&lt;U, F&gt;</c> that E fits);
-    /// null where the failure path is rejected, with its record. Its writers: CheckFailurePath, CheckErrorFit and RecordErasure (an
-    /// erasure of the error that failed at its value's part).</summary>
+    /// null where the failure path is rejected, with its record, or while its error's erasure is judged (Binding.ErasingFailurePath). Its
+    /// writers: CheckFailurePath, CheckErrorFit (once the erasure passes) and JudgeErasedOwned (withheld while the erasure's deferred Owned
+    /// part is judged).</summary>
     internal BoundType? FailureType { get; set; }
 
     /// <summary>Gets or sets the conversion the error takes into F, in BindNode's order: (Move, None) where it fits, else (Move, Erasure),
-    /// published before ErasesToFunction judges it; default for an Option and before the check; read where FailureType is a Result.</summary>
+    /// named while ErasesToFunction judges it and withdrawn by a value-side record (RecordErasure) or a failed fit; default for an Option,
+    /// before the check and on a withdrawn erasure; read where FailureType is a Result.</summary>
     internal HirAdjust ErrorFit { get; set; }
 }
