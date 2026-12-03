@@ -241,7 +241,7 @@ internal sealed class CallRetention(StorageRetention? result, OutputRetention[] 
     /// writes SPEC states, ... a call's writes and reads compose within the call"; PLAN G935, F's ruling 12): false for `replace`,
     /// `exchange`, `swap`, `Raw.initialize` and the operations of SPEC 4.6 to 4.9, by declaring identity (Binding.Retention.Transfers.cs,
     /// StatesWrites over TransferKey's table), whose stated stores stay in their Reached entries. A5's
-    /// punned read and H2 read it before they take any entry.</summary>
+    /// route 1 and its declared step read it before they take any entry (MirBorrows.Reach's ReadAt, ReadDeclared).</summary>
     internal bool Composes { get; } = composes;
 
     /// <summary>Whether the call may keep an input past its end: its result or a storage it may write holds it, and the Limit, which states

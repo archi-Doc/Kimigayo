@@ -197,8 +197,8 @@ internal sealed class MirCases(TyCtxt types)
     /// location names, a diverging Call's destination included; a Place of no Type, a failed slot or a temp derived from one, is only
     /// written whole, begun, ended, returned, delivered into <c>_0</c>, an Opaque site's root or read by an rvalue that takes its Type from
     /// its operands, and a Field step of no Type, a stored Field whose slot failed, only written (PLAN G1184), as MirValidator's Bounded
-    /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store and
-    /// its pun rule), and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
+    /// admits, whose readers take <see cref="KnownTypeOf(MirPlace)"/>: a case reader of a written Place takes it (rule W: A5's Store),
+    /// and every other reads a Place the validator states typed, a step's prefix or the storage below a layer
     /// (<see cref="Layer"/>'s included) or a read, moved, borrowed, dropped or called Place (<see cref="Reborrows"/>' included); Binding's
     /// key walk gives such a Field's key no Type, a part Binding did not bind, PlaceKeys.Select, BU-36), as a case Type
     /// (<see cref="Type"/>), the one form every case reader of a Place takes.</summary>

@@ -1,18 +1,16 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Runtime.InteropServices;
-
 namespace Kimi.Compiler.Mir;
 
-// A5's pun rule, its Place keys (PLAN G667b; contract in MirBorrows.Puns.cs; SPEC 5.7 Calls). Responsibility: Binding's facts at a
-// Place's key (TyCtxt.OwnLayers), folded once per program version (R4-M140): whether a raw layer is at the Place's own address, what
-// its layers state (Stated; AnyStated), the Types a write through
-// them writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer (OwnLayer.Hidden) with
-// none, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own);
-// whether W reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes);
-// a Place's key (KeyOf: TyCtxt.Select, TyCtxt.Base along its steps), an entry's once per run; a call input's key and a Closure call
-// receiver's (InputKey);
-// the call walk's gate (Below). Must not: decide a pun (MirBorrows.PunTypes' judge).
+// W's reading keys (PLAN G667b; SPEC 5.7 Calls, 15.6 Holders, 15.6.4). Responsibility: Binding's facts at a Place's key
+// (TyCtxt.OwnLayers), folded once per program version (R4-M140): whether a layer there states an Origin (AnyStated), the Types a
+// write through its layers writes and the keys past them, each past key with the class of its layer (PastLayer), a hidden layer
+// (OwnLayer.Hidden) with none, and whether every part there is hidden (WhollyHidden: a value that adds no reach of its own); whether W
+// reads a holder at the key by the declared step (Declared: a part there is no layer the walked Type expression writes); a call input's
+// key and a Closure call receiver's (InputKey); an output's fold (Fold).
+// Input: TyCtxt.OwnLayers, ParameterKey, ReceiverKey and CasesOf; OutputRetention.Handed. Output: key indices into punKeys, read by
+// MirBorrows.Reach and MirBorrows.Calls. Must not: decide which holders a key's layers reach (MirBorrows.Reach) or what a call retains
+// (Binding's retention).
 internal sealed partial class MirBorrows
 {
     // The version's keys, indexed by key, fold and the view's cases of the binders the key reads (TyCtxt.CasesOf; by reference).
@@ -23,11 +21,7 @@ internal sealed partial class MirBorrows
     private readonly List<OwnLayer> punLayers = []; // OwnLayers' scratch.
     private readonly List<PlaceKey> punPastKeys = []; // The keys past each key's writable entries (PunKey's spans).
     private readonly List<PastLayer> punPastLayers = []; // Beside punPastKeys: the class of the layer each lies past (PastLayer).
-    private readonly List<int> punWalk = []; // Below's walk: key indices.
-    private int[] entryKeys = []; // Per run: an entry's key index plus one (0: not yet read).
-    private int punRun = -1; // The run whose scans and entry keys the tables hold.
     private ulong punVersion; // The program version whose keys punKeys answers.
-    private int punStamp; // Below's walks, which mark the keys they reach.
 
     // The class of the layer a key's past entry lies past (Key; SPEC 5.7 Calls, 15.6.4): a raw layer at the Place's own address stating no
     // Origin that the walked Type expression writes (Its: HoldContent.Its at HoldStep.Address) or that a declaration states (Any:
@@ -74,57 +68,21 @@ internal sealed partial class MirBorrows
         return list.Length == other.Length;
     }
 
-    // The per-run tables: scans and entry keys belong to one run; keys to one program version.
-    private void PunRun()
+    // The keys belong to one program version.
+    private void KeyVersion()
     {
         if (this.punVersion != this.program.Version)
         {
-            (this.punVersion, this.punRun) = (this.program.Version, -1);
+            this.punVersion = this.program.Version;
             this.punKeyIndex.Clear();
             this.punKeys.Clear();
             this.punViewTypes.Clear();
             this.punPastKeys.Clear();
             this.punPastLayers.Clear();
         }
-
-        if (this.punRun != this.run)
-        {
-            this.punRun = this.run;
-            this.pastScans.Clear();
-            this.pastPool.Clear();
-            MirDataflow.Grow(ref this.entryKeys, this.loanCount + this.addressCount);
-            Array.Clear(this.entryKeys);
-        }
     }
 
-    // The key index of the Place entry `entry` names: its root's key, stepped along the Place's steps (TyCtxt.Select, TyCtxt.Base).
-    private int EntryKey(int entry)
-    {
-        this.PunRun();
-        if (this.entryKeys[entry] > 0)
-        {
-            return this.entryKeys[entry] - 1;
-        }
-
-        var loan = this.loans[entry];
-        var index = this.Key(this.KeyOf(loan.Place.Root, this.loanSteps.AsSpan(loan.Start, loan.Count)), 0, []);
-        this.entryKeys[entry] = index + 1;
-        return index;
-    }
-
-    // A Place's key: its root's, stepped along the Place's steps (TyCtxt.Select, TyCtxt.Base), a stated key read in no view's cases.
-    private PlaceKey KeyOf(int root, ReadOnlySpan<MirStep> steps)
-    {
-        var key = PlaceKey.Root(this.body.TypeOf(new MirPlace(root))!);
-        foreach (var step in steps)
-        {
-            key = step.Kind == MirProjectionKind.Base ? types.Base(key, []) : types.Select(key, step.Arg, []);
-        }
-
-        return key;
-    }
-
-    // A call input's key, read by W and the pun rule alike (SPEC 15.6.4, 5.7 Calls, 8.2.3; PLAN G823): a called function's parameter key
+    // A call input's key, W's (SPEC 15.6.4, 5.7 Calls, 8.2.3; PLAN G823): a called function's parameter key
     // (TyCtxt.ParameterKey), at which OwnLayers marks Hidden the layers its own Type parameters' bindings hold; a Closure call's receiver
     // key at its receiver input (TyCtxt.ReceiverKey, Receiver; SPEC 15.8.2); the root key of the input for any other callee (a value, an
     // intrinsic).
@@ -138,17 +96,15 @@ internal sealed partial class MirBorrows
         return position == this.Receiver(call) ? types.ReceiverKey(input) : PlaceKey.Root(input);
     }
 
-    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer (or an abstract part) is at the Place's own
-    // address; whether every raw layer there states an Origin other than `static` (Own, Shared, Exclusive), and whether one does
-    // (SomeStated: with Stated false, the layers are partly stated, PunKey.PartlyStated); whether any states an Origin, `static` included
-    // (AnyStated); whether one has no answer (Unsupported); the write Types (the Part past each raw
-    // layer and each exclusive borrow) and whether an abstract part leaves them unknown. A key at Binding's Limit is unknown.
+    // A key's facts, folded from TyCtxt.OwnLayers once per program version: whether a raw layer there states an Origin, `static` included
+    // (AnyStated); the write Types (the Part past each raw layer and each exclusive borrow) and the keys past them; whether W reads the
+    // key by the declared step (Declared). A key at Binding's Limit is read by the declared step.
     // Under `fold` (Fold: an output's Handed list), a hidden layer whose kept Type the list holds is folded as shown. Read in `view`'s
     // cases of the binders the key reads (TyCtxt.CasesOf, PunKey.Cases; `[]` for a stated key), in which its past keys and its write
     // Types are read too: a Closure key's cases cover its body-seen parts (BodySees, CasesOf's rule).
     private int Key(in PlaceKey key, int fold, ReadOnlySpan<PairCase> view)
     {
-        this.PunRun();
+        this.KeyVersion();
         var keyCases = types.CasesOf(key, view);
         if (this.punKeyIndex.TryGetValue((key, fold, keyCases), out var index))
         {
@@ -157,7 +113,7 @@ internal sealed partial class MirBorrows
 
         this.punLayers.Clear();
         var complete = types.OwnLayers(key, keyCases, this.punLayers);
-        var facts = new PunKey { RawInline = !complete, Stated = complete, FirstUnknown = !complete, Declared = !complete, Shown = !complete };
+        var facts = new PunKey { Declared = !complete, Shown = !complete };
         var start = this.punViewTypes.Count;
         var pastStart = this.punPastKeys.Count;
         foreach (var own in this.punLayers)
@@ -175,18 +131,9 @@ internal sealed partial class MirBorrows
             };
             var its = layer is not null ? at == PastLayer.Its : step is HoldStep.Exclusive or HoldStep.Shared;
             facts = facts with { Declared = facts.Declared || !its };
-            if (layer is not null)
+            if (layer is not null && step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive or HoldStep.Static)
             {
-                var origin = step is HoldStep.Own or HoldStep.Shared or HoldStep.Exclusive; // A stated Origin other than `static`.
-                facts = facts with
-                {
-                    RawInline = true, Stated = facts.Stated && origin, AnyStated = facts.AnyStated || origin || step == HoldStep.Static,
-                    SomeStated = facts.SomeStated || origin, Unsupported = facts.Unsupported || step == HoldStep.Unsupported,
-                };
-            }
-            else if (step is HoldStep.Abstract or HoldStep.Erased)
-            {
-                facts = facts with { RawInline = true, Stated = false, FirstUnknown = true };
+                facts = facts with { AnyStated = true }; // A stated Origin, `static` included.
             }
 
             // A layer hidden in a called function's own Type parameter's binding adds no reach of its own (SPEC 15.6.4; OwnLayer.Hidden at
@@ -216,10 +163,9 @@ internal sealed partial class MirBorrows
 
     // The fold of a call's output, the one read of OutputRetention.Handed (the kept Types a callable the callee's
     // declaration hands its body writes; SPEC 15.6.4 "through its result or its writes"): 0 for none, else the list's index in
-    // punFolds, equal lists one fold. W's walk of the output and the pun rule at the output's input both read it (Keep, PunCall).
+    // punFolds, equal lists one fold. W's walk of the output reads it (Keep).
     private int Fold(OutputRetention? output)
     {
-        this.PunRun();
         var handed = output is null ? default : output.Handed;
         if (handed.IsEmpty)
         {
@@ -238,78 +184,14 @@ internal sealed partial class MirBorrows
         return this.punFolds.Count - 1;
     }
 
-    // A key's write Types (its first step's).
-    private ReadOnlySpan<BoundType> Writes(int index)
-        => CollectionsMarshal.AsSpan(this.punViewTypes).Slice(this.punKeys[index].FirstStart, this.punKeys[index].FirstCount);
-
-    // Whether a write the key's layers lead to, transitively, may write a Scalar or is unknown (PunCall's gate), once per key and version:
-    // a walk over the keys' memoized facts by index (each key once per walk, marked by the walk's stamp), no second OwnLayers read.
-    private bool Below(int index)
-    {
-        if (this.punKeys[index].Below != 0)
-        {
-            return this.punKeys[index].Below == 2;
-        }
-
-        var stamp = ++this.punStamp;
-        var below = false;
-        this.punWalk.Clear();
-        this.punWalk.Add(index);
-        this.punKeys[index] = this.punKeys[index] with { Stamp = stamp };
-        for (var i = 0; !below && i < this.punWalk.Count; i++)
-        {
-            var at = this.punKeys[this.punWalk[i]];
-            below = at.FirstUnknown || this.AnyScalar(at.FirstStart, at.FirstCount);
-            for (var p = at.PastStart; !below && p < at.PastStart + at.PastCount; p++)
-            {
-                var next = this.Key(this.punPastKeys[p], at.Fold, at.Cases);
-                if (this.punKeys[next].Stamp != stamp)
-                {
-                    this.punKeys[next] = this.punKeys[next] with { Stamp = stamp };
-                    this.punWalk.Add(next);
-                }
-            }
-        }
-
-        this.punKeys[index] = this.punKeys[index] with { Below = (byte)(below ? 2 : 1) };
-        return below;
-    }
-
-    private bool AnyScalar(int start, int count)
-    {
-        for (var i = start; i < start + count; i++)
-        {
-            if (this.Scalared(this.punViewTypes[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>A key's facts (MirBorrows.Puns).</summary>
+    /// <summary>A key's facts (Key), W's (MirBorrows.Reach).</summary>
     private readonly record struct PunKey
     {
-        internal bool RawInline { get; init; }
-
-        internal bool Stated { get; init; }
-
         internal bool AnyStated { get; init; }
-
-        internal bool SomeStated { get; init; } // A raw layer at the key states an Origin other than `static` (Key).
-
-        // Whether a raw layer at the key states an Origin other than `static` while another raw layer or an unknown part there does not: a
-        // placed pun's verdict differs by the layer the layout lands it at (MirBorrows.Puns' PlacedAt).
-        internal bool PartlyStated => this.SomeStated && !this.Stated;
-
-        internal bool Unsupported { get; init; }
 
         internal int FirstStart { get; init; }
 
         internal int FirstCount { get; init; }
-
-        internal bool FirstUnknown { get; init; }
 
         internal bool Hidden { get; init; } // A part hidden in a called function's own Type parameter's binding (OwnLayer.Hidden).
 
@@ -325,13 +207,9 @@ internal sealed partial class MirBorrows
         // an own step, an abstract or unbound part), or the layers are not all known.
         internal bool Declared { get; init; }
 
-        internal byte Below { get; init; } // 0 not computed, 1 false, 2 true: whether a write past the key may write a Scalar or is unknown.
-
         internal int PastStart { get; init; }
 
         internal int PastCount { get; init; }
-
-        internal int Stamp { get; init; } // The last Below walk that reached the key.
 
         internal int Fold { get; init; } // The fold the key was folded under (Fold); its past keys are folded under it too.
 

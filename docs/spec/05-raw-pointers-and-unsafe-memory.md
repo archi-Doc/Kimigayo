@@ -15,6 +15,17 @@ unsafe
 let first = bytes[0]             // Error: raw Place outside an unsafe context.
 ```
 
+**Raw pointers and ownership analysis.** Within a body, a raw pointer is outside ownership and lifetime analysis ([§15](15-ownership-and-lifetime-analysis.md#15-ownership-and-lifetime-analysis)): its value carries no Loan and reaches no holder ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and a read, write, Take or borrow through it keeps no Loan live and makes no storage retain anything. `P@raw` accesses `P` as a shared borrow that ends at once ([§5.4](#54-addresses-and-conversions)). A pointer's validity is the obligation of the code that dereferences it, under the access conditions of [§5.2.1](#521-access-conditions), which are conditions for defined behavior and are not checked; the punning rules of [§5.2](#52-raw-places) are such conditions too.
+
+```kimi
+func g()
+    var y: i32 = 1
+    let r = y@uniq
+    let p = r@follow@raw          // Points to y through r.
+    y = 5                         // Valid: p keeps no Loan live.
+    unsafe => *p = 7              // Undefined behavior: r's Loan has ended, so p has no authority (§5.2.1).
+```
+
 ## 5.1. Null and equality
 
 A `null` literal needs an expected raw pointer Type, or must be the operand of `@raw/U` (Typed Null Formation, [§5.4](#54-addresses-and-conversions)). Safe references (`ref`, `uniq`, `objref`, `objuniq`) are never null. A non-null raw pointer need not be valid.
@@ -63,8 +74,8 @@ A read, write, Take or borrow of a raw Place is undefined behavior unless all of
 1. **Provenance.** What the access acts on lies within the pointer's provenance ([§5.2](#52-raw-places)): for `P@raw`, the storage of `P` (`x[0]@raw` cannot reach `x[1]`, even at the same address); for `Raw.allocate`, the whole allocation; otherwise [§5.5](#55-integer-addresses) or the operation contract ([§5.2](#52-raw-places)) of the operation that produced the pointer.
 2. **Liveness and value.** The storage is live and aligned for `T`, also when `T` is zero-sized; a read needs a valid, initialized value. Replacing, moving or taking the contents ends only the contents; the storage stays live, but storage that the old contents owned (for example their heap buffer) ends with them.
 3. **Authority.** The access does not exceed the capability that the path from which the address was taken has for that Place ([§13.5.5](13-operators-and-assignment.md#1355-follow) object-payload table, [§11.8](11-properties.md#118-static-storage)) or, for a punned Place ([§5.2](#52-raw-places)), instead for each Place that holds one of its bytes. Reading needs read capability; writing, Take and in-place destruction (`_ = (*p)@move`) need write capability; a borrow needs the capabilities that the operation table of [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition) requires of its mode. For example, a `let` binding, a `ref` referent, an immutable static, and a payload reached through `let h: obj/T`, `rc`, `arc` or `objref` are read-only; a writable owning path (including the payload of a writable owning `obj/T`) and a mutable static are readable and writable; a `uniq` or `objuniq` referent is readable and writable only while that Loan is live. `Raw.allocate` storage is readable and writable; a pointer from an integer conversion has the authority that the guarantee of [§5.5](#55-integer-addresses) gives, and a pointer that an operation with an operation contract produces, such as a foreign import, the authority that contract states. A raw pointer read from a Place past a shared layer ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), and every pointer derived from it (copies, displacements, conversions between raw pointer Types), has no write authority.
-4. **Loans.** The access conflicts with no live Loan of a Place overlapping what it acts on, or of the dynamic collection whose element storage it acts on ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)), except the Loan of the path the pointer was taken from. Loan liveness follows the uses of values, raw pointers included through the holders they reach ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)).
-5. **Reach.** An access that reads or writes a value carrying a Loan acts in a holder the pointer reaches or in storage the body does not own ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)): a pointer the body cannot trace to a holder, such as one a call stored in static storage or one restored from an integer, must not be used to read or write such values in the body's own holders, by the body or by a call to which the body passes the pointer, directly or within a value or storage.
+4. **Loans.** The access conflicts with no live Loan of a Place overlapping what it acts on, or of the dynamic collection whose element storage it acts on ([§4.9](04-arrays-indexing-and-slices.md#49-dynamic-collections)), except the Loan of the path the pointer was taken from. Loan liveness follows the uses of values ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)).
+5. **Untracked values.** While a value that the access writes or reads, or a value copied, read or borrowed from it, may still be used, the Places that the safe references in it refer to stay live, and no access conflicts with the Loans of the borrows that formed those references ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), though ownership analysis keeps none of those Loans live through the access ([§5](#5-raw-pointers-and-unsafe-memory)).
 
 ```kimi
 func h() -> ()
@@ -92,33 +103,20 @@ unsafe => inspect((*p)@ref)   // Valid: the same Place, initialized again.
 
 ### 5.2.2. Borrowing raw Places
 
-`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan; the anchor recovers no owner or Loan. Its Origin is fitted to the expected Type or destination and may be `static`, but through a pointer that states an Origin it lies within that Origin ([§5.7](#57-raw-pointer-origins)); the result also carries what the pointer reaches ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). The safe-code rule of [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned) that a `uniq` Origin cannot be bound to `static` does not apply. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)); that exempts only the new Loan's conflicts, never what values carry: a write through the result, or through a value read from another part of a holder that holds it ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking) Holders), adds the written value's Loans to every holder it may reach, those the pointer reaches included. While the result or any value keeping its Origin is used, the conditions of [§5.2.1](#521-access-conditions) must hold for the borrow's accesses. For `uniq` and `objuniq`, exclusivity rests on this promise alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one.
+`@ref`, `@uniq`, `@objref` and `@objuniq` may borrow a raw Place. The result's referent is a fresh anchor ([§3.4.2](03-types-and-values.md#342-lending-points)) for a new Loan; the anchor recovers no owner or Loan. Its Origin is fitted to the expected Type or destination and may be `static`, but through a pointer that states an Origin it lies within that Origin ([§5.7](#57-raw-pointer-origins)). The safe-code rule of [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned) that a `uniq` Origin cannot be bound to `static` does not apply. The anchor is not compared with Places not derived from it ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). That the borrow's accesses meet the conditions of [§5.2.1](#521-access-conditions) while the result or any value keeping its Origin is used is the obligation of the code that forms it. For `uniq` and `objuniq`, exclusivity rests on this obligation alone: no other path, including another raw pointer, accesses a Place overlapping the borrowed one.
 
 ```kimi
-func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => ()
-func put2(slot: uniq/((uniq/(ref/i32 during q) during o, uniq/(ref/i32 during r) during o)), value: ref/i32 during q) => ()
+func put(slot: uniq/(ref/i32 during q), value: ref/i32 during q) => slot@follow = value
 
 func anchored()
     var z: i32 = 0
     var y: i32 = 1
     var x: [2 of ref/i32] = [z@ref, z@ref]
-    let p = x@raw@raw/(ref/i32)          // Addresses x.
+    let p = x@raw@raw/(ref/i32)          // Points to x[0].
     unsafe
-        let e = (*p)@uniq                // A fresh anchor at x[0]; e also carries x's address.
-        put(e, y@ref)                    // The write through e reaches x: x may now carry y's Loan.
-    // y = 5                             // Error: x may carry y's Loan and is used below.
-    inspect(x)
-
-func anchoredPart()
-    var z: i32 = 0
-    var y: i32 = 1
-    var s: ref/i32 = z@ref
-    var x: [2 of ref/i32] = [z@ref, z@ref]
-    let p = x@raw@raw/(ref/i32)
-    unsafe
-        var h = (s@uniq, (*p)@uniq)      // h.1 carries x's address, so h does.
-        put2(h@uniq, y@ref)              // A write through h.0, a value read from h, reaches x too.
-    // y = 5                             // Error: x may carry y's Loan and is used below.
+        let e = (*p)@uniq                // A fresh anchor at x[0]: e carries its new Loan alone.
+        put(e, y@ref)                    // Undefined behavior: x[0] now holds y@ref, which inspect(x) may still use after y = 5 (condition 5).
+    y = 5                                // Valid: e, which retains y's Loan, is no longer used.
     inspect(x)
 ```
 
@@ -168,7 +166,7 @@ r@follow += 1                 // r's Loan is live above.
 
 Pointer/integer conversion requires a target with one address space, whose pointers carry no state beyond the address, whose addresses fit `usize` and whose pointer, `usize` and `isize` widths agree; elsewhere it is Unsupported. Null and zero convert to each other.
 
-A `usize` carries no provenance. Converting an address back yields an equal address but no provenance, lifetime, permission or Origin, and the pointer reaches only storage the body does not own ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)); access through it needs a guarantee documented by the implementation that gives the pointer's provenance ([§5.2](#52-raw-places)), its authority and the values placed within that provenance; conditions 2, 4 and 5 of [§5.2.1](#521-access-conditions) still apply. A punned read of a raw pointer from bytes that no raw pointer wrote gives such a pointer ([§5.2](#52-raw-places)).
+A `usize` carries no provenance. Converting an address back yields an equal address but no provenance, lifetime or permission; access through it needs a guarantee documented by the implementation that gives the pointer's provenance ([§5.2](#52-raw-places)), its authority and the values placed within that provenance; conditions 2, 4 and 5 of [§5.2.1](#521-access-conditions) still apply. A punned read of a raw pointer from bytes that no raw pointer wrote gives such a pointer ([§5.2](#52-raw-places)).
 
 ```kimi
 let restored = pointer@usize@raw/i32   // Equal address only; no provenance.
@@ -252,12 +250,12 @@ A raw layer may state an Origin with `during` ([§3.3.2](03-types-and-values.md#
 
 | Form | The pointer addresses |
 | --- | --- |
-| `raw/T` | Storage it does not state: what the value reaches ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)), and at a call what [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls) gives |
+| `raw/T` | Storage it does not state |
 | `raw/T during o` | Storage that `o` covers: what the Loans of the borrow `o` belongs to protect, or static storage for `static` (the bytes a string literal spells outside its interpolations included, [§3.1.2](03-types-and-values.md#312-characters-and-strings)) |
 | `raw/T during self` | Storage the value holding the layer owns: an own step of that value ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), as an object payload is |
 
 - **Origins.** A written `o` is one Origin atom other than an intersection ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-borrow-annotations-and-binding-sets)), and it belongs to a borrow: a slot, also projected from a value (`x.source`), to the stored safe references and `Loan<T>` Fields that keep it, which together admit what their Referent Types admit; the outer Origin of a borrow value (an input's or, in a body, a local's) to that borrow; and `static` to static storage. In a signature a raw layer's Origin must belong to an input's borrow, a slot or `static`. `self` names the holding value only on a raw layer in the inline storage of a struct or enum (Fields, Tuple and fixed-array elements, Case payloads), never inside a Type argument. In the Type's own bodies `self` is the receiver's Origin ([§15.2.1](15-ownership-and-lifetime-analysis.md#1521-origin-expressions)); in a constructor it is the value being constructed and in `drop` the destruction receiver ([§16.3.1](16-scope-exit-and-destruction.md#1631-destruction-receiver)), both exclusive. An Origin that a raw layer obtains by reading a Field, by a typed path or by substituting a slot or input may be of any form, an intersection included, and belongs to what the Origin it comes from belongs to: for inputs `x: ref/T` and `y: ref/T` and `choose` of [§15.3.6](15-ownership-and-lifetime-analysis.md#1536-origin-inference), `choose(x, y)@follow@raw` is a `raw/T during (x and y)`, which a local's inferred Type may state but no written Type can.
-- **Reading a Field.** Reading a raw Field whose layer states `self` through a path that dereferences a borrow or raw pointer gives a pointer stating the Origin of the last borrow or raw pointer it dereferences: a borrow's outer Origin, the Origin a raw pointer states, or none when that pointer states none. Through no such dereference it gives a pointer without an Origin that reaches what `@raw` of the Field's storage reaches ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: the layer's element is read by this rule and the others as they are. A slot of the Field's Type is replaced by the value's binding, as for any Field.
+- **Reading a Field.** Reading a raw Field whose layer states `self` through a path that dereferences a borrow or raw pointer gives a pointer stating the Origin of the last borrow or raw pointer it dereferences: a borrow's outer Origin, the Origin a raw pointer states, or none when that pointer states none. Through no such dereference it gives a pointer without an Origin. A Tuple or fixed-array Place that holds such a layer within the same holding value is read element by element: the layer's element is read by this rule and the others as they are. A slot of the Field's Type is replaced by the value's binding, as for any Field.
 - **Writing a Field.** A write to an owning raw layer's Place of a source other than a `null` literal, also as an element of an enclosing Tuple or fixed-array Place or as a Case payload, needs an unsafe context; the source of any write there is a `raw/T`, and no fit by Origins applies. An exclusive borrow of the Place (also as an argument of `exchange`, `swap` or `replace`) is an error, in an unsafe context too. A Tuple or fixed-array Place that holds an owning raw layer within the same holding value is read, Moved, written and borrowed as the layer's Place is, element by element: a Move reads the layer's element and Moves the others, and a restore writes `null` in the layer's position. For a local `b` with the Field `pair: (raw/u8 during self, i32)` and a raw pointer `q`, `b.pair = (q, 1)` needs an unsafe context and `exchange(b.pair@uniq, with: (q, 1))` is an error.
 - **Ownership.** A write of a source other than a `null` literal to an owning raw layer gives the holding value ownership of the storage within the pointer's provenance ([§5.2](#52-raw-places)) while the layer holds that pointer, until the layer is next written or taken from or the holding value ends; the writer has that ownership to give (for example, the pointer came from `Raw.allocate` and no other value owns the storage). Meanwhile no other value owns it: only code acting for the holding value (its constructor or `drop`, or code given the value, a borrow of it or of a value holding it, or a pointer to either, also through references such code lends) releases the storage or ends or takes values placed in it, and code other than `drop` that releases it writes the layer again before the holding value is next used. The promise concerns ownership, not access paths: each access to the storage meets the conditions of [§5.2.1](#521-access-conditions) whatever pointer it uses, the written pointer and others formed before the write included, and a release meets those of `Raw.release` ([§5.6](#56-raw-storage-operations)). Breaking the promise is undefined behavior.
 - **Typed paths.** `P@raw` states the Origin of the last borrow or raw pointer that `P` is reached through in the same way ([§5.4](#54-addresses-and-conversions)). A displacement ([§5.3](#53-pointer-arithmetic-and-indexing)) and a conversion between raw pointer Types keep the Origin. None of these needs an unsafe context.
