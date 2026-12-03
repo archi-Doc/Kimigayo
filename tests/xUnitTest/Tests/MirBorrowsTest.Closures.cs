@@ -1062,17 +1062,14 @@ public sealed partial class MirBorrowsTest
             """).Select(static x => x.Replace(" ComparisonLoanConflict_Kd views", string.Empty, StringComparison.Ordinal)).ToArray());
 
     // SPEC 5.7 Calls, 15.8.2 (DECISIONS R4-M148; PLAN G148 (1), R7 plan Z6): a Closure holds its environment's parts, so a stored raw layer
-    // over w's exclusive borrow (Wrap2c3<raw/u8 during O>, O's member `ref/i32`, exclusive) lets a call writing the Closure store z's
-    // borrow into w, as its Tuple twin does (limitTuple and limitClosure: `z = 5`, `inspect(w)`; R5.2's referents in the caller's terms
-    // give limitClosure's `z = 5`, Revision 0's F2). Over a shared borrow the call stores nothing (sharedClosure, valid). FAIL-FIRST: each
-    // was the located Unsupported_Kd at the call. Labels: Z6's design (p06, p06b).
+    // over w's exclusive borrow (Wrap2c3<raw/u8 during O>, O's member `ref/i32`, exclusive) let a call writing the Closure store z's borrow
+    // into w, as its Tuple twin did (limitTuple and limitClosure: `z = 5`, `inspect(w)`), until raw C A3a: the stored pointer
+    // `r@follow@raw@raw/u8` carries no Loan and reaches no holder, and a write through it makes no storage retain anything (SPEC 5,
+    // S1-h18; S2-h5), so both are valid (FIRST A3a), as sharedClosure (over a shared borrow) is. FAIL-FIRST: each was the located
+    // Unsupported_Kd at the call before Z6. Labels: Z6's design (p06, p06b).
     [Fact]
     public void AStoreThroughARawLayerPastAClosureReadsItsOriginsBorrows()
-        => Assert.Equal(
-            [
-                "limitClosure: inspect(w) ComparisonLoanConflict_Kd", "limitClosure: z = 5 ComparisonLoanConflict_Kd",
-                "limitTuple: inspect(w) ComparisonLoanConflict_Kd", "limitTuple: z = 5 ComparisonLoanConflict_Kd",
-            ],
+        => Assert.Empty(
             ViewProblems("""
                 struct Wrap2c3<E>
                     var value: E

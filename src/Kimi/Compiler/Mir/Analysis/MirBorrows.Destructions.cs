@@ -45,13 +45,15 @@ internal sealed partial class MirBorrows
     private readonly MirTable<int> receiverOf = new(); // By destroyed root: its receiver entry (ReceiverEntry).
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's or DestroyedInput's receiver entry, Reborrowed past a Deref, -1 for none.
+    private int receiverCount; // The receiver entries, after the Loans in the Loan table.
 
-    // The receivers of the view's destructions (pre-pass, after the addresses and before the holders): a Drop of a local whose destruction
+    // The receivers of the view's destructions (pre-pass, after the Loans and before the holders): a Drop of a local whose destruction
     // may run a drop (Dropping: Observe), and a Call's by-value destroyed input (DestroyedInput), get the root's receiver entry where the
     // destroyed Place lies in its root's storage, else Reborrowed (Through).
     private void Receivers()
     {
         this.receiverOf.Clear();
+        this.receiverCount = 0;
         MirDataflow.Grow(ref this.receivers, this.body.Blocks.Length);
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
@@ -76,12 +78,11 @@ internal sealed partial class MirBorrows
     }
 
     // A destroyed root's receiver entry (SPEC 16.3.3; DECISIONS R4-M226), at its first destruction: an entry of the Loan table with mode
-    // Raw after the Loans, sharing their index counter (MirBorrows.Holders reads loanCount + addressCount), which names the root as a
-    // direct Loan does and exposes it (Exposed: a drop's `self` may write the root where A5 reads no store). A plain address of the whole
-    // root, formed before, is the same entry while MirBorrows.Addresses forms one.
+    // Raw after the Loans (MirBorrows.Holders reads loanCount + receiverCount), which names the root as a direct Loan does, is never a
+    // conflict candidate (MirBorrows.Candidates) and exposes the root (Exposed: a drop's `self` may write it where A5 reads no store).
     private int ReceiverEntry(int root, int location)
     {
-        if (this.receiverOf.TryGetValue(root, out var entry) || this.addressOf.TryGetValue((root, ~0), out entry))
+        if (this.receiverOf.TryGetValue(root, out var entry))
         {
             return entry;
         }
@@ -100,7 +101,7 @@ internal sealed partial class MirBorrows
             ReceiverSteps = count,
             Location = location,
         };
-        entry = this.Record(this.loanCount + this.addressCount++, receiver, count);
+        entry = this.Record(this.loanCount + this.receiverCount++, receiver, count);
         this.named[root] |= NamedHolder | ExposedHolder;
         this.receiverOf.Add(root, entry);
         return entry;

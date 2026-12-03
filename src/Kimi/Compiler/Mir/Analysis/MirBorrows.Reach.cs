@@ -5,7 +5,8 @@ using System.Runtime.InteropServices;
 namespace Kimi.Compiler.Mir;
 
 // A5's reach on a state (A3 5's content and refs, E16's W, DECISIONS R4-M73, R4-M116, R4-M147): the holders a set refers to (refs: those
-// its direct Loans and addresses name, each with its mode, and E where it carries Φ_E or no direct one; one enumeration, Refs, which each
+// its direct Loans and receiver entries name, each with its mode, and E where it carries Φ_E, or Φ_N and no direct one (ReachesE); one
+// enumeration, Refs, which each
 // reader filters by the mode), the holders a write through a Place writes (refs of what its last Deref goes through, WriteTargets), its
 // content, the holders a call's store through it writes (W, whose first step alone is Referents), and the guard, MirTypes.HoldsLoans'
 // MirWrites of the Type a holder's state is read at; its chain (SPEC 15.6.4's "what any chain of reads through it carries", a Chain row's
@@ -24,7 +25,7 @@ namespace Kimi.Compiler.Mir;
 // a punned reference adds no reach (SPEC 15.6 Holders), so a holder whose Place it does not designate is read by the declared step alone.
 // No element carries a Type.
 // A read keeps Φ_W only from a holder reached through no shared Loan, and from E where the set read carries Φ_W or neither Φ_E nor a
-// direct Loan (SPEC 15.6.4: what is reached through a shared layer is read-only; DECISIONS R4-M170; O-60's reach is writable, as at W's
+// direct Loan (SPEC 15.6.4: what is reached through a shared layer is read-only; DECISIONS R4-M170; Φ_N's reach is writable, as at W's
 // first step: R4-M183, R4-M249), and W writes no holder that only a shared Loan names, at any step (SPEC 15.6.4 item 1, 5.2.1
 // condition 3; DECISIONS R4-M177), and past a holder, at either guard and in the Deep comparison, E only where the state read carries
 // Φ_W (item 1: "what is reached on from them by reads through no shared layer"; DECISIONS R4-M249), but at the declared step from a
@@ -39,7 +40,7 @@ internal sealed partial class MirBorrows
     // (339 to 461, median 346, on the G258 corpus); a larger program grows it once.
     private const int HoldingCapacity = 384;
 
-    // How a W walk reached a holder (writingVia, DECISIONS R4-M154): at its first step (ViaRoot) (the argument's direct Loans or addresses
+    // How a W walk reached a holder (writingVia, DECISIONS R4-M154): at its first step (ViaRoot) (the argument's direct Loans or receiver entries
     // name it, or E there), past another holder, or both; whether a step of it at a reading key was left out, its guard Deep (ViaDeep;
     // ReadAt); and whether a decided entry reached it (ViaDecided, DECISIONS R4-M252): the tier of its receipt (MirBorrows.Calls' Deliver),
     // at which the walk reads on past it. A step's `via` carries its tier the same way: the first step and an entry-less route of a
@@ -49,9 +50,9 @@ internal sealed partial class MirBorrows
     private const byte ViaDeep = 8;
     private const byte ViaDecided = 32;
 
-    // refs(S) (Refs): each holder with its root local (-1 for E) and the mode of the Loan or address naming it, none for E where S carries
-    // Φ_E or no direct Loan.
-    // Each with the entry that names it, whose tier the holder's receipt takes (DECISIONS R4-M252; EscapedDecided for O-60's E).
+    // refs(S) (Refs): each holder with its root local (-1 for E) and the mode of the Loan or receiver entry naming it, none for E where S
+    // reaches E (ReachesE).
+    // Each with the entry that names it, whose tier the holder's receipt takes (DECISIONS R4-M252; EscapedDecided for Φ_N's E).
     private readonly List<(int Holder, int Root, MirRefKind? Mode, TieredElement By)> refs = [];
     private readonly List<int> targets = []; // The holders a call's store writes (W).
     private readonly List<int> targetRoots = []; // The targets' root locals, -1 for E (the Type a holder's state is read at).
@@ -134,9 +135,14 @@ internal sealed partial class MirBorrows
         return true;
     }
 
-    // content(S) (A3 5): the states of the holders its direct Loans name, and E's where it carries Φ_E or no direct Loan, each read through
+    // The one reach rule for storage the body does not own (S-2 (b′); SPEC 5, 15.6): a set reaches E where it carries Φ_E, or Φ_N (bytes A5
+    // did not see formed) and no direct Loan; a set naming neither, a null or a raw value (SPEC 5: a raw pointer reaches no storage the
+    // body does not own), reaches nothing.
+    private static bool ReachesE(bool escaped, bool unformed, bool direct) => escaped || (unformed && !direct);
+
+    // content(S) (A3 5): the states of the holders its direct Loans name, and E's where it reaches E (ReachesE), each read through
     // rule W's clause (Parts) at the tier of the entry naming it (E at its own Φ_E entry's; DECISIONS R4-M252), a shared
-    // Loan's holder and E for a set carrying Φ_E without Φ_W read-only (E for a set with neither Φ_E nor a direct Loan is O-60's reach,
+    // Loan's holder and E for a set carrying Φ_E without Φ_W read-only (E for a set with Φ_N and neither Φ_E nor a direct Loan is Φ_N's reach,
     // writable and decided as at W's first step: R4-M183), each distinct Shared set once per tier, joined by one n-ary union
     // (PartsUnion); memoized at the location.
     private int Content(ulong[] state, int set)
@@ -146,7 +152,7 @@ internal sealed partial class MirBorrows
             return this.reads[set].Content - 1;
         }
 
-        var (direct, escaped, writable) = (false, default(TieredElement?), false);
+        var (direct, escaped, writable, unformed) = (false, default(TieredElement?), false, false);
         this.Work += this.sets.Count(set);
         this.partsWritable = false;
         this.parts.Clear();
@@ -156,6 +162,7 @@ internal sealed partial class MirBorrows
             var element = entry.Element;
             escaped = element == Escaped ? entry : escaped;
             writable |= element == Writable;
+            unformed |= element == Unformed;
             if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan)
             {
                 direct = true;
@@ -166,9 +173,9 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (escaped is not null || !direct)
+        if (ReachesE(escaped is not null, unformed, direct))
         {
-            // E through its own Φ_E entry's tier; O-60's reach, entry-less, decided (EscapedDecided).
+            // E through its own Φ_E entry's tier; Φ_N's reach, entry-less, decided (EscapedDecided).
             this.Parts(state[Escaped], whole: false, writable || escaped is null, escaped ?? EscapedDecided);
         }
 
@@ -178,7 +185,7 @@ internal sealed partial class MirBorrows
     }
 
     // chain(S) (SPEC 15.6.4; DECISIONS BU-40, R4-M138): the least fixed point of a read from S, the states of the holders content(S) reads,
-    // then of each holder a state read names by a direct Loan or address, and E's where that state carries Φ_E; each holder is queued once
+    // then of each holder a state read names by a direct Loan or receiver entry, and E's where that state carries Φ_E; each holder is queued once
     // per closure, so a pointer cycle ends, again where a reach of it is the first through no shared Loan or the first by a decided entry
     // (Queued; a Shared set read once per closure at each of the two levels and tiers, the writable one and the decided one covering the
     // others, MirBorrows.States' two-field marks), and read through rule W's clause at the tier of the entry that reached it (reachedBy;
@@ -197,10 +204,10 @@ internal sealed partial class MirBorrows
         MirDataflow.Grow(ref this.reachedBy, this.holderCount);
         this.closures++;
         this.chained.Clear();
-        if (!this.Queue(set, writable: true))
+        if (ReachesE(escaped: false, this.sets.Contains(set, Unformed), this.Queue(set, writable: true)))
         {
-            // content's rule: E where S carries no direct Loan, writable where S carries no Φ_E either (O-60, entry-less: EscapedDecided);
-            // else Queue read its Φ_W.
+            // content's rule: E where S carries Φ_N and no direct Loan, writable where S carries no Φ_E (entry-less: EscapedDecided); Queue
+            // read its Φ_E and Φ_W.
             this.Queued(Escaped, whole: false, writable: !this.sets.Contains(set, Escaped), EscapedDecided);
         }
 
@@ -231,7 +238,7 @@ internal sealed partial class MirBorrows
         return chain;
     }
 
-    // Queues for Chain the holders a set names, those its direct Loans and addresses name and E where it carries Φ_E, each reached through
+    // Queues for Chain the holders a set names, those its direct Loans and receiver entries name and E where it carries Φ_E, each reached through
     // no shared Loan where the set was (`writable`) and its Loan is not shared, E where the set carries Φ_W, each at its entry's tier, the
     // read value's or σ(h)'s past a holder h (whose parts the caller reads at h's reach, MirLoanSets.At); whether it has a direct one.
     private bool Queue(int set, bool writable)
@@ -321,19 +328,20 @@ internal sealed partial class MirBorrows
         return this.partsWritable || !this.sets.Contains(union, Writable) ? union : this.sets.Remove(union, this.writableSet);
     }
 
-    // refs(S) (A3 5), its one enumeration, into refs: each holder a direct Loan or address of S names, per entry, with its root local
-    // (GuardRoot) and the entry's mode, then E, with none, where S carries Φ_E or no direct Loan, a shared one counting. Each reader filters
+    // refs(S) (A3 5), its one enumeration, into refs: each holder a direct Loan or receiver entry of S names, per entry, with its root local
+    // (GuardRoot) and the entry's mode, then E, with none, where S reaches E (ReachesE), a shared Loan counting as direct. Each reader filters
     // by the mode: a store through S writes every holder (WriteTargets; MirBorrows.Flow, whose exposure test reads the root), W's first
     // step all but those a shared Loan names (FirstStep; SPEC 15.6.4 item 1, DECISIONS R4-M177).
     private void Refs(int set)
     {
-        var (direct, escaped) = (false, default(TieredElement?));
+        var (direct, escaped, unformed) = (false, default(TieredElement?), false);
         this.refs.Clear();
         this.Work += this.sets.Count(set);
         foreach (var entry in this.sets.Elements(set))
         {
             var element = entry.Element;
             escaped = element == Escaped ? entry : escaped;
+            unformed |= element == Unformed;
             if (element >= this.loanBase && this.loans[element - this.loanBase] is { Direct: true } loan)
             {
                 direct = true;
@@ -344,28 +352,29 @@ internal sealed partial class MirBorrows
             }
         }
 
-        if (escaped is not null || !direct)
+        if (ReachesE(escaped is not null, unformed, direct))
         {
-            this.refs.Add((Escaped, -1, null, escaped ?? EscapedDecided)); // O-60's reach, entry-less: decided.
+            this.refs.Add((Escaped, -1, null, escaped ?? EscapedDecided)); // Φ_N's reach, entry-less: decided.
         }
     }
 
     // The holders a write through a Place writes (A3 5's assign through k Derefs, P10), the one computation of them: over the Place's step
     // walk (the walk buffer, Count steps), its last Deref (Last, MirBorrows.Places' LastDeref; -1 for none, a write of the root's own
-    // storage, which fills no refs), the value that Deref goes through (Pointer: PointerOf on the walk's prefix to it, Prefix), and that
+    // storage, or a raw one's, which fills no refs: SPEC 5), the value that Deref goes through (Pointer: the layer of the walk's prefix to
+    // it, Prefix), and that
     // value's refs (Refs), each with its mode for the reader's filter. Callable inside a W walk: its reads mark only the reads' mark
     // (MirBorrows.States' steppedBy), and refs and the walk buffer are its outputs, which its caller reads before the next Refs or walk.
     private (int Count, int Last, int Pointer) WriteTargets(ulong[] state, MirPlace place)
     {
         var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);
         var last = this.LastDeref(count);
-        if (last < 0)
+        if (last < 0 || this.walk[last].Class == MirStepClass.Raw)
         {
+            this.refs.Clear(); // A write through a raw pointer makes no storage retain anything (SPEC 5): no holder.
             return (count, last, 0);
         }
 
-        var (layer, parents) = this.Prefix(state, place.Root, last);
-        var pointer = this.PointerOf(place.Root, layer, parents, last);
+        var pointer = this.Prefix(state, place.Root, last).Layer;
         this.Refs(pointer);
         return (count, last, pointer);
     }
@@ -426,13 +435,13 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // W's first step (A3 E14) into the targets, each holder once, at a new W walk: the holders S's direct Loans not shared and addresses
-    // name, and E where S carries Φ_E or no direct Loan at all, a shared one counting (SPEC 15.6.4 item 1: never a holder that only a
-    // shared Loan names; DECISIONS R4-M177). A referent store's whole reach (MirBorrows.Calls). Through a stated layer with covering inputs
-    // (PLAN G338), also each one's first step. A set with no direct Loan reaches E, the empty set included: only Keep, at a covered store,
-    // reads the empty set as null (PLAN G598); elsewhere it stays dev's E, the owner's exception O-60 (DECISIONS R4-M183). Where the
-    // walk's input key lies wholly in the callee's kept binding (`root` Named: the Φ_E rule's site 1, Keep), the first step is route 1,
-    // HiddenCarried's named step: the holders S's non-shared direct Loans and addresses name, E included, and E where S carries Φ_W.
+    // W's first step (A3 E14) into the targets, each holder once, at a new W walk: the holders S's direct Loans not shared and receiver
+    // entries name, and E where S reaches E (ReachesE: Φ_E, or Φ_N and no direct Loan, a shared one counting; SPEC 15.6.4 item 1: never a
+    // holder that only a shared Loan names; DECISIONS R4-M177). A referent store's whole reach (MirBorrows.Calls). Through a stated layer
+    // with covering inputs (PLAN G338), also each one's first step. A set naming nothing (null, or a raw value: SPEC 5) reaches nothing.
+    // Where the walk's input key lies wholly in the callee's kept binding (`root` Named: the Φ_E rule's site 1, Keep), the first step is
+    // route 1, HiddenCarried's named step: the holders S's non-shared direct Loans and receiver entries name, E included, and E where S
+    // carries Φ_W.
     private void Referents(int set, MirWrites root)
     {
         this.BeginWalk();
@@ -489,7 +498,7 @@ internal sealed partial class MirBorrows
     // W(S) (A3 E16, DECISIONS R4-M73, R4-M116, R4-M147, R4-M170, R4-M177) into the targets, the holders a call's store through S writes,
     // never one that only a shared Loan names (SPEC 15.6.4 item 1): past its first step, which Referents put there first, from each
     // holder h ≠ E of W whose root Type passes the guard (MirWrites.Through, or Named: an abstract part, SPEC 15.6.4's provenance list),
-    // the holder each direct Loan not shared or address of σ(h) names, and E where σ(h) carries Φ_W, at either guard (item 1; DECISIONS
+    // the holder each direct Loan not shared or receiver entry of σ(h) names, and E where σ(h) carries Φ_W, at either guard (item 1; DECISIONS
     // R4-M249), but where σ(h) carries Φ_E past a holder whose Type holds storage it does not state (ReadDeclared). One walk: each holder
     // it reaches is asked its guard once and read on at its tier, and each part of its state is a node read once per walk and tier at that reading
     // (Read). The two facts that leave the store undecided, which the call's location records (MirBorrows.Calls, .Locations):
@@ -581,13 +590,13 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // The index of the direct Loan or address an element names a holder by, not shared (a write's: SPEC 15.6 a write may reach every Place
-    // its pointer's value carries a non-shared direct Loan or address of; 15.6.4 item 1), never an own-step entry or E, else -1.
+    // The index of the non-shared direct Loan, or the drop's receiver entry, an element names a holder by (a write's: SPEC 15.6 a write
+    // may reach every Place its pointer's value carries a non-shared direct Loan of; 15.6.4 item 1; 16.3.3), never E, else -1.
     private int PunEntry(int element)
     {
         var index = element - this.loanBase;
-        return index >= 0 && index < this.loanCount + this.addressCount &&
-            this.loans[index] is { Direct: true, Named: > Escaped, Mode: not MirRefKind.Shared, OwnStep: false } ? index : -1;
+        return index >= 0 && index < this.loanCount + this.receiverCount &&
+            this.loans[index] is { Direct: true, Named: > Escaped, Mode: not MirRefKind.Shared } ? index : -1;
     }
 
     // Whether a value carries such an entry (PunEntry): site 5's gate (MirBorrows.Calls).
@@ -677,8 +686,8 @@ internal sealed partial class MirBorrows
             return MirWrites.None;
         }
 
-        // The Φ_E rule's site 4. A hidden part adds no reach of its own, but the abstract value reaches what its Loans and addresses
-        // name (SPEC 15.6.4; O-312 (a)): route 1 at the hidden key (HiddenCarried, the named step) whatever the key Type's guard. Past
+        // The Φ_E rule's site 4. A hidden part adds no reach of its own, but the abstract value reaches what its Loans name (SPEC
+        // 15.6.4; O-312 (a)): route 1 at the hidden key (HiddenCarried, the named step) whatever the key Type's guard. Past
         // a stepping guard (Through, Named) it is the named step every call takes, a transfer's included; at a None guard the key's Type
         // holds nothing the call stores, so only the call's own write through the hidden layer reaches a carried holder, which a call
         // whose writes SPEC states never makes (Composes false: `replace`, `exchange`, `swap`, `Raw.initialize`, 4.6 to 4.9). A Deep or
@@ -776,11 +785,10 @@ internal sealed partial class MirBorrows
     private BoundType? KeptEntry(in PlaceKey key, OutputRetention? output)
         => output is not null && types.EntryType(output, key) is ({ } type, true) ? types.Erase(cases.Type(type)) : null;
 
-    // Route 1 (the Φ_E rule; SPEC 15.6.4, O-312 (a): the carried addresses are reached, hidden or not): a hidden part's value at `key`
+    // Route 1 (the Φ_E rule; SPEC 15.6.4, O-312 (a): the carried Loans' holders are reached, hidden or not): a hidden part's value at `key`
     // adds no reach of its own, but writes past the holder what the named step writes (Write, R4-M147), once per (part, key):
-    // each holder its non-shared direct Loans and addresses name, E included, and E where it carries Φ_W, raw and safe parts alike (the
-    // address of storage the body does not own, a parameter's referent's, is E's in A5's value, which does not tell it from a pointer of
-    // unknown provenance). At the tier of the step that reached the part (`via`; DECISIONS R4-M252).
+    // each holder its non-shared direct Loans and receiver entries name, E included, and E where it carries Φ_W (a raw part carries none:
+    // SPEC 5). At the tier of the step that reached the part (`via`; DECISIONS R4-M252).
     private void HiddenCarried(int part, int key, byte via)
     {
         if (part == 0 || !Reads(this.nodeParts, (part, -2 - key), via))
@@ -794,7 +802,7 @@ internal sealed partial class MirBorrows
     // Route 1 at an input of a planned call that has no output there (site 5, MirBorrows.Calls: the input carries a holder's entry,
     // AnyEntry, and the contract may store through it, TyCtxt.NoStore; `index` the input's key). The call retains no input there (Binding
     // publishes no OutputRetention for an output none of whose storages retains anything), but an abstract value at a hidden key of the
-    // input reaches what its Loans and addresses name (SPEC 15.6.4; O-312 (a): a call may replace a carried holder although it retains no
+    // input reaches what its Loans name (SPEC 15.6.4; O-312 (a): a call may replace a carried holder although it retains no
     // input there): HiddenCarried over the argument's own value at a hidden input key and over the state of each holder its non-shared
     // direct Loans name at a hidden key past the input key's layers. A holder reached receives nothing an input holds, only the bytes it
     // may write (Φ_N, as Keep's targets; a punned reference adds no reach, SPEC 15.6 Holders). Only a call whose plan composes takes route
@@ -856,7 +864,7 @@ internal sealed partial class MirBorrows
 
     // One state part read at one layer of a reading key, the layer's pointee or referent `type` and the key past it (SPEC 15.6 Holders, 5.2,
     // 5.7's table, 15.6.4): E where the part carries Φ_W (item 1, at either guard; DECISIONS R4-M249); each holder a non-shared direct
-    // Loan or address names where `type` designates its Place (Designates): written with the record of `type`'s storage (Written's place:
+    // Loan or receiver entry names where `type` designates its Place (Designates): written with the record of `type`'s storage (Written's place:
     // the reading layer's, in place of R4-M154 Revision 8's Place Type of the reaching Loan; for a borrow of a Place's own Type the two
     // agree) and read on at the key past the layer (Node, ReadAt). A punned reference adds no reach (SPEC 15.6 Holders): a holder whose
     // Place `type` does not designate is read at no layer here. Past a holder an element's Position is not known (R4-M198's Position is
@@ -1031,10 +1039,10 @@ internal sealed partial class MirBorrows
     private bool ChangesUnowned() => this.writing[Escaped] != this.walks || !this.writingPlace[Escaped].Several;
 
     // A step of W from a set (Writes), at its first step (ViaRoot) or past a holder (ViaPast) at either guard: the holder each direct Loan
-    // not shared or address names (R4-M177), and E where it carries Φ_W (R4-M249; the first step's Φ_E is Referents', a content's
+    // not shared or receiver entry names (R4-M177), and E where it carries Φ_W (R4-M249; the first step's Φ_E is Referents', a content's
     // ReadDeclared's). A value that may refer to storage the body does not own carries Φ_E and Φ_W where it is formed (an untied result
     // or store, an integer's pointer and E's own content at entry; a parameter carries Φ_W only where the holding walk answers Writable,
-    // Initial) and where content or chain reaches E for a set with neither Φ_E nor a direct Loan (O-60, R4-M183), so a set naming
+    // Initial) and where content or chain reaches E for a set with Φ_N and neither Φ_E nor a direct Loan (ReachesE), so a set naming
     // nothing writes nothing. Each holder at its entry's tier within the step's (`via`, ViaDecided: a receipt; DECISIONS R4-M252).
     private void Write(int set, byte via)
     {

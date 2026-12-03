@@ -245,17 +245,16 @@ public sealed partial class MirBorrowsTest
 
     // R26-borrow (SPEC 7.2.3, PD15 (iv); R4-M98 D3): a default's result keeps no new Borrow or Reborrow of a preceding argument, nor does
     // storage the body does not own; the slot step (A3 E17) makes such a Borrow a Loan of the template, found at its Return in the closure
-    // of σ(_0) and σ(E): DefaultAccessTest's :27 (fc) and :29–:32 (a local, a Tuple, `shared(x)`'s and `choose`'s results), a Reborrow
-    // stored through a raw pointer (round 19's dt-raw-borrow, whose `p[0] = x@ref` of an i32 slot Binding rejects, UnsatisfiedOriginRelation_Kd:
-    // the Binding-valid Reborrow of a reserved input instead; recorded at the store, SPEC 7.2.3 as clarified by the owner's O-254 Q2 A) and a
-    // nested copy's result (dt-nested-bad: inner's value keeps x's Reborrow).
+    // of σ(_0) and σ(E): DefaultAccessTest's :27 (fc) and :29–:32 (a local, a Tuple, `shared(x)`'s and `choose`'s results) and a
+    // nested copy's result (dt-nested-bad: inner's value keeps x's Reborrow). A Reborrow stored through a raw pointer (round 19's
+    // dt-raw-borrow, keepRaw's `p[0] = z`) keeps nothing from raw C A3a: a write through a raw pointer makes no storage retain anything
+    // (SPEC 5, S1-h18), so keepRaw is valid (FIRST A3a; recorded at the store until then, SPEC 7.2.3 as clarified by the owner's O-254 Q2 A).
     [Fact]
     public void ATemplateKeepsNoNewBorrowOfASlot()
         => Assert.Equal(
             [
                 "fc: x DefaultArgumentBorrow_Kd", "flet: x DefaultArgumentBorrow_Kd", "ftuple: x DefaultArgumentBorrow_Kd",
-                "fshared: x DefaultArgumentBorrow_Kd", "fchoose: x DefaultArgumentBorrow_Kd", "keepRaw: p[0] = z DefaultArgumentBorrow_Kd",
-                "outer: x DefaultArgumentBorrow_Kd",
+                "fshared: x DefaultArgumentBorrow_Kd", "fchoose: x DefaultArgumentBorrow_Kd", "outer: x DefaultArgumentBorrow_Kd",
             ],
             AllProblems("""
                 func shared(x: ref/i32 during a) -> ref/i32 during a => x
@@ -316,15 +315,15 @@ public sealed partial class MirBorrowsTest
     // of the slot fails R26-access in every layout (keepX). Controls: no write (keepN) and a store through a parameter (keepE), whose
     // record is at the store (SPEC 7.2.3 as clarified by O-254 Q2 A). keepN is valid: `other`, a raw layer without an Origin the call
     // writes, retains nothing the call stores through it (S2-h2/h3; V, FIRST A2). The tier is an entry's (DECISIONS R4-M252): a decided
-    // store of rz beside `other`, which rests on the u16 write, places its record at the store, so restBeside (invalid twice, SPEC 7.2.3
-    // with 23.1.2: the store and the result) has both records, and restStoreOnly (invalid at the store) the store's alone.
+    // store of rz beside `other`, which rests on the u16 write, placed its record at the store until raw C A3a. From A3a a write through a
+    // raw pointer makes no storage retain anything (SPEC 5, S1-h18), so keepE's and the rest rows' stores keep nothing past entry: keepE
+    // and restStoreOnly are valid, and restBeside keeps its result's record alone (FIRST A3a; the store records went).
     [Fact]
     public void ATemplateVerdictRestingOnAnUndecidedWriteIsTheLimit()
         => Assert.Equal(
             [
-                "keepE: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepB: z DefaultArgumentBorrow_Kd", "keepS: z DefaultArgumentBorrow_Kd",
-                "keepX: z@follow@uniq DefaultArgumentAccess_Kd", "restBeside: *p = (rz@follow@raw, other) DefaultArgumentBorrow_Kd",
-                "restBeside: z DefaultArgumentBorrow_Kd", "restStoreOnly: *p = (rz@follow@raw, other) DefaultArgumentBorrow_Kd",
+                "keepB: z DefaultArgumentBorrow_Kd", "keepS: z DefaultArgumentBorrow_Kd", "keepX: z@follow@uniq DefaultArgumentAccess_Kd",
+                "restBeside: z DefaultArgumentBorrow_Kd",
             ],
             AllProblems("""
                 func keepU(z: uniq/i32 during a, y: i32 = label w: do
@@ -435,24 +434,17 @@ public sealed partial class MirBorrowsTest
     // store (keepENull), a Copy result (keepR), a let capture whose pointee holds no pointer (keepNLeaf: the Loan stays in w, a local)
     // and a store from which no path completes the default normally (storeAbort: the owner's O-274 (a), it keeps no Loan live past entry).
     // V from B1a (S2-h3: a raw argument retains nothing): a call storing through a parameter's raw layer keeps nothing, so keepECall is
-    // valid and bothCall's record is its result's alone.
+    // valid and bothCall's record is its result's alone. V from raw C A3a (SPEC 5, S1-h18: a write through a raw pointer makes no storage
+    // retain anything, and a read through it keeps no Loan live): every `*p = rz@follow@raw` and `*s = rz@follow@raw` store keeps nothing
+    // past entry, so the store records went (FIRST A3a), and with them storedCopy's and readBack's result records, whose result was read
+    // back through the stored storage; each result that keeps rz itself keeps its record, and uniqStored keeps R26-access's.
     [Fact]
     public void EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure()
         => Assert.Equal(
             [
-                "keptOnly: z DefaultArgumentBorrow_Kd", "storedCopy: *p = rz@follow@raw DefaultArgumentBorrow_Kd",
-                "storedCopy: z DefaultArgumentBorrow_Kd",
-                "keepETwice: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepETwice: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
-                "keepBoth: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth: z DefaultArgumentBorrow_Kd",
-                "bothCall: z DefaultArgumentBorrow_Kd",
-                "keepBoth2: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth2: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
-                "keepBoth2: z DefaultArgumentBorrow_Kd",
-                "twoLoans: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "twoLoans: z DefaultArgumentBorrow_Kd",
-                "readBack: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "readBack: z DefaultArgumentBorrow_Kd",
-                "resultAddr: *p = rz@follow@raw DefaultArgumentBorrow_Kd",
-                "resultTuple: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "resultTuple: z DefaultArgumentBorrow_Kd",
-                "reborrowChain: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "reborrowChain: z DefaultArgumentBorrow_Kd",
-                "uniqStored: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "uniqStored: z@follow@uniq DefaultArgumentAccess_Kd",
+                "keptOnly: z DefaultArgumentBorrow_Kd", "keepBoth: z DefaultArgumentBorrow_Kd", "bothCall: z DefaultArgumentBorrow_Kd",
+                "keepBoth2: z DefaultArgumentBorrow_Kd", "twoLoans: z DefaultArgumentBorrow_Kd", "resultTuple: z DefaultArgumentBorrow_Kd",
+                "reborrowChain: z DefaultArgumentBorrow_Kd", "uniqStored: z@follow@uniq DefaultArgumentAccess_Kd",
             ],
             AllProblems("""
                 func sink(p: raw/(raw/i32), v: raw/i32) => ()
@@ -722,9 +714,10 @@ public sealed partial class MirBorrowsTest
         Assert.True(Grows(rules, 2), $"the rules' work {string.Join(", ", rules)}");
     }
 
-    // V16: the template rules allocate nothing on a program version A5 checked before, R26-borrow's stores in E included (keepBoth2's
-    // two stores beside the kept result; EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure) and keepDA2's destructions, which
-    // store nothing from B1a (S2-h3; ATemplateDestructionStoringThroughARawLayerRetainsNothing).
+    // V16: the template rules allocate nothing on a program version A5 checked before, keepBoth2's two stores beside the kept result
+    // (EachOperationKeepingANewBorrowPastEntryIsItsOwnFailure; the stores, writes through raw pointers, keep nothing from raw C A3a, S1-h18,
+    // so their two records went and the result's stays) and keepDA2's destructions, which store nothing from B1a (S2-h3;
+    // ATemplateDestructionStoringThroughARawLayerRetainsNothing). The zero-allocation assertion is unchanged.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void ATemplatesWarmRunAllocatesNothing()
@@ -744,7 +737,6 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(
             [
                 "fc: x DefaultArgumentBorrow_Kd", "fb: x@follow = 9 DefaultArgumentAccess_Kd", "excl: x DefaultArgumentBorrow_Kd",
-                "keepBoth2: *p = rz@follow@raw DefaultArgumentBorrow_Kd", "keepBoth2: *s = rz@follow@raw DefaultArgumentBorrow_Kd",
                 "keepBoth2: z DefaultArgumentBorrow_Kd",
             ],
             Problems(c, program, DefaultCodes));
@@ -1191,15 +1183,17 @@ public sealed partial class MirBorrowsTest
     // live into the entry) and the failure stays B's. The gather's two other routes: "viaE", B stores k through a raw pointer argument, so
     // the earlier Loan reaches the entry in E; "closure", the caller keeps k in cell and only prev = &cell is live, so it reaches the entry
     // through the closure of prev's direct Loan (the group review's N3). R4-M69 dropped all five as their copies' (fail-before: "loop",
-    // "viaE", "closure"; under R20Own alone those three would be omitted). viaE's Store is E's store, the copy's raw-pointer store
-    // `*p = k` (14) on the loop's back edge (Z18b; it was the access, 11).
+    // "viaE", "closure"; under R20Own alone those three would be omitted). viaE's Store was E's store, the copy's raw-pointer store
+    // `*p = k` (14) on the loop's back edge (Z18b; it was the access, 11), until raw C A3a: a write through a raw pointer makes no storage
+    // retain anything and a raw pointer reaches no storage the body does not own (SPEC 5, S1-h18; S2-h31), so the program viaE models is
+    // valid and the gather finds nothing through E (FIRST A3a; the exposed holders went).
     [Fact]
     public void ALoopedCopysEarlierLoanIsTheCallers()
     {
         Assert.Equal(["ComparisonLoanConflict_Kd 900 [Anchor 12; Use 13; Evaluated 11]"], HandBuilt("loop"));
         Assert.Empty(HandBuilt("nested"));
         Assert.Empty(HandBuilt("own"));
-        Assert.Equal(["ComparisonLoanConflict_Kd 900 [Anchor 12; Store 14; Evaluated 11]"], HandBuilt("viaE"));
+        Assert.Empty(HandBuilt("viaE"));
         Assert.Equal(["ComparisonLoanConflict_Kd 900 [Anchor 12; Use 20; Evaluated 11]"], HandBuilt("closure"));
     }
 

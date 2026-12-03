@@ -26,10 +26,9 @@ namespace Kimi.Compiler.Mir;
 // - G136 (R4-M148): a Value call whose declared signature's inputs are not its operands is a broken contract: Planned maps no record of
 //   it and the checks record InternalInvariant_Kd at the call (MirBorrows.Locations).
 // - G338 (SPEC 5.2.1 Retained dependencies, 5.7's table): Cover, the inputs whose storage a written input's stated raw layers address,
-//   those at its own address (TyCtxt.OwnLayers: the parts it holds by value, at any holder; PLAN G598, G583), Binding's reading of
-//   their members (TyCtxt.LayerMembers), a direct callee's or a Function Item's declaration (PLAN G584). Only an
-//   argument A5 proves null (its value the empty set; PLAN G598, MirBorrows.Calls' Keep) drops its own first step, E; a null it cannot
-//   prove at the store stays dev's false error under the owner's exception O-60 (DECISIONS R4-M183).
+//   those at its own address (TyCtxt.OwnLayers: the parts it holds by value, at any holder; PLAN G583), Binding's reading of
+//   their members (TyCtxt.LayerMembers), a direct callee's or a Function Item's declaration (PLAN G584). An argument whose value names
+//   nothing (null, or a raw value: S1-h18) gives no first step of its own (MirBorrows.Reach's ReachesE).
 // - P9 (SPEC 7.2.3, R4-M93): a default template's call keeps each input's Content in its untied result: its inputs are the prologue's
 //   shared borrows of the slots, and each input's Content, its slot's value, reaches the result; no store (the omitting call's own
 //   records apply the default's raw stores, SPEC 7.2.3, 5.2.1 Retained dependencies; R4-M116 PQ-5).
@@ -114,7 +113,7 @@ internal sealed partial class MirBorrows
     // G338 (SPEC 5.2.1 "storage a pointer addresses `during o` is covered by the Loans of `o`", 5.7's table): into `covering`, the operand
     // positions of the borrows the stated raw layers at a written input's own address belong to among the call's inputs, whose holders the
     // store through those layers writes (Referents, Writes) beside its argument's. Binding publishes the layers (TyCtxt.OwnLayers: the
-    // parts the input holds by value, at any holder; PLAN G598, G583) and each one's members (TyCtxt.LayerMembers). None unless the input
+    // parts the input holds by value, at any holder; PLAN G583) and each one's members (TyCtxt.LayerMembers). None unless the input
     // holds a layer and every part it lists is a layer stepping Exclusive whose members are all exclusive inputs' outer borrows: an
     // unstated, `static` or `during self` layer, a borrow, a slot keeper's or a shared member's storage has no first step here, so W stays
     // its argument's. A Value callee's declaration is that of the Function Item it calls (TyCtxt.CalledItem), under its Item

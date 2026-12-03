@@ -51,7 +51,7 @@ internal sealed partial class MirBorrows
     }
 
     // An element found in a holder (-1: a transit value) by the pass: a Loan once per mode (A3 5's mode: a two-phase Loan is shared only in
-    // its reservation holder), its candidate tagged with the pass, whose named holder the closure reads; an address only its named holder;
+    // its reservation holder), its candidate tagged with the pass, whose named holder the closure reads; a receiver entry only its named holder;
     // Φ_E makes E live. An activation keeps the first two holders the Based, Seeded and Valued passes find it in. A carrier that keeps a W
     // element (MirBorrows.Causes' Kept) marks its candidate or guard marker kept. The drop tier tags its drop-live holder as the via.
     private void Consider(int element, ulong found, int via)
@@ -96,10 +96,10 @@ internal sealed partial class MirBorrows
         var index = element - this.loanBase;
         if (index >= this.loanCount)
         {
-            // An address never conflicts (D19): it reaches the holder it names.
-            if (this.loans[index] is { Direct: true, Named: >= 0 } address)
+            // A receiver entry never conflicts (D19): it reaches the holder it names.
+            if (this.loans[index] is { Direct: true, Named: >= 0 } receiver)
             {
-                this.Reach(address.Named, scan: true);
+                this.Reach(receiver.Named, scan: true);
             }
 
             return;

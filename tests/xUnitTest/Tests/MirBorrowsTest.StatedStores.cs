@@ -901,10 +901,13 @@ public sealed partial class MirBorrowsTest
     // consent review's twins (C5): a body-local Origin, a declared `outlives` clause, a slot's Field layer, a generic callee and the value
     // passed on to a writer, each with its admitting twin. C3: past the parameter's bounding layer, the Loan-holding `(ref/i32 during a,
     // u64)` storage takes rule A's rows only for the inputs its Origins admit (5.7 Calls "what its pointee Type admits"), so spare is not
-    // kept there (bndLoansOk, failing before), while q's referent names `a` and its chain of reads gives kk's borrow (bndLoansBad).
+    // kept there (bndLoansOk, failing before), while q's referent names `a` and its chain of reads gives kk's borrow (bndLoansBad). From
+    // raw C A3a, `spare` and every `x@raw` are raw pointers whose values carry no Loan and reach no holder (SPEC 5, S1-h18), so a raw layer
+    // that keeps them keeps no Loan of kk: the `*Bad` rows whose record rested on them are valid (FIRST A3a); clauseBad keeps its record
+    // (a named stay, design §4.2).
     [Theory]
     [InlineData("tRecBorrowOk", "")]
-    [InlineData("tRecBorrowBad", "tRecBorrowBad: kk = 2")]
+    [InlineData("tRecBorrowBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("tRecTypedOk", "")]
     [InlineData("tRecTypedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zRecMixOk", "")]
@@ -912,22 +915,22 @@ public sealed partial class MirBorrowsTest
     [InlineData("pRootOk", "")]
     [InlineData("pRootBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uRecOk", "")]
-    [InlineData("uRecBad", "uRecBad: kk = 2")]
+    [InlineData("uRecBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sRecOk", "")]
-    [InlineData("sRecBad", "sRecBad: kk = 2")]
-    [InlineData("mMixBad", "mMixBad: kk = 2")]
+    [InlineData("sRecBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
+    [InlineData("mMixBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("mMixOk", "")]
     [InlineData("kDirectBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("sAdmitBad", "sAdmitBad: kk = 2")]
+    [InlineData("sAdmitBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sUnstOk", "")]
     [InlineData("clauseBad", "clauseBad: kk = 2")]
     [InlineData("clauseNoOk", "")]
     [InlineData("slotStOk", "")]
-    [InlineData("slotAdmBad", "slotAdmBad: kk = 2")]
+    [InlineData("slotAdmBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("genStOk", "")]
-    [InlineData("genUnBad", "genUnBad: kk = 2")]
+    [InlineData("genUnBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("tRecPassOk", "")]
-    [InlineData("tRecPassBad", "tRecPassBad: kk = 2")]
+    [InlineData("tRecPassBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("bndLoansOk", "")]
     [InlineData("bndLoansBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AStatedRawLayerRetainsWhatItsOriginAdmits(string form, string expected)

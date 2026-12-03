@@ -6,7 +6,7 @@ namespace Kimi.Compiler.Mir;
 
 // A5's Call transfer (A3 5, Calls; E14, E16; DECISIONS R4-M154): a Call's plan (MirBorrows.CallRows) carries its inputs' values into its
 // result by the result's record, and into each holder an argument's store reaches (W, MirBorrows.Reach) by the record of the storage it
-// is: a local W reaches at its first step (the argument's direct Loans or addresses name it) the output's root (Own), E reached there its
+// is: a local W reaches at its first step (the argument's direct Loans or receiver entries name it) the output's root (Own), E reached there its
 // root and everything past it (Own and Reached.All), E reached past a holder Reached.All (through one reading layer's kept entry alone,
 // that entry: MirBorrows.Reach's ReadPart), and a local reached past a holder the Reached entry whose Type, in the view's case and
 // Origin-erased, is that of the storage by which W reached it (the reading layer's pointee or referent where W read the holder before it at
@@ -18,8 +18,8 @@ namespace Kimi.Compiler.Mir;
 // receiver only what it refers to, 4.9.6) the store reaches W's first step alone (Referents; R4-M143), and the destruction the operation's
 // published row lists is composed at the call after its rows (SPEC 4.9.6, 15.6.4; MirBorrows.Destructions' Destroying, PLAN G264). A store
 // through a stated raw layer at a written input's own address (its own, or one it holds by value at any holder: an element, a Field, a
-// payload) also writes the storage its Origin covers (Cover, PLAN G338, G598, G583), and with an argument A5 proves null only that (Keep,
-// PLAN G598). Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the
+// payload) also writes the storage its Origin covers (Cover, PLAN G338, G583), and with an argument naming nothing only that (Keep;
+// MirBorrows.Reach's ReachesE). Input: the state before the Call, its inspection Loans ended (R-a, MirBorrows.Endings), its terminator, and whether the
 // checks replay
 // runs (`replaying`, Carry's); the Call's plan.
 // Output: the Call's entries: its arguments' Moves, its inputs' values into the result and into the holders W reaches, the values of the
@@ -130,7 +130,6 @@ internal sealed partial class MirBorrows
         this.Destroying(state, call, block);
 
         result = untie != RetentionUntie.None ? this.sets.Union(result, this.escapedSet) : result;
-        result = this.sets.Union(result, this.unformedSet); // Never certainly null (PLAN G598): a call without a row may return any pointer.
         if (call.Target < 0)
         {
             return;
@@ -142,10 +141,8 @@ internal sealed partial class MirBorrows
     }
 
     // The store through one output: W from its argument's value (at a referent store, its first step alone; R4-M143), each holder taking its
-    // storage's record (Received) at the tier of its receipt (Deliver; DECISIONS R4-M252). With covering inputs (Cover), W from theirs too; an argument whose value is the empty set then has no
-    // first step of its own (PLAN G338): it is null on every path (PLAN G598, A5's must-null fact), since every pointer A5 sees formed
-    // names a Loan, an address or E, and Φ_N marks the bytes of an exposed holder and every call result, the only values a pointer A5
-    // does not see formed can reach (MirBorrows.Flow). A Drop's drops store through the same path (MirBorrows.Destructions). `plan` is
+    // storage's record (Received) at the tier of its receipt (Deliver; DECISIONS R4-M252). With covering inputs (Cover), W from theirs too (PLAN G338); an argument whose value names
+    // nothing (null, or a raw value: SPEC 5) has no first step of its own (MirBorrows.Reach's ReachesE). A Drop's drops store through the same path (MirBorrows.Destructions). `plan` is
     // the retention `written` belongs to, a Call's or a drop row's: the walk composes as it does (walkComposes).
     private void Keep(ulong[] state, in MirTerminator call, CallRetention plan, OutputRetention written)
     {
@@ -160,15 +157,7 @@ internal sealed partial class MirBorrows
         // the named step (Referents).
         var root = this.covering.Count == 0 && this.KeptKey(this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(written), cases.View)], written)
             ? MirWrites.Named : MirWrites.Through;
-        if (this.covering.Count > 0 && this.argValues[position] == 0)
-        {
-            this.BeginWalk();
-            this.CoveredSteps();
-        }
-        else
-        {
-            this.Referents(this.argValues[position], root);
-        }
+        this.Referents(this.argValues[position], root);
 
         var (limited, deepHolder) = stored ? default : this.Writes(state, call, position, written);
         this.limit |= limited && this.replaying;
@@ -241,7 +230,7 @@ internal sealed partial class MirBorrows
 
     // The inputs a record's pairs make Value at the call (DECISIONS R4-M154, Revisions 2 and 10), a bit per input: those with a conjunction
     // whose every pair is proven under the view's Origin class (MirOrigins.Outlives at the call's site, Holds). An input past the mask's 64
-    // is undecided: a limit at the call where its Value would store a Loan or an address; one resting on a recorded failure
+    // is undecided: a limit at the call where its Value would store a Loan; one resting on a recorded failure
     // (MirRelation.Rests) is neither proven nor undecided, so it stores as an undecided one does and the call records nothing of its own.
     // Memoized per record, body, view and site for the program version: Outlives resolves the pair's Origins at the site (OriginAtUse), so
     // two calls sharing a record are judged apart.
@@ -356,7 +345,7 @@ internal sealed partial class MirBorrows
 
     // ret(i, κ) (A3 5): Value, the argument's value and, for a borrow (a reference or a view handle, Borrows), a read through it; Content,
     // a read through it only; Chain, what any chain of reads through it carries (SPEC 15.6.4; DECISIONS BU-40, R4-M138), its closure; the
-    // union of each kind a record gives. Only Value keeps the input's own value, its Loans and addresses (SPEC 15.6.4: retained only by
+    // union of each kind a record gives. Only Value keeps the input's own value, its Loans (SPEC 15.6.4: retained only by
     // storage that can hold it; rule A's "but not" and the transfer rule's "never"); past a Deref the value carries the parent Loans
     // (15.6.3), and a read through one names the intermediate reference's holder, whose state gives them back. So a kind without Value
     // keeps what its reads carry less the own elements that the read at the input's referent (MirBorrows.Values' Referent, its last
