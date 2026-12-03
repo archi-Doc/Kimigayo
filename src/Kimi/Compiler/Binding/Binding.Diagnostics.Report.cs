@@ -164,8 +164,8 @@ public sealed partial class Binding
         }
         else if (issue.Code == DiagnosticCode.InvalidTry_Kd)
         {
-            var (code, evidence, note) = this.TryFailure(issue.Node);
-            issue.Node.ReportIn(store, requirement, code, note: note, evidence: evidence);
+            var (code, evidence, note) = this.TryFailure(issue.Node, issue.Problem);
+            issue.Node.ReportIn(store, requirement, code, condition: this.ConditionOf(issue.Problem), note: note, evidence: evidence);
         }
         else if (issue.Code == DiagnosticCode.InvalidTypeFormation_Kd && issue.Node is GenericsKoto { BoundSymbol.LibraryDeclaration: KimiDeclarationId.Loan })
         {

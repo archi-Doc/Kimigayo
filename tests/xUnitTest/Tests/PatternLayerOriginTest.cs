@@ -43,8 +43,8 @@ public class PatternLayerOriginTest
 
     // SPEC 13.5.5 ("a Pattern never binds by value past a pair layer"), 14.8.1, 15.1.6, 14.6.2: reached with owned access, a Binding
     // at a qualifying pair layer binds ref/T or uniq/T of the layer's selected Place, also a whole Subject, a for slot of an owned item
-    // and its guard candidate; elsewhere a Binding selects nothing (a shared path, a try's value, SPEC 17.3, and an admitted set
-    // with Object Semantics, DECISIONS BU-14). The rows marked dev failed before: an owned Subject's pair step had no Origin, and
+    // and its guard candidate; elsewhere a Binding selects nothing (a shared path and an admitted set with Object Semantics, DECISIONS
+    // BU-14). The rows marked dev failed before: an owned Subject's pair step had no Origin, and
     // the for decomposition selected no pair layer.
     [Theory]
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair@move\n        (let x, _) => use(x)", "uniq/T")]
@@ -61,15 +61,25 @@ public class PatternLayerOriginTest
     [InlineData("func f<s/T>(items: uniq/Array<s/(i32, i32) during a>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => x@follow += 1", "uniq/i32")] // dev
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair\n        (let x, _) => use(x)", "ref/s/T")]
     [InlineData("func f<s/T>(arr: Array<s/T>)\n    s is owner or uniq\n    for x in arr@move => use(x@ref)", "s/T")]
-    [InlineData("func f<s/T>(o: Option<s/T>) -> Option<s/T>\n    s is owner or uniq\n    let x = try o@move\n    return .Some(x@move)", "s/T")]
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is owner or obj\n    match pair@move\n        (let x, _) => ()", "s/T")]
     public void APairLayerBindingOfAnOwnedPlaceIsAReference(string source, string type)
     {
         var c = MinimalEmissionTest.Analyze(Declarations + source + "\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var symbol = KotoTree.Walk(c.Kotonoha.RootKoto).Select(x => BoundMatch.Of(c.Binding, x)).OfType<BoundMatch>()
-            .SelectMany(static x => x.Positions).Select(static x => x.BodySymbol).First(static x => x?.Name is "x" or "$try.value")!;
+            .SelectMany(static x => x.Positions).Select(static x => x.BodySymbol).First(static x => x?.Name is "x")!;
         Assert.Equal(type, c.Binding.HoverTypeName(symbol.Type!).Split(" during ")[0]);
+    }
+
+    // SPEC 17.3: a try's value is its operand's payload extracted as a value, so no pair layer is selected: its plan's Value is the
+    // payload Type as the operand gives it.
+    [Fact]
+    public void ATryValueSelectsNoPairLayer()
+    {
+        var c = MinimalEmissionTest.Analyze(Declarations + "func f<s/T>(o: Option<s/T>) -> Option<s/T>\n    s is owner or uniq\n    let x = try o@move\n    return .Some(x@move)\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var plan = HirTables.TryPlanOf(Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<TryKoto>()))!;
+        Assert.Equal("s/T", c.Binding.HoverTypeName(plan.Value).Split(" during ")[0]);
     }
 
     // SPEC 15.1.6, 15.1.5, 11.5: exclusive access past a pair layer admitting owner lends the Subject Place itself, which a getter

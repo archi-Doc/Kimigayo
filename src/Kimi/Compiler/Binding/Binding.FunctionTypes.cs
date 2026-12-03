@@ -175,8 +175,12 @@ public sealed partial class Binding
     // DECISIONS BU-240 (temporary, PLAN G886): whether a Closure or Function Item value at a common Function Type carries the located limit
     // its erasure reported for an unformed split (ErasesToFunction).
     private static bool RestsOnErasure(Koto node, BoundType actual, BoundType expected)
-        => node.BindingFailure == BindingFailure.Unsupported && actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem &&
-            expected.Kind == BoundTypeKind.Function;
+        => node.BindingFailure == BindingFailure.Unsupported && IsErasure(actual, expected);
+
+    // SPEC 7.7.4: whether a value of `actual` at `expected` is an erasure's pair, a Closure or Function Item at a Function Type, whatever
+    // its judgment (ErasesToFunction).
+    private static bool IsErasure(BoundType actual, BoundType expected)
+        => actual.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && expected.Kind == BoundTypeKind.Function;
 
     // SPEC 10.7, 15.3.7: the whole-contract comparison ContractFits judges, without an implementation signature (it solves the
     // implementation's Origins itself): every proof, its solve's too, assumes the required signature's own well-formedness (the owner's
@@ -188,17 +192,25 @@ public sealed partial class Binding
     // an Item, or a Closure with no signature, has none.
     private static bool SharedReceiver(BoundType actual) => (BoundClosure.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
 
-    // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared,
-    // its contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does
-    // not depend on its receiver (ReceiverIndependence). Initializations, returns and call arguments share this judgment. A failure
-    // publishes its first failed part for its record (erasureOutcomes): the receiver, the signature's structure and the
-    // receiver dependence, the consumer's Type mismatch; Owned (its Error's cause held, its member named) and a
-    // condition, the value's own failure, recorded at its use (RecordErasure; DECISIONS BU-107): at `node`, on which every consumer rests
-    // (a call argument, a payload, a Tuple or array element, a grouping, a join arm). The conversion at the value is a
-    // reader of its comparison's region conjuncts: it forms them as the body's rows when the signature fits (FormComparisonRows). An Owned
-    // part whose proof read a region with no answer yet (ValueIn's deferral fact, while a body is bound) is no verdict: the erasure's
-    // obligation (BindingObligationKind.Owned), judged once the body is bound (JudgeErasedOwned; the owner's O-471 (a)), its other parts
-    // judged here.
+    // SPEC 7.7.4, 17.3: the erasure of `actual` a use published: a use's own (its ErasedFunctionType over its Type), or, where `actual` is
+    // a try's error and not its value's Type (keyed by the plan's own Value), its failure value's, which has no node: its plan's Error
+    // into F, where ErrorFit erases it, with the plan (FailurePath; published before the erasure is judged, CheckErrorFit).
+    // RecordErasure and JudgeErasedOwned read it.
+    private static (BoundType? Value, BoundType? Erased, TryPlan? FailurePath) PublishedErasure(Koto use, BoundType actual)
+        => use is TryKoto attempt && HirTables.TryPlanOf(attempt) is { ErrorFit.Adaptation: HirAdaptation.Erasure, FailureType: { } failure } plan &&
+            ReferenceEquals(plan.Error, actual) && !ReferenceEquals(plan.Value, actual)
+            ? (actual, failure.Components[1], plan) : (use.BoundType, use.ErasedFunctionType, null);
+
+    // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
+    // contract fits under its conditions (DefinitionContractFits), its complete environment is Owned and its result contract does not
+    // depend on its receiver (ReceiverIndependence). Initializations, returns and call arguments share this judgment. A failure publishes
+    // its first failed part for its record (erasureOutcomes): the receiver, the signature's structure and the receiver dependence, the
+    // consumer's Type mismatch; Owned (its Error's cause held, its member named) and a condition, the value's own failure, recorded at its
+    // use (RecordErasure; DECISIONS BU-107): at `node`, on which every consumer rests (a call argument, a payload, a Tuple or array
+    // element, a grouping, a join arm), or beside a try whose failure value it converts. The conversion at the value is a reader of its
+    // comparison's region conjuncts: it forms them as the body's rows when the signature fits (FormComparisonRows). An Owned part whose
+    // proof read a region with no answer yet (ValueIn's deferral fact, while a body is bound) is no verdict: the erasure's obligation
+    // (BindingObligationKind.Owned), judged once the body is bound (JudgeErasedOwned; the owner's O-471 (a)), its other parts judged here.
     private bool ErasesToFunction(Koto node, BoundType actual, BoundType expected)
     {
         var unformedMark = this.unformedWrites;
@@ -284,12 +296,26 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 7.7.4, 23.1.2 (DECISIONS BU-107): the one recorder of an erasure's value-side failure at its use: a limit (Unsupported; no
-    // facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part (its constraint
-    // family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). The use's value is the erased value,
-    // so it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists the use).
+    // SPEC 7.7.4, 17.3, 23.1.2 (DECISIONS BU-107, R7-M<p11e>): the one recorder of an erasure's value-side failure at its use: a limit
+    // (Unsupported; no facts, `unresolved` for an unformed split), a failed condition (OriginContract; its OriginRecord), the Owned part
+    // (its constraint family's failure; RecordOwned's facts) and a derived failure (InvalidConstraint; no facts). Where the use's value
+    // is the erased value it fails the use, on which every consumer rests, by its family's rule, and answers true (FailDerived lists
+    // the use). A try's failure value has no node (PublishedErasure: the erasure its plan publishes on its failure path): the try keeps
+    // its value, which comes from its operand alone (SPEC 17.3), the failure path fails in its stead (FailureType withdrawn), and the
+    // record is beside the try, a limit located there, a derived failure none.
     private bool RecordErasure(Koto use, BoundType actual, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, bool unresolved = false)
     {
+        if (PublishedErasure(use, actual).FailurePath is { } plan)
+        {
+            plan.FailureType = null;
+            if (failure != BindingFailure.InvalidConstraint)
+            {
+                this.RecordBeside(use, failure, facts.IsEmpty ? [LocatedFact(use, use.Span)] : facts);
+            }
+
+            return false;
+        }
+
         if (facts.IsEmpty)
         {
             this.Fail(use, failure, unresolved);

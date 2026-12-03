@@ -45,8 +45,8 @@ public sealed partial class Binding
             }
 
             // SPEC 13.5.5, 14.8.1: a Binding selects nothing, except the qualifying pair layer of a Place it would take by value,
-            // since the layer offers no Take; a try's binding extracts a value (SPEC 17.3).
-            if (!structural && (reach.Access != PatternAccessMode.Owned || plan.ExtractsValue))
+            // since the layer offers no Take.
+            if (!structural && reach.Access != PatternAccessMode.Owned)
             {
                 return type;
             }

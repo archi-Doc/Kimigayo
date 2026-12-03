@@ -23,7 +23,7 @@
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
 //   HolderWrite. ArrayLiteralKoto: Plan, its fill length. PropertyKoto: Flag, its HolderWrite.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
-// - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Flag, whether its Semantics were indexed.
+// - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Plan, its TryPlan.
 // - BaseReferenceKoto: Plan, its BoundMemberPath, the base clause its member's lookup starts at (Binding.BindBaseReference).
 
 using System.Runtime.CompilerServices;
@@ -217,6 +217,11 @@ internal partial struct HirTables
     internal static Koto? JumpTarget(JumpKoto jump) => PlanOf(jump).Plan as Koto;
 
     internal static void WriteJumpTarget(JumpKoto jump, Koto? target) => PlanFor(jump, target is not null).Plan = target;
+
+    // A try's plan (Binding.BindTry, SPEC 17.3): reused across rebinds, so a warm Bind allocates none.
+    internal static TryPlan? TryPlanOf(TryKoto attempt) => PlanOf(attempt).Plan as TryPlan;
+
+    internal static void WriteTryPlan(TryKoto attempt, TryPlan plan) => PlanFor(attempt, written: true).Plan = plan;
 
     /// <summary>Gets whether an explicit discard destroys its operand's Place in place, transferring nothing (SPEC 14.2.4, 5.2.3): its
     /// operand is a Transfer whose Take OffersTake allowed through its raw branch (Binding.IsRawPlace; Binding.DestroysInPlace),

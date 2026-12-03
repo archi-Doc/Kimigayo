@@ -402,7 +402,7 @@ public sealed partial class Binding
             expression = label.Target;
         }
 
-        if (expression is not TryKoto && expression is IfKoto or MatchKoto or LoopKoto or DoKoto)
+        if (expression is IfKoto or MatchKoto or LoopKoto or DoKoto)
         {
             this.FindResultEvidence(expression, scope, context);
             return;
@@ -435,13 +435,6 @@ public sealed partial class Binding
     private void TransferEvidence(Koto node, Koto target, BindingScope scope, ResultContext context)
     {
         scope = this.NodeScope(node, scope);
-        if (node is TryKoto propagation)
-        {
-            // The generated failure return is checked against the result, but supplies no result-inference evidence.
-            this.TransferEvidence(propagation.Expression, target, scope, context);
-            return;
-        }
-
         if (node is JumpKoto { Expression: { } expression } jump && jump is not ContinueKoto && TransferTarget(jump) == target)
         {
             this.SourceEvidence(expression, scope, context);

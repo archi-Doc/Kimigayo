@@ -159,7 +159,7 @@ public sealed partial class Binding
     // the bounds resolved by LocalOrigins. A discard position and while/for fix Unit.
     private static BoundType? ResultExpectation(Koto target, BoundType? expected)
     {
-        if ((target is not (TryKoto or FunctionKoto) && !IsValueContext(target)) || target is WhileKoto or ForKoto)
+        if ((target is not FunctionKoto && !IsValueContext(target)) || target is WhileKoto or ForKoto)
         {
             return BoundType.Unit;
         }

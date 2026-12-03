@@ -543,6 +543,6 @@ public sealed partial class Binding
         }
 
         internal readonly record struct Snapshot(
-            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, BindingFailure Failure, (int First, int Last) Problems);
+            Koto Node, object? Meaning, BindingSymbol? Symbol, BindingState State, BindingFailure Failure, (int First, int Last, ushort Slot) Problems);
     }
 }

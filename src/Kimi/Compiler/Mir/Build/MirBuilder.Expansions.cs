@@ -55,7 +55,7 @@ internal sealed partial class MirBuilder
         var input = entry.Receiver!;
         if (ReferenceEquals(input, loop.Iteration!.Subject))
         {
-            this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan, loop.Iterable).Root;
+            this.locals[HirTables.Symbol(input)!] = this.HoldSubject(plan.SubjectBorrow ?? plan.SubjectType, loop.Iterable).Root;
         }
 
         var iterator = this.Hold(entry.ReturnType, loop);

@@ -584,6 +584,8 @@ public sealed partial class Binding
                 return this.BindRuntimeTypeTest(test, scope);
             case BinaryKoto binary:
                 return this.BindBinary(binary, scope, expected);
+            case TryKoto attempt:
+                return this.BindTry(attempt, scope);
             case MatchKoto match:
                 return this.BindMatch(match, scope, expected);
             case IfKoto conditional:
@@ -622,18 +624,9 @@ public sealed partial class Binding
                 var resultType = this.ResultTypeOf(target, targetResult);
 
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
-                if (jump.Parent is TryKoto propagation && actual?.Symbol != propagation.Expression.BoundType?.Symbol)
-                {
-                    this.Fail(jump, BindingFailure.TypeMismatch);
-                }
-
                 if (jump is not ContinueKoto)
                 {
-                    if (jump.Parent is not TryKoto)
-                    {
-                        targetResult?.Add(jump.Expression, actual);
-                    }
-
+                    targetResult?.Add(jump.Expression, actual);
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
                     {

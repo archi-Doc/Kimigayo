@@ -444,7 +444,7 @@ public sealed partial class Binding
 
         var expectation = this.ArrayAnnotationExpectation(shape, scope);
         var target = source is LabeledKoto label ? label.Target : source;
-        if (expectation is null && shape is FixedArrayTypeKoto && target is not TryKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
+        if (expectation is null && shape is FixedArrayTypeKoto && target is IfKoto or MatchKoto or DoKoto or LoopKoto)
         {
             // Preserve written dimensions through result-producing syntax even when its leaf Type is a hole. Result
             // inference gathers the same array evidence after Pattern bindings exist, then fits the ordinary bodies.

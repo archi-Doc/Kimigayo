@@ -193,17 +193,17 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned, recorded
-    // by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged by
-    // JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete (RegionValue,
-    // CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function erasure's
-    // expected Type is the use's ErasedFunctionType over the use's own Type, an object view's its objectErasures row over its Source, and an
-    // obligation whose Type is not that subject (a trial's, or a use that erased nothing at last) records nothing. A function erasure's record
-    // facts are judged in the obligation's body (RefutedStatic) and its failure recorded at the converted value as at the literal
-    // (FailOwnedConversion); an object view's failure is its Constraint record at the use, as at the literal, its evidence withdrawn. A value
-    // failed since is judged like any other, and RecordConstraint keeps its first failure. A function erasure whose target names a deferred
-    // result slot's atom refuted at Final (R7-O2 O2-F, DeferredAtomIn) read that failed slot: it rests on it with no record (FailDerived).
-    // No region bound is recorded after it at Final (ProduceFailures).
+    // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
+    // recorded by ErasesToFunction and RequireObjectErasure when the proof read a region with no answer yet while a body is bound), judged
+    // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
+    // (RegionValue, CarriedRegion's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
+    // erasure's expected Type is the erasure the use published (PublishedErasure), an object view's its objectErasures row over its Source,
+    // and an obligation whose Type is not that subject (a trial's, or a use that erased nothing at last) records nothing. A function
+    // erasure's record facts are judged in the obligation's body (RefutedStatic) and its failure recorded at the converted value as at the
+    // literal (FailOwnedConversion); an object view's failure is its Constraint record at the use, as at the literal, its evidence
+    // withdrawn. A value failed since is judged like any other, and RecordConstraint keeps its first failure. A function erasure whose
+    // target names a deferred result slot's atom refuted at Final (R7-O2 O2-F, DeferredAtomIn) read that failed slot: it rests on it with
+    // no record (FailDerived). No region bound is recorded after it at Final (ProduceFailures).
     private void JudgeErasedOwned(in BindingObligation obligation)
     {
         var (node, actual) = (obligation.Use, obligation.Type!);
@@ -219,7 +219,8 @@ public sealed partial class Binding
             return;
         }
 
-        if (node.ErasedFunctionType is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
+        var (subject, erased, _) = PublishedErasure(node, actual);
+        if (erased is { } target && this.DeferredAtomIn(target) is { Binder: { BindingFailure: not BindingFailure.None } slot })
         {
             // R7-O2 O2-F: the conversion's target Type names a slot refuted at Final, so the check read a failed part: a derived
             // failure with no record (BU-75), the value's Type kept for MIR's published inputs.
@@ -227,7 +228,7 @@ public sealed partial class Binding
             return;
         }
 
-        if (node.ErasedFunctionType is { } expected && ReferenceEquals(node.BoundType, actual) &&
+        if (erased is { } expected && ReferenceEquals(subject, actual) &&
             this.ProveErasedOwned(actual, node, obligation.Body, out var owned) != ConstraintProof.Proven)
         {
             (this.erasureOutcomes ??= new())[(actual, expected)] = new(ErasurePart.Owned, owned);

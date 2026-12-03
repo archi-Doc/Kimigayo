@@ -34,7 +34,7 @@ public sealed partial class Binding
     /// <param name="selection">The attached selection.</param>
     /// <returns>Whether the selection is in Value Context.</returns>
     internal static bool IsResultRequiringSelection(Koto selection)
-        => selection is TryKoto || (selection is IfKoto or MatchKoto && IsValueContext(selection));
+        => selection is IfKoto or MatchKoto && IsValueContext(selection);
 
     /// <summary>Determines whether a function's fixed return type discards a single-item value.</summary>
     /// <param name="boundary">The function or accessor.</param>
@@ -70,8 +70,6 @@ public sealed partial class Binding
                 return IsValueContext(parentheses);
             case IfKoto conditional:
                 return !KotoHelper.IsSelectionBody(conditional, expression) || IsValueContext(conditional);
-            case TryKoto:
-                return true;
             case MatchKoto match:
                 return !KotoHelper.IsSelectionBody(match, expression) || IsValueContext(match);
             case DoKoto scoped:
