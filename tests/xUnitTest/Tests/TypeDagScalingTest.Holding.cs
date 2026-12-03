@@ -29,35 +29,30 @@ public partial class TypeDagScalingTest
         struct S
             public var t: (i32, i32)
         struct P<T>
-            public var x: ((raw/i32 during static, i32), T)
+            public var x: ((raw/i32, i32), T)
         struct Q2<T> {s}
             public var r: ref/i32 during s
-            public var x: ((raw/(ref/i32 during s) during s, raw/(ref/i32 during s) during s), T)
+            public var x: ((raw/(ref/i32 during s), raw/(ref/i32 during s)), T)
         struct Q3 {s}
             public var r: ref/i32 during s
-            public var x: ((raw/(ref/i32 during s) during s, i32), (raw/(ref/i32 during static) during static, i32))
+            public var x: ((raw/(ref/i32 during s), i32), (raw/(ref/i32 during static), i32))
         struct SP<T>
             internal var x: (raw/i32 during self, i32)
             public init()
                 self.x = (null, 0)
         enum E3 {s}
-            A(raw/(ref/i32 during s) during s, i32)
-            B(raw/(ref/i32 during static) during static, i32)
+            A(raw/(ref/i32 during s), i32)
+            B(raw/(ref/i32 during static), i32)
             C(ref/i32 during s)
 
         """;
 
     // R1: a raw leaf below the written region (D's `x: T` writes nothing) is read at each meeting of its keyed parent, in reach of the
-    // bound (the leaves of T_30 lie at depth 31): from raw C A3b no raw leaf holds a Loan (SPEC 15.6, S2-h13: Origin-less, `static` and
-    // Exclusive leaves alike), a named move of the answer from "Decided None"; the bound is unchanged. T_12's answers are the
-    // per-position walk's.
+    // bound (the leaves of T_30 lie at depth 31): from raw C A3b no raw leaf holds a Loan (SPEC 15.6, S2-h13), a named move of the answer
+    // from "Decided None"; the bound is unchanged. T_12's answers are the per-position walk's.
     [Theory]
     [InlineData("a", 12, "None None")]
     [InlineData("a", 30, "None None")]
-    [InlineData("b", 12, "None None")]
-    [InlineData("b", 30, "None None")]
-    [InlineData("e", 12, "None None")]
-    [InlineData("e", 30, "None None")]
     public void ARawLeafBelowTheWrittenRegionIsReadOncePerType(string leaf, int size, string answer)
     {
         var (c, p) = HoldingProbe();
@@ -89,23 +84,9 @@ public partial class TypeDagScalingTest
         Assert.Equal([doubled[past]], stored.Where(static x => IsPast(x.Value)).Select(static x => x.Key.Type));
     }
 
-    // R2: the Stored bit decides. `Te` outside a stored part reads its Exclusive layer as unstated (no write fact); as Wrap's part (`value:
-    // E` writes nothing) the layer steps Exclusive and reads x's members where x is bound (an i32: no write fact; PLAN G148 (1), R7 plan Z6;
-    // FAIL-FIRST: the Limit), in either order of the two parts. From raw C A3b the raw layer holds no Loan in either reading (SPEC 15.6,
-    // S2-h13): a named move of the answer from "Decided None".
-    [Fact]
-    public void AnInlinePartOfAStoredPartIsKeyedApartFromItsType()
-    {
-        var (c, p) = HoldingProbe();
-        var te = Tuple(c, p["e"], BoundType.I32);
-        var wrapped = With(c, p["w"], te);
-        Assert.Equal("None None", Holding(c, Tuple(c, te, wrapped), out _));
-        Assert.Equal("None None", Holding(c, Tuple(c, wrapped, te), out _));
-    }
-
-    // R3: the written Type decides. Q2's part keeps one interned Tuple at [0], which the declaration writes (its layers capped Shared by
-    // the ref-required slot, nothing past them), and at [1], which T supplies (its layers step Static). From raw C A3b no raw layer gives
-    // the write fact (SPEC 15.6, S2-h13): a named move of the answer from "Decided Through"; the keys are unchanged.
+    // R3: the written Type decides. Q2's part keeps one interned Tuple at [0], which the declaration writes (raw layers over borrows of
+    // the ref-required slot), and at [1], which T supplies. From raw C A3b no raw layer gives the write fact (SPEC 15.6, S2-h13): a named
+    // move of the answer from "Decided Through"; the keys are unchanged.
     [Fact]
     public void OneKeptTupleWrittenAndSuppliedIsKeyedByItsWrittenType()
     {
@@ -117,9 +98,9 @@ public partial class TypeDagScalingTest
         Assert.Equal("Decided None", Holding(c, twin, out _));
     }
 
-    // R3, both written: Q3's part keeps one interned Tuple at [0] and [1], written differently (a ref-required slot, capped Shared; and
-    // `static`), so each written Type is its own key. From raw C A3b no raw layer gives the write fact (SPEC 15.6, S2-h13): a named move of
-    // the answer from "Decided Through".
+    // R3, both written: Q3's part keeps one interned Tuple at [0] and [1], written differently (raw layers over a borrow of the
+    // ref-required slot and of `static`), so each written Type is its own key. From raw C A3b no raw layer gives the write fact (SPEC
+    // 15.6, S2-h13): a named move of the answer from "Decided Through".
     [Fact]
     public void OneKeptTupleWrittenTwiceIsKeyedByEachWrittenType()
     {
@@ -143,9 +124,9 @@ public partial class TypeDagScalingTest
         Assert.Equal("Decided Through", Holding(c, Tuple(c, lent, plain), out _));
     }
 
-    // R3b: E3's Cases A and B keep one interned payload at `E3 during static`, A's layer capped Shared, B's stepping Static past a ref
-    // pointee: the payload components are the Case's first positions, keyed by their own written Types. From raw C A3b B's raw layer gives
-    // no write fact (SPEC 15.6, S2-h13): a named move of the answer from "Decided Through".
+    // R3b: E3's Cases A and B keep one interned payload at `E3 during static`, written differently (raw layers over a borrow of the slot
+    // and of `static`): the payload components are the Case's first positions, keyed by their own written Types. From raw C A3b B's raw
+    // layer gives no write fact (SPEC 15.6, S2-h13): a named move of the answer from "Decided Through".
     [Fact]
     public void AnEnumCasesPayloadComponentsAreItsFirstPositions()
     {
@@ -159,7 +140,7 @@ public partial class TypeDagScalingTest
     // only where its key is never entered within it, so the answer is the same in every order of the parts. W = ((i32, i32), (i32, i32))
     // is D's part at depth 2 and again at depth 32 below 30 levels of N (each (N, i32)); S's written (i32, i32) and P's written region are
     // a stored part's root at depth 33 below N30 and at depth 3 beside it; i32 beside N30 enters no shallower key. From raw C A3b P's
-    // `static` raw layer holds no Loan (SPEC 15.6, S2-h13): N30(P),P and P,N30(P) move from "Decided None" (named moves of the answer).
+    // raw layer holds no Loan (SPEC 15.6, S2-h13): N30(P),P and P,N30(P) move from "Decided None" (named moves of the answer).
     [Theory]
     [InlineData("W,N30", false, "None None")]
     [InlineData("W,N30", true, "Decided None")]
@@ -209,10 +190,8 @@ public partial class TypeDagScalingTest
     [Theory]
     [InlineData("i32", 12, "Decided None", 12)]
     [InlineData("i32", 40, "Decided Deep", 33)]
-    [InlineData("raw/i32 during static", 12, "Decided None", 12)]
-    [InlineData("raw/i32 during static", 30, "Decided None", 30)]
-    [InlineData("raw/i32 during s", 12, "Decided None", 12)]
-    [InlineData("raw/i32 during s", 30, "Decided None", 30)]
+    [InlineData("raw/i32", 12, "Decided None", 12)]
+    [InlineData("raw/i32", 30, "Decided None", 30)]
     public void AWrittenTypeDagIsWalkedOncePerWrittenType(string leaf, int size, string answer, int keys)
     {
         var type = leaf;
@@ -287,7 +266,7 @@ public partial class TypeDagScalingTest
             }
         }
 
-        text.Append("func probe(a: raw/i32, b: raw/i32 during static, x: uniq/i32, e: raw/i32 during x, d: D<i32>, w: Wrap<i32>, s: S, p: P<i32>, ")
+        text.Append("func probe(a: raw/i32, d: D<i32>, w: Wrap<i32>, s: S, p: P<i32>, ")
             .Append("q2: Q2<i32> during static, q3: Q3 during static, sp: SP<i32>, u: uniq/(ref/i32 during k) during k, e3: E3 during static, ")
             .Append("all4: All4<i32>, all16: All16<i32>, all64: All64<i32>)\n    return\n")
             .Append("public func main() => ()\n");

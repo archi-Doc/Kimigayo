@@ -438,12 +438,13 @@ public sealed partial class Binding
                 syntax.BoundSymbol = selected.Symbol;
 
                 // SPEC 6.5.2, 14.8.1: every payload's Type is read at the position first (payloadReads: a nested Case's run lies above its
-                // parent's), then each read payload's Pattern is bound against it, making its own checks.
+                // parent's; a `during self` layer read as `raw/T`, SPEC 5.7), then each read payload's Pattern is bound against it, making
+                // its own checks.
                 var first = this.payloadReads.Count;
                 Koto? unread = null;
                 for (var i = 0; i < children.Length; i++)
                 {
-                    var payload = this.PartTypeIn(selected.Payload[i], type, outer) is { } stored ? this.PayloadRead(stored, plan, reach, children[i]) : null;
+                    var payload = this.PartTypeIn(selected.Payload[i], type, outer) is { } stored ? this.ReadHolder(stored) : null;
                     this.payloadReads.Add(payload);
                     if (payload is null)
                     {

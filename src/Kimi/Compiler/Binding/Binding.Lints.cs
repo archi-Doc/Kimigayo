@@ -386,8 +386,7 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 5.7, 14.3: a claim uses the innermost unsafe block; a case the premises leave unproven may need it.
-        return node is ConversionKoto conversion ? conversion.RawClaim switch { RawClaim.Claim => true, RawClaim.Unproven => null, _ => false } : false;
+        return false;
     }
 
     // The last step of a Final pass (RunPass): one walk of each module of the running pass, the library pass's included.

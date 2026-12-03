@@ -625,8 +625,7 @@ internal struct NodeColumns
 /// <summary>
 /// The plan slots of one node (the planIndex column): its kind's retained plan, a second plan, its formatting plan, a folded
 /// constant (a conversion's, or a number literal's value, a ConstIndex position and a Tuple element's position, which
-/// <see cref="HirTables.Publish"/> writes), a mode and a flag (an explicit discard's: <see cref="HirTables.DestroysInPlace"/>), a pointer
-/// conversion's claim verdict. Each Koto
+/// <see cref="HirTables.Publish"/> writes), a mode and a flag (an explicit discard's: <see cref="HirTables.DestroysInPlace"/>). Each Koto
 /// class fixes what its Plan, Second, Mode and Flag hold (HirTables.Slots.cs states the map, with each slot's accessor and writer); a
 /// class reads them by type, so a slot it does not use reads as absent.
 /// </summary>
@@ -637,10 +636,6 @@ internal struct PlanRow
     internal BoundFormatting? Formatting;
     internal byte Mode;
     internal bool Flag;
-
-    /// <summary>A pointer conversion's claim verdict (SPEC 5.7; <c>Binding.CheckPointerClaim</c>), None for every other node; held in the
-    /// row's free byte, so the row stays 64 bytes.</summary>
-    internal RawClaim RawClaim;
 
     /// <summary>The node's Adjust that the Adjust column cannot hold (DECISIONS R4-M145): the earlier of two calls of one consumer that take
     /// it by different Adjusts, whose later one the column keeps, a compound update's getter beside its setter (SPEC 13.7.2, 11.3; DECISIONS

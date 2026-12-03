@@ -30,7 +30,7 @@ public class ErasureAfterSelectionTest
     private const string GenericK = "func k<T>(g: (T) -> T, x: T) -> T\n    return x@move\n";
 
     // A struct whose Field n holds an i64 34 entries down, past StorageBound: a Closure taking it has a Deep call contract.
-    private const string DeepDS = "struct DS\n    public var p: raw/i32 during static\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
+    private const string DeepDS = "struct DS\n    public var p: raw/i32\n    public var n: (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, (i32, i64)))))))))))))))))))))))))))))))))\n";
 
     // SPEC 7.7.4, 10.1, 10.2, 15.6.5 (G379 (a) Revision 3; the owner's O-404): a stored Closure holding a borrow of a body local (not
     // Owned) or with an Exclusive receiver has no erasure row, so its lone candidate is not applicable: one record at the call.
@@ -163,7 +163,8 @@ public class ErasureAfterSelectionTest
     // Origin, also as a Tuple element (e04) or an Option payload (e06), retains nothing, so it does not depend on the receiver and the
     // Closure converts: at an initialization (t09; e02, the result the fixed expected signature gives; e03, with no capture; e07, a Copy
     // capture and a parameter), a call argument (e01; e08, a waiting Closure at a pair's instantiated `raw/i32`) and a return (e05); the
-    // owner's O-37 rows, invalid while rule A retained the receiver. A result stating an Origin (w01, w06), a Function Item (w02), a
+    // owner's O-37 rows, invalid while rule A retained the receiver. A raw result (w01; w06, its twin stating `static`, went with raw C
+    // C1b-2b, S1-h44, as w01's own `static` did), a Function Item (w02), a
     // result with no raw layer (w03) and a raw layer the call writes through a parameter (w05) convert too. A Closure whose input d lies
     // past StorageBound (DeepDS) has a Deep call contract, a lower bound beside its decided rows; with no decided receiver row the bound
     // leaves its dependence undecided, the located Unsupported_Kd at the Closure's signature (BU-116: a retention past its limits), at
@@ -178,14 +179,14 @@ public class ErasureAfterSelectionTest
     [InlineData("e05", "func mk(p: raw/i32) -> (() -> raw/i32)\n    return func () -> raw/i32 => p\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e06", "func f(p: raw/i32) -> raw/i32?\n    let g: () -> raw/i32? = func () -> raw/i32? => .Some(p)\n    return g()\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("e07", "func f(address: usize) -> raw/u8\n    let concrete = func [address] (offset: isize) -> raw/u8 => address@raw/u8\n    let erased: (isize) -> raw/u8 = concrete\n    return erased(0)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
-    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32 during x) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
+    [InlineData("e08", "func call<s/T>(v: s/T, f: (s/T) -> s/T) -> s/T => f(v@move)\nfunc g(x: ref/i32, p: raw/i32) -> raw/i32 => call(p, func (w) => w)\n", "")] // V from B1a (S1-h12, S2-h2/h3)
     [InlineData("eraBad", DeepDS + "func f() -> i32\n    let g: (DS) -> (raw/i16, i64) = func (d: DS) -> (raw/i16, i64) => (null, 0)\n    return 0\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
     [InlineData("eraArgBad", DeepDS + "func run(g: (DS) -> (raw/i16, i64)) -> i32 => 0\nfunc f() -> i32\n    return run(func (d: DS) -> (raw/i16, i64) => (null, 0))\n", "Unsupported_Kd (d: DS) -> (raw/i16, i64)")] // V from B1a (S1-h12, S2-h2/h3): the Deep limit
-    [InlineData("w01", "func f() -> raw/i32 during static\n    let g: () -> raw/i32 during static = func () -> raw/i32 during static => null\n    return g()\n", "")]
+    [InlineData("w01", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 => null\n    return g()\n", "")]
     [InlineData("w02", "func h(q: raw/i32) -> raw/i32 => q\nfunc f(p: raw/i32) -> raw/i32\n    let g: (raw/i32) -> raw/i32 = h\n    return g(p)\n", "")]
     [InlineData("w03", "func f(n: i32) -> i32\n    let g: () -> i32 = func () -> i32 => n\n    return g()\n", "")]
     [InlineData("w05", "func f(p: raw/i32)\n    let g: (uniq/(raw/i32)) -> () = func (s: uniq/(raw/i32)) => s@follow = p\n    var t: raw/i32 = null\n    g(t@uniq)\n", "")]
-    [InlineData("w06", "func f() -> raw/i32\n    let g: () -> raw/i32 = func () -> raw/i32 during static => null\n    return g()\n", "")]
+
     public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
         => AssertRecords(form, source, records);
 

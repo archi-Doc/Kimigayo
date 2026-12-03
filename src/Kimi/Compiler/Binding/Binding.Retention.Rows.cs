@@ -1186,7 +1186,7 @@ public sealed partial class Binding
     // its own pointee) by the kind it holds its raw layers by where one of them states an Origin that the stated one's premise closure
     // reaches, whatever the pointee Types (a conversion between raw pointer Types keeps the Origin, SPEC 5.4; DECISIONS BU-66's P2): it
     // fits there, a raw argument by its own value, else by its entry's joined kind (DECISIONS BU-66, A2). A layer stating none
-    // (retentionRawStated has no entry) fits a stated layer only by a claim, which promises that storage.
+    // (retentionRawStated has no entry) fits no stated layer (no claim states an Origin, SPEC 13.5.1).
     private void StatedFits(OriginPremiseEnvironment environment, int output)
     {
         foreach (var (storage, origin) in this.retentionStated)

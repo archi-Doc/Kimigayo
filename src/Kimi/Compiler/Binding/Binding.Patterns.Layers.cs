@@ -75,18 +75,6 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 5.7: a Case payload's `during self` layer read at a position: through the layer the position is reached by, in its mode,
-    // else through the Subject's path (ReadHolder); null after a located Unsupported_Kd at `node`.
-    private BoundType? PayloadRead(BoundType stored, BoundMatch plan, in PatternReach reach, Koto node)
-    {
-        if (reach.Access == PatternAccessMode.Owned || !this.HoldsHolder(stored))
-        {
-            return this.ReadHolder(stored, plan.Syntax.Expression, node);
-        }
-
-        return this.ReplaceHolder(stored, stored, reach.Origin);
-    }
-
     // SPEC 15.1.6 (Bindings): a part of an owned Subject or item reached with owned access is bound as its stored Type; a Place reached
     // with shared or exclusive access binds ref/T or uniq/T of the Place the step selected, also for a Copy T.
     // The binding is a body local initialized by that value (SPEC 14.8.2, 15.4.4): a reassignable one has its own region slots, as a var

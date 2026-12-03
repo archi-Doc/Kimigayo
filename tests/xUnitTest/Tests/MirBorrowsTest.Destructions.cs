@@ -24,9 +24,8 @@ public sealed partial class MirBorrowsTest
     // Writer's slot (two drops, both composed; no row observes their order); BaseW's drop runs for a Derived's base part; Holder<T> is a
     // generic Type with the drop; Setter's drop writes its
     // borrowed value through its borrowed target (no raw layer, so nothing reaches storage the body does not own); ELeaf is a sealed leaf
-    // with Writer's drop under an open EBase without one (a handle to EBase destroys erased, SPEC 16.3.3); WriterS states its raw layers'
-    // Origin through a Loan of the slot it writes (BU's p6 Lens spelling, SPEC 5.7), so its drop stores only into that slot; WKey is a
-    // Dictionary key with Writer's drop.
+    // with Writer's drop under an open EBase without one (a handle to EBase destroys erased, SPEC 16.3.3); WKey is a Dictionary key with
+    // Writer's drop. (WriterS, whose raw layers stated the slot its Loan keeps, went with raw C C1b-2b: SPEC 5.7, S1-h44.)
     // AnArgumentsStorageEndsWithItsBody's shapes: slot returns storage the body does not own (SPEC 15.6), into which a stored Loan escapes
     // the body; a struct's i32 Field v with its own slot, which a member body finds (SPEC 6.1.1); a Consuming Closure's captures.
     private const string Slot = "func slot() -> uniq/(ref/i32 during s) during t => $abort(\"never\")\n";
@@ -109,16 +108,7 @@ public sealed partial class MirBorrowsTest
             public init(q: raw/u8) : base(q: q) => ()
             drop
                 unsafe => *self.p = self.q
-        struct WriterS {a}
-            let loan: Loan<uniq/(raw/u8) during a>
-            public var p: raw/(raw/u8) during a
-            public var q: raw/u8 during a
-            public init(target: uniq/(raw/u8) during a)
-                self.p = target@follow@raw
-                self.loan = Loan.init(target)
-                self.q = null
-            drop
-                unsafe => *self.p = self.q
+
         struct RWD {a}
             public var p: raw/(ref/i32 during a)
             public var r: ref/i32 during a
@@ -363,26 +353,7 @@ public sealed partial class MirBorrowsTest
             var w: ref/i32 = y@ref
             inspect(Writer.init(q: null))
             y = 5
-        func statedBad()
-            var y: i32 = 1
-            var w: ref/i32 = y@ref
-            var slot: raw/u8 = null
-            var spare: raw/u8 = null
-            var x = WriterS.init(target: slot@uniq)
-            x.q = w@follow@raw@raw/u8
-            x = WriterS.init(target: spare@uniq)
-            y = 5
-            usep(slot)
-        func statedSlotBad()
-            var y: i32 = 1
-            var w: ref/i32 = y@ref
-            var slot: raw/u8 = null
-            var spare: raw/u8 = null
-            var x = WriterS.init(target: slot@uniq)
-            x.q = w@follow@raw@raw/u8
-            x = WriterS.init(target: spare@uniq)
-            usep(slot)
-            y = 5
+
         func sealedLateBad()
             var y: i32 = 1
             var w: ref/i32 = y@ref
@@ -849,21 +820,18 @@ public sealed partial class MirBorrowsTest
     //   all the same by the whole-holder text (as Raw's viaOk); quietCtorBad and quietCtorU8Bad (p a raw/u8) are valid, with no drop (Quiet
     //   has none): Quiet.init stores nothing through a pointer of its own at p, a raw layer without an Origin (S2-h3; V, FIRST A2);
     //   quietFieldOk is the valid twin for the destruction rule: the constructors receive only null, w's address
-    //   enters x by a body write and the old x is replaced without a drop; nullQOk's drop stores null; statedBad and
-    //   statedSlotBad: WriterS's stated raw layers reach only the slot its Loan names, so the drop's store into that holder decides `y = 5`
-    //   (their difference); the store retains as the borrow `slot@uniq` would (5.7 Calls), with its own Loan by the per-argument rule, so
-    //   `usep(slot)` errs in both: the argument is the `uniq/Self` receiver, whose referent holds the keeper, so a read through it carries
-    //   the keeper's Loan (a keeper an argument holds by value is that argument's own value: AByValueKeeperIsItsArgumentsOwnValue).
+    //   enters x by a body write and the old x is replaced without a drop; nullQOk's drop stores null. (statedBad and statedSlotBad,
+    //   WriterS's stated raw layers, went with raw C C1b-2b: SPEC 5.7, S1-h44.)
     // - A temporary's Drop: tempOnlyBad (no slot: only that storage).
     // - Scope end: scopeBad; endReachBad, y's storage end after x's drop; escapeBad adds a raw layer that comes from a parameter (SPEC
     //   15.6; escapeOk stores null); endParamOk is SPEC 15.6.4's valid shape (a parameter referent's Loan there, no later access).
     // - `_ = x@move`: discardBad.
     // - A drop writing through a borrow Field (Setter, no raw layer): retention is per argument (SPEC 15.6.4), so the receiver's Content,
     //   its own `t@uniq` Loan included, reaches t, and `t@ref` errs after it (setterScopeBad, setterScopeContentBad).
-    // The stated and Setter rows read one rule, a destruction giving what its drop's body called as a `uniq/Self` method gives: PLAN
-    // G338's open reading of 5.7 Calls ("that storage retains as the borrow would", asked for `put`'s argument) is BU's; if it extends
-    // to a borrow held inside the receiver and excludes that borrow's own Loan, statedSlotBad and setterScopeContentBad become valid and
-    // their Bad twins keep only `y = 5`, with the call forms (one rule).
+    // The Setter rows read one rule, a destruction giving what its drop's body called as a `uniq/Self` method gives: PLAN G338's open
+    // reading of 5.7 Calls ("that storage retains as the borrow would", asked for `put`'s argument) is BU's; if it extends to a borrow
+    // held inside the receiver and excludes that borrow's own Loan, setterScopeContentBad becomes valid and its Bad twin keeps only
+    // `y = 5`, with the call forms (one rule).
     // - Parts: a Field (fieldBad); an outer drop and its Field's drop both composed (orderBad: the inner Writer reaches that storage
     //   whether or not OuterD's drop rewrites its slot first, so no verdict observes SPEC 16.3.2's order); a base (baseBad respelled
     //   `: base(q: q)`); Tuple and Option payloads; a generic Type's drop (holderBad); a Closure capture (closureBad respelled: the
@@ -893,8 +861,6 @@ public sealed partial class MirBorrowsTest
     [InlineData("quietCtorU8Bad", "")] // Drop at `=`, no drop: V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("quietFieldOk", "")] // Drop at `=`, no drop: w's address enters x by a body write
     [InlineData("nullQOk", "")] // Drop at `=`
-    [InlineData("statedBad", "")] // Drop at `=`, stated raw layers; the storage ends are true records (5.7 Calls: a stated layer keeps what it admits; D-757); V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
-    [InlineData("statedSlotBad", "")] // Drop at `=`, stated raw layers; true records as statedBad's (D-757); V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("tempOnlyBad", "")] // a temporary's Drop; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
     [InlineData("tempOnlyNullOk", "")] // a temporary's Drop
     [InlineData("scopeBad", "")] // scope end; V from B1a (S2-h3: a destruction whose drop stores through a raw layer retains nothing)
@@ -1125,7 +1091,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AWarmDestructionAllocatesNothing()
     {
-        string[] forms = ["localBad", "tempOnlyBad", "scopeBad", "discardBad", "escapeBad", "setterScopeBad", "statedBad", "fieldBad", "orderBad",
+        string[] forms = ["localBad", "tempOnlyBad", "scopeBad", "discardBad", "escapeBad", "setterScopeBad", "fieldBad", "orderBad",
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
