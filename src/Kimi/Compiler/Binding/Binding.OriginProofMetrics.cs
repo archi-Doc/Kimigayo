@@ -78,7 +78,7 @@ internal sealed class OriginProofMetrics
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose
     /// recorded bounds OutlivesCycles or UpperBound reads); at most 2W per FixDeclaredRegions close of W waiting regions, not counting the
-    /// reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerBound starts.</summary>
+    /// reads of the `var` runs (RegionValue's `var` candidate) that the close's LowerEnds starts.</summary>
     internal long CandidateSteps { get; private set; }
 
     /// <summary>Gets the declaration judge's chain work (<c>TyCtxt.OriginChains.Work</c> of its graphs, PLAN G318): the core's only, as

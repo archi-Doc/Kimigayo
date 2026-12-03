@@ -10,7 +10,7 @@
 internal group Storage
     /// The shared Loan of its `source` slot and the untaken contiguous elements; it does not own them.
     internal struct RefRemainder<E> {source}
-        internal let storage: raw/E during source
+        internal let storage: raw/E
         internal var position: isize = 0
         internal var count: isize
         internal let loan: Loan<ref/E during source>
@@ -19,7 +19,7 @@ internal group Storage
         ///
         /// - safety: `storage` addresses them in what `source` covers, with read authority, and the function that
         ///   returns this remainder states `source` as the parent borrow it was given (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/E during source, count: isize)
+        internal init(storage: raw/E, count: isize)
             self.storage = storage
             self.count = count
             self.loan = Loan<ref/E during source>.init()
@@ -598,7 +598,7 @@ internal group Storage
     /// as its `dispatch`, which `erasedReserve` calls through. Nothing reads or writes through it, and it is no function
     /// value, which is a pair of words (IMPL 21.1.3).
     #Intrinsic("ReserveDispatch")
-    internal func reserveDispatch<W>() -> raw/u8 during static
+    internal func reserveDispatch<W>() -> raw/u8
         W is BufferWriter
     /// Writes the shortest round-trip text of a float (the FormatFloat intrinsic; SPEC 22.10.2) at the start of
     /// `destination` and returns its length: fixed notation for `-4 <= e < 16`, else scientific; `NaN`, `Infinity`,

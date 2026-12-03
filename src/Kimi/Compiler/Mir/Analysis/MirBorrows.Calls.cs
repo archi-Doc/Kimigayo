@@ -26,9 +26,8 @@ namespace Kimi.Compiler.Mir;
 // inputs an output sources into the write slot of each holder its store reaches (Keep, Sourcing;
 // MirBorrows.Holders' WriteSlots), and the result into the destination, whose write slot takes what it puts there (MirBorrows.Flow's Store,
 // MirBorrows.Holders' WriteStored); Φ_E for an untied result; in the checks replay, whether a store is undecided,
-// two facts: the limit, where its W reached a
-// holder the guard leaves undecided (MirWrites.Limit, R4-M147), or a record's input past the mask's 64 (R4-M154); and the depth fact (R4-M153), where the step from a holder W met whose guard is Deep would
-// change what W writes; the location records their join (MirBorrows.Locations). A record's pairs
+// two facts: the limit, where a record's input lies past the mask's 64 (R4-M154); and the depth fact (R4-M153), where the step from a
+// holder W met whose guard is Deep would change what W writes; the location records their join (MirBorrows.Locations). A record's pairs
 // (StorageRetention.Pairs: Origins of the call's Type arguments) are judged by MirOrigins.Outlives under the view's class: one that holds
 // makes its input Value (Solved, memoized per record, body, view and site for the program version).
 // Must not choose a Call's records (MirBorrows.CallRows), compute W (MirBorrows.Reach), judge a Type (an entry's Type is Binding's, the
@@ -41,7 +40,7 @@ internal sealed partial class MirBorrows
     private readonly Dictionary<(StorageRetention Record, MirBody Body, long View, SourceRef Site), (ulong Proven, ulong Undecided)> solved = new();
     private int[] argValues = []; // A Call's operand values by position (Input), the callee operand's at call.Count.
     private int[] argReferents = []; // Beside argValues: each input's referent (MirBorrows.Values' Referent), formed at its first Value-less read, or Unread.
-    private bool limit; // Whether the replay's Call at the location made an undecided store (R4-M147), read and reset by Check.
+    private bool limit; // Whether the replay's Call at the location has a record's input past the mask (R4-M154), read and reset by Check.
     private bool deep; // Whether that store is undecided past a walk's bound (R4-M153), read and reset by Check.
     private ulong reachedVersion; // The program version whose case Types the entry memo answers.
 
@@ -159,9 +158,7 @@ internal sealed partial class MirBorrows
             ? MirWrites.Named : MirWrites.Through;
         this.Referents(this.argValues[position], root);
 
-        var (limited, deepHolder) = stored ? default : this.Writes(state, call, position, written);
-        this.limit |= limited && this.replaying;
-        this.deep |= deepHolder && this.replaying;
+        this.deep |= !stored && this.Writes(state, call, position, written) && this.replaying;
         this.Deliver(state, call, written, referent, this.argValues[position]);
     }
 

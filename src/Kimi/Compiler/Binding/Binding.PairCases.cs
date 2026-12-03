@@ -191,7 +191,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if ((admitted & ~SemanticsMask.Borrow) == 0)
+        if (!PairBinder.MixesBorrow(admitted))
         {
             return 0;
         }
@@ -378,6 +378,22 @@ public sealed partial class Binding
                 binders.Insert(at, new(symbol, this.AdmittedSemantics(whole, scope)));
                 count++;
             }
+        }
+    }
+
+    // The case with every pair binder in scope of `entry` a borrow, one bit per binder in PairBinders' order (every bit from 64 on): a
+    // Condition of `entry`'s numbering is within it, and its complement in it is a case's borrows.
+    internal ulong PairBinderMask(Koto entry)
+    {
+        var binders = this.RentBinders();
+        try
+        {
+            this.PairBinders(entry, binders);
+            return binders.Count >= 64 ? ulong.MaxValue : (1UL << binders.Count) - 1;
+        }
+        finally
+        {
+            this.ReturnBinders(binders);
         }
     }
 

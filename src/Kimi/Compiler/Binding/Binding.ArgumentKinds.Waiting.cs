@@ -142,8 +142,9 @@ public sealed partial class Binding
     }
 
     // SPEC 10.5.1, 10.5.2-10.5.4 (D4; owner decision 2026-10-18): whether a waiting callable fixes its slot F with no expectation from
-    // outside its callee. It does when it needs no S: a function reference that does not need S (SPEC 10.5.3), or an anonymous function
-    // whose header writes every parameter Type and its result Type; or when F's Callable Constraint gives S, the callee's own (SPEC
+    // outside its callee. It does when it needs no S: an anonymous function whose header writes every parameter Type and its result
+    // Type (a waiting reference needs S: its producers record one only then, NeedsCallSignature, SPEC 10.5.3); or when F's Callable
+    // Constraint gives S, the callee's own (SPEC
     // 10.5.2). Otherwise the outer expectation is what can fix F, so a nested callee whose result holds it waits for that expectation.
     private bool FixesWithoutExpectation(Koto callable, BoundType slot, Koto binder)
     {
@@ -154,7 +155,7 @@ public sealed partial class Binding
 
         if (KotoHelper.UnwrapParentheses(callable) is not FunctionKoto closure)
         {
-            return this.IndependentFunctionItem(callable, callable.BoundSymbol) is not null;
+            return false;
         }
 
         for (var i = 0; i < closure.Parameters.Count; i++)

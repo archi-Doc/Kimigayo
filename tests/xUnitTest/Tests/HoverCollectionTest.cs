@@ -121,12 +121,16 @@ public sealed class HoverCollectionTest : IDisposable
         Assert.Equal(original, JsonSerializer.Serialize(checkedOutput));
     }
 
+    // SPEC 23.4 (DECISIONS R9-M12, PLAN G1717): a projection is given no token, so an OperationCanceledException in it is its optional
+    // failure, as any other exception but a pending input, which propagates. Fail-before: the exception passed by its type.
     [Fact]
-    public void ProjectionDoesNotSwallowCancellationOrPendingInputs()
+    public void AProjectionsOperationCanceledExceptionIsItsFailure()
     {
-        Assert.Throws<OperationCanceledException>(() => CheckService.TryCreateHover(0, static _ => throw new OperationCanceledException(), out _));
+        var exception = new OperationCanceledException();
+        Assert.Null(CheckService.TryCreateHover(exception, static x => throw x, out var fault));
+        Assert.Equal(exception.Message, fault);
         Assert.Throws<PendingInputException>(() => CheckService.TryCreateHover(0, static _ => throw new PendingInputException("changed.kimi"), out _));
-        Assert.False(Compilation.OptionalHoverFailure(new OperationCanceledException()));
+        Assert.True(Compilation.OptionalHoverFailure(exception));
         Assert.False(Compilation.OptionalHoverFailure(new PendingInputException("changed.kimi")));
     }
 

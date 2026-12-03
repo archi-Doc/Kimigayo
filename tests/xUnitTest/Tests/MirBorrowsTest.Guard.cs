@@ -9,8 +9,8 @@ namespace XunitTest;
 
 /// <summary>A5's per-part guard (SPEC 15.6.4, 5.7 Calls, 15.3.5; docs/dev/DECISIONS.md R4-M147): a call writes past a holder only where a
 /// part of it may be an exclusive reference to storage that may hold a Loan, a struct's or enum's Type argument giving Loan facts only and
-/// each stored raw layer read by its step on the instance holding it; a store past a holder the guard leaves undecided (MirWrites.Limit)
-/// is the located Unsupported_Kd at its call.</summary>
+/// an owning raw layer's content read on the instance holding it; from raw C A3b no other raw layer carries a Loan (SPEC 15.6, S2-h13),
+/// so no store is left undecided by a raw layer (MirWrites.Limit and its located Unsupported_Kd went).</summary>
 public sealed partial class MirBorrowsTest
 {
     // A3's listed loss P13, decided per part (DECISIONS R4-M147, which removed R4-M73's body hold): a generic loop over a local Array<T>,
@@ -947,7 +947,7 @@ public sealed partial class MirBorrowsTest
     // parameter's Deref has no write authority (SPEC 5.2.1 condition 3, 15.6.4 item 1; DECISIONS R4-M249, G415-N3 P1): the parameter's
     // slot reaches E for reads only, so tiedShRefOk is valid (PLAN G419's false error before P1); its `uniq/` twin tiedUniqRefBad erred
     // at `y = 5` and S's end until raw C A3a, which removes its `y = 5` (S1-h18, S2-h5); its S record is V at A3a's text (a raw pointer
-    // reaches no such storage, S2-h31, and a raw layer adds no reach, S2-h20) and stays until A3b (ST-2's E clause).
+    // reaches no such storage, S2-h31, and a raw layer adds no reach, S2-h20) and stayed until A3b (ST-2's E clause), which removes it.
     // Raw C plan B1b (S2-h2, h3, h4): a raw value is no borrow, in an argument or in what may retain it, setQ's raw argument retains
     // nothing, and m's raw layer stating no Origin reaches no storage the body does not own, so tiedOptBad, tiedTupBad and tiedRawBad are
     // valid (S2-h12's `later` is the same shape); their names stay.
@@ -957,7 +957,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tiedRawBad", "r.absorbR(m)", "")] // V (S2-h2, h3, h4), as tiedOptBad
     [InlineData("tiedOk", "", "")]
     [InlineData("tiedShRefOk", "r.absorbR(rr@follow)", "", ", rr: ref/(raw/u8)")]
-    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "S", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S": V at A3a's text (S2-h20, h31); kept until A3b: a raw value read through a parameter still reaches E (ST-2's E clause)
+    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S" went: V (S2-h13: rr@follow, a raw pointer, carries no Loan; S2-h31, h20, h3), FIRST A3b (raw-c ruling 76)
     public void ATiedAbstractValueRetainsARawLayerAnInputHoldsByValue(string name, string absorb, string expected, string parameters = "")
     {
         var c = MirBuildTest.Compile(Tied(name, absorb, parameters));
@@ -1016,7 +1016,13 @@ public sealed partial class MirBorrowsTest
     // fact where the instance has an Origin argument (P1: keepPhantom's `y = 5`, which no part names; its `inspect(w)` errs on dev too).
     // A raw layer stating no Origin that the declaration writes retains nothing, a result or storage holding a value through a raw layer
     // only at an owning raw layer's pointee (S2-h2, S1-h11; B1a removed the write fact, S1-h12 and S1-h16): rawBufDead, and a layer
-    // written in a Type argument of the declaration's own Field or Case payload (nestedDead, optionalDead), are accepted.
+    // written in a Type argument of the declaration's own Field or Case payload (nestedDead, optionalDead), are accepted. Beside a layer the
+    // declaration writes (raw C ruling 38 item 3, A3b design r3.3): beside's `var x = 1` is V (h keeps x's Loan through its Origin slot and
+    // ends before x; the raw layer p retains nothing, S2-h2, S2-h13) and its `z = 5` I (a safe reference's Loan, used by `h.look()`);
+    // loanField's `var y = 1` is V as beside's `var x = 1` (the `Loan<>` Field keeps y's Loan) and its `z = 5` I (a `Loan<>` Loan);
+    // phantomRaw's both are V (15.3.5: a Phantom slot grants no Loan; S2-h2, S2-h13); rawAbove's `z = 5` is V (S2-h2: no storage of `RA<T>`
+    // holds a T outside a non-owning raw layer) and control's (rawBufDead with a later use) V (S2-h2, S1-h16). Each V record went before
+    // A3b's base; the two I records stay.
     [Fact]
     public void AStoredRawLayerIsReadByItsStep()
     {
@@ -1038,6 +1044,33 @@ public sealed partial class MirBorrowsTest
                 var data: raw/u8
                 public init() => self.data = null
                 public func put<T>(self: uniq/Self, value: T) => ()
+                public func look(self: ref/Self) => ()
+            struct Beside {o}
+                var w: ref/i32 during o
+                var p: raw/u8
+                public init(a: ref/i32 during o)
+                    self.w = a
+                    self.p = null
+                public func put(self: uniq/Self, value: ref/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct LW {o}
+                var p: raw/u8
+                let loan: Loan<uniq/i32 during o>
+                public init(anchor: uniq/i32 during o)
+                    self.p = null
+                    self.loan = Loan<uniq/i32 during o>.init(anchor)
+                public func put(self: uniq/Self, value: uniq/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct PH {o}
+                var p: raw/u8
+                public init(a: ref/i32 during o) => self.p = null
+                public func put(self: uniq/Self, value: ref/i32 during o) => ()
+                public func look(self: ref/Self) => ()
+            struct RA<T>
+                var p: raw/T
+                public init() => self.p = null
+                public func put(self: uniq/Self, value: T) => ()
+                public func look(self: ref/Self) => ()
             struct Wrap<E>
                 var value: E
                 public init(value: E) => self.value = value@move
@@ -1093,10 +1126,44 @@ public sealed partial class MirBorrowsTest
                 var h = HoldOpt.init()
                 h.put(z@ref)
                 z = 5
+            func beside()
+                var x = 1
+                var z = 3
+                var h = Beside.init(x@ref)
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func loanField()
+                var y = 1
+                var z = 3
+                var h = LW.init(y@uniq)
+                h.put(z@uniq)
+                z = 5
+                h.look()
+            func phantomRaw()
+                var x = 1
+                var z = 3
+                var h = PH.init(x@ref)
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func rawAbove()
+                var z = 3
+                var h = RA<ref/i32>.init()
+                h.put(z@ref)
+                z = 5
+                h.look()
+            func control()
+                var z = 3
+                var b = RawBuf.init()
+                b.put(z@ref)
+                z = 5
+                b.look()
             """);
         Assert.Equal(
             [
                 "erased: z = 5", "erased: inspect(w1)", "typed: z = 5", "typed: inspect(w1)", "keepPhantom: y = 5", "keepPhantom: inspect(w)",
+                "beside: z = 5", "loanField: z = 5",
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -1971,8 +2038,9 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "looped: k = 2", "mixed: z = 5", "mixed: inspect(v)", "duringShared: h.put(z@ref) Unsupported_Kd", // twoStatic's `var y`, `var w` and `var x` went at B1b (V, S2-h4)
-                "claimUniq: h.put(z@ref) Unsupported_Kd", "regionRaw: h.put(z@ref) Unsupported_Kd",
+                "looped: k = 2", "mixed: z = 5", "mixed: inspect(v)", // twoStatic's `var y`, `var w` and `var x` went at B1b (V, S2-h4)
+                // duringShared's, claimUniq's and regionRaw's located Unsupported_Kd went at A3b: a raw layer carries nothing W must judge
+                // (V by S2-h13, R4-M147's rows, FIRST A3b).
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -2354,7 +2422,8 @@ public sealed partial class MirBorrowsTest
     // Origin fitted straight into a `uniq`-kept slot's layer by FittedIntoHolder, a shared address too (slotUniqSet, Z6's M3a). From raw
     // C A3a a store through a raw pointer keeps nothing and the pointer carries no Loan (SPEC 5, S1-h18; S2-h5), so the typed rows'
     // records went (V, FIRST A3a: fitAssignedTyped's `z = 5` and `inspect(v)`, sharedFollowTyped's `z = 5` and `inspect(w)`, anchored's
-    // `z = 5`); the located Unsupported_Kd rows stay.
+    // `z = 5`); the located Unsupported_Kd rows stayed until A3b, where a raw layer carries no Loan (SPEC 15.6, S2-h13), so the guard
+    // has no undecided raw layer to name and every row is accepted (V, FIRST A3b).
     [Fact]
     public void ANamedLimitKeepsTheLocatedUnsupportedWhereTheStatedOriginDoesNotBoundTheLayer()
     {
@@ -2689,24 +2758,14 @@ public sealed partial class MirBorrowsTest
                 inspect(v)
             """);
         Assert.Equal(
-            [
-                "fitAssigned: h.put(z@ref) Unsupported_Kd", "fitWritten: h.put(z@ref) Unsupported_Kd",
-                "fitWrittenSame: h.put(z@ref) Unsupported_Kd", "fitNarrowed: h.put(z@ref) Unsupported_Kd",
-                "fitField: h.put(z@ref) Unsupported_Kd", "fitThrough: h.put(z@ref) Unsupported_Kd",
-                "sharedFollow: h.put(z@ref) Unsupported_Kd", "sharedImplicit: h.put(z@ref) Unsupported_Kd",
-                "sharedProjection: h.put(z@ref) Unsupported_Kd", "slotUniqKept: h.put(z@ref) Unsupported_Kd",
-                "slotUniqCopied: w.put(z@ref) Unsupported_Kd", "slotCopied: w.put(z@ref) Unsupported_Kd",
-                "slotUniqFromRefKept: hu.put(z@ref) Unsupported_Kd", "slotUniqSet: h.setp(sv@follow@raw@raw/u8) Unsupported_Kd",
-                "slotUniqSet: h.put(z@ref) Unsupported_Kd", "slotUniqChained: h2.put(z@ref) Unsupported_Kd",
-                "slotUniqChainedShared: h2.put(z@ref) Unsupported_Kd", "slotUniqChainedNull: h2.put(z@ref) Unsupported_Kd",
-            ],
+            [], // The 18 located Unsupported_Kd records went at A3b: a raw layer carries nothing W must judge (V by S2-h13, R4-M147's rows, FIRST A3b).
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
     // V16 (DECISIONS R4-M147, R4-M140): after a rebind clears the holding memo, A5's guard walks again over a program whose holders reach
-    // an Exclusive layer's members (an Array's and a Dictionary's exclusive iteration), an Own layer's Type arguments (a Dictionary's
-    // owning iterator), the stored parts of a nested instance and the Limit (an address taken past the shared c, Z6's named limit R6.1),
-    // and allocates nothing.
+    // an iterator's raw layer (an Array's and a Dictionary's exclusive iteration), an Own layer's Type arguments (a Dictionary's owning
+    // iterator), the stored parts of a nested instance and an address taken past the shared c (`limited`, Z6's named limit R6.1 until
+    // raw C A3b), and allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void TheGuardsWalkAllocatesNothingWarm()
@@ -2766,7 +2825,7 @@ public sealed partial class MirBorrowsTest
             c.Binding.Bind(BindingMode.Final);
             stratum.Run(program = c.BuildMir());
         }));
-        Assert.Contains("limited: o.put(z@ref) Unsupported_Kd", Problems(c, program!, [DiagnosticCode.Unsupported_Kd]));
+        Assert.Empty(Problems(c, program!, [DiagnosticCode.Unsupported_Kd])); // `limited`'s located Unsupported_Kd went at A3b (V by S2-h13, R4-M147's row).
     }
 
     // The tied rows' program: `name` over S is Mk (with `parameters` after s), r tied to s absorbing an input, then r's setQ storing w's

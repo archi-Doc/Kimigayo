@@ -381,14 +381,6 @@ public sealed partial class Binding
         {
             this.Fail(use, BindingFailure.Internal);
         }
-
-        // A use whose need no published fact decides leaves the receiver undecided, a located Unsupported_Kd: a call of a foreign import
-        // passed a pointer the environment reaches, until imports state their writes (SPEC 5.2, 7.7.3; DECISIONS R7-Y2); a write through a
-        // body local only some definitions derive from an environment pointer, until a flow fact states which reaches it (R7-Y2c).
-        foreach (var use in effects.Undecided)
-        {
-            this.Fail(use, BindingFailure.Unsupported);
-        }
     }
 
     // The header (SPEC 10.5): each parameter, the result a written annotation or the expectation fixes, the Origin declaration over them,
