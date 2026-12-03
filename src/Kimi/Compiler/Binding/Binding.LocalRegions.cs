@@ -375,7 +375,7 @@ public sealed partial class Binding
         if (origin.Kind != OriginKind.Intersection)
         {
             var region = this.Region(origin);
-            var read = (region is { Value: not null } && ReferenceEquals(region.Body, function)) || OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
+            var read = OwnPublishedValue(region, function) || OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
                 ? (CandidateRegion(origin, region) ? origin : this.RegionValue(origin))
                 : null;
             return read is null || ReferenceEquals(read, origin) ? read : this.CaseRegion(read, function);
@@ -498,6 +498,11 @@ public sealed partial class Binding
     // Whether `origin` is a `var` region of `body` (a reassignable region owner's region; O-422 (a)).
     private static bool OwnVarRegion(BoundOrigin origin, Koto? body)
         => SlotRegion(origin) && IsMutableDeclaration(origin.Binder!) && ReferenceEquals(BodyOwner(origin.Binder!), body);
+
+    // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
+    // ReadValueIn and of CaseRegion.
+    private static bool OwnPublishedValue(LocalRegion? region, Koto? body)
+        => region is { Value: not null } && ReferenceEquals(region.Body, body);
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region slot of a `var` declaration that publishes no value. Any other Origin's value is fixed: a published
@@ -652,7 +657,7 @@ public sealed partial class Binding
         this.OriginProofMetrics?.ValueInRead();
         if (origin.Kind != OriginKind.Intersection)
         {
-            if (this.Region(origin) is { Value: not null } own && ReferenceEquals(own.Body, function))
+            if (OwnPublishedValue(this.Region(origin), function))
             {
                 return this.ValueIn(this.RegionValue(origin)!, function, request);
             }
