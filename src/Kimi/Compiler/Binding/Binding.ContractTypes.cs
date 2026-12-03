@@ -22,17 +22,16 @@ public sealed partial class Binding
     // The images of ContractType's queries (DECISIONS BU-64): one outermost call is a query, its scope, Self, normalize flag,
     // activeRequirementContract and normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type
     // and a length's values continue the query (ContractPart). The set changes only by a push after a part's components are rewritten,
-    // popped before that part returns, and what runs under the push enters ContractType afresh: a nested query (the inner entry), which
-    // can only evict this query's entries, recomputed then (TypeMemo's contract), and continues its Environment and Requirement
-    // substitution frames (ContractQuery), begun below it and ended after it (LIFO). Keyed as the
-    // associated collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry
-    // for its evidence query (evidenceQuery) where its formation made no unkeyed read (unkeyedReads), and any other for its call's query.
-    // A hit on an entry an evidence kept for its call counts as an unkeyed read, as its formation did, so an image formed over it is kept
-    // for its call too (CC-53 B1); the batch's entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's
-    // read (evidenceReads). It keeps the fallback form (EvictingTypeMemo, G309-R): under frames the call's entry and its evidence's could
-    // both hold one key, where one table keeps the last Set; G309-R's C2c moves it to frames, one entry per key and frame with the
-    // evidence's frame read first.
-    private readonly EvictingTypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred)> contractParts = new();
+    // popped before that part returns, and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its
+    // own frame, which continues its Environment and Requirement substitution frames (ContractQuery), begun below it and ended after it
+    // (LIFO). Keyed as the associated collection's batch, without the guard set (R7-C2e2 e2-5b), so a requirement's evidence
+    // (BeginEvidence) keeps an entry in its evidence query's frame (evidenceQuery, the base) where its formation made no unkeyed read
+    // (unkeyedReads), and any other in its call's frame; a read looks in the base first, then in the call's own frame (TypeMemo's base
+    // read). This rests on the table's contract (DECISIONS BU-285), not on equality with a recomputation: the evidence's entry answers
+    // every call of its evidence, and an entry kept for its call answers that call. A hit on an entry an evidence kept for its call
+    // counts as an unkeyed read, as its formation did, so an image formed over it is kept for its call too (CC-53 B1); the batch's
+    // entries likewise (BatchedContractType). A hit on one it kept for itself is that evidence's read (evidenceReads).
+    private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize, BindingSymbol? Contract), (BoundType Image, ResolutionHops? Hops, Completion Completion, bool Deferred)> contractParts = new();
 
     // SPEC 8.6.3 (R7-C2e2 e2-5b, design R3.1.1): the query of contractParts the innermost requirement's evidence began (BeginEvidence),
     // spanning every ContractType call until EndEvidence; 0 where none is open, a formation read (BeginFormation) included. Written only
