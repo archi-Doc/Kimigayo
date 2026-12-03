@@ -111,10 +111,11 @@ public sealed partial class Binding
 
             exclusiveAvailable = this.ConformsHere(core, uniq, scope, source);
         }
-        else if (core.Kind == BoundTypeKind.Parameter && this.PremiseRefines(core, indexable, scope))
+        else if (core.IsAbstractType && this.PremiseRefines(core, indexable, scope))
         {
-            // SPEC 4.7.1, 8.4, 8.3.2: a constrained Type parameter indexes through its Indexable row; the synthesized call
-            // resolves to the requirement, and the instance supplies the conforming Type's implementation.
+            // SPEC 4.7.1, 8.4, 8.3.2: an abstract Type (SPEC 8.2.3: a Type parameter, a pair target, a Contract's Self or an unresolved
+            // projection) indexes through its Indexable premise; the synthesized call resolves to the requirement, and the instance
+            // supplies the conforming Type's implementation.
             exclusiveAvailable = this.Library.UniqIndexable is { } uniqIndexable && this.PremiseRefines(core, uniqIndexable, scope);
         }
         else

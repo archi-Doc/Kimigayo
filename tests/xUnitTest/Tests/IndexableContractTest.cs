@@ -151,6 +151,17 @@ public class IndexableContractTest
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/U.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref/S.Element during items\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref/S.Element during items\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd InvalidConstraint_Kd InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
+    // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
+    // role record, 8.1.1).
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is owner\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = r.index(0)\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    T is Indexable<isize>\n    let y = value[0]@ref\n    ()", "")]
+    [InlineData("contract Src\n    associate Item\nfunc h<U>(r: ref/U.(Src).Item) -> ()\n    U is Src\n    U.(Src).Item is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func k<T>(r: ref/T) -> ()\n    T is Indexable<isize>\n    let y = r[0]@ref\n    ()", "")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    s is ref or uniq\n    let y = r[0]@ref\n    ()", "NotIndexable_Kd")]
+    [InlineData("func g<s/T>(value: s/T, r: ref/T) -> ()\n    let y = r[0]@ref\n    ()", "NotIndexable_Kd UnprovenConstraint_Kd")]
     public void ATypeParameterIndexesThroughEveryRowItsPremisesSupply(string source, string codes)
     {
         var c = MinimalEmissionTest.Check(source + "\n()");
