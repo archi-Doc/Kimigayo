@@ -1844,8 +1844,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // every point, so a call's store reaches the holders of its argument's route with every Loan it stores, the route's own included;
     // rustc accepts each of these, and SPEC's letter rejects them (no loss; PLAN's G148-X precision candidate would recover the first
     // three). Each is a Language problem: a self-row returning a route's own Loan to its holder, read twice (twoLayersRead,
-    // acrossLayersRead); and through an iterator, whose stored raw layer steps Exclusive and passes the guard through its members' referents
-    // (R4-M147), an exclusive iteration over a local collection of shared references, then reads (iterated), or over exclusive elements,
+    // acrossLayersRead); and through an iterator, whose stored raw layer states an Origin (`raw/E during source`, read by the stated-layer
+    // route until L1b), an exclusive iteration over a local collection of shared references, then reads (iterated), or over exclusive elements,
     // then a shared one (exclusiveElements, MemberThroughLayersTest's program; the iterator's stores land in b, an exposed holder, and
     // the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6, where R4-M116 PQ-2's untracked rule carried
     // them to E), and an

@@ -9,8 +9,8 @@ namespace XunitTest;
 
 /// <summary>A5's per-part guard (SPEC 15.6.4, 5.7 Calls, 15.3.5; docs/dev/DECISIONS.md R4-M147): a call writes past a holder only where a
 /// part of it may be an exclusive reference to storage that may hold a Loan, a struct's or enum's Type argument giving Loan facts only and
-/// each stored raw layer read by its step on the instance holding it; a store past a holder the guard leaves undecided (MirWrites.Limit)
-/// is the located Unsupported_Kd at its call.</summary>
+/// an owning raw layer's content read on the instance holding it; from raw C A3b no other raw layer carries a Loan (SPEC 15.6, S2-h13),
+/// so no store is left undecided by a raw layer (MirWrites.Limit and its located Unsupported_Kd went).</summary>
 public sealed partial class MirBorrowsTest
 {
     // A3's listed loss P13, decided per part (DECISIONS R4-M147, which removed R4-M73's body hold): a generic loop over a local Array<T>,
@@ -2763,9 +2763,9 @@ public sealed partial class MirBorrowsTest
     }
 
     // V16 (DECISIONS R4-M147, R4-M140): after a rebind clears the holding memo, A5's guard walks again over a program whose holders reach
-    // an Exclusive layer's members (an Array's and a Dictionary's exclusive iteration), an Own layer's Type arguments (a Dictionary's
-    // owning iterator), the stored parts of a nested instance and the Limit (an address taken past the shared c, Z6's named limit R6.1),
-    // and allocates nothing.
+    // an iterator's raw layer (an Array's and a Dictionary's exclusive iteration), an Own layer's Type arguments (a Dictionary's owning
+    // iterator), the stored parts of a nested instance and an address taken past the shared c (`limited`, Z6's named limit R6.1 until
+    // raw C A3b), and allocates nothing.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void TheGuardsWalkAllocatesNothingWarm()
