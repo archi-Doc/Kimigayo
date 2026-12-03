@@ -115,11 +115,11 @@ public sealed partial class Binding
     // SPEC 15.2.3, 15.3.6, 8.3.3 (DECISIONS: G572 U2a, R7-O2 A1+A2): whether a call's open region of the judgment's body (a region with no
     // slot value: J2's waited regions, BU-136's), in `origin` or a meet's operand, is `static`, the oracle's reading of it through its sources
     // (UniversalRelations.Outlives, SourcesOutlive), once its bounds are complete (RegionBounded: its body is bound, or its call completed
-    // it, R1-a); a region slot is read through ValueIn alone (its
+    // it, R1-a); a region variable, a region slot or a local input (IsOpenStandIn false; PLAN G1756), is read through ValueIn alone (its
     // candidate in a body that reads it so; a region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function)
     {
-        if (RegionOperand(origin) is not { Binder: { } binder } region || SlotRegion(region) || !ReferenceEquals(BodyOwner(binder), function) ||
+        if (RegionOperand(origin) is not { Binder: { } binder } region || !region.IsOpenStandIn || !ReferenceEquals(BodyOwner(binder), function) ||
             !this.RegionBounded(region))
         {
             return false;

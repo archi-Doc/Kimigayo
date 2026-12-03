@@ -13,6 +13,11 @@ namespace Kimi.Compiler;
 // recorded to outlive (RecordRegionTarget), their finite sources (LocalRegionSources) and the value that brought a source in
 // (LocalRegionSourceUse), and the relations judged through those sources (RegionContains, JudgeLocalRegion). A row is read through one
 // find (Region) and written through one create (WrittenRegion); whether a bound is recorded on it is one read (HasRecordedBound).
+// A local input (BoundOrigin.IsLocalInput: SPEC 15.3.4's body inference variable in a local's initialized Type or an anonymous function's
+// parameter) is a region variable as a slot is (RegionVariable; PLAN G1756 B): its row is its variance in its declaration's Type, written
+// where the Type is bound (LocalInputRows), it records lower bounds, its body is the one that formed it (RegionBody; a literal's parameter's
+// is the literal's evaluating body), and it takes RegionValue's `var` path; its Type occurrence stays its proof site (VarCandidate,
+// LowerEnds and EveryCase read the premises and pair binders visible there, its declaring body's).
 // The rows are a pass part's (PassPart.Regions; DECISIONS BU-220's D-9 line): the find reads the library layer's part first, then the
 // running pass's, and a new row goes into the running pass's. The Types that carry the regions are Binding.LocalRegions.Types.cs's.
 // Output (PLAN G492-a (ii); R7-O2 A1, A4-L): a `let` local's region has a value, the Origin its declaration fixes for the slot
@@ -409,16 +414,17 @@ public sealed partial class Binding
     // reading cycle (SPEC 15.3.6; the owner's O-544 (b), as a `let` region's in FixWaiting). The run reads the region's outlives cycle
     // (OutlivesCycles), then the reading cycles from it by FixWaiting's pass, whose edges are the bounds UpperBound and LowerEnds read
     // for the pass's request. Each closing set's members are read with every variable of the set waiting: a member reading its lower
-    // bounds takes the strongest present one in each case (LowerEnds), a waiting one read as an unread atom, and none where that names a
-    // member of another variable of the set (C1: no proven lower bound; it reads lower bounds only, so an upper bound naming a member
-    // stays a reading edge); a `var` member whose own-member lower bounds never leave its outlives variable has no value (C2: a cycle of
-    // outlives relations is one variable). A region whose variable waits in a pass, or whose reading reaches one, has no answer yet
-    // (NoAnswerYet). The outermost pass of the case-free request (D1: each member read at its row's every-case request, ReadCase)
-    // stores each member's value for the graph version (the owner's O-426 (a)) with its set's mark (SolutionSet: the set's root where the
-    // set is cyclic). A case request's pass, a pass inside another pass's close, or one on a frozen row of the library layer, which is
-    // read, never written (contract C, PLAN G949 S1-1), stores nothing; its closed variables are ClosedInPass until RegionValue's end
-    // resets them, so the pass admits each once. A pass inside another pass's close answers only for sets that reach no open variable of
-    // the outer pass (the low link); otherwise its root has no answer yet. A case read of a region stored with no mark is its
+    // bounds takes the strongest present one in each case among those that are no member of another variable of the set (LowerEnds;
+    // the owner's O-643 (A)), and none where that strongest is a meet naming one (C1: no proven lower bound; it reads lower bounds only,
+    // so an upper bound naming a member stays a reading edge); a `var` member whose own-member lower bounds never leave its outlives
+    // variable has no value (C2: a cycle of outlives relations is one variable). A region whose variable waits in a pass, or whose
+    // reading reaches one, has no answer yet (NoAnswerYet). The outermost pass of the case-free request (D1: each member read at its
+    // row's every-case request, ReadCase) stores each member's value for the graph version (the owner's O-426 (a)) with its set's mark
+    // (SolutionSet: the set's root where the set is cyclic). A case request's pass, a pass inside another pass's close, or one on a
+    // frozen row of the library layer, which is read, never written (contract C, PLAN G949 S1-1), stores nothing; its closed variables
+    // are ClosedInPass until RegionValue's end resets them, so the pass admits each once. A pass inside another pass's close answers only
+    // for sets that reach no open variable of the outer pass (the low link); otherwise its root has no answer yet. A case read of a
+    // region stored with no mark is its
     // VarCandidate at that case; of a marked one, the pass at that case over the regions of its mark, SPEC's value there because every
     // edge a case request reads is an edge of the case-free pass, so each reading cycle at a case lies inside one stored set; of one with
     // no current mark (frozen, not stored yet, or not stored where the pass cannot store), the pass at that case by reach. A pass costs what it
@@ -497,14 +503,16 @@ public sealed partial class Binding
     private static bool SlotRegion(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
-    // SPEC 15.3.4, 15.3.6: whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue owns: a region
-    // slot (SlotRegion). The one test of the candidate role: OwnVarRegion, CandidateRegion, RecordRegionTarget, LocalRegions.Types' Resolve,
-    // CarriedRegion, CarriedRegions, CarryOrigin and the oracle's Value.
-    private static bool RegionVariable(BoundOrigin origin) => SlotRegion(origin);
+    // SPEC 15.3.4, 15.3.6 (PLAN G1756 B): whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue
+    // owns: a region slot (SlotRegion) or a local input (BoundOrigin.IsLocalInput: a body inference variable of a local's initialized Type or
+    // of an anonymous function's parameter, fixed once). The one test of the candidate role: OwnVarRegion, CandidateRegion,
+    // RecordRegionTarget, LocalRegions.Types' Resolve, CarriedRegion, CarriedRegions, CarryOrigin and the oracle's Value.
+    private static bool RegionVariable(BoundOrigin origin) => origin.IsLocalInput || SlotRegion(origin);
 
     // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
-    // FixDeclaredRegions' `let` one: a reassignable region owner's region (O-422 (a)).
-    private static bool VarRegion(BoundOrigin origin) => IsMutableDeclaration(origin.Binder!);
+    // FixDeclaredRegions' `let` one: a local input (15.3.4 fixes it once, as its candidate; FixDeclaredRegions publishes only a `let`
+    // local's own slots) and a reassignable region owner's region (O-422 (a)).
+    private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
     // ReadValueIn and of CaseRegion.
@@ -512,10 +520,17 @@ public sealed partial class Binding
         => region is { Value: not null } && ReferenceEquals(region.Body, body);
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
-    // case (RegionValue's pass): a region slot of a `var` declaration that publishes no value. Any other Origin's value is fixed: a published
+    // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
     // value, or none. The one test of RegionValue's gate and of CaseRegion.
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => region is { Value: null } && RegionVariable(origin) && VarRegion(origin);
+        => RegionVariable(origin) && VarRegion(origin) && WrittenRow(origin, region) && region.Value is null;
+
+    // Whether a region variable has a row: a local input's is written at its declaration before any reader (LocalInputRows), so a missing
+    // or Unused one is a broken contract (InternalInvariant), never read as a covariant row (ReadsLowerBounds).
+    private static bool WrittenRow(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
+        => origin.IsLocalInput && region is not { Row: not OriginVariance.Unused }
+            ? throw new InvalidOperationException("A local input's row was read before its declaration wrote it (InternalInvariant; PLAN G1756 B).")
+            : region is not null;
 
     // SPEC 15.3.6: whether a row's candidate is its strongest lower bound rather than the meet of its upper bounds: a contravariant row,
     // and an invariant one or one at no position without an upper bound (`bounded` false: OutlivesVariable.Bounded); a covariant row reads
@@ -900,13 +915,14 @@ public sealed partial class Binding
     // `cases` (R2): k is the borrows, and the request's cases are k | s for each s within u, `cases` & the Targets' Conditions (no other
     // bit changes a present set; a Target is present where its Condition is within the borrows). The lower bounds recorded on
     // `variable`'s `region` (VarCandidate) are each read once, as stored with its receivers resolved and a `let` region of `body` as its
-    // value, a waiting one as an unread atom; one naming the region itself, or a meet naming it (a `let` value read back,
-    // PublishRegionValue), holds for any value (SPEC 15.3.6: `a outlives a`, `a outlives (a and b)`), so it is no bound. A case's strongest
-    // is none where it names another variable of the reading cycle (NamesWaiting; FixWaiting: it stays that variable and is no proven
-    // lower bound; the owner's O-544 (b), whose SPEC 15.3.6 sentence has no exception). Returns L_k, the strongest present in case k,
-    // where every case k | s has a strongest; null otherwise. `every` is the candidate in every case k | s: L_k where it is proven to
-    // outlive each case's strongest in that case, else the strongest of case k | u where it is proven to outlive each, L_k included;
-    // null otherwise. With u = 0 this is one StrongestLowerBound over the Targets present in k, and `every` is L_k.
+    // value; one naming the region itself, or a meet naming it (a `let` value read back, PublishRegionValue), holds for any value
+    // (SPEC 15.3.6: `a outlives a`, `a outlives (a and b)`), so it is no bound. A waiting region of another variable of the reading cycle,
+    // as an atom (NamesWaiting), is not compared: it stays that variable, is no proven lower bound and is none of the other lower bounds
+    // a candidate is proven to outlive (SPEC 15.3.6; the owner's O-643 (A)). A case's strongest is none where it is a meet naming such a
+    // member (no value is read through a member; O-544 (b), BU-301). Returns L_k, the strongest present in case k, where every case
+    // k | s has a strongest; null otherwise. `every` is the candidate in every case k | s: L_k where it is proven to outlive each case's
+    // strongest in that case, else the strongest of case k | u where it is proven to outlive each, L_k included; null otherwise. With
+    // u = 0 this is one StrongestLowerBound over the Targets present in k, and `every` is L_k.
     private BoundOrigin? LowerEnds(BoundOrigin variable, LocalRegion region, Koto? body, Koto binder, ulong cases, out BoundOrigin? every)
     {
         every = null;
@@ -924,7 +940,7 @@ public sealed partial class Binding
             for (var i = 0; i < count; i++)
             {
                 var read = this.RegionValueIn(this.ResolveReceiver(this.CompletedOrigin(region.Targets[i].Origin)), body);
-                lowers[i] = NamesRegion(read, variable) ? variable : read;
+                lowers[i] = NamesRegion(read, variable) || (read.Kind != OriginKind.Intersection && this.NamesWaiting(read, variable)) ? variable : read;
                 conditions |= ReferenceEquals(lowers[i], variable) ? 0 : region.Targets[i].Condition;
             }
 
@@ -1145,9 +1161,9 @@ public sealed partial class Binding
     // Whether `atom` is a member of `variable` (UpperBound).
     private bool InVariable(BoundOrigin atom, int variable) => this.regionVariables.TryGetValue(atom, out var entry) && entry == variable;
 
-    // Whether `origin`, an atom or a meet's operand, is a waiting region of another variable than `region`'s (LowerEnds' C1: a cycle of
-    // outlives relations is one variable), any for a `let` region (until the open row on a `let` member's own variable); never `region`
-    // itself, which LowerEnds reads as no bound.
+    // Whether `origin`, an atom or a meet's operand, is a waiting region of another variable than `region`'s (LowerEnds' C1: an atom is
+    // not compared, and a strongest meet naming one is no candidate; a cycle of outlives relations is one variable), any for a `let`
+    // region (until the open row on a `let` member's own variable); never `region` itself, which LowerEnds reads as no bound.
     private bool NamesWaiting(BoundOrigin origin, BoundOrigin region)
     {
         var own = VarRegion(region) ? this.regionVariables[region] : Unvisited; // no entry is Unvisited at a close
@@ -1258,10 +1274,10 @@ public sealed partial class Binding
     // R4-M112). (c) Its waiting regions' outlives cycles are read first (OutlivesCycles from each in turn; its variables then wait).
     // Waiting variables whose candidates read each other, a reading cycle (a strongly connected set over the bounds VarCandidate reads;
     // FixWaiting), are each their own variable, a bound that is another member staying that variable and no proven lower bound (the
-    // owner's O-544 (b)); the sets close sinks first and each set's candidates are read before any is published, so a value names no
-    // region with a value (the invariant above) and the result is the same in every slot order. It is not reentrant: ReadThrough and
-    // Waiting read the per-declaration table (regionVariables) that this call fills and, at its end, removes (EndOutlivesRun), so no
-    // call may start while another declaration's fix runs.
+    // owner's O-544 (b)) and not compared among the other lower bounds (O-643 (A)); the sets close sinks first and each set's candidates
+    // are read before any is published, so a value names no region with a value (the invariant above) and the result is the same in
+    // every slot order. It is not reentrant: ReadThrough and Waiting read the per-declaration table (regionVariables) that this call
+    // fills and, at its end, removes (EndOutlivesRun), so no call may start while another declaration's fix runs.
     private void FixDeclaredRegions(VariableKoto local)
     {
         if (this.originDeclarations.GetValueOrDefault(local) is not { } declaration)
