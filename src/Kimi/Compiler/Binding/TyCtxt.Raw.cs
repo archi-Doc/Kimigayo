@@ -3,20 +3,18 @@
 namespace Kimi.Compiler;
 
 // The raw layers an instance stores, read after Binding over Raw Origins (Binding.RawOrigins.Steps.cs, .Keepers.cs) and Binding's instance
-// storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-39, BU-41, BU-46; R4's constraint 2): the authority such a
-// layer's Origin can keep (StoredStep, which A5's addresses read), the borrows it belongs to (RawMembers, A5's holding walk), the parts a
+// storage (Binding.Storage.cs; SPEC 5.7, 5.2.1 condition 3; DECISIONS BU-24, BU-39, BU-41, BU-46; R4's constraint 2): the borrows such a
+// layer's Origin belongs to (RawMembers, A5's holding walk), the parts a
 // written input holds at its own address (OwnLayers) and the borrows each stated layer there belongs to among a call's inputs
 // (LayerMembers, without a reader until B2 deletes it), a Place's key (PlaceKey) one step along its path (Select, Base) or to the part at its own
 // address (Leading; C-189, C-211), which A5 reads (Select: its Place walk until A3a, MirBorrows.Lent; Leading: W's designation
 // judge until A3b, MirBorrows.Reach's Designates), whether a declaration states a
 // layer without an Origin (RawStated, Binding's), the stored parts through which a walk reaches the instance storing it
-// (StoredParts, retention's), the Type a declaration writes at a stored part's inline positions (WrittenAt, DECISIONS BU-58, A5's
-// addresses), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row), and SPEC 5.2's
-// punnable set (Punnable, its one owner), which A5's pun rule reads.
+// (StoredParts, retention's), whether a Type states Unstated (StatesUnstated), which only a kept part does (MirValidator's Local row),
+// and SPEC 5.2's punnable set (Punnable, its one owner), which PLAN G562's call retention fit is to read.
 internal sealed partial class TyCtxt
 {
     private readonly Dictionary<BoundType, bool> punnable = new(); // Punnable's answer per composite Type, memoized like the interning.
-    private readonly List<Hold> rawForm = []; // Decided's Holdings scratch, a stack.
 
     // SPEC 5.7 Calls, Fits (DECISIONS BU-46): whether a declaration states a raw layer without an Origin: true exactly for a layer a Field,
     // Case payload or base clause writes without `during`, which an instance's kept parts (StoredParts) state as Unstated at any depth
@@ -25,12 +23,12 @@ internal sealed partial class TyCtxt
     // for one stating an Origin. A read of the layer Type; total; allocates nothing.
     internal static bool RawStated(BoundType layer) => layer.RawOrigin?.Kind == OriginKind.Unstated;
 
-    // SPEC 5.2, 4.7.1, 15.1.5 (PLAN G672, G806): whether a part of a raw Place of this Type is itself a raw Place (RawPlaces' rows
-    // exist), so that a Take moves it without state tracking: an `owner` struct's stored Field or base, a Tuple's element, a fixed
+    // SPEC 5.2, 4.7.1, 15.1.5 (PLAN G672, G806): whether a part of a raw Place of this Type is itself a raw Place, so that a Take moves
+    // it without state tracking: an `owner` struct's stored Field or base, a Tuple's element, a fixed
     // array's element at any position, from-end included. An enum's Case payload is none (SPEC 5.2 lists Fields and elements: a payload is
     // reached by matching the enum, which reads it), nor is a Closure's environment, an Array's, view's or Dictionary's element (the
     // referent of `index`/`indexUniq`) or a reference's or handle's part (a referent). The one statement of the rule: Binding's IsRawPlace
-    // walk (PlaceAuthority.Raw), MIR's move paths (MirMoveData.Resolve) per step and RawPlaces' rows. A read of the Type; total; allocates nothing.
+    // walk (PlaceAuthority.Raw) and MIR's move paths (MirMoveData.Resolve) per step. A read of the Type; total; allocates nothing.
     internal static bool RawPart(BoundType? container) => container is { Semantics: Parsing.SemanticsKind.Owner } &&
         (container.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || AdtDef.IsStruct(container));
 
@@ -67,14 +65,6 @@ internal sealed partial class TyCtxt
         }
     }
 
-    // DECISIONS BU-58: the Type the declaration of an instance's part writes at inline positions (as for StoredStep), Binding's one reading
-    // (Binding.WrittenAt), while it is a Tuple, a fixed array or a raw layer (at a raw layer, exactly the layer StoredStep's cap reads); null
-    // at or past any other Type, where no declaration writes the part, and at an enum's []. Monotone from a part's first positions (a
-    // struct's [], a Case's [i]). The facts at and below a stored inline node are a function of its kept Type, this and the instance;
-    // where this is null, every raw layer below steps StepOf of its kept layer (Unstated, Static or Exclusive, never Shared or Own) and
-    // RawMembers appends nothing. Reads the declaration only, O(|positions|), total; allocates nothing.
-    internal static BoundType? WrittenAt(BoundType instance, int part, ReadOnlySpan<int> positions) => Binding.WrittenAt(instance, part, positions, out _);
-
     // SPEC 5.2 Placement, 5.6, 15.7 (C-189): whether the operation contract stores no value through its parameter slot `input`, numbered
     // as Signature numbers it (the catalog's NoStoreRow: `slice` its storage, `initialize` its value, `release` its storage,
     // `transferBytes` its source, `replace` and `exchange` their value); false for every other callee and slot: another function with a
@@ -84,8 +74,8 @@ internal sealed partial class TyCtxt
     // SPEC 5.2 Type-punned access (PLAN G562-a; the set's one owner): whether a Type is punnable: the `owner` Scalars of 3.1 (BoundType.IsScalar,
     // the one definition), raw pointer Types, and Tuples and fixed arrays of punnable Types, an `owner` layer as its component. An abstract
     // part is a binding's (SPEC 8.15.1: every binding, a Scalar of any size among them; PLAN G792), so it is punnable. Any other Type is
-    // not. Readers: A5's pun rule (MirBorrows.PunTypes, whose own fact is how much of a Scalar a punnable Type holds). A function of the
-    // interned Type, each composite one decided once (`punnable`, kept like the interning: a Type's answer never changes); a walk that
+    // not. No reader until PLAN G562's call retention fit, its planned reader (A4 deleted A5's pun rule, DECISIONS R7-M217). A function
+    // of the interned Type, each composite one decided once (`punnable`, kept like the interning: a Type's answer never changes); a walk that
     // ends with the Type (no bound of its own); total; allocates nothing for a Type already decided.
     internal bool Punnable(BoundType type)
     {
@@ -122,43 +112,6 @@ internal sealed partial class TyCtxt
         return answer;
     }
 
-    // SPEC 5.2 (PLAN G806, the owner's O-220 (a)): the raw Places directly within a raw Place of key `at`, appended to `into`; the raw
-    // Place itself is its reader's (the root it holds), and a reader takes "transitively" by reading each row's key again. Rows exactly
-    // where RawPart holds: an `owner` struct's stored Fields, in MIR's numbering, after its base's rows (an inherited Field is a Field of
-    // the struct; the base subobject is none, SPEC 6.2), a Tuple's elements, a fixed array's element (one row for every index: Element,
-    // a grid of the element's stride; whether it has one is the reader's length reading, A5's Sized). Each row's key is Select's
-    // (Leading's for the element), so a part's written Type and holder stay. Lead: at the raw Place's own address where IMPL 21.1 fixes
-    // it there (Leading's one step: a `#Layout("C")` struct's first Field; an element row, whose element 0 is there); every other row is
-    // off: IMPL 21.1.2 leaves a Kimigayo-layout offset open and a C-layout later Field's needs sizes (Layout's), so a verdict resting on
-    // where it lies is the reader's rested located Unsupported_Kd. The answer is one of three classes (O-228 (a), O-231 (a)), read from
-    // Holdings' one form table at the key (Decided): Listed, the rows (RawPart's forms); Empty, no row: an enum (a Case payload is reached by
-    // matching the enum, which reads it), a Closure (its environment) and every form whose Holdings rows hold nothing inline (a
-    // referent, a collection's elements, Type arguments, an erased environment, a Scalar); Undecided, so that no reader counts too few:
-    // an Abstract row (SPEC 8.15.1, 4.4.2: any admitted binding's raw Places, as Punnable's abstract row states it), an unbound part,
-    // an Inline row of any other form (an owner layer, a pair layer's owner case: its target's, not listed here; none reaches it on
-    // dev) and Binding's Limit. Rows are published for RawPart's forms whatever the answer (as Holdings publishes its
-    // entries at a Limit): at Undecided they are the parts Binding's storage states, an unbound part giving none. At Undecided the
-    // reader keeps its own reading (O-231 (a): the pun rule its written parts; A5 its abstract rule or its located Unsupported_Kd),
-    // never "empty". Total, a function of the key; allocates nothing warm.
-    // Must not: list an enum's Case payload or a Closure's environment (Holdings' by-value reading, the holder and written side, keeps
-    // them); read a size, an offset or a length; decide a pun, typed or none (the reader's).
-    // `cases`: the view the key is read in (SPEC 8.15.2; [] for a stated key), as for every key-path member below.
-    internal RawPlacesAnswer RawPlaces(PlaceKey at, ReadOnlySpan<PairCase> cases, List<RawPlace> into) => this.RawPlaces(at, on: true, cases, into);
-
-    // SPEC 5.2.1 condition 3 (design-final §15, R4's conditions; the owner's 「Loan 要求で上限 (推奨)」): the step of a raw layer an instance
-    // stores, the one reader of one: a struct's Field `part`, or an enum's Case `part` whose first position selects the payload's component,
-    // then the inline positions (a Tuple's component, a fixed array's element). Shared when the declaration states the layer with a slot
-    // whose Loan requirement is `ref`, else the kind of its Origin under the instance's substitution, `self` the holding value's own step;
-    // A5 never reads an instance's FieldType or CaseTypes for a raw Origin (they state none) nor substitutes one itself. Cost: one read of
-    // the instance's kept part (StoredParts), allocating nothing when warm. Total over what Binding accepts: an Unbound slot argument gives
-    // Unstated, an erased instance answers with its erased arguments, and a layer a Type argument supplies has the kind of the Origin it
-    // states on the instance it is read on (a pair slot's argument states none, PairBinding, so it reads Unstated; Unstated when a
-    // declaration above states it, RawStated), never the cap: through AdtDef's parts, which state no raw Origin, Unstated; through
-    // StoredParts, the holder's (DECISIONS BU-41). A path that ends at no raw layer is a broken contract.
-    // `cases`: the view the instance is read in (SPEC 8.15.2; [] for a stated one), as for every key-path member.
-    internal HoldStep StoredStep(BoundType instance, int part, ReadOnlySpan<int> positions, ReadOnlySpan<PairCase> cases)
-        => binding.StoredStep(instance, part, positions, cases);
-
     // SPEC 5.7 Origins, Calls (G160-4's (3a); DECISIONS BU-24; PLAN G148 (1), R7 plan Z6): the borrows the Origin of a raw layer a holder
     // stores belongs to, by the key of the Holdings read that met it (the layer, the Type its declaration writes there, the holding
     // instance), appended to `members`, read at one arm by `written`: a layer the declaration writes, within the instance (the keepers of
@@ -168,8 +121,7 @@ internal sealed partial class TyCtxt
     // unanswered (a keeper cycle that changes its Type arguments, a keeper Binding's storage instantiation does not complete, an Origin kind
     // without a row, a raw layer's region slot) and at the named limits of the Origin's limit marks (Binding.LimitMarks), by the one rule
     // of each arm (Binding.LimitsDeclared, Binding.LimitsBinder). False appends no member. The key is the caller's: a `layer` that is no
-    // raw layer answers true with no members, where StoredStep's path query throws; Holdings publishes a Members entry only at a raw
-    // layer, so its reader cannot pass one.
+    // raw layer answers true with no members; Holdings publishes a Members entry only at a raw layer, so its reader cannot pass one.
     internal bool RawMembers(BoundType layer, BoundType? written, BoundType holder, List<RawMember> members)
         => binding.StoredMembers(layer, written, holder, members);
 
@@ -275,10 +227,10 @@ internal sealed partial class TyCtxt
     internal bool SameStructure(BoundType a, BoundType b) => binding.SameStructure(a, b);
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-24, BU-41, BU-46): a struct's or enum's stored parts under its substitution with
-    // the raw Origins it gives, `self` as Holder and Unstated on each raw layer its declaration writes without `during` (RawStated), by the
-    // `part` StoredStep takes (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
+    // the raw Origins it gives, `self` as Holder and Unstated on each raw layer its declaration writes without `during` (RawStated), by
+    // part (a struct's Fields, an enum's Case payload Tuples), its base in `parent`; empty for any other
     // Type. AdtDef's FieldType, CaseTypes and Base are these WithoutRawOrigins, null exactly where they are. A walk reaches through them
-    // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through StoredStep and
+    // the instance that stores a raw layer as the holding value's substitution makes it, and reads that layer only through Holdings and
     // RawMembers on that instance and RawStated on the layer, never its Origin otherwise, so no premise, obligation or row names Holder or
     // Unstated (design-final §13 A2). Binding's one substitution per instance and pass, an instance first reached after Binding
     // substituted on that first read; a warm read allocates nothing.
@@ -298,66 +250,4 @@ internal sealed partial class TyCtxt
     // SPEC 8.15: an instance's stored Types, Binding's one substitution per instance and pass (Binding.Instance): the one entry to them
     // outside Binding, which AdtDef's instance readers and StoredParts read.
     internal AdtDef.InstanceStorage Storage(BoundType instance) => binding.Instance(instance);
-
-    // RawPlaces' whitelist, read from Holdings' one form table (SPEC 3.3.4; Binding.Holdings, its rows at the key; O-228 (a)): a form is
-    // decided where every row is one of: a layer's or a collection's referent, a Type argument, an erased environment (none of them
-    // inline), no row at all (a Scalar, a Range, a Function Item), or an Inline part of a form whose inline parts SPEC 5.2 classifies:
-    // RawPart's (Fields, base, elements: the rows), an enum's Case payloads or a Closure's environment (no raw Place). Every other row
-    // leaves it unknown: Abstract (SPEC 8.15.1: a binding's), a part Binding did not bind, an Inline part of any other form (an owner
-    // layer's or a pair layer's owner case: its target at its own address, not listed here), a Limit.
-    private bool Decided(PlaceKey at, BoundType type)
-    {
-        var inline = RawPart(type) || AdtDef.IsEnum(type) || type.Kind == BoundTypeKind.Closure;
-        var start = this.rawForm.Count;
-        var decided = binding.Holdings(type, at.Written, at.Holder, this.rawForm);
-        for (var i = start; decided && i < this.rawForm.Count; i++)
-        {
-            decided = this.rawForm[i] switch
-            {
-                { Step: HoldStep.Abstract } => false,
-                { Step: HoldStep.Inline } part => inline && part.Part is not null,
-                _ => true,
-            };
-        }
-
-        this.rawForm.RemoveRange(start, this.rawForm.Count - start);
-        return decided;
-    }
-
-    // RawPlaces' rows and answer; `on`: the raw Place is at the address its reader starts from (false for a base's rows).
-    private RawPlacesAnswer RawPlaces(PlaceKey at, bool on, ReadOnlySpan<PairCase> cases, List<RawPlace> into)
-    {
-        if (at.Type is not { } type)
-        {
-            return RawPlacesAnswer.Undecided;
-        }
-
-        var decided = this.Decided(at, type);
-        if (at.Case >= 0 || !RawPart(type))
-        {
-            return decided ? RawPlacesAnswer.Empty : RawPlacesAnswer.Undecided;
-        }
-
-        var answer = decided ? RawPlacesAnswer.Listed : RawPlacesAnswer.Undecided;
-        var lead = this.Leading(at, cases, out var element);
-        if (element)
-        {
-            into.Add(new(lead, on, Element: true));
-            return answer;
-        }
-
-        // A base is a struct, listed unless its own storage is undecided; no base gives none.
-        if (AdtDef.IsStruct(type) && this.Base(at, cases) is { Type: not null } parent && this.RawPlaces(parent, on: false, cases, into) != RawPlacesAnswer.Listed)
-        {
-            answer = RawPlacesAnswer.Undecided;
-        }
-
-        var count = AdtDef.IsStruct(type) ? AdtDef.Count(type) : type.Components.Count;
-        for (var i = 0; i < count; i++)
-        {
-            into.Add(new(binding.Select(at, i, cases), on && i == 0 && lead.Type is not null, Element: false));
-        }
-
-        return answer;
-    }
 }

@@ -13,8 +13,7 @@ namespace Kimi.Compiler;
 // Invariants: total over the Types Binding forms (SPEC 3, 8.1.1, 8.2.3): every form has a row, and a Type with none breaks Binding's
 // formation contract and throws (NoRow, InternalInvariant), never an entry, so Holdings never gives HoldStep.Unsupported (PLAN G147
 // D-940); a function of (type, written, holder) only, so each reader's memo stays sound (R4-M151); O(entries); allocates nothing when
-// warm. A stored raw layer's step is DeclaredStep's, the one function StoredStep's path query reads, so the per-level and per-path
-// answers cannot disagree.
+// warm. A stored raw layer's step is DeclaredStep's, the one statement of a declared layer's cap.
 // Formation premise, the facts the throw rests on, each published by its owner: a `Semantics`, Slice, Array or Dictionary kind has the
 // component count its kind fixes, except a library declaration's own unapplied `symbol.Type` (Indexing), which no value has (SPEC 9.7:
 // BindContainerReference and BindConstructedType apply every written position's arity); a `Semantics` layer's Semantics is built in (a
@@ -30,8 +29,7 @@ namespace Kimi.Compiler;
 
 /// <summary>A held part's path kind and its access (SPEC 15.6.2, 5.2.1 condition 3, 5.7; DECISIONS BU-24, BU-113). The five values
 /// a raw layer takes come first, in the order SignatureStep's join reads; the step of a stored raw layer is an over-approximation that the safe
-/// analyses read and no diagnostic reads (<see cref="Binding.StepOf"/>, <see cref="Binding.StoredStep"/>,
-/// <see cref="Binding.RawStepAt"/>).</summary>
+/// analyses read and no diagnostic reads (<see cref="Binding.StepOf"/>, <see cref="Binding.RawStepAt"/>).</summary>
 internal enum HoldStep : byte
 {
     /// <summary>A raw layer stating no Origin: the pointer reaches what its value carries, storage the layer does not state.</summary>
