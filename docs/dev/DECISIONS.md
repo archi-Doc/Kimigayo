@@ -39870,6 +39870,36 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
       `KimiOptions.Commands` (its contract is its tables, as R9-M28 kept it, and the check guards the action's `args[0]`); the checks
       in `KimiOptions.Read` (not the reader's rule); an options class per command; a throwing check phase; the paths beside the
       reader (they read the invocation directory); folding PLAN G1604 (an acceptance move, Front's).
+  - Amended by PLAN G1760 (R9, Q-1051, 2026-12-04; Major; no separate design review, the implementation review its one review (M's
+    ruling 1); design `artifacts\units\r9-g1760\design.md`; commit ce78e91953): a path word the host cannot make full is the command's
+    Input error (SPEC 23.1.1: Input, never Internal; IMPL 20.3). `Solution.FullPath`, every path word's (the G1624 bullet's list),
+    classifies the host's refusal by `CheckInputSource.IsReadFailure` around `Path.GetFullPath` only (the empty word, on Windows
+    also a word of spaces; a NUL; a word whose full path passes the host's length limit, while a long name in a short path is made full and keeps the host's text at its attribute read): one `CommandInputException`, "Invalid path: '<word>': " and
+    the host's text, beside its ill-formed result's "Invalid path: the invocation directory is not well-formed UTF-16". Before, the
+    failure left `FullPath` and each caller's span decided it: `build --Native`'s pair the command's fault (`CheckFaulted_Kd`),
+    `build --Manifest`, `toolchain verify --Report` and `run`'s executable the toolchain's message (`IsToolchainFailure` lists
+    `ArgumentException`), `--results-dir` `TestOptions.Validate`'s own `IsReadFailure` arm ("Invalid path: --results-dir: ..."),
+    which goes, and an input `ResolveInputPath`'s catch (the host's text alone), which keeps `Resolve`'s attribute reads.
+    `IsReadFailure`'s readers in the rule above gain `FullPath`.
+    - Moves (Q13; no acceptance, exit code, Language error, `Unsupported_Kd` or `InternalInvariant_Kd` moves): `build --Native ""
+      A.kimi` and a tatara line's `build --Native "a<NUL>b.link.json" A.kimi`: one `CheckFaulted_Kd` -> the Input line, exit 1;
+      `build --Manifest ""`, `toolchain verify --Report ""` (no verification runs, before or after) and a tatara line's `run
+      "a<NUL>b.exe"`: the host's text -> "Invalid path: '<word>': " and it, exit 1; `test <lib> --results-dir ""`: "Invalid path:
+      --results-dir: " -> "Invalid path: '': ", 2 (the JSON form's errors entry alike); on Windows a word of spaces and a word whose full path passes the host's limit at every path word, as these; an empty input word (`build ""`, `test ""`,
+      `check --Format json ""`'s `ProjectLoadFailed_Kd` note): the host's text -> the same form. Unchanged: an ill-formed invocation
+      directory, an input word holding a name-set character (R9-M32's record) and a path option's name no file can have (PLAN
+      G1735).
+    - Tests: `SolutionInputTest.APathTheHostCannotMakeFullIsTheCommandsInputError` (the empty word and a NUL; Windows: a word of
+      spaces and a name past the length limit; `FullPath`, and `ResolveInputPath` but for the NUL, which R9-M32's record judges
+      first; fail-first: the host's exception left `FullPath`); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`
+      rows "native pair" (fail-first: `CheckFaulted_Kd`) and "manifest path" (fail-first: the host's text alone); the changed text
+      of `TestProtocolTest.EachResultsDirectoryValueIsMadeFull` and of `ConsoleTests.TestFailsByItsInputItsRunnerOrItsOwnFault`'s
+      three `--results-dir ""` rows (run 20261203-155720-019-unit-m-g1760-failfirst). Mutants: the catch removed; the record without the word; the catch
+      narrowed to `ArgumentException` (the long name's row). Held by reading: `Validate`'s removed arm is unreachable; `--Report`
+      and `run`'s executable take `CommandExecution.Toolchain`'s span as `--Manifest` does.
+    - Rejected: a catch per caller (four copies; the toolchain's list would still read a naming failure); `IsReadFailure` in
+      `Execute`'s Input arm (a type list over the action); an empty value as the reader's invalid option (no path kind, R9-M13,
+      R9-M29); the host's text alone (it names no word); the option's name as a parameter (an input has none).
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -40783,6 +40813,10 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     `version` after any leading dashes, in any case, is a request that runs no command (`KimiOptions.Usage` of the command help's
     next word names, or of every command; `DefaultCommand.VersionLine`)" and its "any other first word, the empty word included, and
     none run the default command on every word"; `DefaultCommand.VersionLine` is gone.
+  - Amended by PLAN G1760 (R9, Q-1051, 2026-12-04; R9-M12's G1760 amendment): the input word's "The host's text still reaches the
+    record, by R9-M12's `IsReadFailure`, for what the set does not decide" reads through `Solution.FullPath` for the host's refusal
+    to make the word full (the empty word, a name past the host's length limit): "Invalid path: '<word>': " and the host's text. An
+    attribute read's failure keeps the host's text alone (`ResolveInputPath`).
 - **R9-M33 A graph's source reads are established by the front end (PLAN G1702)** (Middle, 2026-12-03; Q-1032; Major; under the
   owner's O-635 (A), IMPL 20.1, 20.5 and SPEC 18.4.2, 18.4.3, 23.1.2, 23.2.1, 23.2.2; amends R9-M12's G1010 and G1624 bullets and
   closes R9-M27's known limit)
