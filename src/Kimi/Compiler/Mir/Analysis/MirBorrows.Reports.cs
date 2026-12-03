@@ -29,7 +29,7 @@ internal sealed partial class MirBorrows
         var outcome = found.Outcome(taking);
         if (!outcome.IsDecided)
         {
-            this.Limit(outcome.IsLimit ? this.Subject(at) : this.Declaration(found.Dropped.Via), outcome);
+            this.Limit(this.Declaration(found.Dropped.Via), outcome);
             return;
         }
 

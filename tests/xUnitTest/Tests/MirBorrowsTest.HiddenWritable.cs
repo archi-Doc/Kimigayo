@@ -23,13 +23,11 @@ namespace XunitTest;
 // sentence; 5.7 Authority: HG's `a`, kept by `u: uniq` where it is bound, caps and grants nothing), so the call stores nothing through
 // `h.slot`: gStatedReadOk and bStatedUniqReadOk are valid, x04's class (MirBorrowsTest.RawPositions) through a holder, and rejected
 // on c56616439 (G415-N3 P1; the Front's consent twins). Where the body first gives HG's slot an address taken through a `uniq/`
-// parameter's exclusive path (gStatedWrittenBad: `value@follow@raw`), the call may store child there (5.7 Calls: HG's `a` also
-// belongs to `u: Option<uniq/T during a>`, and T = uniq/i32 admits child), retained as that borrow is, and `v@follow = 5` errs: the I
-// counterpart through a holder. bStatedUniqWrittenOk (HU's slot given `w@follow@raw`) is valid by 5.7 Calls: HU's `a` belongs only to
-// borrows whose Referent i32 admits no child, judged where `a` is bound, never by the slot's actual address. Its record is a known
-// pre-existing over-retention, dev c56616439's too (open issue PLAN G1436): A5 lets the call store through a stated raw layer with an
-// Origin what the slot's pointee admits, not what the Referent Types of that Origin's borrows admit; the record goes when G1436 is
-// fixed, a correction and not a weakening.
+// parameter's exclusive path (gStatedWrittenBad: `value@follow@raw`), or HU's slot `w@follow@raw` (bStatedUniqWrittenOk), the call
+// retains nothing there: HG's and HU's slots are no owning raw layers (S2-h2; 5.7 Calls went at B1a, S1-h16), and the stored pointer
+// carries nothing (SPEC 5, S1-h18; S2-h5). Both are valid and accepted from raw C A3a, which removes the stated layer's lent position
+// that kept `v@follow = 5` (gStatedWrittenBad's record, and bStatedUniqWrittenOk's, PLAN G1436's over-retention). A program that
+// writes a raw layer's Origin other than the owning mark is I by C1b's formation record (S1-h33), C1b's move.
 public sealed partial class MirBorrowsTest
 {
     private static readonly Dictionary<string, string> HiddenWritableRows = new()
@@ -140,9 +138,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("uniqTTOnlyOk", "")]
     [InlineData("uniqTNoneOk", "")]
     [InlineData("refTFnOk", "")]
-    [InlineData("rawVFnBad", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("rawVFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
     [InlineData("rawVNoneOk", "")]
-    [InlineData("rawUniqTFnBad", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("rawUniqTFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
     [InlineData("closFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("closNoneOk", "")]
     [InlineData("byVFnVBad", "ComparisonLoanConflict_Kd v@follow = 5")]
@@ -153,9 +151,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("anyByValueBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("anyUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("gStatedReadOk", "")]
-    [InlineData("gStatedWrittenBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("gStatedWrittenBad", "")] // V from B1a's text (S2-h2, S1-h16; the stated layer holds nothing), kept by the stated layer's lent position until A3a; FIRST raw C A3a; I by C1b's formation record (S1-h33)
     [InlineData("bStatedUniqReadOk", "")]
-    [InlineData("bStatedUniqWrittenOk", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("bStatedUniqWrittenOk", "")] // V (5.7 Calls until B1a; S2-h2): G1436's over-retention record went with the stated layer's lent position, FIRST raw C A3a; I by C1b's formation record (S1-h33)
     [InlineData("anyByValueNoOriginOk", "")]
     [InlineData("anyByValueCopyOk", "")]
     [InlineData("anyRefOriginOk", "")]
@@ -170,7 +168,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("projRawArgCopyOk", "")]
     [InlineData("projPlainArgOk", "")]
     [InlineData("projRawArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("projRawArgRawFnBad", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("projRawArgRawFnBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
     [InlineData("projRawArgCopyFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("projPlainArgFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     public void AWriterOfWhatAPartHidesKeepsTheArgumentThere(string row, string expected)
@@ -252,8 +250,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("rvTupUniqRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvPairOwnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("rvObjUniqBxArcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("rvCallableArcBad2", "ComparisonLoanConflict_Kd y@follow = 5")]
-    [InlineData("rvFnArcRawBad", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("rvCallableArcBad2", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
+    [InlineData("rvFnArcRawBad", "")] // V by S1-h18 (a raw pointer's value carries no Loan and reaches no holder), FIRST raw C A3a (P-h)
     [InlineData("rvCallableRefArcOk2", "")]
     public void AWriterOfAFreshValueOfTheTypeKeepsTheArgumentThere(string row, string expected)
         => Assert.Equal(expected, Records(FreshValueRows[row] + "public func main() => ()\n"));

@@ -56,8 +56,8 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         => WorkScales(output, Sizes(axis), factor);
 
     // Z5-F and Z5-R1 (Z5-F's review N3, Z5-R1's design section 7): A5's work and Loan-set bytes on a chain of n Copies of a borrow of a
-    // layer's enclosing Place, each read through right after it is made, at n = 64, 128, 256, every read placed by its exact lent position
-    // (MirBorrows.Addresses' Place, one Lent per listed row; a whole local's lender kept per view): linear.
+    // layer's enclosing Place, each read through right after it is made, at n = 64, 128, 256 (the read carries its layer only since raw C
+    // A3a): linear.
     [Fact]
     public void PlacedReadsAreLinearInACopyChain()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.LentChain)], 2);
@@ -122,28 +122,21 @@ public class CallableRegionScalingTest(ITestOutputHelper output)
         => WorkScales(output, [.. new[] { 4, 8, 16 }.Select(MirBorrowsTest.NestedStructs)], 5);
 
     // G1301 C (its design section 7; the review's N3): A5's work and Loan-set bytes on n reads, each through a call's result made from a
-    // borrow of b.pair right before it, at n = 64, 128, 256: every read Unplaced in a `tabling` view, carrying its parents rested (one
-    // Rest, memoized per set, and one Union per read). Each read's parents are a one-Loan set, so the row bounds the per-read count; Rest
-    // over a larger set costs O(|parents|) once per distinct set, the order of Indirect's Marked on the exact arm. The chain's n Loans of
-    // b.pair give the work a dense term, so it keeps the factor 5 of the dense rows (measured: 18,319, 35,411, 70,363, a dense n²/32 term;
-    // with the arm's Union dropped, 16,975, 32,723, 64,987, the same excess, so the arm adds exactly 21 work and 16 B per read); the
-    // bytes are linear.
+    // borrow of b.pair right before it, at n = 64, 128, 256 (the read carries its layer only since raw C A3a). The chain's n Loans of
+    // b.pair give the work a dense term, so it keeps the factor 5 of the dense rows; the bytes are linear.
     [Fact]
     public void UnplacedReadsScaleWithTheDenseTerm()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.UnplacedChain)], 5);
 
     // Z5-R2 (its design section 6): A5's work and Loan-set bytes on a chain of n Copies of a layer's enclosing Place through no
-    // dereference, each used right after it is made, at n = 64, 128, 256, each Copy carrying its owner's one own-step entry
-    // (MirBorrows.Addresses' Layer, one row per Place a location uses): the work has a dense term, so it keeps the factor 5 of the dense
-    // rows (measured: 8,870, 16,488, 32,108, about 116 n + n²/64; on dev, a located Unsupported_Kd at each Copy, 7,484, 13,884, 26,684);
-    // the bytes are linear.
+    // dereference, each used right after it is made, at n = 64, 128, 256 (each Copy carries its layer only since raw C A3a): the work has
+    // a dense term, so it keeps the factor 5 of the dense rows; the bytes are linear.
     [Fact]
     public void EnclosingCopiesScaleWithTheDenseTerm()
         => WorkScales(output, [.. new[] { 64, 128, 256 }.Select(MirBorrowsTest.EnclosingCopyChain)], 5);
 
     // Z5-R2 (its design section 6): A5's work and Loan-set bytes on a Field enclosing a layer k Tuples deep, read whole and used through
-    // its k steps, at k = 16, 32, 64: within the per-prefix Owned walk's O(k²) (each prefix's walk and Encloses descent are bounded by the
-    // Type's depth), the base's order.
+    // its k steps, at k = 16, 32, 64: within O(k²), the base's order (the per-prefix own-step walk went with raw C A3a).
     [Fact]
     public void ADeepEnclosingReadIsWithinItsWalk()
         => WorkScales(output, [.. new[] { 16, 32, 64 }.Select(MirBorrowsTest.DeepEnclosingRead)], 4);
