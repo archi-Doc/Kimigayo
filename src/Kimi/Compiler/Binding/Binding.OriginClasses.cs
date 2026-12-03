@@ -210,7 +210,7 @@ public sealed partial class Binding
     // not carried by that name: either stays a fixed Origin with no premise (SPEC 15.3.4). Readers: the view's row 6 Value, StaticOrigin
     // (ValueIn; a Closure's header and body, O-443 (a)) and the walk's admission.
     internal bool CarriedRegion(BoundOrigin region, Parsing.Koto? function)
-        => SlotRegion(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
+        => RegionVariable(region) && function is Parsing.FunctionKoto { IsAnonymous: true, ClosureStorage: { } plan } &&
             (this.formingBody.IsBody ? plan.Carried.Contains(region) && this.AdmittedEntry(this.symbols[function].DeclaringBody, region) : this.CarriedWalk(function).Contains(region));
 
     // The regions the body of `function` carries (CarriedRegions), formed once per Closure per region-graph version (BoundClosure.Walk,
@@ -293,7 +293,7 @@ public sealed partial class Binding
             for (var j = 0; j < (value.Kind == OriginKind.Intersection ? value.Operands.Count : 1); j++)
             {
                 var atom = value.Kind == OriginKind.Intersection ? value.Operands[j] : value;
-                if (SlotRegion(atom) && !carried.Contains(atom))
+                if (RegionVariable(atom) && !carried.Contains(atom))
                 {
                     carried.Add(atom);
                 }

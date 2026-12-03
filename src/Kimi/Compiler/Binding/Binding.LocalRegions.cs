@@ -376,7 +376,7 @@ public sealed partial class Binding
         if (origin.Kind != OriginKind.Intersection)
         {
             var region = this.Region(origin);
-            var read = OwnPublishedValue(region, function) || OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
+            var read = OwnPublishedValue(region, function) || this.OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
                 ? (CandidateRegion(origin, region) ? origin : this.RegionValue(origin))
                 : null;
             return read is null || ReferenceEquals(read, origin) ? read : this.CaseRegion(read, function);
@@ -453,8 +453,8 @@ public sealed partial class Binding
             return (OriginVariance.Covariant, published);
         }
 
-        var (binder, (members, variables)) = (origin.Binder!, this.BeginOutlivesRun());
-        var body = BodyOwner(binder);
+        var (members, variables) = this.BeginOutlivesRun();
+        var body = this.RegionBody(origin);
         try
         {
             this.OutlivesCycles(origin, body);
@@ -492,13 +492,19 @@ public sealed partial class Binding
         }
     }
 
-    // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region.
+    // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region. The owner role (a local's own
+    // slots: FixDeclaredRegions, MarkMerged, MergedElsewhere, OriginClauses' LocalSlot) reads it; the candidate role reads RegionVariable.
     private static bool SlotRegion(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
 
-    // Whether `origin` is a `var` region of `body` (a reassignable region owner's region; O-422 (a)).
-    private static bool OwnVarRegion(BoundOrigin origin, Koto? body)
-        => SlotRegion(origin) && IsMutableDeclaration(origin.Binder!) && ReferenceEquals(BodyOwner(origin.Binder!), body);
+    // SPEC 15.3.4, 15.3.6: whether `origin` is a region variable, a body region that 15.3.6 solves and whose value RegionValue owns: a region
+    // slot (SlotRegion). The one test of the candidate role: OwnVarRegion, CandidateRegion, RecordRegionTarget, LocalRegions.Types' Resolve,
+    // CarriedRegion, CarriedRegions, CarryOrigin and the oracle's Value.
+    private static bool RegionVariable(BoundOrigin origin) => SlotRegion(origin);
+
+    // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
+    // FixDeclaredRegions' `let` one: a reassignable region owner's region (O-422 (a)).
+    private static bool VarRegion(BoundOrigin origin) => IsMutableDeclaration(origin.Binder!);
 
     // SPEC 15.4.4: whether `region`, a row, is a region of `body` that publishes its value, which ValueIn reads in its place. The one test of
     // ReadValueIn and of CaseRegion.
@@ -509,7 +515,7 @@ public sealed partial class Binding
     // case (RegionValue's pass): a region slot of a `var` declaration that publishes no value. Any other Origin's value is fixed: a published
     // value, or none. The one test of RegionValue's gate and of CaseRegion.
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
-        => region is { Value: null } && SlotRegion(origin) && IsMutableDeclaration(origin.Binder!);
+        => region is { Value: null } && RegionVariable(origin) && VarRegion(origin);
 
     // SPEC 15.3.6: whether a row's candidate is its strongest lower bound rather than the meet of its upper bounds: a contravariant row,
     // and an invariant one or one at no position without an upper bound (`bounded` false: OutlivesVariable.Bounded); a covariant row reads
@@ -623,6 +629,16 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 15.3.4: the function whose body owns `origin`, a local region (BoundOrigin.Body, the body that formed it), named as BodyOwner and a
+    // scope's Function name a body: its definition where that is a function, else the function enclosing it (an accessor's body, a Property's
+    // initializer), a module's generated function for its top-level statements.
+    private Koto? RegionBody(BoundOrigin origin)
+        => this.BodyRoot(origin.Body) is { } root ? root as FunctionKoto ?? BodyOwner(root) : null;
+
+    // Whether `origin` is a `var` region of `body` (a region variable on the `var` path; O-422 (a)).
+    private bool OwnVarRegion(BoundOrigin origin, Koto? body)
+        => RegionVariable(origin) && VarRegion(origin) && ReferenceEquals(this.RegionBody(origin), body);
+
     // LocalRegionSources' visit test (r2.4): false iff a reached Condition of `node` is present in `condition`; otherwise `condition`
     // replaces every reached one it lies within (left equal, which the test reads as one), or is added, and the node is expanded again.
     private bool ReachSource(BoundOrigin node, ulong condition)
@@ -663,7 +679,7 @@ public sealed partial class Binding
                 return this.ValueIn(this.RegionValue(origin)!, function, request);
             }
 
-            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function) ? this.RegionValue(origin, request, out _) : null) is { } candidate)
+            if ((this.OwnVarRegion(origin, function) || this.CarriedRegion(origin, function) ? this.RegionValue(origin, request, out _) : null) is { } candidate)
             {
                 return this.ValueIn(candidate, function, request);
             }
@@ -708,7 +724,7 @@ public sealed partial class Binding
     // (R7-O2 A4-L, F's B1).
     private bool RegionBounded(BoundOrigin region)
     {
-        var owner = region.Binder is { } binder ? BodyOwner(binder) : null;
+        var owner = this.RegionBody(region);
         if (!this.formingBody.IsBody || owner is FunctionKoto { IsAnonymous: true, ClosureStorage.Classified: true } || this.CallRegionComplete(region))
         {
             return true;
@@ -750,7 +766,7 @@ public sealed partial class Binding
         }
 
         var outermost = this.waitingSet.Count == 0 && region.Version != FrozenRegion; // Contract C: a frozen library row is never written.
-        var (body, (members, variables)) = (BodyOwner(binder), this.BeginOutlivesRun());
+        var (body, (members, variables)) = (this.RegionBody(origin), this.BeginOutlivesRun());
         var (pass, set, closed, candidates, visits) = (this.waitingPass, this.waitingSet.Count, this.waitingClosed.Count, this.waitingCandidates.Count, this.waitingVisits);
         (BoundOrigin? Value, BoundOrigin? Every) ends = default;
         try
@@ -1116,7 +1132,7 @@ public sealed partial class Binding
     // a cycle's non-contravariant members, so a contravariant region is a variable of its own, an open gap (R7-O2 A4-L; its review's C3
     // twin, a covariant and a contravariant slot in one cycle, is accepted as before A4-L; PLAN G1504).
     private bool ReadThrough(BoundOrigin origin, Koto? body)
-        => OwnVarRegion(origin, body) ? this.RegionBounded(origin)
+        => this.OwnVarRegion(origin, body) ? this.RegionBounded(origin)
             : this.Waiting(origin) && this.Region(origin)!.Row != OriginVariance.Contravariant;
 
     // Whether `origin` is a region a pass is fixing that has no value fixed yet: a `let` region FixDeclaredRegions fixes unvisited or open
@@ -1134,7 +1150,7 @@ public sealed partial class Binding
     // itself, which LowerEnds reads as no bound.
     private bool NamesWaiting(BoundOrigin origin, BoundOrigin region)
     {
-        var own = IsMutableDeclaration(region.Binder!) ? this.regionVariables[region] : Unvisited; // no entry is Unvisited at a close
+        var own = VarRegion(region) ? this.regionVariables[region] : Unvisited; // no entry is Unvisited at a close
         for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
         {
             var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
@@ -1398,7 +1414,7 @@ public sealed partial class Binding
             lowers |= ReadsLowerBounds(this.Region(this.outlivesMembers[m])!.Row, run.Bounded);
         }
 
-        if (run.Count < 2 || !lowers || !IsMutableDeclaration(this.outlivesMembers[run.Start].Binder!))
+        if (run.Count < 2 || !lowers || !VarRegion(this.outlivesMembers[run.Start]))
         {
             return false;
         }
@@ -1478,7 +1494,7 @@ public sealed partial class Binding
         for (var m = run.Start; m < run.Start + run.Count; m++)
         {
             var (member, (candidate, every)) = (this.outlivesMembers[m], this.waitingCandidates[m]);
-            if (IsMutableDeclaration(member.Binder!))
+            if (VarRegion(member))
             {
                 var record = this.Region(member)!;
                 (record.Solution, record.SolutionVersion, record.SolutionSet) = (candidate, this.regionVersion, mark);
@@ -1531,7 +1547,7 @@ public sealed partial class Binding
     // request, and for a case request with the root's current mark (SolutionSet; none where the root has none: by reach).
     private bool Admits(BoundOrigin atom, Koto? body)
     {
-        if (!OwnVarRegion(atom, body) || !this.ReadThrough(atom, body) || this.Region(atom) is not { } record
+        if (!this.OwnVarRegion(atom, body) || !this.ReadThrough(atom, body) || this.Region(atom) is not { } record
             || (this.regionVariables.TryGetValue(atom, out var entry) && this.outlivesVariables[entry].Visit != int.MaxValue))
         {
             return false;
@@ -1625,11 +1641,18 @@ public sealed partial class Binding
         return region;
     }
 
-    // A region slot of `owner`'s Type with its row (SPEC 15.3.6's table: the slot's variance in the local's Type, as RelationWalk composes
-    // it); a slot recorded again at another row is invariant (JoinVariance).
+    // A region slot of `owner`'s Type with its row (RegionRow).
     private BoundOrigin LocalRegionSlot(Koto owner, int slot, OriginVariance row)
     {
         var origin = this.OriginAtom(owner, OriginKind.Inference, slot);
+        this.RegionRow(origin, row);
+        return origin;
+    }
+
+    // A region variable's row (SPEC 15.3.6's table: its variance in its declaration's Type, as RelationWalk composes it), joined with the
+    // row written in the pass so far: a region written again at another row is invariant (JoinVariance).
+    private void RegionRow(BoundOrigin origin, OriginVariance row)
+    {
         var region = this.WrittenRegion(origin);
         var joined = JoinVariance(region.Row, row);
         if (region.Row != joined)
@@ -1637,8 +1660,49 @@ public sealed partial class Binding
             EnsureWritable(region);
             region.Row = joined;
         }
+    }
 
-        return origin;
+    // SPEC 15.3.4, 15.3.5 (PLAN G1756 B): the row of each local input `type` names (BoundOrigin.IsLocalInput: a body inference variable
+    // of a local's initialized Type or of an anonymous function's parameter), written where its declaration binds that Type, in every pass
+    // that binds it (ResetLocalRegions empties the rows), before any bound or reader meets the region: the variance of its occurrences in
+    // `type` (OccurrenceVariance) at `position`, the Type's own position in its declaration (a local's Type covariant, an anonymous
+    // function's parameter contravariant; ComposeVariance). Each distinct part once (DECISIONS BU-19).
+    private void LocalInputRows(BoundType type, OriginVariance position)
+    {
+        var query = this.visitedParts.Begin(this.storageVersion);
+        try
+        {
+            this.LocalInputRows(type, type, position, query);
+        }
+        finally
+        {
+            this.visitedParts.End(query);
+        }
+    }
+
+    private void LocalInputRows(BoundType declared, BoundType type, OriginVariance position, uint query)
+    {
+        if (!type.CarriesAnyOrigin)
+        {
+            return;
+        }
+
+        var parts = this.PartsOf(type);
+        for (var i = -1; i < parts.Origins.Count; i++)
+        {
+            if ((i < 0 ? OwnedOrigin(type) : parts.Origins[i]) is { IsLocalInput: true } input)
+            {
+                this.RegionRow(input, ComposeVariance(position, this.OccurrenceVariance(declared, input, null, this)));
+            }
+        }
+
+        for (var i = 0; i < parts.Types.Count; i++)
+        {
+            if (this.FirstVisit(parts.Types[i], query))
+            {
+                this.LocalInputRows(declared, parts.Types[i], position, query);
+            }
+        }
     }
 
     private void RecordLocalRegionBound(in BindingObligation obligation)
@@ -1702,13 +1766,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.6, 15.6.5: a region slot at the longer end of a bound recorded in `body` has its shorter end as a lower bound
+    // SPEC 15.3.6, 15.6.5: a region variable at the longer end of a bound recorded in `body` has its shorter end as a lower bound
     // (LocalRegion.Targets), a fixed Origin included, which no region row bounds, under the bound's Condition (R1's merge), only where
     // `body` may bound it (BoundableIn, as the upper end): a relation of a nested body over an enclosing region, fixed there, is judged,
     // never a bound. It moves the graph's version, as its value reads it.
     private void RecordRegionTarget(BoundOrigin source, BoundOrigin target, ulong condition, ExecutableBody body)
     {
-        if (SlotRegion(source) && BoundableIn(source, body) && this.WrittenRegion(source) is var region && MergeEntry(region, region.Targets, new(target, condition)))
+        if (RegionVariable(source) && BoundableIn(source, body) && this.WrittenRegion(source) is var region && MergeEntry(region, region.Targets, new(target, condition)))
         {
             this.regionVersion++;
         }

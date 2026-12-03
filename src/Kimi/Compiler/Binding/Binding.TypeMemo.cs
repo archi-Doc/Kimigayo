@@ -49,9 +49,10 @@ public sealed partial class Binding
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole
     // and InferenceTypeInScope, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
-    // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalBorrowType's MarkMerged (one query per opening, begun at its first
-    // part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's Occurrences (a bit per
-    // polarity) and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames above its own (DECISIONS BU-19).
+    // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalInputRows, LocalBorrowType's MarkMerged (one query per opening,
+    // begun at its first part met again), AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's
+    // Occurrences (a bit per polarity) and AddTypeClauseObligations, whose clauses' proofs walk premise environments in frames above its
+    // own (DECISIONS BU-19).
     private readonly TypeMemo<BoundType, byte> visitedParts = new();
 
     // The constructed parts OperandContexts found clear, whose query spans a capability request (R7-C6 a; Binding.ConstraintOperands'

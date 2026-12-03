@@ -345,7 +345,7 @@ public sealed partial class Binding
         // G936's J2), so the value is not read here.
         private BoundOrigin? Value(BoundOrigin origin)
         {
-            if (!SlotRegion(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
+            if (!RegionVariable(origin) || binding.RegionValue(origin, 0).Value is not { } value || binding.FormingCallRegion(value))
             {
                 return null;
             }

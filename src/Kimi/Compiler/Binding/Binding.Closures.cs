@@ -457,6 +457,10 @@ public sealed partial class Binding
 
                 var parameter = this.ParameterSymbol(literal, i);
                 parameter.Type = written.BindingState == BindingState.Unvisited ? this.BindType(written, scope) : written.BoundType;
+                if (parameter.Type is { } type)
+                {
+                    this.LocalInputRows(type, OriginVariance.Contravariant); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
+                }
             }
 
             // The entries before the expected input (F's G230H-11 C-1): each entry's Type reads only its own source, never a parameter.
