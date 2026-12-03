@@ -231,7 +231,8 @@ public partial class Project
     internal string? FilePath { get; private set; }
 
     // The project's input, derived as the summary states: publication writes it into the link manifest, every native build of the pair
-    // names it in its record, and run --no-build runs a build only of this input (PLAN G1256).
+    // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and a unit's fault is located at it, in its
+    // load, its check and a command's results (PLAN G1730).
     internal string? Input => this.FilePath ?? (this.kimiFiles.Count == 1 ? this.kimiFiles.First() : null);
 
     /// <summary>Gets the discovered source files.</summary>
@@ -849,15 +850,16 @@ public partial class Project
             DiagnosticResult result;
             try
             {
-                // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them.
-                result = fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.FilePath) :
-                    fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.FilePath, diagnostics.Finalize(first, last)) :
+                // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them. A fault is at the
+                // unit's input (SPEC 23.2.3, IMPL 20.3.1), as its load's is.
+                result = fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.Input) :
+                    fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.Input, diagnostics.Finalize(first, last)) :
                     diagnostics.Finalize(first, last, rejected);
             }
             catch (DiagnosticContractException ex)
             {
                 // SPEC 23.2.2: a violated contract discards every partial record and reports the fault.
-                result = DiagnosticFaults.Create(ex.Fault, ex, this.FilePath);
+                result = DiagnosticFaults.Create(ex.Fault, ex, this.Input);
             }
 
             this.kimigayo.Render(result, this.Directory);

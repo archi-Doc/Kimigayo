@@ -36,7 +36,7 @@ internal static class CheckService
         }
 
         var context = new CheckContext(inputs, collectHover);
-        var location = project.FilePath;
+        var location = project.Input; // SPEC 23.2.3, IMPL 20.3.1: a unit's fault is at its input, as its load's is (Project.Load).
         project.KimiOptions = new KimiOptions { Target = target, Debug = debug };
         var accepted = false;
         Exception? failure = null;

@@ -46,7 +46,8 @@ internal static class DiagnosticFaults
     /// <summary>Creates the Faulted result's diagnostics, keeping earlier valid records when collection stayed intact.</summary>
     /// <param name="fault">The fault.</param>
     /// <param name="exception">The exception that ended the result; its chain is the bounded Note.</param>
-    /// <param name="location">The project file, or <see langword="null"/>.</param>
+    /// <param name="location">The unit's input (<c>Project.Input</c>: its project file, or an implicit unit's source), or
+    /// <see langword="null"/>.</param>
     /// <param name="kept">The valid records to keep, or <see langword="null"/> to discard every earlier record.</param>
     /// <returns>The diagnostics.</returns>
     internal static DiagnosticResult Create(DiagnosticFault fault, Exception exception, string? location, DiagnosticResult? kept = null)
@@ -59,7 +60,7 @@ internal static class DiagnosticFaults
             source = Array.FindIndex(sources, x => x.Path == location);
             if (source < 0)
             {
-                // SPEC 23.1.2: the project file is consumed before every kept source, so its new entry comes first.
+                // SPEC 23.1.2: the unit's input is consumed before every kept source, so its new entry comes first.
                 source = 0;
                 sources = [new(location, !location.StartsWith(Checking.SourceIdentity.BuiltInPrefix, StringComparison.Ordinal)), .. sources];
                 previous = Array.ConvertAll(previous, static x => x with
