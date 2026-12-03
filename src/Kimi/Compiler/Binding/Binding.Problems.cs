@@ -11,20 +11,20 @@ namespace Kimi.Compiler;
 //   CollectProblems); the adapter's reads of a problem's facts (ReportProblem, Mismatch, LocatedPart, FactOf).
 // - Inputs: a node, its failure and the facts its check read.
 // - Outputs: a problem and its facts in the report; the node's state and failure, through Fail, as its first failure; a node's further
-//   issues, each by its own code and condition. Record is a check's way in, and an Origin record's are RecordOrigin and
-//   RecordResolvedOrigin (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot or
-//   at a Resolved node, a problem beside its node (RecordBeside: a selected input's located limit, PLAN G254c, or an exclusive borrow
-//   of an owning raw layer's Place, SPEC 5.7 J4) or a report's Defect.
-// - Invariants: one way in data: a problem writes the slot, and no slot value becomes a problem's key, code or facts. Not one way in control:
-//   until a family migrates, its sites read the slot to decide whether to record. A node without a failure has no linked problem but one
-//   that sets no slot: a pass's reset empties the report, and inside a pass a failure leaves through ClearFailure or a snapshot that saves
-//   its chain; HirTables.Reset of a try's arms comes before anything binds them (SemanticsIndexed). A problem beside its node is recorded
-//   only where its borrow or operation is final: a located limit and an implicit exclusive borrow at a selected input (JudgeSelectedInput:
-//   judged once per pass, never adapted again at another Type; a candidate trial records nothing), an explicit exclusive borrow at its
-//   conversion's arm head or, for a case adaptation, at its case row, a `uniq` match binding at its position (RecordOwningLayerBorrow). So
-//   it leaves only with the pass's reset or a trial's snapshot, never through ClearFailure. The Final summary publishes a node's problems
-//   that set no slot, those outside Binding.Issues aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and
-//   counts the node as limited (Binding.Check).
+//   issues, each by its own code and condition. Record is a check's way in, and an Origin record's is RecordOrigin
+//   (Binding.CallRelations.Records.cs); a problem that sets no slot is an Origin record beside its node's slot, a problem beside its node
+//   (RecordBeside: a selected input's located limit, PLAN G254c, an exclusive borrow of an owning raw layer's Place, SPEC 5.7 J4, or a
+//   try's failure path, SPEC 17.3) or a report's Defect.
+// - Invariants: one way in data: a problem writes the slot, and no slot value becomes a problem's key, code or facts. Not one way in
+//   control: until a family migrates, its sites read the slot to decide whether to record. A node without a failure has no linked problem
+//   but one that sets no slot: a pass's reset empties the report, and inside a pass a failure leaves through ClearFailure or a snapshot
+//   that saves its chain. A problem beside its node is recorded only where its borrow or operation is final: a located limit and an
+//   implicit exclusive borrow at a selected input (JudgeSelectedInput: judged once per pass, never adapted again at another Type; a
+//   candidate trial records nothing), an explicit exclusive borrow at its conversion's arm head or, for a case adaptation, at its case row,
+//   a `uniq` match binding at its position (RecordOwningLayerBorrow), a try's failure path at the try (Binding.Try: it reads the target's
+//   fixed result or the Target set before the body binds, never the expectation). So it leaves only with the pass's reset or a trial's
+//   snapshot, never through ClearFailure. The Final summary publishes a node's problems that set no slot, those outside Binding.Issues
+//   aside (OutsideIssues: ReportOutsideIssues', an owning-layer borrow's included), and counts the node as limited (Binding.Check).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
 {
@@ -140,7 +140,7 @@ public sealed partial class Binding
             _ => DiagnosticCode.Unsupported_Kd,
         };
 
-        if (failure == BindingFailure.TypeMismatch && (node is TryKoto || node is ReturnKoto { Parent: TryKoto }))
+        if (failure == BindingFailure.TypeMismatch && node is TryKoto)
         {
             code = DiagnosticCode.InvalidTry_Kd;
         }
@@ -153,11 +153,18 @@ public sealed partial class Binding
     }
 
     // A check's problem. Fail sets the state and slot of the node's first failure, and its state write numbers the node, so the subject
-    // numbers nothing new.
+    // numbers nothing new; the slot keeps the condition its record took (KeepSlot), where SlotProblem reads it.
     private BoundType? Record(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts, ushort condition = 0, bool unresolved = false)
     {
+        var first = this.RecordedFailure(node) == BindingFailure.None;
         this.Fail(node, failure, unresolved);
-        this.report.Add(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), condition), facts);
+        var subject = SourceRef.Of(node);
+        this.report.Add(new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), subject, condition), facts);
+        if (first)
+        {
+            this.report.KeepSlot(subject, condition);
+        }
+
         return null;
     }
 
@@ -220,9 +227,12 @@ public sealed partial class Binding
 
     // SPEC 23.1.1, 23.1.2 (PLAN G254c; SPEC 5.7 J4): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published by its subject (CollectIssue; ReportOutsideIssues for an
-    // OutsideIssues row). Its rows: a selected input's located limit (Unsupported, its Span fact) and an owning-layer borrow
-    // (OwningLayerBorrow). At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; an equal record keeps
-    // its first's (DIAGNOSTICS 4.3), so a borrow judged again at one node (another case row of one adaptation) is one record.
+    // OutsideIssues row). Its rows: a selected input's located limit (Unsupported, its Span fact), an owning-layer borrow
+    // (OwningLayerBorrow), a try's failure-path checks (Binding.Try, SPEC 17.3) and an erasure's value-side record at a try's failure value
+    // (RecordErasure). At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement
+    // the node's own failure keeps the condition its record took (BindingReport.Condition numbers it past this one), and SlotProblem reads
+    // it there. An equal record keeps its first's (DIAGNOSTICS 4.3), so a borrow judged again at one node (another case row of one
+    // adaptation) is one record.
     private void RecordBeside(Koto node, BindingFailure failure, ReadOnlySpan<ProblemFact> facts)
     {
         BindingProblem problem = new(this.CodeOf(node, failure), DiagnosticRequirement.Binding(failure), SourceRef.Of(node), 1);
@@ -266,10 +276,10 @@ public sealed partial class Binding
     }
 
     // A valid program has no problem, so it pays this test and no dictionary operation.
-    private (int First, int Last) UnlinkProblems(Koto node)
+    private (int First, int Last, ushort Slot) UnlinkProblems(Koto node)
         => this.report.Count == 0 ? BindingReport.NoChain : this.report.Unlink(SourceRef.Written(node));
 
-    private void RestoreProblems(Koto node, (int First, int Last) chain)
+    private void RestoreProblems(Koto node, (int First, int Last, ushort Slot) chain)
     {
         if (this.report.Count != 0)
         {
@@ -277,10 +287,10 @@ public sealed partial class Binding
         }
     }
 
-    // The problem of the node's slot, the issue's bridge to its facts; -1 without one.
+    // The problem of the node's slot, the issue's bridge to its facts, at the condition its record took (Record); -1 without one.
     [Transitional("R7", Reason = "Finds the slot's issue among a node's problems until the slot's reads and Binding.Issues go (R7-E5).")]
     private int SlotProblem(Koto node)
-        => this.report.Count == 0 ? -1 : this.report.Find(SourceRef.Written(node), DiagnosticRequirement.Binding(this.RecordedFailure(node)), 0);
+        => this.report.Count == 0 ? -1 : this.report.FindSlot(SourceRef.Written(node), DiagnosticRequirement.Binding(this.RecordedFailure(node)));
 
     // DECISIONS BU-126: an Origin record that is not its node's slot problem stays out of Binding.Issues and is published by its own key
     // (ReportOutsideIssues); so does an owning-layer borrow (RecordBeside), which sets no slot and, as the Origin record it replaces (SPEC
@@ -495,7 +505,7 @@ public sealed partial class Binding
                 ReportUndeclaredStorageOrigin(name, storage, store, problem); // SPEC 15.3.2: BindOriginName's record of an undeclared storage name.
                 break;
             case BindingFailure.OriginRelation or BindingFailure.OriginContract:
-                this.ReportOriginRecord(node, store, index, problem); // RecordOrigin's and RecordResolvedOrigin's, by their own keys (B-4).
+                this.ReportOriginRecord(node, store, index, problem); // RecordOrigin's, by their own keys (B-4).
                 break;
             case var _ when this.FactOf(index, ProblemFactKind.Operand) is not null:
                 this.ReportOperatorOperand(node, store, index, problem);

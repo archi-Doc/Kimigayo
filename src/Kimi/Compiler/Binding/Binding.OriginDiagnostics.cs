@@ -356,7 +356,7 @@ public sealed partial class Binding
     private string? OmittedResultNote(Koto node)
     {
         var returned = node as ReturnKoto ?? node.Parent as ReturnKoto;
-        var function = returned is not null ? KotoHelper.ResolveTransferTarget(returned) as FunctionKoto : node.Parent as FunctionKoto;
+        var function = (returned is not null && KotoHelper.TransfersControl(returned, out var target) ? target : node.Parent) as FunctionKoto;
         var syntax = function?.ReturnType;
         while (syntax is ParenthesizedTypeKoto group)
         {

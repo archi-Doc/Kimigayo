@@ -285,8 +285,8 @@ public sealed class MirInitTest
     [Fact]
     public void AMoveNeedsAMovePath()
     {
-        const string Lens = "struct Lens {source}\n    internal let to: uniq/string during source\n    internal let at: raw/string during source\n" +
-            "    internal init(to: uniq/string during source, at: raw/string during source)\n        self.at = at\n        self.to = to\n";
+        const string Lens = "struct Lens {source}\n    internal let to: uniq/string during source\n    internal let at: raw/string\n" +
+            "    internal init(to: uniq/string during source, at: raw/string)\n        self.at = at\n        self.to = to\n";
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f()\n    var arr: [2 of string] = [\"a\", \"b\"]\n    take(arr[0]@move)\n" +
             "    arr[0] = \"c\"\n    let whole = arr@move\n"));
         Assert.Empty(Problems("func take(s: string) => ()\nfunc f(pointer: raw/string)\n    unsafe\n        let first = (*pointer)@move\n" +

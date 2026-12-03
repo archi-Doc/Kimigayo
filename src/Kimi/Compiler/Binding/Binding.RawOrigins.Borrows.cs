@@ -10,10 +10,10 @@ namespace Kimi.Compiler;
 // rulings 18, 19, 66 and 75; DECISIONS BU-243, Z6).
 // - Responsibility: for each Projection or Anchor atom, the Borrows Binding commits with it as their outer Origin (each such operand of a
 //   meet), each as RawMember(-1, referent, exclusive) by BorrowReferent of its Type, equal referents joining their modes, in commit order;
-//   and for any atom, its limit marks (LimitMarks, one value per named limit): Claimed where a published claim's Type states it (5.7 Fits
-//   and claims), SharedAddress where a published address whose authority is shared does (5.2.1 condition 3, 5.4), FittedIntoHolder
-//   where a raw fit's target does, or at an invariant position its value (5.7 under O-498 Q1 (i)), and FittedExclusive where a value
-//   that may write is fitted into a layer stating the atom, also through a region graph row's finite sources (5.7 Authority, Z6 Revision 8).
+//   and for any atom, its limit marks (LimitMarks, one value per named limit): FittedIntoHolder where a raw fit's target states it, or
+//   at an invariant position its value (5.7 under O-498 Q1 (i)), and FittedExclusive where a value that may write is fitted into a
+//   layer stating the atom, also through a region graph row's finite sources (5.7 Authority, Z6 Revision 8). An address states no
+//   Origin (SPEC 5.7, S1-h39), so no mark is an address's.
 // - Inputs: the borrow facts Binding commits (the facts HIR publishes, BU-27's HIR contract), each formed once by its writer, outside
 //   candidate trials and collected fits (FitConjunct's rule; G147 rulings 19, 25, 36, 37): the node's own facts at BindNode's end
 //   (OwnBorrows: its written Borrow, Slice view or object view, its receiver operation, its calls' operations);
@@ -22,11 +22,7 @@ namespace Kimi.Compiler;
 //   (AcquireReferenceBindings, before the guards and bodies), a source call's selected operations by CompleteArguments (before an
 //   awaiting argument), an enum construction's payload operations by CompletePayloads (each at its write, before the payloads after
 //   it), a Closure's written capture entries by FormClosure (before its body); a recorded adaptation by the adaptations
-//   column's setter (AdaptationBorrow); and the conversions the HIR publisher publishes, whose limit marks the publisher forms
-//   (MarkLimits: a claim's Origin, ClaimedOrigin; an address's, where its Place's path, folded once by PlaceAuthority's PathFold, is
-//   reached through shared, SPEC 15.6.2's shared layer anywhere on the path (a Deref through a `ref` or `objref` borrow, a pair layer in
-//   a shared case and a Slice element among them), or passes a conformance selection, SPEC 5.4 and 4.7.1 (a user index, an Array or
-//   Dictionary element: PathPrefix.Conformance)); and the pass's raw fits (Binding.ValueFits.cs' rawFits) and the region graph rows' finite
+//   column's setter (AdaptationBorrow); and the pass's raw fits (Binding.ValueFits.cs' rawFits) and the region graph rows' finite
 //   sources (LocalRegionSources), which the publication's start reads for FittedIntoHolder and FittedExclusive (BeginBorrowPublication).
 // - Outputs: Borrows(atom, members), the atom's entries; AtomMarks(atom), its limit marks (None without a row), the one row read of Z6's
 //   one Marks reader; and RetentionState, the key field of TyCtxt's retention memo: the region and borrow versions until the pass's
@@ -53,10 +49,8 @@ namespace Kimi.Compiler;
 //   always, extras and modes exactly where the publication met no failed node, a difference the internal-invariant form; it compares
 //   no mark.
 // - Rule (SPEC 5.4): an address `P@raw` is no Borrow ("checks like an immediately ending @ref ... and leaves no Loan"): no writer forms
-//   a borrow fact of it, and its shared authority (its path reached through shared, or passing a conformance selection) is the
-//   SharedAddress mark alone. No form is left unmarked after G147 ruling 72; the mark only over-reads a pair layer by its weakest
-//   admitted case (its `uniq` case marked: dev's limit, not a hole). Z6's route (a) removes the mark, and with it that over-read.
-//   (SPEC 5.7, O-498 Q1 (i)) a fitted raw pointer keeps its source's authority: FittedIntoHolder's two sources are the placing fits'
+//   a borrow fact of it, and it states no Origin (SPEC 5.7, S1-h39), so no atom is marked for it. (SPEC 5.7, O-498 Q1 (i)) a fitted
+//   raw pointer keeps its source's authority: FittedIntoHolder's two sources are the placing fits'
 //   raw positions (FitOuterOrigins' pointer arm) and a call's substituted clause relating an input raw layer's Origin to another; a fit
 //   form that places a value without a placing entry is that form's defect, not a case here (G147 ruling 75). The raw fits are
 //   complete when the publication reads them (every placing fit runs while the pass binds, before the publication), so the row is
@@ -104,22 +98,10 @@ public sealed partial class Binding
     {
         None = 0,
 
-        // SPEC 5.7 Fits and claims: a published claim's Type states the atom. An address has no mode, so neither which borrow a claimed
-        // value's Origin is nor whether an address it carries lies in what that Origin covers is bounded (Z6's R2.3, named limit 1).
-        // Removal: per-layer address provenance in A5.
-        Claimed = 1,
-
-        // SPEC 5.2.1 condition 3: a published address `P@raw` whose authority is shared states the atom: P's path is reached through
-        // shared, or passes a conformance selection, through which the address selects `index` (SPEC 5.4, 4.7.1). It has no write
-        // authority, which its members do not show, since an address forms no borrow fact (SPEC 5.4; Z6's R6.1; G147 ruling 72).
-        // Removal: Z6's route (a), A5's W reading condition 3 per address (O-498 Q2 (b)'s removal condition, a later stream Z row).
-        SharedAddress = 2,
-
         // SPEC 5.7 under O-498 Q1 (i): a value whose raw layer states another Origin is fitted into a raw layer stating the atom (a
         // raw fit's target; at an invariant position its value too), so the layer may hold a pointer with that source's authority, which
         // the atom's members do not show. Its sources (Binding.ValueFits.cs' rawFits): the placing fits' raw positions, and a call's
-        // substituted clause relating an input raw layer's Origin to another (G147 ruling 75). It bounds both arms; the address mark
-        // stays at the binder arm (Z6 R7.1.2). Removal: Z6's route (a), the fit's source Origins published and read, so that a fitted
+        // substituted clause relating an input raw layer's Origin to another (G147 ruling 75). It bounds both arms (Z6 R7.1.2). Removal: Z6's route (a), the fit's source Origins published and read, so that a fitted
         // layer is read by the join of its sources' members (O-498 Q2 (b)'s removal condition).
         FittedIntoHolder = 4,
 
@@ -138,12 +120,6 @@ public sealed partial class Binding
 
     // The program part's rows as tests read them (TyCtxtTest), every pass's rows being their own part's.
     internal IEnumerable<KeyValuePair<BoundOrigin, BorrowList>> ProgramBorrows => this.programPart.Borrows;
-
-    // SPEC 5.7 Fits and claims: a claim, `E@(raw/U during o)` in an unsafe context with a case the premises do not prove a fit
-    // (RawClaim Claim or Unproven, CheckPointerClaim's verdict); its stated Origin, null for any other node (the publication's marks
-    // read it).
-    internal static BoundOrigin? ClaimedOrigin(Koto node)
-        => node is ConversionKoto { RawClaim: RawClaim.Claim or RawClaim.Unproven, Right.BoundType.RawOrigin: { } stated } ? stated : null;
 
     // The Borrows of `atom`, appended to `members`; false where the atom has no entry (its reader's limit, never a default). It reads no
     // mark (R6.2): the marks are AtomMarks'.
@@ -365,7 +341,7 @@ public sealed partial class Binding
     // slicing index has no Borrow node; an address's Op is no Borrow, SPEC 5.4), an object upcast's view borrow (ViewBorrow), a Closure's
     // capture entries whose Adjust borrows or Reborrows, a match's Subject borrow and the Pattern bindings whose published Adjust borrows;
     // and its limit marks. The forms after the Borrow node's are disjoint, so one dispatch on the node's form reads each (the publisher's
-    // visit runs this at every node: the sealed forms first, then MatchKoto, the one with a subclass, TryKoto, whose test is the dearest).
+    // visit runs this at every node: the sealed forms first, then MatchKoto).
     private void PublishedNode(Koto node, HirOp op)
     {
         this.publishedFailure |= op == HirOp.Error || node.BindingState is BindingState.Unresolved or BindingState.Invalid;
@@ -385,7 +361,6 @@ public sealed partial class Binding
                     this.RecordEntry(this.publishedBorrows, origin, payload, view.Semantics == SemanticsKind.ObjUniq);
                 }
 
-                this.MarkLimits(conversion);
                 break;
             case FunctionKoto { IsAnonymous: true, ClosureAsCreated: { } closure }:
                 for (var i = 0; i < closure.Captures.Count; i++)
@@ -451,22 +426,6 @@ public sealed partial class Binding
         foreach (ref readonly var argument in call.ArgumentOperations)
         {
             this.PublishedOperation(argument);
-        }
-    }
-
-    // A published conversion's limit mark, one row per named limit (LimitMarks): Claimed, a claim's Origin (ClaimedOrigin);
-    // SharedAddress, an address's whose authority is shared: its Place's path, folded once (PathFold), is reached through shared (SPEC
-    // 15.6.2) or passes a conformance selection, through which the address selects `index` (SPEC 5.4).
-    private void MarkLimits(ConversionKoto conversion)
-    {
-        if (ClaimedOrigin(conversion) is { } claimed)
-        {
-            this.Mark(claimed, LimitMarks.Claimed);
-        }
-        else if (conversion is { ConversionBinding: ConversionBinding.Address, BoundType.RawOrigin: { } address } &&
-            this.PathFold(conversion.Left, []) is { Access: SemanticsKind.Ref } or { Conformance: true })
-        {
-            this.Mark(address, LimitMarks.SharedAddress);
         }
     }
 

@@ -305,11 +305,22 @@ public class Solution
         }
     }
 
-    // A path made full from the invocation directory (IMPL 20.3.1). The words are well-formed (KimiOptions.Read), so an ill-formed
-    // result comes from the invocation directory: the command's Input error (IMPL 20.3).
+    // A path made full from the invocation directory (IMPL 20.3, 20.3.1), every path word's: an input's (Resolve, run's executable)
+    // and each path option's. The host's refusal to make the word full (CheckInputSource.IsReadFailure: the empty word, a NUL, a name
+    // past the host's limit) and an ill-formed result, which only the invocation directory gives (the words are well-formed,
+    // KimiOptions.Read), are the command's Input error (DECISIONS R9-M12); the former names the word, with the host's text.
     internal static string FullPath(string path)
     {
-        var full = Path.GetFullPath(path);
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            throw new CommandInputException($"Invalid path: '{path}': {ex.Message}");
+        }
+
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 

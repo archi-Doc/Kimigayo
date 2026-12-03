@@ -350,7 +350,7 @@ public sealed partial class Binding
             return this.LengthArgumentSymbol(member, scope) is { } length && (length.Member ?? length.Hidden)?.Kind == BindingSymbolKind.Property;
         }
 
-        return name is not null && this.Lookup(name, scope, syntax) is { Kind: BindingSymbolKind.LengthParameter or BindingSymbolKind.Local or BindingSymbolKind.Property or BindingSymbolKind.Parameter };
+        return name is not null && this.Lookup(name, scope, syntax).Symbol is { Kind: BindingSymbolKind.LengthParameter or BindingSymbolKind.Local or BindingSymbolKind.Property or BindingSymbolKind.Parameter };
     }
 
     // A fixed array's length as one expression: its expression, or its constant interned.
@@ -732,7 +732,7 @@ public sealed partial class Binding
     {
         if (syntax is TypeSemanticsKoto { Type: null } name)
         {
-            return this.Lookup(name.Identifier, scope, syntax) is { } symbol ? this.BindReference(syntax, symbol, scope) : null;
+            return this.Lookup(name.Identifier, scope, syntax).Symbol is { } symbol ? this.BindReference(syntax, symbol, scope) : null;
         }
 
         if (syntax is MemberAccessKoto member && member.Right is not IdentifierNameKoto)

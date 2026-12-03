@@ -31,25 +31,33 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build
-    //   --Native, restore's input), an unknown command (the reader's input error: PLAN G1703), run's selection, the toolchain's calls
-    //   (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing executable), restore's
-    //   lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN G1257), a malformed
-    //   solution file and two files nested deeper than the configuration reader reads (the parse of a user's file is the file's
-    //   failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the reader step's usage checks
+    //   (build, build --Native, restore's input count), an unknown command (the reader's input error: PLAN G1703), run's selection,
+    //   the toolchain's calls (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing
+    //   executable), restore's lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN
+    //   G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's file
+    //   is the file's failure), a project file check cannot read (the load's reason, PLAN G1010), and a path word the host cannot
+    //   make full, Solution.FullPath's Input error naming the word (PLAN G1760): build --Native's empty pair after its input loaded
+    //   (fail-before one CheckFaulted_Kd) and an empty --Manifest (fail-before the host's text alone, as the toolchain's message).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
     //   An OperationCanceledException the command's token did not cause (build's project line) is such an exception, not cancellation
     //   (IMPL 20.3: the command's token owns 130; PLAN G1650): fail-before 130 and "Command cancelled.".
+    // - CheckFaulted_Kd, a failed write of a record the command's own result writes (PLAN G1744; DIAGNOSTICS §6): the reader's error
+    //   (an unknown command; lsp's unknown option, before any protocol stream), an Input error's message (a missing input) and the
+    //   fault's record after the selected project's line failed; when the reader step's record fails as well, the fault arm records it
+    //   once more, the reader step running inside the try. Fail-before, each exception left the command.
     // No production seam: the console is the host's.
     [Theory]
     [InlineData("missing input", null, false, "Input not found")]
     [InlineData("no project", null, false, "No solution or project files found")]
     [InlineData("build usage", null, false, "Use kimi build --Manifest <file>")]
     [InlineData("native usage", null, false, "is a native build's own child")]
+    [InlineData("native pair", null, false, "Invalid path: '': ")]
     [InlineData("run selection", null, false, "Run requires exactly one")]
     [InlineData("manifest", null, false, "missing.link.json")]
+    [InlineData("manifest path", null, false, "Invalid path: '': ")]
     [InlineData("no build", null, false, "No built Application is available.")]
     [InlineData("restore output", null, false, "Hello.kimi.lock.json. ")]
     [InlineData("malformed solution", null, false, "Cannot load solution")]
@@ -70,16 +78,27 @@ public sealed class CommandExecutionTest : IDisposable
     [InlineData("check selection", "Project: ", true, null)]
     [InlineData("emit selection", "Project: ", true, null)]
     [InlineData("restore lock line", "Dependency lock", true, null)]
+    [InlineData("unknown command", "Unknown command", true, null)]
+    [InlineData("unknown command, record", "Unknown command", true, null)]
+    [InlineData("missing input", "Input not found", true, null)]
+    [InlineData("selection, record", "Project: ", true, null)]
+    [InlineData("lsp", "Unknown option: ", true, null)]
     public async Task ACommandFailsByItsInputItsToolchainOrItsOwnFault(string origin, string? failingLine, bool faulted, string? message)
     {
         Assert.SkipUnless(origin != "no build" || TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+        var console = new DiagnosticContractTest.DiagnosticConsole();
         Action fail = origin switch
         {
             "selection, unlisted" => () => throw new FormatException("The host's console failed."),
             "selection, not cancelled" => () => throw new OperationCanceledException("The host's console failed."),
+            "selection, record" or "unknown command, record" => () =>
+            {
+                console.LineAction = (nameof(DiagnosticCode.CheckFaulted_Kd), DiagnosticContractTest.DiagnosticConsole.Fail); // The fault's record.
+                DiagnosticContractTest.DiagnosticConsole.Fail();
+            },
             _ => DiagnosticContractTest.DiagnosticConsole.Fail,
         };
-        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, fail) };
+        console.LineAction = failingLine is null ? null : (failingLine, fail);
         var kimigayo = new Kimigayo(console);
         var project = Write(this.directory, "Hello");
         var exit = await this.Execute(origin, kimigayo, project);
@@ -112,10 +131,14 @@ public sealed class CommandExecutionTest : IDisposable
             console.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
-    [Fact]
-    public async Task ACancelledCommandReturns130()
+    // IMPL 20.3: a cancelled command returns 130 and says so. A failed write of that line is the command's fault (PLAN G1744): one
+    // CheckFaulted_Kd, and the exit stays 130 (fail-before, the exception left the command).
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Command cancelled.")]
+    public async Task ACancelledCommandReturns130(string? failingLine)
     {
-        var console = new DiagnosticContractTest.DiagnosticConsole();
+        var console = new DiagnosticContractTest.DiagnosticConsole { LineAction = failingLine is null ? null : (failingLine, DiagnosticContractTest.DiagnosticConsole.Fail) };
         var kimigayo = new Kimigayo(console);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -123,7 +146,8 @@ public sealed class CommandExecutionTest : IDisposable
         var exit = Environment.ExitCode;
         Environment.ExitCode = 0;
         Assert.Equal(130, exit);
-        Assert.Contains("Command cancelled.", console.Text, StringComparison.Ordinal);
+        Assert.Equal(failingLine is null, console.Text.Contains("Command cancelled.", StringComparison.Ordinal));
+        Assert.Equal(failingLine is null ? 0 : 1, console.Text.Split(nameof(DiagnosticCode.CheckFaulted_Kd)).Length - 1);
     }
 
     // Kimigayo.RunEnded (Tatara unit SP1) runs once per run attempt, also when no program ran: here the build fails.
@@ -335,6 +359,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "native usage":
                 await build.Execute(["--Native", "app.link.json"], token);
                 break;
+            case "native pair":
+                await build.Execute(["--Native", string.Empty, project], token);
+                break;
             case "run selection":
                 Write(this.directory, "Other");
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", this.directory], token);
@@ -342,6 +369,9 @@ public sealed class CommandExecutionTest : IDisposable
             case "manifest":
             case "toolchain's message":
                 await build.Execute(["--Manifest", Path.Combine(this.directory, "missing.link.json")], token);
+                break;
+            case "manifest path":
+                await build.Execute(["--Manifest", string.Empty], token);
                 break;
             case "no build":
                 await new RunCommand(null!, kimigayo, solution).Execute(["--no-build", project], token);
@@ -376,7 +406,11 @@ public sealed class CommandExecutionTest : IDisposable
 
                 break;
             case "unknown command":
+            case "unknown command, record":
                 await new DefaultCommand(kimigayo).Execute(["bulid"], token);
+                break;
+            case "lsp":
+                await new LspCommand(null!, kimigayo).Execute(["--bogus"], token);
                 break;
             case "restore without input":
                 await new RestoreCommand(kimigayo).Execute([], token);
@@ -622,6 +656,9 @@ public sealed class CommandExecutionTest : IDisposable
         // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
         // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
         // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
+        // A command's usage check (build's --Manifest and --Native forms, restore's one input) is reported beside the invalid options,
+        // over every value (SPEC 23.1.2; DECISIONS R9-M12): a word an unknown option leaves is an input restore counts (the owner's
+        // O-623 (a)), and a repeated --Debug's later true is a Debug option with --Manifest.
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -640,9 +677,11 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check <lib> --Target <win> --Target <win>", 1, "report", "Repeated option: --Target")]
         [InlineData("check <lib> --Debug true --debug false", 1, "report", "Repeated option: --Debug")]
         [InlineData("build <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format")]
-        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug")]
-        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked")]
+        [InlineData("restore <lib> --Format json", 1, "report", "Unknown option: --Format\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --Debug true", 1, "report", "Unknown option: --Debug\nRestore requires one .kimiproj input.")]
+        [InlineData("restore <lib> --locked true", 1, "report", "Unknown option: --locked\nRestore requires one .kimiproj input.")]
+        [InlineData("build --Manifest m.link.json --Debug false --Debug true", 1, "report", "Repeated option: --Debug\nUse kimi build --Manifest <file> without source, project, target, debug or lock options; generation settings come from the manifest.")]
+        [InlineData("build --Native n.link.json --Debug true --bogus", 1, "report", "Unknown option: --bogus\nkimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.")]
         [InlineData("check <lib> --Target --LlvmBin", 1, "report", "Missing value: --Target\n--LlvmBin was removed: Kimi carries its toolchain.")]
         [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
         [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
@@ -970,9 +1009,9 @@ public sealed class CommandExecutionTest : IDisposable
         [Theory]
         [InlineData("project", 2, "No test cases match the selection.", "--list", "--filter", "zzz")]
         [InlineData("identity", 2, "B: Conflicting project identity; configure distinct TestProjectId values: Same", "--list")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--results-dir", "")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--list", "--results-dir", "")]
-        [InlineData("project", 2, "Invalid path: --results-dir: ", "--allow-empty", "--filter", "zzz", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--list", "--results-dir", "")]
+        [InlineData("project", 2, "Invalid path: '': ", "--allow-empty", "--filter", "zzz", "--results-dir", "")]
         [InlineData("unreadable", 2, "Every selected project must load successfully.", "--list")]
         [InlineData("results file", 3, null)]
         [InlineData("Project: ", 2, null, "--list")]
@@ -1313,10 +1352,11 @@ public sealed class CommandExecutionTest : IDisposable
         // is read, on a host whose names hold one: a project or solution file name a selected directory lists is the selection's Input
         // error (check: Blocked, exit 1; test: its errors line, exit 2, where the test identity's normalization faulted); an existing
         // input path is an invalid option by its position; the invocation directory is the selection's Input error, and build --Native's
-        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point); the temporary directory (TMP,
-        // TEMP) is the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes,
-        // except build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1). Files ("|" between two): a .kimiproj
-        // is a library with one passing case, a .kimisln names P.kimiproj.
+        // input and pair made full from it are the command's (IMPL 20.3; O-593 (a)'s third read point), and test's --results-dir made
+        // full from it is collected with test's invalid options (SPEC 23.1.2; DECISIONS R9-M29); the temporary directory (TMP, TEMP) is
+        // the runner's first step (3), before the run directory, so nothing is stored. Each row's twin without <D800> passes, except
+        // build --Native's, which keeps the missing pair's failure ([Failure, ...], exit 1), and test --bogus's, which keeps its unknown
+        // option (exit 2). Files ("|" between two): a .kimiproj is a library with one passing case, a .kimisln names P.kimiproj.
         [Theory]
         [InlineData("check --Format json <root>/P", "P/P<D800>.kimiproj", null, null, 1, "Directory lists a file name that is not well-formed UTF-16: ")]
         [InlineData("check --Format json <root>/P", "P/P.kimiproj", null, null, 0, null)]
@@ -1330,6 +1370,8 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check --Format json", "C/P.kimiproj", "C", null, 0, null)]
         [InlineData("build --Native P.link.json P.kimiproj", "C<D800>/P.kimiproj", "C<D800>", null, 1, "Invalid path: the invocation directory is not well-formed UTF-16")]
         [InlineData("build --Native P.link.json P.kimiproj", "C/P.kimiproj", "C", null, 1, "[\"Failure\",")]
+        [InlineData("test --list --bogus --results-dir R", "C<D800>/P.kimiproj", "C<D800>", null, 2, "Unknown option: --bogus\nInvalid path: the invocation directory is not well-formed UTF-16")]
+        [InlineData("test --list --bogus --results-dir R", "C/P.kimiproj", "C", null, 2, "Unknown option: --bogus")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T<D800>", 3, "Invalid temporary directory: not well-formed UTF-16")]
         [InlineData("test --Format json <root>/P", "P/P.kimiproj", null, "T", 0, null)]
         public async Task HostTextThatIsNotWellFormedFailsWhereItIsRead(string line, string files, string? current, string? temporary, int expected, string? text)

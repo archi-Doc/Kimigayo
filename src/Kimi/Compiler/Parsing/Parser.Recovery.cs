@@ -69,7 +69,8 @@ public static partial class Parser
 
     // A written Type outside its position's grammar, after its record: a Type beside a rejected part (RecoverRejectedPart: a rejected
     // prefix, or a path whose member Name failed); a ContractReference or ContractSelector that is no NamedReference (F.6.2); an
-    // adaptation target's borrow layer with an Origin or its Core's path headed by a bound Container qualifier (13.5.1); a base or
+    // adaptation target's borrow layer with an Origin or its Core's path headed by a bound Container qualifier (13.5.1); a runtime Type
+    // test target's layer or application writing an Origin (13.6.4); a base or
     // Contract parent that is no InheritanceReference (F.6.1, F.6.2). The one recovery of each such position: the Type stays where it was written and is bound, so
     // every independent failure inside it keeps its record (SPEC 23.1.2); the Type is a recovery, so a check that consults it
     // (IsRecoveredType, Binding's prerequisites) rests on the record. A group that is no PathQualifier (ContinuesGroupedType) is no such

@@ -107,8 +107,8 @@ public sealed class BoundMatch
     /// such as the exclusive Reborrow of a bare exclusive borrow value; null when the written Subject value itself is acquired.</summary>
     internal BoundType? SubjectBorrow { get; set; }
 
-    /// <summary>Gets or sets the Type the Subject value was bound at (SPEC 15.1.6): a match's Subject, a try's operand or a for loop's
-    /// iterable as its construct's binding read it, written once by the plan's producer. It differs from the root position's
+    /// <summary>Gets or sets the Type the Subject value was bound at (SPEC 15.1.6): a match's Subject or a for loop's iterable as its
+    /// construct's binding read it, written once by the plan's producer. It differs from the root position's
     /// <see cref="BoundPattern.MatchedType"/>, which an acquired Subject has at the construct's region: it keeps a bare stored reference's
     /// named Origin, and a late rest of the Subject expression leaves it, as a local keeps its Type over a late-rested initializer (the
     /// value is then derived). Null exactly where the Subject failed at binding, whose positions are resting leaves (BU-251).</summary>
@@ -117,14 +117,10 @@ public sealed class BoundMatch
     /// <summary>Gets or sets the Subject mode: the access that the Subject Place grants (SPEC 15.1.6).</summary>
     internal SubjectMode Mode { get; set; }
 
-    /// <summary>Gets a value indicating whether the plan is a try's, whose success binding extracts its payload as a value (SPEC 17.3)
-    /// and is no Pattern binding of SPEC 15.1.6.</summary>
-    internal bool ExtractsValue => this.Syntax is TryKoto;
-
-    /// <summary>Gets the Pattern plan (PatternPlan, plan 5.3) the current pass made for a match or a try, or the Some/None decomposition
+    /// <summary>Gets the Pattern plan (PatternPlan, plan 5.3) the current pass made for a match, or the Some/None decomposition
     /// of a for loop over a user iteration entry, whose positions bind its iteration bindings; null for another node or loop.</summary>
     /// <param name="binding">The reader's Binding, whose pass made the plan.</param>
-    /// <param name="node">The match, try or for loop.</param>
+    /// <param name="node">The match or for loop.</param>
     /// <returns>The plan, or null.</returns>
     internal static BoundMatch? Of(Binding binding, Koto node) => node switch
     {

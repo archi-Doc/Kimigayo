@@ -20,7 +20,7 @@ public class DefaultCommand(Kimigayo kimigayo) : ISimpleCommand
         var request = args.Length == 0 ? "version" : args[0].TrimStart('-'); // kimi alone answers as a version request does.
         var version = request.Equals("version", StringComparison.OrdinalIgnoreCase);
         var help = request.Equals("help", StringComparison.OrdinalIgnoreCase);
-        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, version || help ? [] : args, cancellationToken, (_, _) =>
+        Environment.ExitCode = await CommandExecution.Execute(kimigayo, Name, version || help ? [] : args, cancellationToken, static (_, _) => null, (_, _) =>
         {
             Console.Out.WriteLine(version
                 ? $"Kimi ({Compiler.CompilerRelease.Version}) by archi-Doc"

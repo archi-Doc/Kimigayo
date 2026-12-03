@@ -646,10 +646,6 @@ public sealed partial class Binding
         // on which every later request of the declaration in the run rests (SPEC 8.3.3: reported once). Set by Reach before any read.
         public Koto Use { get; private set; } = null!;
 
-        public ICheckCause? Next => null;
-
-        public ICheckCause? ReentrySite => null;
-
         // Whether the run recorded the limit at Use (Settle), so a node may rest on it (RefuseProof's answer).
         internal bool Recorded => this.recorded == binding.storageVersion;
 

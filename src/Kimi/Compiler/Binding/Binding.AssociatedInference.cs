@@ -11,11 +11,10 @@ public sealed partial class Binding
 
     private readonly List<ProblemFact> inferenceFacts = []; // An inference hole's facts, kept across passes (InferenceFacts).
 
-    // InferredEvidence's tables (DECISIONS BU-19), one query per answer. The (requirement part, formed part) pairs it read, on the fallback
-    // form (EvictingTypeMemo, G309-R): an answer formed inside another (a ContractType of a source) only evicts the outer's entries, which
-    // the outer then reads again, joining a part the image already joined; JoinEvidence is not absorbing (of two unshaped parts it keeps
-    // the right one), so a reread can change the image. G309-R's C2c moves it to frames, each pair read once per answer.
-    private readonly EvictingTypeMemo<(BoundType Required, BoundType Formed), byte> evidencePairs = new();
+    // InferredEvidence's tables (DECISIONS BU-19), one query per answer. The (requirement part, formed part) pairs it read: its contract
+    // (InferredEvidence's, each pair read once per answer), which an answer formed inside another (a ContractType of a source) keeps in its
+    // own frame (DECISIONS BU-285).
+    private readonly TypeMemo<(BoundType Required, BoundType Formed), byte> evidencePairs = new();
 
     // JoinEvidence's joins: an answer is a function of the pair and of the binding's part (`normal`), fixed in an InferredEvidence query,
     // so a kept join is the one recomputing it would give, and an answer formed inside another has its own frame.

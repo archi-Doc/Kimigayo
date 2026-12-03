@@ -566,10 +566,10 @@ public sealed partial class Binding
                     return sequenceType;
                 }
 
-                var memberSymbol = this.Member(member, scope, expected);
+                var memberSymbol = this.Member(member, scope, out var recorded, expected);
                 if (memberSymbol is null)
                 {
-                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member));
+                    return this.FailMissing(member, scope, BindingFailure.MissingName, this.RequirementRead(member), recorded);
                 }
 
                 return memberSymbol.EnumCase is not null ? this.BindEnumConstruction(member, member, this.PublishedTarget(member, memberSymbol, expected), null, scope, expected) : this.BindReference(member, memberSymbol, scope);
@@ -583,6 +583,8 @@ public sealed partial class Binding
                 return this.BindRuntimeTypeTest(test, scope);
             case BinaryKoto binary:
                 return this.BindBinary(binary, scope, expected);
+            case TryKoto attempt:
+                return this.BindTry(attempt, scope);
             case MatchKoto match:
                 return this.BindMatch(match, scope, expected);
             case IfKoto conditional:
@@ -618,33 +620,12 @@ public sealed partial class Binding
             case JumpKoto jump:
                 var target = BindTransferTarget(jump);
                 this.resultContexts.TryGetValue(target ?? jump, out var targetResult);
-                var resultType = targetResult?.Target;
-                if (target is FunctionKoto f)
-                {
-                    resultType = this.symbols.GetValueOrDefault(f)?.Type ?? resultType;
-                }
-                else if (target is PropertyAccessorKoto a)
-                {
-                    resultType = Accessor(a).Result;
-                }
-                else if (target is ForKoto or WhileKoto or DeferredBlockKoto)
-                {
-                    resultType = BoundType.Unit;
-                }
+                var resultType = this.ResultTypeOf(target, targetResult);
 
                 var actual = jump.Expression is { } operand ? this.BindExpected(operand, scope, resultType, (target as FunctionKoto)?.ReturnType) : BoundType.Unit;
-                if (jump.Parent is TryKoto propagation && actual?.Symbol != propagation.Expression.BoundType?.Symbol)
-                {
-                    this.Fail(jump, BindingFailure.TypeMismatch);
-                }
-
                 if (jump is not ContinueKoto)
                 {
-                    if (jump.Parent is not TryKoto)
-                    {
-                        targetResult?.Add(jump.Expression, actual);
-                    }
-
+                    targetResult?.Add(jump.Expression, actual);
                     if (actual is not null && resultType is not null &&
                         !this.FitsValueAt(actual, resultType, node, jump.Expression ?? jump, out var failure))
                     {

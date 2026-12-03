@@ -26,6 +26,8 @@ namespace Kimi.Compiler.Mir;
 //   - a static use and a Field initializer's step (Places, Constructors): the declaration fact, not published Body (Z16), Opaque;
 //   - a jump whose published target row is null (Transfer): lint row 9 or 10 at the jump (BU-101), Opaque, its operand located (none
 //     for a constant);
+//   - a try whose failure path is rejected (Try): its plan's FailureType null (the record of Binding.CheckFailurePath, of the error's
+//     erasure or of the failed written result it rests on, or lint row 9 at the try), Derived over its Subject, a part built already;
 //   - a Field of no stored Type or a receiver of no Type (Field) and an accessor's failed self (Body): the selected slot's, the
 //     receiver's or the self slot's Type is null (PLAN G1073, D-834), or the layer walk ends at a base part its instance does not store
 //     (AdtDef.BaseNotStored, FieldOwner's Index none; PLAN G651 a2), Derived;

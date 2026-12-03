@@ -263,7 +263,7 @@ public sealed partial class MirBorrowsTest
             struct Outer
                 internal var inner: Packet
                 public init() => self.inner = Packet.init()
-            func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) => r@follow.inner.pair@raw
+            func gp(r: ref/Outer) -> raw/(raw/u8, i32) => r@follow.inner.pair@raw
             func prc2()
                 let o = Outer.init()
                 let p = gp(o@ref)
@@ -283,7 +283,7 @@ public sealed partial class MirBorrowsTest
             struct Outer
                 internal var inner: Packet
                 public init() => self.inner = Packet.init()
-            func gp(r: ref/Outer) -> raw/(raw/u8 during r, i32) => r@follow.inner.pair@raw
+            func gp(r: ref/Outer) -> raw/(raw/u8, i32) => r@follow.inner.pair@raw
             func prc2v()
                 let o = Outer.init()
                 let p = gp(o@ref)

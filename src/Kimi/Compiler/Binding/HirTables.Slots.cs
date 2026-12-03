@@ -6,7 +6,7 @@
 // Invariants: a read never gives a node an id and reads a node without one as the default row; a write gives it one (Of, PlanFor). A
 // class-dependent slot (PlanRow's Plan, Second, Mode and Flag) means what its Koto class's map says, so outside HirTables it is read and
 // written only through its accessor and writer here, each holding the slot and PlanFor's `written` rule once. A single-meaning field
-// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust, KeptInput and RawClaim) needs no map and is read as
+// (PlanRow's Formatting, Folded, Adjust, DiscardedType, KeptAdjust and KeptInput) needs no map and is read as
 // `PlanOf(node).Field`.
 // Must not: decide a fact (Binding decides it; a writer stores it), keep a second accessor or writer for one slot, or read a slot by a
 // class its map does not name.
@@ -23,7 +23,7 @@
 // - UnaryKoto, an arithmetic operator: Plan, its BoundArithmetic. InvocationKoto: Plan, its CallPlan; a Case construction: Flag, its
 //   HolderWrite. ArrayLiteralKoto: Plan, its fill length. PropertyKoto: Flag, its HolderWrite.
 // - ForKoto: Mode, its Subject mode; Second, its user protocol entry; Plan, its BoundIteration.
-// - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Flag, whether its Semantics were indexed.
+// - JumpKoto: Plan, its target row. DiscardKoto: Flag, whether it destroys in place. TryKoto: Plan, its TryPlan.
 // - BaseReferenceKoto: Plan, its BoundMemberPath, the base clause its member's lookup starts at (Binding.BindBaseReference).
 
 using System.Runtime.CompilerServices;
@@ -204,6 +204,16 @@ internal partial struct HirTables
     internal static CallPlan? CallStorage(InvocationKoto call) => PlanOf(call).Plan as CallPlan;
 
     internal static void WriteCallStorage(InvocationKoto call, CallPlan? plan) => PlanFor(call, plan is not null).Plan = plan;
+
+    // The construct a jump goes to, its target row (Binding.BindTransferTarget; DECISIONS BU-101): null where the jump is invalid.
+    internal static Koto? JumpTarget(JumpKoto jump) => PlanOf(jump).Plan as Koto;
+
+    internal static void WriteJumpTarget(JumpKoto jump, Koto? target) => PlanFor(jump, target is not null).Plan = target;
+
+    // A try's plan (Binding.BindTry, SPEC 17.3): reused across rebinds, so a warm Bind allocates none.
+    internal static TryPlan? TryPlanOf(TryKoto attempt) => PlanOf(attempt).Plan as TryPlan;
+
+    internal static void WriteTryPlan(TryKoto attempt, TryPlan plan) => PlanFor(attempt, written: true).Plan = plan;
 
     /// <summary>Gets whether an explicit discard destroys its operand's Place in place, transferring nothing (SPEC 14.2.4, 5.2.3): its
     /// operand is a Transfer whose Take OffersTake allowed through its raw branch (Binding.IsRawPlace; Binding.DestroysInPlace),

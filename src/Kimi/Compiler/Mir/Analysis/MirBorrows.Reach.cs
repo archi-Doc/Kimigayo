@@ -55,7 +55,7 @@ internal sealed partial class MirBorrows
     private readonly List<int> chained = []; // A closure's holders to read, each queued once, again where first reached writable (Chain).
     private readonly List<int> parts = []; // The states a closure read, each through rule W's clause, which one n-ary union joins.
     private readonly Dictionary<MirHoldingKey, MirModeDepths> walked = new(); // HoldsLoans' scratch.
-    private readonly List<RawMember> members = []; // Cover's scratch for a stated layer's members (CallRows); HoldsLoans' unread argument.
+    private readonly List<RawMember> members = []; // HoldsLoans' unread argument (C1c P3 removes it with RawMember; DECISIONS R7-M223).
     private readonly List<Hold> holds = []; // HoldsLoans' scratch for the entries it reads.
     // Holding's memo: each case Type's answer for the program version holdingVersion names, keyed with the view's cases of the binders it
     // reads (TyCtxt.CasesOf), both by reference (BoundType's and an array's equality).
@@ -394,8 +394,8 @@ internal sealed partial class MirBorrows
 
     // W's first step (A3 E14) into the targets, each holder once, at a new W walk: the holders S's direct Loans not shared and receiver
     // entries name, and E where S reaches E (ReachesE: Φ_E, or Φ_N and no direct Loan, a shared one counting; SPEC 15.6.4 item 1: never a
-    // holder that only a shared Loan names; DECISIONS R4-M177). A referent store's whole reach (MirBorrows.Calls). Through a stated layer
-    // with covering inputs (PLAN G338), also each one's first step. A set naming nothing (null, or a raw value: SPEC 5) reaches nothing.
+    // holder that only a shared Loan names; DECISIONS R4-M177). A referent store's whole reach (MirBorrows.Calls). A set naming nothing
+    // (null, or a raw value: SPEC 5) reaches nothing.
     // Where the walk's input key lies wholly in the callee's kept binding (`root` Named: the Φ_E rule's site 1, Keep), the first step is
     // route 1, HiddenCarried's named step: the holders S's non-shared direct Loans and receiver entries name, E included, and E where S
     // carries Φ_W.
@@ -410,8 +410,6 @@ internal sealed partial class MirBorrows
         {
             this.FirstStep(set);
         }
-
-        this.CoveredSteps();
     }
 
     // Begins a W walk.
@@ -427,15 +425,6 @@ internal sealed partial class MirBorrows
         this.nodes.Clear();
         this.nodeSeen.Clear();
         this.nodeParts.Clear();
-    }
-
-    // Each covering input's first step (SPEC 5.2.1, 5.7's table: what a stated layer addresses is what its Origin covers; PLAN G338).
-    private void CoveredSteps()
-    {
-        foreach (var input in this.covering)
-        {
-            this.FirstStep(this.argValues[input]);
-        }
     }
 
     // W's first step from one set (Referents): its refs (Refs) but the holders a shared Loan names, each written once (Written).
@@ -469,11 +458,6 @@ internal sealed partial class MirBorrows
         var set = this.argValues[position];
         var input = cases.TypeOf(this.Input(call, position));
         this.Write(set, ViaRoot); // The first step again, by the walk (Referents put its holders in the targets).
-        foreach (var covered in this.covering)
-        {
-            this.Write(this.argValues[covered], ViaRoot);
-        }
-
         var facts = this.punKeys[this.Key(this.InputKey(call, position, input), this.Fold(output), cases.View)];
         this.Keyed(set, facts, output);
         var deeps = false;
@@ -515,7 +499,7 @@ internal sealed partial class MirBorrows
     // an Origin (PastLayer.Its) or an exclusive borrow, whatever else the key holds, a holder the argument's entry names (PunEntry) at a
     // Place the layer's pointee or referent designates (Designates) is read on at that Type's key, the key past the layer, never by the declared step (Writes; Node). A punned
     // reference adds no reach (SPEC 15.6 Holders): a holder whose Place the layer's Type does not designate, and every holder at a layer a
-    // declaration states or one stating an Origin (Cover's), keep the declared step.
+    // declaration states or one stating an Origin, keep the declared step.
     private void Keyed(int set, in PunKey facts, OutputRetention output)
     {
         for (var j = 0; j < facts.PastCount; j++)
@@ -563,7 +547,7 @@ internal sealed partial class MirBorrows
 
     // W's designation judge (SPEC 5.2, 4.1): whether a Type designates a Place of Type `place`, the Place's own Type. Only a safe Loan
     // reaches W (raw C A3b: no raw layer carries a Loan), and its Place always has its layer's Type.
-    private bool Designates(BoundType place, BoundType type) => types.SameStructure(place, type);
+    private bool Designates(BoundType place, BoundType type) => types.SameStructuralPart(place, type);
 
     // A holder read on at a reading key, once per walk (nodeSeen), by the way that reached it (`via`); its read-on is the key's (ReadAt),
     // not the declared step's, unless the key keeps the declared step (PunKey.Declared).

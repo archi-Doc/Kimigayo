@@ -6,7 +6,7 @@
 // verdicts (MirProgram.Drops), Binding's call retention (TyCtxt.Retains), published rows (TyCtxt.Published), what a value holds
 // (TyCtxt.Holdings), A4's key rows of the program version (MirEffects.Keys), the Origin stratum's causes and classes of the body it
 // judged before (MirOrigins.Causes, Refutes, Fixed; rule W, R4-M132), and W's key facts (TyCtxt.PlaceKey, OwnLayers, EntryType, ParameterKey, ReceiverKey, NoStore; its designation judge's
-// SameStructure; C-189, C-211).
+// SameStructuralPart; C-189, C-211).
 // Output: each Loan conflict at its access, activation or Call's or Drop's effects, coded by A3 5's A6 table (CallReservationConflict_Kd
 // for a Loan in its reservation holder, CallActivationConflict_Kd or PlacementActivationConflict_Kd for an activation at a Call or at the
 // writeback write, else ComparisonLoanConflict_Kd, also for a value that keeps a guard candidate's guard-local Origin past its EndBorrow),

@@ -84,8 +84,8 @@ public sealed partial class Binding
         // SPEC 14.9.2 step 2 (PLAN G758, G443's part for sources that differ in Origins alone): their common Type meets the Origins at
         // covariant positions, a pair layer's slot included, and joins differing raw Origins unstated (CommonOriginType). This does not
         // search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape exactly where a source's structural part
-        // differs from the first source's (SPEC 15.6.1, SameStructure, symmetric, so independent of order), judged from the first failing
-        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructure holds being Position.
+        // differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so independent of order), judged from the first failing
+        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructuralPart holds being Position.
         BoundType? first = null, common = null;
         for (var i = 0; i < types.Count; i++)
         {
@@ -111,7 +111,7 @@ public sealed partial class Binding
                 failure = pair.Kind == ComparisonFailureKind.Shape ? ComparisonFailureKind.Position : pair.Kind;
             }
 
-            if (!this.SameStructure(first, type))
+            if (!this.SameStructuralPart(first, type))
             {
                 failure = ComparisonFailureKind.Shape;
                 break;
@@ -151,7 +151,7 @@ public sealed partial class Binding
     private static Koto? BindTransferTarget(JumpKoto jump)
     {
         var target = TransferTarget(jump);
-        HirTables.PlanFor(jump, target is not null).Plan = target;
+        HirTables.WriteJumpTarget(jump, target);
         return target;
     }
 
@@ -159,7 +159,7 @@ public sealed partial class Binding
     // the bounds resolved by LocalOrigins. A discard position and while/for fix Unit.
     private static BoundType? ResultExpectation(Koto target, BoundType? expected)
     {
-        if ((target is not (TryKoto or FunctionKoto) && !IsValueContext(target)) || target is WhileKoto or ForKoto)
+        if ((target is not FunctionKoto && !IsValueContext(target)) || target is WhileKoto or ForKoto)
         {
             return BoundType.Unit;
         }
@@ -190,6 +190,17 @@ public sealed partial class Binding
 
         return null;
     }
+
+    // SPEC 14.5.2, 14.9.2 step 1, 17.3: the Type a transfer's operand is checked against when it binds: a function's fixed result, an
+    // accessor's, Unit at an iteration or a deferred block, else its target's result context's Target (null while an anonymous
+    // function's result is inferred and its survey found none). The JumpKoto binding and a try's failure return (Binding.Try) read it.
+    private BoundType? ResultTypeOf(Koto? target, ResultContext? context) => target switch
+    {
+        FunctionKoto f => this.symbols.GetValueOrDefault(f)?.Type ?? context?.Target,
+        PropertyAccessorKoto a => Accessor(a).Result,
+        ForKoto or WhileKoto or DeferredBlockKoto => BoundType.Unit,
+        _ => context?.Target,
+    };
 
     // DECISIONS BU-156 as amended (R7-P7b-2 commit 2): the record of a join or waited source that forms no Type, by its failure's kind
     // (JoinFailure): Origins alone (Position, Limit) are the located Unsupported until G443, any other kind a Type mismatch.

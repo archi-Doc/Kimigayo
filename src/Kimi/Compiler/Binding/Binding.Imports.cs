@@ -165,7 +165,7 @@ public sealed partial class Binding
     private ResolvedPath ImportLimit(Koto use)
     {
         this.nameSteps.Add(new(NameStepKind.Unsupported, use, null, null, default, default, default, null, null, null));
-        return new(PathEnd.Unresolved, null, use, null);
+        return new(PathEnd.Refused, null, use, null);
     }
 
     // One opened source's same-name declarations join its stage (SPEC 9.5, 9.5.1): every accessible one takes part in the stage's

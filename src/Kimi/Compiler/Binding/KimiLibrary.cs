@@ -202,11 +202,18 @@ public sealed partial class KimiLibrary
     /// <summary>Gets the ordinal of Option's Some Case, its first (SPEC 22.1 declares <c>Some(T)</c>, then <c>None</c>; AdtDef numbers
     /// Cases in declaration order), or -1 before Binding prepared the library's Cases: the one statement of where Some is
     /// (TyCtxt.NonnullSome, the for statement's Some position).</summary>
-    internal int OptionSome => this.OptionCase(0);
+    internal int OptionSome => CaseOf(this.Option, 0);
 
     /// <summary>Gets the ordinal of Option's None Case, its second, as <see cref="OptionSome"/> is: the one statement of where None is
     /// (the for statement's None position).</summary>
-    internal int OptionNone => this.OptionCase(1);
+    internal int OptionNone => CaseOf(this.Option, 1);
+
+    /// <summary>Gets the ordinal of Result's Ok Case, its first (SPEC 22.1 declares <c>Ok(T)</c>, then <c>Err(E)</c>), as
+    /// <see cref="OptionSome"/> is: the one statement of where Ok is (a try plan's success Case, Binding.BindTry).</summary>
+    internal int ResultOk => CaseOf(this.Result, 0);
+
+    /// <summary>Gets the ordinal of Result's Err Case, its second, as <see cref="ResultOk"/> is (a try plan's failure Case).</summary>
+    internal int ResultErr => CaseOf(this.Result, 1);
 
     /// <summary>Gets the internal group whose receiver functions are the members of the built-in fixed array (SPEC 22.1, PLAN G32).</summary>
     internal DeclarationContainerKoto? FixedArrayMembers { get; private set; }
@@ -407,7 +414,7 @@ public sealed partial class KimiLibrary
         }
     }
 
-    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry is a Form row by the MIR form the
+    // IMPL 21.3.4: how a call of a library declaration is served: a lang item whose catalog entry has the Form flag by the MIR form the
     // builder writes (DispositionKind.Form; its declaration is bodyless), else its `#Intrinsic` read from the syntax by the Attribute's
     // Kind: `#Intrinsic("Name")` the IntrinsicId member of that Name, the family form `#Intrinsic("Family", "Member")` a family's id
     // (IntrinsicDisposition.TakesMember) with its member, Fail's being its SPEC 22.5.2 code; Body without one. Another argument list, a
@@ -415,7 +422,7 @@ public sealed partial class KimiLibrary
     // KimiLibraryShapeTest checks.
     private static IntrinsicDisposition DefinitionOf(Koto declaration, KimiDeclarationId? item)
     {
-        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Form)
+        if (item is { } lang && KimiLibraryCatalog.Index(lang) is >= 0 and var index && KimiLibraryCatalog.Entries[index].Flags.HasFlag(KimiLibraryCatalog.EntryFlags.Form))
         {
             return new(DispositionKind.Form);
         }
@@ -453,6 +460,9 @@ public sealed partial class KimiLibrary
         return (DeclarationContainerKoto)node;
     }
 
+    // The ordinal of a library enum's Case in declaration order, or -1 before Binding prepared the library's Cases.
+    private static int CaseOf(BindingSymbol family, int ordinal) => ordinal < (family.Adt?.Cases.Length ?? 0) ? ordinal : -1;
+
     // The library's private declarations the compiler reads directly, each by its `#Lang`: the Dictionary storage functions, the
     // witness table's groups (R8-M4) and the position syntax group.
     [MemberNotNull(nameof(DictionaryUnlink), nameof(DictionaryAppendSlot), nameof(DictionaryClearLinks), nameof(DictionaryCompact))]
@@ -489,10 +499,10 @@ public sealed partial class KimiLibrary
         {
             ref readonly var entry = ref entries[i];
             // SPEC 22.1: a missing required declaration is a defect of the compiler build, whose embedded library KimiLibraryShapeTest checks;
-            // a `Kimi.X86` member's (Entry.X86) is absent from every library where X86.kimi's `arch == "x86_64"` does not hold.
+            // a `Kimi.X86` member's (EntryFlags.X86) is absent from every library where X86.kimi's `arch == "x86_64"` does not hold.
             if (declarations[(int)entry.Id] is not { } declaration)
             {
-                if (entry.X86)
+                if (entry.Flags.HasFlag(KimiLibraryCatalog.EntryFlags.X86))
                 {
                     continue;
                 }
@@ -556,9 +566,6 @@ public sealed partial class KimiLibrary
             return scope;
         }
     }
-
-    // The ordinal of Option's Case in declaration order, or -1 before Binding prepared the library's Cases.
-    private int OptionCase(int ordinal) => ordinal < (this.Option.Adt?.Cases.Length ?? 0) ? ordinal : -1;
 
     private BindingSymbol CreateAbort()
     {

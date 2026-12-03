@@ -301,11 +301,6 @@ public sealed partial class Binding
             return false;
         }
 
-        if (operation == ConversionBinding.Pointer)
-        {
-            this.CheckPointerClaim(conversion, source, target);
-        }
-
         // SPEC 23.1.2: any other operation's result fit and its acquisition are both judged, their inputs independent, the fit first (as
         // ObjectUpcastFits and CompleteIdentity).
         var fits = true;

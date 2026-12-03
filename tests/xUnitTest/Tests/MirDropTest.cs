@@ -46,8 +46,8 @@ public sealed partial class MirDropTest
     // evaluated (_3, _4), are moved by its one aggregate (Elide after it); a transfer out of a later element (`try`'s Err) destroys those
     // secured so far in reverse acquisition order (_4, then _3) and not the unbuilt Array, whose flag the aggregate sets. The Drop after
     // the return, which only the checks reach, destroys the whole Array (PLAN G641 kind 4). SPEC 15.1.6, 17.3, 16.2.1 (F's C8 rulings 24
-    // and 28; C-520 C1): the try's operand `_6` is a by-value Subject whose bindings Move its payload, so its drop elides exactly the moved
-    // parts: case 0's `.0` by the success binding (bb22), case 1 whole by the propagation on the Err path (bb18); it was kept whole there
+    // and 28; C-520 C1; R7-P11e-2): the try's operand `_6` is a by-value Subject whose payloads its plan moves, so its drop elides exactly
+    // the moved parts: case 0's `.0` by `$try.value` (bb4), case 1 whole by `$try.error` on the Err path (bb16); it was kept whole there
     // while the failure binding Copied the i32 (no destruction lost or added: an i32 has none). SPEC 15.1.6, 16.3.2 (PLAN G220): the
     // case test excludes each inactive Case, so case 0 elides on the Err path, and its path, made at the test, comes first.
     [Fact]
@@ -55,10 +55,10 @@ public sealed partial class MirDropTest
     {
         Assert.Equal(
             [
-                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb23 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
-                "drop _8 -> bb7 [elide]", "drop _2 -> bb14 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb16 [keep]",
-                "drop _3 -> bb17 [keep]", "drop _6 -> bb19 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
-                "drop _5 -> bb24 [elide]", "drop _4 -> bb25 [elide]", "drop _3 -> bb26 [elide]", "drop _2 -> bb30 [keep]",
+                "flags 1", "StorageLive(_2) [clear f0]", "drop _6 -> bb21 [open ((_ as case 0) open (.0 elide), (_ as case 1) elide)]",
+                "drop _8 -> bb7 [elide]", "drop _2 -> bb12 [flag f0] [clear f0]", "StorageDead(_2) [clear f0]", "drop _4 -> bb14 [keep]",
+                "drop _3 -> bb15 [keep]", "drop _6 -> bb17 [open ((_ as case 0) elide, (_ as case 1) elide)]", "_2 = Array(move _3, move _4, move _5): Array<Resource> [set f0]",
+                "drop _5 -> bb22 [elide]", "drop _4 -> bb23 [elide]", "drop _3 -> bb24 [elide]", "drop _2 -> bb28 [keep]",
             ],
             Lines(
                 Resource + "func third(ok: bool) -> Result<Resource, i32>\n    if ok => return .Ok(make())\n    return .Err(7)\n" +
