@@ -164,6 +164,33 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
 
         return product;
     }
+
+    /// <summary>Decodes one Semantics case of a binder set (SPEC 8.15), the one numbering of cases that Binding's case masks and case
+    /// enumeration, MIR's views (<c>MirCases.Select</c>) and every <c>case</c> fact read: case <paramref name="index"/> gives each resolved
+    /// binder, outer to inner, one admitted Semantics, the last advancing fastest, each through its admitted set in SemanticsMask order.</summary>
+    /// <param name="binders">The pair binders, outer to inner (<see cref="Collect"/>).</param>
+    /// <param name="index">The case, below the product of the resolved binders' admitted sets.</param>
+    /// <param name="assignment">Filled with the case of each resolved binder, in order; its length is their number.</param>
+    internal static void Case(List<PairBinder> binders, long index, Span<PairCase> assignment)
+    {
+        for (int j = assignment.Length - 1, b = binders.Count - 1; b >= 0; b--)
+        {
+            if (!binders[b].Resolved)
+            {
+                continue;
+            }
+
+            var admitted = (uint)binders[b].Admitted;
+            var size = BitOperations.PopCount(admitted);
+            for (var digit = index % size; digit > 0; digit--)
+            {
+                admitted &= admitted - 1;
+            }
+
+            index /= size;
+            assignment[j--] = new(binders[b].Target, (SemanticsKind)BitOperations.TrailingZeroCount(admitted)); // Mask bit i is SemanticsKind i.
+        }
+    }
 }
 
 /// <summary>One Semantics case of a pair binder (SPEC 8.15): the Semantics its whole Type takes.</summary>
@@ -258,6 +285,9 @@ internal enum BindingFailure : byte
     // SPEC 3.4, 15.1.5: the layer of a Place's path that denies the requested capability.
     SharedPathAccess,
     ExclusivePathTake,
+
+    // SPEC 5.7 (J4): an exclusive borrow of an owning raw layer's Place, on every path and in an unsafe context too.
+    OwningLayerBorrow,
 
     // SPEC 7.3: one receiver shape per function group fixed by member lookup.
     ReceiverShapeMismatch,
@@ -833,8 +863,9 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets the pair binders this Type mentions (SPEC 8.15.2), each once by the symbol <see cref="PairCase.Target"/> names (a
     /// pair layer's binder: a SemanticsTarget Parameter's symbol, a SemanticsAdaptation's or SemanticsApplication's target, as
     /// <see cref="IsPairLayer"/> reads), over its components and a Closure's held context (DECISIONS BU-60), in first-occurrence order.
-    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's reading of this Type
-    /// depends only on the view's cases of these binders (TyCtxt.CasesOf).</summary>
+    /// Computed at construction, a component's array reused where it adds no binder; <c>[]</c> when none. A view's case Type of this Type
+    /// depends only on the view's cases of these binders; a reading of a Type containing a nested definition, through its body-seen parts,
+    /// may depend on any (TyCtxt.CasesOf).</summary>
     internal BindingSymbol[] PairLayerBinders => this.pairLayerBinders;
 
     /// <summary>Gets a value indicating whether this Type is itself a pair layer (SPEC 13.5.5: its outer Semantics is a pair binder),

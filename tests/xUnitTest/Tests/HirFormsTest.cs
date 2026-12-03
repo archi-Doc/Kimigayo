@@ -461,8 +461,9 @@ public sealed partial class HirFormsTest
         HirTables.Publish(c);
         Assert.Empty(Problems(c, c.Kotonoha));
         var start = Source.IndexOf("var m = ", StringComparison.Ordinal);
+        // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and SemanticSnapshotTest's.
         var plans = Reachable(c.Kotonoha).Where(x => x.Span.Start >= start && ExpansionPlan.Of(c.Binding, x) is not null).Select(x => (Node: x, Plan: ExpansionPlan.Of(c.Binding, x)!.Value))
-            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {x.Plan.Evaluated} {x.Plan.Direct}");
+            .Select(x => $"{Source.Substring(x.Node.Span.Start, x.Node.Span.Length)} {x.Plan.Kind} {x.Plan.First?.Target.Name}/{x.Plan.Second?.Target.Name} {Math.Max(x.Plan.First?.Evaluated ?? -1, x.Plan.Second?.Evaluated ?? -1)} {x.Plan.Direct}");
         string[] expected =
         [
             "m.level += 1 CompoundAssign level.Get/level.Set 0 False", "m.doubled -= 2 CompoundAssign doubled.Get/doubled.Set 0 False", "pts[0] += 5 CompoundAssign / -1 False",
@@ -1186,7 +1187,7 @@ public sealed partial class HirFormsTest
             Assert.Equal((SemanticsKind.Uniq, SemanticsKind.Ref, SemanticsKind.Uniq), (plan.ReceiverKind, closure.CaseFreeReceiver, closure.Receiver));
             Assert.Same(plan.ReceiverOperation.Source, plan.SharedReceiver.Source);
             Assert.Same(plan.ReceiverOperation.AdaptedType?.Origin, plan.SharedReceiver.AdaptedType?.Origin);
-            var taken = plan.SharedReceiver.Source ?? call.Method;
+            var taken = plan.SharedReceiver.Source ?? call.Method!;
             var (last, earlier) = (HirTables.AdjustOf(taken), HirTables.PlanOf(taken).Adjust);
             var shared = plan.SharedReceiver.Source is null ? "owned" : $"{plan.SharedReceiver.Kind} {plan.SharedReceiver.AdaptedType!.Semantics}";
             return $"{call.Method} {shared} {earlier.Adaptation},{earlier.ExclusiveMode}/{last.Adaptation},{last.ExclusiveMode}";
@@ -1210,7 +1211,7 @@ public sealed partial class HirFormsTest
         var g = functions.Single(static x => x.Name == "g");
         var donor = functions.Single(static x => x.Name == "donor");
         var call = (InvocationKoto)g.Body!.Items[1];
-        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method).Adjust != default));
+        Assert.Equal((true, true), (HirTables.CaseDecider(c.Binding, call) is not null, HirTables.PlanOf(call.Method!).Adjust != default));
         for (var i = 0; i < 2; i++)
         {
             var replaced = g.Body.Items[0];
@@ -1219,7 +1220,7 @@ public sealed partial class HirFormsTest
             HirTables.Publish(c);
             var plan = CallPlan.Of(c.Binding, call)!;
             var expected = (i == 0 ? CalleeKind.Function : CalleeKind.Value, (BoundType?)null, default(BoundArgumentOperation), default(HirAdjust));
-            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method).Adjust));
+            Assert.Equal(expected, (plan.Kind, HirTables.CaseDecider(c.Binding, call), plan.SharedReceiver, HirTables.PlanOf(call.Method!).Adjust));
         }
     }
 

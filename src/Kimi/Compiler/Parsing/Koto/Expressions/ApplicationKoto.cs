@@ -9,8 +9,8 @@ namespace Kimi.Compiler.Parsing;
 public abstract class ApplicationKoto : ExpressionKoto
 {
     // Non-owning syntax view used by compiler-created calls. Source parent links
-    // continue to describe the user's control-transfer and destruction boundaries.
-    internal ApplicationKoto(Koto root, Koto target, IReadOnlyList<Koto> arguments)
+    // continue to describe the user's control-transfer and destruction boundaries. Only a pinned InvocationKoto has no target.
+    internal ApplicationKoto(Koto root, Koto? target, IReadOnlyList<Koto> arguments)
         : base(root.CodeContext, root.Span)
     {
         this.Parent = root;
@@ -45,8 +45,8 @@ public abstract class ApplicationKoto : ExpressionKoto
     /// <inheritdoc/>
     internal override void CompleteLazyFields() => _ = this.Arguments;
 
-    /// <summary>Gets the expression to which the arguments apply.</summary>
-    protected Koto Target { get; private set; }
+    /// <summary>Gets the expression to which the arguments apply, null only for a pinned call (<see cref="InvocationKoto.Method"/>).</summary>
+    protected Koto? Target { get; private set; }
 
     /// <summary>Gets or sets the compact argument storage.</summary>
     protected IReadOnlyList<Koto>? ArgumentStorage { get; set; }

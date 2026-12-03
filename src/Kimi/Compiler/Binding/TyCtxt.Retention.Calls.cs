@@ -16,7 +16,7 @@ internal sealed partial class TyCtxt
     private const int HandedBound = 32;
 
     // Per callee, signature or erased destruction's receiver, Type instantiation, the view (the premise scope and the view's cases of the
-    // pair binders the call mentions, CasesOf) or owner the computation reads and a Closure's call receiver (RetentionKey); kept across passes with no edit, whose contracts are the
+    // pair binders the call reads, CasesOf) or owner the computation reads and a Closure's call receiver (RetentionKey); kept across passes with no edit, whose contracts are the
     // same, and discarded with the source analysis at an edit (Binding.Invalidate). A contract reads its local regions' bounds
     // (Binding.AddRegionMeet) and the Origin-atom borrows (Binding.RawOrigins.Borrows), so its key holds Binding.RetentionState: the
     // region graph's and the borrows' versions until the pass's borrow writers have run, Complete afterwards, so a read while a body binds
@@ -37,7 +37,7 @@ internal sealed partial class TyCtxt
     // Intrinsic one's library declaration; its default templates are A5's), called in `definition`, in the Semantics case `cases` (SPEC
     // 8.15; none for a case-free reading): every Type the instance hands its contract is read in the case after the call's substitution,
     // never through a cased substitution (InstanceRetention; DECISIONS R4-M246), so its key holds the case-free substitution and the
-    // view's cases of the binders it mentions (CasesOf).
+    // view's cases of the binders it reads (CasesOf).
     // A requirement on a Self with no abstract part retains what its witness's instantiated contract retains (SPEC 8.15, 15.6.4): the Body
     // RequirementImplementation answers, read under its own instance; any other answer keeps the requirement's contract (a shim's
     // declaration is the requirement, a Storage witness's operation has its signature, a failure is the failed input).
@@ -57,13 +57,14 @@ internal sealed partial class TyCtxt
         // instantiated view (Binding.Retains) and part of the key; the callee's own is one per callee, so it splits no key.
         var types = subst is null ? null : this.Intern(subst.Target, subst.Self, subst.Declaring, subst.Types, subst.Lengths, [], []);
         var scope = types is not null && HasAbstractPart(types) ? binding.EffectPremises(definition) : binding.ConstraintScope(callee.Declaration);
-        var key = new RetentionKey(callee, null, types, new(scope, types is null ? [] : this.CasesOf(types, cases)), null, binding.RetentionState, null);
+        var held = types is null ? [] : this.CasesOf(types, cases);
+        var key = new RetentionKey(callee, null, types, new(scope, held), null, binding.RetentionState, null);
         if (this.retentions.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        var retention = this.InstanceRetention(callee, types, scope, definition, cases) ?? CallRetention.Limit;
+        var retention = this.InstanceRetention(callee, types, scope, definition, cases, held) ?? CallRetention.Limit;
         this.retentions.Add(key, retention);
         return retention;
     }
@@ -101,7 +102,8 @@ internal sealed partial class TyCtxt
     // closure context and that receiver. A Closure whose definition did not bind is keyed as an item is, by the signature and its owner,
     // the shape of a bound one without a context, which is complete: a definition's bound state is fixed for one Binding result, whose
     // edit discards the memo. `cases`: the view the call reads the signature in (SPEC 8.15.2); both keys hold its cases of the binders
-    // the signature mentions (CasesOf), so one case's answer never serves another.
+    // the callee and the signature read (CasesOf's rule: a Closure's or nested Item's callee, the whole view), so one case's answer
+    // never serves another.
     internal CallRetention Retains(BoundType callee, BoundType signature, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         var closure = Closure(callee);
@@ -109,7 +111,7 @@ internal sealed partial class TyCtxt
         var receiver = closure is null ? default(SemanticsKind?) : this.ClosureReceiverIn(closure);
         Debug.Assert(owner is null || ReferenceEquals(Binding.CallableCore(callee)?.Symbol?.Declaration, owner), "A Value callee's owner key is its owner's symbol: the callee's symbol declares the owner SignatureOwner or Closure reads.");
         var use = binding.DefinitionUse(definition);
-        var held = this.CasesOf(signature, cases);
+        var held = this.CasesOf(callee, signature, cases);
         var key = owner is null ? new RetentionKey(null, signature, null, new(binding.ConstraintScope(use), held), null, binding.RetentionState, null)
             : new RetentionKey(null, signature, closure?.InstanceContext, new(null, held), Binding.CallableCore(callee)!.Symbol, binding.RetentionState, receiver);
         if (this.retentions.TryGetValue(key, out var known))
@@ -126,7 +128,7 @@ internal sealed partial class TyCtxt
         else
         {
             inputs = receiver is { } kind ? [binding.ClosureReceiver(owner, kind, closure!), .. inputs] : inputs;
-            retention = !binding.HandedSignatures(owner, [.. signature.Components], this.retentionBounds) ? CallRetention.Limit
+            retention = !binding.HandedSignatures(owner, [.. signature.Components], this.retentionBounds, Binding.KeptCases(owner, null, held)) ? CallRetention.Limit
                 : binding.Retains(owner, inputs, signature.Components[1], null, CollectionsMarshal.AsSpan(this.retentionBounds), new(binding.ConstraintScope(owner), held));
         }
 
@@ -138,7 +140,7 @@ internal sealed partial class TyCtxt
     // cannot see (a handle whose View Target is not Sealed, a Function value's environment, an abstract part in its generic body): the
     // erased call `(uniq/P) -> ()` (R4-M52) over its destruction receiver, read and keyed as a Value call's erased signature is, under
     // the calling definition's constraint scope, in the view `cases` of the destruction walk that reached the part (its key holds the
-    // view's cases of the binders the receiver mentions, CasesOf).
+    // view's cases of the binders the receiver reads, CasesOf).
     internal CallRetention RetainsErasedDestruction(BoundType part, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
     {
         var use = binding.DefinitionUse(definition);
@@ -289,7 +291,8 @@ internal sealed partial class TyCtxt
     // numbers none): its input 0 is its destruction receiver over the layer the Types instantiate. Each instantiated Type it hands the
     // contract (the result, every input, a bound's signature) is then read in `cases` (CaseType: in the owner case a pair layer's input is
     // its target by value, SPEC 8.14); Binding.Retains keeps the case-free `types` (its target, Origins and declaring Type's clauses).
-    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases)
+    // `held`: the key's cases (Retains), the computation's view.
+    private CallRetention? InstanceRetention(BindingSymbol callee, Subst? types, BindingScope scope, BindingSymbol? definition, ReadOnlySpan<PairCase> cases, PairCase[] held)
     {
         if (this.Instance(callee, types, -1, scope, out var count) is not { } instance)
         {
@@ -322,14 +325,13 @@ internal sealed partial class TyCtxt
             }
         }
 
-        var held = types is null ? [] : this.CasesOf(types, cases);
         if (ErasedCallee(declaration, types) is { } binder)
         {
             return binding.RetainsErased(binding.DefinitionUse(definition), inputs, result, binder, held);
         }
 
         var bounds = this.retentionBounds;
-        if (!binding.HandedSignatures(declaration, this.Declared(callee), bounds))
+        if (!binding.HandedSignatures(declaration, this.Declared(callee), bounds, Binding.KeptCases(declaration, types, held)))
         {
             return null;
         }
@@ -510,10 +512,10 @@ internal sealed partial class TyCtxt
     // The retention memo's key (R7-N5 B8b; DECISIONS BU-220), each field compared by reference and null where its form has none: Retains
     // over a callee symbol (Callee) keys its case-free interned Subst (Types) and its view (View: the scope it reads the instance under,
     // the definition's premises where that has an abstract part, else the callee's own constraint scope, with the view's cases of the
-    // binders the Subst mentions, CasesOf); over a Value callee's declared signature (Signature), an item, or a Closure whose definition
+    // binders the Subst reads, CasesOf); over a Value callee's declared signature (Signature), an item, or a Closure whose definition
     // did not bind, keys its owner, a bound Closure its owner, closure context (Types) and the call receiver its Type admits (Receiver,
     // Z4-M; by value), and an erased callable the calling definition's constraint scope (View), each with the view's cases of the binders
-    // the signature mentions; an erased destruction keys its receiver (Signature) and that view, as an erased call does. The owner is the callee's own symbol (Owner), whose declaration is the owner
+    // the callee and its signature read (CasesOf); an erased destruction keys its receiver (Signature) and that view, as an erased call does. The owner is the callee's own symbol (Owner), whose declaration is the owner
     // (Binding.SignatureOwner): the memo outlives a pass and holds library callees, so it keys a declaration by its symbol (MirDefKey's
     // identity), never by its node. A callee symbol and a Type, a premise scope and an owner, each have their own field, and a symbol names
     // one declaration, so two calls share a key exactly when they share the callee or signature, the instantiation, the scope or owner, the

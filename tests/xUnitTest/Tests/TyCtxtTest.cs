@@ -506,7 +506,7 @@ public sealed partial class TyCtxtTest
             "func probe(y: uniq/i32, g: G, h: H during y, k: K during y) => ()\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
-        Assert.Equal([HoldStep.Static, HoldStep.Shared, HoldStep.Exclusive], [c.Types.StoredStep(p[1], 0, []), c.Types.StoredStep(p[2], 1, []), c.Types.StoredStep(p[3], 1, [])]);
+        Assert.Equal([HoldStep.Static, HoldStep.Shared, HoldStep.Exclusive], [c.Types.StoredStep(p[1], 0, [], []), c.Types.StoredStep(p[2], 1, [], []), c.Types.StoredStep(p[3], 1, [], [])]);
     }
 
     // SPEC 15.3.5, 5.2.1 condition 3, 5.7 Origins (DECISIONS BU-44): a raw layer stating a slot only conditional pair slots use steps by
@@ -523,7 +523,7 @@ public sealed partial class TyCtxtTest
         {
             var members = new List<RawMember>();
             Assert.True(MembersAt(types, p[at], part, [], members));
-            rows.Add($"{types.StoredStep(p[at], part, [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
+            rows.Add($"{types.StoredStep(p[at], part, [], [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
         }
 
         Assert.Equal(
@@ -548,7 +548,7 @@ public sealed partial class TyCtxtTest
         var p = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
         Assert.Equal(
             [HoldStep.Exclusive, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Shared],
-            [c.Types.StoredStep(p[3], 1, []), c.Types.StoredStep(p[4], 1, []), c.Types.StoredStep(p[5], 1, []), c.Types.StoredStep(p[6], 1, []), c.Types.StoredStep(p[7], 0, []), c.Types.StoredStep(p[8], 0, [])]);
+            [c.Types.StoredStep(p[3], 1, [], []), c.Types.StoredStep(p[4], 1, [], []), c.Types.StoredStep(p[5], 1, [], []), c.Types.StoredStep(p[6], 1, [], []), c.Types.StoredStep(p[7], 0, [], []), c.Types.StoredStep(p[8], 0, [], [])]);
     }
 
     // DECISIONS BU-44: a binder after 64 pair slots keeps its cases (its ordinal has no width limit): a nested declaration's raw Field
@@ -564,7 +564,7 @@ public sealed partial class TyCtxtTest
         {
             var members = new List<RawMember>();
             Assert.True(MembersAt(types, p[at], part, [], members));
-            rows.Add($"{types.StoredStep(p[at], part, [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
+            rows.Add($"{types.StoredStep(p[at], part, [], [])} [{string.Join(", ", members.Select(static x => x.Referent.Name + (x.Exclusive ? " excl" : string.Empty)))}]");
         }
 
         Assert.Equal(["Exclusive []", "Shared []", "Exclusive [i32 excl]", "Shared [i32]"], rows);
@@ -583,7 +583,7 @@ public sealed partial class TyCtxtTest
         {
             c.Binding.Bind(BindingMode.Final);
             members.Clear();
-            if (types.StoredStep(p[2], 1, []) != HoldStep.Exclusive || types.StoredStep(p[5], 1, []) != HoldStep.Shared || !MembersAt(types, p[4], 1, [], members))
+            if (types.StoredStep(p[2], 1, [], []) != HoldStep.Exclusive || types.StoredStep(p[5], 1, [], []) != HoldStep.Shared || !MembersAt(types, p[4], 1, [], members))
             {
                 throw new InvalidOperationException("Wide raw steps changed.");
             }
@@ -601,7 +601,7 @@ public sealed partial class TyCtxtTest
         var steps = 0;
         foreach (var (at, part) in ConditionalRows)
         {
-            steps += (int)types.StoredStep(p[at], part, []);
+            steps += (int)types.StoredStep(p[at], part, [], []);
             MembersAt(types, p[at], part, [], members);
         }
 
@@ -612,7 +612,7 @@ public sealed partial class TyCtxtTest
             var again = 0;
             foreach (var (at, part) in ConditionalRows)
             {
-                again += (int)types.StoredStep(p[at], part, []);
+                again += (int)types.StoredStep(p[at], part, [], []);
                 MembersAt(types, p[at], part, [], members);
             }
 
@@ -728,7 +728,7 @@ public sealed partial class TyCtxtTest
         (BoundType Instance, int Part, int[] Positions)[] layers = [(p[3], 0, []), (p[4], 0, [0]), (p[5], 1, []), (p[6], 1, []), (p[7], 0, []), (p[8], 0, [0]), (p[8], 1, [1])];
         Assert.Equal(
             [HoldStep.Own, HoldStep.Own, HoldStep.Shared, HoldStep.Shared, HoldStep.Exclusive, HoldStep.Own, HoldStep.Own],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions)));
+            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         Assert.All([AdtDef.FieldType(types, p[3], 0)!, AdtDef.CaseTypes(types, p[4])![0]!.Components[0], AdtDef.FieldType(types, p[5], 1)!], static x => Assert.Null(x.RawOrigin));
     }
@@ -753,15 +753,32 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             [HoldStep.Address, HoldStep.Exclusive, HoldStep.Static, HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Address,
                 HoldStep.Address, HoldStep.Address, HoldStep.Address, HoldStep.Exclusive, HoldStep.Exclusive, HoldStep.Address],
-            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions)));
+            layers.Select(x => types.StoredStep(x.Instance, x.Part, x.Positions, [])));
         Assert.All(layers, x => Assert.False(TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))));
         var members = new List<RawMember>();
         Assert.Equal((true, true, true), (MembersAt(types, p[10], 0, [], members), MembersAt(types, p[9], 0, [], members), MembersAt(types, p[21], 0, [], members)));
         Assert.Equal(["i32 X", "i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Same(p[13], p[21]);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(p[20], 0, [])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(p[20], 0, [], [])).Message, StringComparison.Ordinal);
         var supplied = types.Intern(BoundTypeKind.Constructed, p[9].Symbol, SemanticsKind.Owner, [types.Pointer(BoundType.I32, BoundOrigin.Holder)]);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(supplied, 0, [])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(supplied, 0, [], [])).Message, StringComparison.Ordinal);
+    }
+
+    // SPEC 8.15.2, 5.2.1 condition 3 (DECISIONS R4-M246, BU-34): a formed pair-slot instance's stored layer is read in the view, as Select
+    // reads a kept Field. `Holder<s/T>` keeps its slot's whole Type `s/T`, which is a raw layer only in `s`'s raw case, `raw/T` stating no
+    // Origin; outside a view, and in another case (`uniq/T during o`), the part is no raw layer, a broken contract.
+    [Fact]
+    public void AFormedPairSlotInstancesLayerIsReadInTheView()
+    {
+        var c = MinimalEmissionTest.Analyze(RawPointerSyntaxTest.PairHolder + "func f<s/T>(h: Holder<s/T>) => ()\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
+        var holder = f.Parameters[0].Type.TypeOf()!;
+        var s = f.SymbolOf()!.Schema!.GenericSlots[0].Symbol;
+        Assert.Equal(HoldStep.Address, c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Raw)]));
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [])).Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => c.Types.StoredStep(holder, 0, [], [new(s, SemanticsKind.Uniq)])).Message, StringComparison.Ordinal);
     }
 
     // DECISIONS BU-58: WrittenAt is the Type a part's declaration writes at inline positions while it is a Tuple, a fixed array or a raw
@@ -814,13 +831,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             ["raw/i32 during Parameter Shared True 1", "- Exclusive True 3", "raw/i32 during Parameter Shared True 1", "- Exclusive True 3",
                 "raw/ref/i32 during Parameter Shared True 0", "raw/ref/i32 during Static Static True 0"],
-            rows.Select(x => $"{Shown(TyCtxt.WrittenAt(x.Instance, x.Part, x.Positions))} {types.StoredStep(x.Instance, x.Part, x.Positions)} " +
+            rows.Select(x => $"{Shown(TyCtxt.WrittenAt(x.Instance, x.Part, x.Positions))} {types.StoredStep(x.Instance, x.Part, x.Positions, [])} " +
                 $"{MembersAt(types, x.Instance, x.Part, x.Positions, Cleared(members))} {members.Count}"));
         Assert.True(MembersAt(types, q[1], 1, [0], Cleared(members)));
         Assert.Equal(["i32 X", "i32 S", "i32 S"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Equal(
             [Binding.StepOf(KeptLayer(types, q[1], 1, [0]).RawOrigin), Binding.StepOf(KeptLayer(types, q[2], 2, [0]).RawOrigin)],
-            [types.StoredStep(q[1], 1, [0]), types.StoredStep(q[2], 2, [0])]);
+            [types.StoredStep(q[1], 1, [0], []), types.StoredStep(q[2], 2, [0], [])]);
         (BoundType Instance, int Part)[] roots = [(q[2], 1), (q[2], 2), (q[1], 0)];
         Assert.Equal(["(raw/i32, i32)", "-", "-"], roots.Select(static x => Shown(TyCtxt.WrittenAt(x.Instance, x.Part, []))));
 
@@ -847,7 +864,7 @@ public sealed partial class TyCtxtTest
             kept = k < 8 ? kept.Components[0] : kept;
         }
 
-        Assert.Equal(HoldStep.Static, c.Types.StoredStep(holder, 1, path));
+        Assert.Equal(HoldStep.Static, c.Types.StoredStep(holder, 1, path, []));
     }
 
     // SPEC 5.7, 5.2.1 condition 3 (DECISIONS BU-41): an instance's stored parts (StoredParts) are its substitution of the declared Fields,
@@ -874,7 +891,7 @@ public sealed partial class TyCtxtTest
         var q = KotoTree.Walk(failed.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
         Assert.Equal([false, true, true, true, false], Kept(failed, q[1]).Concat(Kept(failed, q[2])).Select(static x => x is null));
         Assert.True(Kept(failed, q[1])[0]!.CarriesRawOrigin && Kept(failed, q[2])[1]!.CarriesRawOrigin);
-        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => failed.Types.StoredStep(q[2], 0, [1])).Message, StringComparison.Ordinal);
+        Assert.Contains("InternalInvariant", Assert.Throws<InvalidOperationException>(() => failed.Types.StoredStep(q[2], 0, [1], [])).Message, StringComparison.Ordinal);
 
         // A struct's kept Fields and kept base, or an enum's kept Case payload Tuples, each AdtDef's WithoutRawOrigins.
         static BoundType?[] Kept(Compilation c, BoundType holder)
@@ -909,10 +926,10 @@ public sealed partial class TyCtxtTest
         var wrap = Kept(1);
         Assert.Equal(
             (HoldStep.Exclusive, false, true),
-            (types.StoredStep(wrap, 0, []), TyCtxt.RawStated(KeptLayer(types, wrap, 0, [])), MembersAt(types, wrap, 0, [], members)));
+            (types.StoredStep(wrap, 0, [], []), TyCtxt.RawStated(KeptLayer(types, wrap, 0, [])), MembersAt(types, wrap, 0, [], members)));
         Assert.Equal(["i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         members.Clear();
-        Assert.Equal(HoldStep.Address, types.StoredStep(AdtDef.FieldType(c.Types, p[1], 0)!, 0, []));
+        Assert.Equal(HoldStep.Address, types.StoredStep(AdtDef.FieldType(c.Types, p[1], 0)!, 0, [], []));
         Assert.Same(wrap, types.StoredParts(p[3], out _)[0]!.Components[0]);
         var option = Kept(9);
         var some = Array.FindIndex(option.Symbol!.Adt!.Cases, static x => x is { Payload.Length: 1 });
@@ -921,13 +938,13 @@ public sealed partial class TyCtxtTest
         Assert.Equal(
             ["Exclusive False True", "Address True True", "Exclusive False True", "Exclusive False True", "Address True True",
                 "Exclusive False True", "Address False True"],
-            layers.Select(x => $"{types.StoredStep(x.Instance, x.Part, x.Positions)} {TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))} " +
+            layers.Select(x => $"{types.StoredStep(x.Instance, x.Part, x.Positions, [])} {TyCtxt.RawStated(KeptLayer(types, x.Instance, x.Part, x.Positions))} " +
                 $"{MembersAt(types, x.Instance, x.Part, x.Positions, members)}"));
         Assert.Equal(["i32 X", "i32 X", "i32 X", "i32 X"], members.Select(static x => $"{x.Referent} {(x.Exclusive ? "X" : "S")}"));
         Assert.Same(AdtDef.FieldType(c.Types, p[13], 0), Kept(13));
         (BoundType Instance, int Part, int[] Positions)[] broken = [(option, some, []), (Kept(12), 0, [0]), (Kept(12), 0, [5])];
         Assert.All(broken, x => Assert.Contains(
-            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(x.Instance, x.Part, x.Positions)).Message, StringComparison.Ordinal));
+            "InternalInvariant", Assert.Throws<InvalidOperationException>(() => types.StoredStep(x.Instance, x.Part, x.Positions, [])).Message, StringComparison.Ordinal));
 
         // The first kept part of the probe's parameter i.
         BoundType Kept(int i) => types.StoredParts(p[i], out _)[0]!;
@@ -1351,16 +1368,16 @@ public sealed partial class TyCtxtTest
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             members.Clear();
-            if (types.StoredStep(p[3], 0, []) != HoldStep.Own || types.StoredStep(p[6], 1, []) != HoldStep.Shared || types.StoredStep(p[8], 1, one) != HoldStep.Own ||
-                types.StoredStep(p[19], 0, zero) != HoldStep.Exclusive || types.StoredParts(p[19], out _).Length != 2 ||
-                !ReferenceEquals(types.StoredParts(p[22], out _)[0], nested) || types.StoredStep(nested, 0, []) != HoldStep.Exclusive ||
+            if (types.StoredStep(p[3], 0, [], []) != HoldStep.Own || types.StoredStep(p[6], 1, [], []) != HoldStep.Shared || types.StoredStep(p[8], 1, one, []) != HoldStep.Own ||
+                types.StoredStep(p[19], 0, zero, []) != HoldStep.Exclusive || types.StoredParts(p[19], out _).Length != 2 ||
+                !ReferenceEquals(types.StoredParts(p[22], out _)[0], nested) || types.StoredStep(nested, 0, [], []) != HoldStep.Exclusive ||
                 TyCtxt.RawStated(types.StoredParts(nested, out _)[0]!) || !MembersAt(types, nested, 0, [], members) ||
                 TyCtxt.RawStated(types.StoredParts(p[3], out _)[0]!))
             {
                 throw new InvalidOperationException("Stored raw steps changed.");
             }
 
-            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredStep(wrap, 0, []) != HoldStep.Address ||
+            if (!ReferenceEquals(declared.Types.StoredParts(holder2, out _)[0], wrap) || declared.Types.StoredStep(wrap, 0, [], []) != HoldStep.Address ||
                 !TyCtxt.RawStated(declared.Types.StoredParts(wrap, out _)[0]!) || !MembersAt(declared.Types, wrap, 0, [], members))
             {
                 throw new InvalidOperationException("A declared raw layer's reads changed.");

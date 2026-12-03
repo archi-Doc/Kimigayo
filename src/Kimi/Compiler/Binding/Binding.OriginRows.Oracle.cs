@@ -49,7 +49,8 @@ public sealed partial class Binding
     }
 
     // A body's fixed-fixed oracle (2a0-D §4): Close from a target in one Semantics case, then ask which sources it reached. The structural
-    // instances (I1-I4) answer first, as in EntailsOrigin; a request changes no inference or obligation state (originStateVersion).
+    // instances (I1-I4) answer first, as in EntailsOrigin (an anchor only in its own body, AnchorsTopIn); a request changes no inference or
+    // obligation state (originStateVersion).
     internal sealed class UniversalRelations(Binding binding) : IDisposable
     {
         private readonly Dictionary<(BoundOrigin Region, ulong Condition), bool> solved = new(); // Per Close: a region's answer per condition.
@@ -105,7 +106,7 @@ public sealed partial class Binding
 
         internal UniversalRelations Open(Koto root, ExecutableBody body)
         {
-            this.environment = binding.RentPremises(root) ?? throw new InvalidOperationException("The premise environment of a body's oracle is not ready.");
+            this.environment = binding.RentPremises(root, body) ?? throw new InvalidOperationException("The premise environment of a body's oracle is not ready.");
             this.body = body;
             this.equated.Clear();
             this.closedConditions.Clear();
@@ -141,7 +142,7 @@ public sealed partial class Binding
         private bool Outlives(BoundOrigin source, ulong k)
         {
             var closure = this.Rented().Closure;
-            if (OriginOutlives(source, this.target))
+            if (AnchorsTopIn(source, this.body) && OriginOutlives(source, this.target))
             {
                 return true;
             }

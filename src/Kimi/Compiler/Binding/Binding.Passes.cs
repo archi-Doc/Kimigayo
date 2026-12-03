@@ -266,8 +266,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations and Check. False: its
-    // declarations asked for a rerun (VerifyEarlyReads).
+    // One pass over its modules: its reset, indexing, declarations, bodies, the bound-declaration validations, Check and, in a Final
+    // pass, the lint walk (so the library pass's lints reach its freeze). False: its declarations asked for a rerun (VerifyEarlyReads).
     private bool RunPass(BindingPass pass, BindingMode mode)
     {
         this.producing = true; // Each pass produces its failures from its start until its Check has counted them (Binding.Check.cs).
@@ -292,6 +292,11 @@ public sealed partial class Binding
             this.CompleteLocalRegions();
             this.CompleteNegations(); // D-4 (PLAN G949 Stage 2 U2b): every library constraint's negation.
             pass.Library.Syntax.CompleteLazyFields(); // PLAN G1072: every library node's and document's lazily filled fields, before the freeze counts records.
+        }
+
+        if (mode == BindingMode.Final)
+        {
+            this.WalkLints();
         }
 
         return true;

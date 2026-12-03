@@ -141,6 +141,7 @@ public enum DiagnosticCode
     ExclusiveBindingAssignment_Kd,
     SharedPathAccess_Kd,
     ExclusivePathTake_Kd,
+    OwningLayerBorrow_Kd,
     ReceiverShapeMismatch_Kd,
     AccessorReceiverShape_Kd,
     ParameterShapeMismatch_Kd,

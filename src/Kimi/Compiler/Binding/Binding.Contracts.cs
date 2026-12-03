@@ -79,7 +79,7 @@ public sealed partial class Binding
             IdentifierNameKoto or TypeSemanticsKoto { Type: null, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null, OriginName: null, OriginExpression: null, OriginArguments: null } => true,
             MemberAccessKoto member => IsRefinementName(member.Left) && IsRefinementName(member.Right),
             SyntaxFormKoto { Akind: KotoKind.RootName, Operands.Length: 1 } root => IsRefinementName(root.Operands[0]),
-            GenericsKoto { Identifier: { } identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
+            GenericsKoto { Identifier: var identifier } => IsRefinementName(identifier), // SPEC 8.4.3: a parent with Type arguments.
             _ => false,
         };
 
@@ -582,21 +582,7 @@ public sealed partial class Binding
         this.PublishSourceStates();
         for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
         {
-            var conformance = this.impls.InPass.Paths[i];
-            this.failedCause = null;
-            var frame = this.BeginConsultation(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
-            var proof = this.VerifyConformance(conformance);
-            if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
-            {
-                this.RequireConstraintInFrame(conformance.Use, proof, mode, frame);
-                continue;
-            }
-
-            this.DropConsultation(frame);
-            if (final && conformance.InheritedFrom is null)
-            {
-                this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
-            }
+            this.JudgeConformancePath(this.impls.InPass.Paths[i], mode, final);
         }
 
         if (final)
@@ -636,6 +622,28 @@ public sealed partial class Binding
                 var frame = this.BeginConsultation(use.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
                 this.RequireConstraintInFrame(use.Use, this.ProveConformance(use.Type, use.Contract, this.ConstraintScope(use.Use), use.Use), mode, frame);
             }
+        }
+    }
+
+    // One conformance path's judgment at its use, the path walk's step in both runs of ValidateConformances (R7-D2 R-b): the path is
+    // verified in a frame at its use that takes the proof's reads of other nodes. In the final run an explicit path's verdict is
+    // required in that frame, except an Unsupported path in Final mode, whose frame is dropped and whose use fails as the limit's one
+    // location (SPEC 12.7, 23.1.1); otherwise (the first run, an inherited path) the frame is dropped. `final` goes with R7-D2 B-1.
+    private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode, bool final)
+    {
+        this.failedCause = null;
+        var frame = this.BeginConsultation(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
+        var proof = this.VerifyConformance(conformance);
+        if (final && conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
+        {
+            this.RequireConstraintInFrame(conformance.Use, proof, mode, frame);
+            return;
+        }
+
+        this.DropConsultation(frame);
+        if (final && conformance.InheritedFrom is null)
+        {
+            this.Fail(conformance.Use, BindingFailure.Unsupported); // SPEC 12.7, 23.1.1: the limit's one location
         }
     }
 

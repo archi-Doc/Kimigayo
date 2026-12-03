@@ -99,9 +99,10 @@ public sealed partial class Binding
         return kept == HoldStep.Shared ? HoldStep.Shared : StepOf(raw);
     }
 
-    // SPEC 5.2.1 condition 3: the step of the raw layer an instance stores at a part and inline positions (StoredLayer), by DeclaredStep.
-    internal HoldStep StoredStep(BoundType instance, int part, ReadOnlySpan<int> positions)
-        => this.DeclaredStep(this.StoredLayer(instance, part, positions, out var declared), declared, instance);
+    // SPEC 5.2.1 condition 3, 8.15.2: the step of the raw layer an instance stores at a part and inline positions, read in the view
+    // `cases` (StoredLayer), by DeclaredStep.
+    internal HoldStep StoredStep(BoundType instance, int part, ReadOnlySpan<int> positions, ReadOnlySpan<PairCase> cases)
+        => this.DeclaredStep(this.StoredLayer(instance, part, positions, cases, out var declared), declared, instance);
 
     // A5's route to the members of a raw layer an instance stores (PLAN G148 (1), R7 plan Z6): the borrows its Origin under the instance's
     // substitution belongs to, at one arm by `written`: a layer the declaration writes, within the instance (RawMembers: the keepers of
@@ -355,15 +356,16 @@ public sealed partial class Binding
 
     // The raw layer an instance stores at a struct's Field `part`, or an enum's Case `part` whose first position selects the payload's
     // component, then the inline positions (a Tuple's component, a fixed array's element), in the instance's kept part (Instance: its
-    // substitution with the raw Origins it gives) where its declaration writes the part, and as `declared` the raw layer its declaration
-    // states there (WrittenAt): null where a Type argument supplies the layer, the declaration stating another Type (a Type parameter, a
-    // pair layer) at the path or above it. A path whose kept part is no raw layer, a Case's that did not substitute (null; DECISIONS
-    // BU-37) included, is a broken contract, as is a `during self` layer the declaration does not state there: `self` binds Holder only
-    // where WrittenAt is non-null, so no layer below that region steps Own (DECISIONS BU-58).
-    private BoundType StoredLayer(BoundType instance, int part, ReadOnlySpan<int> positions, out BoundType? declared)
+    // substitution with the raw Origins it gives) read in the view `cases` (SPEC 8.15.2: a formed instance's pair slot holds its binder's
+    // whole Type, R4-M246, so the layer it supplies is the case's, as Select reads a kept Field) where its declaration writes the part,
+    // and as `declared` the raw layer its declaration states there (WrittenAt): null where a Type argument supplies the layer, the
+    // declaration stating another Type (a Type parameter, a pair layer) at the path or above it. A path whose kept part is no raw layer, a
+    // Case's that did not substitute (null; DECISIONS BU-37) included, is a broken contract, as is a `during self` layer the declaration
+    // does not state there: `self` binds Holder only where WrittenAt is non-null, so no layer below that region steps Own (DECISIONS BU-58).
+    private BoundType StoredLayer(BoundType instance, int part, ReadOnlySpan<int> positions, ReadOnlySpan<PairCase> cases, out BoundType? declared)
     {
         var written = WrittenAt(instance, part, positions, out var writes);
-        var stored = writes ? this.Instance(instance).Parts[part] : null;
+        var stored = writes && this.Instance(instance).Parts[part] is { } kept ? this.CaseType(kept, cases) : null;
         for (var i = 0; i < positions.Length && stored is not null; i++)
         {
             stored = InlinePart(stored, positions[i]);

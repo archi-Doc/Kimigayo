@@ -413,7 +413,9 @@ public sealed class SemanticSnapshotTest
                         hir.Append('|').Append(shared.Target.Name).Append('?').Append(this.Type(HirTables.CaseDecider(this.binding!, node)));
                     }
 
-                    hir.Append(expansion.Evaluated >= 0 ? "#" + expansion.Evaluated : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
+                    // Max(First, Second) is the prepared position only while an interpolation's ExpansionPlan has no First (C3 publishes 0 on its calls); giving it one moves this golden and HirFormsTest's.
+                    var prepared = Math.Max(expansion.First?.Evaluated ?? -1, expansion.Second?.Evaluated ?? -1); // Its call's (CallPlan.Evaluated).
+                    hir.Append(prepared >= 0 ? "#" + prepared : string.Empty).Append(expansion.Direct ? "*" : string.Empty);
                 }
 
                 // A value call by case: its decider (HirTables.CaseDecider; PLAN G13).
@@ -556,9 +558,10 @@ public sealed class SemanticSnapshotTest
                 }
 
                 text.Append(" map=[").AppendJoin(',', call.ArgumentToParameter.ToArray().Select(static x => x.ToString(CultureInfo.InvariantCulture))).Append(']');
-                if (invocation.Method is RequirementCalleeKoto requirement)
+                // A selected requirement's call: its pin carries the group (DECISIONS R7-M210).
+                if (call.Pin?.Requirements is not null)
                 {
-                    text.Append(" requirement=").Append(Symbol(requirement.RequirementStorage?.Target));
+                    text.Append(" requirement=").Append(Symbol(call.Target));
                 }
             }
             else if (this.Query.ValueCallOf(invocation) is { } value)

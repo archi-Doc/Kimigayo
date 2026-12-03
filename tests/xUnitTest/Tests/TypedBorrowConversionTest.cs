@@ -76,8 +76,9 @@ public class TypedBorrowConversionTest
     // TypeMismatch_Kd of NamesOperand's answer (nt1, nt1l; a raw layer's in the Core (13.5.1), compared exactly (BU-24), even one undecided at the
     // borrow: nr-borrow); a borrow-role Origin compared with a `var` region undecided at the borrow is the located Unsupported_Kd at the
     // target, valid or not (G203 (4): r3-vl2, r3-vl2l, r3-vo2, t2). A literal beside a borrow whose V holds an omitted Origin in a
-    // `let`'s root join keeps a TypeMismatch_Kd, at the join (t1n, valid, an open issue: no survey evidence, and the join's step 2
-    // reads no BesideLiterals).
+    // `let`'s root join, which has no survey evidence, takes the read Type at the join's own step 2, which reads BesideLiterals as every
+    // formation with literal sources does, and the borrow is value-read (14.9.2 step 2, 3.5.3; DECISIONS R7-M212): t1n, and t1n_k at a
+    // generic call's argument.
     [Theory]
     [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    take2(b, r@ref/(ref/i32))", null)] // n7
     [InlineData("func take2(b: ref/i32, q: ref/(ref/i32 during b)) => ()\nfunc f(b: ref/i32, r: ref/i32 during b)\n    let r2 = r\n    take2(b, r2@ref/(ref/i32))", null)] // n7r
@@ -99,7 +100,8 @@ public class TypedBorrowConversionTest
     [InlineData("func take3(b: ref/i32, q: ref/(ref/Option<ref/i32 during b> during b)) => ()\nfunc f(b: ref/i32, r: ref/Option<ref/i32 during b> during b)\n    var r2 = r\n    let s = r2@ref/(ref/Option<ref/i32 during b>)\n    take3(b, s)", "Unsupported_Kd: ref/(ref/Option<ref/i32 during b>)")] // r3-vl2l
     [InlineData("func take(b: ref/i32, q: ref/Option<ref/i32 during b>) => ()\nfunc f(b: ref/i32, x: Option<ref/i32 during b>)\n    var o = x\n    let s = o@ref/Option<ref/i32 during b>\n    take(b, s)", "Unsupported_Kd: ref/Option<ref/i32 during b>")] // r3-vo2
     [InlineData("func f(b: ref/i32, c: ref/i32, x: Option<ref/i32 during b>)\n    var o = x\n    let s = o@ref/Option<ref/i32 during c>", "Unsupported_Kd: ref/Option<ref/i32 during c>")] // t2
-    [InlineData("func g(b: ref/i64, c: bool, r: ref/(ref/i64 during b)) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", "TypeMismatch_Kd: if c => 7 else => (r@follow)@ref/(ref/i64)")] // t1n
+    [InlineData("func g(b: ref/i64, c: bool, r: ref/(ref/i64 during b)) -> i64\n    let n = if c => 7 else => (r@follow)@ref/(ref/i64)\n    return n", null)] // t1n
+    [InlineData("func keep<T>(v: T) -> T => v@move\nfunc g(b: ref/i64, c: bool, r: ref/(ref/i64 during b)) -> i64\n    return keep(if c => 7 else => (r@follow)@ref/(ref/i64))", null)] // t1n_k
     public void ATypedBorrowTargetTakesTheStoredOrigins(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], RawPointerSyntaxTest.Records(declarations));
 

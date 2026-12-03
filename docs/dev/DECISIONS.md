@@ -3338,55 +3338,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     and that the implementation does not report SPEC 8.2.3's `cyclic` (an error before B too).
   - Rejected (B 7.2): non-decomposition; decomposing projections or Contract arguments; deriving Origin, length or Semantics relations
     from decomposition; Refuted by contradiction; constructed Constraint subjects; G′'s decision procedure in SPEC.
-- **R4-M116 G160-4's design (B′) and SPEC 15.6.4's raw arguments and 5.2.1's own-step Warning** (superseded in part by BU-66: a raw
-  input's own value at an abstract part and at a stated raw layer; superseded in part by R4-M154 (WK): R-B4's own-value rule (a raw
-  input's own value only where a layer can hold it) is rule 2's, for every input and for the borrows formed through it; superseded in part by R4-M193
-  (G673): OQ-2's facts Anchor and Use; 4b landed as R4-M120, 4c as R4-M124; owner, 2026-10-23, choices verbatim: OQ-3 「(a) 借用と同じに保持 (推奨)」, OQ-1 「(a) 逆参照を挟まない祖先
-  (推奨)」, OQ-2 「(a) OwnStepDeparture_Kd (推奨)」; R4-M95, R4-M105, BU-24 and the owner's two caps stay)
-  - SPEC 15.6.4 (OQ-3): a raw pointer argument is retained as a borrowed one, its pointee as the referent; its own value (its Loans and
-    the holders it addresses) only by a result or storage that can hold a value of its Type or by a result the call forms within its
-    storage, and never by storage the call writes through it; an untied raw result retains a raw argument with a read through it. Why:
-    once raw pointers carry Loans and addresses (G160), the letter retained a raw argument's own value wherever an Origin inside its
-    pointee may be retained, so `Raw.initialize(storage + i, x)` in `Array.initRepeating` kept the storage's `uniq` Loan in the Array,
-    making the library invalid, while a result holding a value read through a raw argument lost what the read carried. The
-    within-storage clause restates §5.2.2 and §5.6 (a borrow formed through a raw pointer, `Raw.slice`'s result included, carries what
-    the pointer reaches), and the untied clause applies "retained as a borrowed one" (§15.6's Holders); both are within OQ-3. One
-    Concept, One Canonical Form: one retention rule for borrowed and raw arguments; Local Reasoning: decided per argument from the
-    contract's Types; Explicit Semantics: the self-store exception is stated. Observation (R-N2): a callee that stores a converted
-    pointer where its contract's Type cannot hold the argument breaks its contract (undefined behavior); no text change (superseded at
-    unstated positions by R4-M131 and at stated ones by R4-M134). Rejected: keeping the letter and having each library body avoid
-    deriving raw store targets from remainders (impractical: every library raw store does so); an A5-only reading without SPEC text (a
-    departure from SPEC, which AGENTS forbids).
-  - SPEC 5.2.1 condition 3 (OQ-1): after the own-step limit, a Warning is required where an operation may end the owning value's stay
-    in its holder while a pointer formed through that own step may still be used: a Move or Take of the Place or of an ancestor with no
-    dereference between, a replacing write, its destruction, or an exclusive Borrow of the Place or of any ancestor, calls by `uniq`
-    included. Reading for A5: access paths are a body's, so the pointer's formation is in the body. Rejected: every ancestor through
-    dereferences with calls only (it warns on a Move of a reference whose referent stays); calls by `uniq` only (it misses
-    `let r = b@uniq; r@follow = make()`).
-  - OQ-2: `OwnStepDeparture_Kd`, Warning, Language, requirement `Ownership.OwnStepDeparture`, facts Anchor (the pointer's formation),
-    Use (the witness) and Evaluated (inside an inline default copy), no repair; new closed-vocabulary entries, added with DIAGNOSTICS by
-    4c. Rejected: `OwnStepPointerOutlivesOwner_Kd` (the owner is not destroyed; the record locates the departure).
-  - Design (the rulings on the review's PQ-1 to PQ-13): B′ as amended by the re-review. R-B2: G160-2c's untied rule also covers
-    writable storage a call writes a pointer into through an Unstated or Static raw layer, and A5 adds Φ_E to that input's write targets
-    (`fill(h)` storing `Raw.allocate(1)` into `h.p`, then `Raw.initialize(h.p, y@ref)`). R-B3: a raw input's own-layer Origin atom
-    yields no Value row of its own. R-B4: "can hold a value of its Type" is normalized Type identity with Origins fitted. R-B5: G160-2c
-    runs MirCensusTest and the Text, Utf8Writer and interpolation classes with the untied rule before merging, and a new problem stops
-    it. R-N1 amends PQ-3: the guard's Exclusive row walks the pointee as a Type argument; where that is wider than the keepers it holds
-    the view as a located `Unsupported_Kd` (superseded by R4-M147: the Exclusive row reads the layer's members, an unpublished list a
-    Limit).
-  - Owners and order: Binding's `RetentionInput` decides 15.6.4's row kinds, so raw arguments' rows are BU's G160-2c (B′ §3.2 as
-    amended; it starts on the owner's word for BU) and A5's `Retained` is unchanged. Order: 4a (behavior-preserving splits of the due
-    `MirBorrows.Values.cs`, `.Locations.cs`, `.Solve.cs` and `.Reports.cs`), BU's G160-2b (`RawStep` total), G160-2c, 4b (addresses;
-    an untracked Φ_E at raw formation and at call results that may hold a raw pointer, its false-error residual recorded; one located
-    `Unsupported_Kd` for a Borrow or read of a `during self` layer's Place or of an inline Place enclosing it, registered for X-2; r3
-    deleted), 4c (the Warning, which bypasses P13's hold), G160-5 (records, census; BU deletes `TyCtxt.RawMembers` without an instance
-    and `RawStep(raw)` if no reader remains, keeping `RawMembers(instance, …)` for P13's per-part guard, R4-M76).
-    A5's addresses read no Origin of a raw Type argument (BU's open item: Binding keeps one through a pair parameter where SPEC 8.1.1
-    drops it). The representation and its supersessions (R4-M36, R4-M73's Raw bullet, A3 E16, R4-M93's r3) are recorded with 4b.
-  - Not implemented (STATUS). Unverified until 4b: G160-2c's mechanism, the census and ledger beyond the prototypes, the Exclusive
-    guard row on a layer a Type argument supplies, the Warning, the located `Unsupported_Kd`'s census, cost and warm allocation.
-  - Superseded in part by R7-M195 (D-1548, raw-c A1): the own-step Warning (OQ-1, OQ-2, `OwnStepDeparture_Kd`) goes; B1a's D row
-    makes this entry a short line naming both commits.
+- **R4-M116** (owner, 2026-10-23; G160-4's design (B′), SPEC 15.6.4's raw arguments and 5.2.1's own-step Warning; superseded in part by BU-66,
+  R4-M154 and R4-M193; the owner's OQ-1 to OQ-3 verbatim in the full text; 4b landed as R4-M120, 4c as R4-M124) raw argument retention:
+  superseded by R7-M195 (OQ-1, OQ-2: A1, c0392afa0c; OQ-3 and the B′ design: B1a, 46b8dec161); full text: 9f63e36c9.
 - **R4-M117 The SPEC session of 2026-10-23: eleven raw-pointer, Tuple, retention and capture points** (owner, verbatim, the decision
   lines: 「SPECセッションを始めて下さい。 / 事前の決断事項と決定は、以下の通りです。 / 他にありますか？ / なければ、修正・レビューを進めてください。 / A. raw ポインタの書き込み権限（SPEC 5.2.1 条件 3） / 1.
   派生したポインタにも制限がかかるか / 第 1 の制限に「そこから派生したすべてのポインタ（コピー、変位、raw ポインタ型の間の変換、Origin を落とす fit）も」を加える / 2・3. 「Origin が属する
@@ -4010,6 +3964,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     - 4.8.2's "Slice members ... results retain `s.source`" was already inexact for `toArray` (pre-existing; its own "not the outer
       borrow" and the transfer rule settle it). Closed by O-570 (a) (owner, 2026-11-29, verbatim 「すべて推奨案」): the sentence now
       scopes retention to results that state `during source`.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A and R′ at unstated layers, condition 5, Retained dependencies and the transfer narrowing.
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): 15.6.4's "and reaches storage the body does not own" at a raw layer without an
+    Origin that a call writes (SPEC 15.6's S2-h4: no such layer unties).
 - **R4-M128 C2's receiver facts on `BoundClosure` (2c-2)** (2026-10-25; superseded in part by R4-M145; under R4-M126 §2.1 and D-1, D-9;
   one acceptance change, the by-value positions below)
   - Facts (SPEC 7.7.3, 8.14), written only by `ClosureEffects` (`Binding.ClosureReceivers`): `BoundCapture.BareReborrows`, an
@@ -4481,8 +4438,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     the walk's own memo by stored part and positions (more code, a walk per local stays).
   - Superseded in part by R7-M141 (2026-11-28, PLAN G1514 commit 1): the key is the case Type with the view's cases restricted to
     the pair binders it mentions (`(BoundType, PairCase[])` by reference, `TyCtxt.CasesOf`). `HoldsLoans` takes the cases and reads
-    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) is
-    re-measured at PLAN G1514's commit 3, when the cases first take effect.
+    each Type it enters by `CaseType` in them, so the answer is a function of that key and the Binding pass. The presize (384) was
+    re-measured at PLAN G1514's commit 3, when the cases first took effect (analyze-cost: warm allocations and retained memory equal).
+  - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
 - **R4-M141 Own-step entries make a view a producer only where an access may depart one (G258 D2)** (2026-10-26; the owner's 「D1・D2 を採用
   (推奨)」 of 2026-10-26; the G258 report's §4 D2, option (a)). Supersedes R4-M124's State clause "and its view a producer (D5)" and adds
   a term to R4-M98's D5 producer list.
@@ -5354,6 +5312,24 @@ and migration obligations remain in force; no numeric cap changes are authorized
     its handed signatures reach).
   - Completed by BU-215 (PLAN G904): Revision 9's "the signature's Binder" is, for a Function Type, its `BoundType.Binder`, the
     syntax that declares it.
+  - Amended by raw-c B1b (603de4a8da; M's raw-c rulings 31 item (6), 57 item 4, 63 item 1, 64 item 4, 65 and 66): past a reading layer that is
+    a raw layer stating no Origin (the published HoldStep.Address, `PunKeys`' Its and Any) whose storage no Reached entry names, the
+    record is none (`PastRecord`, which (b2) and `ReadPart` read), so a holder W reaches past another holder only there takes no record
+    (`PastEntry`): Binding's walk stops at that layer and retains nothing past it (SPEC 15.6.4, S2-h2). Every other missing entry keeps
+    All. The step W leaves out from a holder whose guard is Deep reads the same stop through the same reader (`Stops`: W reads the holder
+    on only at reading keys that keep no declared step and hide no part, each of whose layers gives that none), so past the stop nothing
+    is retained at any depth and the left-out step changes no record W gives (`Changes`). No output record unties since 9305fa5e6e, so
+    `Received`'s untie read, `Join`'s untie maximum and `StorageRetention.Untied` are removed (behaviour unchanged). Moves: rc-all1
+    (`rcAll1`, V) is accepted (before it, B1b's removal of the untie uncovered `PastEntry`'s All fallback: CLC at `y = 5`);
+    zBorrowMixBad's `kk = 2` goes (V, ruling 63 item 2); DepthLimit's otherPlaceRaw at depth 40 loses the call's
+    `OwnershipDepthLimit_Kd` (V, a class 4 move, M's raw-c ruling 65: the left-out step past d's raw layer stating no Origin reads
+    the stop, as W's past t.0 does, so raw forms record no limit, because nothing is retained past the stop), and samePlaceRaw at 40
+    keeps none. `Stops` also holds, vacuously, where every reading key of the left-out target has no writable past layer (no Address
+    stop; past a layer that holds nothing writable nothing is retained, SPEC 15.6's Holders), so a non-raw form of that shape loses
+    its limit too: a named class 4 move beside otherPlaceRaw's (M's raw-c ruling 66 item 2; DepthLimit's `layerless` row at 40, twin
+    layerless-ok, V), while DepthLimit's existing non-raw rows keep their cells (`first`'s h is read at a layerless key, but g is
+    reached only at the first step), and a key mixing the stop with a borrow keeps the step's Place Type and the limit (the I guard
+    `mixedKeyBad` at 40, twin d40-mixkey-bad: the limit alone rejects it; rows and comment in b3e8657068).
 - **R4-M155 A failed comparison's record reads the comparison's one fact, produced once where it is judged (G216 (a) U2.1)**
   (2026-10-31; superseded in part by R4-M162; amended by R4-M161; amended in part by BU-221 (PLAN G913: a failed solve's bound names
   a variable's representative, not only fixed ends) and by R4-M213 (G379 (a): a Closure's erasure fit reads the structural part);
@@ -7591,6 +7567,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     whatever its Place (`ViaCarried`: a Language error on viaCarriedPinOk, valid, which dev accepts).
   - Measured cost: R4-M220's measured-cost line (W-278, accepted by the owner under RQ8 (a)); this entry's part is rule W's reading
     keys.
+  - Superseded in part by R7-M195 (A2, 023f326cf3): `OwnPointer` is deleted; `Unowned`, `ReadAt` and `HiddenCarried` still read
+    `walkComposes`.
 - **R4-M222 A comparison's region conjunct is its body's row (PLAN G492-a (iii), one unit with (ii))** (Middle, 2026-11-19; Binding and
   A5's input; Major; landed with G492-a (ii), R8-M56, in Q-542 by the owner's O-384 (a); design `middle\notes\g492a-iii-design.md`
   (Revision 3) and `g492a-iii-q2-design.md` (Revisions 1-4a.1, the Revision 4a design review ACCEPT), the n8 fix (option (b), C-400;
@@ -8258,44 +8236,8 @@ and migration obligations remain in force; no numeric cap changes are authorized
     - one reproducer per row in the Theory (`Rules` keeps them in one source, as `Requirements` does);
     - docs-first for a later A6 change (either order alone breaks dev);
     - a VERIFICATION row for docs a test reads (the review's option (b)): the verification-input rule already covers it.
-- **R4-M241 Rule 4 at every raw layer without an Origin of storage a composing call writes: past a Loan-free pointee and at a key that
-  keeps the declared step (PLAN G841, Revision 3's clause (4), rule D)** (2026-11-24; the Middle; G841a, Q-722, D-1212; Major, an
-  acceptance mover; the owner's O-353 (a), O-365 (a), O-373 (a) and O-389 (a); design `middle\notes\g841-design.md` Revision 3, its
-  review g841rv3's C1-C5, the implementation review g841air's A1 and A2) SPEC 15.6.4, 5.7 Calls, 15.8.2.
-  - **Rule.** The key table publishes per past entry the class of its layer (`MirBorrows.PunKeys`' `PastLayer`): Its, a raw layer at
-    the Place's own address stating no Origin that the walked Type expression writes; Any, one a declaration states
-    (`TyCtxt.RawStated`); Stated, a raw layer with any other step; Borrow. It is one column in place of `punPastRaw`, and
-    `Declared`'s per-part test reads the same class (C3). `OwnPointer` reads it per entry: where storage a composing call writes
-    (`walkComposes`) holds at a key's own address a raw layer of class Its or Any, E is a target with that layer's rule-5 record
-    (Its: the pointee's Reached entry, a kept pointee's kept entry; Any: the output's `All`); A5 judges no Type there, Binding's
-    entry being the bound (rule R, BU-231: oneLayer stays valid). `ReadAt` runs it at a key that keeps the declared step, after
-    that step, under the guard it takes at any other key.
-  - **Departs from R4-M219 (C1):**
-    - (i) U3c's "the pointee is judged at its own key" with `OwnPointer`'s test "past which a value that may carry a Loan is
-      stored" (`Holds(pointee)`, deleted; its hidden part, `PunKey.WhollyHidden`, R4-M221's `KeptKey` already replaced, and
-      `KeptEntry` stays). The reason that no longer holds: "storage of a Type that holds no Loan admits no value that carries a Loan
-      or an address", refuted past a declared layer by 5.7 Calls and past a parameter's by O-359 (a) (R4-M221's c1).
-    - (ii) U3c's "A key with any other part ... keeps the declared step ..., so rule 5's `Any` and `Members` rows stay the declared
-      walk's until their own unit (PLAN G939)": the `Any` row's E by rule 4 lands here (5.7 Calls' throughField; O-373 (a)). The
-      reason that no longer holds is "until their own unit": the `Any` row's E now has its rule (rule 4's predicate over the class
-      column). G939 keeps the holders' reading past such a layer and the `Members` row.
-    - (iii) U3c's "Rule 4's storage the body does not own takes ... its pointee's Reached entry (rule 5's `Its` row), not
-      `Reached.All`": at an `Any` layer it takes `All`, R4-M219's own `Any` record ("The `Any` row has one record, the output's
-      `All`"); the `Its` row keeps the pointee's entry.
-    - (iv) U3c's "Rule 4 (SPEC 15.6.4's composition) is read where a node reads on, at the first step and past a holder alike, by
-      the node's own guard", in part: rule 4 is also read at a key that keeps the declared step, where the node does not read on
-      (the declared step reads the holder), after that step and under the guard the node takes at any other key. The reason that
-      no longer holds: a part that is no layer the walked Type expression writes stops rule 4 at the key, while 5.7 Calls decides
-      per layer, so such a part does not stop it at the key's raw layers without an Origin (R-G841-5; xMixDeclBad, r4MixHopBad).
-  - O-254's "never at a `let` binding's": R4-M248 (rule L, PLAN G941); the layer's class stays `Its`.
-  - Records (Q13): invalid programs newly rejected only, with `ComparisonLoanConflict_Kd`: cloVarPtrU8Bad, cloVarPtrU8CellBad,
-    cloVarPtrU8NullWriteBad, cloVarPtrU8OtherVarBad, cloVarTupPtrU8Bad, enumPayloadPtrU8Bad, r4MixHopBad, xMixDeclBad, xRawDeclBad;
-    `MirBorrowsTest.Exposed`'s intPastComposedBad (was intPastOk), rvPastU64HolderBad, rvPastU8OwnBad; `MirBorrowsTest.Guard`'s er
-    and eh (O-373 (a)). No valid program moves.
-  - Rejected: a Closure-only arm; the pointee's entry at an `Any` layer (R4-M219's one record); keeping the Type test for a
-    Loan-free pointee (Binding's entry already bounds what that storage keeps).
-  - The departures of clauses (1)-(3) (U3b's first-step source, G785's "no single layer" bullet, rule 4's site at the result key)
-    are G841b's and G841c's entries.
+- **R4-M241** (2026-11-24; the Middle; G841a, Q-722, D-1212) Rule 4 at every raw layer without an Origin of storage a composing call
+  writes: superseded by R7-M195 (A2, 023f326cf3), except `PastLayer`'s column (R7-M195's table row for R4-M241); full text: 26fe0e0058.
 - **R4-M242 The pun rule's read site: a raw pointer a body reads punned reaches storage the body does not own (PLAN G785)**
   (2026-11-24; the Middle; G785, Q-745, D-1235; Major, an acceptance mover both ways; the owner's O-521 Q1 (a) and Q2 (V); design
   `middle\notes\g785-design.md` Revision 3b) SPEC 5.2, 5.5, 15.6 Holders (example punnedRef).
@@ -8400,75 +8342,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R7-M183 (G1301 U1): Applied's first step on an open root applies to the Prefix row past its Deref. Of the body Places
     a position's steps apply to, it keeps the owner step's and its last step's (its frontier), all the rule reads; `LentRun` and
     `LentPlace` go, and the rule is unchanged.
-- **R4-M245 Rule 4 at a call's result: the call's own pointer at a raw layer without an Origin of its result (PLAN G841, Revision 3's
-  clause (3) H2)** (2026-11-24; the Middle; G841c, Q-755, D-1253; Major, an acceptance mover, class 1; the owner's O-365 (a), O-524
-  (a) and O-528 (a); design `middle\notes\g841-design.md` Revision 3, Revision 3b (`middle\notes\g841c-rev3b.md`) and 3c
-  (`middle\notes\g841c-rev3c.md`), its review's C1, C3 and C4, the implementation review's C1-C3 (`middle\notes\g841c-impl-review.md`);
-  its Binding prerequisite BU-257 (C-527)) SPEC 15.6.4, 5.7 Calls, 15.6.2, 15.6.6.
-  - **Rule.** Where a call's plan composes (`CallRetention.Composes`) and storage lies past a layer the call writes in its result
-    (`CallRetention.ResultWrites`), `MirBorrows.Calls.KeepResult` begins one walk at the result's key (`InputKey` at the result slot:
-    `TyCtxt.ParameterKey(function, -1, result)`, the Type the callee's declaration writes for its result, for a function or
-    constructor callee; the result's root key for any other callee), reads rule 4 there (`OwnPointer`, folded under `ResultWrites`'
-    Handed list) and delivers by the one loop (`Deliver`, extracted from `Keep` unchanged) with E its one target, at the result's
-    Type, through no argument's value. A discarded result is read so too (h2DiscardBad): its destination is a temp the call writes.
-    A5 judges no Type there: E takes the layer's entry of `ResultWrites`: at a layer the result's Type expression writes (Its: a bare
-    raw result, a Tuple or array element, an Option payload, a Type argument an instance's Field holds) its pointee's Reached entry, a
-    kept pointee's kept entry bounded by BU-257; at a layer the result's declaration states without an Origin (Any,
-    `TyCtxt.RawStated`: a Field, Case payload or base) `All`, whatever its pointee, as at any key (5.7 Calls: through a layer a
-    declaration states, the call may store what a raw layer it writes retains; its example throughField; R4-M241). A layer that
-    states an Origin (`during o`, `during self`, `static`) is `PastLayer.Stated`, which `OwnPointer` skips. A nominal result with a
-    `raw/u8` Field is therefore composed like one with `raw/(raw/u8)`.
-  - **Departs from R4-M219 (C1):** U3c's "Rule 4 (SPEC 15.6.4's composition) is read where a node reads on, at the first step and
-    past a holder alike, by the node's own guard" (as amended by R4-M241 (iv)): it is also read at the call's result key, where no
-    node reads on (the walk begins at the result, which no argument names). The reason that no longer holds: the result was read
-    only as its record's destination (`Rewrite`), while 15.6.4 names "a raw layer that the call may write, in its result, a nominal
-    Type's Fields included" (O-365 (a): constructors included). This closes R4-M241's line "The departures of clauses (1)-(3) ...
-    rule 4's site at the result key are G841b's and G841c's entries".
-  - **The owner's O-524 (a):** where E may hold a borrow the call stores through its own pointer at the result's raw layer (a
-    `ref/i32 during x` pointee keeping x), a value stored there may be used after every point (15.6.4), so the end of the borrowed
-    local's storage is an error (15.6.2, 15.6.6), with no Origin bound on E's values: h2RefPointeeOk is invalid (one record, at
-    `var k: i32 = 0`), h2RefPointeeParamOk (x a parameter's borrow) valid. The same reading gives hiddenInit, hiddenHolder, stXm and
-    mvXm their storage-end records and a method's receiver its own: E may hold the receiver's shared Loan, so a1MethodResultBad also
-    errs at the end of the receiver's storage (`let m`); its twin with a `raw/u8` result (methodOneOk) is valid. The design's R2-N6
-    ("stays accepted") is withdrawn.
-  - **The owner's O-528 (a):** a borrow or an address given to a constructor whose Type declares a raw Field without an Origin is
-    taken as stored through the constructor's own pointer there, as SPEC 5.7 is written (a declared layer is not bounded by its
-    pointee). Four filed valid tests became invalid, each rule kept by a valid vehicle: `MirBorrowsTest.Raw`'s localCellOk and
-    replacedFieldOk (now localCellCtorBad and replacedFieldCtorBad; the Field-source rows put the address in by a body write,
-    quietFieldOk's form), `ClosureResultOriginTest`'s a18_raw_input_store (`local = 2`; vehicle a18_gen, the Type argument
-    `raw/i32` a result's Type expression writes) and `LoanFieldTest`'s covariant view LoanFieldWindow (made from a parameter's
-    borrow; the filed form is `MirBorrowsTest.CallResult`'s loanFieldWindowBad, at `var numbers`).
-  - **Labels corrected (Revision 3b):** six struct-Field rows of the unit's working sets were labelled valid by reading 15.6.4's
-    oneLayer at a declaration's layer; 5.7 Calls rules that out ("never one a declaration states in its own Fields"), so they are
-    invalid: quietCtorU8Bad (was quietCtorOk), valueStructU8Bad (a1ValueStructU8Ok), resultStructU8Bad (p1FnStructU8Ok) and
-    p1CtorStructU8Ok, p1CtorQuietU8MinOk, p1FnQuietU8Ok. The filed valid tests of that form are O-528 (a)'s.
-  - **Records (Q13):** invalid programs newly rejected or given records, with `ComparisonLoanConflict_Kd`: resultTwoBad,
-    resultStructBad, resultStructU8Bad, valueStructU8Bad, resultHalfTBad, h2OptResultBad, h2TupResultBad, h2HolderResultBad,
-    h2ShownResultBad, h2ShownResultRawBad, h2ClosureResultBad, h2DiscardBad, h2RefPointeeBad, ctorMinBad, a1MethodResultBad
-    (`y@follow = 5`, `let m`), xResultDeclBad (`kk = 2`), h2RefPointeeOk (`var k: i32 = 0`), loanFieldWindowBad (`var numbers`);
-    `MirBorrowsTest.Destructions`' quietCtorBad (was quietOk, `y = 5`; O-365 (a)) and quietCtorU8Bad (its valid twin for the
-    destruction rule is quietFieldOk); `MirBorrowsTest.Raw`'s hiddenInit and hiddenHolder add their storage ends (`var v`, `var t`)
-    beside `y = 5`, stXm and mvXm add `var q: i32 = 3`, localCellCtorBad and replacedFieldCtorBad err at `y@follow = 5`;
-    `ClosureResultOriginTest`'s a18_raw_input_store at `local = 2`. chain-retention keeps its records without its Cause
-    `<- mkE(h2@ref)`: E, which Holder's raw Field without an Origin gives every argument with its chains, keeps local's Loan, so the
-    conflict is independent (R4-M132; SPEC 15.6.5, 23.1.2); R4-M138's derived Chain case is now `MirBorrowsTest.Causes`'
-    chain-generic (`mkC<T>(x: ref/(ref/T during b)) -> Box<T>`: the kept-T row past x's second layer into a result that holds no
-    raw layer; derived at `let local = 1 <- mkC(h2@ref)`, beside `var h`'s independent record, A5's Chain reading (R4-M138), which
-    SPEC does not require; 48 causes, as before this unit). owndtor's Reader takes p by a body write, so drop-liveness alone keeps
-    its departure open (R4-M153 revision 2). Merge interactions with G1276 (R4-M244, W-356), invalid by O-524 (a): its
-    `MirBorrowsTest.Raw` rows prc2 (G1301's open class, accepted) and prc2v (filed valid) read through
-    `gp(r: ref/Outer) -> raw/(raw/u8 during r, i32)`, whose raw layer states no Origin, so gp may store through its own pointer
-    there a value keeping o@ref's Loan, used after every point: both filed forms are `MirBorrowsTest.CallResult`'s prc2Bad and
-    prc2vBad (at the move's `o` and `let o = Outer.init()`), and G1301's rows keep their class with the layer stated `during r`
-    (silent, as filed). The A5 oracle moves no corpus program (0 of 1,764, on dev 34d96c664).
-  - **Rejected:** E taking the result's own record (the result's stated Origin bounding what E keeps: SPEC 15.6 "Origin regions and
-    outlives relations ... never keep a Loan live"; O-524 (a)); a second walk for the result (one walk, one delivery loop); a Type
-    test at the result in A5 (`Holds(pointee)` back; BU-257 bounds the kept-Type record in Binding, its owner); the result walk only
-    where the result is used (a discarded result was written); a declaration's layer bounded by its pointee (Any read as Its; O-528
-    (b)), which contradicts 5.7 Calls and would also accept throughField, enumPayloadPtrU8Bad, xRawDeclBad and xResultDeclBad.
-  - **Scaling:** one memoized key per call with a result; the walk is bounded by the result Type's layer count (C4's row
-    `AResultAndInputLayersWorkStaysLinearInCallsAndLayers`: N calls with a by-value Tuple of K two-layer raw elements and a
-    composing result with a raw Field, work linear in N and in K).
+- **R4-M245** (2026-11-24; the Middle; G841c, Q-755, D-1253) Rule 4 at a call's result: superseded by R7-M195 (A2, 023f326cf3); O-524 (a) and
+  O-528 (a) are superseded by O-609's S2: a raw layer stating no Origin retains nothing, and a call stores nothing through its own
+  pointer (S2-h2, S2-h3); full text: 26fe0e0058.
 - **R4-M246 Z4-M: a by-case Closure call is a case branch; PD13's view hold is deleted; a call's contract is read in the view's case (PLAN G13 (b), G396 (3) M1)** (2026-11-25;
   the Middle; R7 plan Z4, Z23's commit 4; Q-774, D-1275; Major; design `middle\notes\z4f-design.md` Revision 1 (R1.2) with
   `middle\notes\z23-design.md` §4.2, §5 row (4) and §6, the Front's review C-487; its Binding half BU-248; the repeated review's C4 and
@@ -8554,9 +8430,11 @@ and migration obligations remain in force; no numeric cap changes are authorized
     holds the call's case-free Subst and a `RetentionView`: its scope, and the view's cases restricted to the pair binders its Self,
     Declaring and Types mention (`TyCtxt.CasesOf`). A Value-path key holds the same restriction over its signature, and an erased
     destruction's over its receiver. The rejected "new key representation for the view" is adopted. Its reason ("`CaseSubst` already
-    tells views apart") ends when PLAN G1514's commit 3 keeps a pair slot formed in `CaseType` (BU), since a cased Subst then no longer
-    tells views apart. Commit 1 lands the key first; it tells the same views apart as `CaseSubst` until then. The Remainder's
-    destruction sentence stands until commit 3 (PLAN G1396).
+    tells views apart") ended when PLAN G1514's commit 3 kept a pair slot formed in `CaseType` (BU-283, R7-M208), since a cased Subst
+    then no longer tells views apart. Commit 1 landed the key first; it told the same views apart as `CaseSubst` until then. The
+    Remainder's destruction sentence is resolved: `Composing` reads `Synthesized` over the case part and `Retains` with the view, the
+    call path's order, and PLAN G1396 closes (R7-M208).
+  - Amended by R7-M208 (PLAN G1514 commit 3): a nested Type's key is the whole view.
 - **R4-M247 G1106: a call's write at any layer of partly stated raw layers takes its own verdict; a placed pun there stays undecided**
   (2026-11-25; the Middle; A5; records only, no acceptance mover; design `artifacts\units\g1106\design.md` Revision 1 and its reviews)
   SPEC 15.6 Holders, 15.6.4, 5.2, 5.2.2, 5.7 Calls; IMPL 21.1.
@@ -8667,6 +8545,9 @@ and migration obligations remain in force; no numeric cap changes are authorized
     holders, not E); a clause for the AnyOf arm alone (the Any and erased arms are the same fact).
   - Rejected for now: form A in place of the kept clause (the call's own pointer at `writingPlace`'s key): without a holder's
     positions it adds a Language error on the valid r3SibAddrArrOk and needs a route-1 exclusion no fact publishes (U5).
+  - Superseded in part by R7-M195 (A2, 023f326cf3): `OwnPointer`'s own-pointer composition at Through and the kept clause
+    (`DeclaredUnowned`, `RawOwn`) are deleted (SPEC 15.6.4's composition goes with S2-h3); the rest stands as R7-M195's table row for
+    R4-M249 states.
 - **R4-M250 A store of the body through a Deref is the body's own value at the holders it reaches (Φ_B; G1093)** (2026-11-26;
   Middle, A5; Major, an acceptance mover) SPEC 15.6 Holders and its write sentence (l. 547-548). Amends R4-M220 (its approximation
   (2) is replaced) and R4-M218 (`Ends`).
@@ -10059,6 +9940,7 @@ its close)
     selection, which both pass. Removal condition: BU's reslice unit (PLAN G177) makes every range selection and every getter result a
     `NextPathStep` root (SPEC 4.8.2; `IsBarePlace`); `PlaceOriginSource` then walks `NextPathStep`'s Place steps up to the first node
     carrying an Origin, and the exception ends.
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): the raw-Origin chain's write and borrow half, a layer's write and borrow as an Origin relation (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), whose reason SPEC 5.7 (h31) no longer gives; J4 is `OwningLayerBorrow_Kd` and the write rule `HolderWrite`.
 - **BU-27** (2026-10-23; amended by R4-M145: a Place in Discard Context is a bare acquisition position; its Open discard sentence superseded by BU-98; designs A and B, B with A's
   `objuniq` Follow and A's residual issues; PLAN G226, G204, G192; unit bu27) A Borrow reached through safe borrow layers (`ref`,
   `uniq`, `objref`, `objuniq`, a pair layer by its admitted cases) is contained in each from its last dereference outward up to and
@@ -10748,6 +10630,12 @@ its close)
     unties; `unlinkOk` is SPEC-invalid (`Node.init` stores through the null `next` into storage the body does not own: R4's triage).
   - Amended by BU-179's D-933 line (Q-586): `exchange`'s `with` is a NoStore input, so no output; `TransferWrites`' Exchange arm is
     deleted and N5's `exchange` half is closed (its `append<raw/(raw/u8)>` store-1 half stays open).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): rule A, R′, the transfer narrowing (`TransferKept`, `IteratorTransfer`), `retentionChained`
+    and `Holding.Lent`, `Unbounded`, `Loans`, `Any` and `Chained`. Stays: `RetentionKind.Chain` for safe, owning and stated layers;
+    `KimiLibraryCatalog.Added`, whose one reader is `KimiLibraryShapeTest` (PLAN G1709, P5).
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the untied verdict ("Untied is Unstated or Static", "a lent `static` one still
+    does", and its `TransferWrites` gate): the hold walk unties no output (SPEC 15.6's S2-h4), and `Holding.Static` and `.Writable`
+    are removed.
 - **BU-41 An instance keeps its stored parts with their raw Origins: `TyCtxt.StoredParts`, `RawSupplied`** (superseded in part by
   BU-46; amended by BU-58: `TyCtxt.WrittenAt`) (2026-10-26; design S1′, with P13's v3; PLAN G148 (1), P13's U0, unit bu46; the owner's
   answers on P13, Q1 (a), Q2 (a) and 「進める (推奨)」, and SPEC 5.7's clarification ② of 2026-10-26) P13's per-part guard (R4-M76) reads, for
@@ -11001,6 +10889,8 @@ its close)
     no declaration's `Holds Any` statement applies, the holder's own Type's included, unless the declaring code acts there
     (`StorageAt.Routed`); the holder itself is still written as that hidden layer states it, and a declaration shown to the call
     keeps its statement.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): `Held`'s `unbounded` (the `Holds Any` read at Address), `RawReach`'s hold of no Type, N3's "rule A governs
+    every Origin-less layer", and BU-232's amendment of BU-46.
 
 - **BU-48 An unavailable C layout is judged by Layout and reported at each by-value use of the checked set at check on every pipeline;
   Binding publishes the declaration facts; a constructor's construction receiver is no use** (2026-10-27; superseded in part by
@@ -11515,10 +11405,13 @@ its close)
     a second rule for one write).
   - Superseded in part by BU-67 (2026-10-30, the owner's 「(B)」 on G264 S1): the interim class and S2's forms are correct errors under SPEC
     15.6's whole-holder text; rule A is SPEC's rule. Its test is now
-    `MirBorrowsTest.ARewrittenRawFieldLeavesItsValueReachingStorageTheBodyDoesNotOwn` (R4's 15.6.4 example unit).
+    `MirBorrowsTest.AWriteThroughARewrittenRawFieldRetainsNothing` (R4's 15.6.4 example unit; renamed by R7-M195 (B1a, 46b8dec161) when rule A went).
   - R4-M170 (S1′, 9f85ecc46): S1′'s ledger resolves no row of the interim's class (BU-67 had ruled it correct errors; its test is
     unchanged); the MIR-only rows it removes are 415c46cf5501 (count<S>) and fbcdc06e387e's record at `var local = first@move`, both
     reached only through a shared Loan.
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the `TransferWrites` bullet. `Hold` publishes no untie and has no `writes` gate,
+    and `TransferWrites` is removed (SPEC 15.6's S2-h4: a raw layer stating no Origin, in a call's result or in storage it writes,
+    reaches no storage the body does not own); rule A's rows went at B1a.
 
 - **BU-53 An instance accessor's body is a derived instance body: a direct base call takes lexical self and the lexical declaring
   struct from `TyCtxt.EnclosingFunction` of its scope** (2026-10-29; PLAN G301, unit bu63, on bu60's `EnclosingFunction`) SPEC 6.4.4,
@@ -12175,6 +12068,7 @@ its close)
       counts every component, so a raw Type argument a nested generic holds only past a shared layer (`struct Og { g: Gr<raw/u8> }`,
       `Gr<T> { f: rc/Bx<T> }`) is a raw source in a Tuple element and not in a Field. Both rows agree (`store 0: own {1 Value}`, from
       the handle); the atom walk's reading only adds rows (conservative).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): its raw-input rows (rule A's and R′'s readers) go; the abstract-part fill for safe parts stays.
 
 - **BU-70 A published row names the Callable input an operation calls: `PublishedRow.Calls`; `truncate` and `removeAll` have rows**
   (superseded in part by R7-M162: `Calls` no longer implies destruction, `Destroys` is the destroyed slots; its Open closed)
@@ -12967,6 +12861,8 @@ its close)
     row is a published Origin relation (D14, also Binding.CallRelations'), not a case of this rule.
   - Rejected: a fit by punnable Types only (raw storage also holds what `Raw.initialize` places through a cast); a referent-side
     parameter for Holds (a bool steering one rule); an A5-side widening (A5 derives no retention).
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): an unstated raw layer's pointee is raw storage a value holds no more (a raw layer
+    stating no Origin holds nothing past it). Stays: the `during self` fit (stored content of any Type); `SelfAdmitted` (R4-M154) is the position test.
 
 - **BU-92 A dependency module's native supply is Binding's located limit at its import** (2026-11-04; PLAN G329, from R6-gen G9's
   design Q4) AGENTS Diagnostics: a valid form not implemented is the location-only `Unsupported_Kd`. Moves the report of this limit
@@ -13824,6 +13720,13 @@ its close)
   - Not covered: 7.7.4 names only the result, so a raw layer without an Origin that the Closure writes through a parameter still
     erases, though its concrete call retains the receiver there (T29/I30 probe w05); decided by the owner's O-33, 「(a)」: the write-through retention counts too (PLAN G532, a later unit).
   - Rejected: a second reading of rule A's trigger (a walk for an unstated raw result layer) beside `Binding.Retention`.
+  - Superseded in part by R7-M195 (B1a, 46b8dec161): the rule-A case is vacuous after S1-h12 (SPEC 15.6.4's rule A is removed, so no rule retains a
+    Closure's call receiver through a raw layer stating no Origin; the reason, rule A's retention of the receiver (R4-M131, BU-40), no longer holds). The owner's
+    O-28 (a) principle stays: a retention of the receiver counts as dependence. Consequences: O-37's old forms (ErasureAfterSelectionTest's t09, e01-e08) and
+    CallableOriginForwardingTest's e-dep-lone and e-dep-nl are now accepted (7.7.4 erases them); eraBad and eraArgBad give the located `Unsupported_Kd` at the
+    Closure (BU-116's "a retention past its limits"); e-dep-q, e-dep-p and e-dep-n, valid on dev, are invalid after B1a: `AmbiguousBinding_Kd` at `run(q, c@move)`,
+    since the erasure row now applies beside `run<F>` and an erasure and an Exact match are incomparable (S1-h12's consequence; S1 approved as O-606; no owner question).
+    The `instantiated` output keeps its producer (`Written`, for a by-value kept-Type input), pinned by a TyCtxtTest row (B1a's review commit).
 - **BU-118 An attribute is classified once, by the parser: `AttributeKind`** (2026-11-07; R7-N4, plan §5.1 N4 and §6, adopted with the plan; Major; one review, ACCEPT)
   - `AttributeKoto.Kind` is closed: Unknown, Layout, Test, LibraryImport. `Classify` is the one read of an attribute's Name, and that read moved from Binding to Parsing.
     Binding and `TestDefinition` read the kind. `Koto.FindAttribute` replaces `IsLibraryImport`, `HasLibraryImport` and `Marker`'s loop.
@@ -16445,6 +16348,11 @@ its close)
   - Superseded in part by BU-252 (PLAN G924 AF-3b, Q-731; ArgFlow ruling 63): U1.6g2 at a call argument. A probe join that holds a
     source awaiting its call waits for its call, and the selected candidate completes its waiting sources at the step-1 Type, the
     parameter Type (SPEC 14.9.2 step 1). An anonymous function's or a reference's join keeps U1.6g2's step-2 Type (PLAN G957).
+  - Superseded in part by R7-M212 (PLAN G356 gt3, G957): an anonymous function's or a reference's join also waits for its call and
+    takes the step-1 Type; this note's last sentence and the Rejected item "binding a waiting part at the call's Type at step 3
+    (supersedes U1.6g2: accepts its invalid c1/c2 forms)" no longer hold. Reason: at a call argument SPEC 14.9.2 step 1 fixes the
+    Target Result Type for every source, 10.5.1 classifies each source as the argument would be, and 7.7.4 erases an Item and a
+    Closure there; c1 and c2 are valid.
 - **BU-204 `Infer`'s pattern is always the callee's: at a pair-target position a slot's binding is compared with evidence, never
   matched as a pattern (PLAN G854; a crash patch)** (2026-11-14; Front, Binding inference; Minor, a crash fixed at once under plan
   revision 69 (B); one review by F's reviewer, ACCEPT WITH NOTES; the Middle's C-316 consent; F's D-590 rulings 1-4) SPEC 10.8
@@ -17356,6 +17264,12 @@ its close)
       decision that a use is a requirement reference for a member access and for a pinned callee alike; the library pass's groups released at the freeze are 36 with its pinned callees' (30 above). A pinned callee never reaches
       BindFunctionItem or BindFunctionReference. Reason: one representation of a requirement reference (R5-M9). Rejected: the callee's
       own `Self` and `Contract` (syntax-owned semantic storage, R5-M9); a plan-row slot of the callee class (P11d deletes the class; P11c merged into it).
+    - Amended by R7-P11d-1 (2026-12-03, Back; c26a57d05f): a pinned requirement call's group is its pin's
+      (`CallTarget.Requirements`, R7-M210), owned by its plan, so the family is a member access's again and
+      `BindSelectedRequirement` no longer writes it; the library pass's groups released at the freeze are 30 again.
+    - Amended by R7-P11d-3a (2026-12-03, Back; 808f273a73): `propertyUpdateStorage` is deleted (no reader), and
+      `propertyUpdateInputs` is a Work family of `BoundType?`, a property update's destination Type written by
+      BindPropertyUpdate and read by the update's fit in the same pass, released at the freeze.
     - **`EnsurePassNode` stays for good** (B's B2a-2 ruling 5 and B2b ruling 8, the Front's C1 and C2 on C-403): its staged
       removal (ruling O3, B's ruling 2 of 2026-11-19, PLAN G1070, now closed) is withdrawn, since the frozen base never holds its
       five readers' families' library rows. By class: for a **released** family (`receiverOperations`:
@@ -18230,31 +18144,9 @@ its close)
     Limit makes the contract the Limit".
   - Superseded in part by BU-257 (C-527, Q-747; the owner's C-527 Q1 (a)): `HiddenKinds`' reads (Content, Chain) are bounded by
     the Type the call binds (`CanCarryLoan`); the Value row and the fills stay in the callee's terms.
-- **BU-232 Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any` applies only where the declaring
-  code acts (PLAN G964)** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's
-  O-398 (a); reviews in Q-517's cells; D-742; Q-517 folded into Q-539, landing with the A5 one-tree landing) SPEC 15.6.4, 5.7 Calls.
-  Amends BU-46.
-  - Rule (F's ruling 7, F1): past the holder that a raw layer of the callee's kept binding addresses (the layer where the declared
-    counterpart ends, `HiddenLayer`), no declaration's `Holds Any` statement applies, the holder's own Type's included, unless the
-    declaring code acts there (`StorageAt.Routed`; SPEC 5.7 Calls' last sentence: a generic body writes only by the routes; 15.6.4
-    S3). The holder itself is still written as that hidden layer states it (route 1, O-312 (a)). A declaration shown to the call
-    keeps its statement (rvHolderDeclShownBad, keeperBorrowedOk: S-D).
-  - The declaring code's own actions are its one exception, each by SPEC 15.6.4's own sentence: "A destruction retains as a call of
-    each `drop` it runs", and a callee that destroys a by-value input includes that cleanup: a `drop` of a struct of the kept
-    binding holding the layer by value (`StorageAt.Dropped`, set under a Type whose declared counterpart `Hides`; a generic
-    container's `drop` is a generic body that acts by the routes, rvGenericDropOk); a callable the instantiated contract hands the
-    callee's body may retain an argument "by this section applied to that callable's signature": a handed callable that writes the
-    kept Type (`HandWrites`, the one test `OutputRetention.Handed` also reads, BU-231). "Its calls and destruction store within that
-    reach" bounds where, not what.
-  - Rows: genUntiedOk and guParamOk (V; Binding's record is right, A5 still rejects them as on dev: PLAN G1091), with
-    genUntiedUseBad (I); hidNestedOk, hidGenericOk and rvHolderDeclOk (V: a declaration
-    not shown to the call states no layer past the hidden holder) with their invalid twins.
-  - Not covered (F's ruling 8): the by-value kept input read in the callee's terms where its destruction runs no drop, with its one
-    owner for "a drop in the call runs the binding's declaring code", is D-761 (PLAN G975, class 3).
-  - Rejected: A5's F1 (a consumer overriding its owner's fact); a Scalar clause (5.7 Calls rules the pointee bound out for a
-    declaration's layer); p1 (`WithoutUnstated` of the pointee) and p2 (the state at the hidden layer itself): both newly accept
-    o312p1Bad; p3's hold-walk skip: newly accepts mixPartTBad; p2' without the exception: loses
-    `AConsumingCallRetainsItsArgumentsCleanup`'s destruction row; `Dropped` under any struct: rejects rvGenericDropOk.
+- **BU-232** (2026-11-19; Front, Binding; Q17 class 3; Major, an acceptance mover; F's G964 rulings 1-12, the owner's O-398 (a); reviews in Q-517's cells; D-742;
+  Q-517 folded into Q-539, landing with the A5 one-tree landing; PLAN G964) Past the holder a kept binding's hidden raw layer addresses, a declaration's `Holds Any`
+  applies only where the declaring code acts: superseded by R7-M195 (B1a, 46b8dec161); full text: 9f63e36c9.
 - **BU-233 A user index's selection by case: the HIR publisher's need is three-valued, Mode 2 with its decider (PLAN G147 (2) (a))**
   (2026-11-20; Front, Binding; R7 plan Z23, D-874, Q-564, D-913; Major, class 1 wrong code; design
   `front\notes\G147\design-z23-binding.md` with F's ruling 1 (the review's C1-C4); joint head with the Middle's MIR half, R7-M59
@@ -18768,6 +18660,7 @@ its close)
     Middle's Z5-M1 (PLAN G212).
   - **Rejected:** an admitting `HolderAccess.Move` (a mode that decides nothing); a Binding column of layer positions for A5 (a
     second copy of `TyCtxt.StoredStep`'s walk); an element-wise HIR lowering of the Move (a new form for one feature).
+  - Superseded in part by R7-M205 (raw-c C1a, 0fe9854774): `JudgeHolderAccess` and its allowlist ("writes, updates and exclusive borrows", null-only writes) become `JudgeHolderWrite`, the published `HolderWrite` fact and J4's `OwningLayerBorrow_Kd`.
 - **BU-243 The borrows a body's Borrow atom belongs to: Binding's per-atom borrow publication** (Front, 2026-11-21; PLAN G148 (1),
   R7 plan Z6's first commit, Q-630; Major, a new representation and a key field, no verdict moved; F's G147 rulings 18, 19, 25, 28,
   36, 37, 50, 55, 58, 60, 65; the owner's O-476 (a)) SPEC 5.7 Origins, Fits and claims; 15.6.5; 15.1.6; 7.7.4; 5.4. Reads BU-27's HIR
@@ -19396,6 +19289,10 @@ its close)
     Type (`BindStepThree` binds a waiting part at the position's Target Result Type). Reason no longer holding: U1.6g2 bound the source
     at the typed sources' step-2 Type before any candidate was known; SPEC 14.9.2 step 1 fixes the Target Result Type at a call
     argument (jw1, jw1-1 accepted). The 10 U1.6g2 rows of `OriginRelationDiagnosticTest` and G729's c1/c2 keep their records.
+  - Superseded in part by R7-M212 (PLAN G356 gt3, G957): the sentence "The 10 U1.6g2 rows of `OriginRelationDiagnosticTest` and
+    G729's c1/c2 keep their records." no longer holds; those rows are accepted (14.9.2 step 1, 10.5.1, 7.7.4). BU-252 kept it for
+    D-735's widening (R7-I2 d1, U1.6g3b); with `HoldsCheckedPart`, a second copy narrowed to Call | Case, deleted and both sites
+    reading `AwaitsCall`, that reason no longer holds.
   - **Amends BU-240's "Waiting parts and the canonical case"** (v3-A commit 0b; ruling 146): "a run judges each at the Type the run
     formed (a Case by `FitCaseAt`; a Call by its own selection probed there)" becomes "a run reads each waiting part's checked verdict
     at the Type the run formed (`FitChecked`: no candidate or an ambiguity is its failure, `CheckedPartFailure`; an unproven selection,
@@ -19426,7 +19323,7 @@ its close)
     nested fills (a second store beside the owners' frames and InferCtxt's log), a synthetic Parameter (O-499 (b)), BU-240's `Open`
     (another contract, temporary), a binding mode steering the walk, an owner carried into a query (ruling 158's (a) and (b)) and a
     (part, member, E) memo key; no B1 clause (ruling 175's B1 is PLAN G1322's, rulings 176 (c), 177 C1).
-  - Open: PLAN G1345-G1350, G1239, G1270, G1322, G957 (an anonymous function's or a reference's join) and G1019 (1) (G980's rows: BU-284).
+  - Open: PLAN G1345-G1350, G1239, G1270, G1322 and G1019 (1) (G980's rows: BU-284).
 - **BU-253 An erasure's Origin and Loan contract is the conversion's alone, a Function Item's as a Closure's; before selection a
   waiting join position's part is fitted by the structural part (PLAN G924 AF-3b, G379 (b)'s Item arm)** (Front, 2026-11-24;
   Binding's argument fit and selection; Q-731, D-1213, D-1215; Major, an acceptance mover; R7-P4 T2's first part; designs
@@ -20767,6 +20664,11 @@ its close)
     MirBorrowsTest (layerRef and layerEnded V, accepted where dev rejected them: family-1 moves under O-529 (a); layerOutlived I,
     dev's record kept), the probe column (n3OArgSharedProbe accepted; n3BufPushOk, I by 15.6.6 since Buffer declares `drop`, stays
     rejected at `z = 5` as on dev; n3OriginArgBad keeps its two dev ends, 22:5 and 23:5).
+  - Superseded in part by R7-M195 (B1b, 9305fa5e6e): the hold walk's untie (R2's `Holding.Writable` meeting and the `static` layer's
+    Static step; `Hold` publishes no untie, SPEC 15.6's S2-h4), so the Remaining (the `during self` Type-argument untie, G416 U4's
+    part, and the `EntryStep` reading, PLAN G1520) has no subject, and the Exposure's rcPastWriteBad pin is V (RC-F54, M's raw-c ruling
+    59) with no untie from B1b (RC-F56). Stays: R1 and R2's result-position untie (safe layers; RetentionTest :812-816, :1555-1557,
+    :1602 unchanged), and `Holding.Unstated` with `Held`'s Address arm, which `Moved` reads as its gate (SPEC 15.7; RC-F52 item 2).
 - **BU-281 SPEC 19.4 source checks move from Binding to Parsing: protected forms, effect-item placement, the receiver shorthand
   (PLAN G1511)** (2026-11-28; Major; `artifacts/units/srcchk`, F's rulings SC-1 to SC-5) SPEC 7.3.1, 7.5, 8.11.1, 9.4.1, 19.4.
   Excluded syntax and a resting Compilation skipped Binding's 9.4 and 7.5/8.11.1 checks, and a bare `self` without a receiver place
@@ -20857,17 +20759,29 @@ its close)
       parameters of Takes, Returns, Writes, WrittenThrough, Occurs and Identical are the `RetentionView`). A declared reading
       (`DeclaredRun`, `HiddenKind`) passes Kept's cases, and A5's `OwnParts` passes `[]` to `DeclaredRun`.
     - `retentionPast` and `retentionHolders` hold `(Type, Cases)` entries, each writer storing its own reading's cases (`Handed`
-      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with `[]`, its callers' view through
-      commit 2: a Closure's cased signature, whose `held` is `[]` while MIR passes case Types, and a declared callee's subjects
-      (CI-F3). Commit 3 takes the cases from its callers.
+      takes them, 4). HandedSignatures' subject cut at the round bound (e2-7, BU-274) is stored with the kept reading's cases
+      (`Binding.KeptCases`: the call's for a Closure, `[]` for a declared callee), no longer `[]` for commit 3 to replace. The item
+      owner's `[]` is the stated union reading (class i-s, CI-F4): it adds only SPEC 23.1.1's limit.
     - `MayCarry(type, cases)` (2) reads each entry in its own, and `retentionCarried` is keyed by (Type, cases).
     - The Value-callee `TyCtxt.Retains` (4) and `RetainsErasedDestruction` (3) take the cases. A5's key path (`Select`, `Base`,
       `OwnLayers`, `OwnParts`, `Leading`, `RawPlaces`) takes them as a parameter; `OwnParts(in PlaceKey part, cases, into)` (3) reads
       each part's entries through `HeldRun` and sets no storage-walk state.
   - **Commits 1 and 2.** Commit 1's computation entries pass `[]`, so each producer, `MayCarry` and key reads as before; commit 2's
-    pass the cases their keys hold (R7-M141), with no record move. `Select`'s Holdings fallback reads through `Holdings` and
-    `CaseEntries`, not `HeldRun`, which drops an incomplete run that the fallback keeps; PLAN G1514's commit 3 decides whether
-    Select reads a partial run. CaseType's arm is PLAN G1514's commit 3.
+    pass the cases their keys hold (R7-M141), with no record move.
+  - **Commit 3 (R7-M208).**
+    - CaseType's arm keeps a Struct's or Enum's component whose slot is a pair (`Schema.GenericSlots[i].Kind ==
+      GenericSlotKind.Pair`, read by the slot whose `Slot` is `i`: the published schema, no per-form case, with `TyCtxt.PairBindings`'
+      slot-index invariant: Component i holds slot i of a Constructed) as Binding formed it, and reads every other component, Items'
+      included, by the case, as a Tuple's. `Holder<s/T>` stays; `Wrap<s/T>` is `Wrap<T>` / `Wrap<uniq/T during o>`; `Mix<s/T, s/T>`
+      over `struct Mix<h/V, W>` is `Mix<s/T, T>` / `Mix<s/T, uniq/T during o>`, an instance Binding prepares on demand (its pair slot
+      projects `DirectTarget(s/T)` = `T`). Its layer arms and the application arm are unchanged. Per-case Copy is unchanged (BU-138,
+      BU-228): a plain slot's case Type is the complete Type, and a kept pair-slot instance's Copy proof is case-free (SPEC 8.15.2:
+      cases add no premise).
+    - `OwnParts` reads each part's entries through `HeldRun` (`Binding.Retention.PlaceKeys.cs`), as this entry's Carrier says.
+    - **`Select`'s partial-run read is kept.** `Select` stays at `Holdings` + `CaseEntries` (`PlaceKeys.cs`:198-199): it takes one
+      step and reads only the first decided entry. HeldRun's drop of an incomplete run is the retention walk's Limit rule, which
+      Select neither reports nor needs; the case reading has one owner either way (`CaseEntries`), so nothing moves and no twin is
+      needed.
 - **BU-285 TypeMemo frames: an entry keyed by what its visit depends on** (2026-11-29; PLAN G309, R7-C8 G309-R commit C1a (kind R);
   Front, Binding; Major; `artifacts/units/r7-g309r`, F's G309R-1 to G309R-4, design r2.1 §3.1-§3.3). C1a lands the pairing and the
   stamp stack below; the frames that key an entry by what its visit depends on are C1b's, and C1b's window amends this entry.
@@ -21308,6 +21222,49 @@ its close)
     parts, as the existing summaries do; a walk per reader costs the Type's size at every intern, quadratic over a growth.
   - **Rejected:** an iterative walk (linear per intern, quadratic over a growth, and a second walk of a fact the Type already
     settles); deferring the walk off the intern path (the same recursion at its reader).
+- **BU-303 A raw anchor's stated Origin is a fact of the anchor, `BoundOrigin.Within`, and an anchor is top only in its own body; a
+  value fit where a local region takes part is the row** (Front, 2026-12-03; PLAN G1526 P2a, R7 revision 69 class 1; Major; F's
+  rulings G1526-11, G1526-13, G1526-20 and G1526-26 to G1526-28; commits 9219054eb7 (behaviour unchanged), 6ff24ca6c5, 542c6c2783
+  and 359828dbaf) SPEC 5.2.2, 5.7, 15.3.6, 15.6.5 (15:913-914), 15.8.2.
+  - **Within.** `BoundOrigin.Within` records, as an anchor is formed, the Origin stated by the pointer its raw Place is reached
+    through (SPEC 5.2.2, 5.7; 15.6.5's raw sentence), `static` included; null where the pointer states none. Its one writer is
+    `RawAnchor` (`PathOrigin(place)` with Dereferences, from `BorrowRawPlace` and `PlaceOrigin`), through `OriginAtom`, which
+    re-interns when Within differs by reference, null included. Its one reader is `OriginPremiseClosure.Node`.
+  - **The anchor rule.** `OriginClasses.AnchorsTopIn(atom, body)`: an anchor outlives every Origin in its own body (`atom.Body ==
+    body`) and where no body is named (`!body.IsBody`). In a body that carries it, it is a fixed Origin equal to Within, with no
+    premise where Within is null (SPEC 15:914, 05:96). `OriginPremiseClosure.Node` seeds a top node by AnchorsTopIn, else the two
+    edges anchor ⇄ Within (rule Top). The structural first tests of `EntailsOrigin` and of the oracle guard the longer end by
+    AnchorsTopIn, recursing into meets; `StaticOrigin` reads the rule through EntailsOrigin in its scope's body. BodyLocalIn's Anchor
+    arm goes. `OriginClasses.FormedIn` names its existing atom arm, an atom this body formed (SPEC 15.8.2), read by `PublishedOrigin`
+    and BodyLocalIn's Projection arm; a raw anchor is never finite.
+  - **A request names its body.** `EntailsOrigin`, `BeginRequest`, `RentPremises` and `ProvesOriginOutlives` take the request's
+    `ExecutableBody`, stored as `OriginPremiseClosure.Body`: the obligation's Body, a scope's body, the oracle's body or the forming
+    body. A session environment's key is (anchor, Origin state, body): a body change rebuilds it, storing both versions, and every
+    reuse still asserts that `RegionVersion` has not moved (R7-M174). Not asserted: a region move between a build for one body and a
+    request for another, where nothing reads stale, since the environment is rebuilt (G1526-24 item 1).
+  - **Value fits (G1526-20).** `FitsValueAt` lets the use-site fit (`CheckTypeUse`) decide alone wherever a local region takes part
+    at the value (`RegionalAt`), since a body chain is the row whatever the pure fit says (FormBodyRelation's rule (3)). So an
+    assignment of an anchor into a `var` region records the bound (`RecordLocalRegionBound`), which the pure fit skipped once the
+    anchor was top only in its own body. ControlFlow's `DecideResult` calls FitsValueAt alone; its own `RegionalAt ? CheckTypeUse :
+    FitsValueAt` copy goes.
+  - **Invariants:** Within is set only on an Anchor. The own-body value stays Meet(anchor, Within), and Meet's absorbing of `static`
+    is the solver law (SPEC 15:444). `Origins.OriginOutlives` stays the own-body fact. AnchorsTopIn reads only the atom's Body, and
+    no premise environment reads an anchor without its body.
+  - **Prohibitions:** no reader re-derives Within from the binder's syntax or from a meet's operands; no second anchor class; no
+    edges from the oracle's Equate or Close.
+  - **Rows.** Class 1 (I programs dev accepted): pd2, rws, rwm, rwm-s and rwm-q (`UnprovenOriginRelation_Kd`), rwm-st (two, one per
+    raw Borrow) and so1 (`UnprovenConstraint_Kd` at `need(a)`). I guard: rwcr-i (Refuted stays). V guards: rw2s, rw2s2, rw2q and so2
+    (a stated Origin; C1b-2b's V-to-I moves, raw-c RC-F43 item 11); rwsb-t (a raw-rooted element past a stored borrow, Within `a`:
+    the Within guard after C1b); rwsb (a Member step past a `ref` receiver, an ordinary reborrow); rw3c, ow1, rw1, rw2, rwl, rwlb,
+    rwlb-c, rwc, sv1, sv2 and t5. **A Q13 record move (G1526-26):** c5-pair-i (I) from `UnprovenOriginRelation_Kd` at `t` to the
+    located `Unsupported_Kd` there. The waiting fit at q is a row whose bound the region graph records with its Condition (t4d-j3
+    R1), and a `let`-fixed call region with a recorded bound reads as forming; FCR's F1 gives `UnprovenOriginRelation_Kd` back.
+  - **Rejected:** (1) PathOrigin re-read at each use, the binder's syntax read again (G1526-11 item 2); (2) reading the meet's
+    operands (Meet drops `static`, so rw2s fails, and the read would copy 05:96 beside RawAnchor); (3) a Binding table keyed by the
+    anchor (a side table for one feature); (4) UnstatedAnchor, a second anchor class (G1526-4 item 1); (5) top seeding by Kind alone
+    (a context-free reader that judges a nested body); (6) replacing anchors in a carried value (an unstated anchor inside a meet has
+    no Origin form, and null loses the meet law `y outlives (anchor and y)`); (7) a Condition-0 gate on `RecordLocalRegionBound`
+    (G1526-23, withdrawn by run in G1526-25: the case-free region graph can neither hold nor omit a proper-case bound soundly).
 - **G209-1** (2026-10-24; structural unit) SPEC 13.6.4 gives runtime `is` one named target before lookup; SPEC 18.2 gives source
   aliases their selected container and environment before ordinary lookup merges imports. These responsibilities were embedded in the
   general expression parser and `Binding.Types.Lookup`, with alias resolution beside Type formation. `Parser.RuntimeTypeTests` now
@@ -21586,6 +21543,9 @@ structure is recorded here by the unit that first implements it.
   - R7-P11a (2026-12-02, f048b5fe4c): `RequirementCalleeKoto.Self` and `.Contract` deleted
     (BU-220's amendment); U7's `Receiver` goes with P11b (P11-D stage 1), the class with its `RequirementStorage` with P11d (stages 2
     and 3, P11c merged into it; R7 plan revision 142, `design-p11d.md`).
+  - Progress (R7-P11d-2, 2026-12-03, Back; 534d8eb9b1): `SyntheticKoto` and `RequirementCalleeKoto` are deleted and FormattingKoto
+    has no Callee operation; a pinned call has no Method, its callee is its pin (R7-M210). EvaluatedKoto and FormattingKoto's
+    operand operations remain (R7-P11d-3a, 3b).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -22012,6 +21972,10 @@ structure is recorded here by the unit that first implements it.
     analysis would skip the program; PD29, PD31); a Koto-keyed set of warned nodes (ARCH Syntax identity, warm allocations); a
     copy of the old walk's synthesized-evaluation switch (rows 1-6 judge source syntax only); a reporter in each owning file
     (Binding.cs and Binding.Patterns.cs are over the token limit).
+  - Superseded in part by R7-M206 (raw-c C1a, 2026-12-03): "One walk of the source modules' evaluated syntax is the last step of
+    `Bind(Final)`" becomes one walk of the running pass's modules as the last step of every Final pass (`RunPass`), the library
+    pass's included, whose records refuse its freeze; the reason for the old scope, parity with the old `OwnershipAnalysis`, no
+    longer holds. The rest of this entry stands.
 - **R5-M32 FunctionFallthrough is result validation** (2026-10-18; plan Q12; under R5-M23 and R5-M31) SPEC 14.9.3 judges a Block
   body's structural end by Structural Completion: the end supplies Unit, which a declared result other than Unit cannot take (SPEC
   7.1). `Binding.EndArrival`, beside `AddBodyResult` in `Binding.ControlFlow.cs`, decides it once per function and accessor from the
@@ -28277,8 +28241,11 @@ R8-M* and R9-M* by the stage of the recording unit.
   - **No record kept by reads (R4.3).** The evidence image is formed in the reading answer and never stored; `FormBinding` runs once
     per binding per pass under no held obligation; what a read sees is a function of the obligations open and held at it.
   - **R2.5.** `InstanceFormation` reads the declaration's Constraints at the instance's arguments (the formation step alone), not the
-    arguments' own formation (their written site's), for every reader: the projection route, ResolveConformance's instance, the
-    capability engine's instance, the component summaries' stored instances (deepv, deepc, deepr V; deepcn I).
+  arguments' own formation (their written site's), for every reader: the projection route, ResolveConformance's instance, the
+  capability engine's instance, the component summaries' stored instances (deepv, deepc, deepr V; deepcn I). **Amended by R7-C2e2
+  e2-5b 5 (PLAN G629, 0aaaea4dc8; SPEC 8.6.2, 8.1.3, 8.3.3):** an inherited path's verification forms its heir's base clause (the
+  arguments' written site) while the path is open (`VerifyInheritedConformance`, after the sources' early verdict, in the heir's
+  scope), so a base whose arguments need the conformance reads it open (ih-x0, ih-kc, ih-q I; ih-x, ih-k, ih-r, ih-qv V).
   - **Owner.** `Binding.ConditionalConformances.cs`: `openObligations`, `dependence` and `heldObligations`, and every member that
     writes them (`OpenObligation`, `BeginAnswer`/`EndAnswer`, `BeginEvidence`/`EndEvidence`, `BeginVerification`/`EndVerification`,
     `BeginFormation`/`EndFormation`; `ResetContracts` resets them); `HeldPending` the one question (`FormationRead`,
@@ -29463,6 +29430,14 @@ Closure row of `MirCases.Branch`).
     prepared branch's value-terminal use and `TryPairReceiver`'s walk below its first layer go.
     Amended by R7-M136: `TryPairTopLimit` (`Binding.Indexers.cs`), an index below a pair top layer over a ref or uniq layer as the
     located `Unsupported_Kd`, goes in this removal stage too.
+    Amended by R7-M207 (R7-P9 U10a): the row is reached through `LayerBelow(actual, scope)` for any top layer, so TryPairReceiver's
+    walk and inner-ref arm and `TryPairTopLimit` are gone, and (C2) has two sites: the prepared branch (struct, Tuple and `objref`
+    terminals, projected or not) and this row (any other terminal, any top layer). `PairTerminalOf` stays, superseding this line for
+    it (R7-M207: HIR `Layers` reads it for PairSubject's Subjects); the prepared branch's value-terminal use is settled by G1137's
+    object half (U10b).
+    Amended by R7-M209 (R7-P9 U10b): closed. The prepared branch is removed; a receiver whose terminal below the layers is an
+    object kind takes the object-kind row there (AdaptInput's object-terminal arm), every other terminal the row. Left (C2) has
+    one site.
   - Amends BU-212's temporary structure ("such an exclusive receiver has no adaptation yet (PLAN G162's remainder)" and "The receiver
     half adapts for struct and Tuple terminals since PLAN G1122 (`ReceiverThroughLayers`, `TryPairReceiver`; other terminals are PLAN
     G1137)"): below a concrete top layer every terminal adapts; PLAN G1137 keeps a pair top layer and the `objuniq` terminal; the
@@ -30971,6 +30946,20 @@ Closure row of `MirCases.Branch`).
     (R7-M119's "Departs" line).
   - **E4e** (Q-820, 2026-11-27): R7-M123, the Owned conversion and Callable Origin-only records through `RecordConstraint`; the
     ratchet reaches Binding 1 → 0 (R7-N5's exit).
+  - **R7-P9 U10b commit 2** (D-1573, 2026-12-0x; PLAN G453 (remainder) (c), (d); F's P9-F8). E4a-4's rule holds for object
+    receivers: the receiver denial arm takes `objuniq/Self` too and records the written twin's denial through `RequireAcquisition`
+    alone (`h: rc/Meter`, `h.poke()`, and `r: ref/(obj/Meter)`, `r.poke()`: `SharedPathAccess_Kd` at the Place, from
+    `NoApplicableOverload_Kd` at the receiver; rows k3o, hs1, x1). The other refuser is already gone (R7-M209).
+    - Folded: `LendsHandle` at AdaptInput's object receiver arm, TryPayloadProjection and FormPayloadReceiver
+      (`Binding.ValueCalls.cs`, whose outcome AcquireValueCallee judges) becomes `OwnedLending(receiver: true,
+      fixedExpectation: false) == None`, its receiver rule; equal by code in both modes.
+    - Kept: LendsHandle's three fold steps in `PlaceAuthority` (a step reading its owner prefix's PathLend and publishing the
+      static root).
+    - Moves (Q13): k3o, hs1 and x1; pt2 and pgi (an `objuniq/Self` receiver through a pair layer whose weakest case is shared:
+      `SharedPathAccess_Kd` at the receiver); and the n = 0 rows G0 found moved, n2i2 (`r: objref/Node`, `r.poke()`) and pg0i
+      (`r: t/Node`, `t is objref or objuniq`), as counted records. `let h` over `obj/` (n2i1) keeps `InvalidAssignment_Kd`.
+      Measured on commit 2 (G0 `u10b-cells.md`): exactly these 7; no acceptance move. Q5: src +13 -12 (net +1), tests +36 -20
+      (net +16), total net +17.
 - **R7-M96 A nested signature's per-call relation is that signature's declaration row (R7-O3 O3-B c1, PLAN G216 (b)'s U-O3)**
   (Front, 2026-11-23; Major, an acceptance mover; Q-727, D-1206; design `front\notes\restart10\o3\design-o3.md` §6.2, §7.1, §8, §10
   (O3-B), the independent design review `o3\review-o3.md` ACCEPT WITH CONDITIONS (C1-C4, C7), F's rulings O3-1, O3-2 and O3-6 to O3-9;
@@ -33461,6 +33450,8 @@ Closure row of `MirCases.Branch`).
     - Amended by R7-M199 (PLAN G1691): a case target's per-case outer Origin lives within the Origin the case Borrow takes; FitsResult fits it to SlotOrigin (a class 1 before: owed-rv-esc2l).
     - `HoldsTargetOmission` (renamed from `HoldsTargetStandIn`) is the domain of three readers below the target's outer layer:
       the pointer step, the case-selecting routes' guard and the result survey (`IndependentTargetType`).
+      Amended by R7-M211: also the general path's NamesOperand call and its guard; the typed borrow arm's case guard reads
+      OmissionDecides, so it records only an omission that decides the verdict (pc1r1 is the case route's `TypeMismatch_Kd`).
     - In a local, the survey therefore gives no evidence where a Local variable lies below a target's outer layer: in a typed
       borrow's V, in a pointer's pointee or in another target's inner layer. A target without one keeps its evidence.
   - **Identity test.** A typed borrow `@ref/V` or `@uniq/V` asks NamesOperand for every V. A decided V takes its omissions from
@@ -33509,6 +33500,9 @@ Closure row of `MirCases.Branch`).
       join cannot reach (PLAN G1596).
     - BindCaseAdaptation taking the operand's omission: the outer Origin is the operation's, and a per-case NamesOperand would be
       a second identity mechanism (G203 (1)).
+      Amended by R7-M211: AgreeingCase enumerates the cases the case route judges (its binder, scope and SemanticsOrder) and
+      compares by SameStructure, Select's comparison, so it is no second identity; NamesOperand and BindCaseAdaptation stay as
+      ruled here.
     - An omission-kind flag read by the guards only.
     - The decided `TypeMismatch_Kd` before the case route, or its guard skipping on false: where V lacks the slot's pair layer,
       NamesOperand's false is no case's answer (d4oo, valid, is accepted per case; pc1o's stand-in would reach
@@ -33814,8 +33808,9 @@ Closure row of `MirCases.Branch`).
     normalized identity (3.8), which NamesOperand owns, with its omissions, its undecided arm and what the borrow stores. A fit of an
     identity adaptation against its written target (FitsResult) is a different contract, so this entry does not touch the typed
     borrow: rhTypedUniqBad and rhTypedRefBad keep its TypeMismatch_Kd. No DECISIONS entry is superseded.
-  - typedBorrowOk (V) and typedBorrowBad (I) are G1514 commit 3's rows (G1553-11 item 1): on this head they keep dev's
-    Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd.
+  - typedBorrowOk (V) and typedBorrowBad (I) are not G1514 commit 3's rows (their hand-over, G1553-11 item 1, is withdrawn): on this
+    head they keep dev's Unsupported_Kd at the target (R7-M176's undecided arm), never CheckFaulted_Kd. Deciding the typed borrow
+    is PLAN G203 (1); their acceptance needs G203 (1) and G1514 commit 3.
   - Rejected: restoring the written Type at the local's formation (departs from BU-171); a structural fallback after a failed
     reference test (a second identity rule); a root-variance mode on FitsValueAt (d3 N4); a second identity test at the typed
     borrow beside NamesOperand (R7-M176's rejection, G1553-14).
@@ -34515,6 +34510,60 @@ Closure row of `MirCases.Branch`).
   that restricts access paths (a pointer formed before the write could not initialize the storage, and an exclusive path grants no
   right to release); a `Body(C)` boundary for the facts an unsafe body may rely on (SPEC 5.6 Buffer's `internal` length and the
   library's internal remainders would break their contracts).
+- **R7-M205 An owning raw layer's write and exclusive borrow: HolderWrite and the owning-layer borrow beside its node** (Front,
+  2026-12-02; raw-c C1a, commits 2, 2b and 3; Major; O-606, O-613 (a)) SPEC 5.7 (h31: Writing a Field, J4); DECISIONS R7-M195.
+  Supersedes in part BU-242 (`JudgeHolderAccess` and its allowlist) and BU-24 (the raw-Origin chain's write and borrow half).
+  - **HolderWrite.** A write, a Case construction and a Field declaration publish one Flag, `HirTables.HolderWrite`: whether the write
+    puts a pointer (any source but the `null` literal) in a layer the destination's stored Type is or holds inline. `JudgeHolderWrite`
+    decides it and `RequiresUnsafe` reads it, so the write needs an unsafe context and records `UnsafeBlockRequired_Kd` outside one.
+    Every binding writes the fact at its start. The Flag is shared by class: each writer takes its reader's class guard
+    (`IsHolderWriteClass`; a comparison's `ComparisonActive` takes `Parser.IsComparison`), and a write on another class is
+    InternalInvariant.
+  - **J4 as an access denial.** `OwningLayerBorrow_Kd` (owner approval O-613 (a), 12-02 14:1x: a vocabulary entry). PlaceAuthority
+    states the verdict, `OwningLayerBorrow(stored)`, over the Place's stored part (`PathOrigin`'s Stored, `HoldsHolder`); it records
+    nothing. `RecordOwningLayerBorrow(place, at)` records it where each borrow is final: an explicit borrow's conversion arm head (the
+    typed arm after its adaptation branch, the `@uniq` arm), a case adaptation's exclusive case row (`CheckAdaptationCase`), and a
+    selected input's implicit Borrow (`JudgeSelectedInput`); commit 4 adds the `uniq` match binding. Evidence: the Place's text and
+    the stored Field's name.
+  - **RecordBeside.** One recorder of a problem beside its Resolved node, setting no slot; `RecordLocatedLimit` became its
+    `Unsupported_Kd` row. An equal problem at one node is kept once (`BindingReport.Condition`), so each conversion carries one record
+    whatever its case rows. The borrow stays Resolved, so A5 reaches it and an enclosing `unsafe` keeps its
+    `UnnecessaryUnsafeBlock_Kd`. The problem is an `OutsideIssues` row, so the Bind stays complete, as with the Origin record it
+    replaces.
+  - **Removed.** `JudgeHolderPlace` (Holder.cs keeps no access verdict) and its `RecordResolvedOrigin` site (the Origin-record ratchet
+    loses V7); BU-242's `JudgeHolderAccess`, its allowlist and its null-only writes; BU-24's reason that a layer's write and borrow
+    are Origin relations (R4-M110: "`uniq` is invariant in its target and no body Type states own storage"), which h31 no longer gives.
+  - **Temporary.** The `=` destination's and the Field initializer's `ReplaceHolder(marks, type, null)` stay until C1c after h44.
+  - **Rejected:** J4 in `OwnedLending` (the typed `E@(uniq/T)` and the raw-rooted `(*p).f@uniq` never reach it, and its verdict
+    fails the input in candidate trials); J4 in Holder.cs with RawOrigins' contract amended (an access verdict outside PlaceAuthority);
+    keeping `UnsatisfiedOriginRelation_Kd` (invented Origin evidence once C1b lands); a lint-time recomputation; a Koto-keyed set or
+    a bool for one record per node (the report's key keeps it); `RawClaim` reuse; h44's read rule at C1a (it would reject I11's
+    `during` reads early); the initializer node as a Field write's node (the declaration locates the write and the construction).
+- **R7-M206 The lint walk is the last step of every Final pass, over the running pass's modules** (Front, 2026-12-03; raw-c C1a
+  commits A and B; F's RC-F42 item 3 and RC-F45 on `artifacts/units/raw-c/c1a-library-lint.md`, design D2) SPEC §5, 5.3, 5.7 (S1
+  h31), 7.6, 14.3. Supersedes in part R5-M31; extends R8-M53 (as amended by PLAN G1684).
+  - Rule: `Binding.Lints.cs`'s walk (`WalkLints`) is the last step of every Final pass and visits the running pass's modules, the
+    library pass's included. Its owner is unchanged; its one call site is the pass driver's `RunPass` (was `Bind`, after
+    `ComposeResult`), under the walk's existing Final condition. `FreezeLibrary` gains no line: its clause refuses a library pass's
+    lint records like any other record, so a library body that SPEC rejects (an operation that needs an unsafe context outside one,
+    h31's write included) and a library lint warning (such as `UnnecessaryUnsafeBlock_Kd`) refuse the library at their location.
+  - Why R5-M31's scope no longer holds: its only recorded reason was parity with the old `OwnershipAnalysis`'s scope
+    (`draft/Sketches/R5 Step 0/Q8-design-2.md`:69, "source modules only"), which R6 removed. The library is now a pass of its own,
+    whose freeze refuses a record of any kind (R8-M53, G1684; B's ruling 40 (i)); the pass driver's invariant is that a step walks
+    the running pass's modules; SPEC exempts no library body. Until this entry no library pass was linted, so the freeze accepted
+    library bodies with a lint Error (pointer arithmetic or a call of an unsafe function outside an unsafe context: Q17 class 1),
+    and C1a's h31 write, an `UnsafeBlockRequired_Kd` lint, froze in a library.
+  - The real library's two such sites, pointer arithmetic in the `unsafe func` bodies of DictionaryStorage's `keyAt` and `valueAt`
+    (SPEC 7.6: an `unsafe func` grants no unsafe context to its own body), take the smallest unsafe block, one `return` statement
+    each (commit A, behaviour-preserving); the real library freezes with no record.
+  - The program pass's walk now runs before `ComposeResult`: the walk reads no Result (`ReportLints` reads `GuessedCompletion` at
+    report time). A rerun (`RunPass` false) walks nothing, as before.
+  - Cost: one walk of the library per freeze, once per process and target: warm +4.1 ms and +232 KB allocated, cold about +75-100 ms
+    and +538 KB; retained memory and program passes unchanged. That part of the cold time is JIT moved from the first program Bind
+    is unmeasured. No allocation bound moves.
+  - Rejected: a second call site in `FreezeLibrary` (D1: a second copy of a step for the library); a Binding publisher of
+    `UnsafeBlockRequired_Kd` for library bodies (a second publisher); a severity filter at the freeze (a second rule, against
+    R8-M53's "a record of any kind" and ruling 40 (i)).
 - **R7-M198 U9: a conversion that supplies an Origin completes its pair layer** (2026-12-02; Back; R7-P9 U9 with U9a, PLAN G1597
   closed, G203 (1) narrowed; Major, an acceptance mover, the Middle's A5 consent; designs `artifacts\units\r7p9\design-u9.md`,
   `design-u9a.md`) SPEC 8.1.2 (Omission), 8.14, 13.5.1, 13.5.6, 15.4.2. At an Adaptation Target, an omitted Origin the conversion
@@ -34597,7 +34646,7 @@ Closure row of `MirCases.Branch`).
     - an object Borrow: FollowOrigin. A Copy of an `objref` keeps the view's Origin; a Reborrow of a view is contained in the
       view and the layers reaching it, an exclusive layer and a field included; a handle lends its object from its Place;
     - the typed case route's object Borrow of a pair Place: that Place's (PlaceOrigin), which every case's view outlives (15.3.4).
-  - Readers: AdaptedType's cases (the shorthand's family), the typed case route, AdaptObjectBorrow (its non-receiver arms), and
+  - Readers: AdaptedType's cases (the shorthand's family), the typed case route, AdaptObjectBorrow (every arm since R7-M209, which removed its receiver arm), and
     FitsResult's outer fit, the only reader for a written case target (`q@s/Node`). FitsResult's fit (R7-M199) now covers value
     and object Borrows alike. The shorthand's value application keeps SlotOrigin, because its cases are value Borrows.
   - Rejected:
@@ -34668,6 +34717,391 @@ Closure row of `MirCases.Branch`).
     - (b) `OperandTerminal`. Its identity premises give a terminal that MIR's Place does not have (`MirViolation.Len` on a Parameter Place). That sequence stays the located `Unsupported_Kd` (Elements.cs's limit; PLAN G1700).
     - (c) A per-arm walk. R7-M72 and R7-M136 already reject it.
   - **MIR:** unchanged. HIR `Layers` counts every layer of a projected receiver, and Element and Metadata follow them (FollowLayers).
+- **R7-M207 A receiver below any top layer takes the through-layers row** (Back, 2026-12-02; PLAN G1137's pair-top half, G179 (4);
+  R7-P9 U10a; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10a.md`, review C1-C2, the Front's F-B1) SPEC 3.4.3,
+  7.3.3, 8.2.3, 10.2, 13.5.5. Completes R7-M72's Left (C2) stage for a pair top layer; removes R7-M136's Temporary.
+  - **Rule.** AdaptInput's through-layers row is reached through `LayerBelow(actual, scope)` for any top layer (ref, uniq or a
+    qualifying pair layer, 3.4.3 "in any order"). Its Origin is `FollowOrigin`, as ReceiverThroughLayers' read. At a pair top, it
+    publishes the layer's admitted set (`ImplicitPairAdmitted`), as TryPairReceiver does. Its exclusive mode is denied only by the
+    receiver denial arm (R7-M171). TryPairReceiver keeps one pair layer: its Borrow at a fitting target and its BaseBorrow. The
+    index and view calls acquire their receiver through the same row.
+  - **Removed:**
+    - `TryPairTopLimit` (`Binding.Indexers.cs`) and its calls (Indexers, Elements, Views);
+    - TryPairReceiver's walk below its first layer and its inner-ref arm;
+    - `PairTerminal`'s `exclusive` parameter;
+    - the row's `actual.SafeReferent` guard and its `?? shared.Origin` fallback.
+  - **Kept, departing from G1137's end state:**
+    - `PairTerminalOf`: a published fact with a permanent reader. HIR `Layers` reads it for every `ImplicitPairAdmitted` node, and
+      PairSubject still follows a bare Subject through further pair layers. Supersedes R7-M72's Left line for it: the premise that
+      it served receivers alone no longer holds.
+    - The prepared branch's value-terminal use: a projected receiver (9.6.1) below several layers and `objref` terminals (U10b)
+      read only through it. It is settled under G1137's object half.
+  - **F-B1.** A terminal that is one Type with the declared receiver only through a Type-identity Constraint (`V is P`, two layers
+    `s/(t/V)` in both modes, one layer, a concrete top) is accepted before and after: selection substitutes `Self` with the selected
+    Place's Type, so the row's identity test holds. No receiver-fit relation is shared.
+  - **Moves** (Q13, Q17 class 3; against `claude/b-u6`@57aabce561, dev 9f63e36c9 + U6; cells `artifacts/units/r7p9/u10a-cells.md`):
+    acceptance (the Middle's A5 consent): n2code, t2, advv1, advv4, fr and oo from `NoApplicableOverload_Kd`; g4v, j5, v1, dictv,
+    dictr, usv and mix from `Unsupported_Kd`; oc from `UnprovenOriginRelation_Kd` (an inner ref restarts the dependency, 10.2).
+    Counted records:
+    - g4i, dicti, usi and mixi: `SharedPathAccess_Kd` at the index (from `Unsupported_Kd`);
+    - advi3: `UnprovenOriginRelation_Kd` at the return (from `NoApplicableOverload_Kd`).
+
+    Representation only (RP17): advv3, the nested pair receivers and ReachedThroughPairMembersVerify's `let v: ref/Node = x`.
+    Probes `artifacts/units/r7p9/u10a-twins/`, `u10a-review-twins/`; consent twins `u10a-consent/`.
+  - **Rejected:** a pair-top clause in TryPairReceiver; extending ReceiverThroughLayers' terminal set to Array or Dictionary (it
+    masks F1, design-u6.md (c)); a capability check in the row (the denial arm decides exclusive acquisition once).
+- **R7-M208 A nominal instance keeps its pair slots as Binding formed them in a case; a Type containing a nested definition is keyed by the whole view (PLAN G1514 commit 3, G1396)**
+  (the Middle, 2026-12-03; Q-998, D-1571; Major; design `artifacts/units/caseinstance/design-c3.md` (revision c3-stop) with
+  `design-c3-stop.md`, `design-c3-restart.md` and `design-c3-stop3.md`; its Binding half is BU-283's amendment; completes R7-M141;
+  amends R4-M140 and R4-M246; commit 20f12ba825) SPEC 8.15.2, 8.14, 15.6.4, 16.3.1, 16.3.2, 3.5.2, 13.5.1.
+  - **Rule.** In a case, a struct's or enum's argument in a pair slot is read as Binding formed it (it holds its binder's whole
+    Type, R4-M246), and every other argument by the case (SPEC 8.15.2's complete Type, so per-case Copy is unchanged):
+    `Binding.CaseType`'s component arm reads each slot's kind from the declaration's schema (`GenericSlotKind.Pair`, BU-283);
+    Tuples, fixed arrays, Closures, Functions, Slices and Semantics layers keep the rebuild of their components (they have no
+    instance of their own, and Binding prepares no storage for them). Composing and A4's glue `Destroy` read `Synthesized` over the
+    case part and `Retains` with the view, the call path's order (PLAN G1396 closes here): the glue's drop row reads its retention
+    in `cases.View`, as the erased row does.
+  - **Key.** A Type containing a nested definition (`BoundType.ContainsNested`, BU-222: a Closure, the Item of a function that is
+    no Container's member, or a Type containing either) has its parts read as the nested body sees them (ClosureEnvironment,
+    R4-M148), which may name any pair binder of the enclosing frame, including one the Type does not mention (in a generic body
+    the context is the identity, so a case Closure Type can name no binder while its environment reads `s/T`).
+    - So `TyCtxt.CasesOf` restricts the view to every binder the view resolves for such a Type, and to the binders it mentions
+      (`PairLayerBinders`) for every other Type. `Restrict` is the one path of all four overloads.
+    - A Value call's key is `CasesOf(callee, signature, cases)`: the callee's cases merged with the signature's, through `Restrict`
+      over both, with no Closure arm.
+    - The kept reading's cases are `Binding.KeptCases`: a Closure's are the call's, a declared callee's are `[]` (R4-M246).
+      `HandedSignatures` takes them as data, because it runs before the computation's views are set (CI-F2). The target rule
+      (`DeclaredTarget`) exists once, read by `Retains` and by `KeptCases`.
+    - Owner: `TyCtxt.CasesOf`. Readers: every memo keyed by it (RetentionKey, PunKey, Reading, HoldingOf, DropRows, Destruction) and
+      the readings its key drives (PunKeys' write Types and Reading's pointee, both read in the key's cases, `keyCases`). A nested
+      key holds one entry per view; a root function's Item passes BU-222's superset gate and pays the same cost with no reading
+      change. Permanent: the canonical key.
+  - **A5's stored raw layer is read in the view** (R7-M141's view rule: every key-path reading of a kept part takes the view's cases
+    and reads by `CaseType`). `Binding.StoredLayer` reads the instance's kept part as `CaseType(kept, cases)`, as `Select` and `Base`
+    already do, so a formed pair-slot instance's part is the case's layer (`raw/T` with no Origin in the raw case, BU-34); A5's
+    addresses pass `cases.View` (`TyCtxt.StoredStep(instance, part, positions, cases)`, `MirBorrows.Addresses.cs` `Stores` and
+    `Encloses`). No record moves by it. Removal: with StoredStep at raw-c B2 (A3a deletes `MirBorrows.Addresses.cs`).
+  - **The census of readers outside the view** (`design-c3-stop3.md` section 3, the family's whitelist by sink: C1 9, C2 49, C3 8,
+    C4 4, C5 4 lines): every other line reads in the view, reads closed or declared Types, or reads declaration facts only, except
+    the open rows of PLAN G1514's open issue O2: C3's two RequirementAt readers, C4's two rows, and `MirOrigins.Causes.cs`:85-115
+    (FixedOrigins), which walks a receiving case Type's components outside the view.
+    - **A2's child Types** (`MirDrops.cs`:476) are the stated projection over the case parent (`body.ProjectedType`), not
+      `cases.KnownType(ProjectedType(...))`. By reading this moves nothing: MayNeedDrop reads the child in the view (`cases.View`,
+      `MirDrops.cs`:478) at Destruction's entry, `MirDropTable.Part` reads each part by `CaseType` in the view
+      (`MirDrops.Destroyed.cs`:124-128), `AdtDef.Destructor` does not depend on the view for a struct, and a pair layer gets a
+      PairLayer step below it (`MirBody.cs`:254-262). The census's "v" class for `MirBody.cs`:130, :135 and :144 ("MirCases.TypeOf
+      reads in the view after it") rests on these consumers.
+    - **FixedOrigins** (A5's review N1). Rule W's receiving Type comes from `cases.KnownTypeOf` (`MirBorrows.Flow.cs`:131) and is
+      read at `MirBorrows.Causes.cs`:232; FixedOrigins enters its components by `Components[i]`, so a kept `s/X during o` of a
+      formed nominal is IsAbstract and counts -1. By reading it differs from dev only in the owner case with a concrete pair-slot
+      target beside another Fixed Origin in the receiving Type (e.g. `(Holder<s/i64 during p>, S during q)` into `_0`: dev's
+      `Holder<i64>` counted 0, now -1, so the arrival is marked instead of kept). It moves only rule W's derivation (Cause facts,
+      DefaultArgumentBorrow_Kd), never a verdict (`MirBorrows.Causes.cs` contract); no test or twin reaches it.
+  - **Open (PLAN G1514's open issue O2).** The readers of a formed pair-slot instance's components outside the view: retainUniqOk's
+    false retention (`BindingModel.cs` storesOrigin/carriesOrigin unions) and T3's depth limit (the Closure contract's depth walk),
+    unchanged from dev (C4); C3's two RequirementAt readers over a formed holder (`Binding.RawOrigins.Steps.cs` DeclaredStep's cap,
+    reached from `Binding.Holdings.cs`:292 and `RawStepAt` :72, and `Binding.RawOrigins.Keepers.cs`:210, SlotMembers' `exclusive`,
+    read by MIR's RawMembers), which widen a formed holder's selection to the union of its binder's cases (the strongest step can
+    only widen, Shared to Exclusive: conservative, it can reject and never accept; reached only through a raw layer `during <slot>`,
+    which no test or twin reaches); and FixedOrigins. **Removal condition of the C3 and FixedOrigins rows: raw-c C1b** (a `raw/T
+    during o` other than `self` becomes a Language error) **and C1c** (`RawOrigins.*` reduced). A run that shows a record move
+    through C3's, C4's or FixedOrigins' rows is a Q13 stop.
+  - **Known gaps.** K1 and K2 have no observing row: caller<s/T> is accepted on dev too, and k1ApplyOk/k1ApplyBad stop at
+    NoApplicableOverload_Kd@20:5 on both sides, so neither reaches K1; the design-c23 two-view MirBorrowsTest row was not added
+    (punKeyIndex is private; no public layer shows it), and pairCellBad's rows observe K7 and K8 instead.
+  - **Why.** The rebuild put a case form into a pair slot (`Holder<s/T>` -> `Holder<T>` under owner), which Binding judged as a new
+    binding under the caller's premises (`DirectTarget` -> `FormsUnder`, BU-240), so its storage was Rejected and `Binding.Readable`
+    threw: dev ended valid programs in `CheckFaulted_Kd` (a pair struct's own `drop` body among them, and a mixed `Mix<s/T, s/T>`
+    over `struct Mix<h/V, W>`), and where no holder test ran, `Destruction` read the null Field as destroying nothing: dev's native
+    code omitted the owner case's destruction of a drop-less `Plain<s/T>`'s Field (class 1 wrong code). A plain slot's rebuild is the
+    case's complete Type and stays (CI-F1: keeping it formed rejects a valid per-case Copy and widens a case fact). The nested key's
+    whole view is read by CI-F4: the old key lost a case a nested body's environment names.
+  - **Moves (Q13).** Against dev e44e4718e4 with G1553 c3 landed; the unit's moves are commit 3's.
+    - Nineteen valid programs go from `CheckFaulted_Kd` to accepted (a stated `Holder<s/T>` local's loans among them); twelve invalid
+      programs from `CheckFaulted_Kd` to their record (`GenericCaseDiagnosticTest`'s `AnInstanceFormedOverAPairSlotIsCheckedInEachCase`
+      and `AnInvalidUseOfAFormedPairSlotInstanceHasItsRecord`).
+    - Adaptations of a pair-slot instance (twins-r, G1553's IdentityRows layout): four valid programs from `TransferRequired_Kd` to
+      accepted (shortAdaptOk, annotAdaptOk, paramAdaptOk, and explicitAdaptOk, counted "c3 + d3": G1553 c3 owns its precondition);
+      explicitAdaptBad (I) from its owner-case `TransferRequired_Kd` to `ComparisonLoanConflict_Kd` at `c.b = z` in the uniq case
+      (a record correction).
+    - Unchanged: 23 of the 54 twins (T3 stays at the limit, SPEC 23.1.1; retainUniqOk keeps dev's `ComparisonLoanConflict_Kd` under
+      uniq: PLAN G1514's open issue); twins-c3's 7 (pairCellOk and pairCellKeep keep G148 (2)'s records, callerST accepted on both);
+      plain-slot instances (`Wrap<s/T>`, the library's `Option<s/T>`), a part spelled by a pair original (`h/V during a`, the
+      partial-Move rows) and the conditional Copy proof.
+    - The A5 oracle: 1,764 rows, 0 record differences, so no move through C3's rows, C4's rows or FixedOrigins.
+    - Generated code (Codegen reads the generic body's per-view A2 verdicts): the owner instance now destroys a `Plain<s/T>`'s Field
+      at scope end (plainEndOk prints "Res 1 dropped"; `GenericStorageEmissionTest.APairSlotInstanceDropsItsFieldInEachCase`; fails
+      on dev), loudEndOk goes from `CheckFaulted_Kd` to emitted, outerEndOk is identical; `tests/mir/cases.kimi` plainEnd pins the
+      owner-view Drop `[keep]` (dev dumps `[elide in v0; keep in v1]`); the 6,368 native fixtures of dev's Session have identical IR
+      and native outcomes. wrapAppOk and wrapLocalBad (the Front's twins) were not run on this head.
+  - **Supersedes** R7-M141's Remainder (resolved) and, for a nested Type, its key "the binders it mentions" (R4-M140's and R4-M246's
+    "Amended by" lines say so).
+  - **Rejected:** every Struct or Enum Type kept formed (it rejects a valid per-case Copy of a plain-slot instance, `Wrap<s/T>`, and
+    widens an invalid one's case fact: CI-F1 (b)); Binding preparing the rebuilt Type (G886's representation, a new binding form); a
+    per-reader fix with CaseType unchanged (a second, shallow copy of CaseType's rule in each walk, and the other readers still
+    meeting unformed Types); catching the throw or skipping the holder test for some shapes; BodySees in the Closure Type's case (it
+    needs a cased context representation, which R4-M246 and BU-240 forbid); the whole view for every key (it loses R4-M140's
+    cross-view sharing); a `Kind == Closure` arm (nested Items' inherited arguments are read the same way, and BU-222's summary
+    covers both); for A5's stored raw layer, waiting for A3a (it delays plainEndOk's wrong-code fix by at least three windows plus
+    B1b) and gating on WrittenAt (a symptom fix).
+```
+- **R7-M209 A receiver whose terminal below safe layers is an object kind takes the object-kind row there** (Back, 2026-12-02;
+  PLAN G1137's object half, G179 (5); R7-P9 U10b; Major, an acceptance mover; design `artifacts/units/r7p9/design-u10b.md`) SPEC
+  7.3.3, 3.4.3, 13.5.5, 15.6.3. Closes R7-M72's Left (C2).
+  - **Rule.** Selection through a Receiver Expression's safe value-reference layers stops at an object handle or view (3.4.3).
+    For a receiver Type of 7.3.3's table (`ref`, `uniq`, `objref`, `objuniq` of the selected Type), AdaptInput's object-terminal
+    arm (`Binding.ArgumentOperations.cs`) reads the through-layers row's walk (`LayerBelow`, `LayersTerminal`). At an object
+    terminal that is not the receiver's own referent:
+    - it forms the object borrow the layers reach, `objuniq` where `ExclusivelyAcquirable` grants it and `objref` otherwise (a
+      denied exclusive receiver is the denial arm's, R7-M171), with Origin `FollowOrigin` through the walk's layers (15.6.3);
+    - it adapts that borrow by the existing object column, as a stored view (the object receiver arm, TryPayloadProjection,
+      AdaptObjectBorrow's view arm);
+    - it records the result as the read through the layers (`ReferenceRead`; `BaseBorrow` for a projected member) with that
+      Origin;
+    - under a followed pair top layer it publishes the layer's admitted set through the row's one write (`RecordLayersFollow`),
+      and the walk's end is the row's one end relation (`ReachesReferent`).
+    The per-case object pair arm (PLAN G762) reads the same walk's terminal: an object pair below the layers is adapted to an
+    object-borrow receiver case by case on the complete Type (`CaseType`), each case's concrete terminal by this arm, so every
+    n has n = 0's verdict (where every case adapts, G762's located `Unsupported_Kd`); a `ref/Self` or `uniq/Self` receiver at a
+    pair terminal takes this arm with the pair's weakest case, as at n = 0.
+    `BindPropertyCall`'s object-receiver limit (a non-`ref` accessor receiver) reads the same walk's terminal, so a setter or
+    update through layers over an object is the limit its one-layer twin is (`Unsupported_Kd`).
+  - **Removed:**
+    - AdaptInput's prepared-receiver branch. Its struct and Tuple readers take U10a's row; projected ones take the final block
+      (BaseBorrow, as before); `objref` terminals take this arm.
+    - `AdaptObjectBorrow`'s receiver arm: its slot Borrow with Origin `PlaceOrigin`, and its exclusive refusal, which
+      `ExclusivelyAcquirable`'s mode and the view arm replace. This answers U9b's N1: the receiver's Borrow reads BorrowOrigin's
+      object row (`FollowOrigin`).
+  - **Kept:** `ReceiverThroughLayers`, selection's in-place read (fields, HIR). Only AdaptInput's reading of it goes.
+  - **Fix f1** (M's A5 phase 2; SPEC 7.3.3's base row, 9.6.1, 12.7): AdaptInput's object receiver row (shared on dev) projects an
+    object input's receiver to the base declaring a `uniq/Self` member exclusively too (`uniq/B` BaseBorrow, the original
+    permission), the object lent as a payload is (`LendsObjectReceiver`, TryPayloadProjection's rule as one member). The call then
+    meets PLAN G1117's post-selection proof, its located `Unsupported_Kd`, as a value input does. Moves: f1v, f1x1, f1xo
+    (`NoApplicableOverload_Kd` on the object-terminal arm's head) back to G1117's limit; f1x0, f1x0o (n = 0 `var x = L.init()@obj`,
+    `x: objuniq/L`) from the pre-existing `NoApplicableOverload_Kd` to G1117's limit; the same pre-existing conservative errors on
+    other object inputs, to G1117's limit at the same place (`NoApplicableOverload_Kd`: an obj Field below an `objuniq` view,
+    `w.inner.bump()`, and a temporary obj handle, `(L.init()@obj).bump()`; `InvalidAssignment_Kd`: a base custom Property's
+    compound update through a `var` of obj, `x.computed += 1`; twins `artifacts/units/r7p9/u10b-fix-twins/rv-owx`, `rv-tmp`,
+    `rv-upd0`); a base `uniq/Self` setter through a `var`
+    of obj keeps G1117's limit, its location moving from the receiver (R7-M171's catch-all) to the access. An exclusive receiver
+    of an open payload's own member stays `NoApplicableOverload_Kd` (G1722).
+  - **Moves** (Q13, Q17 class 3; against `claude/b-u10a`@9bf3aef81b, dev 9f63e36c9 + U6 + U7a + U10a; probes `artifacts/units/r7p9/u10b-twins/`):
+    - Acceptance (the Middle's A5 consent), from `NoApplicableOverload_Kd`: s7, c11, c11l, c11op, c11g, wrg, hb, hp2, hk2, vk
+      and y2; pt1 and pt3 (an object receiver below a followed pair top layer); x3cv (a shared read through a shared Array path);
+      v1-v9 (object-kind receivers through layers, results within the met Origin); pg1 (a `ref/Self` receiver through `uniq` to
+      an object pair).
+    - Acceptance, from `TypeMismatch_Kd`: s5 and ag.
+    - Records: `as` and y1 (valid; a setter or update through `uniq/(obj/Meter)`) from `TypeMismatch_Kd` to `Unsupported_Kd`;
+      pg1v (valid; an `objref/Self` receiver through `uniq` to an object pair) from `NoApplicableOverload_Kd` to G762's
+      `Unsupported_Kd`, as its n = 0 twin.
+    - Records, invalid programs: i1-i9 from `NoApplicableOverload_Kd` to `UnprovenOriginRelation_Kd` (a result through layers
+      contained in each up to the first shared one); d2b from `NoApplicableOverload_Kd` to `ComparisonLoanConflict_Kd` (the
+      result keeps the layers' Loan on the owner).
+    - Origin only (no census record moves): a projected object receiver or an `objref` terminal through layers, and a handle
+      below one layer at `objref/Self` or `objuniq/Self`.
+    - Measured on commit 1 (403ec6b125; G0 `artifacts/units/r7p9/u10b-cells.md`): exactly the moves above, 39 programs; ruling
+      2's twins `uniq/(t/Node during k)` at `objref/Node` and `objuniq/Node` are I and keep `NoApplicableOverload_Kd` (C-a); the
+      diagnostic snapshot on 26fe0e005 has 0 differences. Q5: src +63 -32 (net +31), tests +71 -7 (net +64), total net +95.
+  - **Rejected:**
+    - an object case inside the through-layers row (a second copy of the object column);
+    - widening `ReceiverThroughLayers` to elements (R7-M72's Rejected);
+    - the n = 0 object arms reading `LendFold(source)` below a dereference (judges the slot, not the handle Place);
+    - publishing an object-terminal fact on the operation for `BindPropertyCall` (a new column for one limit);
+    - the object-terminal arm handing a pair terminal to the recursion as the pair it is (a second input form beside the reached
+      object borrow; a concrete terminal handed as it is loses the path's mode and lends from the slot);
+    - leaving pair terminals below layers rejected by the Reborrow's `ref/(t/T)` (a class 3 the per-case arm's guard removes).
+- **R7-M210 A pinned call's target, explicit Type arguments and requirement group are its pin's; a pinned call has no Method (R7-P11d,
+  R5-M9)** (2026-12-03, Back; R7-P11; design `artifacts/units/r7p11/design-p11d-s3.md` §3-§4; B's ruling on its S1)
+  - A pinned call (a creator's call: Ranges, Views, ObjectCreation, Interpolation, SelectedRequirements, Sequences' requirement
+    entry) is an `InvocationKoto` whose `Method` is null (P11d-2): its callee is its pin (`CallTarget`, R7-M203), which carries the
+    selected symbol, declaring Type, receiver, access fact, explicit Type arguments and, for a requirement call, the requirement group
+    (P11d-1). An unpinned synthesized call (Indexers, PropertyCalls' accessor, Sequences' member entry and step) and a written
+    call keep their Method; a written call's is its callee and lookup's target.
+  - `Method` is the written callee's syntax and is null exactly for a pinned call; it is never a test of pinned-ness (the pin is). A
+    reader that needs a callee, its Type arguments, group or kind reads the call's target (`CallTarget`); `CallEvaluation.Callee` is the
+    written callee or none. InvocationKoto.cs states this contract (P11d-2). Its text: Method is the written
+    callee's syntax and is null exactly for a pinned call, which InvocationKoto's method-less constructor makes; any other
+    compiler-made call (an indexer's, a property accessor's, a loop's entry or step) keeps the callee it is built with. A reader reads the
+    pin or target (CallTarget), or a written-callee fact only when present (its name, publication, import environment, a record's site,
+    its text), or asserts a written callee where no pinned call reaches it; none tests `Method is null` to choose a path. `WriteTo`
+    prints a pinned call's arguments only. A requirement `for` entry's Subject Place is parented by its pinned call; no walker descends
+    from a synthesized call, so the census stands. A reader of a written-callee fact
+    (publication, import environment, record site) reads it only when present; that is no test of pinned-ness (P11d-1: H5, H7b,
+    `CalleeSite`). `CallTarget` holds the two fields inline in `CallPlan.Pin`: about +16 B per CallPlan, every call's, the frozen
+    library's plans included, beside the 6 library requirement groups its plans keep past the freeze.
+  - The call node stays the carrier of its state, records, plan and its `synthesizedCalls` row; its consumer reads it only through the
+    consumer's slot or accessor (R7-M167) and `CallPlan.Of`'s row for the consumer's form. No record of a synthesized call changes
+    subject or location; a write's failure stays located at its written value (a call pinned to Utf8Writer's
+    write: the literal's writes and `$tryWrite`'s acquisition, SPEC 22.10.3).
+  - `SyntheticKoto`, `RequirementCalleeKoto` and FormattingKoto's Callee operation are deleted with GenericsKoto's internal
+    constructor (P11d-2); an update setter's input has no node (R7-M213, P11d-3a);
+    EvaluatedKoto (a range key's receiver) and FormattingKoto's operand operations remain until R7-M214.
+  - **Reason:** R5-M9 removes the synthetic classes once selection is syntax-free; after R7-M203 selection reads the target, not the
+    callee, and the published call view is already the consumer's (`CallPlan.Of`), so the callee node is the classes' only remaining use.
+  - BU-220's `requirementGroups` family is a member access's again: a pinned requirement call's group is its pin's, owned by its
+    plan (P11d-1; P11a's second writer goes).
+  - `design-p11d.md` §6's step 3 (the consumer owns the call's record carriage: VerdictUse, `synthesizedCalls`,
+    SettleSynthesizedCalls) is dropped, not postponed: the call node keeps its records.
+  - **Rejected:**
+    - (S), a node-free call site (consumer, ordinal) as the pipeline's identity of a synthesized call (the outline's stage 3,
+      `design-p11d.md` §6): it re-keys every state, record and count of a call for a node no consumer reads, about +600/−500, and moves
+      every synthesized call's record subject. Reopened by a unit that needs a Binding call with no InvocationKoto, for example when
+      the parser's tree is no longer Binding's working input. (Prepared operands: condition (c) fails for Ranges' key length and the
+      formatting operands (B's ruling on (c), 12-03 00:0x, end of `design-p11d-s3.md`), so this rejection does not cover them;
+      P11d-3b chooses (S)-op, one binder representation keyed by (call, position), or postponing that part of R5-M9 (owner
+      approval through K); R7-M214 states it.)
+    - A non-null placeholder Method: it is a synthetic Koto under another name (R5-M9).
+    - A Supports-style test of the call's form at each Method reader: a form test (AGENTS); the readers read the target.
+- **R7-M211 NamesOperand decides every conversion target's omission, per Semantics case at the selector layer; a static
+  initializer's target reads AdaptationTarget** (2026-12-03; Back, Binding; R7-P9 U8, PLAN G203 (1) case targets and (3); Major, an
+  acceptance mover; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p9/m-consent-u8.md`) SPEC 8.14, 8.15.2, 13.5.1, 13.5.6, 15.4.2.
+  - **The table.** NamesOperand (with TakeOmissions) is the one rule for a conversion target's omitted Origin, with a row per target
+    kind:
+    - a pointer `raw/U` compares U with the operand's pointee (unchanged; a difference is a reinterpretation, 5.4);
+    - a typed borrow `ref/V` or `uniq/V` compares V with the stored Type (R7-M176);
+    - every other target compares itself with the operand after the value read, in the general path before the case route. A
+      case target `s/U` compares U, since each case is the operation's layer over U (8.14; its outer Origin stays the operation's,
+      IsOperationOrigin). An undecided pair is the general path's located `Unsupported_Kd` (G203 (4)). It arises only where no
+      selector layer differs: a one-sided selector layer answers false at that layer, and the take comes from AgreeingCase's
+      complete Type.
+    - An object target (`obj`, `rc`, `arc`, `objref`, `objuniq`) has no row yet. `TakesOperandOrigins` excludes it, so the
+      AdaptationTarget row keeps its located `Unsupported_Kd` and the router its definition-proof rule for it (PLAN G203 (1)'s object
+      row).
+  - **Per case (8.15.2), at the selector layer only.** Where the case route's selector layer (`TryAdaptationSelector`) is on the
+    operand or stored Type alone, the target is compared with the one admitted case whose complete Type (`CaseType`) agrees with it
+    by `SameStructure`, selection's own comparison (`AgreeingCase`). It enumerates the binder, scope and SemanticsOrder that
+    BindCaseAdaptation's CheckAdaptationRows judges. Each case adds a distinct layer or none over the direct target, so at most one
+    agrees. TakeOmissions' rule is unchanged: it walks layer by layer (SameExceptOrigins is one layer) and consults no selector.
+    - NamesOperand stays one comparison. BindCaseAdaptation takes nothing and judges the taken target per case: pc1's and pc1r's
+      `TypeMismatch_Kd` is its None arm at the conversion.
+  - **StaticStorage.** `TypeContext` maps a static initializer's conversion target, like Explicit and InstanceStorage, to
+    AdaptationTarget. StaticStorage's `static` default no longer applies to it. An object target's omission there is the row's
+    located `Unsupported_Kd`, as in every other context (sobj; F's Binding read C1, B's ruling: dev's acceptance was a narrow subset).
+  - **The guards.** The general path has one guard after its taking, its case route's included (it replaces the selector-only
+    guard), and its own undecided arm. The typed borrow arm's case guard reads the same OmissionDecides (its second site, a
+    selecting conversion; B's ruling 3 on design Revision 4), so a case without an operation there is the case route's
+    `TypeMismatch_Kd` too (pc1r1, c3).
+    - The general path's guard records a left omission only where it decides the verdict and the route judging the conversion
+      takes none (`OmissionDecides`, one read of `Cases`): every resolved case's complete pair (CaseType) has an operation by
+      `ExplicitAdaptationPlan.Select`, the row CheckAdaptationRows reads (Origins aside), and some case's complete target still
+      holds the omission; and either the conversion selects, since the case route judges at its selector layer and takes nothing,
+      or the Types differ as written (SameStructure), which the general path judges as written (G1725's domain). A case without an
+      operation keeps its route's `TypeMismatch_Kd` (n2r, n2ro, n2r2, n2mr, npo), and an omission no case holds decides nothing
+      (n2, n2b accepted). The written difference gates only the general arm: n2m and n2mi agree as written.
+  - **The case enumeration (a new component).** One decode, `PairBinder.Case` (`BindingModel.cs`, beside Collect and CaseProduct,
+    the Semantics cases component's published entry), gives the one numbering of cases (the last resolved binder advancing fastest,
+    each through its admitted set in SemanticsMask order). One enumeration, `Binding.Cases(node)` with its `ResolvedCases` ref
+    struct (`Binding.PairCases.cs`), yields each case of the resolved pair binders in scope, at most CaseBound, in nested scratch
+    (warm allocation 0). It replaced CaseDigits and NthAdmitted, CaseFact's and AppendCases' decodes, AcquisitionCaseMask's loop and
+    MirCases.Select's decode (behaviour-preserving commit), and the guard reads it. TakeOmissions builds its layers on the same
+    nested scratch (RentTypes, originScratch; commit 1b), so a warm take allocates nothing. Not the same contract, so kept: BareAcquisition
+    and ReborrowedType (extending a given assignment by one binder), CheckAdaptationRows and AgreeingCase (one selector binder),
+    BodyCaseMask and the slot condition (binder bits), MirCases.Views (the inverse encoding; a Q9 candidate).
+    - Elsewhere the general path's own verdict stands. A plain difference keeps its `TypeMismatch_Kd` (mml, mmo, mmx), and a raw
+      layer's Origin fit its Identity, the left omission inferred (rawl, rawx).
+    - The located `Unsupported_Kd` stays at the target in five domains, each with its removal:
+      - an undecided pair: G203 (4);
+      - a target that keeps a pair layer of the selector's own binder below its compared U or V, so AgreeingCase finds no
+        agreeing case while every case has an operation (n2m V, n2mi I, tbv V): G203 (1)'s residue, removed when AgreeingCase
+        compares the case-mapped target (CaseType(target, case)) with the case-mapped operand. A valid program needs no take where
+        no admitted case's complete target holds the omission (n2, n2b: B's ruling on design R2.9 (2));
+      - a pointer form's pointee under a pair layer (ptrp, valid): PLAN G1724;
+      - an omission below a one-sided pair layer under a non-selector layer, where every case agrees (npr V, npt V): PLAN G1725.
+      - a case target whose pair binder admits one Semantics (`AdmittedSemantics(whole, scope).IsSingle()`, SPEC 8.2.3's
+        determined head, which no Type represents): it takes no omission, and the guard records it where every case has an
+        operation (ctv, mctr, ctra, mct, nest V; cti I; n2r, n2r2 keep the route's `TypeMismatch_Kd`). Its result `s/U` would
+        meet the head at a fit or a call as a Language error on a valid program (G1008). Removed when PLAN G1696 or G1008 lands.
+        npo (I) gets the general path's `TypeMismatch_Kd`, since its owner case disagrees.
+    - Every other target omission, in a local or not, keeps the general path's verdict.
+  - **Rejected:**
+    - SuppliesOrigin for every target with the row's Unsupported arm deleted. An object target's stand-in would reach
+      BindObjectAdaptation untaken, since creation's `rc/V` differs from the operand at the top layer, and become an unchecked result
+      Origin.
+    - A per-case NamesOperand: a second identity mechanism (R7-M176).
+    - Taking the operand's omission in BindCaseAdaptation (R7-M176).
+    - AgreeingCase with its own comparison: a one-layer test lets a wrong case agree (pc1r took the owner case, pc1r1 the ref
+      case; U8's review C1), and a recursive one would be a second walk beside SameStructure.
+    - A per-case taking at every pair layer inside TakeOmissions: the case route selects only at the top layer, so a nested layer
+      would be taken by a case no rule judges (U8's review C2).
+    - NamesOperand on a whole case target `s/U`: its outer Origin is the operation's open stand-in, a local region, so the pair is
+      undecided for a mirrored target (mct, mcti).
+    - Removing the guards before their domains' rows close.
+    - A guard on every omission TakeOmissions leaves (design Revision 1). It recorded a plain difference and a raw layer's fit,
+      newly rejecting rawl and replacing mml's and mmo's `TypeMismatch_Kd` in locals (F's P9-F12 B1).
+    - `ContainsPairLayer` as the guard's domain. A pair layer beside a plain difference or a raw fit (mxp, mxr) would lose its
+      verdict.
+    - A guard reading "an omission left" in a selecting conversion (design Revision 2): it rejected n2 and n2b, whose omission no
+      case holds (regression 1).
+    - A case loop per reader (Revision 2's AgreesOnlyPerCase beside AcquisitionCaseMask's): one more copy of the case enumeration.
+    - SameStructure of each case's complete pair as the guard's per-case verdict, with a selecting conversion guarded wherever a case
+      holds the omission (design Revision 3): a case without an operation lost its route's `TypeMismatch_Kd` to the limit (n2r,
+      regression 3). Select's verdict is the route's own.
+  - Supersedes R7-M147's rejection "Mapping StaticStorage" and amends R7-M176's per-case rejection (lines below).
+
+## DECISIONS: R7-M147, superseding line
+
+Anchor (dev, once): `    - Mapping StaticStorage (s3 and s4c would move).`
+Replace with:
+- **R7-M212 Under a call's argument probe every part awaiting its call takes the step-1 Type (PLAN G356 gt3, G957; R7-P8)**
+  (2026-12-03; Back; Major; design `r7p8/design-gt3.md` Revisions 1 and 2; F's ArgFlow ruling 190 and its ruling on Revision 2's
+  H5; the Middle's A5 consent CONSENT 2026-12-03, `artifacts/units/r7p8/m-consent-gt3.md`)
+  SPEC 14.9.2 steps 1 and 3, 10.5.1, 10.5.3, 10.5.4, 7.7.4. Supersedes in part BU-203 and BU-252 (their lines).
+  - Decision: Join formation owns it and reads one fact, `AwaitsCall` (BU-74's `CallRelation.Awaits`, recorded only under a call's
+    argument probe). Under the probe the Target Result Type is the call's: the survey takes no J from typed sources; a join whose
+    results hold a part awaiting its call, of any kind (a nested call, construction or Case, an anonymous function, a reference that
+    needs S), waits: the probe's own for its call (`ClassifiedByCall`), a nested one for its position (`DecidedLater`); and
+    `BindStepThree` binds every such part at the position's `target`, the selected candidate's parameter Type. Any other join forms
+    step 2's Type when it decides, by one rule (`DecideResult`, SPEC 14.9.2 step 2): `SelectCommonType`, then `BesideLiterals` beside
+    literal sources, and every bound source takes that Type by its late adaptation (`BindWaitedSources`, which now runs at every
+    step-2 Type, not only where a source awaits its position), so a reference source is value-read (3.5.3). `HoldsCheckedPart` and
+    `AwaitedKinds` are deleted; `HoldsPartAwaitingCall` is the one walk. FitChecked's candidate-time Call | Case rows
+    (`Binding.CallSelection.Candidates.cs:641`, :658; `Binding.Enums.cs:830`) are BU-252's, not that deleted copy.
+  - Consequences: gt3 (`g<(i64) -> i64>(if c1 => twice else if c2 => func … else => func …)`), the same join at a non-generic
+    `(i64) -> i64` parameter, a nested selection, a typed local or Closure local beside an anonymous function, and a reference that
+    needs S beside a Function Item (`h(if c => twice else => idg)`) are accepted; so are G957's family
+    (`OriginRelationDiagnosticTest.CallRelation.cs`, fs3 among them) and U1.6g2's c1, c2. A Closure whose header does not fit, or a
+    reference whose S does not fit, makes the call `NoApplicableOverload_Kd` (no false `TypeMismatch_Kd` at a fitting Closure). Where
+    a slot is open and no expected Type fills it (`g(if c1 => twice else => func …)`), twice's Item Type is evidence and the Closure
+    fails there (rv-open, it1b, b3r: `NoApplicableOverload_Kd` at the call, the Closure's `TypeMismatch_Kd` gone). A join whose sources differ only in safe reference layers and that decides at step 2 (`let y =
+    if c => w else => id(x)`, `w: ref/i64`; its argument, Tuple-element, anonymous-function-result, match-arm, loop-exit, nested-selection and `uniq`-source forms) no longer gives
+    `InternalInvariant_Kd` at the reference source (PLAN G1719, pre-existing on dev; closed here if it was opened), and a literal
+    beside a borrow decided at step 2 takes its read Type (`TypedBorrowConversionTest` t1n and its argument form t1n_k, accepted; PLAN G1596 closed). A literal beside
+    a typed source under the probe is checked at each candidate's Type, so a misfit there is `NoApplicableOverload_Kd` at the call
+    (r1-lit, G368 (1)'s lit_sib), not `TypeMismatch_Kd` at the literal. A typed join holding a failed source waits for its
+    position wherever that position decides later (`DecidedLater`), under a call's argument probe, so it adds no record of its own
+    beside the failed source's (r1-a1; G368 (1)'s nested_failed, two_nested and tuple_two_nested and the g192 family now give the
+    call's `NoApplicableOverload_Kd`). Outside a probe no call decides it later, so it decides alone at step 2, as on dev: as an
+    array or Dictionary literal's element beside a literal its typed source gives the element Type and the failed source's record
+    stands alone (G368 (1)'s fa1-arr, fa1-arrl, fa1-dict: `UnresolvedBinding_Kd` alone, dev's cell; F's ArgFlow ruling 192 (a));
+    `r7p8/gt3-twins/rv4-a1o` keeps `UnresolvedBinding_Kd` alone (dev: also `InternalInvariant_Kd` at `w`, the class-2 row's,
+    closed by H5); and `r7p8/gt3-twins/fa1-jc` (`let y = if c => (if d => undefinedName else => id(x)) else => id(z)`, `x: i64`,
+    `z: i32`; I) moves, counted, from `UnresolvedBinding_Kd` 3:30 with `InternalInvariant_Kd` 3:52 to `UnresolvedBinding_Kd` 3:30
+    with `TypeMismatch_Kd` 3:21 at the join (its label's two records: the i64/i32 conflict is independent of the name, 23.1.2).
+  - Rejected: adding `Function` and `Reference` to the kind list (one more case of an open family; the list has no SPEC meaning);
+    deciding an anonymous function's Type at `DecideResult` outside the call (a second copy of 10.5.4's check); `ConflictWaits`' Taken
+    test for a waiting join (stops `DecideTaken`'s re-probe); widening `ClassifiedByCall` to nested joins (changes its Join record
+    for every nested join); an allowlist of callable Types for the survey's J (an open family); keeping J beside literals or for
+    sources of differing reference layers (a second fix for the one missing step-2 fact: Revision 1 kept J
+    beside literals only, and t03 and e16, whose sources differ in reference layers, then gave `InternalInvariant_Kd`); clearing J only where a part awaits its call (`AwaitsCall` is recorded after the survey, and only where
+    J is already null); a value-read loop of its own after `SelectCommonType` (a second copy of `BindWaitedSources`' late adaptation).
+- **R7-M213 A prepared operand is its call's published argument position, which its consumer supplies (R7-P11d-3a, R5-M9, I4)**
+  (2026-12-03, Back with the Middle's read; design `artifacts/units/r7p11/design-p11d-3a.md`)
+  - A creator's prepared operand (a range key's length of the receiver the selection evaluated, an update setter's computed value, an
+    owning interpolation's heap, adapter and write storage operand) is the argument at its call's prepared position,
+    `CallPlan.Evaluated`, which Binding fixes where it creates the call. MIR's call builder takes it from the expansion by that
+    position (`prepared`, one per call, located at the call's node); a missing, extra or out-of-range one is a located
+    InternalInvariant_Kd without recovery. HasFacts exempts that position from having a Source. A written operand stays given by its
+    node. `ExpansionPlan.Evaluated` is removed.
+  - An update setter's prepared operation has no Source (SPEC 13.7.1: the value has no syntax); which setter is prepared is the use's
+    published write role (IsWriteTarget), and its judgment covers the parts after the prepared position.
+  - The setter's synthesized input and the update's storage receiver row (`EvaluatedKoto`, `propertyUpdateStorage`) are deleted. Two
+    kinds of prepared operand keep a node until R7-M214 (R9's ArgumentPart, or (S)-op in R7): a range key's receiver, and
+    FormattingKoto's operands, of which an owning interpolation's are given by position and `$tryWrite`'s writer stays a located node
+    at Evaluated -1, the last node-keyed prepared operand.
+  - **Reason:** R5-M9; I4 already publishes the position for expansions; one key per meaning (a position for a prepared operand, a
+    node for a written one).
+  - Rejected: a node test of `Source is null` to choose a path; the call node as the row's Part (a consumer placeholder);
+    `PositionRow.Part` as `Koto?` ((S)-op's part representation, reached by no binder path).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
@@ -34858,7 +35292,8 @@ Closure row of `MirCases.Branch`).
     view after its UniqSlice test), so a core without Indexable keeps `NotIndexable_Kd`. Conservative: the shared read over a `ref`
     layer, which `TryPairReceiver` accepts, is inside it, and for a struct terminal the written calls bind where the operator is the
     limit (`x.index(0)` over `s/(ref/Pair)` and `s/(uniq/Pair)` (v7, v8) and `x.indexUniq(0)@follow = 5` (v10) bind; `x[0]` (v1) and
-    `x[0] = 5` (j5) are the limit). Removal: PLAN G1137 (R7-M72's Left (C2) stage).
+    `x[0] = 5` (j5) are the limit). Removal: PLAN G1137 (R7-M72's Left (C2) stage). Removed by R7-M207 (R7-P9 U10a): the
+    index's synthesized calls reach the through-layers row below a pair top layer.
   - **Moves** (Q13, Q17 class 3; against dev 7485fc1fae): acceptance (`Unsupported_Kd` to none; the Middle's A5 consent) i1, i2,
     j1, j2, j3, j6, v9i and U2-1's u21r, u21w, u21w5, u2e (`s/U`, `s/Bag`); counted records i3 (`InvalidAssignment_Kd`), j1x, j2x,
     v2, v4, v9x (`SharedPathAccess_Kd` at the index), j3x and j4 (`TypeMismatch_Kd` at the key, from `Unsupported_Kd` and
@@ -34957,8 +35392,9 @@ Closure row of `MirCases.Branch`).
     closed or stated Types.
   - **Key.** Each memo over a view-dependent walk is keyed by the Type with the view's cases restricted to the pair binders it
     mentions, `(BoundType, PairCase[])` by reference (BoundType's equality is reference; the list is interned).
-    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)` and
-    `CasesOf(in PlaceKey, cases)` write their cases into a scratch (`caseScratch`) and intern the list by content (`caseLists`): one
+    `BoundType.PairLayerBinders` (BU-283) names the binders. `TyCtxt.CasesOf(type, cases)`, `CasesOf(subst, cases)`, `CasesOf(in
+    PlaceKey, cases)` and `CasesOf(callee, signature, cases)` (a Value call's key, R7-M208) write their cases into a scratch
+    (`caseScratch`) and intern the list by content (`caseLists`): one
     array per distinct list, `[]` the shared empty one, no allocation on a hit or on a miss after a list's first occurrence.
     KimiLibraryShapeTest's LibraryLayer rows: `Binding.types.caseScratch` Program, `Binding.types.caseLists` Memo. The array is a key
     only: never a Type, prepared or substituted. Readers:
@@ -34968,9 +35404,11 @@ Closure row of `MirCases.Branch`).
       key's Type, Written and Holder. A past key continues in its parent's cases (`PunKey.Cases`), as in its fold. A stated key (A5's
       `KeyOf`) and an entry key read `[]`.
     - `TyCtxt.Retains`' `RetentionKey`, which holds a `RetentionView` (its premise scope and the cases) in place of its scope: the
-      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(signature,
-      cases)` in both Value-path keys; `CasesOf(receiver, cases)` for `RetainsErasedDestruction`.
-    Views share an entry exactly where they agree on the binders the Type mentions.
+      call's case-free Subst with `CasesOf(subst, cases)` for a direct call (`TyCtxt.CaseSubst` is deleted); `CasesOf(callee,
+      signature, cases)` in both Value-path keys (the callee's binders and the signature's, R7-M208); `CasesOf(receiver, cases)` for
+      `RetainsErasedDestruction`.
+    Views share an entry exactly where they agree on the binders the Type mentions, and for a Type containing a nested definition
+    (BU-222) where they agree on the whole view (R7-M208).
   - **Carrier.** In Binding retention the view's cases are a member of the computation's own views: `retentionViews`' Kept and
     Instantiated `RetentionView`s. They are read only through `RetentionView.Cases`, which throws an InternalInvariant when unset
     (`default`, the state outside a computation, distinct from the empty view `[]`). Only `Binding.Retains` (its sixth parameter, the
@@ -34986,9 +35424,9 @@ Closure row of `MirCases.Branch`).
     unchanged. Commit 2 gives the five call-retention entries CI-F3's readings: each entry passes the computation the cases its key
     holds (`CasesOf(signature, cases)` on the Value path, `CasesOf(receiver, cases)` for `RetainsErasedDestruction`, `CasesOf(types,
     cases)` for `InstanceRetention`, `[]` without a Subst; Kept still reads `[]` for a declared callee), with no record move.
-  - **Remainder (PLAN G1514).** Commit 3: the rule (`CaseType` keeps a nominal instance's pair slots, BU), Composing and A4's glue
-    over the formed part (PLAN G1396), and the key of a Type containing a nested definition. Until then a Closure key's write Types
-    are read in the walk's whole view (`MirBorrows.PunKeys`, dev's reading). This entry is amended with its rules and moves.
+  - **Remainder.** Resolved by R7-M208 (PLAN G1514 commit 3): the rule (`CaseType` keeps a nominal instance's pair slots, BU-283),
+    Composing and A4's glue over the formed part (PLAN G1396 closed), and the key of a Type containing a nested definition (a
+    Closure key's write Types are read in the key's cases, `MirBorrows.PunKeys`).
   - **Supersedes** R4-M140's "a function of the interned case Type" (now of the case Type and its restricted cases) and R4-M246's
     `CaseSubst` (its key sentence, "`TyCtxt.CaseSubst` (new, beside `TyCtxt.CaseType`, the same owner) is the case key of a call's
     ...") with its Rejected "a new key representation for the view".
@@ -35206,6 +35644,8 @@ Closure row of `MirCases.Branch`).
     conversion. The outer layer's own Origin is the operation's (13.5.1; a Borrow's new Loan, 13.5.6), which only the conversion's
     binding forms (SuppressOuter, `IsBorrowTarget`); outside a local the result survey takes no Type from such a target
     (`IndependentTargetType`), as dev's `MissingOriginBinding_Kd` target gave none.
+    - Amended by R7-M211: StaticStorage maps to the row too, and below the outer layer every target but an object form's
+      takes the open stand-in, which NamesOperand's table completes; an object target's stays the located `Unsupported_Kd`.
   - **NamesOperand** reads both Types at the use (`RegionValuesAt`, R8-M56), compares each layer as `BoundType.SameExceptOrigins`
     does (a raw layer's Origin exactly, BU-24; the judge's SameStructure) and each borrow-role Origin with the operand's:
     - identical: the same;
@@ -35237,7 +35677,8 @@ Closure row of `MirCases.Branch`).
     - Written Origins compared as written, not as read at the use (l2 a TypeMismatch, l1 accepted).
     - FillOpenOrigins, which by contract takes no Inference atom.
     - A Local-owner reuse, or a flag on Explicit (a mode).
-    - Mapping StaticStorage (s3 and s4c would move).
+    - Mapping StaticStorage (s3 and s4c would move). Superseded by R7-M211: with every non-object target taking the operand's
+      Origins, s3 and s4c stay accepted.
     - **A list of operand kinds** (`let` and parameters): a shape allowlist that misses decided forms such as equality-fixed `var`s
       (BU-262).
     - **A fourth identity case** (the `var` region after the `let` value and the written Origin). Q13 says a rule broken twice is not
@@ -39006,17 +39447,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Amended by PLAN G1010 (R9 part B, Q-724, 2026-11-24): `Project.TryCreate` and `DependencyResolver.Load` classify only their own
     reads, `IsReadFailure` around each read call (the path's naming, the file's read, the listing, each source read) and the
     configuration's type around `ProjectFile.Load` (one type since R9-M15; its deserializer's span was a recorded limit, G1363); any other exception in
-    a load propagates. The check entry owns the load's unit result (`CheckService.Load`: Blocked `ProjectLoadFailed_Kd` per failure,
+    a load propagates. The check entry owns the load's unit result (`Project.Load` since R9-M30: Blocked `ProjectLoadFailed_Kd` per failure,
     or one `CheckFaulted_Kd` at the project file), which `check --Format json` publishes and every language-server unit of the
     project shares; `WorkspaceCheck.Reusable` is the one reuse rule (a loaded project or a unit's result kept while its inputs are
     valid, unless Faulted). A load's every reason is written once through the service and logged. `ProjectFile`'s map checks own a
     key's kind: one reader of a setting name, a key that is not a name the configuration's own note (R9 part B's Revision 2); a value
     that is not a map still left `ProjectFile.Load` as Tinyhand's exception until R9-M15 (G1365). The Open line's `Project.TryCreate`'s
     catch-all (G1010) closes; G1010 keeps N5's contracts.
-  - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's last step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD, which after PLAN G1624 only the compiler's own directory in a Tatara load failure's message reaches (PLAN G1652). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
+  - Amended by PLAN G1012 (result step, Q-943, 2026-12-01): `kimi test`'s `finally` is its result step. Result storage is the runner's last step (IMPL 20.6.4: 3), each part classifying its own failure by `RunnerFailed` (an output failure its prefixed message, anything else the command's fault). The report's fault is the command's (2). Codes follow IMPL 20.6.4's order by `Math.Max`, so 130 and 3 are never lowered. One record per independent fault: the first fault makes the result Faulted, and each later independent fault in storing or rendering it adds its own `CheckFaulted_Kd` (SPEC 23.1.2; rule 9's one record is the fault that ended the result). The step runs its report on every path but one; a report fault ends the report at its line. Storage and the JSON report run the result document's one writer, which writes into memory, in one scope, so the writer's fault in storage ends the scope and the JSON form writes no document. That fault's record, R9-M12's command-fault form on the Kimigayo console, is its one rendering, and in the JSON form its errors entry reaches no output. Only a defect reaches the writer's fault: a value it cannot encode is written as U+FFFD, which after PLAN G1624 and G1652, by reading, only the runtime's text of a failed recursive delete reaches: an entry a case's test program left in its temporary directory ("Temporary directory recovery failed: ") or one under the result root ("Result retention failed: ") (PLAN G1720). Where entries appear: a storage failure's entry is printed by the text report on standard error, and in the JSON document but for the writer's fault. After retention's failure the update also stores the entry with the result's exit (3, or 130), unless the update itself fails. A report fault's entry reaches no output, its record being its rendering, and the stored document keeps the run's own exit code and errors. `.active`'s handle is released with the pinned executables. `ArtifactFiles.IsOutputFailure` replaces the three storage lists; TestWorker's log-cleanup list stays, since Testing reads no Build type (PLAN G1623). The Open line's G1012 closes; the worker's catch-all is PLAN G1622.
   - Amended by R9-M21 (PLAN G1620): the Input error carries one message per independent failure, and each prints as its own record.
-  - Amended by PLAN G1622 (R9, Q-961, 2026-12-01; the owner's O-592 (b)): a runner failure in one case ends only that case and never keeps another selected case from running, the same for every `--jobs` (IMPL 20.6.4); cancellation stays its own cause. `kimi test`'s workers have no stop flag: each takes cases until the selection is exhausted or the run is cancelled. `TestWorker.Run` classifies the case's own failures into its management errors: launch, communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup. Any other exception leaving a case's run, the evaluation of its arguments included, is the command's fault of every kind, with no output arm (the run has no output outside `Run`). The worker's one catch spans that call and lets cancellation pass by its own type: it keeps the fault for the case and takes the next case. Once every worker has ended, the run step renders one `CheckFaulted_Kd` without a location and its `errors` entry for each kept fault, in the selection's order, exit 3. A started case whose termination `Run` did not decide is `cancelled` if the run was cancelled, else `runnerError`; a decided termination stands. A case `Run` did not launch keeps `notStarted` with `runnerStopped` unless the run was cancelled; `runnerStopped` now marks only a case the runner did not launch because of a runner failure before it: a runner step's before the run (the temporary root, the run directory, an artifact directory or a startup) or the case's own.
-    - Known limits: a fault after `Run` decided the termination (TestWorker.cs:62-68; in `child.Kill()`, the recovery wait or the `finally`) keeps the decided outcome, PASS included (TestOutcome.cs:46): the run's 3 and the fault's record carry it, and no input reaches it. `Run`'s lists at TestWorker.cs:97 and :112 span more than their calls, so a defect of a listed kind reads as the case's runner failure, which still ends only its case. An `OperationCanceledException` leaving `Run` ends its worker and reaches the command's cancellation (130), skipping the kept faults' records and the termination loop; no input reaches it, since `Run` observes the token only under `SuppressThrowing`.
+  - Amended by PLAN G1622 (R9, Q-961, 2026-12-01; the owner's O-592 (b)): a runner failure in one case ends only that case and never keeps another selected case from running, the same for every `--jobs` (IMPL 20.6.4); cancellation stays its own cause. `kimi test`'s workers have no stop flag: each takes cases until the selection is exhausted or the run is cancelled. `TestWorker.Run` classifies the case's own failures into its management errors: launch, communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup. Any other exception leaving a case's run, the evaluation of its arguments included, is the command's fault of every kind, with no output arm (the run has no output outside `Run`). The worker's one catch spans that call and lets the run's cancellation pass (`Cancelled`: an `OperationCanceledException` once the command's token is cancelled; PLAN G1650): it keeps any other fault for the case and takes the next case. Once every worker has ended, the run step renders one `CheckFaulted_Kd` without a location and its `errors` entry for each kept fault, in the selection's order, exit 3. A started case whose termination `Run` did not decide is `cancelled` if the run was cancelled, else `runnerError`; a decided termination stands. A case `Run` did not launch keeps `notStarted` with `runnerStopped` unless the run was cancelled; `runnerStopped` now marks only a case the runner did not launch because of a runner failure before it: a runner step's before the run (the temporary root, the run directory, an artifact directory or a startup) or the case's own.
+    - Known limits: a fault after `Run` decided the termination (TestWorker.cs:62-68; in `child.Kill()`, the recovery wait or the `finally`) keeps the decided outcome, PASS included (TestOutcome.cs:46): the run's 3 and the fault's record carry it, and no input reaches it. `Run`'s lists at TestWorker.cs:97 and :112 span more than their calls, so a defect of a listed kind reads as the case's runner failure, which still ends only its case. A cancelled run's `OperationCanceledException` leaving `Run` ends its worker and reaches the result step's 130, skipping the kept faults' records and the termination loop; any other is its case's kept fault (3, PLAN G1650). No input reaches either, since `Run` observes the token only under `SuppressThrowing`.
     - Tests: `CommandExecutionTest+ConsoleTests.ARunnerFailureEndsOnlyItsCase` is a case writing a short result frame (`1, 0, 0, 0`, IMPL 20.6.3's communication failure), followed by two passing cases. With `--no-parallel`, the later cases were not started before G1622; `--jobs 2` gives the same report. Held by structure: no `kimi test` input reaches an exception leaving `Run`, so the kept-fault path has no row. `TestProcessRecoveryTest` pins `Run`'s half: an exception it does not classify leaves it with nothing recorded, before and after launch. No production seam.
     - Rejected:
       - (a), a runner failure stopping the run: dev's `stopped` flag, under which which cases ran depended on `--jobs`, timing and case order (O-592);
@@ -39039,6 +39480,19 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     - Acceptance moves (O-593 (a)): a project or solution file so named in a selected directory (accepted, now Blocked `ProjectLoadFailed_Kd`); an ill-formed input path (`run <exe>` ran it) or `--Manifest`, `--Report` or `--results-dir` value (dev built from, wrote to or stored at it); every command run from an ill-formed current directory with a relative input or none, a relative `--results-dir`, `build --Manifest` or `toolchain verify --Report` there, and `build --Native` started by hand there. The same failure, reported earlier: `check --Format json --Target x<D800>` (an option line, no document, for the unit's target-selection record) and `kimi test` over such a project file (an Input line for `CheckFaulted_Kd`, the identity's NFC normalization having thrown).
     - Tests: `CommandOptionsTest.AnArgumentIsReadByTheTable`, `ConsoleTests.AnOptionIsReadByTheOneTable` and `ConsoleTests.HostTextThatIsNotWellFormedFailsWhereItIsRead` (Windows: listed names, an input path, the current directory, `TMP`), `CheckSchedulerTest.AListedProjectNameThatIsNotWellFormedLeavesMembershipUndetermined`, `CheckServiceTest.SourceNamesAreInNfc` and `EachIndependentNameFailureIsReported`; each row with its well-formed twin.
     - Rejected: (b) the writers representing the value exactly (`"\ud800"`, which .NET's and Kimi's own JSON readers refuse; row 2b and `TMP` still need a rule); (c) `Unsupported_Kd`, a second failure kind at the same read points; (d) IMPL stating U+FFFD (two inputs, one document value; `check` needs a SPEC revision); a second check of source names beside IMPL 20.1's; an early return at the first ill-formed word.
+  - Amended by PLAN G1650 and G1654 (R9, Q-994, 2026-12-03): cancellation is the command's token's and `kimi test`'s result step decides it on every path, a failed record is its own fault, and a unit's load fault is a Faulted unit (IMPL 20.3, 20.6.4; SPEC 23.1.2, 23.2.3).
+    - 130: the command's token is the one owner of 130 for every command (IMPL 20.3), and each entry decides its own exit from it. `kimi test`'s result step reads the token once, at its start, before the not-started reasons and storage, and gives 130 when the run was cancelled, on every path (the returns with 2 or 3, the listing, the Input error). Nothing after that read observes the token, so a started publication keeps its code (IMPL 20.3's exception for the publication SPEC 23.2.3 protects). The run step's check and the outer catch's assignment are gone. One local predicate, `Cancelled` (an `OperationCanceledException` once the token is cancelled), filters the try body's catches (the runner steps' and the worker's) and is the outer catch's filter; the result step's catches take every exception. Any other `OperationCanceledException` is a fault like any other exception: its runner step's (3), its case's kept fault (3, the G1622 bullet) or the command's (2). `CommandExecution.Execute` takes the command's token (each of its 8 callers passes its own; a Tatara line passes its line token) and catches `OperationCanceledException` only when that token is cancelled, so any other is the command's fault (1). This replaces the rule's "Cancellation returns 130" by type. `Project.Faults` (Project.cs:833-834) and the check entry's catches (CheckService.cs:53, :65, :99; the load's, :106, became `Project.Load`'s, which takes every exception but a pending input, R9-M30) still let any `OperationCanceledException` pass by its type, so a non-token one there is the command's fault, not its unit's (PLAN G1717).
+    - A record's failure: `Fault` runs its record (`Record`: the errors entry first, then the rendering) through `Report`, whose catch makes the failed write its own fault: exit `Math.Max(exit, 2)` and one more record, unguarded, so each `Fault` call makes at most two writes. A second failure leaves `Report` to the nearest enclosing catch, which records it once more: in the try body the outer catch (the exit is not lowered); in storage the writer scope's catch, as the writer's fault (the rest of the scope is skipped: after retention's catch, its update; and `--format json` writes no document). A console that keeps failing ends the process with the runtime's unhandled-exception code (R9-M25's "either", for the failed record's own record). The kept-fault loop raises exit to 3 before each record and the outer catch raises it to 2 by `Math.Max`, so 130 and 3 are never lowered on any path, and the later kept faults, the terminations and storage's classification survive a failed record.
+    - A unit's load: `Project.Load` (R9-M30; `Solution.LoadProject` before it) catches every exception but a pending input (its span observes no token) around the whole load (`TryCreate` with its reasons' writes, the `.kimi` existence query and the implicit project's construction; `LoadProject`'s `Configure` runs after it, two assignments that cannot throw): one `CheckFaulted_Kd` at the input (a `DiagnosticContractException` its own fault, as `Project.Publish` maps it), and the log's not-loaded line (`Project.ReportLoadFailure` with no reasons). The unit is Faulted, `Loaded` stays false and the remaining units load, for `check`, `emit`, `build`, `run` and `test` (one loop, `PrepareProject`) and `build --Native` (exit 1, its record now at the input). A project's load is no longer "between the projects" in the rule above; a failing `Project: ` line still is. Since R9-M30 the check entries read the same catch (`Project.Load`, every entry's load), which returns the fault as data and renders it through the service; the two catches are one.
+    - Moves (no record moves, Q13): a run cancelled at a return with 2 (the host rule, a failed unit) or at the Input error goes from 2 to 130, and one cancelled at a runner step's return with 3 goes from 3 to 130; a not-started case's reason goes from `verificationOrBuildFailed` or `runnerStopped` to `cancelled`. A non-token `OperationCanceledException` goes from 130 to 2 in `kimi test` (the command's fault) and from 130 to 1 in the other commands. A failed fault record goes from the escaping exception to 2 with two entries. A load's unclassified exception goes from the command's fault (1; 2 for `test`) to a Faulted unit, with the remaining units loaded.
+    - Tests: `CommandExecutionTest+ConsoleTests.TestReturns130WhenCancelledOnEveryExit` (the host rule's record; a pre-cancelled Input error; a test source's Warning before a results directory that names a file, Windows: dev 2, 2 and 3); two rows of `TestRecordsEachIndependentFaultOfItsResultStep` (a failing `Project: ` line whose record's write fails too: dev threw, head 2 with two entries; a non-token `OperationCanceledException` at that line: dev 130, head 2); `CommandExecutionTest.ACommandFailsByItsInputItsToolchainOrItsOwnFault`'s "selection, not cancelled" (build: dev 130, head 1 with one `CheckFaulted_Kd`); `SolutionInputTest.AFaultedUnitDoesNotEndLoading` (a load record's failing write: dev threw, head `A.kimi` Faulted at its input and `V.kimi` loaded). Mutants: no token read in the result step (the three 130 rows fail); the read after the not-started reasons (the host-rule and results-file rows); `Fault`'s old body (the record row); `LoadProject` without its catch (the load row); `Cancelled` by type (the non-token row); `CommandExecution`'s catch by type (its row). Held by structure: the returns with 3 at the temporary root, an artifact directory and a startup (the run directory's row's statement); a non-token `OperationCanceledException` at a runner step or in a case (no input or seam reaches one; `Cancelled` is the only filter, and its mutant fails); the kept-fault loop's order and the two `Math.Max` (no input reaches a kept fault or a second failed record); the result step's catches without the exclusion; the `DiagnosticContractException` mapping in `LoadProject`'s catch (no load uses a diagnostic collection).
+    - Rejected: a 130 check at each return (a second copy per exit); 130 by the exception's type in `CommandExecution` (a second rule for the same decision: whether an escaping exception is the command's cancellation); a guarded second record (unbounded recursion on a broken console); `TryCreate` returning its unclassified exception for the caller to render (closed by R9-M30: one loader owns classification and rendering); catching the load's fault in `PrepareProject` (`build --Native` would keep the command's fault).
+  - Amended by PLAN G1652 (R9, Q-999, 2026-12-03): the G1012 result-step bullet's U+FFFD sentence names what still reaches the
+    writer's U+FFFD. Before G1652 its "only the compiler's own directory in a Tatara load failure's message" was inexact twice: a
+    `JobProcess` start failure named the full path it started, the fresh build process's being the compiler's own directory, which
+    reaches `kimi test`'s errors entry after a fatal error (TestCommand.cs:211); and the recursive-delete messages (PLAN G1720). G1652
+    removes the compiler's directory from both messages (T-M9's amendment); the recursive-delete messages stay open as PLAN G1720.
+    `InFreshProcess`'s relayed child output is no such site: it is decoded as UTF-8 (`StreamReader`), so it is well-formed.
 
 - **R9-M13 The command line's one option table** (Middle, 2026-11-24; PLAN G1236, G1237; Q-750, D-1246; Major; the owner's O-525, O-526,
   O-527 (a); design review REVISE then ACCEPT WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS)
@@ -39062,6 +39516,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Superseded in part by R9-M20 (2026-12-01): the clause "a help request runs no command and lists no options (PLAN G1367)":
     a help request at the command word lists each command's options (`KimiOptions.Usage`); after a command's name, `help` and
     `--help` are its reader's. `KimiOptions` also owns the `Commands` table and the input rule.
+  - Superseded in part by R9-M29 (2026-12-03): the clause "`TestOptions.Validate` raises the first (exit 2)":
+    `TestOptions.Validate` reports each invalid option and `test` returns 2 (O-623 (a)), as every other command reports each
+    (PLAN G1649).
 - **R9-M14 A collector run stops before an unheld body and the next run resumes there (PLAN G337 U2)** (Back, 2026-11-25; Q-777, D-1278;
   design `back\notes\g337\u2\design.md` with B's rulings 1-7; the Middle's design review C-536, ACCEPT WITH CONDITIONS) Major. Amends
   R9-M9 U1b and its amendment of R8-M50; supersedes, for the collector only, R9-M9's U1 collector clause and its Rejected option "Ending
@@ -39111,7 +39568,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   design review ACCEPT WITH CONDITIONS, C1-C3)
   - Rule: `ProjectFile.Load` throws only `ProjectConfigurationException` for the file's failures, one note per independent failure;
     the text's parse (`ConfigurationText.ToBinary`, R9-M12) is its one note. Any other exception is the compiler's: it reaches
-    `CheckService.Load` (Faulted). `Project.TryCreate` and `DependencyResolver.Load` catch that type alone, so a dependency's parse
+    `Project.Load` (Faulted; R9-M30). `Project.TryCreate` and `DependencyResolver.Load` catch that type alone, so a dependency's parse
     or value failure is the resolver's `InvalidConfiguration`, the root's form ("Invalid project configuration '<leaf>': …"), no
     longer `InvalidProjectInput` (the read-failure path); `DependencyResolutionTest` pins that code.
   - Three steps. The walk (`ValidateMapNames`) owns setting names, map kinds (one reader, `ReadSettingMap`: "{position} must be a
@@ -39231,22 +39688,17 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
   - Tests: `CheckServiceTest.APreparedUnitReadsItsProjectsLoadedConfiguration` (fail-before by assertion).
 - **R9-M19 A settings map's entries are read alone (PLAN G1606)** (Middle, 2026-12-01; Major; amends R9-M15's value read and
   construction; under SPEC 23.1.2 and IMPL 20.2; design review REVISE, then ACCEPT)
-  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items)` (ProjectFile.cs). A leaf is an element as
-    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header
-    and each item, a node's items recursively; the file is the root list. The value read of one element is the same writer over its
+  - Representation: construction's input is a tree, `Kept(Range Raw, List<Kept>? Items, bool Array)` (ProjectFile.cs; `Array` added by R9-M29). A leaf is an element as
+    read, key and value; a node is its key and the map of its items that read alone. `Frame(bytes, List<Kept>)` writes a map header and each item, a node's items recursively under the node's own header (map or array, R9-M29); the file is the root list. The value read of one element is the same writer over its
     path, each ancestor with that one item (`{NativeRequirements={t={codec=<value>}}}`).
-  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by
-    `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and
-    each of their targets). A nil, a value read whole (Test, the array settings, every scalar), a NativeLibraries record array, a
-    repeated target and a header that fails are leaves.
-  - Rule: a leaf with a note fails; a node never fails. `Keep` leaves out every occurrence of a failed name, at every level: a
+  - What makes a node: a position is a node exactly when the walk reads its value as a name-keyed map, its header read by `ReadSettingMap` without a note (CompileTimeSettings, Dependencies, TestDependencies, NativeRequirements, NativeLibraries and each of their targets), or as an array of elements (amended by R9-M29: an array setting or a NativeLibraries record array whose header is an array). A nil, a value read whole (Test, every scalar, an array setting whose header is not an array) and a header that fails are leaves; an array setting's array and a NativeLibraries record array are nodes of their elements, and a repeated setting or target is walked as a first occurrence (amended by R9-M29).
+  - Rule: an element fails when its key repeats or, as a leaf, its value adds a note (amended by R9-M29: a node fails by its key's repeat). `Keep` leaves out every occurrence of a failed name, at every level: a
     repeated name is an error (IMPL 20.2) and has no one value, as at the top level (CompilationSpecificationTest's repeated
     setting), so no rule reads it. Each entry of a name-keyed map is read alone and gets its own
     note naming its position (`IllTyped($"{position} entry '{name}'")`: "NativeLibraries target 't' entry 'codec' has an
     ill-typed value."). A NativeLibraries map entry is read by `TryRead<NativeLibraryInput>` (R9-M15), every other entry by the
     path read. A nil stays a leaf as read, so a nil target keeps its own note (`NativeRequirements={t=null}`: "NativeRequirements
-    target entries must be mappings."). A note inside
-    a record array fails its target, no longer the whole NativeLibraries.
+    target entries must be mappings."). A record of a record array is read alone (amended by R9-M29): a failed record is left out, a self-targeted one at every occurrence of its Name, and its target stays.
   - Rejected: a NativeLibraries map read whole (a flag would decide the tree); dropping only a repeat (no reason); an empty node
     for a nil (loses the nil target's note); the walk running Validate's rules for a failed map's entries; merging per-entry objects
     (R9-M15's rejected shared instance); cutting ranges out of the source bytes (a second writer).
@@ -39275,6 +39727,9 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     text's command list; tatara's and toolchain's input checks and their usage texts.
   - Rejected: the parser's in-command forms with Kimi's text; a `help` command beside the parser's `--help`; a `--help` row; a
     description column; lsp's server start on an input, or a check of lsp's own; a default-command row; a second inputs column.
+  - Amended by R9-M28 (PLAN G1646): IMPL 20.3 now names the forms at the command word (`help` and `version`, with leading dashes
+    and in any case), so "IMPL is silent there" no longer holds; a version request there is answered by Kimi with `kimi`'s version
+    line on standard output, as a help request is with the usage, and the first word alone names the command (no `Command` variable).
 - **R9-M21 The selection's retained paths and its collected Input errors (PLAN G1618, G1619, G1620; closes G1289)** (Middle,
   2026-12-01; Major; under SPEC 23.2.3 :84, 23.1.2, IMPL 20.3, 20.3.1; amends R9-M12's "prints its message"; design review ACCEPT
   WITH CONDITIONS, implementation review ACCEPT WITH CONDITIONS; the Front's consent on G1289, F 12-01 05:40 and 11:48)
@@ -39393,7 +39848,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     records, no entry in `Solution.Projects`, and the remaining units still load. `CommandInputException` stays for selection and
     usage (`LoadForBuild`, `ResolveInputPath`, `ListFiles`, run's count); `PrepareProject` and `LoadProject` throw none.
   - Owners: `Project.ReportLoadFailure` (Project.cs:128) is the one form of a failed unit's records (each reason once through the
-    service, then the log line); `TryCreate`'s `Failed` and `LoadProject`'s two `.kimi` failures call it. `Solution.Loaded`
+    service, then the log line); `TryCreate`'s `Failed` and `Project.Load`'s `.kimi` reasons call it (R9-M30). `Solution.Loaded`
     (Solution.cs:31) is the one published fact: at least one unit is selected and every selected unit loaded. Its empty-selection
     clause (`Projects.Count != 0`) fails an empty solution, which `LoadForBuild` only logs: `check`, `emit` and `build` exit 1 with
     "No projects loaded, or a selected project could not be loaded." and `test` exits 2 (SPEC 23.2.3: "An empty selection is an
@@ -39404,8 +39859,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     path.", IMPL 20.3.1's "exactly one selected"); one failed unit returns false after its records. `kimi test` adds one `errors`
     entry "Every selected project must load successfully." (exit 2), still prepares the loaded projects in the selection's order
     (`SolutionFile.Projects` filtered by `Projects.ContainsKey`, R9-M21's order contract; TestCommand.cs:74) and runs no case.
-    `build --Native` (BuildCommand.cs:36) and `check --Format json` are unchanged; the implicit unit's classification stays at three
-    sites until PLAN G1653.
+    `build --Native` (BuildCommand.cs:36) and `check --Format json` are unchanged; the implicit unit's classification has one owner,
+    `Project.Load`, since R9-M30.
   - Q13 (uncoded Input lines per form, unit records by code; acceptance does not move: every changed form is rejected on the base
     and the head with the same exit code, 1 and 2 for `test`; command moves, so the A5 oracle does not apply). `check`, `emit`,
     `build`, a failed `.kimi` before other units: + each later unit's load line, + one "No projects loaded…", + the loaded units' own
@@ -39460,8 +39915,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     hold in every selected project): `Solution.Configure(Project)` sets a unit's `KimiOptions` (the command's options; a solution
     `LoadForBuild` did not fill, as under `build --Native`, holds the defaults, which nothing reads there) and
     `SolutionLanguageVersion` (the solution's LangVersion) once, when the unit is loaded for the selection. Callers: `LoadProject`,
-    either kind (so `PrepareProject` and `build --Native`), and the check entry's own load (`CheckJsonOutput.Create`, until PLAN
-    G1653's one loader). Readers (`Compilation`'s fallback and Debug, `BuildTarget`'s resolution, the project's target selection,
+    either kind (so `PrepareProject` and `build --Native`), and, since R9-M30, the JSON form's load (`CheckJsonOutput.Create`
+    reads `LoadProject`; `Configure` is private). Readers (`Compilation`'s fallback and Debug, `BuildTarget`'s resolution, the project's target selection,
     `TestCatalog`) and every command's step set neither. An implicit unit a solution lists takes its LangVersion too: it omits one
     (dev's reading, kept). `BuildTarget`'s resolution repeats Compilation's fallback order (PLAN G1701).
   - Separate: `CheckService.Run` sets a check unit's own target and Debug (SPEC 23.2.1; the server's units too), a fresh
@@ -39538,6 +39993,135 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     (it loses independent records); the check inside `Kotonoha.AddSources` (a silent skip for API callers); consuming fold-group
     members (a clause per rule); a check at each read point (folding is module-wide); recording failing documents unparsed
     (`OnDeserialized` parses every recorded document).
+- **R9-M28 The first word alone names the command; a request at the command word is answered by Kimi's owners (PLAN G1646, G1647)**
+  (Middle, 2026-12-03; Q-991, D-1565; Major; the owner's O-625 (a), its last two sentences as the design review corrected them; under
+  IMPL 20.3 as revised by it; amends R9-M20)
+  - The parser publishes two requests at the command word, `HelpCommandName` and `IsVersionRequested` (`help` and `version` after
+    any leading dashes, in any case); `CommandUnit.Product.Execute` answers both on standard output and runs no command: the usage
+    from `KimiOptions.Usage` (R9-M20) and `kimi`'s version line from `DefaultCommand.VersionLine`, which `kimi` alone also writes.
+    The parser writes no text of its own but a failed parse's display (PLAN G1250).
+  - The parser reads no environment variable: `ReadCommandFromEnvironment = false`, so a line whose first word names no command is
+    `kimi`'s (its version line, an unknown command or its invalid options), whatever `Command` holds.
+  - The usage text lists every option row a command takes, `build`'s internal `--Native` included: IMPL 20.3 names it in build's
+    cell and calls it internal, and the reader takes it (G1647).
+  - Moved: `kimi version`, `--version` and their other spellings write `Kimi (<version>) by archi-Doc` on standard output, where
+    SimpleCommandLine wrote `0.1.1` on standard error (exit 0 both); with `Command` naming a command, a line without a command's name
+    is `kimi`'s (`kimi Lib.kimiproj`: an unknown command, 1; `kimi`: its version line) instead of that command's. No program's
+    acceptance moves.
+  - Removed: SimpleCommandLine's version text (`VersionHelper.VersionString`) and its environment reading.
+  - Tests: `CommandExecutionTest+ConsoleTests.AReportIsWrittenToStandardErrorAndAProductToStandardOutput` rows `version` and
+    `--Version --Target x` (the version line on standard output; a word after the request is not read);
+    `NoEnvironmentVariableNamesTheCommand`.
+  - Rejected: a `version` command row or class (the parser still intercepts `--version`: two paths); re-parsing an empty line to run
+    the default command; the version text in `KimiOptions` (its contract is the tables); redirecting the parser's text (two texts,
+    two sources); Kimi reading the first word's spelling (a second reading of the parser's split); an `Internal` column on the
+    option table (a column for one row, and `Usage` would disagree with `Read`); an IMPL revision listing `--Native` (IMPL already
+    names it; a synopsis states inputs only); words only, `--help`, `--version` and `version` as errors (O-625 (b): needs a
+    SimpleCommandLine switch no published version has).
+- **R9-M29 Every independent `test` option failure, every array element and every repeated setting is read and reported (PLAN
+  G1649, G1642, G1643)** (Middle, 2026-12-03; Major; under SPEC 23.1.2, IMPL 20.2, 20.6.2 and 20.3 as revised by the owner's
+  O-623 (a); amends R9-M19 and supersedes T-M15's consequence (5); design `artifacts\units\r9-g1649\design.md`)
+  - `test`'s options: `TestOptions.Validate` is the one collector. It throws one `CommandInputException` (R9-M21) holding the
+    reader's errors in argument order, then its own checks in order, each once: the input count, the conflict, each numeric option
+    that does not read (the `Numbers` whitelist, in the option table's order), `TestSettings.Validate`'s failures over the options,
+    `--results-dir`. `Number` reads an invalid value as its fallback, as construction reads a failed element as its default:
+    `Validate` has reported it and no reader runs before `Validate` succeeds; it reads only `Numbers` names (a `Debug.Assert`).
+    `Settings` is the merge only: the project's `Test` is validated in preparation and every rule reads one field, so the merge of
+    two validated parts cannot fail.
+  - The walk's element (amends R9-M19): every element of a container passes one sequence: its key (an array element has none), its
+    repeat against the container's own name set (one set per occurrence: per map setting, per native setting's targets, per target's
+    names; at the top level one check at the key for every setting, "Duplicate {key} setting."), its value by the position's shape
+    (`IsArraySetting`: Targets, KotonohaArray, PackageSources, TestSources, Alias, decided by the member's type), then the value read
+    of a leaf over its path, gated on the value's own notes only. An array setting or a NativeLibraries target's record array whose
+    header is an array is a node of elements; a repeated setting's or target's value is walked as a first occurrence's.
+    `Kept(Range Raw, List<Kept>? Items, bool Array)`: a node writes its header kind (the position's shape, never the header as read,
+    so `Dependencies={}` still writes a map); an array item is its value.
+  - Rule: an element fails when its key repeats or, as a leaf, its value adds a note. `Keep` leaves out every occurrence of a failed
+    name; an element without a name (an array element, a packaged record) is left out alone; a self-targeted record's name is its
+    `Name`, the key its target's dictionary reads, so a repeated record Name leaves out every occurrence (R1). A removed setting's
+    note is a value note: it fails the element and blocks its value read, as before. Notes: "Duplicate {key} setting." for every
+    top-level repeat (Test's "Repeated Test settings record." goes), `IllTyped("{setting} element {k}")`, `IllTyped("{position}
+    record {k}")`, 1-based; a walk's duplicate note precedes its value's notes (R3).
+  - Rejected: a `Number` kind in `KimiOptions`' table; collecting in `TestCommand`; the setting's shape read from its value; a node
+    only where a load rule reads the array; one array loop with a flag for both kinds; leaving out only a repeated record; a
+    six-setting repeat list at the key (a shape allowlist and a second rule for Test, R2).
+  - Tests: `TestProtocolTest.EachIndependentOptionFailureIsItsOwnMessage` (t1-t5 and the order row) and `ValidOptionsAreRead`;
+    `DependencyConfigurationTest.AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote` rows a1-a6, r1, r2, d1-d8, a repeated
+    native setting's exact row and the moved rows :175, :176; `CommandExecutionTest+ConsoleTests.AnOptionIsReadByTheOneTable`
+    rows :566 and :570 and `ARemovedOptionIsAnInvalidTestOption` (a word after an invalid option is an input: the input count is
+    its own error).
+- **R9-M30 A selected unit is loaded once: `Project.Load` (PLAN G1653)** (Middle, 2026-12-03; Q-1008; Major; under IMPL 20.3.1,
+  SPEC 23.1.2, 23.2.1 and 23.2.3; amends R9-M12's G1010 and G1650/G1654 bullets, R9-M15, R9-M24 and R9-M26; design review ACCEPT
+  WITH CONDITIONS, its B1 taken; implementation review ACCEPT WITH CONDITIONS, its C1 taken as M5, M ruling 3)
+  - Cause: the implicit unit (IMPL 20.3.1) was classified at three sites: `Solution.LoadProject` (existence, the host rule and the
+    load's fault), `CheckJsonOutput.Create` and `WorkspaceCheck.RunCheck` (the host rule only, each catching `CreateFromSource`'s
+    `PlatformNotSupportedException`). So the entries differed on one input: a listed missing `.kimi` was a failed unit in `kimi
+    check` but `SourceReadFailed_Kd` in `check --Format json` (SPEC 23.2.1: a unit's result equals `kimi check`'s); an implicit
+    unit's internal load failure was a Faulted unit at the input in the text entry and the check's fault without a location in the
+    check entries; and on a host without a profile row the JSON form reported the host rule without existence.
+  - Rule: `Project.Load(kimigayo, logger, input, inputs, target, out project)` is the one load of a selected unit, for every entry.
+    A `.kimi` input forms its implicit project (its one source, `ImplicitTarget`'s target, O2 Application); any other input is a
+    project file (`TryCreate`). A unit that cannot be loaded is Blocked, one record per independent reason (SPEC 23.1.2), each with
+    its classifier's code: `TryCreate`'s reads and configuration, and a `.kimi` the inputs do not hold ("Source file not found:
+    <path>"), are `ProjectLoadFailed_Kd`; an implicit project whose target cannot be established is `ProjectPreparationFailed_Kd`
+    with the host's note. Existence and the host rule are independent (the host rule reads no input), so a hostless host's missing
+    `.kimi` reports both. Any other exception in the load but `PendingInputException` is the unit's fault: one `CheckFaulted_Kd` at
+    the input (a `DiagnosticContractException` its own fault), then the log's not-loaded line. The load observes no token, so an
+    `OperationCanceledException` there is a fault too (R9-M12's G1650 rule). Every record is written through the service (each
+    reason an Error line, the fault rendered; a silent service writes nothing), and the failed unit's output is returned.
+  - Representations (no closed vocabulary; `DiagnosticCode` gains no member): the failure list is `(DiagnosticCode Code, string?
+    Note)` wherever a load's reasons travel (`TryCreate`'s `failures`, `ReportLoadFailure`, and `CheckOutput.Blocked(location,
+    params reasons)`, now its one form); `TryCreate`'s `Failed` codes its reasons once. `CheckInputSource.Exists(path)`, abstract
+    with no default: whether the inputs hold a file; a file that exists but cannot be read exists, and its read reports the failure.
+    The disk gives `File.Exists`; `HashingInputSource` its inner source's (nothing is read, so nothing is hashed);
+    `SnapshotInputSource` the recorded file read's `!Absent` (an open document exists, and the item is revalidated when the file
+    appears or goes). `Project.ImplicitTarget(selected)` is IMPL 20.3.1's implicit target: the selected one, else the host's, null
+    on a host without a row. `Load` and the server's implicit unit key read it.
+  - Readers: `Solution.LoadProject(logger, input, inputs, out project)` is every command's load: `Project.Load` with the solution's
+    `--Target`, then `Configure` on a loaded unit, outside the load's catch (two assignments that cannot throw); it returns the
+    failed unit's output. `PrepareProject` and `build --Native` pass the disk and read whether the unit loaded; `CheckJsonOutput.Create`
+    reads it with its hashing source. `WorkspaceCheck.RunCheck` loads an implicit unit through `Project.Load` with the unit's
+    target, and discovery loads through it with no target. Discovery follows only references that
+    `DependencyConfiguration.ValidateReference` accepts, as test resolution does, so every path it loads is a project file (design
+    review B1: a `.kimi` test reference would otherwise become an implicit project with the host's target and take an open
+    document's unit). `PrepareProject`'s ", implicit" label reads the loaded project (`FilePath` null).
+  - Removed: `CheckService.Load` and its catch; `Project.CreateFromSource` and its `PlatformNotSupportedException`; `LoadProject`'s
+    existence test, host catch and fault catch, with the three `PLAN G1653` comments; `CheckJsonOutput`'s `.kimi` branch, its catch
+    and its own `Configure` call (`Configure` is private now); `RunCheck`'s branch, its catch and its unread `Debug`; the extension
+    test in `PrepareProject`'s line; `Blocked`'s single-code form; `NativeToolchainTest.Load`'s `.kimi` clause.
+  - Moves (Q13; no exit code moves and no Language error is added): M1, `check --Format json` on a solution listing a `.kimi` that
+    does not exist (or names a directory): `SourceReadFailed_Kd` at the source becomes `ProjectLoadFailed_Kd` at the input, and
+    `unit.target` becomes the `--Target` value or "". This is a reading: IMPL 20.3.1 fixes an implicit project's target without
+    reading the file, but a unit's target is published only for a loaded unit, as for a project file whose load fails, and the
+    uniform rule keeps a kind clause out of `CheckJsonOutput`. M2, on a host without a profile row only: a missing `.kimi` without
+    `--Target` gains the host's note line (text) and `ProjectLoadFailed_Kd` beside `ProjectPreparationFailed_Kd` (JSON). M3, a
+    non-token `OperationCanceledException` in a unit's load: the JSON command's fault (exit 1, no document) and the server's silent
+    end of the check become a Faulted unit at the input (JSON exit 1 with its document). M4, an internal exception in an implicit
+    unit's load in the check entries: the check's fault without a location becomes the load's, at the `.kimi`. M5, in the language server: an open
+    TestSources member outside the project tree of an invalid test reference becomes an implicit unit (discovery follows only the references
+    `ValidateReference` accepts, as `ValidTestReferences` does, not every `.Project`); that reference is already reported invalid at load. B1's row
+    pins the `.kimi` reason; the other reasons (name, PackageId/Version, Project+Package) share the filter.
+  - Tests: `CheckJsonOutputTest.TheInputIsEveryCommandsSelection` J1 (fail-first: `SourceReadFailed_Kd`) and J1' (a listed existing
+    `.kimi`, a guard); `CheckJsonOutputTest.AnImplicitUnitsInternalLoadFailureIsFaultedAtItsInput` (J2, fail-first: no location);
+    `CheckJsonOutputTest.CancellationDoesNotBecomeAnInputFailure`'s second assertion (J3, fail-first: the exception left the
+    command); `LspProjectDiagnosticTest.ATestReferenceToASourceIsNotLoadedAsAUnit` (B1, a guard). Mutants: the old catch filter
+    (J3); no existence reason (J1, J2, `SolutionInputTest.AFailedUnitDoesNotEndLoading`, `AFaultedUnitDoesNotEndLoading`);
+    `File.Exists` for `inputs.Exists` (`LspProjectDiagnosticTest.ImplicitSourcePublishesErrorsAndClearsThem`); no reference filter
+    (B1's row). Held by structure: M2 and the two-reason form (no CI host lacks a row; `SolutionInputTest.
+    ImplicitHostDefaultDoesNotChangeExplicitProjectSettings` is host-gated); the snapshot's `Exists` on a directory or an
+    unreadable path (the server forms an implicit unit only for an open `.kimi` document); a pending input in an implicit load
+    (`IsPending` precedes `RunCheck`); the `DiagnosticContractException` mapping (no load uses a diagnostic collection).
+  - Rejected: an existence test in each check-entry branch (three copies stay, and the server's needs the snapshot anyway); a
+    loader returning coded data only, with `LoadProject` rendering (`TryCreate` already writes through the service, so each kind
+    would have two rendering sites); one code for both implicit reasons (the host rule is the unit's target requirement,
+    `ProjectPreparationFailed_Kd` as a project file's target selection, R9-M16; DIAGNOSTICS rule 2); existence first and the host
+    rule only for an existing source (SPEC 23.1.2); a new `DiagnosticCode` for a missing implicit source (the owner's, as G272's,
+    and the requirement is the load's); no existence query (R9-M24's (ii)); the hostless form as target selection over `Targets =
+    []` (R9-M24's (iii)); the loader in `CheckService` (the selection's kind rule would enter Checking); `CheckJsonOutput` calling
+    `Project.Load` and `Configure` itself (a second composition of the selection's load beside `LoadProject`, R9-M26); keeping the
+    catch's `OperationCanceledException` exclusion (R9-M12's G1650 rule); an `Exists` default on `CheckInputSource` (a silent
+    default the snapshot would inherit); following every reference and refusing a `.kimi` in discovery's call (a clause for one
+    caller where the configuration's own check exists).
 
 ## Tatara (adopted 2026-11-19)
 
@@ -39866,6 +40450,15 @@ current plan's prefix (R7-M* during R7).
     alone (PLAN G1225 closed).
   - Amended by T-M15 (unit B6b4, 2026-11-22): the build's interim ends: the options are errors, and the development scripts
     refuse `KIMI_TOOLCHAIN_ROOT` (PLAN G1224 closed).
+  - Amended by PLAN G1652 (R9, Q-999, 2026-12-03; the owner's O-593 (a)): the load failure names no directory: "Tatara cannot be
+    loaded: tatara.dll beside the compiler: <the runtime's text> Run <setup> ...". Reason: the compiler's own directory
+    (`AppContext.BaseDirectory`) is host text that no read point checks (IMPL 20.3, 20.6.4), so no output echoes it. "Beside the
+    compiler" says where, and on Windows the runtime's text names the import 'tatara', not a path (test-cli's bare-compiler row); the
+    BadImageFormatException and EntryPointNotFoundException texts are a reading of .NET's source. In the same unit `JobProcess`'s start
+    failure names the executable's file name only ("Cannot start Kimi.exe: CreateProcessW failed: ..."), one form for every caller
+    (its contract, JobProcess.cs). Rejected: the compiler's directory as a read point (it fails working builds under such an install
+    path for a message's sake; the owner's alone); naming the directory when it is well-formed (a second display rule beside IMPL
+    20.1's, and O-593 (a) echoes no unchecked host text); IMPL stating U+FFFD (as O-593 (d)).
 - **T-M10 `LlvmBin` removed from projects and manifests** (Tatara, 2026-11-21; the plan's unit B6b5, Q-627, D-1022; Major;
   design `artifacts\handoff\tatara\units\B6\design-b6b.md` §6; design review C-437; implementation review C-443, ACCEPT;
   the owner's decision 20 (O-469 Q2 (a))). Amends T-M6's `LlvmBin` line.
@@ -40106,8 +40699,9 @@ current plan's prefix (R7-M* during R7).
   - **Accepted consequences (T's ruling (A)):** (1) superseded by G1251 under R9-M13: `lsp` now reports removed options; (2) a help
     request (`kimi help ...`, `kimi build help ...`) runs no command and reports none; (3) a quoted `"--ToolchainRoot"` is reported:
     the parser hands the command the word unwrapped; (4) a line whose other option fails to parse (`--Target --ToolchainRoot`) shows
-    only the parser's error, since it runs no command; (5) `test` reports its first invalid option, as for every `test` option error
-    (`TestOptions` throws at the first).
+    only the parser's error, since it runs no command; (5) superseded by R9-M29 (the owner's O-623 (a)): `test` reports each
+    invalid option; the reason, `TestOptions` throwing at the first, no longer holds since R9-M21's `CommandInputException` carries
+    several messages.
   - **N4-4:** `toolchain.ps1`'s `Resolve-KimiToolchainRoot` reads no `KIMI_TOOLCHAIN_ROOT` and throws while it is set
     ("KIMI_TOOLCHAIN_ROOT was removed: unset it (the scripts take -ToolchainRoot <directory>)."), with or without `-ToolchainRoot`: a
     permanent statement of a removed input, so a shell that still sets it never has setup write a worktree's junction to the shared

@@ -923,8 +923,8 @@ public sealed partial class Binding
                     return null;
                 }
 
-                exact = exact && this.ProvesOriginOutlives(lower, strongest, binder, default, k | s);
-                dominates = dominates && (s == u || this.ProvesOriginOutlives(top, strongest, binder, default, k | s));
+                exact = exact && this.ProvesOriginOutlives(lower, strongest, binder, this.formingBody, k | s);
+                dominates = dominates && (s == u || this.ProvesOriginOutlives(top, strongest, binder, this.formingBody, k | s));
             }
 
             // Exact: each case's strongest outlives L_k, present there, so the two are one Origin in every case, and `every` is the one
@@ -933,7 +933,7 @@ public sealed partial class Binding
             {
                 every = lower;
             }
-            else if (dominates && this.ProvesOriginOutlives(top, lower, binder, default, k))
+            else if (dominates && this.ProvesOriginOutlives(top, lower, binder, this.formingBody, k))
             {
                 every = top;
             }

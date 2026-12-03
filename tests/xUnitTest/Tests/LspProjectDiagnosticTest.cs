@@ -396,6 +396,25 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         }
     }
 
+    // PLAN G1653 (its design review's B1): discovery follows only a reference DependencyConfiguration.ValidateReference accepts, as
+    // test resolution does, so a test reference naming a .kimi is never loaded as a project (Project.Load would form its implicit
+    // project, with the host's target): the open source stays its own implicit unit, checked for the session's target. A guard: dev
+    // never loaded it (TryCreate failed); without the rule the unit is Blocked by its project's target selection.
+    [Fact]
+    public async Task ATestReferenceToASourceIsNotLoadedAsAUnit()
+    {
+        const string Other = "x86_64-unknown-linux-gnu";
+        Directory.CreateDirectory(this.PathOf("Lib"));
+        var source = this.PathOf("Lib", "lib.kimi");
+        this.WriteProject("App", ("main.kimi", Valid), $"Targets={{\"{TargetProfile.Windows.Target}\", \"{Other}\"}} TestDependencies={{Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/lib.kimi\"}}}}");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{Other}\"}}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Valid);
+        await client.OpenAsync(source, Valid);
+        var log = await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{source} (Product {Other}): "));
+        Assert.EndsWith(": Completed", log.GetProperty("params").GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task DependencyDiagnosticsAreReportedByTheirConsumers()
     {

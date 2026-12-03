@@ -161,7 +161,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("anyRefOriginOk", "")]
     [InlineData("anyRefHolderOk", "")]
     [InlineData("anyNoContentOk", "")]
-    [InlineData("anyDeclaredRawBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("anyDeclaredRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
     [InlineData("byVUniqRefFnOk", "")]
     [InlineData("byVUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("uniqTUniqUniqFnBad", "ComparisonLoanConflict_Kd v@follow = 5")]
@@ -235,14 +235,14 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownThroughSharedOk", "")]
     [InlineData("ownThroughUniqUniqBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownByValueOk", "")]
-    [InlineData("ownRawBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("ownRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
     [InlineData("ownFieldRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownObjBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownGenericPosBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRefRcOk", "")]
     [InlineData("rvRcRawOriginOk", "")]
-    [InlineData("rvRcRawBad", "ComparisonLoanConflict_Kd v@follow = 5")]
+    [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
     [InlineData("rvRcUniqOk", "")]
     [InlineData("rvNestRcArcRefOk", "")]
     [InlineData("rvRefRcOk", "")]

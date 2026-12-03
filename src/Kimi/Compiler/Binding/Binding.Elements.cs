@@ -45,12 +45,6 @@ public sealed partial class Binding
             var terminal = receiver is null ? null : this.OperandTerminal(source.Left, receiver);
             if (terminal?.Kind == BoundTypeKind.Dictionary)
             {
-                // Before the key is bound: the limit binds it itself, and TryBindIndexer's own check then finds none (PLAN G1137).
-                if (this.TryPairTopLimit((IndexKoto)source, scope, out var limited))
-                {
-                    return limited;
-                }
-
                 var key = terminal.Components[0];
                 var actual = this.BindNode(source.Right, scope, key);
                 // A lookup borrows K itself, including when K is a reference value. A key whose layers reach K is the index call's

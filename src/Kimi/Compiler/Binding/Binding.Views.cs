@@ -22,11 +22,6 @@ public sealed partial class Binding
             return false;
         }
 
-        if (this.TryPairTopLimit(source, scope, out result))
-        {
-            return true;
-        }
-
         var key = this.BindPositionKey(source.Right, scope);
         if (key is null)
         {
@@ -62,8 +57,7 @@ public sealed partial class Binding
         var found = range ? this.viewRangeCalls.TryGetValue(source, out var call) : this.indexerCalls.TryGetValue((source, exclusive), out call);
         if (!found || call is null || !ReferenceEquals(call.CallStorage?.Pin?.Receiver, source.Left) || !ReferenceEquals(call.ArgumentNodes[0], source.Right))
         {
-            var callee = new SyntheticKoto(source) { Parent = source };
-            call = new InvocationKoto(source, new GenericsKoto(source, callee, [new SyntheticKoto(source)]), [source.Right]);
+            call = new InvocationKoto(source, [source.Right]);
             if (range)
             {
                 this.viewRangeCalls[source] = call;
@@ -74,14 +68,11 @@ public sealed partial class Binding
             }
         }
 
-        var generic = (GenericsKoto)call.Method;
         var name = range ? "slice" : exclusive ? "indexPositionUniq" : "indexPosition";
         var member = receiver.Symbol?.Declaration is DeclarationContainerKoto group && this.scopes.TryGetValue(group, out var members) && members.Values.TryGetValue(name, out var selected) ? selected : null;
-        ((SyntheticKoto)generic.Identifier!).Resolve(member, null);
-        ((SyntheticKoto)generic.TypeArguments[0]).Resolve(null, key);
-        (call.CallStorage ??= new()).Pin = new(member, receiver, source.Left, Unrestricted: true);
+        var plan = call.CallStorage ??= new();
+        plan.Pin = new(member, receiver, source.Left, Unrestricted: true, plan.PinnedTypes([key]), null);
         this.ResetSynthetic(call);
-        this.ResetSynthetic(generic);
         return this.BindSynthesizedCall(source, call, scope) is null ? null : call;
     }
 

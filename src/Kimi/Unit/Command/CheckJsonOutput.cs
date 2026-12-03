@@ -57,9 +57,8 @@ internal static class CheckJsonOutput
     {
         cancellationToken.ThrowIfCancellationRequested();
         var inputs = new HashingInputSource(inputSource ?? CheckInputSource.Disk);
-        var kimigayo = Kimigayo.CreateSilent();
         var target = options.Target;
-        var solution = new Solution(kimigayo);
+        var solution = new Solution(Kimigayo.CreateSilent());
         IReadOnlyList<string>? failures;
 
         // IMPL 20.3.1, SPEC 23.2.3: the input is every command's selection; its Input error, or a selection holding other than one
@@ -77,35 +76,22 @@ internal static class CheckJsonOutput
 
         if (failures is not null)
         {
-            return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectLoadFailed_Kd, default, failures), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
+            return CheckDocument.Create(CheckOutput.Blocked(default, [.. failures.Select(static x => (DiagnosticCode.ProjectLoadFailed_Kd, (string?)x))]), string.Empty, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
+        // IMPL 20.3.1, 20.2.2, 20.3: the unit is every command's load of the input with its selection's settings (Solution.LoadProject);
+        // a unit that did not load is the document's, and unit.target is then the --Target value or the empty string.
         var input = solution.SolutionFile.Projects[0];
-        Project? project;
-        if (input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                project = Project.CreateFromSource(kimigayo, input, options);
-            }
-            catch (PlatformNotSupportedException ex)
-            {
-                return CheckDocument.Create(CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, SourceIdentity.FromPath(input), ex.Message), input, target, CheckMode.Product, options.Debug, inputs.Hashes);
-            }
-        }
-        else if (CheckService.Load(kimigayo, SourceIdentity.FromPath(input), inputs, out project) is { } failed)
+        if (solution.LoadProject(null, input, inputs, out var project) is { } failed)
         {
             return CheckDocument.Create(failed, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
         }
 
-        // IMPL 20.2.2, 20.3: the unit takes its selection's settings (Solution.Configure); CheckService.Run then sets the check unit's
-        // own target and Debug.
-        solution.Configure(project!);
-
         // SPEC 23.2.1, 23.2.3: the unit's target is the project's selection (an implicit project's one target); the unit's check records
-        // its failure, and unit.target is then the --Target value or the empty string.
+        // its failure, and unit.target is then the --Target value or the empty string. CheckService.Run sets the check unit's own target
+        // and Debug.
         target = project!.ProjectFile.SelectTarget(target).Target ?? target;
-        var output = CheckService.Run(project!, target, CheckMode.Product, options.Debug, inputs, cancellationToken);
+        var output = CheckService.Run(project, target, CheckMode.Product, options.Debug, inputs, cancellationToken);
         return CheckDocument.Create(output, input, target, CheckMode.Product, options.Debug, inputs.Hashes);
     }
 }

@@ -163,7 +163,7 @@ public sealed partial class Binding
 
     // The referenced Name, inside parentheses and an explicit Type-argument list.
     private static Koto ReferenceName(Koto use)
-        => KotoHelper.UnwrapParentheses(use) is GenericsKoto { Identifier: { } name } ? name : KotoHelper.UnwrapParentheses(use);
+        => KotoHelper.UnwrapParentheses(use) is GenericsKoto { Identifier: var name } ? name : KotoHelper.UnwrapParentheses(use);
 
     // Components hold Type slots followed by a generic member's declaring Type; LengthArguments retain declaration-slot
     // positions. Substitution uses the same aligned argument lists as an ordinary call; per-call Origins stay in place.
@@ -467,7 +467,7 @@ public sealed partial class Binding
         }
 
         use.BoundSymbol = symbol;
-        var name = use is GenericsKoto { Identifier: { } identifier } ? identifier : use;
+        var name = use is GenericsKoto { Identifier: var identifier } ? identifier : use;
         if (!ReferenceEquals(name, use))
         {
             name.BoundSymbol = symbol;
