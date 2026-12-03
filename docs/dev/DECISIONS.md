@@ -30217,6 +30217,7 @@ Closure row of `MirCases.Branch`).
   - Superseded in part by R7-M90 (O2-N): the deferred Owned part's owner is a Binding obligation (`BindingObligationKind.Owned`), not
     a pass list (`pendingErasures`, `JudgePendingErasures`); and by R7-M91 (O2-H): while a body is bound `CarriedRegion` answers by
     `AdmittedEntry`, and a written header reads an enclosing body's region as its value exactly when the Closure carries it.
+  - Amended by R7-M225 (FCR): J2's interim (:30174-30177) reads FormingCallRegion, and NamesOpenRegion is removed; a `let` value is read and carried in turn, so WaitedSolution:274 (cap15) is accepted and q4 and q4vs record `UnprovenOriginRelation_Kd` twice (q4vr, q4vv unchanged); the rejected options' reasons (:30237-30242) held for a forming region only.
 - **R7-M90 An erasure's deferred Owned part is a Binding obligation, `BindingObligationKind.Owned` (R7-O2 O2-N)** (Middle, 2026-11-22;
   Major; Q-640, D-1050; design `r7-o2-design.md` Revision 4 §9, the owner's O-487 (a); the Front's O2-N implementation review ACCEPT
   WITH CONDITIONS (C-417 14:05), N1 and N5 met; the planning session's decision, no owner question: `BindingObligationKind` is not a
@@ -32527,6 +32528,7 @@ Closure row of `MirCases.Branch`).
   - Amended by R7-M170 (PLAN G1544 2a, 2026-11-29): a proven use-site fit records its body chain's bound too, so a waiting
     part's fit is a recorded bound whether or not the premises prove it (a proof in a proper case subset records nothing until
     t4d-j3's R1); BU-104 (amended)'s "the waiting part's fit" holds for both.
+  - Amended by R7-M225 (FCR): a marked region is never forming, whatever bounds it records (FormingCallRegion no longer reads `HasRecordedBound`, :32509-32515, :32522-32523); cap8 and cap12 record `UnprovenOriginRelation_Kd` (:32545), and g239-k's limit becomes it (:32548-32549).
 - **R7-M170 A proven case-free fit's body chain bounds the region graph** (2026-11-29; Front, Binding; PLAN G1544 2a, G450; a record
   mover (class 1 fix of Q-879's regression); F's G1544-10, G1544-12, G1544-13; design d5 §D5; review-2a B1, B2) SPEC 15.3.6,
   15.4.4, 15.6.1, 15.6.5.
@@ -32582,6 +32584,7 @@ Closure row of `MirCases.Branch`).
     dev's `Unsupported_Kd` at `t` (the forming call region's limit; UOR after F's FCR unit), c5-pair-vw (V) is accepted on both.
     c5-pair-i (I) keeps dev's `UnprovenOriginRelation_Kd` at `t` (a row). CallRegionComplete is false for a proven waiting fit, as for the
     unproven twin, and `var`, `let` and Borrow rows gain the bound of a proven case-free body chain (N3). The whole suite, the diagnostic snapshot and the A5 corpus oracle (1,764 rows) show no other move.
+  - Amended by R7-M225 (FCR): FormingCallRegion reads the `let` mark alone, so the Cause's `HasRecordedBound` reading no longer decides whether a call region is forming; c5-pair-ws, c5-pair-w and c5-pair-wr record `UnprovenOriginRelation_Kd` at `t`.
 - **R7-M156 A Case leaf's unread payload Pattern over a failed payload Type is marked, so its qualifier's record stands**
   (2026-11-29, Front; PLAN G1555, F's G1555-3, G1555-4 and G1555-5; restores R7-M145's scope at R7-M150's Case-payload row).
   SPEC 23.1.2, 9.5, 14.8.1.
@@ -33408,7 +33411,7 @@ Closure row of `MirCases.Branch`).
     Origins copied back would change); a `RentEvaluation` states parameter; a `FixCallSlots` mode.
 - **R7-M185 A recorded region bound carries its Semantics case; the candidate is read in a case; rule 3 and the body oracle read it
   in their own cases; a header refutation of a conditional default publishes the meet with its refuted atom (PLAN G1629, G1577,
-  G1630)** (Middle; Major; builds on R7-M169, R7-M170, R7-M166 (W-414), FCR's D row (the gate's removal) and R7-M186;
+  G1630)** (Middle; Major; builds on R7-M169, R7-M170, R7-M166 (W-414), FCR (R7-M225), after which G1629's unit removes the gate and R7-M186;
   SPEC 8.15.2, 15.3.6, 15.4.3, 15.6.5, 23.1.2).
   - **Rule.** Every writer of a region bound states its case (the Condition renumbered to the body's binders through PairCases' one
     renumbering, `BodyCaseMask(condition, use, body)`); an entry per minimal Condition; a bound is present where its Condition's
@@ -35069,6 +35072,40 @@ Replace with:
     layers (A: large); dependence by position (F3; ruling 18: a section 8.3 proof would rest on an analysis that adds it no
     premise, hiding a definite Proof failure behind a Resource record); 2^m patterns at a Type's scope (ruling 13 item 2,
     superseded by ruling 14); all 2^b subsets of a mask (SPEC 8.15.2; cost; N6).
+- **R7-M225 A `let`-fixed call region is never forming; FormingCallRegion is the one predicate for a call region still forming (FCR)**
+  (Front, Binding, 2026-12-03; Major, an acceptance mover and a record mover; PLAN G1589, G1544, G936, G1629; F's FCR-1 to FCR-4;
+  design `artifacts\units\f-fcr\design.md` d2 and its re-anchor, review `review-d2.md`, the Middle's read `m-read-d2.md`) SPEC 15.3.6,
+  15.4.4, 15.6.5. Amends R7-M89, R7-M155 and R7-M170.
+  - **Rule (F1).** `OriginClasses.FormingCallRegion(origin)`: a call's region (`IsCallRegion`) that no `let` declaration fixed
+    (`LocalRegion.FixedByDeclaration`), or a meet with such an operand. It no longer reads `HasRecordedBound`: a marked region is never
+    forming, whatever bounds it records. A Closure body that carries it reads it through the sources of its recorded bounds, or as a
+    fixed Origin with no premise where it has none, and A5 records a failing chain there as `UnprovenOriginRelation_Kd`.
+  - **One predicate (i).** Its readers: the C1-F4 view's row 6 (A5's nested-body limit), CarriedRegions' walk in turn and the body
+    oracle's `Value` gate (and so G1667's SplitValue). A value naming a call region still forming (a `var` candidate's) is read as it,
+    carries nothing in turn and is not equated: R7-M89's J2 interim, now with this reader, removed with PLAN G936's late solve.
+  - **Removes:** `NamesOpenRegion` (`IsLocalRegion && !SlotRegion`, exactly `Open`: a second copy of the same contract) and
+    FormingCallRegion's `HasRecordedBound` disjunct. `HasRecordedBound` keeps two readers, HasRegionBounds and CallRegionComplete.
+  - **Order** (R7-M155's, unchanged): every bound and every FixedByDeclaration mark is recorded while its body is bound; the walk and
+    the oracle read once no body is being bound.
+  - **Rejected:** (ii), carrying in turn the region slots that a non-forming call region's recorded bounds name (it changes the walk's
+    rule; PLAN G1755); NamesOpenRegion kept beside FormingCallRegion (two predicates for one contract); G1526's `|| HasCandidate`
+    disjunct (it brings back the bound test F1 removes; FCR-2 C3).
+  - **Moves (Q13).** Acceptance: WaitedSolution cap15 (V), the located `Unsupported_Kd` at `r` -> accepted and
+    MirOriginsTest.Unknown c15-v (V; PLAN G1584's form, Q13 class 3 fixed), `UnprovenOriginRelation_Kd` at 10:72 -> accepted: a's
+    upper bounds are p and G, the omitted input Origin of g's local Function Type (a body variable at a contravariant position, SPEC 15.3.5),
+    which FormingCallRegion no longer filters; a and G are on one reading cycle, so a's candidate is (p and G) with G kept as G and G has no
+    candidate (SPEC 15.3.6, FCR-6); `t outlives p` proves `t outlives (p and G)`. Its I twins (o1-res, o1-par) and c15-i keep
+    `UnprovenOriginRelation_Kd`. The located limit -> `UnprovenOriginRelation_Kd` at the same site:
+    cap7, cap8, cap9, cap10, q4 and q4vs (beside the UOR already there, whose reason becomes p), cap12, c5-pair-i (G1526-26's move
+    removed), c5-pair-ws, c5-pair-w, c5-pair-wr, s3-a2-i and MirOriginsTest.Meets' cap12-form row; probes c3b3r-cap-i and
+    c5-pair-wo-i. Counted: cap15a (V, UOR + limit -> UOR twice; PLAN G1755) and P13 (I, 2 -> 3 records).
+  - **R7-M155 amended.** Its title's "a marked region with no bound recorded once no body is being bound has no candidate" and its
+    reader rule "A marked region with `HasRecordedBound` false is not forming" become "a marked region is never forming"; FormingCallRegion
+    is no longer a reader of `HasRecordedBound`; its witnesses cap8 and cap12 now record `UnprovenOriginRelation_Kd`, and g239-k's limit
+    becomes it. The reason that no longer holds: a marked region with bounds is read through its sources (BU-127, SourcesOutlive), so
+    the bound test separates nothing (G1544-15 item 4).
+  - **R7-M170 amended.** Its Cause's "R7-M155 reads whether a `let`-fixed call region has a candidate from the bounds on its row
+    (`HasRecordedBound`)" no longer decides the forming test (the mark alone does); its rows' "UOR after F's FCR unit" now holds.
 - **R7-M226 R7-P3 g part 1: a function reference's applicability is kept by contract, one row per Function Item candidate, and a failed row writes its one failure fact** (2026-12-03; Back; R7-P3 g1, g1b, g2; PLAN G515, G1745, G1749; Q-1037, D-1615; Major; builds on R7-M132; behavior-preserving except the counted row gr4 (g2, PLAN G515); SPEC 10.1, 10.4, 10.5.3).
   - **Kept by contract (g; R7-M226).** `FunctionReferenceApplicability` stays the one owner of SPEC 10.5.3's applicability for a
     function reference's rows: 10.5.3 binds the reference's slots from its required Type S without adaptation and requires 10.7
