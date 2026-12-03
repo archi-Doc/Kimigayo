@@ -397,16 +397,6 @@ public class DependencyConfigurationTest
         Assert.All(new[] { "PackageId", "entry 'a'", "entry 'b'", "Alias" }, x => Assert.Single(notes, n => n.Contains(x, StringComparison.Ordinal)));
     }
 
-    // SPEC 23.1.2: a check that reads a null map depends on that failure and is left out; the null map is one record.
-    [Fact]
-    public void ANullMapLeavesOutTheChecksThatReadIt()
-    {
-        var c = Compilation.CreateForTest();
-        c.Project.ProjectFile.Dependencies = null!;
-        Assert.False(c.Prepare(TargetProfile.Windows.Target));
-        Assert.Equal("Dependency maps and source lists must not be null.", Assert.Single(ConfigurationNotes(c)));
-    }
-
     // SPEC 23.1.2: each failure of the graph is its own record at its module: each dependency setting and each requirement a supply
     // targeting a resolved module breaks (a missing ContractId and a different Sha256 are independent).
     [Fact]

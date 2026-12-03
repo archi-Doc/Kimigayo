@@ -11,19 +11,14 @@ internal static class NativeConfiguration
 
     private static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFabcdef");
 
-    // SPEC 23.1.2: each target, entry and requirement is checked independently. Left out as dependent: the entries of a null map,
-    // the other checks of a null entry or of a packaged record without a valid Name, and merging a pair with an invalid record.
+    // SPEC 23.1.2: each target, entry and requirement is checked independently. Left out as dependent: the other checks of a packaged
+    // record without a valid Name, and merging a pair with an invalid record. A configuration holds no null map, target, entry or record
+    // (ProjectFile.Load, DECISIONS R9-M<n>); a C# caller's null is its defect (Faulted).
     internal static void Validate(ProjectFile file, ref List<string>? failures)
     {
-        if (file.NativeRequirements is null || file.NativeLibraries is null)
-        {
-            (failures ??= []).Add("NativeRequirements and NativeLibraries must be target maps.");
-            return;
-        }
-
         foreach (var (target, requirements) in file.NativeRequirements)
         {
-            if (!ValidName(target) || requirements is null)
+            if (!ValidName(target))
             {
                 (failures ??= []).Add("NativeRequirements target entries must be mappings.");
                 continue;
@@ -31,14 +26,14 @@ internal static class NativeConfiguration
 
             foreach (var (name, requirement) in requirements)
             {
-                if (!ValidName(name) || requirement is null || requirement.Kind is not ("import" or "static") ||
+                if (!ValidName(name) || requirement.Kind is not ("import" or "static") ||
                     !ValidAssertions(requirement.ContractId, requirement.Sha256))
                 {
                     (failures ??= []).Add($"NativeRequirements entry '{name}' requires Kind \"static\" or \"import\"; " +
                         "ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.");
                 }
 
-                if (requirement is not null && Reserved(name))
+                if (Reserved(name))
                 {
                     (failures ??= []).Add($"{name} is supplied by the compiler. Remove the {name} entry from NativeRequirements.");
                 }
@@ -47,7 +42,7 @@ internal static class NativeConfiguration
 
         foreach (var (target, libraries) in file.NativeLibraries)
         {
-            if (!ValidName(target) || libraries is null)
+            if (!ValidName(target))
             {
                 (failures ??= []).Add("NativeLibraries target entries must be mappings.");
                 continue;
@@ -173,18 +168,14 @@ internal static class NativeConfiguration
         }
     }
 
-    // A self-targeted supply's failures, each its own note; a null entry has nothing else to check.
-    private static void ValidateSupply(string name, NativeLibraryInput? library, NativeRequirement? requirement, ref List<string>? failures)
+    // A self-targeted supply's failures, each its own note.
+    private static void ValidateSupply(string name, NativeLibraryInput library, NativeRequirement? requirement, ref List<string>? failures)
     {
-        if (library is null || !ValidName(name) || library.Package is not null || (library.Name is not null && library.Name != name) ||
+        if (!ValidName(name) || library.Package is not null || (library.Name is not null && library.Name != name) ||
             !ValidAssertions(library.ContractId, library.Sha256))
         {
             (failures ??= []).Add("NativeLibraries requires nonempty logical names; " +
                 "ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.");
-            if (library is null)
-            {
-                return;
-            }
         }
 
         CheckReserved(name, ref failures);
@@ -206,16 +197,16 @@ internal static class NativeConfiguration
 
     // A supply record for another package: each failure its own note; true when the record is valid. A record without a valid Name
     // has nothing else to check.
-    private static bool ValidatePackaged(NativeLibraryInput? library, ref List<string>? failures)
+    private static bool ValidatePackaged(NativeLibraryInput library, ref List<string>? failures)
     {
         var count = failures?.Count ?? 0;
-        if (library is null || !ValidName(library.Name) || library.Package is not { } package ||
+        if (!ValidName(library.Name) || library.Package is not { } package ||
             !DependencyConfiguration.ValidPackageId(package.PackageId) || !DependencyConfiguration.ValidPackageVersion(package.PackageVersion) ||
             !ValidAssertions(library.ContractId, library.Sha256))
         {
             (failures ??= []).Add("NativeLibraries records targeting a Package require a nonempty Name and a valid PackageId and PackageVersion; " +
                 "ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.");
-            if (library is null || !ValidName(library.Name))
+            if (!ValidName(library.Name))
             {
                 return false;
             }
@@ -245,12 +236,12 @@ internal static class NativeConfiguration
     private static bool Reserved(string? name) => TargetProfile.ReservedSupply(name) is not null;
 
     // Whether two packaged records supply one name of one package with assertions that cannot both hold.
-    private static bool Conflicts(NativeLibraryInput record, NativeLibraryInput? other)
-        => other is not null && record.Name == other.Name && record.Package == other.Package &&
+    private static bool Conflicts(NativeLibraryInput record, NativeLibraryInput other)
+        => record.Name == other.Name && record.Package == other.Package &&
             (!Agree(record.ContractId, other.ContractId, StringComparison.Ordinal) || !Agree(record.Sha256, other.Sha256, StringComparison.OrdinalIgnoreCase));
 
     // Whether a packaged record is valid, without a note (reported where it was validated); allocation-free when it is.
-    private static bool IsValidPackaged(NativeLibraryInput? record)
+    private static bool IsValidPackaged(NativeLibraryInput record)
     {
         List<string>? ignored = null;
         return ValidatePackaged(record, ref ignored);

@@ -288,9 +288,8 @@ public class CompilationSpecificationTest
     [Fact]
     public void SettingMustSpecifyExactlyOneValue()
     {
-        foreach (var setting in new CompileTimeSetting?[]
+        foreach (var setting in new CompileTimeSetting[]
         {
-            null,
             new(),
             new() { Bool = false, Integer = 0 },
             new() { Bool = true, String = string.Empty },
@@ -299,7 +298,7 @@ public class CompilationSpecificationTest
         })
         {
             var compilation = Compilation.CreateForTest();
-            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting!;
+            compilation.Project.ProjectFile.CompileTimeSettings["feature"] = setting;
             Assert.False(compilation.Prepare("x86_64-pc-windows-msvc"));
         }
     }

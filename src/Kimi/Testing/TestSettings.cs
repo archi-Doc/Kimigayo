@@ -31,29 +31,25 @@ public partial record TestSettings
     internal static TimeSpan Duration(string text)
         => TryDuration(text, out var duration) ? duration : throw new InvalidDataException(DurationFailure);
 
-    // SPEC 23.1.2: each deadline, the budgets and each environment entry are independent; a null deadline has no duration to check.
+    // SPEC 23.1.2: each deadline, the budgets and each environment entry are independent. The settings hold no null (ProjectFile's load,
+    // DECISIONS R9-M<n>); a C# caller's null is its defect (Faulted).
     internal IReadOnlyList<string> Validate()
     {
         List<string>? failures = null;
-        if (this.Timeout is null || this.RecoveryGrace is null)
-        {
-            (failures ??= []).Add("Test deadlines cannot be null.");
-        }
-
-        if ((this.Timeout is { } timeout && !TryDuration(timeout, out _)) || (this.RecoveryGrace is { } grace && !TryDuration(grace, out _)))
+        if (!TryDuration(this.Timeout, out _) || !TryDuration(this.RecoveryGrace, out _))
         {
             (failures ??= []).Add(DurationFailure);
         }
 
-        if (this.DiagnosticCount < 0 || this.DiagnosticBytes < 0 || this.LogBytes < 0 || this.Environment is null)
+        if (this.DiagnosticCount < 0 || this.DiagnosticBytes < 0 || this.LogBytes < 0)
         {
             (failures ??= []).Add("Test retention budgets must be nonnegative and Environment must be a map.");
         }
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in this.Environment ?? new())
+        foreach (var (key, value) in this.Environment)
         {
-            if (string.IsNullOrEmpty(key) || key.IndexOfAny(['=', '\0']) >= 0 || value is null || value.Contains('\0') ||
+            if (string.IsNullOrEmpty(key) || key.IndexOfAny(['=', '\0']) >= 0 || value.Contains('\0') ||
                 key.Equals("TMP", StringComparison.OrdinalIgnoreCase) || key.Equals("TEMP", StringComparison.OrdinalIgnoreCase) ||
                 key.StartsWith("KIMI_TEST_", StringComparison.OrdinalIgnoreCase) || !names.Add(key))
             {

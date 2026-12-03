@@ -11,6 +11,8 @@ namespace Kimi;
 /// Input: a <see cref="ProjectFile"/>, and for the TestSources comparison the project directory. Output: one note per
 /// independent failure (SPEC 23.1.2), empty and allocation-free when valid; a failure only another causes is left out.
 /// Callers report each note as its own record of their code and never re-check a rule; the notes' texts are written here.
+/// A configuration holds no null map, array, entry or element (<see cref="ProjectFile"/>'s load, DECISIONS R9-M&lt;n&gt;); a C#
+/// caller's null is its defect (Faulted).
 /// </remarks>
 internal static class DependencyConfiguration
 {
@@ -66,7 +68,7 @@ internal static class DependencyConfiguration
 
     /// <summary>Gets every independent failure of the directory-free configuration rules, empty when valid (SPEC 23.1.2).</summary>
     /// <param name="file">The configuration.</param>
-    /// <returns>One note per failure; a failure that only another causes (a check reading a null map) is left out.</returns>
+    /// <returns>One note per failure; a failure that only another causes is left out.</returns>
     internal static IReadOnlyList<string> Validate(ProjectFile file)
     {
         List<string>? failures = null;
@@ -85,7 +87,7 @@ internal static class DependencyConfiguration
         List<string>? failures = null;
         Collect(file, ref failures);
         testSources = null;
-        foreach (var source in file.TestSources ?? [])
+        foreach (var source in file.TestSources)
         {
             // An entry that breaks the path syntax is reported above; comparing it would depend on that failure.
             if (!ValidTestSource(source))
@@ -109,22 +111,22 @@ internal static class DependencyConfiguration
         return (IReadOnlyList<string>?)failures ?? [];
     }
 
-    // One reference's name, identity and source are independent; a null reference has no source to check.
-    internal static void ValidateReference(string name, DependencyReference? reference, ref List<string>? failures)
+    // One reference's name, identity and source are independent.
+    internal static void ValidateReference(string name, DependencyReference reference, ref List<string>? failures)
     {
         if (!IdentifierHelper.IsValidIdentifier(name) || !TokenHelper.GetKeywordOrIdentifierKind(name).IsIdentifierOrContextualKeyword() || name == "Kimi")
         {
             (failures ??= []).Add($"Invalid or reserved dependency reference name: {name}");
         }
 
-        if (reference is null || !ValidPackageId(reference.PackageId) || !ValidPackageVersion(reference.PackageVersion))
+        if (!ValidPackageId(reference.PackageId) || !ValidPackageVersion(reference.PackageVersion))
         {
             (failures ??= []).Add($"Dependency '{name}' requires a valid PackageId and exact PackageVersion.");
         }
 
-        if (reference is not null && ((reference.Project is not null && reference.Package is not null) ||
+        if ((reference.Project is not null && reference.Package is not null) ||
             (reference.Project is { } project && (string.IsNullOrWhiteSpace(project) || !project.EndsWith(".kimiproj", StringComparison.OrdinalIgnoreCase))) ||
-            (reference.Package is { } package && (string.IsNullOrWhiteSpace(package) || !package.EndsWith(".kimipkg", StringComparison.OrdinalIgnoreCase)))))
+            (reference.Package is { } package && (string.IsNullOrWhiteSpace(package) || !package.EndsWith(".kimipkg", StringComparison.OrdinalIgnoreCase))))
         {
             (failures ??= []).Add($"Dependency '{name}' must specify at most one Project (.kimiproj) or Package (.kimipkg) path.");
         }
@@ -133,7 +135,7 @@ internal static class DependencyConfiguration
     private static bool ValidTestSource(string? path)
         => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && path.AsSpan().IndexOfAny('\0', '*', '?') < 0;
 
-    // Each check below is independent of the others; a null map is reported once and only the checks that read it are left out.
+    // Each check below is independent of the others.
     private static void Collect(ProjectFile file, ref List<string>? failures)
     {
         if (file.KotonohaArray is { Length: > 0 })
@@ -147,21 +149,13 @@ internal static class DependencyConfiguration
             (failures ??= []).Add("PackageId and PackageVersion must both be supplied with valid exact identity spellings.");
         }
 
-        if (file.Dependencies is null || file.TestDependencies is null || file.PackageSources is null || file.TestSources is null || file.Alias is null)
+        foreach (var (name, reference) in file.Dependencies)
         {
-            (failures ??= []).Add("Dependency maps and source lists must not be null.");
-        }
-
-        if (file.Dependencies is { } dependencies)
-        {
-            foreach (var (name, reference) in dependencies)
-            {
-                ValidateReference(name, reference, ref failures);
-            }
+            ValidateReference(name, reference, ref failures);
         }
 
         NativeConfiguration.Validate(file, ref failures);
-        foreach (var alias in file.Alias ?? [])
+        foreach (var alias in file.Alias)
         {
             if (string.IsNullOrWhiteSpace(alias))
             {
@@ -169,18 +163,18 @@ internal static class DependencyConfiguration
             }
         }
 
-        foreach (var source in file.PackageSources ?? [])
+        foreach (var source in file.PackageSources)
         {
-            if (source is null || (source.Store is { } store
+            if (source.Store is { } store
                 ? string.IsNullOrWhiteSpace(store) || source.PackageId is not null || source.PackageVersion is not null || source.Package is not null
-                : !ValidPackageId(source.PackageId) || !ValidPackageVersion(source.PackageVersion) || string.IsNullOrWhiteSpace(source.Package)))
+                : !ValidPackageId(source.PackageId) || !ValidPackageVersion(source.PackageVersion) || string.IsNullOrWhiteSpace(source.Package))
             {
                 (failures ??= []).Add("PackageSources entries require either Store or PackageId, PackageVersion and Package.");
             }
         }
 
         // Test dependency resolution belongs to the test partition; the TestSources syntax is checked without reading those files.
-        foreach (var path in file.TestSources ?? [])
+        foreach (var path in file.TestSources)
         {
             if (!ValidTestSource(path))
             {

@@ -114,13 +114,9 @@ public sealed class NativeLibrarySupplies : Dictionary<string, NativeLibraryInpu
             for (var i = 0; i < count; i++)
             {
                 var name = reader.ReadString()!;
-                var record = TinyhandSerializer.Deserialize<NativeLibraryInput>(ref reader, options);
-                if (record is not null)
-                {
-                    record.Name ??= name;
-                }
-
-                supplies.Add(name, record!);
+                var record = TinyhandSerializer.Deserialize<NativeLibraryInput>(ref reader, options)!;
+                record.Name ??= name;
+                supplies.Add(name, record);
             }
         }
 
