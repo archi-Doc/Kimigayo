@@ -4,7 +4,6 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(RunCommand.Name, IsCommandGroup = true)]
 public class RunCommand : ISimpleCommand
 {
     public const string Name = "run";

@@ -1,10 +1,10 @@
 ﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
 using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(BuildCommand.Name, IsCommandGroup = true)]
 public class BuildCommand : ISimpleCommand
 {
     public const string Name = "build";
@@ -33,7 +33,8 @@ public class BuildCommand : ISimpleCommand
                     throw new CommandInputException("kimi build --Native <Name.link.json> <input> is a native build's own child; the compiler starts it.");
                 }
 
-                return this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0])) is { } project ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
+                _ = this.solution.LoadProject(this.logger, Solution.ResolveInputPath(args[0]), CheckInputSource.Disk, out var project);
+                return project is not null ? await Build.NativeToolchain.BuildForCaller(project, Solution.FullPath(native), cancellationToken) : 1;
             }
 
             if (options.Manifest is { } manifest)

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Buffers;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler.Helper;
@@ -14,6 +15,10 @@ namespace Kimi;
 /// <remarks>A solution is the Kimigayo equivalent of a C# solution.</remarks>
 public class Solution
 {
+    // The host's file-name rule, read once (IMPL 20.3.1): the characters no file name holds (Path.GetInvalidFileNameChars: NUL on every
+    // host; on Windows also " < > | : * ? and U+0001-U+001F), without the separators, which divide the names.
+    private static readonly SearchValues<char> NotInNames = SearchValues.Create([.. Path.GetInvalidFileNameChars().Except([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])]);
+
     private readonly Kimigayo kimigayo;
 
     /// <summary>Gets the deserialized solution-file settings.</summary>
@@ -270,13 +275,14 @@ public class Solution
     {
         foreach (var x in this.SolutionFile.Projects)
         {
-            if (this.LoadProject(logger, x) is not { } loaded)
+            _ = this.LoadProject(logger, x, CheckInputSource.Disk, out var loaded);
+            if (loaded is null)
             {
                 continue;
             }
 
             this.Projects[x] = loaded;
-            var implicitLabel = x.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase) ? ", implicit" : string.Empty;
+            var implicitLabel = loaded.FilePath is null ? ", implicit" : string.Empty;
             var selectedTarget = string.IsNullOrEmpty(this.KimiOptions.Target) ? string.Empty : " | Target: " + this.KimiOptions.Target;
             var settings = loaded.ProjectFile;
             this.kimigayo.WriteLine(
@@ -285,7 +291,8 @@ public class Solution
         }
     }
 
-    // IMPL 20.3.1: a selected input that cannot be named or read is the command's Input error, as a missing or unsupported one is.
+    // IMPL 20.3.1: a selected input that cannot be read is the command's Input error, as a missing or unsupported one is, and a word
+    // holding a name no file can have (Resolve).
     internal static string ResolveInputPath(string input)
     {
         try
@@ -306,62 +313,31 @@ public class Solution
         return UnicodeNameHelper.IsWellFormed(full) ? full : throw new CommandInputException("Invalid path: the invocation directory is not well-formed UTF-16");
     }
 
-    // One project input (IMPL 20.3.1), loaded as a build selects it and configured with this selection's settings (Configure): a .kimi
-    // file's implicit single-source project (its target from this solution's options), else the project file; null after the unit's
-    // load records, either kind (Project.ReportLoadFailure). It writes nothing else, except that an internal failure in the load, any
-    // exception (no token is observed here), is a Faulted unit (SPEC 23.2.3; PLAN G1654): one CheckFaulted_Kd at the input, a violated
-    // contract its own fault, as CheckService.Load states for the check entry's project files (one owner waits for PLAN G1653's one
-    // Project loader), then the log's not-loaded line and null, so the remaining units load. Readers: PrepareProject and build --Native
-    // (BuildCommand).
-    internal Project? LoadProject(ILogger? logger, string input)
+    // One selected input's load (IMPL 20.3.1): the one loader's (Project.Load: either kind, its records and its fault written through
+    // this solution's service), then this selection's settings on the loaded unit (Configure); otherwise the failed unit's output, which
+    // the JSON form publishes and the text entries read only as a unit that did not load. Readers: PrepareProject, build --Native
+    // (BuildCommand) and the JSON form (CheckJsonOutput).
+    internal CheckOutput? LoadProject(ILogger? logger, string input, CheckInputSource inputs, out Project? project)
     {
-        try
+        var failed = Project.Load(this.kimigayo, logger, input, inputs, this.KimiOptions.Target, out project);
+        if (project is not null)
         {
-            if (!input.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase))
-            {
-                return Project.TryCreate(this.kimigayo, logger, input, out var project) ? this.Configure(project) : null;
-            }
-
-            if (!File.Exists(input))
-            {
-                Project.ReportLoadFailure(this.kimigayo, logger, input, ["Source file not found: " + input]);
-                return null;
-            }
-
-            try
-            {
-                return this.Configure(Project.CreateFromSource(this.kimigayo, input, this.KimiOptions));
-            }
-            catch (PlatformNotSupportedException ex)
-            {
-                // IMPL 20.3.1: the implicit project's host target cannot be established. CheckJsonOutput and WorkspaceCheck classify it too
-                // (PLAN G1653: one Project loader).
-                Project.ReportLoadFailure(this.kimigayo, logger, input, [ex.Message]);
-                return null;
-            }
+            this.Configure(project);
         }
-        catch (Exception ex)
-        {
-            this.kimigayo.Render(DiagnosticFaults.Create(ex is DiagnosticContractException contract ? contract.Fault : DiagnosticFault.Exception, ex, input), Path.GetDirectoryName(input)!);
-            Project.ReportLoadFailure(this.kimigayo, logger, input, []);
-            return null;
-        }
-    }
 
-    // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
-    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
-    // applies where the project omits its own. Callers: LoadProject, either kind, and the check entry's own load (CheckJsonOutput; PLAN
-    // G1653's one loader). Readers (Compilation, BuildTarget's resolution, the project's target selection, TestCatalog) and every
-    // command's step set neither; CheckService.Run sets a check unit's own target and Debug (SPEC 23.2.1).
-    internal Project Configure(Project project)
-    {
-        project.KimiOptions = this.KimiOptions;
-        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
-        return project;
+        return failed;
     }
 
     private static string Resolve(string input)
     {
+        // A word holding a name no file on this host can have is an invalid input (IMPL 20.3.1: an error, never a reason to try the next
+        // candidate): the selection's own Input error naming the word as written, decided before any host call, which would refuse it
+        // with the host's text (GetFullPath a NUL, the attribute read the rest). The root (a drive, a UNC share, a device prefix) is no name.
+        if (input.AsSpan(Path.GetPathRoot(input.AsSpan()).Length).ContainsAny(NotInNames))
+        {
+            throw new CommandInputException($"Invalid path: '{input}' holds a name no file on this host can have.");
+        }
+
         var path = FullPath(input);
         var supported = path.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith(Constants.KimiSolutionExtension, StringComparison.OrdinalIgnoreCase) ||
@@ -451,6 +427,17 @@ public class Solution
             attributes = default;
             return false;
         }
+    }
+
+    // A selected unit's settings (IMPL 20.2.2, 20.3; PLAN G1631), set once when the unit is loaded for this selection: its options (the
+    // command's --Target and --Debug; a solution LoadForBuild did not fill holds the defaults) and the solution's LangVersion, which
+    // applies where the project omits its own. Caller: LoadProject, every entry's load of either kind. Readers (Compilation, BuildTarget's
+    // resolution, the project's target selection, TestCatalog) and every command's step set neither; CheckService.Run sets a check unit's
+    // own target and Debug (SPEC 23.2.1).
+    private void Configure(Project project)
+    {
+        project.KimiOptions = this.KimiOptions;
+        project.SolutionLanguageVersion = this.SolutionFile.Configuration.LangVersion;
     }
 
     private bool AllProjectsLoaded()

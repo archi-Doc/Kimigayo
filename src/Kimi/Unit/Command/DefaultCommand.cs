@@ -4,10 +4,9 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(DefaultCommand.Name)]
 public class DefaultCommand(Kimigayo kimigayo) : ISimpleCommand
 {
-    public const string Name = ""; // The parser's default mark (SimpleCommandAttribute): the command of a line naming none.
+    public const string Name = ""; // kimi's own: the command of a line whose first word is no request and names no command.
 
     // kimi's version line (IMPL 20.3), on standard output: kimi alone and a version request at the command word write it.
     internal static string VersionLine => $"Kimi ({Compiler.CompilerRelease.Version}) by archi-Doc";

@@ -9,9 +9,9 @@ namespace Kimi.Compiler.Mir;
 // `drop` its destruction runs, whose `self` is a `uniq/Self` receiver referring to the destroyed part: the value a Reborrow of the
 // destroyed Place carries, the drop's input written through, of which its store keeps only what reads through it carry (SPEC 15.6.4's
 // rule A: never the own value of the input written through; BU-47: input 0 has no Value row). Where the Place lies in its root's storage
-// (no borrow or raw Deref, Through), that value is the destroyed root's plain address (MirBorrows.Addresses), formed in the pre-pass for
-// each Drop whose destruction may run a drop (Dropping: Observe), so every reader of a direct Loan reads it as a reference to that root;
-// it is never a conflict candidate and cannot be stored. Past a Deref it is the Reborrow's parents (MirBorrows.Values' Issued: the Loans
+// (no borrow or raw Deref, Through), that value is the destroyed root's receiver entry (ReceiverEntry), formed in the pre-pass for each
+// Drop whose destruction may run a drop (Dropping: Observe), so every reader of a direct Loan reads it as a reference to that root; it is
+// never a conflict candidate and cannot be stored. Past a Deref it is the Reborrow's parents (MirBorrows.Values' Issued: the Loans
 // of the references dereferenced to reach the part), so a read through it reads the referent's holders, never the reference's own
 // Loans, as the drop's call over that Reborrow (`r.flush()`) does (DECISIONS D-918's entry). The drops are the destruction walk's
 // (MirTypes.Destruction): a struct's declared drop, then its parts (16.3.2, MirTypes.Parts); a Sealed handle's payload, walked on (an rc
@@ -42,14 +42,18 @@ internal sealed partial class MirBorrows
     // By case Type and the view's cases of the binders it reads (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), (int Start, int Count)> dropsOf = [];
     private readonly List<(CallRetention Row, PlaceKey Receiver)> dropRows = []; // The composed retentions and receiver keys, dropsOf's ranges.
+    private readonly MirTable<int> receiverOf = new(); // By destroyed root: its receiver entry (ReceiverEntry).
     private (BindingSymbol? Definition, ulong Version) dropsFor; // The definition and program version dropsOf answers.
     private int[] receivers = []; // By block: its Drop's or DestroyedInput's receiver entry, Reborrowed past a Deref, -1 for none.
+    private int receiverCount; // The receiver entries, after the Loans in the Loan table.
 
-    // The receivers of the view's destructions (pre-pass, after the addresses and before the holders): a Drop of a local whose destruction
-    // may run a drop (Dropping: Observe), and a Call's by-value destroyed input (DestroyedInput), get the root's plain address where the
+    // The receivers of the view's destructions (pre-pass, after the Loans and before the holders): a Drop of a local whose destruction
+    // may run a drop (Dropping: Observe), and a Call's by-value destroyed input (DestroyedInput), get the root's receiver entry where the
     // destroyed Place lies in its root's storage, else Reborrowed (Through).
     private void Receivers()
     {
+        this.receiverOf.Clear();
+        this.receiverCount = 0;
         MirDataflow.Grow(ref this.receivers, this.body.Blocks.Length);
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
@@ -64,13 +68,43 @@ internal sealed partial class MirBorrows
             };
             if (destroyed is { } place)
             {
-                this.receivers[block] = this.Through(place) ? Reborrowed : this.Address(new(place.Root), ~0, this.Location(block, data.Count));
+                this.receivers[block] = this.Through(place) ? Reborrowed : this.ReceiverEntry(place.Root, this.Location(block, data.Count));
             }
 
             types.CloseSite(site);
         }
 
         this.Work += this.body.Blocks.Length;
+    }
+
+    // A destroyed root's receiver entry (SPEC 16.3.3; DECISIONS R4-M226), at its first destruction: an entry of the Loan table with mode
+    // Raw after the Loans (MirBorrows.Holders reads loanCount + receiverCount), which names the root as a direct Loan does, is never a
+    // conflict candidate (MirBorrows.Candidates) and exposes the root (Exposed: a drop's `self` may write it where A5 reads no store).
+    private int ReceiverEntry(int root, int location)
+    {
+        if (this.receiverOf.TryGetValue(root, out var entry))
+        {
+            return entry;
+        }
+
+        var place = new MirPlace(root);
+        var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);
+        var receiver = new Loan
+        {
+            Root = this.Key(root),
+            Place = place,
+            Group = -1,
+            Mode = MirRefKind.Raw,
+            Holder = -1,
+            Named = root,
+            Direct = true,
+            ReceiverSteps = count,
+            Location = location,
+        };
+        entry = this.Record(this.loanCount + this.receiverCount++, receiver, count);
+        this.named[root] |= NamedHolder | ExposedHolder;
+        this.receiverOf.Add(root, entry);
+        return entry;
     }
 
     // A Call's by-value destroyed input (SPEC 4.9.6, 15.6.4, 16.3.3): the argument Place at the Destroys slot whose parameter is by value
@@ -111,7 +145,7 @@ internal sealed partial class MirBorrows
     }
 
     // The receiver of the drops destroying a Place (SPEC 15.6.4, 16.3.1; DECISIONS R4-M226): the value a Reborrow of it carries, the
-    // destroyed root's address (its receiver entry), or past a Deref the Reborrow's parents.
+    // destroyed root's receiver entry (ReceiverEntry), or past a Deref the Reborrow's parents.
     private int DropReceiver(ulong[] state, MirPlace place, int entry)
         => entry == Reborrowed ? this.Issued(state, place, reborrow: false, -1).Value : this.sets.Add(0, this.loanBase + entry);
 
@@ -168,7 +202,7 @@ internal sealed partial class MirBorrows
     // A destruction of a case Type over a receiver value: each drop it runs, as a call whose input 0 is the receiver (the view's operand
     // `call.Operand`, position 0 = call.Count), through each output (Keep, with the drop row's retention as the plan: the drop composes
     // as its own call does, whatever call or terminator destroys the value), and with no output there route 1 at the row's receiver key
-    // (CarriedInput; a no-output input's key is folded at 0, as PunCall's is); a Limit retention is the depth limit at the location.
+    // (CarriedInput; a no-output input's key is folded at 0, as a Call's site 5 is, MirBorrows.Calls); a Limit retention is the depth limit at the location.
     private void Compose(ulong[] state, in MirTerminator call, int receiver, BoundType type)
     {
         var (start, count) = this.DropRows(type);

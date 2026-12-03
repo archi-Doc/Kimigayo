@@ -162,7 +162,7 @@ public sealed partial class Binding
 
     // SPEC 6.1.4, 8.3.1: the readers' one entry, the conjunction, in order, of the conditions of `clause` in `condition` (requirement
     // precedence splits `and`; `or` and `not` are one condition each) whose row (Role) holds `column`; null when none does, `condition`
-    // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateConstraintEnvironments, SourceStates), the
+    // itself when all do. Formation reads Formed (CheckConstraints), closedness Closed (ValidateClosedTypeConstraints, SourceStates), the
     // supply Supplied (ContractSupply, ClauseHeads, a Type declaration's own premises in BindConstraint).
     private BoundConstraint? RolePart(IsKoto clause, BoundConstraint condition, RoleColumn column)
     {
@@ -556,7 +556,7 @@ public sealed partial class Binding
         var subjectProjections = this.projectionUses.Count; // The projection uses the subject's binding registers: from here to subjectEnd.
         var symbol = this.TypeName(clause.Left, bindingScope); // The subject's one lookup (Requirement, SPEC 8.2.1).
         var semantics = symbol?.Kind == BindingSymbolKind.SemanticsParameter;
-        var subject = semantics ? symbol!.Pair!.WholeType : symbol?.Kind == BindingSymbolKind.SemanticsTarget ? symbol.Type : this.BindType(clause.Left, bindingScope);
+        var subject = semantics ? symbol!.Pair!.WholeType : this.SubjectType(clause.Left, symbol, bindingScope);
         clause.Left.BoundSymbol = symbol ?? clause.Left.BoundSymbol;
         this.PublishType(clause.Left, subject);
         var subjectEnd = this.projectionUses.Count; // The requirement's own projection uses come after it and stay its own (SPEC 23.1.2).
@@ -841,7 +841,17 @@ public sealed partial class Binding
         {
             var projected = this.ContractTypeAnswer(type, scope);
             completion = Meet(completion, projected.Completion);
-            return projected.Image;
+            if (!projected.Deferred)
+            {
+                return projected.Image;
+            }
+
+            // SPEC 8.3.3, 8.8.2, 8.6.3 (R7-C2e2 e2-5b T): a part whose image rests on a Deferred route (ProjectionOutcome.Deferred) is read
+            // as itself over its parts' proof images: a proof names a projection's binding only through a route whose conditions are
+            // Proven. This intake is the only reader that resolves a deferred binding's route; SameConformanceType, IdentityRefuted,
+            // ContractConstraint's Instantiate and EvidenceProjection read the image and move no verdict (each deferred projection is
+            // written somewhere and proved at its written site through this intake; IdentityRefuted yields only Refuted; supplied rows
+            // are not normalized).
         }
 
         // Keep symbolic subjects symbolic: share facts within a parameter equivalence class, but do not turn a

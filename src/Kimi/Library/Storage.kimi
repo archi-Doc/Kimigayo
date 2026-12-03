@@ -3,10 +3,10 @@
 // Elements are lent and split by borrowing raw Places, whose range, non-overlap and initialization are this group's
 // unsafe obligations (SPEC 5.2.2).
 // Borrowed results depend on the remainder's source, never on the state borrow or slot. The exclusive variant of each
-// borrowing operation has its own Name, borrowStorageUniq (SPEC 7.4). A remainder's `storage` lies where its Field's
-// Origin states (SPEC 5.7), within what `source` covers. A pointer read from a shared remainder's `storage` has no
-// write authority (SPEC 5.2.1). Array element storage is raw storage (SPEC 3.4); a pointer to it, read from
-// `ArrayRepr.data` or from a remainder's `storage`, has IMPL 21.1.3's `Array<T>` guarantee.
+// borrowing operation has its own Name, borrowStorageUniq (SPEC 7.4). A remainder's `storage` addresses elements in
+// what `source` covers. A shared remainder's `storage` comes through the shared borrow `source` names, so it and every
+// pointer derived from it have no write authority (SPEC 5.2.1). Array element storage is raw storage (SPEC 3.4); a
+// pointer to it, read from `ArrayRepr.data` or from a remainder's `storage`, has IMPL 21.1.3's `Array<T>` guarantee.
 internal group Storage
     /// The shared Loan of its `source` slot and the untaken contiguous elements; it does not own them.
     internal struct RefRemainder<E> {source}
@@ -27,7 +27,7 @@ internal group Storage
     /// The parent Loan of its `source` slot and exclusive access to the untaken contiguous elements: `storage` addresses
     /// the first of them and `count` counts them.
     internal struct UniqRemainder<E> {source}
-        internal var storage: raw/E during source
+        internal var storage: raw/E
         internal var count: isize
         internal let loan: Loan<uniq/E during source>
 
@@ -35,27 +35,30 @@ internal group Storage
         ///
         /// - safety: `storage` addresses them in what `source` covers, with read and write authority, and the function
         ///   that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/E during source, count: isize)
+        internal init(storage: raw/E, count: isize)
             self.storage = storage
             self.count = count
             self.loan = Loan<uniq/E during source>.init()
 
-    /// Lends an Array's elements: the pointer has the authority of the path `value` gives (IMPL 21.1.3, SPEC 5.2.1).
+    /// Lends an Array's elements (IMPL 21.1.3): `ArrayRepr.data`, read past `value`'s shared layer, has no write
+    /// authority (SPEC 5.2.1).
     internal func borrowStorage<E>(value: ref/Array<E> during a) -> RefRemainder<E> during a
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return RefRemainder<E>.init((*handle).data, (*handle).length)
 
-    /// Lends a fixed array's elements: `@raw` of the referent reaches all of them (SPEC 5.2.1).
+    /// Lends a fixed array's elements: `@raw` of the referent addresses all of them, with the read-only capability of a
+    /// `ref` referent (SPEC 5.2.1).
     internal func borrowStorage<E, length N>(value: ref/[N of E] during a) -> RefRemainder<E> during a
         return RefRemainder<E>.init(value@follow@raw@raw/E, value.length)
 
-    /// Transfers an exclusive borrow of an Array to its untaken elements; `ArrayRepr.data` has write authority.
+    /// Transfers an exclusive borrow of an Array to its untaken elements; `ArrayRepr.data`, read past no shared layer,
+    /// has write authority (SPEC 5.2.1).
     internal func borrowStorageUniq<E>(value: uniq/Array<E> during a) -> UniqRemainder<E> during a
         let handle = value@follow@raw@raw/ArrayRepr<E>
         unsafe => return UniqRemainder<E>.init((*handle).data, (*handle).length)
 
-    /// Transfers an exclusive borrow of a fixed array to its untaken elements; `@raw` of the referent has its
-    /// authority.
+    /// Transfers an exclusive borrow of a fixed array to its untaken elements; `@raw` of the `uniq` referent has write
+    /// authority while that Loan is live (SPEC 5.2.1).
     internal func borrowStorageUniq<E, length N>(value: uniq/[N of E] during a) -> UniqRemainder<E> during a
         return UniqRemainder<E>.init(value@follow@raw@raw/E, value.length)
 
@@ -75,13 +78,13 @@ internal group Storage
             // defined (SPEC 5.3): a zero start keeps any pointer, null included; a nonzero one has live elements
             // and ends at most one past them. `selected` resolves `range`, whose `Start` boundary resolves to 0
             // (SPEC 4.6.1).
-            let start = Storage.viewStart<raw/E during source, R>(state.storage, selected.start)
+            let start = Storage.viewStart<raw/E, R>(state.storage, selected.start)
             return UniqSlice<E>.init(UniqRemainder<E>.init(start, selected.length))
 
     /// The shared Loan of its `source` Dictionary slot and the untaken live entries, followed in insertion order through
     /// the slot links; it does not own them.
     internal struct DictionaryRefRemainder<K, V> {source}
-        internal let storage: raw/u8 during source
+        internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
         internal let loan: Loan<ref/(K, V) during source>
@@ -91,7 +94,7 @@ internal group Storage
         /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it was given
         ///   (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/u8 during source, link: isize, count: isize)
+        internal init(storage: raw/u8, link: isize, count: isize)
             self.storage = storage
             self.link = link
             self.count = count
@@ -100,7 +103,7 @@ internal group Storage
     /// The parent Loan of its `source` Dictionary slot, shared access to the untaken keys and exclusive access to their
     /// values; keys never become exclusive references.
     internal struct DictionaryUniqRemainder<K, V> {source}
-        internal let storage: raw/u8 during source
+        internal let storage: raw/u8
         internal var link: isize
         internal var count: isize
         internal let loan: Loan<uniq/(K, V) during source>
@@ -110,19 +113,21 @@ internal group Storage
         /// - safety: `storage` is the slot storage of a `Dictionary<K, V>` in what `source` covers, with read and write
         ///   authority, and the function that returns this remainder states `source` as the parent borrow it transfers
         ///   (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/u8 during source, link: isize, count: isize)
+        internal init(storage: raw/u8, link: isize, count: isize)
             self.storage = storage
             self.link = link
             self.count = count
             self.loan = Loan<uniq/(K, V) during source>.init()
 
-    /// Lends a Dictionary's live entries: the slot storage has the authority of the path `value` gives (SPEC 5.2.1).
+    /// Lends a Dictionary's live entries: `Handle.buffer`, read past `value`'s shared layer, has no write authority
+    /// (SPEC 5.2.1).
     internal func borrowStorage<K, V>(value: ref/Dictionary<K, V> during a) -> DictionaryRefRemainder<K, V> during a
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryRefRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
-    /// Transfers an exclusive borrow of a Dictionary to its live entries; `Handle.buffer` has write authority.
+    /// Transfers an exclusive borrow of a Dictionary to its live entries; `Handle.buffer`, read past no shared layer,
+    /// has write authority (SPEC 5.2.1).
     internal func borrowStorageUniq<K, V>(value: uniq/Dictionary<K, V> during a) -> DictionaryUniqRemainder<K, V> during a
         K is Equatable
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
@@ -130,7 +135,9 @@ internal group Storage
 
     /// The storage of a consumed Dictionary, its `DictionaryStorage.Handle`'s words moved whole, with the slot storage
     /// stating the keys and values it owns (SPEC 5.7), and the destruction responsibility for its unreturned entries: the
-    /// last `length` live entries, from `head` to `tail`. The storage is read here, its current holder (SPEC 5.2.1).
+    /// last `length` live entries, from `head` to `tail`. It holds those words by value: the slot storage's ownership
+    /// moved with them when `ownStorage` Took them from storage the compiler never destroys, and only its `drop`
+    /// releases the storage (SPEC 5.7).
     #Layout("C")
     internal struct DictionaryOwnedRemainder<K, V>
         internal var buffer: raw/(K, V) during self
@@ -305,8 +312,7 @@ internal group Storage
     ) -> Option<(uniq/E during a, uniq/E during a)>
         P is Position
         Q is Position
-        var state = source@move
-        let count = state.count
+        let count = source.count
         let firstPosition: isize = match first.tryResolve(count)
             .Some(let position) => position
             .None => return .None
@@ -317,18 +323,11 @@ internal group Storage
         require firstPosition != secondPosition else => return .None
         let low = if firstPosition < secondPosition => firstPosition else => secondPosition
         let high = if firstPosition < secondPosition => secondPosition else => firstPosition
-        let start = state.storage
+        let start = source.storage
         unsafe
-            // Discard each skipped prefix's authority, then remove the selected element before splitting it.
             // Distinct positions let the raw Places designate distinct Places, also when E is zero-sized (SPEC 5.2).
-            // `0 <= low < high < count`, and `start` addresses `count` elements, so no step below overflows.
-            let afterLow = (low@Wrapping<isize> + 1@Wrapping<isize>)@isize
-            let afterHigh = (high@Wrapping<isize> + 1@Wrapping<isize>)@isize
-            state.storage = start + afterLow
-            state.count = (count@Wrapping<isize> - afterLow@Wrapping<isize>)@isize
+            // `0 <= low < high < count`, and `start` addresses `count` elements, so both index live ones (SPEC 5.3).
             let lower = start[low]@uniq
-            state.storage = start + afterHigh
-            state.count = (count@Wrapping<isize> - afterHigh@Wrapping<isize>)@isize
             let upper = start[high]@uniq
             if firstPosition < secondPosition => return .Some((lower@move, upper@move))
             return .Some((upper@move, lower@move))
@@ -470,6 +469,7 @@ internal group Storage
             let largest: isize = 9223372036854775807
             // SPEC 4.5, 4.9.5: zero-sized elements need no bytes, so every count fits without allocation.
             if stride == 0
+                // The write ends the old ownership; `Raw.release` frees nothing for a zero-byte result (SPEC 5.6, 5.7).
                 (*handle).data = Raw.allocate<u8>(0)
                 (*handle).capacity = largest
                 return
@@ -619,7 +619,7 @@ internal group Storage
 
     /// Returns the address of the element at `start` among those from `storage`, `storage + start` (SPEC 5.3).
     ///
-    /// `P` is a raw pointer Type `raw/E`, whose Origin the result keeps. The compiler writes the address in each
+    /// `P` is a raw pointer Type `raw/E`, and the result has that Type. The compiler writes the address in each
     /// instance of `R`, without the element's stride where `R`'s start boundary is `Start`, the static zero (SPEC
     /// 4.6.1, 8.15.3).
     ///

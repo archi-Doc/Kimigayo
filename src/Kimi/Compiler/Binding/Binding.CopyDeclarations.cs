@@ -74,11 +74,18 @@ public sealed partial class Binding
         {
             for (var i = 0; i < declarations!.Count; i++)
             {
-                var declaration = declarations[i];
-                var proof = this.RequestCapability(this.SelfType(declaration.Container.BoundSymbol!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
-                this.RequireConstraint(declaration.Clause, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(declaration.Container) : null);
+                this.ValidateCopyDeclaration(declarations[i], mode);
             }
         }
+    }
+
+    // SPEC 3.5.2, 8.7.1: a `Self is Copy` declaration's own check, Validity's for one declaration (R7-D2 R-a): the Type's Copy
+    // capability by derivation in the clause's scope, required at the clause in `mode`, an Error with the container's conformance
+    // cause. ValidateCopyDeclarations calls it in D2b-d's d8 order.
+    private void ValidateCopyDeclaration(CopyDeclaration declaration, BindingMode mode)
+    {
+        var proof = this.RequestCapability(this.SelfType(declaration.Container.BoundSymbol!), this.Library.Copy, declaration.Scope, declaration.Clause, derivation: true);
+        this.RequireConstraint(declaration.Clause, proof, mode, proof == ConstraintProof.Error ? this.ConformanceDiagnosticCause(declaration.Container) : null);
     }
 
     internal sealed class CopyDeclaration(IsKoto clause, DeclarationContainerKoto container, BindingScope scope, SyntaxFormKoto? premises)

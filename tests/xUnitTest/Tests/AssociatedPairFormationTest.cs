@@ -91,13 +91,27 @@ public class AssociatedPairFormationTest
     [Theory]
     // SPEC 8.2.1, 8.1.1, 8.5.2, 9.2: a pair target is a clause's subject and a projection's base; only a standalone value Type use is restricted, so a
     // premise on it proves its projection whatever `s` admits.
-    [InlineData("C6", "g202", HasOut + "struct EQ<s/T>\n    T is Has\n    let v: T.(Has).Out\n", "", Explicit = true)]
+    [InlineData("C6", "g202", HasOut + "struct EQ<s/T>\n    T is Has\n    let v: T.(Has).Out\n", "")]
     [InlineData("guard", "g202o", HasOut + "struct EQ<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n", "")]
-    [InlineData("C6", "g327-rc", PairSource + "struct D\n    let w: W<rc/S>\n", "", Explicit = true)]
-    [InlineData("C6", "g327-own", PairSource + "struct D\n    let w: W<S>\n", "", Explicit = true)]
+    [InlineData("C6", "g202-subject", HasOut + "struct EC<s/T>\n    T is Has\n    T.(Has).Out is Copy\n    let v: i32\n", "")]
+    [InlineData("C6", "g202-param", HasOut + "func f<s/T>(x: s/T, y: T.(Has).Out)\n    T is Has\n    ()\n", "")]
+    [InlineData("C6", "g202-origin", HasOut + "struct EQo<s/T> {a}\n    T is Has\n    let v: ref/T.(Has).Out during a\n", "")]
+    [InlineData("C6", "g327-rc", PairSource + "struct D\n    let w: W<rc/S>\n", "")]
+    [InlineData("C6", "g327-own", PairSource + "struct D\n    let w: W<S>\n", "")]
+
+    // SPEC 8.1.1: a standalone value-Type use of the pair target keeps its role, where `s` may admit an object Semantics.
+    [InlineData("guard", "g202-standalone", HasOut + "struct EN<s/T>\n    T is Has\n    let v: Option<T>\n", "UnprovenConstraint_Kd: let v: Option<T>")]
+    [InlineData("guard", "g202-lose", "func lose<s/T>(x: s/T)\n    let empty: Option<T> = .None\n", "UnprovenConstraint_Kd: let empty: Option<T> = .None")]
+
+    // SPEC 8.6.4: a Type function is called through the Type; its qualifier forms no value of Type T, so no role applies.
+    [InlineData("guard", "g202-typecall", "contract Mk\n    func make() -> i32\nfunc f<s/T>(x: s/T) -> i32\n    T is Mk\n    return T.make()\n", "")]
+
+    // SPEC 8.1.3: a pair target has no Type slot, so a receiver writing Type arguments forms no Type and keeps its own record (C6B-F7).
+    [InlineData("guard", "g202-targs", HasOut + "struct EG<s/T>\n    T is Has\n    let v: T<i32>.(Has).Out\n", "InvalidTypeFormation_Kd: let v: T<i32>.(Has).Out")]
+    [InlineData("guard", "g202-targs-body", HasOut + "func f<s/T>(x: s/T) -> ()\n    s is owner\n    T is Has\n    let z: Option<T<i32>.(Has).Out> = .None\n    ()\n", "InvalidTypeFormation_Kd: let z: Option<T<i32>.(Has).Out> = .None")]
 
     // SPEC 8.3.2 Closed world, 10.6: a target with no path to the Contract is Refuted at the use, and the declaration stays valid.
-    [InlineData("C6", "g327-bad", PairSource + "struct N\n    let x: i32\nstruct D\n    let w: W<rc/N>\n", "UnsatisfiedConstraint_Kd: let w: W<rc/N>", Explicit = true)]
+    [InlineData("C6", "g327-bad", PairSource + "struct N\n    let x: i32\nstruct D\n    let w: W<rc/N>\n", "UnsatisfiedConstraint_Kd: let w: W<rc/N>")]
     public void APremiseOnAPairTargetProvesItsProjection(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 }
