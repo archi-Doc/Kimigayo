@@ -3459,57 +3459,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Rejected: one implementer and one reviewer below the guard (the pace above; kept as the fallback above it); two implementers and
     one reviewer (two designs and a review still cannot overlap); counting agents without a cap on heavy runs (the load, not the count,
     slows the machine).
-- **R4-M120 G160-4's 4b: A5's raw addresses** (superseded in part by R4-M151, R4-M157, R4-M219's U6-U7, R4-M235's PQ-10, and R7-M129, which removes PQ-10's read limit)
-  (2026-10-25; R4-M116's design B′ as amended,
-  the rulings PQ-1 to PQ-13; its two departures are rulings amending B′: W keeps "E where the set carries Φ_E", and the untracked rule
-  is narrowed to addresses and exclusive Loans, sound by SPEC 5.2.1 condition 3's first and second limits)
-  - Representation: an address is an entry of A5's Loan table with mode `Raw` after the group-ordered Loans, so no Loan rule, ending,
-    candidate or bucket meets it (D19): a root's plain address for `P@raw` through no borrow, raw or Own step; an own-step entry per
-    owning Place (the prefix of the last Own step, or the value whose `during self` layer a Place uses), with that Place's steps for 4c's
-    Warning, direct (naming the root) when the owning Place passes no borrow or raw Deref. A direct entry names its holder as a direct
-    Loan does, so `Content`, `Refs`, `Seed`, W and the check-set closure read it unchanged (`Candidates.Consider`: it reaches its holder).
-  - Formation (`MirBorrows.Addresses`, one pre-pass per view before the producing check): a raw Ref issues its entry (`loanAt`); a
-    `during self` layer is found from the MIR Place path (Tuple and fixed-array elements, then a struct Field or a Case payload's
-    component) and `TyCtxt.RawStep(instance, part, positions) == Own`, never from an Origin; its read adds what `@raw` of its storage
-    forms (the walk's parents and its own-step entry, SPEC 5.7 Reading a Field).
-  - Propagation (`MirBorrows.Values`): a raw Ref's value is its parents and entry; a Cast between raw pointer Types and a displacement
-    keep the operand's value, a Cast to `usize` none, IntToPointer {Φ_E} (D8); the step walk's Raw arm is Shared's (5.2.2's fresh
-    anchor), the pointer being its prefix's read (`PointerOf`), which a store's last raw Deref writes through.
-  - Holders and the guard (`MirTypes.HoldsLoans(type, types, seen, out writes)`): a raw layer is a part that may hold a Loan; past one
-    in the value's own storage a stored layer by `TyCtxt.RawStep`: Own the holding value's own storage, Shared nothing, Exclusive the
-    pointee by argument (R-N1), Unstated or Static an exclusive reference to the pointee; any other layer an exclusive reference to its
-    pointee (superseded by R4-M147's per-step rows, on the instance holding the layer; any other layer unchanged). The walk keeps the stored
-    part it is inside; a raw layer and its part's inline Tuples bypass the per-(Type, mode) memo.
-  - Φ_E where a value may refer to storage the body does not own: G160-2c's untied results (S2), a row with no input per
-    `CallRetention.UntiedStores` input whose W receives {Φ_E} (R-B2), and the untracked rule (S3, PQ-2) at raw formation, at a layer's
-    read (on what `@raw` forms) and at a call result that may hold a raw pointer (`MirTypes.HoldsRaw`); and E's own state from the entry
-    (`MirBorrows.Solve.Initial`: what storage the body does not own holds may refer to such storage, SPEC 15.6), so every value read
-    from E carries Φ_E (B1). Residual: a punned Loan-carrying value in a Loan-free local stays in E, a Language error where it outlives
-    the local.
-  - PQ-10: a located `Unsupported_Kd` at a non-raw Borrow of a layer's Place or of a Tuple or fixed-array Place enclosing one inline, and
-    at a Copy or Move read of such an enclosing Place; a mark makes the view a producer (D5). Registered for X-2 (PD28); removal stage: a
-    Loan records the layer's own-step entry and positions (R4-M117 item 6 states the meaning), when a program needs the form.
-    Narrowed by R4-M235 (Z5-R1, Q-668): a non-raw Borrow of such a Place issues its ordinary Loan and no mark; the limit is a read
-    whose own-step row is Unplaced, at the read, in a view with a borrow the base marked; a Copy or Move read of an enclosing Place
-    keeps the mark until Z5-R2 (R-A). The Copy/Move clause is removed by R4-M238 (Z5-R2): its mark and record are deleted.
-  - r3 is removed (PQ-5): a default's raw stores are the omitting call's, applied by its own rows (window1 and window2 err, window3 is
-    valid). No `Raw.slice` row and no `MirDescriptors` change (PQ-4); A5 reads neither `RawMembers` nor `RawStep(raw)` (PQ-7).
-  - Supersedes R4-M36's "a raw pointer … hold[s] none", R4-M73's `Raw` bullet (`MirWrites.Raw`), A3 E16's raw clause, R4-M93's r3, and
-    BU-24's consumer of `RawMembers` (A5 reads none; `RawMembers(instance, …)` stays for P13's per-part guard, R4-M76).
-  - Departure 1, W: W keeps "E where the set carries Φ_E" and loses only `MirWrites.Raw`; B §5.4's "or names no holder" is not adopted.
-    As written it sent a store past an empty holder that passes the guard to E (`sharedOverExclusiveTwin`, documented valid, became
-    three Language errors) and misses a holder with a second, direct part; its reason, a raw-holding holder that names nothing, is served
-    by the Φ_E producers above (a value that must reach E carries Φ_E), E's own state among them. The final review found that producer
-    missing (B1: a raw pointer read through a parameter and kept in a raw local or a Tuple, with or without a second, direct part,
-    reached nowhere when a call stored through the holder; SPEC 15.6 and 5.2.1 condition 5 require the error); the owner, 2026-10-25:
-    「(a) 表現で直す (推奨)」 (E's state carries Φ_E from the entry).
-  - Departure 2, the untracked rule counts only a direct address or exclusive Loan naming a local that is no holder: a pointer formed
-    through a shared borrow writes nothing (SPEC 5.2.1 condition 3). As written, a shared Loan a call result carries in its content
-    (`[first@ref: a@ref]`'s key, `values@ref` of an `Array<i32>`) gave a Dictionary handle, an iterator or a UniqSlice Φ_E, so
-    Dictionary-literal rows stayed and valid `sliceUniq` and `iterate` programs (SPEC 22's example 123) erred.
-  - Rejected: B's W rule and the untracked rule as written (above); the untracked test on a layer's content (every read of `b.data`
-    after `b.push(y@ref)` would carry Φ_E). Unverified: the Exclusive guard row on a Type-argument layer (no corpus program); cost
-    beyond the V16 rows (measured in G160-5).
+- **R4-M120** (superseded in part by R4-M151, R4-M157, R4-M219's U6-U7, R4-M235's PQ-10, and R7-M129, which removes PQ-10's read limit) G160-4's 4b: A5's raw addresses: superseded by R7-M195 (A3a, faf85df2ae); full text: 715ff9007.
 - **R4-M121 The MIR validator checks the builder's static contracts** (2026-10-24; PLAN G191 and G157 (23)'s
   validator half; supersedes R5-M71's "whether the program has the static's initializer stays `StaticInit`'s null, a consumer's broken
   contract (F10), since the validator sees one body" and R5-M106's "a static Place its body ensures nowhere (the builder's contract,
@@ -4885,7 +4835,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Why this candidate: §5.6 is composed now by one rule at both sites, with no recorded silent acceptance (the other staged it until a
     later U1c and kept R4-M147's `Unsupported_Kd` at a call for the same part); one store path (the other's Drop copy of Keep/Received
     had to be re-adapted to R4-M160 by hand at the merge and was cubic without it).
-  - Open (PLAN G264): removeAllWriteBad (a callback's store through its captures, no destruction) stays Explicit. (Its first sentence,
+  - Open (PLAN G264): removeAllWriteBad (a callback's store through its captures, no destruction) stays Explicit until A3a; it is valid and accepted from A3a, its Explicit mark gone (R7-M218). (Its first sentence,
     `insertOrReplace`'s unused key composed one level lower than an exact receiver, is closed by R7-M162, commit 4.)
   - S2 (2026-11-04, G264 (S); the owner, verbatim 「(e) に加えて S2 着地 (推奨)」 and 「(a) 加えて着地」 under 「両方その方針で」 (O-9):
     S2 lands without GXS): A4 and A5 compose an abstract part's erased destruction at Drop sites and destruction calls, and read one
@@ -6219,6 +6169,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Amended by R4-M186 (G598-1): the literal test is A5's must-null fact; O-60's exception remains for the residue PLAN G598 lists.
   - Amended by R4-M195 (PLAN G598): Cover reads the stated layers a written input holds at its own address (`TyCtxt.OwnLayers`), not
     only a raw parameter's own layer.
+  - Superseded in part by R7-M218 (A3a, faf85df2ae): O-60's raw part: a raw value names nothing, and a set carrying neither Φ_E nor Φ_N with no direct Loan reaches nothing ("E where S carries Φ_E, or Φ_N and no direct Loan; a set naming neither reaches nothing", O-603's draft).
 - **R4-M184 One region, one tense: a Closure's result keeps an enclosing region, and a local region reaches the meet of all its sources (PLAN G570)** (2026-11-08; Major; C-108; replaces G553's rule and removes its limit) SPEC 15.3.6, 15.4.4, 15.6.4, 15.6.5, 15.8.2.
   - Cause. `ResolveLocalResultOrigins` cut an inferred result from an enclosing region R to R's sources as of the literal, while every other reading of R is whole-body (`JudgeLocalRegion`). So one Origin had two forms and two tenses: result against environment (G553), result against parameter and later bounds (Kind U: Argument, Store, Order, reading freed memory in straight-line code). Every G553 shape reconciled a whole-body region published as of one moment.
   - Rule. (1) A published result resolves only its own body's regions (`RegionIn`): an enclosing region is fixed there (BU-28) and stays, so the inferred form is the annotated form. (2) A region of an enclosing anonymous function is a Closure Type's Origin argument (`Binds`, R4-M159), so it leaves its body as its sources; this also opens the stated form, Unsupported before. (3) A local region reaches the meet of all its sources, read at the retention in the tense of Binding's fit (`AddRegionMeet`): retention's own edge, in a per-computation environment no proof reads. `BoundClosure.CapturedRegions`, its writers and `retentionCaptured` go.
@@ -6268,6 +6219,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     needed at RP8's cost (RawStores warm Analyze B/A 1.028, A'/A 0.992; Hello and Milestone26 within A'/A; warm 0 B), kept as the cut if
     a later measurement asks for it.
   - Amended by R4-M195: its residue list loses a null stated layer inside a Tuple, fixed array, Array or Option (a0t).
+  - Superseded in part by R7-M218 (A3a, faf85df2ae): its must-null part (Keep's branch) closes; Φ_N's contract ("bytes A5 did not see formed") stays for W's delivered targets and route 1 only.
 - **R4-M187 A Dictionary literal's first entry has no lookup (PLAN G442 U1)** (2026-11-09; Major; design review 2 and implementation
   review ACCEPT, the Middle's reviewer) SPEC 12.4.3, 22.5.1; IMPL 21.3.2.
   - Rule (`MirBuilder.Expansions`, `Dictionary`): an entry's key is looked up among the entries already inserted (its plan's
@@ -6587,6 +6539,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Superseded in part by R4-M252 (PLAN G599 (b)): ReadTier and the set-level clause of the record selection are gone; a gather
     tags each entry at its own tier, and a holder only a rested entry names is read under its Limit key.
   - Superseded in part by R7-M217 (A4, f68a00a926): its pun parts.
+  - Superseded in part by R7-M195 (A3a, 6782fe476b): the Limit by rest (the gather's tier) goes with the tier.
 - **R4-M200 R26-borrow reads its Loans' tier** (2026-11-12; Middle, A5; Minor; PLAN G793; the Middle's Q13 ruling) SPEC 7.2.3,
   23.1.1; extends R4-M198's undecided class to R26-borrow; amends R4-M98 D3 and D4 (2) and R4-M199's "Not covered"; removes PLAN
   G793 and R26-borrow from the readers that do not read the tier.
@@ -7915,29 +7868,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     without the path.
   - Staged: audit finding 7 (A4's readers recorded once per Run, the design's stamp) waits for its RP8 measurement under PLAN G349.
   - Moves: none at publication (42 test expectations of internal NoBody view values).
-- **R4-M234 Z5-F: A5 publishes each read's and each borrow's exact lent position** (Middle, 2026-11-22; the owner's O-482 (a); Z5's A5
-  half after its second stop; R7 plan Z5, PLAN G212, G396 (3); Q-668, D-1104; read by R4-M235; amended by R4-M244: each step's Place, LentPlace; amended by R7-M183 (G1301 U1): open roots, origins and frontiers)
-  - Representation: a position, a root key and a run of A5's steps passing no borrow or raw Deref, is the storage a Place denotes where
-    the body forms it exactly: a Place passing no such Deref is its own; past one, the lent position of the borrow whose reference the
-    last one goes through (the lender: the reference root's one whole store, followed through whole Copies and Moves and a Tuple's or
-    fixed array's operands, a constant index read as MirSteps reads it), then the steps after it; none for any other store or step.
-    `MirBorrows.Lent` publishes `Lent(place)` only (no per-entry column: Z5-R1 reads `Lent(place)`; `LentAt(location)`, which had no
-    reader, was removed with Z5's N12), after the view's Addresses pre-pass (which completes Exposed), made on demand and kept per
-    view by Place, by borrow location and by whole local, the lender chain a loop: linear in the reads and stores.
-  - `MirBorrows.Loans`' store record is the one writer of a local's stores: every store into its whole Place is listed, `OtherStore`
-    marks one that is no referring store and `PartStore` a store into a part, so `Referring` is unchanged; `lent[]` is removed and
-    `LentInto` derives the Place a Ref lent into a local (G136's input temps) from the same record.
-  - Rejected: the referent by a Type match among the read's parents (Z5-M1; its review's B1-B3 and the half's a06, a14); an entry for
-    every borrow past a shared Deref (more set elements, and a whole value still cannot tell its elements apart); per-element values
-    in A5's states (a rewrite of A5; recorded with N3); the referring stores as they were (blind to aggregates and Copies of parts); a
-    per-entry column `Lent(entry)` (its one reader removed by Z5-R1 Revision 1's B1); a published `LentAt(location)` with no reader
-    (N12: Z5-R2 adds a borrow-position reader with its reader if R-A needs one).
-  - Amended by R7-M183 (G1301 U1): a position's root may be open (opened at a Deref no body store resolves to one borrow; a cycle of
-    stores gives an open root, not none), a cycle of keys shares one span, and a cycle of borrows does where every member has no step
-    after its Deref; a position records its origin; and it keeps its frontier (its root, Owner's state at its end with the Type DAG
-    node its inline steps reach, its last step with its Place), not its run. A root stored more than once and a runtime Index's
-    fixed array fork at a key. Exact (LentExactly) means closed.
-  - Superseded in part by R7-M217 (A4, f68a00a926): `LentExactly` (with `Resolved`'s `reborrow` and the `lentWalk` swap) and `PunRead` go.
+- **R4-M234** (Middle, 2026-11-22; the owner's O-482 (a); Z5's A5 half after its second stop; R7 plan Z5, PLAN G212, G396 (3); Q-668, D-1104; read by R4-M235; amended by R4-M244: each step's Place, LentPlace; amended by R7-M183 (G1301 U1): open roots, origins and frontiers) Z5-F: A5 publishes each read's and each borrow's exact lent position: superseded by R7-M195 (A3a, faf85df2ae); full text: 715ff9007.
 - **R4-M235 Z5-R1: a read through a dereference of a `during self` layer or an enclosing Place carries the owner's own-step entry at its
   exact lent position, with its parents whole** (Middle, 2026-11-22; the owner's O-482 (a); R7 plan Z5, PLAN G212, G396 (3); Q-668,
   D-1104; design `middle\notes\z5r1-design.md` Revision 2 with 2a, review 3 ACCEPT WITH CONDITIONS; narrows R4-M120's PQ-10 bullet;
@@ -7956,6 +7887,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     B1-B3); the limit by the parents' Loans (E3); the limit on every "none" read (pa, tw). Z5-F's per-entry position is not published.
   - Amended by R7-M129 (G1301 C): PQ-10's read limit is superseded. In a view with such a borrow, an Unplaced read carries its parents
     whole, rested, so an access conflicting only through them is `Unsupported_Kd` at the access; elsewhere the read carries its layer.
+  - Superseded in part by R7-M195 (A3a, faf85df2ae): its own-step entries (Z5-R1: a read through a dereference of a `during self` layer or an enclosing Place carrying the owner's own-step entry) go with `Layered` and `Lent`.
 - **R4-M236 Z19 (G396 (4) 2g-5): R26-borrow takes rule W's derivation; a case-decided borrow layer makes a Ref's own atom
   inferred** (Middle, 2026-11-22; the owner's O-496, verbatim 「O-496 a」; stream Z's Z19, PLAN G396 (4); Q-679, D-1128; design
   `middle\notes\z19-design.md` Revision 1 + (A), the repeated review's ACCEPT WITH CONDITIONS)
@@ -8025,6 +7957,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
   - Rejected: the entry added at the read by a Type test (a second copy of the row rule); the mark kept for Moves (a Move's value is
     its Copy's); per-element values (R4-M160, R4-M191, O-230 Q1 (a)); narrowing the prefix rows (option (e)) alone (the Copy's own row
     keeps the cause); a clause for Tuple roots (one form's case).
+  - Superseded in part by R7-M195 (A3a, faf85df2ae): its own-step entry (Z5-R2: a Copy or Move read of a Tuple or fixed-array Place enclosing a `during self` layer) goes.
 - **R4-M239 A derived write's site takes its right side at its own node and evaluates its target's kept operands, enclosing the in-place
   ones; A1 checks an enclosing use's construction** (Middle, 2026-11-23; R7 plan stream Z, Z27 (PLAN G1058, G105 (2)'s remainder,
   G1186), Q-707; Major; design `middle\notes\z27-design.md` Revisions 0, 1 and 1.1 and its review (three reads, the last ACCEPT))
@@ -8151,45 +8084,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     element's Place may also be read punned at another element's raw layer (as past a holder, `ReadPart`); no valid row moved by it
     (PLAN G1361: p3CrossU8Ok, a valid by-value Tuple form, rejected on dev before this unit as after it).
   - Amended by R7-M217 (A4, f68a00a926): the punned arm (`Reach.Punned`) goes.
-- **R4-M244 G1276: a lent position keeps the body Place each step applies to; an owner step past a Deref is that Place's entry**
-  (2026-11-24; the Middle; G1276, Q-753, D-1250; Major, an acceptance mover, class 1; design `middle\notes\g1276-design.md` Revision
-  1a (E-a with N-0) and 1b, review g1276r ACCEPT WITH CONDITIONS; Revision 1c `middle\notes\g1276-rev1c.md` after the implementation
-  review g1276ir's B1, N1 and N2; amends R4-M234's representation and R4-M235's outcomes) SPEC 5.2.1 (3), 5.7 Reading a Field
-  through a dereference, 15.6 Addresses, 15.6 Holders, 15.6.3.
-  - **Representation.** `MirBorrows.Lent` keeps beside each position step the body Place it applies to, decided once when the
-    position is made (`Exact`: a lender's head keeps its Places, each given step takes the rule's) and published as
-    `LentPlace(position, step)`. R4-M234's "`Lent(place)` only" reads `Lent(place)`, `LentRun` and `LentPlace`. Cost: two ints per
-    step copied, as `lentSteps`; one row read per step made; no allocation per read.
-  - **Rule.** Over an exact position the owner step's `LentPlace` is the own-step entry's Place: the position's root for the first
-    step; for a later step its Prefix row from that root where the previous step's Place is the root's and that row is (that Place's
-    projection, the previous step's Kind and Arg), rows being independent of their roots; else the step's Prefix row from the root of
-    the walk that gave it (the position's root in the first segment, else past that walk's Deref). The entry is direct where that
-    Place passes no borrow or raw Deref (R4-M234): in the first two cases, and in the first segment also after a failed test (a
-    ConstIndex step). This one rule replaces R4-M235's three outcomes over a position (`Named`, the tail walk, and an owner in a lender's steps,
-    Unplaced): a layer read whose owner step lies in a lender's steps carries its parents whole through a raw lender or a shared one.
-    Unplaced stays only where no exact position exists and the own steps name no owner (PLAN G1301's classes); PQ-10 at the read in
-    a `tabling` view is unchanged (N-0). The first step's Place is the root itself, the rule's base case (a whole-local lender
-    `d@ref` leaves the first segment empty: ex1, q12, q12w); a later step continues it where its Prefix row does (oh1, oh2: a
-    reference to an owning handle's payload).
-  - **Records (Q13).** `ComparisonLoanConflict_Kd` at the owner's access on invalid programs accepted before: pr1, pr2, pr3, pre,
-    prw, pru; n2's located `Unsupported_Kd` at the read becomes that conflict at `o@move`, and the valid n2v loses its
-    `Unsupported_Kd`. d23 and e1 (a reborrow of a parameter: no exact position) keep theirs. oh1 and oh2 keep dev's
-    `OwnStepDeparture_Kd`. Named moves, the rule's reach past dev's `Named` (which needed the first step's Prefix to be the root's):
-    oh3 (invalid: the payload's Deref past a whole-handle lender) and oha (valid: its lender an address, which carries no Loan) gain
-    the `OwnStepDeparture_Kd` SPEC 5.2.1 (3) requires, q12w's class. A non-direct entry gives no own-step Warning (pr1; PLAN G1277).
-  - **Rejected.** E-b, the parents whole for an Unplaced row with a position through a new row value (one more case of an open family
-    while the owner is knowable); E-c, a projection row naming the owner from the position's root (rows the body never forms); N-b in
-    this unit, the undecided marker (R4-M198's Φ_U) on an Unplaced read's parents: `Layer` makes rows by Type kind, so a read that
-    cannot be a layer keeps its reference's Loan undecided and a later write of the lent root gets `Unsupported_Kd` on valid programs
-    (the review's B1; N2 measured); an open option under PLAN G1301. Each step's walk root (Revision 1b's head): it named an owning
-    handle's payload past the reference's Deref and lost the Warning of oh1 and oh2 (g1276ir's B1). Dev's reach exactly, a second
-    clause chaining only from a first step whose Prefix is the root's: a form-specific split beside the base case, and oh3's and
-    oha's required Warning stays missing.
-  - Amended by R7-M129 (G1301 C): in a `tabling` view an Unplaced read no longer takes PQ-10's limit at the read; it carries its
-    parents whole, rested.
-  - Amended by R7-M183 (G1301 U1): Applied's first step on an open root applies to the Prefix row past its Deref. Of the body Places
-    a position's steps apply to, it keeps the owner step's and its last step's (its frontier), all the rule reads; `LentRun` and
-    `LentPlace` go, and the rule is unchanged.
+- **R4-M244** (2026-11-24; the Middle; G1276, Q-753, D-1250; Major, an acceptance mover, class 1; design `middle\notes\g1276-design.md` Revision 1a (E-a with N-0) and 1b, review g1276r ACCEPT WITH CONDITIONS; Revision 1c `middle\notes\g1276-rev1c.md` after the implementation review g1276ir's B1, N1 and N2; amends R4-M234's representation and R4-M235's outcomes) G1276: a lent position keeps the body Place each step applies to; an owner step past a Deref is that Place's entry: superseded by R7-M195 (A3a, faf85df2ae); full text: 715ff9007.
 - **R4-M245** (2026-11-24; the Middle; G841c, Q-755, D-1253) Rule 4 at a call's result: superseded by R7-M195 (A2, 023f326cf3); O-524 (a) and
   O-528 (a) are superseded by O-609's S2: a raw layer stating no Origin retains nothing, and a call stores nothing through its own
   pointer (S2-h2, S2-h3); full text: 26fe0e0058.
@@ -8430,37 +8325,7 @@ and migration obligations remain in force; no numeric cap changes are authorized
     `MirDropTest.APremisedPartIsJudgedAsItsPremiseMakesIt`). The storage key has no distinguishing row (its mutant passes
     every test): it reads the premise so the check has one order with the gate's Type. Cost: `check` medians, dev 6d926fec09 / head,
     Milestone25 1.948 / 1.888 s, Milestone37 1.894 / 1.925 s (five runs each, alternating); the O2 IR of a called V row is identical.
-- **R4-M252 A5's tier is per entry** (2026-11-28; Middle, A5; Major, records only; PLAN G599 (b), G1301 U2) SPEC 5.5, 5.7, 15.6
-  Holders, 15.6.4, 7.2.3, 23.1.2; supersedes in part R4-M198's set-level limit, R4-M199's set-level clause and R4-M203's limit.
-  - Rule: a MirLoanSets element carries a tier, decided or rested; the decided one dominates, and every set operation matches by
-    element. A read or a retention through an entry rests where the entry rests or where the pointer (the read value; σ(h) past a
-    holder h) holds Φ_M; a receipt rests only where its entry does. An entry that names E keeps its own tier; an entry-less route
-    takes the tier of the step that reached it; OwnPointer's write takes its node's tier. Pun's and PunRead's undecided Φ_E and
-    Φ_W are rested. A gather tags each entry at its own tier. A holder built by a call keeps E's decided Φ_E entry, so a store
-    through a part of it is decided past the pun (SPEC 15.6 Holders, 15.6.4).
-  - Owners: the encoding and the join, MirLoanSets; what rests, the owner of each undecided fact through `MirLoanSets.Rest`
-    (`MirBorrows.Puns.Through`, U2's Layered); propagation, its producers; the verdict, the gather. Through reads the datum
-    "the pointer holds Φ_M" each caller states (a read value's `MirLoanSets.Contains`); Chain and W read σ(h)'s Φ_M by its parts
-    (`MirBorrows.States.Holds`), never forming σ(h).
-  - Kept named limits: limit (a), OwnPointer's write takes its node's tier (keepU, keepB, keepS, G732; closureMixedRests and
-    closurePtrBad, G736 in R4-M199); a read through a punned holder's as-written target rests (G1 (pun part), PLAN G1513); O-205
-    (a)'s undecided write over a Tuple holding a pointer and non-pointers adds Φ_E rested (absDropThenCallRests,
-    absCallThenStoreRests, as absOnTupleCallRests); a call through a Φ_M pointer that may retain a Loan in storage the body does not
-    own rests (chainPastMCallRests, I by 15.6.4); the own-step Warning and Activations' scans.
-  - Moves (Q13, all on I programs): replaced U -> ComparisonLoanConflict_Kd: eDecidedBesideRestedBad, dEscBesideRestedBad,
-    dClosureEscBesideBad, rLaterWriteEscBad, rLaterWriteBad, cutHhFirstBad, cutHolderFirstBad, cutHolderLastBad, cutTwoViasBad,
-    escBesideRestedBad, borrowedTupleRests, storeThenCallBad, eJoinBad, absOtherSourceRests (`(*bq)@move`'s decided entry),
-    walkOrderRests (OwnPointer at its decided node), and the call-built holders' 17 records (14 rows and 3 second records):
-    kLayoutFieldRests, kOptCastRests, kOptMatchRests, optOptCastRests, sharedKOptRests, sharedEnumRests and sharedOptOptRests (each
-    of these three in two theories), hEnumMatch, fieldPunBad, unknownMixedBad, placedUnstatedFirstBad, and the second records of the
-    last three (fieldPunBad's `var spare`, unknownMixedBad's and placedUnstatedFirstBad's `var slot`: the holder's Loan's other end,
-    decided as in viaCarriedMixedBad); added: restBeside (DefaultArgumentBorrow_Kd); moved: restStoreOnly (U ->
-    DefaultArgumentBorrow_Kd at the store). Cost: the slot stays 8 B; Rest runs in every body's setup (`MirBorrows.Solve`'s
-    maybeSet), so its memo, an int per set id, is a cold allocation at the first body, 0 B warm (design.md §4).
-  - Rejected: a third slot part (R4-M160); Π; Φ_U beside the tier; Φ_M resting a decided Φ_E or a receipt (every verdict an
-    as-written receipt gives holds through E in the punned layout); a walk-level rest; OwnPointer's write at the tier of the
-    step that formed its key (it carries G1 into a call's record, the owner's to settle).
-  - Amended by R7-M217 (A4, f68a00a926): the pun producer goes; the tier stays, with R7-M129's Rest, until A3a.
+- **R4-M252** (2026-11-28; Middle, A5; Major, records only; PLAN G599 (b), G1301 U2) A5's tier is per entry: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R4-M253 A declared conformance identity's reference is read at a receiver by R4-M166's order (G1554)** (2026-11-29; Front,
   G1554; `artifacts/units/g1554/design.md` d2-d3, F's rulings G1554-1 to G1554-10) SPEC 8.4.3, 8.6.1, 8.3.2
   - Rule: a refinement-implied identity is registered with its reference in the refined Contract's terms (`contract MyNum:
@@ -33652,6 +33517,7 @@ Closure row of `MirCases.Branch`).
   - Q5 (U1 over dev, numstat): src +623 -239 (net +384); tests +500 -22 (net +478); total +1123 -261 (net +862). Each commit's
     message states its code net.
   - Superseded in part by R7-M217 (A4, f68a00a926): `LentExactly` and `PunRead` go.
+  - Superseded in part by R7-M195 (A3a, faf85df2ae): its own-step and tabling parts and its exact lent positions (`Lent` is deleted whole).
 - **R7-M184 An explicit adaptation selects its operation by the Types' structure and then fits its result against the written target
   (PLAN G1553 commit 3)** (2026-11-30; Front, Binding; design `artifacts\units\f-identorigin\design.md` d3 §2.2, §3.1-§3.3; F's
   G1553-3, G1553-11 item 1, G1553-12 item 1, G1553-14)
@@ -34256,36 +34122,7 @@ Closure row of `MirCases.Branch`).
     callable binds F (SPEC 10.5), so the join's anonymous functions would be fitted at S rather than at their distinct Closure
     Types (3.2.1, 14.9.2 step 4): w1x would be accepted. Also, T is final only after the waiting re-trial, and CP already binds the
     join at T through DecideWaiting's `SetTarget`, R7-M189's one writer.
-- **R7-M129 G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes** (2026-11-28;
-  Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN
-  G599 (b)'s per-entry tier, R4-M252) SPEC 5.7, 15.6 Holders, 15.6 Addresses. Supersedes R4-M235's PQ-10 bullet (and with it R4-M120's
-  PQ-10 bullet and R4-M238's narrowing of it).
-  - Rule: a read whose own-step row is Unplaced (no exact lent position, and its own steps name no owner), in a view with a non-raw
-    Borrow of a layer's or enclosing Place (`tabling`, MirBorrows.Addresses), carries `layer ∪ Rest(Indirect(parents))`: its parents
-    whole, rested (Values' Layered). An access that conflicts only through those entries is the Limit tier's located
-    `Unsupported_Kd` at the access; a conflict decided elsewhere, or by a decided entry of the same set, keeps its record. Outside
-    such a view the read carries its layer alone (unchanged; G1301 D).
-  - Reason: such a read may be any layer the storage it reads through holds (SPEC 5.7), and that storage is what the reference's
-    Loans lend (15.6 Addresses), so its parents' Loans are a superset of what it keeps (15.6 Holders). Dev rejected every such read
-    (PQ-10), so no valid program dev accepts is rejected, and no invalid program is accepted.
-  - Temporary structure: `tabling` and `Owns` (`MirBorrows.Addresses`) gate the arm. Owner: the Middle. Reason: outside `tabling` dev
-    accepts Unplaced reads, valid ones among them (bn2, bn2ht, rcyn), which the arm would put at U without (N-H). Removal: G1301 D
-    ((N-H) on closed candidates), which deletes both. N8 (`producing |= tabling && unplaced > 0`) is deleted: a view with a Loan
-    produces by MirBorrows.Loans, and in one without a Loan nothing can conflict.
-  - Record moves (Q13): V programs U at the read -> accepted (rv1, tw3; a04, d6arr, d7arr, d14, q1, q11, ps1, cy1, lim1, rbcv, nl;
-    the review's vwd, vws2, rbc3v, vst); I programs U at the read -> U at the access (mxe, rbc, rbc2, d14d, rv1d, ps1m, ps1b, pxp, epr,
-    lpx; the review's rbc3, lpr, ist, and rcall at the call `takeU(b@uniq)`, the operation meeting the rested word) or -> dev's decided
-    CLC alone (mxq, nbkt); vws keeps its independent UnsatisfiedOriginRelation_Kd. An update of a layer through no dereference
-    (`unsafe => b.data += 1`), whose U stood at the update by PQ-10's read limit: the rested Loan of the update's borrow, stored back
-    into the layer, meets b's drop, so the U stands at `var b` beside the relation record (superseding R7-O1 H's "A5's own limit at
-    an update", the Middle's (iii), for this form). No decided record is lost.
-  - Cost: one `Rest` (memoized per set) and one Union per Unplaced read; warm 0 B (`UnplacedReadsScaleWithTheDenseTerm`, which bounds
-    the per-read count with a one-Loan `parents` per read: the arm adds exactly 21 work and 16 B per read, and the chain's n Loans give
-    the base's dense term, the dense rows' factor 5; `Rest` over a larger set costs O(|parents|) once per distinct set, the order of
-    `Indirect`'s `Marked` on the exact arm).
-  - Rejected: the arm without the gate before (N-H) (V programs newly U: R4-M244's reason, which still holds outside `tabling`);
-    Rev 2f's kind and call arm in C (`rescope-read.md` §2: the open family); the arm over R4-M198's set-level tier (nbkt's CLC becomes
-    U, Q13 regression 3).
+- **R7-M129** (2026-11-28; Middle, A5; Major, an acceptance mover; the owner's O-547 (a); PLAN G1301; design `artifacts\units\g1301\design-c.md`; after PLAN G599 (b)'s per-entry tier, R4-M252) G1301 C: in a `tabling` view an Unplaced read carries its parents whole, rested; PQ-10's read limit goes: superseded by R7-M195 (A3a, 6782fe476b); full text: 715ff9007.
 - **R7-M194 One predicate for SPEC 10.2's structural part at a fixed expected Type (PLAN G356 it1, R7-P8b)** (2026-12-01; Back;
   Major; an acceptance move with the Middle's A5 consent; the owner's O-575 (a)) SPEC 10.1 steps 5-6, 10.2, 10.3, 7.7.4, 10.4.
   - Decision: `AdmitsAt` (Binding.ArgumentOperations) is the one verdict of whether a candidate's known result is admitted at a
@@ -35107,6 +34944,51 @@ Replace with:
     closes; its "Rejected: PunCall over composed drops" stays as history); R4-M203 and R7-M81 (their Φ_M mentions); R7-M141 (`WritesPast`). R7-M129 keeps every part at A4: it has no pun part, and its
     rule and the tier go at A3a.
   - **Q5.** Commit 2: src +232 -1477 (net -1245); tests +214 -1921 (net -1707); net -2952. Commit 1 (tests): +224.
+- **R7-M218 A3a: a raw pointer carries no Loan and reaches no holder; the reach predicate (b′); the tier goes** (2026-12-03; Middle, A5; the owner's C plan, O-603, with O-614 (a): landed with A4 (R7-M217) in one window; Major, an acceptance mover; Q-1022, D-1596; design `artifacts/units/raw-c/a3a/design.md` with its folds r4, 53, 58 and r5 and `design-r4-delta.md`; M's rulings 13, 23, 49, 53, 54, 58, 60, 64, 67, 68 and 70-82; commits bf11f1f423 (0), 458375a876 (1, tests), faf85df2ae (2), 6782fe476b (3, behavior unchanged) and f8f168c1f8 (4, tests), landed as `claude/m-a3a` 15d0ccd5e2; A5 consent CONSENT, ruling 82) SPEC 5 (S1-h18 to h26), 15.6, 15.6.4 (S2-h5 to h11, h20, h31, h32), 8.11.2, 8.11.3, 16.3.3, 22.2.3, Appendix E (S3-h9 to h14); DIAGNOSTICS Loan problems (S3-h15, h16, h17b).
+  - **Rule.** A raw pointer's value carries no Loan and reaches no holder (S1-h18, S2-h5): a raw Ref's or Storage's value is empty, and `RawAddress`, `Layered`, `Carried` and `PointerOf` go, so a read carries its layer and a Deref goes through its prefix's layer.
+    One reach rule, `ReachesE` (S-2 (b′)): E where a set carries Φ_E, or Φ_N and no direct Loan, at Content, Chain and Refs (so FirstStep and Write); a set naming nothing (null or a raw value) reaches nothing.
+    `WriteTargets` gives a write through a raw Deref no target (S1-h18, S2-h31). Keep's must-null branch goes: it equals the general path under (b′). `PunEntry` reads `loanCount + receiverCount` and no longer tests `OwnStep`.
+  - **Exposure.** The exposure bit means a write A5 reads no store of (an exclusive Loan, a drop's receiver, an Opaque use). `Loans`' rawRefs, `OwnerExposed`, the `Unlend` call and `Loan.OwnStep` go.
+    **The `Exposed(local)` term of `Holding` (`Holders.cs`:144) stays (ruling 80 item 2, ruling 82 item 4).** A mutant without it moved no A5 oracle cell (1,764 rows each side), no twin probe and no guard probe, but moved one row of the 21-class set:
+    `AnOperationKeepingNoOperandUsesItAtItsPoint` loses siblingTwiceV's I record `value == 8`. Its reader: `value` is an `i32` local exposed by `value@uniq` in item; change3's W (it may store amount, item.1's Copy, in `*target`) gives it the uniq Loan on itself, which `value == 9` reads after.
+    Without the term `value` is no holder (its Type holds no Loan) and carries nothing, so the I record goes.
+  - **Φ_N (rulings 60 item 2 and 77 item 3; the two mutants at A3a's commit-2 head).** Calls' call-result union and Flow's two unions into exposed holders are deleted. Mutant 1 (Calls) moved no row; mutant 2 (Flow) moved only noneWrite2 (7:5) and scalarCarry2 (11:5), V false errors by a dead arm,
+    now accepted (named moves); guard2 and guard3 (I) keep 14:5 by a call's W (Deliver, route 1). Φ_N stays for W's delivered targets and route 1, and R4-M186's "Φ_N's contract stays" names only those producers; `AnExposedHoldersStoreCarriesPhiN` is renamed `AHolderACallMayWriteCarriesPhiN`.
+    Supersedes in part ruling 23 O1 (option A) and ruling 13's "only Flow's exposed-holder Φ_N goes". The residue open issue of design §8 for nonewrite2 and scalarcarry2 is not opened: both are accepted.
+  - **A drop's receiver entry is Destructions'.** A Drop of a local, or a Call's by-value destroyed input, gets where the destroyed Place lies in its root's storage as `MirBorrows.Destructions`' own `ReceiverEntry` with its own `receiverOf` table (commit 0, behavior unchanged);
+    `receiverCount` replaces `addressCount`. After A3a `Referring` no longer refuses a local whose raw address was taken (`t@raw`, then `*p = b@ref` in unsafe code). This is an unsafe-only obligation (SPEC 5.2.1 condition 5), not a soundness hole.
+  - **The tier is gone with its last producer (S-1 (a); commit 3, behavior unchanged).** After commit 2 no rested element arises: the tabling Rest went with `Layered`. `MirLoanSets`' TieredElement, Rest, At, the rested memo and the decided-word masks, Reach's ViaDecided and Reached,
+    Candidates' tier, Checks' rested candidate and marker, CheckSets' tiered read keys, Deliver's Rest, MirBorrows' `EscapedDecided` and Reports' Limit-by-rest arm go; `MirOutcome.Limit`'s other producers stay (Effects.cs:143 and :196, Locations.cs:69, MirTypes.Destruction.cs:240, MirTypes.Holding.cs:371, `CallRetention.IsLimit`).
+  - **Deleted whole:** `MirBorrows.Addresses.cs` (plain addresses, own-step rows, the `tabling` gate, the pre-pass) and `MirBorrows.Lent.cs` (lent positions; F4). `RawSlice`'s backing stays untouched.
+  - **Records (Q13).** All V at A3a's text (S1-h18 to h26; S2-h5, h20, h31), FIRST A3a; every record removed is ComparisonLoanConflict_Kd, DefaultArgumentBorrow_Kd or the located `Unsupported_Kd`. The families (rulings 49, 60, 68, 72, 73): P-a (Puns' decided-route rows, the Rests rows and their NoPun twins, o60StoreSite and its twin), P-b (vias, ownRested, cutHolder, tookPerTier, selfStore*), P-c (the body-read rows that kept `kk = 2`), P-d (ePastScalarBad, ePastTupScalarBad, rvPastU8UniqBad), P-e (zPairLayerBad, uNarrowBad, uDispBad, zAddrPairBad, zAddrPairNoneOk, uNarrowTwoBad: both records), P-f (derefBad, dictIndexBad, rr2i, arrClearBad, replaceBad, replaceValueBad, replaceDerefBad, keyParamBad), P-g (truncateGen*, removeAllGen*, removeAllWriteBad (its Explicit mark goes), dictKeyStoreBad, removeAllElemBad's CLC only), P-h (rawVFnBad, rawUniqTFnBad, projRawArgRawFnBad, rvCallableArcBad2, rvFnArcRawBad), P-i (optResultRawBad, closureRawCapBad, mkConcWnBad), P-m (caseOwnValueBad, tKeepsBad), StatedStores (tRecBorrowBad, uRecBad, sRecBad, mMixBad, sAdmitBad, slotAdmBad, genUnBad, tRecPassBad), inlineBad, stop2Bad, kStatedPtrBad (then C1b's), sOriginGen* (comments only), §4.1's 45 + 13 (e1c keeps its UOR), commit 1's e2, f2i01 (base 9:5), f7Closure, e7, x5, bodyWriteUsed, b1b1, b1b2, fnPairSiblingBodyLiveBad, spec-cases `later`, the six `ACallStoresPast…` records and flag 9's Raw rows (readThrough, compared, sliced, adapted; ACycleOfBorrows… cyo, cyw). chainPastMRests, sSeedRestedRests, eJoinRestOnlyRests and o60StoreSite (A4's, R7-M217) are removed here.
+    - Ruling 76's 46 tests in seven groups (A: a stored raw value addressing a holder; B: a raw value carrying a borrow's Loans as parents; C: a DefaultArgumentBorrow_Kd at a write through a raw pointer; D: a write through a raw pointer reaching E; E and F: V with undefined behavior, D14's four rows, AStorageOverARawPointer… read, ADuringSelfLayer… direct and throughRef; G: `unsafe => b.data += 1`, the located `Unsupported_Kd` to accepted),
+      and the relabels I to V: gStatedWrittenBad, bStatedUniqWrittenOk (PLAN G1436's record), parentThroughRaw, exchangeTwoBadX, swapTwoBad, rcLentI (and adv2), tiedUniqRefBad's `y = 5`.
+    - Ruling 77: uniqVia's `inspect(t)` (it rested on h's `s@follow@raw` carrying s's Loan as a raw value's parents; V by S1-h18, S2-h5; uniqVia keeps its I record at `y = 3`) and bothUniq's `y = 3` (I to V, relabelled: the callee's write through w's raw pointer makes t retain nothing, S1-h18; its validity is the programmer's obligation, 5.2.1 condition 3; bothT2 stays I as the family's guard).
+    - Ruling 79's 29 rows (group B; each loses one ComparisonLoanConflict_Kd that rested on a raw value carrying a borrow's Loan; no other record moves; the 24 that become accepted are relabelled I to V, "V by S1-h18 and S2-h5, FIRST A3a"): OriginRowsTest `ARawFitsRowsEndAtRegions` (1; `return r@follow@raw` loses `let n = 1`, still rejected by its UOR);
+      RetentionTest (4: heapRawKept and slotBad of `AHeapBufferHoldsByItsDeclaredFields`; "f30 f0" and "f0 f30" `bad` of `AHandedCallableIsFoundAtTheShallowestDepthItIsMetAt`); TypeIdentityTest (24: hmu, hmuu; hcy2, hcy2o, hc3, hr3, hw, hext, hq4, hq4b, hdc2, hsc; u-bad and u-con (their OwnershipDepthLimit_Kd stays); x1-dep (AnalysisLimit_Kd and OwnershipDepthLimit_Kd stay); ubh (InvalidConstraint_Kd and UnresolvedBinding_Kd stay);
+      x-cy-ret-exp, x-cy-ret-sep, x-hw-exp, x-hext-exp, x-hw-call and the three `-d` rows).
+    - Form preconditions moved, assertions unchanged: `AWarmRunAllocatesNothing`'s record count 8 to 7 (addressed's `y = 2`; S1-h18, S2-h5; the probe warmAddressed confirms), `AWarmChainPastUnownedStorageAllocatesNothing` (inlineBad's record), `ATemplatesWarmRunAllocatesNothing` (keepBoth2's two store records).
+    - Kept (corrected predictions, ruling 76 item 3): removeAllCapBad (I by b's Loan) and abstractShownBad (I by 15.6 Holders, 15.6.6). Named stays: clauseBad, fForkParam (FIRST A3b, ruling 60 item 1; its kept `k = 2` is ST-2's class), laterTwinOk and laterTwinBad (base cells; PLAN G1734), tiedUniqRefBad's "S" (until A3b) and the guard and twin rows of fold r5.
+  - **Guards.** Twins that keep their I record at A3a's head: pATwinBad, pBTwinBad, pCTwinBad, pDTwinBad, pETwinBad, pGTwinBad, pITwinBad, pJTwinBad (pE, pG and pJ keep two records each: pE 9:5 and 10:10, pG 19:5 and 20:13, pJ 10:5 and 11:13), setDerefBad (P-f), byVFnBad (P-h), fForkTwinBad (I, CLC 14:5 `k = 2`) and its V twin fForkTwinOk;
+    Φ_N's guards are guard2 and guard3 (I, 14:5).
+    - Restored in commit 4 (ruling 80 item 1; labels from SPEC before the runs): ubh-ref (TypeIdentityTest CycleReviewRows, I: fb takes w itself, a `ref/i32`, used below `y = 5`; fbBad's body is judged beside MidBad's records (15.6.2, 23.1.2): CLC + InvalidConstraint_Kd + UnresolvedBinding_Kd on A4's base and A3a's head);
+      u-con-ref (CycleRows, I: the same with fu; the CLC is independent of fu's whole-contract Limit (Q13's guard): CLC + OwnershipDepthLimit_Kd on both); the handed-callable walk's depth (RetentionTest): a row with `f30` alone keeps `OwnershipDepthLimit_Kd useH(…)` (G408B-17), so a walk that left f0's CB at f30's depth would give "f30 f0" that record.
+      No CLC twin exists there: with a `ref/i32` input and `(ref/i32) -> T` both orders are accepted (labelled V: the callable's signature retains nothing of its input in an abstract T).
+    - **Lost guard: the G881b h* rows and the exposure rows' `-d` twins.** A safe argument reaches an abstract T only where a premise or a handed callable's signature retains it there (15.6.4); no handed signature in these rows can retain a `ref/i32` input in T (probe hcy2-ref: accepted, labelled V). So no I twin depends on the cycle's supply; the raw argument was the only carrier, and A3a removes it.
+  - **A5 consent C1 (ruling 81 item 2, met in ruling 82 item 3).** The 6 Tied rows and n08i and n08v agree with their labels; tiedUniqRefBad's "S" stays (CLC 99:27, s's end, borrow 104:13 `s.opn()`, loan 106:5 `r.setQ(…)`, ST-2). n05i (labelled I at `y = 2`) is rejected only by UnsatisfiedOriginRelation_Kd 11:17: its `y = 2` CLC was the raw path's and goes, and its `qs@follow = y@ref` cannot hold, so the twin cannot show the labelled record.
+    It is a defective consent twin, not a cell: no I program is accepted and no V program is newly rejected.
+  - **Tests removed with their subject (ruling 71 item 3).** MirBorrowsTest.Lent's `AReadThroughADereferenceIsPlacedByItsLender` (25 rows), `ACycleOfBorrowsThroughAPayloadKeepsEachMembersOwnLenders`, `AWarmRunOverForkedKeysAllocatesNothing` (Allocation; its measured path, Lent, is deleted) and the LentPositions helpers; Raw's `TheViewsAfterManyAddressesReportWhatTheyReportAlone` (the address tables' emptying) and `AViewWithNothingToAddressIsNotWalked` (the address pre-pass's walk);
+    Puns' duplicates (34 accepted rows and their forms; one row per family stays: eDecidedBesideRestedBad, selfStoreEscBad, uHandleBytesBodyBad); MirLoanSetsTest's `TheDecidedTierWins`, `RestAndAtTakeTheEntrysTier`, `AnElementAt2To30IsAnInternalInvariant`, `AWarmRestAllocatesNothing` (Allocation; its measured path, the Rest memo, is deleted) and the helpers `Tiered` and `Decided`
+    (`RemovalMatchesByElement` is rewritten without Rest). Renamed with their restated subject: ARawPointerCarriesNoHolderItAddresses, ADuringSelfLayerKeepsItsOwnLoanOnly, ACycleOfBorrowsThroughAPayloadReadsARawLayerThatCarriesNoLoan, AStorageOverARawPointerKeepsNoLoan, ARawStoreAtALeadingFieldReachesNoHolder, AHolderACallMayWriteCarriesPhiN.
+  - **For ST-2, A3b and C1b.** (1) tiedUniqRefBad's "S" record (`MirBorrowsTest.Guard`, ATiedAbstractValue…) is V at A3a's text (S2-h20, h31) and stays until A3b: a raw value read through a parameter (`rr@follow`) still reaches E; ST-2's STATUS limit gains its E clause. Its subject (head CLI probe tiedUniqRefBad): ComparisonLoanConflict_Kd at 11:27, parameter s's end; borrow 16:13 (`s` in `s.opn()`); loan note 18:5 (`r.setQ(w@raw@raw/u8)`, the value retaining the conflicting loan).
+    (2) `AWarmRunAllocatesNothing`'s selfRead keeps `y = 2` at the head (probe warmSelfRead: 15:5, loan note 16:9 `p == null`): p, a Copy of b's `during self` layer, carries b's state; V by S1-h26 and S2-h13, the class of ra2f and ra3f (FIRST A3b); ST-2 names it.
+    (3) For C1b-2's move table (raw-Origin writers, ruling 76 item 4): programs that A3a accepts and that write a raw layer's Origin other than the owning mark, I by C1b's formation record (S1-h33): gStatedWrittenBad, gStatedReadOk, bStatedUniqWrittenOk (HiddenWritable, stops-c2's reading); the `raw/… during a` members stops-c2 names (ViewA07's and putT11i's `p`, gT04i's Type argument, the D14 View row if `View.at` states `source`); kStatedPtrBad and sOriginGen* (rulings 72, 73); on top of p-1475's four.
+    Candidates not yet read against S1-h33 (F's C1b-2 table decides): the StatedStores `*Bad` rows, AStoreThroughARawLayerReadsItsOriginsBorrows' moved rows, hidStatedUseBad and r3StatedSubUseBad.
+  - **Open issue.** PLAN G1734: laterTwinOk is V, and its four records come from a raw-free defect (A5 keeps a by-value input of an abstract callee past the call although the instantiated `uniq` reference's cleanup observes and stores nothing, 15.6.4). PLAN G598 (must-null) closes: Keep's branch went in commit 2. PLAN G1436 closes with the stated layer's lent position. PLAN G802 is restated as a receiver entry.
+    PLAN G264's open point loses removeAllWriteBad (valid and accepted from A3a).
+  - **Supersedes:** R4-M120 (A5's raw addresses); R4-M252 (the per-entry tier) and the rest-tier parts of R4-M198 and R4-M199 (Limit by rest); R7-M129 (`tabling`'s rested parents); the own-step parts of R4-M234, R4-M235, R4-M238, R4-M244 and R7-M183, with R4-M234 and R4-M244 whole (Lent is deleted whole); G1276's and G1301's own-step and tabling parts.
+    R4-M183 (O-60) in its raw part: E where S carries Φ_E, or Φ_N and no direct Loan; a set naming neither reaches nothing. R4-M186: its must-null part closes (Keep's branch). R4-M70 keeps the Opaque exposure.
+  - **Q5.** Commit 0: src +39 -6 (net +33). Commit 1: tests +312 -1 (net +311). Commit 2: src +141 -1283 (net -1142); tests +486 -1293 (net -807). Commit 3: src +295 -516 (net -221); tests +19 -92 (net -73). Commit 4: tests +78 -57 (net +21).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
