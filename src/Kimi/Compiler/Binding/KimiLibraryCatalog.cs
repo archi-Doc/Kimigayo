@@ -53,7 +53,7 @@ internal static partial class KimiLibraryCatalog
         PublishedRow? Row = null,
         KimiDeclarationId? Implementation = null);
 
-    // An entry's yes-or-no facts, one column (DECISIONS BU-<n>; CR-R2: a constructor keeps its optional and `bool` limits). ManagedRepresentation:
+    // An entry's yes-or-no facts, one column (DECISIONS BU-305; CR-R2: a constructor keeps its optional and `bool` limits). ManagedRepresentation:
     // a Type whose representation the compiler manages (SPEC 22.1, ManagesRepresentation). Form: a bodyless function whose call the MIR
     // builder writes as a form, never as a call (IMPL 21.3.4, DispositionKind.Form). X86 (SPEC 22.1): a member of the group `Kimi.X86`,
     // declared only where `arch == "x86_64"` holds, so absent from another target's library.
