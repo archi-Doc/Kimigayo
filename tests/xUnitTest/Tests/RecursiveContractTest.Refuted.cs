@@ -592,6 +592,12 @@ public sealed partial class RecursiveContractTest
     [InlineData("ps-lib-mix-grow", "contract D\n    associate P is Iterator\n    associate Next is D\n    Self.(D).P is Owned\n    Self.(D).P.(Iterator).Item is Option<(Slice<i32>{k}, Self.(D).Next.(D).P.(LendingIterator).LentItem(k.source))>\n", "Unsupported_Kd: contract D")]
     [InlineData("ps-match", "contract PathMatch\n    associate Next is PathMatch\n    associate Alt is PathMatch\n    associate Up\n    Self.(PathMatch).Up is Self.(PathMatch).Next.(PathMatch).Up\n    Self.(PathMatch).Alt.(PathMatch).Up is Option<Self.(PathMatch).Up>\n", "Unsupported_Kd: contract PathMatch")]
     [InlineData("ps-at", "contract E\n    associate Next is E\n    associate Up\ncontract D\n    associate P is E\n    Self.(D).P.(E).Up is Option<Self.(D).P.(E).Next.(E).Up>\n", "Unsupported_Kd: contract D")]
+    // d3-dec-next, V (SPEC 8.2.3 Decomposition, 8.3.3; K2 writes its own clauses, no identity is inherited): in K2's scope B is Option<Next.B>;
+    // Next is a Base, so Next.B is Option<Next.Next.B>, and Next.Next is a Root only, so Next.Next.B stays abstract and every expansion is
+    // finite (Base alone too). A valid program at the located Unsupported_Kd, the support boundary of G563-10 item 2 and G563-11 item 2: a
+    // Decomposition through a Contract premise on a projection whose Contract states the clauses (T(G)'s pairs of Base's clauses supplied at
+    // Self.Next leave K2's set undecided). PLAN G563's next step (b), the Decomposition over the supplier's own supply, accepts it.
+    [InlineData("d3-dec-next", "contract Root\n    associate Next is Root\n    associate W\n    associate B\ncontract Base: Root\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\ncontract K2: Root\n    Self.(Root).Next is Base\n    Self.(Root).W is Option<Self.(Root).B>\n    Self.(Root).W is Option<Option<Self.(Root).Next.(Root).B>>\n", "Unsupported_Kd: contract K2: Root")]
     // Pinned at their current cell, not SPEC's (G563-9 item 2; PLAN's class 1 row naming both twins, fixed by G563's d4): an ancestor's
     // clause that closes a growing cycle only in its refiner's view stays accepted (I: in K's view Next is a K, so X is Option<Next.Next.Y>;
     // SPEC 8.3.3 makes it InvalidConstraint_Kd at K only). A refiner reads only its direct facts; the ancestor's passes are its own view's.
