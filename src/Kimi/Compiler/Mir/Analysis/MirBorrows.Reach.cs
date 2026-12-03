@@ -563,7 +563,7 @@ internal sealed partial class MirBorrows
 
     // W's designation judge (SPEC 5.2, 4.1): whether a Type designates a Place of Type `place`, the Place's own Type. Only a safe Loan
     // reaches W (raw C A3b: no raw layer carries a Loan), and its Place always has its layer's Type.
-    private bool Designates(BoundType place, BoundType type) => types.SameStructure(place, type);
+    private bool Designates(BoundType place, BoundType type) => types.SameStructuralPart(place, type);
 
     // A holder read on at a reading key, once per walk (nodeSeen), by the way that reached it (`via`); its read-on is the key's (ReadAt),
     // not the declared step's, unless the key keeps the declared step (PunKey.Declared).

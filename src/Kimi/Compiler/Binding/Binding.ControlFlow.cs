@@ -84,8 +84,8 @@ public sealed partial class Binding
         // SPEC 14.9.2 step 2 (PLAN G758, G443's part for sources that differ in Origins alone): their common Type meets the Origins at
         // covariant positions, a pair layer's slot included, and joins differing raw Origins unstated (CommonOriginType). This does not
         // search common bases or change variance. The failure (R7-P7b-2 STOP 8 §1) is Shape exactly where a source's structural part
-        // differs from the first source's (SPEC 15.6.1, SameStructure, symmetric, so independent of order), judged from the first failing
-        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructure holds being Position.
+        // differs from the first source's (SPEC 15.6.1, SameStructuralPart, symmetric, so independent of order), judged from the first failing
+        // pair on; otherwise the first failing pair's kind, a CommonOriginType Shape on a pair SameStructuralPart holds being Position.
         BoundType? first = null, common = null;
         for (var i = 0; i < types.Count; i++)
         {
@@ -111,7 +111,7 @@ public sealed partial class Binding
                 failure = pair.Kind == ComparisonFailureKind.Shape ? ComparisonFailureKind.Position : pair.Kind;
             }
 
-            if (!this.SameStructure(first, type))
+            if (!this.SameStructuralPart(first, type))
             {
                 failure = ComparisonFailureKind.Shape;
                 break;

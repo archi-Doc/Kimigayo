@@ -14,6 +14,6 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // SPEC 23.1.2 (PLAN G739): whether an Origin position of the recording fit being walked held by resting (FitOrigin), cleared at the
-    // fit's entry (FitsTypeAt, CheckTypeUseCore); a recording fit that held so forms its rows (FitsValueAt: CheckTypeUse).
+    // fit's entry (FitsTypeAt, CheckTypeUseWalk); a recording fit that held so forms its rows (FitsValueAt: CheckTypeUse).
     private bool fitRested;
 }
