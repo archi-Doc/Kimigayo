@@ -450,11 +450,10 @@ public sealed partial class Binding
             }
 
             var holds = true;
-            if (outer == OuterOriginFit.Relation && !structural &&
-                (!this.OriginFits(longer, shorter, instance, condition) || (invariant && !this.OriginFits(shorter, longer, instance, condition))))
+            if (outer == OuterOriginFit.Relation && !structural && !this.PositionFits(longer, shorter, invariant, instance, condition, out var outerFailed))
             {
                 holds = false;
-                if (!this.Keep(this.OriginFailure(longer, shorter, invariant, instance), instance))
+                if (!this.Keep(outerFailed, instance))
                 {
                     return false;
                 }
@@ -472,12 +471,10 @@ public sealed partial class Binding
 
                 var variance = this.owner.OriginArgumentVariance(actual, i, this.binding);
                 var both = invariant || variance is OriginVariance.Invariant or OriginVariance.Unused;
-                if (both ? !this.OriginFits(a, b, instance) || !this.OriginFits(b, a, instance) :
-                    variance == OriginVariance.Covariant ? !this.OriginFits(a, b, instance) : !this.OriginFits(b, a, instance))
+                var (x, y) = variance == OriginVariance.Contravariant && !both ? (b, a) : (a, b);
+                if (!this.PositionFits(x, y, both, instance, 0, out var failed))
                 {
                     holds = false;
-                    var failed = variance == OriginVariance.Contravariant && !both ? this.OriginFailure(b, a, false, instance)
-                        : this.OriginFailure(a, b, both, instance);
                     if (!this.Keep(failed, instance))
                     {
                         return false;
@@ -536,12 +533,21 @@ public sealed partial class Binding
         private readonly bool Discharged(BoundType actual, BoundType expected)
             => ReferenceEquals(actual, expected) && (this.part != OriginPart.Contract || !actual.CarriesOrigin);
 
-        // An Origin position's failure: a member's inside a Callable comparison, a plain position outside every one. A member's that the
-        // relation judge does not refute or leave Unknown from the premises alone (it holds, or is Unrepresentable, only through an
-        // inferred or body-local region) is the located limit, except in a whole-contract comparison (Contract), which no region decides
-        // but a `let` region the comparison reads as the region (ComparedRegionLimit, O-400 (b)).
-        private readonly ComparisonFailure OriginFailure(BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance)
+        // SPEC 3.8, 15.3.5: one Origin position, `longer` outlives `shorter`, both ways where `equality` (the backward direction is fitted
+        // once the forward one holds), and the walk's one classification of its failure: a member's inside a Callable comparison, a plain
+        // position outside every one. A member's that the relation judge does not refute or leave Unknown from the premises alone (it
+        // holds, or is Unrepresentable, only through an inferred or body-local region) is the located limit, except in a whole-contract
+        // comparison (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit,
+        // O-400 (b)).
+        private readonly bool PositionFits(
+            BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, ulong condition, out ComparisonFailure failure)
         {
+            if (this.OriginFits(longer, shorter, instance, condition) && (!equality || this.OriginFits(shorter, longer, instance, condition)))
+            {
+                failure = default;
+                return true;
+            }
+
             var kind = instance.Expected is null ? ComparisonFailureKind.Position : ComparisonFailureKind.Origin;
             var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
             if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at &&
@@ -551,7 +557,8 @@ public sealed partial class Binding
                 kind = ComparisonFailureKind.Limit;
             }
 
-            return new(kind, longer, shorter, equality, instance);
+            failure = new(kind, longer, shorter, equality, instance);
+            return false;
         }
 
         private bool Fail(in ComparisonFailure failure)
