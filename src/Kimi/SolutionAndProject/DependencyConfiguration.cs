@@ -138,7 +138,7 @@ internal static class DependencyConfiguration
     // Each check below is independent of the others.
     private static void Collect(ProjectFile file, ref List<string>? failures)
     {
-        if (file.KotonohaArray is { Length: > 0 })
+        if (file.KotonohaArray.Length > 0)
         {
             (failures ??= []).Add(
                 "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.");
