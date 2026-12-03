@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 // Input: a declaration's stored shape (AdtDef.Types) with its Binding states; the Owned leaves (TryLeafCapability); the summaries of the
 // declarations its storage names; ContractType's answer and hops, each with the step it resolved, for a mapped projection whose base is
 // not abstract; D's premises' owner reading of an abstract argument (IsAbstractBinding: the premise supply, the capability judge's leaf
-// answer, DECISIONS R7-M<m>).
+// answer, DECISIONS R7-M224).
 // Output: Summary; SummaryCapability, Owned of D<A, o>, which rests on StorageFormation, the formation of the constrained instances D's
 // storage writes and names, judged once per declaration in its formals (InstanceFormation); the sites a settled proof needed, which
 // Binding.Check publishes (FailNeededSites, PublishSites).
@@ -49,7 +49,7 @@ public sealed partial class Binding
     // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
     // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
     // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
-    // no abstract Type and maps to D's target. Owned's option-2 site reads it; Transferable's (2b-4) reads the same member.
+    // no abstract Type and maps to D's target. Owned's option-2 site reads it.
     private bool OuterSemanticsUnknown(BoundType argument) => argument.IsAbstractType && this.IsAbstractBinding(argument);
 
     // Owned of D<A, o> (SPEC 15.2.3): Error absorbs, then Refuted, then a site (L), then Unknown. An Error rests on the stored Type that

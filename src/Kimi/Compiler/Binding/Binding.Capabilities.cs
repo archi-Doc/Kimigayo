@@ -324,7 +324,7 @@ public sealed partial class Binding
             return this.WithClassPremises(leaf, type, intrinsic, scope);
         }
 
-        // SPEC 8.2.3, 8.7.3 Proof, 8.3.2 (DECISIONS R7-M<m>): an abstract Type (a Type parameter, a pair target, a Contract's Self, an
+        // SPEC 8.2.3, 8.7.3 Proof, 8.3.2 (DECISIONS R7-M224): an abstract Type (a Type parameter, a pair target, a Contract's Self, an
         // unresolved projection) has no structure of its own: its only evidence is a premise or its refinement (PremiseRefines), a leaf of
         // the judgment graph (BU-199), so its request forms no work and a reader inside an evaluation (a component summary) reads its final
         // verdict. It answers in the request's own frame, which settles a limit the premises rest on as a work's request does, and keeps
