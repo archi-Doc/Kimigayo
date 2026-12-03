@@ -172,7 +172,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal([SourceIdentity.FromPath(project), SourceIdentity.FromPath(z)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
     }
 
-    // SPEC 23.1.2, 23.2.2, IMPL 20.1 (DECISIONS R9-M27, R9-M<n>): in a graph (a Test-mode unit) the resolution keeps each source's read,
+    // SPEC 23.1.2, 23.2.2, IMPL 20.1 (DECISIONS R9-M27, R9-M33): in a graph (a Test-mode unit) the resolution keeps each source's read,
     // and the front end checks the module's names before it establishes any read, as outside a graph: a name not in NFC beside an
     // unreadable z.kimi gives both records, a name in NFC beside it z.kimi's read record alone, and an unreadable name that is not
     // well-formed only its name's record, which never echoes it. Fail-before: each row was one ProjectPreparationFailed_Kd at the
@@ -576,7 +576,7 @@ public sealed partial class CheckServiceTest : IDisposable
     }
 
     // SPEC 23.1.2, 23.2.2: each failed read is its own record at its input, in a product check and in a graph (a Test-mode unit, whose
-    // resolution reads the sources; DECISIONS R9-M<n>). Fail-before: the Test row was one ProjectPreparationFailed_Kd at the project
+    // resolution reads the sources; DECISIONS R9-M33). Fail-before: the Test row was one ProjectPreparationFailed_Kd at the project
     // file, the first read's note.
     [Theory]
     [InlineData(CheckMode.Product)]
@@ -606,7 +606,7 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(this.Run(project, mode).Accepted);
     }
 
-    // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M<n>): a dependency's unreadable source leaves the graph resolved under a lock written while it
+    // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M33): a dependency's unreadable source leaves the graph resolved under a lock written while it
     // was readable, and the check reports it at its own path beside the root's records (main.kimi's syntax error). Fail-before: one
     // ProjectPreparationFailed_Kd at App.kimiproj, the read's note, and no syntax record.
     [Fact]

@@ -184,7 +184,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.DoesNotContain((await client.PublishAsync(path)).EnumerateArray(), x => x.GetProperty("severity").GetInt32() == 1);
     }
 
-    // SPEC 23.4 (DECISIONS R9-M<n>): a desynchronized open document is DocumentDesynchronized_Kd at the document until it is
+    // SPEC 23.4 (DECISIONS R9-M33): a desynchronized open document is DocumentDesynchronized_Kd at the document until it is
     // resynchronized, in a graph too (a unit with a dependency, whose lock was written while the document was in sync). Fail-before:
     // the dependency row's read was a ProjectPreparationFailed_Kd note at App.kimiproj, so main.kimi was sent no list.
     [Theory]

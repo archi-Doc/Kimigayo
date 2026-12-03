@@ -122,7 +122,7 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("ConflictingInput", Failure(Resolve(root).Product).Code);
     }
 
-    // SPEC 18.4.2 (DECISIONS R9-M<n>): two inputs of one release have one content. With no decided difference (configuration, listing,
+    // SPEC 18.4.2 (DECISIONS R9-M33): two inputs of one release have one content. With no decided difference (configuration, listing,
     // or the bytes of a pair both read), a pair holding a failed read leaves the comparison undecided: a failure naming the project
     // files, never the source. A decided difference at a later pair is the conflict. Fail-before: each row was B's load failure
     // (InvalidProjectInput), its note naming B's main.kimi.
@@ -247,7 +247,7 @@ public sealed class DependencyResolutionTest : IDisposable
         Assert.Equal("ProductUnresolved", Failure(result.Test).Code);
     }
 
-    // SPEC 23.1.2 (DECISIONS R9-M<n>): a node whose source cannot be read is still created, so its references are walked and their
+    // SPEC 23.1.2 (DECISIONS R9-M33): a node whose source cannot be read is still created, so its references are walked and their
     // failures reported. Fail-before: Leaf's load failed at its source and its reference to App was never walked (InvalidProjectInput).
     [Fact]
     public void AnUnreadSourceDoesNotStopItsNodesReferences()
@@ -296,7 +296,7 @@ public sealed class DependencyResolutionTest : IDisposable
     }
 
     // SPEC 23.1.2 (PLAN G1010): a dependency's project file read is that input's failure, never the compiler's fault; a source read's
-    // failure is carried in its node (DECISIONS R9-M<n>).
+    // failure is carried in its node (DECISIONS R9-M33).
     [Fact]
     public void ADependencysProjectFileReadIsItsInputFailure()
     {
@@ -308,7 +308,7 @@ public sealed class DependencyResolutionTest : IDisposable
         }
     }
 
-    // SPEC 23.2.1, IMPL 20.5 (DECISIONS R9-M<n>; the owner's O-635 (A)): a source read is a check's input, not resolution's, so a
+    // SPEC 23.2.1, IMPL 20.5 (DECISIONS R9-M33; the owner's O-635 (A)): a source read is a check's input, not resolution's, so a
     // dependency's unreadable source leaves its partition resolved, product or test, and restore's verdict (the product) holds; the
     // node carries the read's failure in place of content, which the check reports at its path
     // (CheckServiceTest.ADependencysUnreadableSourceIsReportedAtItsPath). Fail-before: the partition holding Leaf was unresolved

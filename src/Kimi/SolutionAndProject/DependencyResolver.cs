@@ -73,7 +73,7 @@ internal sealed class DependencyResolver
 
     // SPEC 18.4.2: one release has one content. A difference in its configuration, its listing or the bytes of a pair both inputs read
     // decides it (false); with none, a pair holding a failed read leaves it undecided: false, with unread the first input whose read
-    // failed (DECISIONS R9-M<n>).
+    // failed (DECISIONS R9-M33).
     private static bool SameInput(DependencyInput a, DependencyInput b, string languageVersion, out DependencyInput? unread)
     {
         unread = null;
@@ -379,7 +379,7 @@ internal sealed class DependencyResolver
 
     // Loads one project; each failure of its path, project file, configuration or listing is recorded and the node is not created (its
     // children depend on it). Each product source's read, its content or its failure, is kept in its DependencySource and the node is
-    // created; the front end establishes it (DECISIONS R9-M<n>). A failed load is remembered, so a project that several references
+    // created; the front end establishes it (DECISIONS R9-M33). A failed load is remembered, so a project that several references
     // reach is reported once (SPEC 23.1.2). Only the load's own calls are classified, each where it reads (SPEC 23.2.3, PLAN G1010): the
     // path's naming and each read (CheckInputSource.IsReadFailure), and the configuration's parse and rules (ProjectFile.Load's one
     // type); any other exception is the compiler's and ends the project's own result. A project's root is its loaded configuration
