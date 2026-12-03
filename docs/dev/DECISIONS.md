@@ -11868,27 +11868,7 @@ its close)
   - Amended by R7-M94 (R7-C8 C6a-2, 2026-11-24): the capability proof's growth guard is deleted; the component summary's re-entry
     test is the one growth guard reading `Height`.
 
-- **BU-72 Binding publishes the Type identity a member or element access was resolved through, `HirTables.IdentityPremise`**
-  (2026-10-31; temporary; unit bu94; the owner, verbatim 「(a) 今行う」, on "BU publishes the identity-premise fact before C3, and R5 does
-  the interim G168b now")
-  - Fact: on a `MemberAccessKoto` (a Field, a Tuple element, any member) or an `IndexKoto` whose receiver's Type, through its
-    Semantics layers, is a Type parameter P that the scope's identity premises make a complete Type U (SPEC 8.2.3, a chain `T is U`,
-    `U is Pair` included), the node's plan row (`Second`, unused on these classes) holds the interned `BoundConstraint` `P is U`:
-    TypeIdentity, Subject P, RequiredType U, the Type Binding resolved the access on. Null otherwise: no premise, a non-identity
-    premise (a Contract, `T is Pick`), or a parameter nested in the receiver's Type (`xs: ref/Array<T>` with `T is Pair`: `xs[i]` is
-    resolved on `Pair` through `xs`'s substitution, so neither `xs[i]` nor `xs[i].a` has the fact).
-  - Writer: `Binding.PublishIdentityPremise`, called once where `BindAndAdaptNode` substitutes the receiver's Type (no second walk;
-    the receiver may be parenthesized). The index pass clears it (`Binding.ClearIdentityPremise`), so each pass, a warm rebind
-    included, publishes it again. The constraint is interned in the compilation's table: a direct premise's own object, or for a
-    chain (`T is U`, `U is Pair`) a new derived `T is Pair`, made at the first pass and retained across passes; warm Bind 0 B.
-  - Reader: R5's G168b MIR-builder guard. Where a projection's receiver Place has a Type parameter P through its Layers, it reads
-    `HirTables.IdentityPremise(node)`, requires Subject == P and checks the projected shape on RequiredType against the node's Meaning
-    (an Array's or fixed array's element, the Tuple element at the node's Folded position, a stored Field of the node's symbol) before
-    its located `Unsupported_Kd`; it never infers the identity from a Type mismatch.
-  - Reason: the premises sit in Binding's internal `ConstraintEnvironment`, availability is the private `AvailableConstraintFact`,
-    and Meaning carries only the substitution's result. The access's existing plan row carries the fact; no table.
-  - Removal: when G170's identity query lands, when TyCtxt answers the identical Type under premises and the projection gets its
-    Type; the writer, its reset, the reader and this entry go. Each is `[Transitional("R4")]`, G170's stage (its R4-exit row).
+- **BU-72** (2026-10-31) Binding's identity-premise plan-row fact `HirTables.IdentityPremise`: superseded by R7-M157 (2026-11-29), its writer, reset and reader deleted at 654865d775; full text: 63191a79cf.
 - **BU-73 A callable's fixed signature Origins are Owned parts; an erasure judges its environment; one atom walk with a binder class**
   (2026-11-02; PLAN G353, unit bu100; the owner, 2026-10-31, verbatim 「G353 の設計 今すぐ設計だけ始める で決定します」 and 「G353：サポートの縮小を認める」) SPEC 15.2.3,
   7.7.4, 8.10, 11.6, 15.3.4, 15.8.2.
