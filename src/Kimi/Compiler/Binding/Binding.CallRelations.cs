@@ -254,7 +254,7 @@ public sealed partial class Binding
         var pattern = operation.ParameterIndex >= 0 && operation.ParameterIndex < selected.Parameters.Count ? this.ParameterOf(signature, operation.ParameterIndex) : null;
         var context = new CallFit(selected, signature, operations, argumentCount, at, parameter);
 
-        // SPEC 15.6.1 (DECISIONS R7-M<r4>): the fit is walked once, comparing no Origin binding (Everywhere), and its rows are read from
+        // SPEC 15.6.1 (DECISIONS R7-M236): the fit is walked once, comparing no Origin binding (Everywhere), and its rows are read from
         // the walk's parts and positions (FormCallFitRows). A call's fit is judged at the call, in no comparison; it places the argument,
         // so it forms its raw fits (rawFits). The selected input's structural fit held at applicability (FitsStructuralPartAt: a Never
         // argument by SPEC 3.8's root rule, NeverFits, which relates nothing), so a failure here (a Shape end or FitOuterOrigins'
