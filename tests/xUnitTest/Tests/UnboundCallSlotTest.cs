@@ -86,13 +86,15 @@ public class UnboundCallSlotTest(ITestOutputHelper output)
         Assert.Equal((nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + missing)"), (diagnostics[0].Code, Text(source, diagnostics[0].Span)));
         Assert.Equal((nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing"), (diagnostics[1].Code, Text(source, diagnostics[1].Span)));
 
-        // SPEC 10.1, 10.5.4 (F's ruling 90, which revises ruling 49 (a)): where S leaves the parameter Type open, the anonymous function of
-        // the unselected call stays unbound, `n` resting on the call's record: a Type published on the argument would be read by a later
-        // attempt of the call. So `missing` is not reported here (an open issue: a body's independent failure under an unselected call).
+        // SPEC 10.1, 10.5.4, 23.1.2 (F's ruling 90, which revises ruling 49 (a); PLAN R1e, F's R1E-6): where S leaves the parameter Type
+        // open, the anonymous function of the unselected call stays unbound, `n` resting on the call's record: a Type published on the
+        // argument would be read by a later attempt of the call. Its body is still checked, publishing nothing (PLAN R1e), so `missing`,
+        // unresolved whatever `n`'s Type is, is reported beside the call's record.
         var open = "func run<T, F>(action: ref/F) -> i32\n    F is Callable<(T) -> i32>\n    return 7\npublic func main() -> ()\n    let r = run(func (n) => n + missing)\n";
         var openDiagnostics = DiagnosticCorpus.Check(open).Diagnostics;
-        var openError = Assert.Single(openDiagnostics);
-        Assert.Equal((nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + missing)"), (openError.Code, Text(open, openError.Span)));
+        Assert.Equal(2, openDiagnostics.Length);
+        Assert.Equal((nameof(DiagnosticCode.UnboundTypeArgument_Kd), "run(func (n) => n + missing)"), (openDiagnostics[0].Code, Text(open, openDiagnostics[0].Span)));
+        Assert.Equal((nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing"), (openDiagnostics[1].Code, Text(open, openDiagnostics[1].Span)));
     }
 
     // SPEC 14.9.2, 23.1.2: the open result is inferred from the body's own sources, so their conflict (the value i32 and a returned bool)
