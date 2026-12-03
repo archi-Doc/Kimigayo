@@ -327,9 +327,8 @@ public sealed partial class Binding
     // BU-127): Owned over it is Unknown, never Refuted (8.3.1), so step 5 leaves the candidate applicable (10.1). A region a later write or
     // call can bound (an invariant or contravariant position), or one with a recorded upper bound, waits for the body (PLAN G1030).
     // OccurrenceVariance begins a `visitedParts` query on RegionBounded's path, which may run inside another `visitedParts` walk (CarryPart,
-    // the existence walks HasLocalRegion and HasRegionBounds): a nested query only evicts the outer query's entries, which the outer walk
-    // recomputes (Binding.TypeMemo's invariant), and every walk of that table is an existence walk or one whose revisit repeats what it
-    // adds, so the nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
+    // the existence walks HasLocalRegion and HasRegionBounds): a nested query has its own frame (Binding.TypeMemo's invariant), so the
+    // nesting changes no answer; no memo (the window's RP8 Bind reading decides whether one is needed).
     private bool CallRegionComplete(BoundOrigin region)
         => IsCallRegion(region) && region.Binder is { BoundType: { } result } && !this.HasRecordedBound(region) &&
             this.OccurrenceVariance(result, region, null, this) == OriginVariance.Covariant;

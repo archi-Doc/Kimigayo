@@ -511,9 +511,9 @@ public partial class KimiLibraryShapeTest
         // Compilation-wide roots and the source text: never listed (the library's nodes print through R8-M32's printer).
         private static readonly HashSet<Type> Roots = [typeof(Compilation), typeof(Kotonoha), typeof(CodeContext), typeof(SyntaxTable), typeof(HirTables)];
 
-        // Per-query answer tables (Binding.TypeMemo, DECISIONS BU-19): an entry is read only by the query that wrote it, and the next query
-        // begun evicts it, so after a pass no entry is a fact; never listed.
-        private static readonly Type PerQuery = typeof(Binding).GetNestedType("TypeMemo`2", BindingFlags.NonPublic)!;
+        // Per-query answer tables (Binding.TypeMemo and its fallback form EvictingTypeMemo, DECISIONS BU-19, BU-285): an entry is read only
+        // by the query that wrote it, so after a pass no entry is a fact; never listed.
+        private static readonly HashSet<Type> PerQuery = [typeof(Binding).GetNestedType("TypeMemo`2", BindingFlags.NonPublic)!, typeof(Binding).GetNestedType("EvictingTypeMemo`2", BindingFlags.NonPublic)!];
 
         // Objects listed as stores, never expanded inside a row.
         private static readonly HashSet<Type> Stores = [.. Roots, typeof(Binding), typeof(TyCtxt), typeof(ImplTable), typeof(KimiLibrary)];
@@ -749,7 +749,7 @@ public partial class KimiLibraryShapeTest
         private void Store(string store, object owner, int nesting)
         {
             this.listed.Add(owner);
-            if (owner.GetType().IsGenericType && owner.GetType().GetGenericTypeDefinition() == PerQuery)
+            if (owner.GetType().IsGenericType && PerQuery.Contains(owner.GetType().GetGenericTypeDefinition()))
             {
                 return;
             }
