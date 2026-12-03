@@ -112,7 +112,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
-    // SPEC 14.9.2 steps 2-4 with 10.5.1, 10.2.1, 10.5.3 (PLAN G1723, R7-M<g1723>): at a selection, `do`, `loop` or inferred anonymous-function
+    // SPEC 14.9.2 steps 2-4 with 10.5.1, 10.2.1, 10.5.3 (PLAN G1723, R7-M221): at a selection, `do`, `loop` or inferred anonymous-function
     // result with no step-1 Type, each source is classified as a call argument would be: an independently typable one (a typed value, a
     // call with one applicable candidate, a reference that needs no S, `keep<2>` included) forms step 2's Type, and a checked one waits
     // and is bound at it by step 3, so a typed source never becomes a checked one's Type alone (g-i, g-te, p2-ao, rv-li, r5b-jt: the join's

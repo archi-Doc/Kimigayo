@@ -44,7 +44,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 4.3.1, 10.2 (PLAN G1116, G1123 (a); R7-M<g1723>): whether a list literal without a fixed-array or Array expectation takes its own
+    // SPEC 4.3.1, 10.2 (PLAN G1116, G1123 (a); R7-M221): whether a list literal without a fixed-array or Array expectation takes its own
     // Type by the place rule now (BindIndependentArrayLiteral), the position's fit judging that Type as it judges a fill's or a Dictionary
     // literal's; at a place decided later an empty one waits there, as one whose elements establish no Type does, and AwaitsFor publishes
     // its wait (PartsAwait). One place decides its Type where no implemented rule does, and keeps the located Unsupported_Kd (the owner's

@@ -167,7 +167,7 @@ public sealed partial class Binding
 
     // A literal's parts (LiteralPart), each as AwaitsFor reads a part. An unbound literal with none, an empty collection (SPEC 10.5.1: a
     // literal without a default), awaits its position as a part of Type Never does: no part reaches its element place (4.3.1), so it takes
-    // the Type the others supply (PLAN G1123 (a), R7-M<g1723>).
+    // the Type the others supply (PLAN G1123 (a), R7-M221).
     private Awaiting PartsAwait(Koto aggregate)
     {
         var count = LiteralPartCount(aggregate);
@@ -429,7 +429,7 @@ public sealed partial class Binding
             return true;
         }
 
-        // SPEC 10.5.1, 10.2.1, 23.1.2 (JoinOwnTypeRows; R7-M<g1723>; F's ruling 197): a join that does not wait, a root or a nested join
+        // SPEC 10.5.1, 10.2.1, 23.1.2 (JoinOwnTypeRows; R7-M221; F's ruling 197): a join that does not wait, a root or a nested join
         // that failed (whose gathered parts no enclosing formation reads, BU-9 r1), takes the own Types of the waiting parts its formation
         // gathered where it found no Type (DefaultsType), each its own check with no expected Type that reads no input of the join, so at
         // a root its failure is independent of the join's; at a failed nested join, or a join decided later that failed, a part whose
@@ -465,7 +465,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M<g1723>): at a join that decides as a root, each waiting part its formation gathered from
+    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): at a join that decides as a root, each waiting part its formation gathered from
     // `start` takes its own Type (OwnType: a nested call resolved alone, no expected result, its own literals defaulting; an anonymous
     // function bound with no expected Type; its join no longer collects, so it is at no classified position). A nested join reached
     // meanwhile closes its own range above. Returns whether one was gathered.
@@ -479,7 +479,7 @@ public sealed partial class Binding
         return this.ownTypeParts.Count > start;
     }
 
-    // SPEC 23.1.2 (rule W; R7-M<g1723>; F's ruling 197): where a waited source's core failed, bound apart from the forms that deliver it
+    // SPEC 23.1.2 (rule W; R7-M221; F's ruling 197): where a waited source's core failed, bound apart from the forms that deliver it
     // (its root's take, OwnType, or step 3's typed row, BindStepThree, among others), those forms, bound while it waited and so holding no
     // read of it, rest on it
     // now, each on its operand from the core out, as they would had it been bound in place: their readers, the join and its consumers,
@@ -823,7 +823,7 @@ public sealed partial class Binding
         return this.RequireType(part, scope, type);
     }
 
-    // SPEC 4.3, 14.9.2 step 3, 10.2.1 (R7-M<g1723>): a part that waited for an element Type no element established takes its defaults
+    // SPEC 4.3, 14.9.2 step 3, 10.2.1 (R7-M221): a part that waited for an element Type no element established takes its defaults
     // when it holds a literal or a part checked against that Type (Awaiting.Call: a join of nested calls its join classified), which
     // supply the default element Type as an awaiting element's own Type does (an unfitted literal part supplied its default already);
     // one holding only Never parts or empty literals has none.

@@ -263,7 +263,7 @@ public sealed partial class Binding
             (function.TypeConstraints.Count == 0 || ContainerBound(single, declaring)) && !UnsupportedReference(single, this.UnboundMemberReference(use), declaring) ? single : null;
     }
 
-    // SPEC 10.5.3, 10.5.1 (R7-M<g1723>; F's ruling 10:34): whether a function reference needs S, by its classification
+    // SPEC 10.5.3, 10.5.1 (R7-M221; F's ruling 10:34): whether a function reference needs S, by its classification
     // (ClassifyItemReference): an unfixed one; an explicit list unless it selects one candidate whose slots it binds
     // (ExplicitReferenceValue; a partly written list still needs it); a requirement reference only where its binding selects among
     // members by an expected Type (RequirementNeedsSignature). A bound-method value and the group's one closed declaration need none.
@@ -279,7 +279,7 @@ public sealed partial class Binding
             _ => false,
         };
 
-    // SPEC 10.5.3, 7.7.4, 7.3.4 (R7-M<g1723>): the one classification of a Function Item reference, read by its binders (BindFunctionItem,
+    // SPEC 10.5.3, 7.7.4, 7.3.4 (R7-M221): the one classification of a Function Item reference, read by its binders (BindFunctionItem,
     // and BindFunctionReference at S) and by NeedsCallSignature, so that they cannot diverge. In that order: a requirement reference
     // through a constrained Type (its group, ReferenceRequirements), a value-qualified method, which forms no bound-method value (its
     // group's stating candidate), an explicit Type-argument list, the group's one closed declaration (IndependentFunctionItem), else

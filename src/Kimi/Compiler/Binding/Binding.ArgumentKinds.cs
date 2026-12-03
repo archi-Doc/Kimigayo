@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   deferred.
 //   A part its producer records as a Join, Case, Reference, Function or Call awaits its call (CallRelation.Awaits, AwaitsCall) while
 //   its core is unbound and has no failure of its own, or at a result target's source position its join's step 3 (BindStepThree;
-//   R7-M<g1723>). A join's step 3 may bind it while its call classifies the argument (SPEC
+//   R7-M221). A join's step 3 may bind it while its call classifies the argument (SPEC
 //   14.9.2), so its binding is not its completion: a call argument is taken by its call when the call has selected (CallRelation.Taken,
 //   TakeArgument). All but a Join are SPEC 10.5.1's waiting parts, which the selected candidate completes. Typed: every other part.
 // - Inputs: the part's syntax and binding state; ControlFlow's survey of a control-flow part's result sources (SurveyResult); the
@@ -171,7 +171,7 @@ public sealed partial class Binding
     // its own rows.
     private bool AwaitsParameterType(Koto part) => this.AwaitedKind(part) is not (null or PartKind.Join);
 
-    // SPEC 10.5.1, 14.9.2 step 3 (DECISIONS BU-43, R7-M<g1723>), P2: whether an anonymous function or a contextual Case reached without an
+    // SPEC 10.5.1, 14.9.2 step 3 (DECISIONS BU-43, R7-M221), P2: whether an anonymous function or a contextual Case reached without an
     // expected Type is a result of control flow at a classified position (CallableTarget, AtClassifiedPosition): it then awaits the Type
     // its decider fixes, its kind recorded once, and its call completes it as a waiting argument (TakeWaiting) or its join's step 3 binds
     // it at step 2's Type (BindStepThree); a Case's payloads are prepared there (PreparePayloads). Elsewhere no form is classified.
@@ -205,11 +205,11 @@ public sealed partial class Binding
     // unsolved: the literals' defaults, then the waiting nested calls (constructions included), which do not feed each other. The late
     // evidence walk that re-runs the candidate after a step takes them in the same order (PLAN G1266): each literal's default where the
     // walk meets it, and every own Type of the call step at the walk's end (ownTypes, SlotSolution.InferGathered). A join's formation
-    // takes the same order by structure, with no slot (R7-M<g1723>): its literals' defaults first (DefaultsType), then, where they form
+    // takes the same order by structure, with no slot (R7-M221): its literals' defaults first (DefaultsType), then, where they form
     // nothing, the rows of JoinOwnTypeRows, which its root takes (ownTypeParts, TakeOwnTypes).
     private static readonly PartKind[] OwnTypeSteps = [PartKind.Literal, PartKind.Call];
 
-    // SPEC 10.5.1, 10.2.1, 7.7.1 (R7-M<g1723>): the kinds of the waiting parts that take their own Types (OwnType) at a join's position
+    // SPEC 10.5.1, 10.2.1, 7.7.1 (R7-M221): the kinds of the waiting parts that take their own Types (OwnType) at a join's position
     // where its literals' defaults form none, in 10.5.1's order, each row only where the rows before it hold no part there: a nested call
     // (constructions included), resolved alone, OwnTypeSteps' call row; then an anonymous function, bound with no expected Type (10.2.1:
     // a typed one's fallback is its Concrete Closure Type; an untyped one has none and fails there, 14.9.2 step 4), a row no call has,
@@ -225,7 +225,7 @@ public sealed partial class Binding
 
     // SPEC 10.2.1, 10.5.1 (PLAN G924, the owner's O-341 (a)): after selection, the own Type of a part that no expected Type reaches,
     // which binds a still-unbound slot: a literal's default, a waiting nested call's resolution with no expected result (its own
-    // literals defaulting); and, at a join's position its literals and calls leave without a Type (JoinOwnTypeRows; R7-M<g1723>), a
+    // literals defaulting); and, at a join's position its literals and calls leave without a Type (JoinOwnTypeRows; R7-M221), a
     // waiting anonymous function's binding with no expected Type (7.7.1: a typed one's Concrete Closure Type; an untyped one's record),
     // which no call's step takes (10.5.4); none for any other part. A failure is the part's own record and never reselects. The
     // resolved part awaits no more, whatever the resolution gave it (EndAwait).
@@ -310,7 +310,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 10.5.1, 14.9.2 steps 2-3 (R7-M<g1723>): whether a part is at a classified position, where each source is classified "as that
+    // SPEC 10.5.1, 14.9.2 steps 2-3 (R7-M221): whether a part is at a classified position, where each source is classified "as that
     // argument would be" (10.5.1) and a part checked against the expected Type is recorded by its producer and awaits the Type its decider
     // fixes: under a call's argument probe (UnderArgumentProbe) the call's, and at a source position of a result target that decides later
     // (DecidesLater: it collects its sources without a Target Result Type) that target's step-2 Type, at which its step 3 binds the part
@@ -593,7 +593,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5.1, 14.9.2 step 3 (R7-M<g1723>): at a classified position (AtClassifiedPosition), or as an operator's operand, and without
+    // SPEC 10.5.1, 14.9.2 step 3 (R7-M221): at a classified position (AtClassifiedPosition), or as an operator's operand, and without
     // an expectation, a nested call or construction waits for its outer call, its join's step 3 or its operator.
     private bool DeferNestedCall(Koto call, BoundType? expected)
     {

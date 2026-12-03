@@ -30,7 +30,7 @@ public sealed partial class Binding
     // stacks above it.
     private readonly List<Koto> heldParts = new();
 
-    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M<g1723>): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
+    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M221): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
     // included, else anonymous functions) at the positions where a join's formation found no Type in its typed parts, shapes or literals'
     // defaults (DefaultsType), appended by that walk, which binds nothing; the join that decides as a root takes their own Types
     // (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
@@ -277,7 +277,7 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 4.3.1 (PLAN G1123 (a), R7-M<g1723>): whether a part of [start, end) holds a part (LiteralPart), through which a part reaches the
+    // SPEC 4.3.1 (PLAN G1123 (a), R7-M221): whether a part of [start, end) holds a part (LiteralPart), through which a part reaches the
     // position's child places. An empty literal holds none: it is no element evidence, and its element place takes its Type from its
     // siblings or, at step 3, from the position's Type. At the shape row every literal part is an aggregate part (a typed one made the
     // position typed; a failed one was removed).
@@ -436,7 +436,7 @@ public sealed partial class Binding
         return common;
     }
 
-    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M<g1723>): the common Type of the own Types of [start, end): its literals'
+    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M221): the common Type of the own Types of [start, end): its literals'
     // defaults; with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested calls, else its
     // anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none now, their join
     // taking them when it decides as a root (TakeOwnTypes). Never with no part; `conflicts` tells whether the defaults conflict. A literal

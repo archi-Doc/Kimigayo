@@ -196,7 +196,7 @@ public sealed partial class Binding
     private BoundType? FailJoin(Koto at, ComparisonFailureKind kind)
         => this.Fail(at, kind is ComparisonFailureKind.Position or ComparisonFailureKind.Limit ? BindingFailure.Unsupported : BindingFailure.TypeMismatch);
 
-    // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M<g1723>; PLAN G924 B2, F's ruling 46): whether a join that
+    // SPEC 10.5.1, 14.9.2 steps 1-3, 4.3 (DECISIONS BU-43, BU-78, R7-M212, R7-M221; PLAN G924 B2, F's ruling 46): whether a join that
     // is no conflict waits for the Type a later decider fixes: a typed one holding a failed source, under its call's argument probe; one
     // with an array literal source that awaits its position (step 3 at its typed sources' Type would decide it before the call's places
     // meet); or one whose results hold a part awaiting its classification (AwaitsCall, of any kind: ArgFlow ruling 190, R7-M212), which

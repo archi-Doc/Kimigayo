@@ -1055,7 +1055,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7; R7-M<g1723>): at a classified position (AtClassifiedPosition; no
+    // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7; R7-M221): at a classified position (AtClassifiedPosition; no
     // expected result), whether the candidate's result holds a slot that no evidence binds, which only a checked part or a literal's
     // default would reach: the call is
     // then not independently typable whatever its checked parts give there, so its trial queries none of them at an open position and
