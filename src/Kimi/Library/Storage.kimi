@@ -27,7 +27,7 @@ internal group Storage
     /// The parent Loan of its `source` slot and exclusive access to the untaken contiguous elements: `storage` addresses
     /// the first of them and `count` counts them.
     internal struct UniqRemainder<E> {source}
-        internal var storage: raw/E during source
+        internal var storage: raw/E
         internal var count: isize
         internal let loan: Loan<uniq/E during source>
 
@@ -35,7 +35,7 @@ internal group Storage
         ///
         /// - safety: `storage` addresses them in what `source` covers, with read and write authority, and the function
         ///   that returns this remainder states `source` as the parent borrow it transfers (SPEC 5.2.1, 15.6.3).
-        internal init(storage: raw/E during source, count: isize)
+        internal init(storage: raw/E, count: isize)
             self.storage = storage
             self.count = count
             self.loan = Loan<uniq/E during source>.init()
@@ -78,7 +78,7 @@ internal group Storage
             // defined (SPEC 5.3): a zero start keeps any pointer, null included; a nonzero one has live elements
             // and ends at most one past them. `selected` resolves `range`, whose `Start` boundary resolves to 0
             // (SPEC 4.6.1).
-            let start = Storage.viewStart<raw/E during source, R>(state.storage, selected.start)
+            let start = Storage.viewStart<raw/E, R>(state.storage, selected.start)
             return UniqSlice<E>.init(UniqRemainder<E>.init(start, selected.length))
 
     /// The shared Loan of its `source` Dictionary slot and the untaken live entries, followed in insertion order through
