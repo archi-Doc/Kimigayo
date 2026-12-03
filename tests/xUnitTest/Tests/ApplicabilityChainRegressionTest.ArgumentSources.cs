@@ -112,6 +112,98 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
+    // SPEC 14.9.2 steps 2-4 with 10.5.1, 10.2.1, 10.5.3 (PLAN G1723, R7-M<g1723>): at a selection, `do`, `loop` or inferred anonymous-function
+    // result with no step-1 Type, each source is classified as a call argument would be: an independently typable one (a typed value, a
+    // call with one applicable candidate, a reference that needs no S, `keep<2>` included) forms step 2's Type, and a checked one waits
+    // and is bound at it by step 3, so a typed source never becomes a checked one's Type alone (g-i, g-te, p2-ao, rv-li, r5b-jt: the join's
+    // record; G1336's forms and fr-* accepted). Where a position forms no Type its waiting parts take their own Types in 10.5.1's order:
+    // literal defaults, then nested calls, then anonymous functions (rv-cc, r3-tm, r3-cs, r5-tf, r5-cfj before r5-jft's checked function;
+    // r5-jf, r5-mkj and r5-ncf keep the innermost join's record), each its own check (rv5-cfu, rv5-cfm: two independent records; r5-du:
+    // one). A typed join waits only for a decider that reads its parts (p2-ai, p2-acn). Under a call an explicit reference that needs no
+    // S is a typed part (r5b-ca, rv5b-ol: no common Type, as their controls r5b-can; r5b-pw, a partly written list, and c3-rqo, an
+    // overloaded requirement, need S; c3-rq, a requirement reference, needs none). g586h6
+    // leaves G443's interim: its places are formed part by part (i32, `u@ref` value-read).
+    [InlineData("guard", "g-i", "func k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => Option.Some(w) else => o\n    return 0\n", "TypeMismatch_Kd: let y = if c => Option.Some(w) else => o")]
+    [InlineData("guard", "g-te", "func k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let t = (if c => Option.Some(w) else => o, 1)\n    return 0\n", "TypeMismatch_Kd: let t = (if c => Option.Some(w) else => o, 1)")]
+    [InlineData("guard", "g-n", "func mk(v: ref/i64) -> Option<ref/i64> => .Some(v)\nfunc k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => mk(w) else => o\n    return 0\n", "TypeMismatch_Kd: let y = if c => mk(w) else => o")]
+    [InlineData("guard", "g-g", "func wrap<T>(v: T) -> Option<T> => .Some(v@move)\nfunc k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => wrap(w) else => o\n    return 0\n", "TypeMismatch_Kd: let y = if c => wrap(w) else => o")]
+    [InlineData("guard", "g-z", "func k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => Option.Some(x) else => Option.None\n    let z: Option<i64> = y\n    return 0\n", "")]
+    [InlineData("guard", "g-1336", "func k(c: bool, p: Option<i32>) -> i32\n    let y = if c => p@move else => .None\n    return 0\n", "")]
+    [InlineData("guard", "g-d", "func k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => .Some(w) else => o\n    let z: Option<i64> = y\n    return 0\n", "")]
+    [InlineData("guard", "g-c2", "func mk2(v: ref/i64) -> Option<ref/i64> => .Some(v)\nfunc mk2<T>(v: ref/T) -> Option<i64> => .None\nfunc k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => mk2(w) else => o\n    let z: Option<i64> = y\n    return 0\n", "")]
+    [InlineData("guard", "g-r", "func k(c: bool, w: ref/i64, r: Result<i64, i32>) -> i32\n    let y = if c => Result.Ok(w) else => r\n    let z: Result<i64, i32> = y\n    return 0\n", "")]
+    [InlineData("guard", "g-zn", "func k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => o else => Option.None\n    let z: Option<i64> = y\n    return 0\n", "")]
+    [InlineData("guard", "g-id", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => x else => id(1)\n    let z: i64 = y\n    return 0\n", "")]
+    [InlineData("guard", "g-wr", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => id(w) else => x\n    let z: i64 = y\n    return 0\n", "")]
+    [InlineData("guard", "g-ret", "func k(c: bool, w: ref/i64, o: Option<i64>) -> Option<i64>\n    return if c => Option.Some(w) else => o\n", "")]
+    [InlineData("guard", "p2-ao", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => Option.Some(w) else => o, o]\n    return 0\n", "TypeMismatch_Kd: let a = [if c => Option.Some(w) else => o, o]")]
+    [InlineData("guard", "p2-do", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let m = [\"a\": if c => Option.Some(w) else => o, \"b\": o]\n    return 0\n", "TypeMismatch_Kd: let m = [\"a\": if c => Option.Some(w) else => o, \"b\": o]")]
+    [InlineData("guard", "p2-an", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => (if d => Option.Some(w) else => o) else => o, o]\n    return 0\n", "TypeMismatch_Kd: let a = [if c => (if d => Option.Some(w) else => o) else => o, o]")]
+    [InlineData("guard", "p2-ad", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => .Some(w) else => o, o]\n    return 0\n", "")]
+    [InlineData("guard", "p2-az", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => o else => Option.None, o]\n    return 0\n", "")]
+    [InlineData("guard", "p2-al", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => x else => id(1), z]\n    return 0\n", "")]
+    [InlineData("guard", "p2-acl", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => id(1) else => id(2), 1]\n    return 0\n", "")]
+    [InlineData("guard", "p2-ai", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => x else => id(1), 1]\n    return 0\n", "")]
+    [InlineData("guard", "p2-di", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let m = [\"a\": if c => x else => id(1), \"b\": 1]\n    return 0\n", "")]
+    [InlineData("guard", "p2-ani", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => (if d => w else => id(1)) else => x, 1]\n    return 0\n", "")]
+    [InlineData("guard", "p2-ati", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [(if c => x else => id(1), z), (3, 4)]\n    return 0\n", "")]
+    [InlineData("guard", "p2-acn", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => id(1) else => id(2)]\n    return 0\n", "")]
+    [InlineData("guard", "p2-acc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, z: i64, o: Option<i64>) -> i32\n    let a = [if c => id(1) else => id(2), x]\n    return 0\n", "")]
+    [InlineData("guard", "rv-li", "func k() -> i32\n    let f = func [] (c: bool, w: ref/i64, v: Option<i64>) => if c => Option.Some(w) else => v\n    return 0\n", "TypeMismatch_Kd: let f = func [] (c: bool, w: ref/i64, v: Option<i64>) => if c => Option.Some(w) else => v")]
+    [InlineData("guard", "rv-af", "func k(c: bool, g1: (i64) -> i64, x: i64) -> i64\n    let f = if c => g1@move else => func [] (v) => v\n    return f(x)\n", "")]
+    [InlineData("guard", "rv-afh", "func k(c: bool, g1: (i64) -> i64, x: i64) -> i64\n    let f = if c => g1@move else => func [] (v: i32) -> i32 => v\n    return f(x)\n", "TypeMismatch_Kd: let f = if c => g1@move else => func [] (v: i32) -> i32 => v")]
+    [InlineData("guard", "rv-ait", "func twice(v: i64) -> i64 => v\nfunc k(c: bool, x: i64) -> i64\n    let f = if c => twice else => func [] (v) => v\n    return f(x)\n", "TypeMismatch_Kd: let f = if c => twice else => func [] (v) => v")]
+    [InlineData("guard", "rv-ls", "func ap(f: (bool, ref/i64, Option<i64>) -> Option<i64>) -> i32 => 0\nfunc k() -> i32\n    return ap(func [] (c, w, v) => if c => Option.Some(w) else => v)\n", "")]
+    [InlineData("guard", "rv-lg", "func ap2<T>(x: T, f: (bool, ref/i64, T) -> T) -> T => x@move\nfunc k(o: Option<i64>) -> Option<i64>\n    return ap2(o, func [] (c, w, v) => if c => Option.Some(w) else => v)\n", "")]
+    [InlineData("guard", "rv-tc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64, t: (i64, i64)) -> i64\n    let y = if c => (x, id(1)) else => t\n    return y.1\n", "")]
+    [InlineData("guard", "rv-tcn", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64) -> i64\n    let y = if c => (x, id(1)) else => (x, id(2))\n    return y.0\n", "")]
+    [InlineData("guard", "rv-cc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => id(1) else => id(2)\n    let z: i32 = y\n    return z\n", "")]
+    [InlineData("guard", "fr-clos1", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let f = func [] () => id(1)\n    let z: i32 = f()\n    return z\n", "")]
+    [InlineData("guard", "fr-cons1", "func k(c: bool) -> i32\n    let f = func [] () => Option.Some(1)\n    let z: Option<i32> = f()\n    return 0\n", "")]
+    [InlineData("guard", "r3-tm", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64) -> i32\n    let y = if c => (1, id(1)) else => (x, id(2))\n    let z: (i64, i32) = y\n    return 0\n", "")]
+    [InlineData("guard", "r3-cs", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => Option.Some(1) else => .None\n    let z: Option<i32> = y\n    return 0\n", "")]
+    [InlineData("guard", "r3-tcc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, x: i64) -> i32\n    let y = if c => (x, id(1)) else => (id(2), id(3))\n    let z: (i64, i32) = y\n    return 0\n", "")]
+    [InlineData("guard", "r3-ft", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let f = func [] (d: bool) => if d => id(1) else => id(2)\n    let z: i32 = f(c)\n    return z\n", "")]
+    [InlineData("guard", "r3-cf", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => id(1) else => id(2.0)\n    return 0\n", "TypeMismatch_Kd: let y = if c => id(1) else => id(2.0)")]
+    [InlineData("guard", "r3-lc", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let y = if c => 1 else => id(2.0)\n    return 0\n", "NoApplicableOverload_Kd: let y = if c => 1 else => id(2.0)")]
+    [InlineData("guard", "r3-dcn", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let a = [\"a\": if c => id(1) else => id(2)]\n    let z: Dictionary<string, i32> = a@move\n    return 0\n", "")]
+    [InlineData("guard", "fr-ref", "func idg<T>(v: T) -> T => v@move\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    let y = if c => t@move else => idg\n    let z: (i64) -> i64 = y@move\n    return 0\n", "")]
+    [InlineData("guard", "fr-caseo", "func k(c: bool, ow: Option<ref/i64 during a>) -> i32\n    let y = if c => ow else => .None\n    return 0\n", "")]
+    [InlineData("guard", "fr-cl", "func k(c: bool, t: (i64) -> i64) -> i32\n    let y = if c => t@move else => func [] (v) => v\n    let z: (i64) -> i64 = y@move\n    return 0\n", "")]
+    [InlineData("guard", "fr-litw", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let y = if c => w else if d => 1 else => id(2)\n    let z: i64 = y\n    return 0\n", "")]
+    [InlineData("guard", "fr-arri", "func k(c: bool, d: bool, w: ref/i64, x: i64, o: Option<i64>) -> i32\n    let a = [if c => Option.Some(w) else => o]\n    return 0\n", "TypeMismatch_Kd: let a = [if c => Option.Some(w) else => o]")]
+    [InlineData("guard", "fr-empty", "func mk() -> Array<i64> => [1]\nfunc k(c: bool) -> i32\n    let y = if c => mk() else => []\n    let z: Array<i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "fr-emptyd", "func md() -> Dictionary<string, i64> => [\"a\": 1]\nfunc k(c: bool) -> i32\n    let y = if c => md() else => [:]\n    let z: Dictionary<string, i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r3-ema", "func mk() -> Array<i64> => [1]\nfunc k(c: bool) -> i32\n    let y = if c => [] else => mk()\n    let z: Array<i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r4-f3emu", "func mk() -> Array<i64> => [1]\nfunc rep<T>(v: T) -> Array<T> => [v@move]\nfunc k(c: bool, d: bool, x: i64) -> i32\n    let y = if c => mk() else if d => rep(x) else => []\n    let z: Array<i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r4-f3emd", "func md() -> Dictionary<string, i64> => [\"a\": 1]\nfunc one<T>(v: T) -> Dictionary<string, T> => [\"a\": v@move]\nfunc k(c: bool, d: bool, x: i64) -> i32\n    let y = if c => md() else if d => one(x) else => [:]\n    let z: Dictionary<string, i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r4-rremt", "func mkt() -> (Array<i64>, i32) => ([1], 2)\nfunc k(c: bool) -> i32\n    let y = if c => mkt() else => ([], 2)\n    let z: (Array<i64>, i32) = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r4-rremn", "func mkaa() -> Array<Array<i64>> => [[1]]\nfunc k(c: bool) -> i32\n    let y = if c => mkaa() else => [[]]\n    let z: Array<Array<i64>> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "r4-rremd", "func md() -> Dictionary<string, i64> => [\"a\": 1]\nfunc md2<T>(v: T) -> Dictionary<string, T> => [\"a\": v@move]\nfunc k(c: bool, d: bool, x: i64) -> i32\n    let y = if c => md() else if d => md2(x) else => [:]\n    let z: Dictionary<string, i64> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "rv4-tdk", "func one<T>(v: T) -> Dictionary<string, T> => [\"a\": v@move]\nfunc k(c: bool, x: i64) -> i32\n    let y = if c => ([:], x) else => (one(1), x)\n    let z: (Dictionary<string, i32>, i64) = y@move\n    return 0\n", "")]
+    [InlineData("guard", "rv4-cje", "func k(c: bool) -> i32\n    let w = [if c => [] else => [1]]\n    let z: Array<Array<i32>> = w@move\n    return 0\n", "")]
+    [InlineData("guard", "r5-tf", "func k(c: bool, x: i64) -> i32\n    let t = if c => (x, func [] () => 1) else => (x, (return 0))\n    return t.1()\n", "")]
+    [InlineData("guard", "r5-cfn", "func k(c: bool) -> i32\n    let a = [if c => func [] () => 1 else => (return 0)]\n    return a[0]()\n", "")]
+    [InlineData("guard", "r5-cfj", "func mkf<T>(v: T) -> () -> T => $abort(\"never\")\nfunc k(c: bool) -> i32\n    let f = if c => mkf(1) else => func [] () => 2\n    let z: () -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "r5-jft", "func k(c: bool, t: (i64) -> i64) -> i64\n    let y = if c => t@move else => func [] (v: i64) => v\n    let z: (i64) -> i64 = y@move\n    return z(1)\n", "")]
+    [InlineData("guard", "r5-jf", "func k(c: bool) -> i32\n    let f = if c => func [] () => 1 else => func [] () => 2\n    return f()\n", "TypeMismatch_Kd: let f = if c => func [] () => 1 else => func [] () => 2")]
+    [InlineData("guard", "r5-mkj", "func k(c: bool) -> i32\n    let g = func [] (d: bool) => if d => func [] () => 1 else => func [] () => 2\n    return g(c)()\n", "TypeMismatch_Kd: let g = func [] (d: bool) => if d => func [] () => 1 else => func [] () => 2")]
+    [InlineData("guard", "r5-ncf", "func id<T>(v: T) -> T => v@move\nfunc k(c: bool, d: bool) -> i32\n    let y = if d => (if c => id(1) else => id(2.0)) else => (return 0)\n    return 0\n", "TypeMismatch_Kd: let y = if d => (if c => id(1) else => id(2.0)) else => (return 0)")]
+    [InlineData("guard", "r5b-jt", "func idg<T>(v: T) -> T => v@move\nfunc k(c: bool, t: (i64) -> i64) -> i64\n    let y = if c => t@move else => idg<i64>\n    return 0\n", "TypeMismatch_Kd: let y = if c => t@move else => idg<i64>")]
+    [InlineData("guard", "r5b-jx", "func idg<T>(v: T) -> T => v@move\nfunc k(c: bool) -> i32\n    let f = if c => idg<i32> else => idg<i64>\n    return 0\n", "TypeMismatch_Kd: let f = if c => idg<i32> else => idg<i64>")]
+    [InlineData("guard", "r5b-jl", "func keep<length N>(a: [N of i32]) -> [N of i32] => a\nfunc k(c: bool) -> i32\n    let p = if c => (keep<2>, 1) else => (keep<2>, 2)\n    return p.0([4, 7])[1] + p.1\n", "")]
+    [InlineData("guard", "rv5-cfu", "func k(c: bool, x: i64, s: string) -> i32\n    let t = if c => (x, func [] (v) => v) else => (s, (return 0))\n    return 0\n", "TypeMismatch_Kd: let t = if c => (x, func [] (v) => v) else => (s, (return 0)) | UnresolvedBinding_Kd: let t = if c => (x, func [] (v) => v) else => (s, (return 0))")]
+    [InlineData("guard", "rv5-cfm", "func make<T>() -> T => $abort(\"make\")\nfunc k(c: bool, x: i64, s: string) -> i32\n    let t = if c => (x, make()) else => (s, (return 0))\n    return 0\n", "TypeMismatch_Kd: let t = if c => (x, make()) else => (s, (return 0)) | UnboundTypeArgument_Kd: let t = if c => (x, make()) else => (s, (return 0))")]
+    [InlineData("guard", "r5-du", "func k(c: bool) -> i32\n    let f = if c => func [] (v) => v else => (return 0)\n    return 0\n", "UnresolvedBinding_Kd: let f = if c => func [] (v) => v else => (return 0)")]
+    [InlineData("guard", "r5b-ca", "func idg<T>(v: T) -> T => v@move\nfunc apply<F>(f: F) -> i32 => 0\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    return apply(if c => t@move else => idg<i64>)\n", "NoApplicableOverload_Kd: return apply(if c => t@move else => idg<i64>)")]
+    [InlineData("guard", "r5b-can", "func inc(v: i64) -> i64 => v\nfunc apply<F>(f: F) -> i32 => 0\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    return apply(if c => t@move else => inc)\n", "NoApplicableOverload_Kd: return apply(if c => t@move else => inc)")]
+    [InlineData("guard", "rv5b-ol", "func idg<T>(v: T) -> T => v@move\nfunc pick<F>(p: (F, i32)) -> i32 => 1\nfunc pick<F>(p: (F, string)) -> i32 => 2\nfunc k(c: bool, t: (i64) -> i64) -> i32\n    return pick(if c => (t@move, 1) else => (idg<i64>, 2))\n", "UnboundTypeArgument_Kd: return pick(if c => (t@move, 1) else => (idg<i64>, 2))")]
+    [InlineData("guard", "r5b-pw", "func two<A, B>(a: A, b: B) -> A => a@move\nfunc k(c: bool) -> i32\n    let f = if c => two<i32> else => two<i32>\n    return 0\n", "NoApplicableOverload_Kd: let f = if c => two<i32> else => two<i32>")]
+    [InlineData("guard", "s-lk", "func keep<length N>(a: [N of i32]) -> [N of i32] => a\nfunc k() -> i32\n    let factory = func [] () => keep<2>\n    let f = factory()\n    return f([4, 7])[1]\n", "")]
+    [InlineData("guard", "c3-rq", "func k<T>(c: bool, a: T) -> i32\n    T is Comparable\n    let f = if c => T.compare else => T.compare\n    return 0\n", "")]
+    [InlineData("guard", "c3-rqo", "contract Picks\n    func pick(self: ref/Self) -> i32\n    func pick(self: ref/Self, x: i32) -> i32\nfunc k<T>(c: bool, a: T) -> i32\n    T is Picks\n    let f = if c => T.pick else => T.pick\n    return 0\n", "AmbiguousBinding_Kd: let f = if c => T.pick else => T.pick")]
+    [InlineData("guard", "g586h6", Sources + SourcesBody + "    let j = if c => (identity(1), u@ref) else => (2, y)\n    return r\n", "")]
+
     // SPEC 4.3.1, 10.5.1, 14.9.2 step 3 (PLAN G1123 (a)): an empty list or Dictionary literal is a literal without a default: at a join it
     // waits and step 3 binds it at the Type the other sources form (d2, d2d, gdv); it is no element evidence (ArrayBindingTest's rows),
     // but it is kind evidence: beside a literal, a Tuple, a fill or a Dictionary literal it is the join's one shape mismatch (iel, ielt,
@@ -820,7 +912,7 @@ public partial class ApplicabilityChainRegressionTest
     // These rows pin a temporary record, not a SPEC verdict (DECISIONS BU-156): each program is valid (SPEC 14.9.2 step 2: a source's fit to the
     // common Type is never a Type mismatch), but the step-2 Type keeps one typed source's own Origins (PLAN G443), so a source that takes it late
     // and differs from it in Origins alone is the located Unsupported_Kd at that source, never an internal fault: another Loan (h1, its other
-    // order h2, the argument h3), a new shared borrow (h4), uniq (h5), a call that defaults first (h6), a second Borrow of one Place, its
+    // order h2, the argument h3), a new shared borrow (h4), uniq (h5), a second Borrow of one Place, its
     // own Origin (h7; SPEC 15.6.5, PLAN G922 tms). Removal: G443's unit (R7-I2 d) deletes the interim and moves these forms to
     // ACommonTypeFormationHasItsVerdict with no records.
     [Theory]
@@ -829,7 +921,6 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("g586h3", Sources + SourcesBody + "    r = g(if c => (y, u@ref) else => (2, v@ref))\n    return r\n", "Unsupported_Kd: r = g(if c => (y, u@ref) else => (2, v@ref))")]
     [InlineData("g586h4", Sources + SourcesBody + "    let j = if c => (y, u@ref) else => (2, y)\n    return r\n", "Unsupported_Kd: let j = if c => (y, u@ref) else => (2, y)")]
     [InlineData("g586h5", Sources + SourcesBody + "    let j = if c => (y, u@uniq) else => (2, v@uniq)\n    return r\n", "Unsupported_Kd: let j = if c => (y, u@uniq) else => (2, v@uniq)")]
-    [InlineData("g586h6", Sources + SourcesBody + "    let j = if c => (identity(1), u@ref) else => (2, y)\n    return r\n", "Unsupported_Kd: let j = if c => (identity(1), u@ref) else => (2, y)")]
     [InlineData("g586h7", Sources + SourcesBody + "    let j = if c => (y, u@ref) else => (2, u@ref)\n    return r\n", "Unsupported_Kd: let j = if c => (y, u@ref) else => (2, u@ref)")]
     // SPEC 14.9.2 step 4 (PLAN G360, R7-I2 d3): a source step 3 bound whole (a `match` arm, an `exit` or `yield` operand) is fitted as its
     // `if` twin's branch is (o-iret-t), so its Origins-only misfit is this interim at it: Proof errors (SPEC 15.6.1) are no longer accepted

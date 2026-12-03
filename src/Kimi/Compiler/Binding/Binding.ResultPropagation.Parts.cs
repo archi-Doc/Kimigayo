@@ -16,7 +16,8 @@ namespace Kimi.Compiler;
 // - Outputs: the formed Type, or none with what prevents it (the comparisons' ComparisonFailureKind, PartsConflict); a judged join's
 //   outcome (Conflict with its kind, Dependent).
 // - Invariants: a part of Type Never is no part; a failed part is no part either (the join rests on it); the walk binds nothing and
-//   removes the parts it appended.
+//   removes the parts it appended; the waiting parts it gathers at a position with no Type (ownTypeParts) are taken by its join's root
+//   decision or dropped (AwaitsWithoutCandidate, JudgeHeld).
 // - Prohibitions: no record here but one: a held join judged Conflict writes its own record once, by its kind (FailJoin;
 //   ReportHeldConflicts, as DecideWaiting does); otherwise the join (AwaitsWithoutCandidate) and the argument walks decide what the Type is to them.
 public sealed partial class Binding
@@ -28,6 +29,15 @@ public sealed partial class Binding
     // (HoldsWaitedResult, JudgeHeld, ReportHeldConflicts, PublishAwaiting); each reader closes its own range, so a nested walk's range
     // stacks above it.
     private readonly List<Koto> heldParts = new();
+
+    // SPEC 10.5.1, 10.2.1 (JoinOwnTypeRows; R7-M<g1723>): the waiting parts of a row of JoinOwnTypeRows (nested calls, constructions
+    // included, else anonymous functions) at the positions where a join's formation found no Type in its typed parts, shapes or literals'
+    // defaults (DefaultsType), appended by that walk, which binds nothing; the join that decides as a root takes their own Types
+    // (TakeOwnTypes), and each reader closes its own range (CloseOwnTypes).
+    // They are not SlotSolution's `ownTypes` (PLAN G1266, DECISIONS BU-268): those calls have taken their own Types already and are
+    // gathered with their positions' patterns and arguments as a candidate's late evidence (InferGathered); these still await, and their
+    // join resolves them (OwnType).
+    private readonly List<Koto> ownTypeParts = new();
 
     // What prevents a Type formed part by part, beside a conflict among typed parts or shapes (their ComparisonFailureKind): a conflict
     // among literal defaults, or a failed part (PartFailed), over which the formation still runs (SPEC 23.1.2: an independent conflict
@@ -194,7 +204,9 @@ public sealed partial class Binding
             if (this.WaitingResult(this.heldParts[i]) is { } waiting)
             {
                 this.JudgeNested(this.heldParts[i], waiting);
+                var own = this.ownTypeParts.Count;
                 this.JudgeOwn(this.heldParts[i], waiting, out _, out _);
+                this.CloseOwnTypes(own); // A held join waits: the root's own formation gathers its parts again where they form nothing.
             }
         }
 
@@ -233,6 +245,8 @@ public sealed partial class Binding
     }
 
     private void CloseHeldParts(int start) => this.heldParts.RemoveRange(start, this.heldParts.Count - start);
+
+    private void CloseOwnTypes(int start) => this.ownTypeParts.RemoveRange(start, this.ownTypeParts.Count - start);
 
     // SPEC 10.5.1 (DECISIONS BU-43): whether a join's results hold a part that awaits its call (AwaitsCall).
     private bool HoldsPartAwaitingCall(Koto join)
@@ -422,8 +436,11 @@ public sealed partial class Binding
         return common;
     }
 
-    // SPEC 14.9.2 step 3, 10.2: the common Type of the literals' defaults of [start, end), Never with no part; `conflicts` tells whether
-    // they conflict.
+    // SPEC 14.9.2 step 3, 10.2, 10.5.1 (OwnTypeSteps' order; R7-M<g1723>): the common Type of the own Types of [start, end): its literals'
+    // defaults; with none, those of its waiting parts of the first row of JoinOwnTypeRows that holds one (its nested calls, else its
+    // anonymous functions), which only binding them alone gives, so the walk gathers them (ownTypeParts) and forms none now, their join
+    // taking them when it decides as a root (TakeOwnTypes). Never with no part; `conflicts` tells whether the defaults conflict. A literal
+    // without a default (`null`), an empty literal, a waiting Case and a reference that needs S have none: step 3 checks them.
     private BoundType? DefaultsType(int start, int end, BindingScope scope, QuerySite site, out bool conflicts)
     {
         conflicts = false;
@@ -439,6 +456,18 @@ public sealed partial class Binding
 
         if (types.Count == 0)
         {
+            var gathered = this.ownTypeParts.Count;
+            for (var row = 0; row < JoinOwnTypeRows.Length && this.ownTypeParts.Count == gathered; row++)
+            {
+                for (var i = start; i < end; i++)
+                {
+                    if (this.AwaitedKind(this.positionParts[i]) == JoinOwnTypeRows[row])
+                    {
+                        this.ownTypeParts.Add(this.positionParts[i]);
+                    }
+                }
+            }
+
             return end == start ? BoundType.Never : null;
         }
 

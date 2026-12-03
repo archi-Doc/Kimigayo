@@ -105,6 +105,12 @@ public sealed partial class Binding
         return selected;
     }
 
+    // SPEC 10.5.3, 7.3.4 (R7-M<g1723>): whether BindRequirementItem selects among a requirement reference's members by an expected Type
+    // (`required`): two or more members, referenced through the Type. One member binds without it, and a value-side use, which forms no
+    // bound-method value, fails with it or without.
+    private bool RequirementNeedsSignature(Koto use, RequirementGroup group)
+        => group.Members.Count > 1 && this.MemberSideOf((MemberAccessKoto)ReferenceName(use)) == MemberSide.Type;
+
     private CallPlan? RequirementItemContext(BoundType item, FunctionKoto function, BoundType result)
     {
         if (item.Components.Count != 2)

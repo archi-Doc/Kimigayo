@@ -643,7 +643,7 @@ public sealed partial class Binding
                             if (kind != PartKind.Literal &&
                                 MentionsSlots(pattern, CallSlotOwner(function), UnboundSlots(function, frame.Types, frame.Lengths, ref unboundSlots)) &&
                                 ((kind is not (PartKind.Aggregate or PartKind.Join) && this.AwaitedKind(argument) is not (PartKind.Call or PartKind.Case)) ||
-                                this.ProbedResultOpen(expected, call, function, unboundSlots) || (openType = solution.OpenType(pattern)) is not null))
+                                this.ClassifiedResultOpen(expected, call, function, unboundSlots) || (openType = solution.OpenType(pattern)) is not null))
                             {
                                 // SPEC 10.8: an argument that supplies no evidence, such as an omitted header at `(T) -> i32` or `.None` at
                                 // Option<T>, at a parameter Type that holds a slot no evidence binds: the position stays open and the
@@ -656,8 +656,8 @@ public sealed partial class Binding
                                 // its state, as the closed row below returns it), and its operation's class and positions are the fit's
                                 // (CheckedClass, the place rule at a bare atom, FitComposite), so its closed positions are ranked while a part
                                 // held at an atom is ranked whole (BetterCandidate's walk). A waiting part is completed after selection, never
-                                // at an atom. Under the argument probe a candidate whose result holds a slot no evidence binds queries none
-                                // (ProbedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
+                                // at an atom. At a classified position a candidate whose result holds a slot no evidence binds queries none
+                                // (ClassifiedResultOpen): a call part has no class, and the candidate defers the call unranked (Deferred; ArgFlow
                                 // ruling 171 C2); a literal or join keeps the class of its materialization at the pattern, with no positions.
                                 row.Deferred |= openType is null && this.AwaitedKind(argument) is PartKind.Call or PartKind.Case;
                                 var adaptation = pattern.Kind == BoundTypeKind.Function && this.IsWaitingCallable(argument) ? ArgumentAdaptation.Erasure
@@ -1055,12 +1055,13 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7): under the argument probe (no expected result), whether the
-    // candidate's result holds a slot that no evidence binds, which only a checked part or a literal's default would reach: the call is
+    // SPEC 10.5.1 bullet 1 (ArgFlow ruling 160 C3; design v3-A 11.8.7; R7-M<g1723>): at a classified position (AtClassifiedPosition; no
+    // expected result), whether the candidate's result holds a slot that no evidence binds, which only a checked part or a literal's
+    // default would reach: the call is
     // then not independently typable whatever its checked parts give there, so its trial queries none of them at an open position and
     // the candidate, applicable, defers the call unranked (EvaluatedCandidate.Deferred); each part is checked at every outer
     // candidate's expected Type, once per distinct Type.
-    private bool ProbedResultOpen(BoundType? expected, InvocationKoto call, FunctionKoto function, SlotSet unbound)
-        => expected is null && this.UnderArgumentProbe(call) &&
+    private bool ClassifiedResultOpen(BoundType? expected, InvocationKoto call, FunctionKoto function, SlotSet unbound)
+        => expected is null && this.AtClassifiedPosition(call, CallableTarget(call)) &&
             (function.IsConstructor || (function.BoundSymbol?.Type is { } result && MentionsSlots(result, CallSlotOwner(function), unbound)));
 }
