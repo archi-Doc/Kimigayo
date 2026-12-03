@@ -10,8 +10,9 @@ namespace Kimi.Compiler;
 // 8.6.1 completes it. A borrow, raw pointer, object handle or sequence is an indirection. An associated binding whose storage reaches
 // itself the same way is invalid at the binding, used or not (SPEC 6.2, the owner's O-70 (a); DECISIONS BU-128).
 // - Inputs: the prepared storage (AdtDef.Types, after PrepareStorage), the conformance paths, their completed bindings and an inherited
-//   path's source (InheritedBindingSource), ProjectionSpecification's outcome (a binding with its Subject, conformance path and
-//   identity), the premise proof of a node's scope, and Binding.IsRecursive (SPEC 8.3.3).
+//   path's source (InheritedBindingSource), ProjectionReading's outcome (a Type the scope identifies a projection with, else
+//   ProjectionSpecification's: a binding with its Subject, conformance path and identity), the premise proof of a node's scope, and
+//   Binding.IsRecursive (SPEC 8.3.3).
 // - Outputs: AdtDef.InlineCycle and one InvalidInlineLayout_Kd at each such declaration, in storageDeclarations order, and one at each
 //   such binding: its specification (SpecificationPart, SPEC 8.5.1), else its conformance clause, an inherited path's at the heir's
 //   base clause after that clause's own checks (ReportInheritedInlineCycles, SPEC 8.6.2); and AssociatedBinding.InlineCycle on a
@@ -263,20 +264,13 @@ public sealed partial class Binding
         }
     }
 
-    // A projection at a by-value position, resolved in the walking node's scope (SPEC 8.6.1): a binding adds the edge to its node and
-    // walks that node's summary under the Subject; a builtin output is walked; a pending projection is a summary part (AddInlinePart).
-    // R7-C3 (F's C2 ruling 304, the Middle's RP17 B1; SPEC 6.2, 8.2.3): a projection the node's scope identifies with another Type by a
-    // premise is that Type, read through the one identity judge (ClassForm, the walk's reading of identical Types), so `struct S2<V>`
-    // with `V.(Has2).Out is S2<V>` storing `V.(Has2).Out` reaches S2 again.
+    // A projection at a by-value position, read in the walking node's scope (ProjectionReading; SPEC 8.6.1): a binding adds the edge to
+    // its node and walks that node's summary under the Subject; a Type with no Subject (one the scope identifies the projection with by a
+    // premise, or a builtin output) is walked; a pending projection is a summary part (AddInlinePart). R7-C3 (F's C2 ruling 304, the
+    // Middle's RP17 B1; SPEC 6.2, 8.2.3): so `struct S2<V>` with `V.(Has2).Out is S2<V>` storing `V.(Has2).Out` reaches S2 again.
     private void VisitInlineProjection(InlineSummary summary, BoundType part, uint query)
     {
-        if (this.ClassForm(part, summary.Scope, out _) is { Kind: not BoundTypeKind.AssociatedProjection } identified)
-        {
-            this.VisitInlinePart(summary, identified, query);
-            return;
-        }
-
-        var outcome = this.ProjectionSpecification(part, summary.Scope, summary.Site);
+        var outcome = this.ProjectionReading(part, summary.Scope, summary.Site);
         if (outcome.Type is not { } specified)
         {
             if (outcome.Pending)

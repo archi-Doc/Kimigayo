@@ -6,7 +6,8 @@ namespace Kimi.Compiler;
 // receiver, through the builtin routes, a chain scope's conformance path naming the receiver, or the receiver's conformances registered
 // by declaration or selected by a bound reference, whose paths must agree (PathsAgree). R7-C2c2 c2-4's UnconditionalBinding is the
 // unconditional, proof-free restriction of the by-declaration route, with the same qualifier selection, which the identity table's
-// grounds and ContractTypeCore's Member specification read. Reads the associated bindings
+// grounds and ContractTypeCore's Member specification read. ProjectionReading is a storage walk's reading of a projection: the identity
+// judge (ClassForm), then the specification. Reads the associated bindings
 // (ResolveAssociated(path), AssociatedInPath: Binding.AssociatedTypes) and the conformance tables.
 public sealed partial class Binding
 {
@@ -52,6 +53,15 @@ public sealed partial class Binding
 
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };
     }
+
+    // A projection a storage walk meets at a by-value position, read in the walking node's scope (SPEC 6.2, 8.2.3, 8.6.1; DECISIONS
+    // R7-M<c6c-2>): the one identity judge first, so a projection the scope identifies with another Type by a premise is that Type
+    // (ClassForm; R7-C3, F's C2 ruling 304), a Type with no Subject; else its specification (ProjectionSpecification). One outcome, which
+    // each walk reads by its own contract: the inline walk, a formation fact, reads the Type, Deferred included.
+    private ProjectionOutcome ProjectionReading(BoundType projection, BindingScope scope, QuerySite site)
+        => this.ClassForm(projection, scope, out var completion) is { Kind: not BoundTypeKind.AssociatedProjection } identified
+            ? new(identified, null, false, null, default, completion)
+            : this.ProjectionSpecification(projection, scope, site);
 
     // R7-C2c2 c2-4 (design RB3, S3; SPEC 8.2.3 "the available completed associated-Type bindings" are grounds): the binding a
     // constructed member's own unconditional conformance (no `when`, not inherited) declares for a projection, as the member's Type;
