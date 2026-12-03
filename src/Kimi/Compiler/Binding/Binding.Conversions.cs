@@ -160,7 +160,7 @@ public sealed partial class Binding
 
     // SPEC 5.4 (a Copy keeps the Origins), 13.5.6, 15.4.2: whether `target` names `operand`'s Type, both read at the use (RegionValuesAt;
     // DECISIONS R8-M56's readers). Each layer is compared as TyCtxt.SameExceptOrigins compares it, a raw layer's Origin exactly (BU-24;
-    // the judge's SameStructure), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
+    // the judge's SameStructuralPart), and each borrow-role Origin with the operand's: identical, the same; a target omission, taken;
     // either holding a local region or a pending atom (HasLocalRegion, as RegionalAt reads), undecided (null; PLAN G203 (4)); otherwise,
     // they differ. A pair that differs decides (`&`): no reading of an undecided pair makes the Types equal. Equal Origins are
     // identity: the interner keeps a binder only with its `Input` Origin.
@@ -235,7 +235,7 @@ public sealed partial class Binding
 
     // SPEC 8.15.2, 15.4.2: the Type `target` takes its omissions from (TakeOmissions): `operand`, unless the case route's selector layer
     // (TryAdaptationSelector: the binder and scope CheckAdaptationRows enumerates) is on `operand` alone; then the complete Type of the
-    // admitted case that agrees with `target` as selection compares them (SameStructure, ExplicitAdaptationPlan.Select), every Origin
+    // admitted case that agrees with `target` as selection compares them (SameStructuralPart, ExplicitAdaptationPlan.Select), every Origin
     // aside. Each case adds a distinct layer or none over the direct target, so at most one agrees; where none does, `operand`, below
     // whose differing layer the omission stays for the guard (PLAN G203 (1)).
     private BoundType AgreeingCase(BoundType target, BoundType operand, BindingScope scope)
@@ -248,7 +248,7 @@ public sealed partial class Binding
         var admitted = this.AdmittedSemantics(whole, scope);
         foreach (var mode in SemanticsOrder)
         {
-            if (admitted.Contains(mode) && this.CaseType(operand, [new(whole.Symbol!, mode)]) is var complete && this.SameStructure(complete, target))
+            if (admitted.Contains(mode) && this.CaseType(operand, [new(whole.Symbol!, mode)]) is var complete && this.SameStructuralPart(complete, target))
             {
                 return complete;
             }
@@ -505,7 +505,7 @@ public sealed partial class Binding
             }
 
             if (pattern.IsObjectBorrow && (actual.HandleMode is not null || actual.IsObjectBorrow) &&
-                !this.SameStructure(actual.Components[0], pattern.Components[0]))
+                !this.SameStructuralPart(actual.Components[0], pattern.Components[0]))
             {
                 return this.BindObjectUpcast(conversion, scope, actual, pattern);
             }
@@ -769,7 +769,7 @@ public sealed partial class Binding
         // Elsewhere the route's own verdict stands: a case without an operation is its TypeMismatch_Kd, and a written pair that agrees is
         // Identity with the omission inferred (a raw layer's Origin fit).
         var selects = TryAdaptationSelector(target, out _) || TryAdaptationSelector(source, out _);
-        if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructure(source, target))) &&
+        if (HoldsTargetOmission(target, conversion) && (selects || (general && !this.SameStructuralPart(source, target))) &&
             this.OmissionDecides(source, target, conversion))
         {
             return this.RecordLocated(conversion, conversion.Right.Span);
@@ -797,7 +797,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: an explicitly written owning Semantics on an unchanged Type is the same-Type
         // acquisition, including for numeric values; it is neither a transfer nor a numeric conversion.
-        if (this.SameStructure(source, target) && source.Semantics == SemanticsKind.Owner &&
+        if (this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner &&
             syntax is TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Owner, SemanticsParameter: null })
         {
             return this.CompleteIdentity(conversion, source, target);
@@ -853,7 +853,7 @@ public sealed partial class Binding
             return Complete(conversion, target);
         }
 
-        if (this.SameStructure(source, target))
+        if (this.SameStructuralPart(source, target))
         {
             // A Type-only target Copies and never transfers a Non-Copy Place.
             if (SupportsIdentityAcquisition(source))
@@ -864,7 +864,7 @@ public sealed partial class Binding
 
         // SPEC 13.5.3: only a numeric conversion changes an owned Core, so an owned Core that is primitive on one side only, or a
         // different position or range Type, has no defined operation: a Type error, not an unimplemented form.
-        if (!this.SameStructure(source, target) && source.Semantics == SemanticsKind.Owner && target.Semantics == SemanticsKind.Owner &&
+        if (!this.SameStructuralPart(source, target) && source.Semantics == SemanticsKind.Owner && target.Semantics == SemanticsKind.Owner &&
             ((source.Kind == BoundTypeKind.Primitive) != (target.Kind == BoundTypeKind.Primitive) || (IsPositionOrRangeType(source) && IsPositionOrRangeType(target))))
         {
             return this.FailMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
