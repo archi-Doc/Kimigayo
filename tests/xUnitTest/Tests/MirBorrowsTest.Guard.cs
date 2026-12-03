@@ -957,7 +957,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tiedRawBad", "r.absorbR(m)", "")] // V (S2-h2, h3, h4), as tiedOptBad
     [InlineData("tiedOk", "", "")]
     [InlineData("tiedShRefOk", "r.absorbR(rr@follow)", "", ", rr: ref/(raw/u8)")]
-    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S" went: V (S2-h20, h31; a raw value read through a parameter carries nothing, S1-h27), FIRST A3b (raw-c ruling 76)
+    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S" went: V (S2-h13: rr@follow, a raw pointer, carries no Loan; S2-h31, h20, h3), FIRST A3b (raw-c ruling 76)
     public void ATiedAbstractValueRetainsARawLayerAnInputHoldsByValue(string name, string absorb, string expected, string parameters = "")
     {
         var c = MirBuildTest.Compile(Tied(name, absorb, parameters));

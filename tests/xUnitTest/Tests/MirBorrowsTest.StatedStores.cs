@@ -910,8 +910,8 @@ public sealed partial class MirBorrowsTest
     // u64)` storage takes rule A's rows only for the inputs its Origins admit (5.7 Calls "what its pointee Type admits"), so spare is not
     // kept there (bndLoansOk, failing before), while q's referent names `a` and its chain of reads gives kk's borrow (bndLoansBad). From
     // raw C A3a, `spare` and every `x@raw` are raw pointers whose values carry no Loan and reach no holder (SPEC 5, S1-h18), so a raw layer
-    // that keeps them keeps no Loan of kk: the `*Bad` rows whose record rested on them are valid (FIRST A3a); clauseBad keeps its record
-    // (a named stay, design §4.2).
+    // that keeps them keeps no Loan of kk: the `*Bad` rows whose record rested on them are valid (FIRST A3a); clauseBad kept its record
+    // until A3b (a named stay, design §4.2).
     [Theory]
     [InlineData("tRecBorrowOk", "")]
     [InlineData("tRecBorrowBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
@@ -930,7 +930,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("kDirectBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("sAdmitBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sUnstOk", "")]
-    [InlineData("clauseBad", "")] // V-S by S2-h13 (reading h.p, a raw part, is no use of h), FIRST A3b
+    [InlineData("clauseBad", "")] // V-S by S2-h13 (reading c.0, a raw part, is no use of c), FIRST A3b
     [InlineData("clauseNoOk", "")]
     [InlineData("slotStOk", "")]
     [InlineData("slotAdmBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a

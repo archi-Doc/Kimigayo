@@ -29,8 +29,9 @@ internal sealed partial class MirBorrows
     private bool RawTyped(MirPlace place) => cases.KnownTypeOf(place) is { IsPointer: true };
 
     // Whether a Place is a raw part of its holder (SPEC 15.6, 5): its first step past the holder's own storage (Inline, Index,
-    // ArrayElement and Own) is a raw Deref, or it has none and its Type is a raw pointer (RawTyped). Reading, moving or borrowing it, or
-    // writing through it, uses no Loan its holder keeps (MirBorrows.Liveness); a borrow Deref before it is a use.
+    // ArrayElement and Own) is a raw Deref, or it has none and its Type is a raw pointer (RawTyped). Reading or moving it, or writing
+    // through it, uses no Loan its holder keeps (MirBorrows.Liveness); a borrow Deref before it is a use, and so is borrowing it, a Loan on
+    // a Place overlapping the holder (SPEC 15.6).
     private bool RawAt(MirPlace place)
     {
         var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);

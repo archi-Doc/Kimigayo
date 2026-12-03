@@ -2,8 +2,8 @@
 
 namespace Kimi.Compiler.Mir;
 
-// A5's holder liveness (A3 5, Liveness): the holders each location uses and kills (a raw part of a holder uses none of its Loans,
-// MirBorrows.Places' RawAt), solved backward over the dataflow's chains, and in its
+// A5's holder liveness (A3 5, Liveness): the holders each location uses and kills (reading or moving a raw part of a holder uses none
+// of its Loans, MirBorrows.Places' RawAt; borrowing it does, SPEC 15.6), solved backward over the dataflow's chains, and in its
 // replay each location's live-after bit of the holders it touches, from which the checks replay rebuilds every location's live holders.
 // After a Return local 0's holder is live, as the caller uses the value it delivers (the exit's fact, R4-M156), so every reader of a live
 // holder counts the delivered value: the Loan check and rule W's escape holder. A kept Drop past the destruction
@@ -189,7 +189,8 @@ internal sealed partial class MirBorrows
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {
-                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : owner.RawAt(place) ? (byte)0 : Uses);
+                var rawPart = (access & MirAccess.Borrows) == 0 && owner.RawAt(place); // A read or move of a raw part, not its borrow.
+                owner.Mark(place.Root, (access & MirAccess.Moves) != 0 && whole ? (byte)(Uses | Kills) : rawPart ? (byte)0 : Uses);
             }
         }
 
