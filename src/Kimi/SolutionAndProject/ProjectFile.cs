@@ -78,7 +78,7 @@ public partial record class ProjectFile
     // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
     // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other element alone, a setting,
     // a settings map's entry or an array's element; construction reads the kept tree (Kept), with no catch, so a failed element reads
-    // as absent (a setting as its default) and the configuration's rules still report. A nil is no value (DECISIONS R9-M<n>), so no
+    // as absent (a setting as its default) and the configuration's rules still report. A nil is no value (DECISIONS R9-M31), so no
     // map or array of a loaded file, and no entry or element of one, is null. Prohibited: compiler code in a member's read (a custom
     // formatter, a rule in a setter) outside the walk, since the value read's catch would hide its defect.
     internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
@@ -131,7 +131,7 @@ public partial record class ProjectFile
     // The walk (PLAN G1606, G1642, G1643, G1644): every element of a container passes one sequence. Its key: a setting's or entry's name
     // (an array element has none); a repeat against the container's own name set (one per occurrence, so a repeated setting's entries
     // are compared only with each other) adds the container's duplicate note, and a removed setting its note. Its value: a nil is no
-    // value (IMPL 20.2, DECISIONS R9-M<n>), so a nil setting or Test field is not written (a leaf with no value read), and a nil entry
+    // value (IMPL 20.2, DECISIONS R9-M31), so a nil setting or Test field is not written (a leaf with no value read), and a nil entry
     // or element is an ill-typed value of its position (a nil target, like any target that is not a map, ReadSettingMap's note). Any
     // other value, by the position's shape (the member's type): a name-keyed map (a map setting, a native map or its target) is a node
     // of its entries; an array (IsArraySetting, a NativeLibraries target's record array) whose header is an array is a node of its

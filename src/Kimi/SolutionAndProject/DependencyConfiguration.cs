@@ -11,7 +11,7 @@ namespace Kimi;
 /// Input: a <see cref="ProjectFile"/>, and for the TestSources comparison the project directory. Output: one note per
 /// independent failure (SPEC 23.1.2), empty and allocation-free when valid; a failure only another causes is left out.
 /// Callers report each note as its own record of their code and never re-check a rule; the notes' texts are written here.
-/// A configuration holds no null map, array, entry or element (<see cref="ProjectFile"/>'s load, DECISIONS R9-M&lt;n&gt;); a C#
+/// A configuration holds no null map, array, entry or element (<see cref="ProjectFile"/>'s load, DECISIONS R9-M31); a C#
 /// caller's null is its defect (Faulted).
 /// </remarks>
 internal static class DependencyConfiguration

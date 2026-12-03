@@ -32,7 +32,7 @@ public partial record TestSettings
         => TryDuration(text, out var duration) ? duration : throw new InvalidDataException(DurationFailure);
 
     // SPEC 23.1.2: each deadline, the budgets and each environment entry are independent. The settings hold no null (ProjectFile's load,
-    // DECISIONS R9-M<n>); a C# caller's null is its defect (Faulted).
+    // DECISIONS R9-M31); a C# caller's null is its defect (Faulted).
     internal IReadOnlyList<string> Validate()
     {
         List<string>? failures = null;

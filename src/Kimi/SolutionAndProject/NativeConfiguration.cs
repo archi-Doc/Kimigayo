@@ -13,7 +13,7 @@ internal static class NativeConfiguration
 
     // SPEC 23.1.2: each target, entry and requirement is checked independently. Left out as dependent: the other checks of a packaged
     // record without a valid Name, and merging a pair with an invalid record. A configuration holds no null map, target, entry or record
-    // (ProjectFile.Load, DECISIONS R9-M<n>); a C# caller's null is its defect (Faulted).
+    // (ProjectFile.Load, DECISIONS R9-M31); a C# caller's null is its defect (Faulted).
     internal static void Validate(ProjectFile file, ref List<string>? failures)
     {
         foreach (var (target, requirements) in file.NativeRequirements)
