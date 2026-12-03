@@ -64,10 +64,6 @@ internal sealed class BindingReport
     /// <summary>Gets the number of problems this pass added, unlinked ones included.</summary>
     internal int Count => this.problems.Count;
 
-    /// <summary>Gets or sets the count of this pass's fact sites that no semantic write had numbered.</summary>
-    [Transitional("R7", Reason = "The row of the fact-site hypothesis, until R7-N5 owns SourceRef.Of numbering an id-less node.")]
-    internal int IdlessSites { get; set; }
-
     /// <summary>Gets a problem.</summary>
     /// <param name="problem">The problem's index.</param>
     /// <returns>The problem.</returns>
@@ -289,7 +285,6 @@ internal sealed class BindingReport
         this.sides.Clear();
         this.constraints.Clear();
         this.origins.Clear();
-        this.IdlessSites = 0;
     }
 
     private bool Equal(int first, DiagnosticCode code, ReadOnlySpan<ProblemFact> reported)

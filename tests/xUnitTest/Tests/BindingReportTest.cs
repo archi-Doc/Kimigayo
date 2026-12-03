@@ -186,10 +186,8 @@ public sealed class BindingReportTest
     {
         var report = new BindingReport();
         report.Add(Problem(Subject, Mismatch), [new(ProblemFactKind.Actual, Other, report.Keep(BoundType.Boolean))]);
-        report.IdlessSites = 1;
         report.Clear();
         Assert.Equal(0, report.Count);
-        Assert.Equal(0, report.IdlessSites);
         Assert.Equal(-1, report.First(Subject));
         Assert.Equal(-1, report.Find(Subject, Mismatch, 0));
         Assert.Equal(0, report.Add(Problem(Subject, Mismatch)));
