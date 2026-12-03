@@ -35062,6 +35062,57 @@ Replace with:
   substitution, a call's pair-target inference, a family's Target transform) move with it. (3) The user index's premise arm reads
   BoundType.IsAbstractType (SPEC 4.7.1, 8.2.3) in place of a Kind test. Rejected: a second parent test beside IsDirectObjectTarget;
   re-deciding at the Definition deadline whether an obligation's use is a subject. Amends BU-65's G327 sentence.
+- **R7-M221 G1723: a join with no step-1 Type classifies its sources as call arguments do; a typed join waits only for a decider that reads its parts; an empty collection literal at a place decided later waits (PLAN G1723, G1123 (a), G1336, G1736-G1739)**
+  (2026-12-03; Back; Q-1025, D-1598; Major; SPEC 14.9.2, 10.5.1, 10.5.3, 4.3.1, 23.1.2).
+  - **The join's classified position (SPEC 14.9.2 step 2 with 10.5.1).** The survey's early step-2 Type (J) is kept only when the survey
+    read every non-literal source (`ResultSurvey.cs`, H1). Otherwise each source of a result target that collects without a Target Result
+    Type is classified as a call argument would be. That target is a selection, `do`, `loop` or an anonymous function that infers its
+    result. Argument kinds publishes the one fact `AtClassifiedPosition(part, target)`: `UnderArgumentProbe(part)` or
+    `DecidesLater(target)`. The five producer gates read it: `AwaitsCallAtResult`, `AtArgumentPosition`, `DeferNestedCall`,
+    `SolveSelected` and `ClassifiedResultOpen` (renamed from `ProbedResultOpen`). An independently typable source supplies step 2's Type.
+    A checked source awaits that Type, and step 3 binds it (`BindStepThree`).
+  - **The decider (P2.2).** A typed join waits only for a decider that reads its parts: its call, or an enclosing join that collects with
+    no Target (`DecidesLater(target)`, split off `DecidedLater`). A collecting array or Dictionary literal is no such decider. Its default
+    step (`DefaultWaitingPart`) defaults a part that holds a literal or a part awaiting its join's step 3 (`Awaiting.Call`).
+  - **The formation's own-Type rows (B-1, Revision 5).** Where a position's literal step forms nothing, `DefaultsType` gathers the waiting
+    parts of the first row of `JoinOwnTypeRows = [Call, Function]` that holds one there into `ownTypeParts`: 10.5.1's order (literal
+    defaults, then nested calls resolved alone, then anonymous functions bound with no expected Type, 10.2.1, 7.7.1). A join that does not
+    wait, a root or a nested join that failed (whose gathered parts no enclosing formation reads, BU-9 r1; F's ruling 197), takes their own
+    Types (`TakeOwnTypes` through `OwnType`), each its own check with no expected Type that reads no input of the join (at a root an
+    independent record, 23.1.2; at a failed nested join a dependent one, the open row G1738), and judges its tree and itself again (`JudgeNested`, then `JudgeOwn`), so a conflict among them stays the innermost join's
+    record. A waiting join and `JudgeHeld` drop what they gathered. `ownTypeParts` is a list of its own, not G1266's `ownTypes` (own Types
+    already taken, with their patterns, as one candidate's late evidence); the shared resolver `OwnType` stays with Argument kinds, and
+    the two orders are two tables side by side (`OwnTypeSteps`, `JoinOwnTypeRows`). The other waiting kinds have no own Type (`null`, an
+    empty literal, a Case, a reference that needs S): step 3 checks them or they are bound at none.
+  - **"Needs S" is one predicate over one classification (Revision 5b, F's ruling 10:34; B's ruling on the implementer's C-3 stop).**
+    `ClassifyItemReference` (Binding.FunctionItems.cs) classifies a Function Item reference in `BindFunctionItem`'s order: a requirement
+    reference through a constrained Type, a bound-method value, an explicit list, the group's one closed declaration
+    (`IndependentFunctionItem`), or unfixed. It returns one outcome, the private record struct `ItemClassification` (the kind
+    `ItemReference` with its witness: the requirement group, or the stating candidate or the one closed declaration; F's P8-F2 B-1, the
+    one-`out` limit, CR-R2, as `ProjectionOutcome` is one outcome), reads published facts only and records nothing. `BindFunctionItem`,
+    `BindFunctionReference` (the binder at S, whose requirement and bound-method rows it now reads in place of its own copy of the
+    first two checks; P8-F2 C-1) and `NeedsCallSignature` all read it, so they cannot diverge. A reference needs S (SPEC 10.5.3) when it is unfixed, an explicit list that selects no single candidate binding its
+    slots (`ExplicitReferenceValue`), or a requirement reference whose binding selects among two or more members through the Type
+    (`RequirementNeedsSignature`, beside `BindRequirementItem`). A bound-method value and the one closed declaration need none. P1 and
+    Gate 2 read the predicate; `FixesWithoutExpectation`'s second copy is gone.
+  - **A failed core is a failed input (Revision 5b, S2-a; F's ruling 197 C-2).** `RestOnFailedCore`: the forms that deliver a waited source
+    over a failed core (its root's take's among them) rest on it (rule W), so the join and its `let` add no dependent record.
+  - **G1123 (a)'s rule.** `TypedByPlaceRule`'s empty-literal clause goes, so an empty `[]` or `[:]` at a place decided later waits on the
+    place rule's existing rows. `AwaitsFor`'s `PartsAwait` publishes that wait: an unbound literal with no part awaits as `Awaiting.Never`,
+    because it has no default. The formation reads an empty literal as no element evidence (`HoldsLiteralPart`, tested after `SameShape`),
+    but still as kind evidence (F's ruling 195).
+  - **Rejected:** clearing J alone; a construction that ignores J (a mode parameter); the survey reading payload evidence (an open family);
+    an `Unsupported_Kd` interim; arm 3 scoped to the probe (it breaks `if c => (if d => w else => id(1)) else => x`); B-2 (the survey
+    counting `[]` as a literal: a symptom fix of G1123 (a)); `Awaiting.Literal` or the unfitted-literal set for an empty literal; D-1
+    in `PartsShape` (it would make `BindStepThree` record Internal at `takea(if c => [] else => [])`); (b) of Revision 5 (Gate 1 not
+    classifying a function whose own Type needs no S: a per-form exception 10.5.1 forbids); a Reference row in `JoinOwnTypeRows` (it
+    keeps an independently typable source checked: 7.7.4's invalid example with `idg<i64>` accepted); a predicate restating two of
+    `BindFunctionItem`'s cases (it dropped the requirement reference: `if c => T.compare else => T.compare`, V by SPEC 10.5.3, was
+    rejected; F's C-3) or a fix at a call site.
+  - **PLAN G1736 (closed by this unit; no row)** (N1; Q17 class 1, a dev defect; Back): an explicit reference that needs no S (`idg<i64>`,
+    `keep<2>`) beside an independently typable source at a join position under a call's probe was a waiting Reference, so the two parts
+    never met (10.5.1): `apply<F>(if c => t@move else => idg<i64>)` (r5b-ca) and its overload and Tuple-place forms (rv5b-ol) were
+    accepted on dev; now `NoApplicableOverload_Kd` 4:12, as their non-generic controls (r5b-can, rv5b-oln). Fixed by `NeedsCallSignature`.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
