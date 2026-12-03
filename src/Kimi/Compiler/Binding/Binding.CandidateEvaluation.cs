@@ -324,8 +324,8 @@ public sealed partial class Binding
 
     // SPEC 10.4 step 1 and its exception (PLAN G814): two fits of one argument compared position by position. Both walk its syntax
     // alike, a nested literal's operation following its own positions (FitElement), so the walk runs from each range's end. Where one
-    // fit holds a part whole (an operation with no positions: at a bare atom, an unbound slot that takes it whole, or a join at an open
-    // Type) and the other records the part's positions, the part's own classes are compared and the other's positions skipped: no
+    // fit holds a part whole (an operation with no positions: at a bare atom, an unbound slot that takes it whole, or a join, one value
+    // at every Type) and the other records the part's positions, the part's own classes are compared and the other's positions skipped: no
     // position within it is compared; two parts that both record positions are walked into. The root is that case too: an argument held
     // at a bare atom has no positions. Ranges that do not end together are a broken contract (InternalInvariant_Kd at the argument).
     private bool ComparePositions(

@@ -1,6 +1,6 @@
 // UTF-8 formatting declarations (SPEC 22.9, 22.10): Console.writeStdout is a compiler implementation (#Intrinsic); the
-// buffers, windows, the adapter, the Text operations and Console.writeLine are bodies here, each raw Field's storage where
-// its Origin states (SPEC 5.7).
+// buffers, windows, the adapter, the Text operations and Console.writeLine are bodies here. Only an owning raw Field,
+// `HeapBuffer.data`, owns the storage it addresses (SPEC 5.7).
 public struct BufferFull
     Self is Copy
     public init() => ()
@@ -395,8 +395,8 @@ public group Text
                 unsafe
                     if length != 0 => Storage.transferBytes(memory, self.data, length)
                     Raw.release(self.data)
-                    // A claim: the new allocation is storage the buffer owns, as its old one was (SPEC 5.7).
-                    self.data = memory@(raw/u8 during self)
+                    // Gives the buffer the new allocation (SPEC 5.7).
+                    self.data = memory
                 self.capacity = target
             let remaining = (self.capacity@Wrapping<isize> - length@Wrapping<isize>)@isize
             return .Ok(WriteWindow.init(self@follow@raw@raw/u8, length, remaining))
@@ -410,8 +410,9 @@ public group Text
             // Held so that the compiler does not destroy the buffer whose allocation this call releases or transfers
             // (SPEC 5.2.3).
             var held = Storage.InlineStorage<Text.HeapBuffer>.init(self@move)
-            // The handover: the allocation's pointer is taken out of the held buffer through its address (SPEC 5.2.3),
-            // never read through `data`'s own step, whose pointers end with `held` (SPEC 5.2.1 condition 3).
+            // The handover: the allocation's pointer is Taken out of the held buffer through its address (SPEC 5.2.3),
+            // which ends the buffer's ownership (SPEC 5.7); with a copy of the pointer, the buffer and the `string`
+            // would both own the allocation.
             let words = held@raw@raw/Storage.BufferRepr
             let data: raw/u8
             let length: isize
