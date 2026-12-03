@@ -73,7 +73,7 @@ internal sealed class OriginProofMetrics
     /// as itself.</summary>
     internal (long ToReceiver, long ToStatic, long Unchanged) ClosureRows => (this.toReceiver, this.toStatic, this.unchanged);
 
-    /// <summary>Gets the region-graph version moves a Closure's classification made (<c>Binding.BindClosureChecks</c>).</summary>
+    /// <summary>Gets the region-graph version moves a Closure's classification made (<c>Binding.ClassifyReceiver</c>).</summary>
     internal long ClassifyMoves { get; private set; }
 
     /// <summary>Gets the regions whose recorded bounds a local region's candidate reads (<c>Binding.BoundAtoms</c>: one per region whose

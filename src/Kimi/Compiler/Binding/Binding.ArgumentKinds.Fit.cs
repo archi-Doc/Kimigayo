@@ -252,12 +252,14 @@ public sealed partial class Binding
     // its sources hold there (PositionKind, ChildPositions), as its evidence does: a failed part fits every candidate (SPEC 23.1.2); a
     // waiting part (a Call, Case, Function or Reference that awaits its call) fits as an argument part (FitArgument: SPEC 10.5.1 classifies
     // each source as that argument), at any position; an Aggregate position by each part's shape and then its child positions; a Typed
-    // one by each typed part's own Type (FitsTypedPart), ranked once; an aggregate literal part of a Typed or waiting position by its
-    // own parts (FitsWholeAt, rule A); any other part (a typed part of a waiting position: typed parts with no common Type, U1.6g (a))
-    // by its late Type's structural part (LateType, FitsStructuralPartAt: R7-P7b-2 C2), which applies no late write: the writes the
-    // late Types record are dropped per candidate, as no reader applies them (TryPropagate computes its own). Every row is a
-    // pre-selection fit: the structural part alone, an erasure's Origin and Loan contract the conversion's after selection
-    // (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow ruling 184).
+    // one by each typed part's own Type whole, by the typed row (FitTyped: its Place-ness and Loans its own), as its evidence adapts it
+    // (AdaptPart; SPEC 10.5.1 last paragraph, PLAN G729: a typed Tuple or array literal part is typed whole, BU-43); an aggregate literal
+    // part of a Typed or waiting position by its own parts (FitsWholeAt, rule A); any other part (a typed part of a waiting position:
+    // typed parts with no common Type, U1.6g (a)) by its late Type's structural part (LateType, FitsStructuralPartAt: R7-P7b-2 C2),
+    // which applies no late write: the writes the late Types record are dropped per candidate, as no reader applies them (TryPropagate
+    // computes its own). Every row is a pre-selection fit: the structural part alone, an erasure's Origin and Loan contract the
+    // conversion's after selection (LateAdaptation reads ErasureSignatureFits; SPEC 15.6.1; ArgFlow ruling 184). It records no position:
+    // the join ranks as the one value it is (FitComposite; SPEC 10.4 step 1, PLAN G814-V).
     private bool FitsJoin(Koto join, BoundType type)
     {
         var (writes, adaptations) = (this.lateWrites.Count, this.lateAdaptations.Count);
@@ -284,7 +286,6 @@ public sealed partial class Binding
     {
         var end = this.positionParts.Count;
         var kind = this.PositionKind(start, end, out var common);
-        ArgumentAdaptation? positionClass = null;
         var held = false;
         for (var i = start; i < end; i++)
         {
@@ -298,8 +299,8 @@ public sealed partial class Binding
                 (PartKind.Aggregate, TupleLiteralKoto tuple) => this.ShapeFits(TupleShapeAt(tuple, type)),
                 (PartKind.Aggregate, ArrayLiteralKoto array) => this.ShapeFits(this.ArrayShapeAt(array, type)),
                 (PartKind.Aggregate, DictionaryLiteralKoto dictionary) => this.ShapeFits(ExpectedChild(dictionary, 0, type) is not null),
-                (PartKind.Typed, _) when common is not null && this.TypedPositionPart(part) is { } own =>
-                    this.FitsTypedPart(part, own, type, common, ref positionClass),
+                (PartKind.Typed, var node) when common is not null && this.TypedPositionPart(part) is not null =>
+                    this.FitTyped(part, node, type, this.ConstraintScope(part), part, out _) == CandidateApplicability.Applicable,
                 _ when this.IsAggregatePart(part) => this.FitsWholeAt(part, type),
                 _ => this.LateType(part, type) is { } late && this.FitsStructuralPartAt(late, type, part), // A typed part (SPEC 10.1, 15.6.1).
             };
@@ -312,18 +313,6 @@ public sealed partial class Binding
         if (held)
         {
             return true;
-        }
-
-        if (common is not null && kind == PartKind.Typed)
-        {
-            // SPEC 10.4 step 1, 10.2.2: one class per typed position of a join formed part by part (a row iff the position is Typed with
-            // a common Type), its common Type's at the position's Type: Exact where no operation is needed (Exact concerns Types);
-            // otherwise a supplying part's (FitsTypedPart); with no supplying part every part was value-read into a read Type, whose
-            // owner temporary is borrowed (10.2 row 2). The position's operation has no source: its parts are the sources of one
-            // control-flow argument, each adapted after selection (an erased part's environment judged there, at its value), so step 5
-            // (ErasedArgumentsEnvironment) sees none of the parts' erasures: the limit of SPEC 10.5.1's last paragraph.
-            var adaptation = this.SameStructure(common, type) ? ArgumentAdaptation.Exact : positionClass ?? ArgumentAdaptation.CrossSemanticsBorrow;
-            this.positionOperations.Add(new(null, common, type, ArgumentOperationKind.Value, adaptation));
         }
 
         var shape = kind == PartKind.Aggregate ? this.PartsShape(start, end) : null;
@@ -349,34 +338,14 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 10.5.1 last paragraph, 10.2, 10.4 step 1 (PLAN G729): a typed part of a join's typed position, one source of one control-flow
-    // argument, fits at the position's Type by the typed row (FitTyped: its own Type whole, its Place-ness and Loans its own), as its
-    // evidence adapts it whole (AdaptPart): a typed Tuple or array literal part is typed whole (BU-43), no element fitted or ranked.
-    // The position is ranked once, by the class of a temporary of its common Type there (10.2.2), read from a part whose own Type has
-    // the common Type's structure (it supplies that Type, 14.9.2 step 2): every such part that fits takes that one class, so the part
-    // read is order-free; a part's value read into the common Type is the join's, not the call's.
-    private bool FitsTypedPart(Koto part, BoundType own, BoundType type, BoundType common, ref ArgumentAdaptation? positionClass)
-    {
-        if (this.FitTyped(part, KotoHelper.UnwrapParentheses(part), type, this.ConstraintScope(part), part, out var operation) != CandidateApplicability.Applicable)
-        {
-            return false;
-        }
-
-        if (positionClass is null && this.SameStructure(own, common))
-        {
-            positionClass = operation.Adaptation;
-        }
-
-        return true;
-    }
-
     // SPEC 10.4 step 1, 10.5.1, 10.2 row 2 (PLAN G924 rules A and B): a Tuple, array or Dictionary literal, a fill, a mixed range or a
     // join its call classifies is checked against its expected Type (ExpectedTypeOf): its shape and parts at U, each part as an argument
     // at its position (FitElement), so a nested literal fits a ref/(...) position as a borrowed temporary. At `ref/U` it is one owner
     // temporary of U (Materialization), shared-borrowed once; by value it is fitted as it stands. It is ranked by its own fit
-    // (Expected-Type fitting by value, or a borrowed temporary) and by each part position its fit visits (Positions, FitElement),
-    // recursively; a fill's element is no position (it stays one argument). A join formed part by part records one class per typed
-    // position, as one control-flow argument (FitsPosition; SPEC 10.5.1, PLAN G729).
+    // (Expected-Type fitting by value, or a borrowed temporary: ExpectedTypeClass) and by each part position its fit visits (Positions,
+    // FitElement), recursively; a fill's element is no position (it stays one argument). A join is one value (SPEC 14.9.2 step 3) and
+    // ranks by its own fit alone, at every Type, never by the operations inside its sources: its fit (FitsJoin) writes no position
+    // (PLAN G814-V).
     private CandidateApplicability FitComposite(Koto part, Koto node, BoundType type, BindingScope scope, out BoundArgumentOperation operation)
     {
         var valueType = this.ExpectedValueType(node, type, scope, out var temporary, out var borrow);
@@ -388,15 +357,9 @@ public sealed partial class Binding
             this.WaitingWithin(met, 0); // The literal is the layer's target, the owner temporary of U at `ref/U` (Materialization).
         }
 
-        if (result != CandidateApplicability.Applicable || (type.ContainsOpenSlot && this.KindOf(node) == PartKind.Join))
-        {
-            // Open issue G814-J (staged until the closed path ranks a value join as one value): a join whose expected Type holds an atom
-            // keeps no positions, ranked by its own class, since a join's Aggregate position records no operation (BU-203).
-            this.positionOperations.RemoveRange(first, this.positionOperations.Count - first);
-        }
-
         if (result != CandidateApplicability.Applicable)
         {
+            this.positionOperations.RemoveRange(first, this.positionOperations.Count - first);
             this.argumentMisfit = temporary is not null ? this.argumentMisfit.Within(0) : this.argumentMisfit; // The literal is the layer's target.
         }
 
