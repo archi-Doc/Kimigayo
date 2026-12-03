@@ -35294,6 +35294,38 @@ Replace with:
     supplier without a scope skipped as "no facts" (a silent default; G563-9 item 3); the owner's O-638 (A), landing the measured cost
     unbounded (the fan-out hub at N = 8 and 16 takes seconds and grows with the product), and (C), a grouped decision first (a second
     structure before the bound).
+- **R7-M229 An `==` Origin position fits both directions and is classified by the failed ones** (Back, 2026-12-04; R7-T3 a/b M2;
+  Major, a mover; design `artifacts/units/r7t3/design-ab.md` Revision 1 R1.1; review `review-impl-m2.md`; B's rulings on the delta review
+  and on the implementation review) SPEC 3.8, 15.3.5, 15.6.5, 10.7.
+  - Rule: RelationWalk's PositionFits (was OriginFailure; M2a, behaviour unchanged) fits each direction of an `==` whatever the other
+    answers.
+    - Outside a comparison the failure is a Position.
+    - Inside one it is a Limit where each failed direction is judged neither Refuted nor Unknown (not in Contract), or where
+      ComparedRegionLimit holds; else Origin.
+    - A direction that held only by leaving a body row (the comparison's sink grew during its fit) counts as failed for the
+      classification and the ends: the failed comparison drops its rows, so the judge decides that direction as it decides a failed one
+      (M2c; m2-b).
+    - The failure names the failed direction's longer end first where only one fails (as JudgeOriginObligation's record does).
+  - An invariant Function part runs both Callable comparisons, each relating its members `==`. The second runs unless the first ended at
+    the shape (which the second shares). Its failure is the first's unless only the other's is no limit.
+  - Precondition (H3's `!ended` gate): an inferred length exists only in an initializer expectation's FixedArray chain
+    (ArrayInference.cs:20-23).
+  - Why: dev judged an `==` failure's kind on the forward direction only. The kind (read by FailJoin, RecordCondition and
+    RecordComparisonFacts) and the second direction's fit effects depended on the end order, which R2 changes.
+  - Rejected:
+    - JudgeOriginObligation's worst-of-both over both directions: a direction that holds in the comparison may be judged Unknown.
+    - A relation-orientation bit (Stop 2): a mode kept only for order.
+    - M2b's rule without M2c: a direction held as a row counted as holding, so an invalid program's Language record (m2-b,
+      UnprovenOriginContract_Kd) became the located Unsupported_Kd, a lost record.
+  - Twins (labels written before the runs): m2-1, m2-1v, m2-2, m2-3, m2-5, m2-5a, m2-b, m2-bv, m2-f, m2-f-r, m2-f2, m2-fv, m2-fv-r,
+    m2-fv-i, m2-d, m2-dj, m2-dj0, m2-dj-i (`artifacts/units/r7t3/twins-m2`).
+  - Named (B's rulings, 12-03 20:5x):
+    - m2-f-r's dev cell was the W5 re-walk's Limit in the fit's orientation, where the forward direction is Proven.
+    - m2-fv and m2-fv-r (V) keep dev's located limit (a valid form no common rule covers yet): no move.
+  - Move (b) (an Unknown forward direction beside a regional backward one) is absent on M2c's head: m2-b (I) returns to dev's
+    UnprovenOriginContract_Kd 3:47 and m2-bv (V) is accepted. M2b's commit message calls (b) unreachable by reading; that reading was
+    wrong (B-1: a direction held as a row). The pushed message is not amended; this entry corrects it.
+  - Open: none. Stop R-1 (which direction an `==` that fails both ways names first) is ruled record selection, counted below.
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
