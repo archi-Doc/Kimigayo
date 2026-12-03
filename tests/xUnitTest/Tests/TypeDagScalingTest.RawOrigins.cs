@@ -180,8 +180,9 @@ public partial class TypeDagScalingTest
     // Z6 Revision 8 (C-462's C1; SPEC 5.7 Authority, 5.2.1 condition 3, the owner's O-507 (B)): FittedExclusive's least fixed point marks
     // one more holder per round on HolderChain (a holder's region takes the mark from its source in the round of its fit), and MayWrite's
     // recursion moves outward only, so a chain of n holders binds in n + 1 rounds over the fits and the region graph's rows and the mark
-    // reaches its end: h_n.p fitted into HU's `uniq`-kept layer keeps the located Unsupported_Kd at the last put alone (valid, x-fu's form,
-    // the whitelist's cost, O-498 Q2 (b)). AllocationTests.AColdBindOfAHolderChainIsLinear bounds its allocation.
+    // reaches its end: h_n.p fitted into HU's `uniq`-kept layer kept the located Unsupported_Kd at the last put alone (valid, x-fu's form,
+    // the whitelist's cost, O-498 Q2 (b)) until raw C A3b, where a raw layer carries no Loan (SPEC 15.6, S2-h13), so the program is
+    // accepted (V, FIRST A3b; R4-M147's row). AllocationTests.AColdBindOfAHolderChainIsLinear bounds its allocation.
     [Theory]
     [InlineData(64)]
     [InlineData(256)]
@@ -189,7 +190,7 @@ public partial class TypeDagScalingTest
     {
         var c = Checked(HolderChain(n));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Equal(["Unsupported_Kd"], Problems(c));
+        Assert.Empty(Problems(c));
     }
 
     // BU's projection chain (G307's design): `H {s} { x: Dup<…Dup<L>.Item…>.Item }`, n projections deep, with `associate HasItem.Item is

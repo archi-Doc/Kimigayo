@@ -930,7 +930,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("kDirectBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("sAdmitBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a
     [InlineData("sUnstOk", "")]
-    [InlineData("clauseBad", "clauseBad: kk = 2")]
+    [InlineData("clauseBad", "")] // V-S by S2-h13 (reading h.p, a raw part, is no use of h), FIRST A3b
     [InlineData("clauseNoOk", "")]
     [InlineData("slotStOk", "")]
     [InlineData("slotAdmBad", "")] // V by S1-h18 (spare, a raw pointer, carries no Loan of kk), FIRST raw C A3a

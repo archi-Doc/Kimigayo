@@ -25,7 +25,9 @@ public class MemberThroughLayersTest
     // replaces"; 15.6.3), and b's storage, of a Type that holds no Loan, retains nothing (MirBorrowsTest's exclusiveElements, the A5 value
     // redesign's U6; R4-M120's untracked rule had carried the store to storage the body does not own). H5's (e) list (the owner,
     // 2026-11-03, 「推奨どおり」, board O-1): PLAN G148 (2), GXS adopted with its extension (exclusive-element collections), restores the
-    // acceptance and re-points this test back to its run.
+    // acceptance and re-points this test back to its run. The program is valid (SPEC 3.4.3, 14.6.2, 15.6.4: the iterator's raw layer
+    // retains nothing, S2-h13); its record stays at A3b; predicted to move at L1b, raw-c ruling 83 item 1 (the iterator's raw layer states an Origin, `raw/E during
+    // source`, which A3b's stated-layer route still reads).
     [Fact]
     public void FieldsAndTupleElementsAreSelectedThroughLayers()
     {

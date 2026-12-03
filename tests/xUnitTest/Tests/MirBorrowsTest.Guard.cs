@@ -947,7 +947,7 @@ public sealed partial class MirBorrowsTest
     // parameter's Deref has no write authority (SPEC 5.2.1 condition 3, 15.6.4 item 1; DECISIONS R4-M249, G415-N3 P1): the parameter's
     // slot reaches E for reads only, so tiedShRefOk is valid (PLAN G419's false error before P1); its `uniq/` twin tiedUniqRefBad erred
     // at `y = 5` and S's end until raw C A3a, which removes its `y = 5` (S1-h18, S2-h5); its S record is V at A3a's text (a raw pointer
-    // reaches no such storage, S2-h31, and a raw layer adds no reach, S2-h20) and stays until A3b (ST-2's E clause).
+    // reaches no such storage, S2-h31, and a raw layer adds no reach, S2-h20) and stayed until A3b (ST-2's E clause), which removes it.
     // Raw C plan B1b (S2-h2, h3, h4): a raw value is no borrow, in an argument or in what may retain it, setQ's raw argument retains
     // nothing, and m's raw layer stating no Origin reaches no storage the body does not own, so tiedOptBad, tiedTupBad and tiedRawBad are
     // valid (S2-h12's `later` is the same shape); their names stay.
@@ -957,7 +957,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("tiedRawBad", "r.absorbR(m)", "")] // V (S2-h2, h3, h4), as tiedOptBad
     [InlineData("tiedOk", "", "")]
     [InlineData("tiedShRefOk", "r.absorbR(rr@follow)", "", ", rr: ref/(raw/u8)")]
-    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "S", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S": V at A3a's text (S2-h20, h31); kept until A3b: a raw value read through a parameter still reaches E (ST-2's E clause)
+    [InlineData("tiedUniqRefBad", "r.absorbR(rr@follow)", "", ", rr: uniq/(raw/u8)")] // `y = 5` went: V by S1-h18 and S2-h5 (q, a raw pointer, carries no address), FIRST raw C A3a. "S" went: V (S2-h20, h31; a raw value read through a parameter carries nothing, S1-h27), FIRST A3b (raw-c ruling 76)
     public void ATiedAbstractValueRetainsARawLayerAnInputHoldsByValue(string name, string absorb, string expected, string parameters = "")
     {
         var c = MirBuildTest.Compile(Tied(name, absorb, parameters));
@@ -2038,8 +2038,9 @@ public sealed partial class MirBorrowsTest
             """);
         Assert.Equal(
             [
-                "looped: k = 2", "mixed: z = 5", "mixed: inspect(v)", "duringShared: h.put(z@ref) Unsupported_Kd", // twoStatic's `var y`, `var w` and `var x` went at B1b (V, S2-h4)
-                "claimUniq: h.put(z@ref) Unsupported_Kd", "regionRaw: h.put(z@ref) Unsupported_Kd",
+                "looped: k = 2", "mixed: z = 5", "mixed: inspect(v)", // twoStatic's `var y`, `var w` and `var x` went at B1b (V, S2-h4)
+                // duringShared's, claimUniq's and regionRaw's located Unsupported_Kd went at A3b: a raw layer carries nothing W must judge
+                // (V by S2-h13, R4-M147's rows, FIRST A3b).
             ],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
@@ -2421,7 +2422,8 @@ public sealed partial class MirBorrowsTest
     // Origin fitted straight into a `uniq`-kept slot's layer by FittedIntoHolder, a shared address too (slotUniqSet, Z6's M3a). From raw
     // C A3a a store through a raw pointer keeps nothing and the pointer carries no Loan (SPEC 5, S1-h18; S2-h5), so the typed rows'
     // records went (V, FIRST A3a: fitAssignedTyped's `z = 5` and `inspect(v)`, sharedFollowTyped's `z = 5` and `inspect(w)`, anchored's
-    // `z = 5`); the located Unsupported_Kd rows stay.
+    // `z = 5`); the located Unsupported_Kd rows stayed until A3b, where a raw layer carries no Loan (SPEC 15.6, S2-h13), so the guard
+    // has no undecided raw layer to name and every row is accepted (V, FIRST A3b).
     [Fact]
     public void ANamedLimitKeepsTheLocatedUnsupportedWhereTheStatedOriginDoesNotBoundTheLayer()
     {
@@ -2756,17 +2758,7 @@ public sealed partial class MirBorrowsTest
                 inspect(v)
             """);
         Assert.Equal(
-            [
-                "fitAssigned: h.put(z@ref) Unsupported_Kd", "fitWritten: h.put(z@ref) Unsupported_Kd",
-                "fitWrittenSame: h.put(z@ref) Unsupported_Kd", "fitNarrowed: h.put(z@ref) Unsupported_Kd",
-                "fitField: h.put(z@ref) Unsupported_Kd", "fitThrough: h.put(z@ref) Unsupported_Kd",
-                "sharedFollow: h.put(z@ref) Unsupported_Kd", "sharedImplicit: h.put(z@ref) Unsupported_Kd",
-                "sharedProjection: h.put(z@ref) Unsupported_Kd", "slotUniqKept: h.put(z@ref) Unsupported_Kd",
-                "slotUniqCopied: w.put(z@ref) Unsupported_Kd", "slotCopied: w.put(z@ref) Unsupported_Kd",
-                "slotUniqFromRefKept: hu.put(z@ref) Unsupported_Kd", "slotUniqSet: h.setp(sv@follow@raw@raw/u8) Unsupported_Kd",
-                "slotUniqSet: h.put(z@ref) Unsupported_Kd", "slotUniqChained: h2.put(z@ref) Unsupported_Kd",
-                "slotUniqChainedShared: h2.put(z@ref) Unsupported_Kd", "slotUniqChainedNull: h2.put(z@ref) Unsupported_Kd",
-            ],
+            [], // The 18 located Unsupported_Kd records went at A3b: a raw layer carries nothing W must judge (V by S2-h13, R4-M147's rows, FIRST A3b).
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
@@ -2833,7 +2825,7 @@ public sealed partial class MirBorrowsTest
             c.Binding.Bind(BindingMode.Final);
             stratum.Run(program = c.BuildMir());
         }));
-        Assert.Contains("limited: o.put(z@ref) Unsupported_Kd", Problems(c, program!, [DiagnosticCode.Unsupported_Kd]));
+        Assert.Empty(Problems(c, program!, [DiagnosticCode.Unsupported_Kd])); // `limited`'s located Unsupported_Kd went at A3b (V by S2-h13, R4-M147's row).
     }
 
     // The tied rows' program: `name` over S is Mk (with `parameters` after s), r tied to s absorbing an input, then r's setQ storing w's

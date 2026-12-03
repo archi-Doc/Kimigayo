@@ -639,11 +639,10 @@ public sealed partial class MirBorrowsTest
     // argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it, and a result holds a value through a raw layer only
     // at an owning raw layer's pointee): a keeper reached past a dereference (keeperBorrowedBad) or behind a borrow a by-value argument
     // holds (keeperChainBad), another argument's raw storage (keeperOtherBad) and a raw result (keeperResultBad) keep nothing, so each is
-    // valid. keeperTupResultBad's raw result keeps its record at `usep(slot)`, as before.
+    // valid. So is keeperTupResultBad, whose raw result x carries no Loan (V by S2-h13, FIRST A3b; ST-2's E clause ends).
     [Fact]
     public void AByValueKeeperIsItsArgumentsOwnValue()
-        => Assert.Equal(
-            ["keeperTupResultBad: usep(slot)"],
+        => Assert.Empty(
             Problems("""
                 func usep<T>(p: raw/T) => ()
                 struct K {s}
@@ -1229,14 +1228,14 @@ public sealed partial class MirBorrowsTest
     // departure 1, B1): a pointer read through a parameter reaches that storage from any local holder that keeps it. V from B1a (S2-h3: a
     // raw argument retains nothing; S2-h2: a raw layer is no borrow in what may retain it): a call storing x's Loan through such a pointer
     // keeps nothing there, from a raw local (viaUniqLocal), a Tuple (viaUniqTuple) or a Tuple beside a direct part (viaUniqMixed's `var
-    // y`), so those records go. viaUniqMixed still errs at `x = 5` and at w's storage end, by its Tuple's direct `uniq` part. Valid as
+    // y`), so those records go. viaUniqMixed's `x = 5` and w's storage end went at A3b (V by S2-h13 and S2-h3: c2, a raw pointer read
+    // from u's raw layer, carries nothing, so t reaches no storage the body does not own; FIRST A3b). Valid as
     // before: a value with no Loan of the body stored through the pointer read (noLoan), and the twins with the pointer formed to a local
     // holder that is dead after the call (formedLocal, formedTuple, formedMixed): the written storage (c2, t.0) is a raw layer without an
     // Origin, through which no call stores a pointer of its own (S2-h3; V, FIRST A2).
     [Fact]
     public void APointerReadFromStorageTheBodyDoesNotOwnReachesIt()
-        => Assert.Equal(
-            ["viaUniqMixed: x = 5", "viaUniqMixed: var w: ref/i32 = y@ref"],
+        => Assert.Empty(
             Problems(RawShapes + """
                 func storeThrough(c: uniq/(raw/(ref/i32 during a)), x: ref/i32 during a)
                     unsafe => Raw.initialize(c@follow, x)
@@ -1610,8 +1609,8 @@ public sealed partial class MirBorrowsTest
     // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
     // call; under the owner's O-529 (a) that Loan is b's own `during self` content and ends with b, which ends first, so y's end
-    // conflicts only where b outlives y and is used after it (layerOutlived; the Middle's ruling on G415-N3 b2's stop, 11-28, which
-    // supersedes Z5-R1's layerRef label), not where b outlives y unused after it (layerEnded, the dropless twin of the Front's
+    // conflicts only where b outlives y and is used after it, not where only its raw pointer b.data is borrowed and read after y ends
+    // (layerOutlived: V by S2-h13, FIRST A3b; a raw part's read is no use of b), nor where b outlives y unused after it (layerEnded, the dropless twin of the Front's
     // dropAfterEndBad: Buf declares no `drop`, so its end observes no Loan, SPEC 15.6.6; V, a family-1 acceptance move under O-529 (a));
     // a Borrow of the holder, a read of the layer through it, a read of an element and of a scalar beside the layer are precise.
     [Fact]
@@ -1683,9 +1682,7 @@ public sealed partial class MirBorrowsTest
                 let s = Nest.init()
                 return s.nest.1
             """);
-        Assert.Equal(
-            "layerOutlived: var y: i32 = 1",
-            string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd])));
+        Assert.Empty(Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 
     // Z5-R2 (SPEC 5.7 Reading and Writing a Field: an enclosing Tuple or fixed-array Place is read element by element, a Move reads the
@@ -1695,7 +1692,7 @@ public sealed partial class MirBorrowsTest
     // nothing (w1, ra5-ra8, ra14, rr5, rr6), nor does a Move of the enclosing Place (ra1, rr7); a write under the holder's Loan conflicts
     // while a Copy of the layer's Place carries the root's state (ra2f, ra3f: V by S2-h13, FIRST A3b, a raw pointer carrying no Loan as a
     // part of a value); no `self` in a Type argument (rr9). A reference stored beside the owner in the same root keeps its exact lender
-    // (rr1-rr4, rv3, rv5, ex1; ex1's `d` stays until A3b as ra2f's). Labels from SPEC (Z5-R2 design, Revision 1 R1.4; A3a design §4.1).
+    // (rr1-rr4, rv3, rv5; ex1's `d` went at A3b as ra2f's). Labels from SPEC (Z5-R2 design, Revision 1 R1.4; A3a design §4.1).
     [Theory]
     [InlineData("ra1", "var b = Packet.init()|let t = b.pair|let m = b.pair@move|b.pair = (null, 2)|usep(t.0)|usep(m.0)", "")]
     [InlineData("ra2vf", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|usep(t.0)|y = 2", "")]
@@ -1711,8 +1708,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("ra14", "var b = Packet.init()|let m = b.nest.0@move|b.nest.0 = (null, 1)|let c = b@move|usep(m.0)", "")]
     [InlineData("rr5", "let a = Arr.init()|let t = a.ta|let c = a@move|usep(t[1].0)", "")]
     [InlineData("rr6", "let a = Arr.init()|let i: isize = 1|let e = a.ta[i]|let c = a@move|usep(e.0)", "")]
-    [InlineData("ra2f", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|y = 2|usep(t.0)", "y = 2")]
-    [InlineData("ra3f", "var y: i32 = 1|let b = Hp.init(y@ref)|let m = b.pair@move|y = 2|usep(m.0)", "y = 2")]
+    [InlineData("ra2f", "var y: i32 = 1|let b = Hp.init(y@ref)|let t = b.pair|y = 2|usep(t.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: reading t.0 is no use of t
+    [InlineData("ra3f", "var y: i32 = 1|let b = Hp.init(y@ref)|let m = b.pair@move|y = 2|usep(m.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: reading m.0 is no use of m
     [InlineData("rr5i", "var a = Arr.init()|let r = a.ta[0]@ref|let m = a.ta@move|a.ta = [(null, 3), (null, 4)]|usen(r@follow.1)", "a.ta|a.ta = [(null, 3), (null, 4)]")]
     [InlineData("rr7i", "var b = Packet.init()|let r = b.pair.0@ref|let m = b.pair@move|b.pair = (null, 2)|usep(r@follow)", "b.pair|b.pair = (null, 2)")]
     [InlineData("rr1", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let x = tt.1@follow.0|usep(x)|usen(n)", "")]
@@ -1721,16 +1718,16 @@ public sealed partial class MirBorrowsTest
     [InlineData("rr3", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let n = tt.0.pair.1|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usen(n)", "")]
     [InlineData("rr4", "let d = Packet.init()|let tt = (Packet.init(), d.pair@raw)|let t = tt.0.pair|unsafe|    let x = (*tt.1).0|    let c = d@move|    usep(x)|usep(t.0)", "")]
     [InlineData("rv5", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let n = tt.0.pair.1|let c = d@move|usep(tt.1@follow.0)|usen(n)", "d")]
-    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "d")]
+    [InlineData("ex1", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let t = tt.0.pair|let x = tt.1@follow.pair.0|let c = d@move|usep(x)|usep(t.0)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: x carries nothing, and reading t.0 is no use of t
     public void AnEnclosingPlacesCopyOrMoveCarriesItsLayer(string id, string lines, string expected)
         => Assert.Equal(OwnStepExpected(id, expected), OwnStepProblems(id, lines));
 
     // Z5-R2's B1 (SPEC 5.7's Origin table, 15.6 Holders): a reference stored beside the owner of a `during self` layer in the same root
     // keeps its exact lender, whatever reads the owner's layer (an enclosing Copy, ex2; the layer's own read, q12, ex2p, q12w), and a raw
     // pointer to the reference's own position (rv1: `tt.1@raw`) carries no Loan (SPEC 5, S1-h18): nothing conflicts while x is used, and
-    // the valid programs are accepted. q12's `d` stays until A3b (p = `tt.0.pair.0` carries tt's state, V by S2-h13; A3a design §4.1).
+    // the valid programs are accepted. q12's `d` went at A3b (p = `tt.0.pair.0`, a raw pointer, carries no Loan: V by S2-h13).
     [Theory]
-    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "d")]
+    [InlineData("q12", "let d = Packet.init()|let tt = (Packet.init(), d@ref)|let p = tt.0.pair.0|let x = tt.1@follow.pair.0|let m = d@move|usep(x)|usep(p)", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b
     [InlineData("q12w", "let d = Packet.init()|let tt = (Packet.init(), d@raw)|let p = tt.0.pair.0|unsafe|    let x = (*tt.1).pair.0|    let c = d@move|    usep(x)|usep(p)", "")]
     [InlineData("ex2", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let t = tt.0.pair|let x = tt.1@follow.0|usep(x)|usep(t.0)", "")]
     [InlineData("ex2p", "let d = Packet.init()|let tt = (Packet.init(), d.pair@ref)|let p = tt.0.pair.0|let x = tt.1@follow.0|usep(x)|usep(p)", "")]
@@ -1850,8 +1847,8 @@ public sealed partial class MirBorrowsTest
     // G1301 C (SPEC 5.7 Reading a Field through a dereference, 15.6 Holders; the owner's O-547 (a)): a read of a layer through a call's
     // result or a reference with no closed lent position carries its layer, and a raw pointer read there carries no Loan (SPEC 5, S1-h18):
     // the rows whose record, until raw C A3a, rested on `tabling`'s rested parents (R7-M129) or 15.6 Addresses' own-step text, which S2-h5
-    // removes, are V and accepted (FIRST A3a); e1c keeps Binding's UOR, an independent record; nbkt keeps `k = 2` until A3b (decided in
-    // x's layer, which carries its root's content; V by S2-h13); vws keeps its UnsafeBlockRequired_Kd. The rows whose signature or
+    // removes, are V and accepted (FIRST A3a); e1c keeps Binding's UOR, an independent record; nbkt's `k = 2` went at A3b (x, a raw pointer,
+    // carries no Loan; V by S2-h13); vws keeps its UnsafeBlockRequired_Kd. The rows whose signature or
     // declarations the template above lacks (UnplacedReads), with their published records; labels from SPEC before any run (G1301 C's
     // design section 6 and its review's twins; A3a design §4.1).
     [Theory]
@@ -1869,7 +1866,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("e1p", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
     [InlineData("e1pv", "")] // V (SPEC 5.7, 15.6.2; design 2h item 4, E empty): e1p over Hold, whose closed store hh.plain names no layer, so the union is C
     [InlineData("pxp", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
-    [InlineData("nbkt", "ComparisonLoanConflict_Kd: k = 2")] // I: CLC at `k = 2`, decided in x's layer beside s's rested Loan (the per-entry tier)
+    [InlineData("nbkt", "")] // V by S2-h13 (a raw pointer carries no Loan, alone or as a part of a value), FIRST A3b: x, read past q's dereference, carries nothing past `k = 2`
     [InlineData("lpx", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
     [InlineData("nl", "")] // V: only shared reads through r; the view has no Loan (N8's twin)
     [InlineData("rcall", "")] // I until raw C A3a; V by S1-h18 (x, a raw pointer read past the call's result or reference, carries no Loan), FIRST raw C A3a (design §4.1)
@@ -2526,9 +2523,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("rcLent", "")] // V (S2-h2, h3): res holds a raw/u8 only as a shared referent's content, and get writes nothing through r.
     [InlineData("rcLentI", "")] // I at 10:5 until A3a (the address of w, S2-h2's own-value sentence: get stores h.0 through r into cell); V from A3a (S1-h18, S2-h5: `w@raw@raw/u8` carries nothing), FIRST A3a.
     [InlineData("adv3", "12:5")] // I at 12:5 (S1-h11 Calls; 15.3.5): Own<ref/i32>'s owning layer's pointee is stored content, so put may keep v in o.
-    [InlineData("mk", "1:51 UnsatisfiedOriginRelation_Kd; 7:5")] // 1:51: mk's body omits its raw Origin (C1a's); 7:5: V by S2-h2, kept by a stated raw layer's rows until A3b (ST-3; RC-F21 item 3).
-    [InlineData("mkClaim", "1:51 UnsatisfiedOriginRelation_Kd; 7:5")] // As mk, the record at x@raw itself.
-    [InlineData("rcStatedS", "1:51 UnsatisfiedOriginRelation_Kd; 12:5")] // 1:51: mk's body (C1a's); 12:5: V by S2-h2 (a stated raw layer is no borrow either), kept by StatedFits until C1b (ST-3); rc-stated-u's boundary.
+    [InlineData("mk", "1:51 UnsatisfiedOriginRelation_Kd")] // 1:51: mk's body omits its raw Origin (C1a's); 7:5 went: V by S2-h2 and S2-h13 (a stated raw layer keeps no Loan), FIRST A3b.
+    [InlineData("mkClaim", "1:51 UnsatisfiedOriginRelation_Kd")] // As mk, the record at x@raw itself; 7:5 went, FIRST A3b.
+    [InlineData("rcStatedS", "1:51 UnsatisfiedOriginRelation_Kd")] // 1:51: mk's body (C1a's); 12:5 went: V by S2-h2 and S2-h13 (a stated raw layer is no borrow and keeps no Loan), FIRST A3b; rc-stated-u's boundary.
     [InlineData("x10", "4:5; 4:5")] // V (S2's X10; 15.6.4): kept by the Origin retention of LentItem(step), not by a raw layer (B1d S3; PLAN open row).
     [InlineData("b1b1", "")] // V from S2-h4 (B1b): m, a Raw.allocate result, is no longer untied; O-60's reach (R4-M183) sent `*m = w` to E until A3a, which removes the exposed holders (S1-h18, S2-h31: a write through m retains nothing). FIRST A3a.
     [InlineData("b1b2", "")] // As b1b1, through mk's raw result. FIRST A3a.
@@ -2542,8 +2539,8 @@ public sealed partial class MirBorrowsTest
     // A3a's commit 2 the raw value carried its parents and the address of its Place (15.6 Addresses), and a write through it reached
     // them, so the FIRST A3a rows kept their base cells (e2 5:5, f2i01 9:5, f7Closure 7:5, e7 11:5, x5 5:5, bodyWriteUsed 9:5). bodywrite
     // and f9twinref are (b′)'s guards (a body-formed pointer names nothing, so nothing is reached through it); rawparamread reads through
-    // a raw parameter, which keeps E until A3b (Q1 (a)). A3b's rows (design §3.1) keep their base cells until A3b's commit 2: ringPeek,
-    // q1Keep, rawFieldDeref and rawPartUse (V or F), and the I guards refPartUse and slotGet, which must not move. The whole programs (raw
+    // a raw parameter, which kept E until A3b (Q1 (a)). A3b's rows (design §3.1) moved at A3b's commit 2: rawParamRead, ringPeek,
+    // q1Keep, rawFieldDeref and rawPartUse (V or F), and the I guards refPartUse and slotGet must not move. The whole programs (raw
     // C corpus e2, f2-i01, f7-closure, e7 and x5; A3a's and A3b's design probes), their LABEL comment lines left out.
     [Theory]
     [InlineData("e2", "")] // F (S1-h18, the plan's hole): valid, undefined at the write through p. FIRST A3a.
@@ -2554,12 +2551,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("bodyWrite", "")] // V: x is unused after y = 5. Must stay accepted.
     [InlineData("bodyWriteUsed", "")] // UB by S1-h20 (the write through p retains nothing). FIRST A3a.
     [InlineData("f9TwinRef", "")] // V ((b′)): pp names nothing, so q reads nothing and the write through q reaches nothing. Must stay accepted.
-    [InlineData("rawParamRead", "9:5")] // A read through a raw parameter reaches E until A3b (Q1 (a)); it stays at A3a.
-    [InlineData("ringPeek", "11:5")] // V (S2-h13: a raw pointer carries no Loan, alone; J1): p carries nothing past `x = 2`. FIRST A3b.
-    [InlineData("q1Keep", "9:5")] // F (S1-h27, Q1 (a)): s, read through the raw parameter, carries nothing, so keep stores nothing of E. FIRST A3b.
-    [InlineData("rawFieldDeref", "14:5")] // F (S1-h27): e, read through h.p, carries nothing. FIRST A3b (its 10:5, V as rawFieldHeld, went before A3b's base).
+    [InlineData("rawParamRead", "")] // F (S1-h27, Q1 (a)): a value read through a raw parameter carries nothing. FIRST A3b.
+    [InlineData("ringPeek", "")] // V (S2-h13: a raw pointer carries no Loan, alone; J1): p carries nothing past `x = 2`. FIRST A3b.
+    [InlineData("q1Keep", "")] // F (S1-h27, Q1 (a)): s, read through the raw parameter, carries nothing, so keep stores nothing of E. FIRST A3b.
+    [InlineData("rawFieldDeref", "")] // F (S1-h27): e, read through h.p, carries nothing. FIRST A3b (its 10:5, V as rawFieldHeld, went before A3b's base).
     [InlineData("rawFieldHeld", "")] // V (S2-h13, h14): h's raw Field keeps no Loan; its 9:5 and 11:5 went before A3b's base.
-    [InlineData("rawPartUse", "4:5")] // V (S2-h13: no Loan as a part of a value): reading t.0 is no use of t. FIRST A3b.
+    [InlineData("rawPartUse", "")] // V (S2-h13: no Loan as a part of a value): reading t.0 is no use of t. FIRST A3b.
     [InlineData("refPartUse", "4:5")] // I (15.6 Holders): t.1 is a safe reference, so reading it uses t. Must not move.
     [InlineData("slotGet", "13:5")] // I (S1-h27): the dependency the `Loan<T>` Field and get's signature state keeps x's Loan in r. Must not move.
     public void ARawPointerKeepsNoLoan(string form, string expected)

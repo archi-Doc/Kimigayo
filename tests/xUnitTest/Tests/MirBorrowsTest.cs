@@ -1850,7 +1850,9 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // the array, so the ends of b and the array observe no Loan: the A5 value redesign's U6, where R4-M116 PQ-2's untracked rule carried
     // them to E), and an
     // exclusive parameter's iteration whose stores reach E, then an append (bumpRefs, its Loan met once, where the loop's Borrow of values
-    // is formed, R4-M68).
+    // is formed, R4-M68). iterated's and exclusiveElements' records (V: the iterator's raw layer retains nothing, SPEC 15.6, S2-h13,
+    // 14.6.2) stays at A3b; predicted to move at L1b, raw-c ruling 83 item 1: the library iterator's `UniqRemainder.storage: raw/E during source` states an Origin, so its
+    // record rests on the stated-layer route A3b keeps, not on HoldsLoans' raw arm; L1b makes the layer a plain `raw/E`.
     [Fact]
     public void ACallStoreFollowsSpecsPerArgumentRule()
     {
@@ -4136,7 +4138,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // storage. The record count is the form's precondition, not the allocation assertion: 7 from raw C A3a, whose raw pointer value
     // carries no Loan and no address (SPEC 5, S1-h18; S2-h5), so addressed's `y = 2` went (V, FIRST A3a; p = w@raw kept w's holder used
     // until then). selfRead's `y = 2` stays until A3b: p, a Copy of b's `during self` layer, still carries b's state (V by S1-h26 and
-    // S2-h13, ra2f's class; ST-2).
+    // S2-h13, ra2f's class; ST-2), and went at A3b: 6.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmRunAllocatesNothing()
@@ -4157,7 +4159,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(7, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // addressed's `y = 2` went with raw C A3a (S1-h18, S2-h5); chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
+        Assert.Equal(6, program.Problems.All.ToArray().Count(static x => LoanCodes.Contains(x.Code))); // selfRead's `y = 2` went with A3b (S2-h13, FIRST A3b); addressed's `y = 2` went with raw C A3a (S1-h18, S2-h5); chained's `var y = 1` went with S2-h3 (O-609; V, FIRST A2); raw's `x = 2` with B1a (S2-h2: Raw.initialize's raw storage retains nothing).
     }
 
     // V16, design §8 (DECISIONS R4-M154): A5's second pass over a program allocates nothing, the Origin stratum's and the Loan stratum's
