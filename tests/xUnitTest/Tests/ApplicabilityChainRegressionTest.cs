@@ -400,6 +400,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("keep((func [] (v) => missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => missing, x))", "UnresolvedBinding_Kd missing")]
     [InlineData("keep((func [] (v) => v, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v, x))")]
     [InlineData("keep((func [] (v) => v.missing, x))", "UnboundTypeArgument_Kd keep((func [] (v) => v.missing, x))")]
+    [InlineData("applyArg(([\"k\": func [] (v) => missing], x))", "UnboundTypeArgument_Kd applyArg(([\"k\": func [] (v) => missing], x))", "UnresolvedBinding_Kd missing")] // b-u3m, the owner's O-566 (a): G980's Dictionary form, restored by R1e.
     [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))", "UnboundTypeArgument_Kd applyArg(if c => ([\"k\": func [] (v) => v], x) else => (stop(), x))")] // G980-3 u1: a Dictionary value waits for the call (SPEC 10.8), so `v`'s former record goes.
     [InlineData("applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))", "NoApplicableOverload_Kd applyArg(if c => ([\"k\": func [] (v) => v], 2.5) else => (stop(), 2.5))")] // G980-3 u2: as u1; 2.5 misfits i64 (PLAN G814-5).
     public void AnUnselectedCallsClosureStaysUnbound(string use, params string[] records)

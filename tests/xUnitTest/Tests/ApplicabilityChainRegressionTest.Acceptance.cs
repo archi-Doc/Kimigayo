@@ -217,11 +217,13 @@ public partial class ApplicabilityChainRegressionTest
     // and a literal of a Property's initializer read while its header runs or failed stays skipped (pr1g, pr2g: no CyclicBinding_Kd);
     // pr3g's header is Done when the Property's variable binding binds the initializer, so its body reports (F's ruling R1E-6).
     // n1m's and n1's call record is NoApplicableOverload_Kd at `outer`, SPEC's record: a nested call ambiguous at the expected Type
-    // does not check there (SPEC 10.5.1), so `outer` is inapplicable (F's ruling G1556-1). A row whose unit is
-    // "R1e (n)" is PLAN R1e's remainder item (n): it pins today's records, short of SPEC's, and that item moves them. r1e-mut is the
-    // mutation `overload-parameter-type` (tests/diagnostics/mutations.json) in small, a written entry (remainder (4)): it stays Explicit
-    // with SPEC's records, and the mutation keeps its expectation (NoApplicableOverload_Kd alone). The receiver classification over an
-    // undecided body leaves no use unlisted (rcv-a, rcv-r, rcv-v: no InternalInvariant_Kd).
+    // does not check there (SPEC 10.5.1), so `outer` is inapplicable (F's ruling G1556-1). A row whose unit is "R1e (n)" is PLAN R1e's
+    // remainder item (n): it pins today's records, short of, or beside, SPEC's (c6 pins the interim Unsupported_Kd at the literal), and
+    // that item moves them. r1e-mut is the mutation `overload-parameter-type` (tests/diagnostics/mutations.json) in small, a written
+    // entry (remainder (4)): it stays Explicit with SPEC's records, and the mutation keeps its expectation (NoApplicableOverload_Kd
+    // alone). The receiver classification over an undecided body leaves no use unlisted (rcv-a, rcv-r, rcv-v: no InternalInvariant_Kd).
+    // rcv-a's omitted list copies `p: s/T`, whose Copy needs declared evidence (SPEC 7.7.2), so SPEC's records add an independent Copy
+    // failure at the literal (8.14, 23.1.2), judged only at publication, as oc1's (remainder (2)).
     [Theory]
     [InlineData("R1e", "r1e-mut", Find + "    return find(items, func [target] (value: bool) => value == target)\n", "NoApplicableOverload_Kd: return find(items, func [target] (value: bool) => value == target) | TypeMismatch_Kd: return find(items, func [target] (value: bool) => value == target)", Explicit = true)]
     [InlineData("guard", "r1e-mutsel", FindBool + "    return find(items, func [target] (value: bool) => value == target)\n", "TypeMismatch_Kd: return find(items, func [target] (value: bool) => value == target)")]
@@ -246,7 +248,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("R1e (7)", "rc", "func run(action: (bool) -> i32) -> i32 => 0\nfunc run(action: (bool) -> i64) -> i32 => 1\nlet v = run(func (c: bool) => if c => return 1@i32 else => true)\n", "AmbiguousBinding_Kd: let v = run(func (c: bool) => if c => return 1@i32 else => true)")]
     [InlineData("R1e (6)", "c6", ApplyPair + Keep + "    let n = apply(func (x) => keep(t))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => keep(t)) | Unsupported_Kd: let n = apply(func (x) => keep(t)) | InvalidCaptureBinding_Kd: let n = apply(func (x) => keep(t))")]
     [InlineData("guard", "c6sel", "func apply(f: (i32) -> i32) -> i32 => f(1)\n" + Keep + "    let n = apply(func (x) => keep(t))\n", "InvalidCaptureBinding_Kd: let n = apply(func (x) => keep(t))")]
-    [InlineData("R1e", "rcv-a", ApplyPair + Sink + "func g<s/T>(p: s/T) -> ()\n    let n = apply(func (x) => sink(p))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => sink(p)) | TransferRequired_Kd: let n = apply(func (x) => sink(p))")]
+    [InlineData("R1e (2)", "rcv-a", ApplyPair + Sink + "func g<s/T>(p: s/T) -> ()\n    let n = apply(func (x) => sink(p))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => sink(p)) | TransferRequired_Kd: let n = apply(func (x) => sink(p))")]
     [InlineData("guard", "rcv-r", ApplyPair + Sink + "func g<s/T>(p: s/T) -> ()\n    s is ref\n    let n = apply(func (x) => sink(p))\n", "AmbiguousBinding_Kd: let n = apply(func (x) => sink(p))")]
     [InlineData("guard", "rcv-v", ApplyPair + "func g<s/T>(p: s/T) -> ()\n    s is ref\n    let n = apply(func (x) => p)\n", "AmbiguousBinding_Kd: let n = apply(func (x) => p)")]
     public void AnAnonymousFunctionsOwnFailureIsReportedBesideItsCall(string unit, string form, string program, string records)
