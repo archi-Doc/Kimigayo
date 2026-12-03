@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Globalization;
 using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
@@ -82,22 +83,33 @@ public sealed class PairVarianceTest
     // SPEC 8.3.4, 15.3.5 (R7-T3 M1): a use-site fit reads a pair layer's variance at the use, as the relation's walk does. A member clause
     // `s is ref` narrows Holder's {ref, uniq} to {ref} there, so `s/(ref/i32)`'s target is covariant and a `var` of a local region takes
     // both values (c3, valid); `s is uniq` (c3p) and no clause (c3pp) keep uniq, so the target is invariant and each value's `==` fails
-    // (p == q is unproven). The controls are valid: `s is ref` at Holder (c3-ctl) and c3's clause with fixed Origins (c3-fix).
+    // (p == q is unproven). The controls are valid: `s is ref` at Holder (c3-ctl) and c3's clause with fixed Origins (c3-fix). A `when`
+    // list narrows its block's members as a member clause does (8.8.1): `when s is ref` is valid (m1-w), `when s is uniq` keeps c3p's
+    // records (m1-wi). Below Reader's contravariant parameter, `s is ref` leaves both fits contravariant, so `origin p outlives q` proves
+    // them (m1-r2, valid, 15.3.6), while `s is uniq` keeps the target invariant (m1-ri).
     [Theory]
-    [InlineData("ref or uniq", "        s is ref\n", false, "")] // c3
-    [InlineData("ref or uniq", "        s is uniq\n", false, "UnprovenOriginRelation_Kd 7:39 x@move|UnprovenOriginRelation_Kd 8:13 z@move")] // c3p
-    [InlineData("ref or uniq", "", false, "UnprovenOriginRelation_Kd 6:39 x@move|UnprovenOriginRelation_Kd 7:13 z@move")] // c3pp
-    [InlineData("ref", "", false, "")] // c3-ctl
-    [InlineData("ref or uniq", "        s is ref\n", true, "")] // c3-fix
-    public void AUseSiteFitReadsAPairLayersVarianceAtTheUse(string admitted, string clause, bool fixedOrigins, string records)
+    [InlineData("ref or uniq", "", "        s is ref\n", "{0}", false, "")] // c3
+    [InlineData("ref or uniq", "", "        s is uniq\n", "{0}", false, "UnprovenOriginRelation_Kd 7:39 x@move|UnprovenOriginRelation_Kd 8:13 z@move")] // c3p
+    [InlineData("ref or uniq", "", "", "{0}", false, "UnprovenOriginRelation_Kd 6:39 x@move|UnprovenOriginRelation_Kd 7:13 z@move")] // c3pp
+    [InlineData("ref", "", "", "{0}", false, "")] // c3-ctl
+    [InlineData("ref or uniq", "", "        s is ref\n", "{0}", true, "")] // c3-fix
+    [InlineData("ref or uniq", "s is ref", "", "{0}", false, "")] // m1-w
+    [InlineData("ref or uniq", "s is uniq", "", "{0}", false, "UnprovenOriginRelation_Kd 7:43 x@move|UnprovenOriginRelation_Kd 8:17 z@move")] // m1-wi
+    [InlineData("ref or uniq", "", "        s is ref\n        origin p outlives q\n", "Reader<{0}>", false, "")] // m1-r2
+    [InlineData("ref or uniq", "", "        s is uniq\n", "Reader<{0}>", false, "UnprovenOriginRelation_Kd 7:47 x@move|UnprovenOriginRelation_Kd 8:13 z@move")] // m1-ri
+    public void AUseSiteFitReadsAPairLayersVarianceAtTheUse(string admitted, string when, string clause, string layer, bool fixedOrigins, string records)
     {
         var (extra, origins, target) = fixedOrigins
             ? (", w: ref/i32 during r", "        origin p outlives r\n        origin q outlives r\n        origin r outlives o\n", "ref/i32 during r")
             : (string.Empty, string.Empty, "ref/i32");
-        var source = $"struct Holder<s/T> {{a}}\n    s is {admitted}\n    let item: s/T during a\n\n" +
-            $"    func probe(self: ref/Self, x: s/(ref/i32 during p) during o, z: s/(ref/i32 during q) during o{extra}) -> i32\n" +
-            $"{clause}{origins}        var y: s/({target}) during o = x@move\n        y = z@move\n        return 0\n\npublic func main() => ()\n";
+        var (block, pad) = when.Length == 0 ? (string.Empty, string.Empty) : ($"    Self is Probe when {when}\n", "    ");
+        var source = $"struct Holder<s/T> {{a}}\n    s is {admitted}\n    let item: s/T during a\n\n{block}" +
+            $"{pad}    func probe(self: ref/Self, x: {Pair("ref/i32 during p")}, z: {Pair("ref/i32 during q")}{extra}) -> i32\n" +
+            $"{clause}{origins}{pad}        var y: {Pair(target)} = x@move\n{pad}        y = z@move\n{pad}        return 0\n\n" +
+            "public func main() => ()\ncontract Probe\n" + DeclaredOriginSlotTest.Reader;
         Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source)));
+
+        string Pair(string referent) => string.Format(CultureInfo.InvariantCulture, layer, $"s/({referent}) during o");
     }
 
     // SPEC 5.7, 15.3.5: a raw layer's Origin is a covariant position, so a slot a Loan<ref/...> Field and a raw layer state stays
