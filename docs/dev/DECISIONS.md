@@ -35619,6 +35619,45 @@ Replace with:
   - **Open issue.** PLAN G1774 (pre-existing: a failed projection base is bound twice per level, 2^n on a projection chain). build-3's 17.5 GB growth was TypeDagScalingTest.AWrittenProjectionDagIsWalkedOncePerPart's raw-leaf rows (S1 makes them invalid; deleted here): a failed qualifier base is bound twice per level (AssociatedTypes.cs:313-314, Types.cs:374, Diagnostics.cs:747-750), 2^n on a projection chain, pre-existing for any failing leaf.
   - **Rejected:** keeping `Cover` for C1c (C1c lands after B2, which deletes `LayerMembers`, its reader); `if (planned is { })` at Keep (a silent skip); LayerStep's Address arm for an own layer (accepts anyUniqBad); a claim exemption kept for raw layers (S1-h44, 13.5.1).
   - **Q5.** Net sizes are in each commit's message (C1b-2a net -717, C1b-2b net -4091, C1b-3 net -115).
+- **R7-M236 A selected call's fit walks once and forms its rows from the walk's parts** (Back, 2026-12-04; R7-T3 a/b R4; Major,
+  behaviour unchanged; design `artifacts/units/r7t3/design-ab.md` I7, I4, I5, R1.3) SPEC 3.8, 10.7, 15.3.5, 15.6.1.
+  - Rule (replaces W6, CollectCallRelations): JudgeCallFit walks (adapted, parameter) once with RelationWalk's parts constructor at
+    `OriginPart.Everywhere` (the constructor takes the reader's OriginPart: CheckTypeUse Judged, JudgeCallFit Everywhere), at
+    `context.At`, with `RawFits = this.rawFits`. FormCallFitRows reads the parts per path: a `Same` part re-reads its first meeting's
+    range under the current path's pattern and slot; every position is a CallFitRow (FixedBy as W6; the obligations' set takes a
+    repeat once); a Function part forms none (SPEC 10.7). An `==` names its ends in W6's order (the relation's pair's at a
+    contravariant part and at the invariant parts below it). A false walk answer is `BindingFailure.Internal` (R1.3 (c): the selected
+    input's structural fit held at applicability; an Everywhere walk fails only at a Shape end or FitOuterOrigins' Mismatch). The
+    root applies SPEC 3.8's Never rule first (NeverFits), as every walk root does: a Never argument relates nothing and forms no row
+    (review B-1: on R3b's rules a Never argument at a raw-layer parameter reached the walk and became InternalInvariant_Kd; W6
+    returned at its count test. Since R7-M235 no program reaches it, so its regression row was withdrawn in R4b, and twin r4-never
+    is I by SPEC 5.7; the root's NeverFits stays as every walk root's form).
+  - RelationPart publishes `Component`, its Type part's index among its parent's (PartsOf numbering; -1 at the root), written by
+    Relate's components loop into the part Fits entered for that component; FormCallFitRows takes the pattern's component from it
+    (review B-2: the reader no longer re-tests the walk's Discharged rule to align the pattern).
+  - The walk records, in a parts-keeping walk, the outer position's SlotCondition and every Origin argument's position whatever
+    OriginPart is (M's C5 (a); B's N-4); it judges a position only where it compares Origins.
+  - **F's C1, as Part 2 restates it (P-4)**: the walk is `{ RawFits = this.rawFits }` (also M's C5 (b)); JudgeCallFit's queries begin
+    at its Intake and end in its root call's finally (R3b), each in a frame of its own (BU-285 C1b); R4 adds no Begin or End of its
+    own; the per-pair `Same` skip there is exact without C8's rule: an Everywhere walk fits no Origin (Walk.cs's Everywhere gates), so
+    it makes no fact, no `fitRested` and no FitOrigin effect; FitOuterOrigins is otherwise pure (TypeRelations.Origins.cs:89-93); raw
+    fits are idempotent marks ("an entry may repeat", ValueFits.cs:30-37); rows are re-read per path (R1.3 (a)).
+  - Sources: F's C1 (`f-read-ab.md`), and F's Check 1 table row C-c's R4 cell ("C1a's eviction is exact" goes). Cost: one
+    PartVariance per part (I5); Occurrences per ask is bu90 N1's (C-e, open until C2d's F-7).
+  - **C-b's per-path cell, restated (P-4):** "Per path: today's, and the use-site and call-fit roots keep `enteredParts` (the call-fit
+    walk's per-pair `Same` skip is exact without C8's rule, F's C1); or the call-fit root drops it with no row change." C-b itself
+    stays open (PLAN G1335, paused new R7 work): no C8 choice is taken.
+  - TermWalkWork: W6's count moves to the reader, one per part read, re-reads included, none for a Function part or a discharged
+    pair: W6's per-path count, except where Intake's formation makes components identical, and below an Open part (review N-2).
+    RelationVisitWork now also counts the call fit's Relate entries (W6 had none): one per call at the fit's root on
+    TheHoldFitsOfOneCallAreLinearInTheLevels (5, 2,053, 16,385; bound 2n + 5 by O-644 (A)); every other row's bound holds unchanged.
+  - Open (C5 (c), review N-1): R4 forms no row at or below an Open part (rule W, as the use-site walk); W6 formed some; records
+    identical on r4-open and the suite.
+  - N7: CollectCallRelations leaves PairLayers.cs's TermWalkWork list, which names FormCallFitRows instead. RelationPart.Variance and
+    RelationPosition.Index gain their reader (B's N-7).
+  - ArchitectureRulesTest TypeComparisonSites: `CollectCallRelations=1 sufficient` goes with no new row: RelationPart publishes
+    `Component`, its place among its parent's Type parts, written by Relate's components loop.
+  - Rejected: an explicit stack of frames (the reader recurses per part as W6 did; the height-limit row bounds the depth).
 - **R7-M130 One reading of a case assignment: `PairCase.Of` and `PairCase.Cases`** (2026-11-28, Middle; G668-R c1: PLAN G157
   (39); Minor, behavior-preserving; the Front reviewed its Binding hunks; review by a reviewer who wrote none of it).
   - **Rule.** SPEC 8.15.2's reading of a case assignment is Binding's published `PairCase` (BindingModel): `PairCase.Of`, the case
