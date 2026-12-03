@@ -48,7 +48,7 @@ public sealed partial class Binding
         => this.HeldSlotOccurrence(type, slot) is var variance && variance == OriginVariance.Unused ? OriginVariance.Invariant : variance;
 
     // SPEC 15.3.5 (R7-P7b-2, B's ruling (m)): the variance of a Type's Type part `index` in PartsOf's numbering (a precondition), the one
-    // every walk over a Type's parts reads for a Type part (Relate, CollectCallRelations, Occurrences, PlaceCommonType, ComponentPolarity,
+    // every walk over a Type's parts reads for a Type part (Relate, Occurrences, PlaceCommonType, ComponentPolarity,
     // RequirementPart; B's ruling (z15)): an own component's ComponentVariance, a held Type slot's HeldSlotVariance, in design-b3a §3e's
     // numbering (the held Origin slots first). `use` and `comparison` are the reading site's relation scope, which ComponentVariance's
     // layer arm reads (B's ruling (z14)); `null, default` is the binder's declaring scope.
