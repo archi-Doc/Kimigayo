@@ -364,6 +364,34 @@ public sealed partial class Binding
         return read;
     }
 
+    // SPEC 15.3.6, 8.15.2 (PLAN G1667, D): the region whose candidate ValueIn's read of `origin` in the body of `function` takes, by
+    // ValueIn's tests and with no pass: a `var` region of that body or a region the body carries that has a candidate (CandidateRegion),
+    // itself or a meet's operand, or one that a published value read so names in turn. Its value alone is read per Semantics case, so the
+    // read varies by case only through it, in the cases of its declaring definition (StaticOrigin, VaryingBinders). Null where the read is
+    // one Origin in every case: a parameter's, `static`, a Type's or a signature's universal, a call's open region, a published value, and
+    // a region a nested body only names (SPEC 15.3.4, 15.6.5).
+    internal BoundOrigin? CaseRegion(BoundOrigin origin, Koto? function)
+    {
+        if (origin.Kind != OriginKind.Intersection)
+        {
+            var region = this.Region(origin);
+            var read = (region is { Value: not null } && ReferenceEquals(region.Body, function)) || OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
+                ? (CandidateRegion(origin, region) ? origin : this.RegionValue(origin))
+                : null;
+            return read is null || ReferenceEquals(read, origin) ? read : this.CaseRegion(read, function);
+        }
+
+        for (var i = 0; i < origin.Operands.Count; i++)
+        {
+            if (this.CaseRegion(origin.Operands[i], function) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     // SPEC 15.3.6's value of a local region (R7-O2 A1: the one reading; DECISIONS BU-127, the owner's O-422 (a), O-466 (b)), null for any
     // other Origin, for a region without a candidate and for one with no answer yet, its bounds as recorded, a bound that is another
     // variable staying that variable, which a reader reads in turn: a `let` region's value as published, fixed at its declaration (SPEC
@@ -473,7 +501,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region slot of a `var` declaration that publishes no value. Any other Origin's value is fixed: a published
-    // value, or none. The one test of RegionValue's gate.
+    // value, or none. The one test of RegionValue's gate and of CaseRegion.
     private static bool CandidateRegion(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region)
         => region is { Value: null } && SlotRegion(origin) && IsMutableDeclaration(origin.Binder!);
 
@@ -629,9 +657,7 @@ public sealed partial class Binding
                 return this.ValueIn(this.RegionValue(origin)!, function, request);
             }
 
-            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function)
-                ? request is { } cases ? this.RegionValue(origin, cases).Value : this.RegionValue(origin)
-                : null) is { } candidate)
+            if ((OwnVarRegion(origin, function) || this.CarriedRegion(origin, function) ? this.RegionValue(origin, request, out _) : null) is { } candidate)
             {
                 return this.ValueIn(candidate, function, request);
             }

@@ -191,7 +191,7 @@ public sealed partial class Binding
             return null;
         }
 
-        if ((admitted & ~SemanticsMask.Borrow) == 0)
+        if (!PairBinder.MixesBorrow(admitted))
         {
             return 0;
         }

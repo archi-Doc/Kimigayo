@@ -8,9 +8,9 @@ namespace Kimi.Compiler;
 // - Responsibility: a work's state in the fixpoint (CapabilityWork: its proposition's Type, intrinsic and scope, its Result and Cause,
 //   its queue state, its dependents) and the payload its verdict carries: the U fact, and for Owned the first Origin it rests on and each
 //   part that is not Proven with its member, Origin and Type (CapabilityPart, recorded through CapabilityWork.Part on every path that
-//   combines an Owned verdict); the judgment of one OwnedOrigins Origin against `static` (StaticOrigin); the payload's one reader, an
-//   Owned query's rest (ProveOwned with OwnedRest: the subject's work, whose parts the erasure walks through each part's own work,
-//   OwnedWork).
+//   combines an Owned verdict); the judgment of one OwnedOrigins Origin against `static` in each borrow pattern of the cases its read
+//   varies by (StaticOrigin); the payload's one reader, an Owned query's rest (ProveOwned with OwnedRest: the subject's work, whose parts the
+//   erasure walks through each part's own work, OwnedWork).
 // - Inputs: the engine's evaluations (Binding.Capabilities: RequestCapability's dequeue loop writes a work's verdict and payload; the
 //   Origin slot of the proof scope in progress, ProofReads.Origin of the channel-owned stack through ScopeReads,
 //   Binding.ConstraintValidation.Proofs).
@@ -23,8 +23,9 @@ namespace Kimi.Compiler;
 //   Unknown; Binding.Capabilities), so a copied Origin still fails (it may not be the first), as for the U fact; the queue order is
 //   deterministic.
 // - Invariants: a payload is the final evaluation's, written beside the Result and outside the fixpoint's equality; Reset returns a work
-//   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` is Unknown, and each
-//   caller keeps its own absence rule (a missing outer Origin is Proven).
+//   to its initial verdict for a new pass; an OwnedOrigins Origin that is null or not proven to outlive `static` in some borrow pattern is
+//   Unknown, one read through a region of a definition with no analyzed case is an Error carrying what it rests on (NoCaseCause), and
+//   each caller keeps its own absence rule (a missing outer Origin is Proven).
 // - Prohibitions: no proof of the engine reads a payload; nothing here schedules or evaluates a work (Binding.Capabilities).
 public sealed partial class Binding
 {
@@ -53,33 +54,40 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
-    // judgment's cases (VaryingBinders), from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the
-    // judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound,
-    // a region the body carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read,
-    // so the deferral fact is ORed over them; a null Origin argument and an unproven Origin are Unknown, and a definition with no analyzed
-    // case (VaryingBinders null) is an Error resting on its CaseLimit record or its emptying environment (CheckCaseBound).
+    // judgment's cases, from that pattern's premises (its borrows are the proof's condition, 15.6.5), each region the judgment's body reads
+    // as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is bound, a region the body
+    // carries; R7-O2 A1+A2), a region a nested signature names staying the region (SPEC 15.3.4); every pattern is read, so the deferral
+    // fact is ORed over them, and proven until one fails. The judgment varies by case only through a region whose candidate the read takes
+    // (LocalRegions.CaseRegion): its cases are that region's declaring definition's (VaryingBinders), and an Origin whose read is one Origin
+    // in every case (a parameter's, `static`, a Type's or a signature's, a published value) has the one case-free judgment, under condition
+    // 0, which holds in every admitted binding (8.1.2; PLAN G1667, D). A null Origin argument and an unproven Origin are Unknown; where that
+    // definition has no analyzed case (VaryingBinders null) the judgment is an Error carrying what it rests on through the proof channel
+    // (NoCaseCause): the emptying environment, or the definition's failure (CheckCaseBound), so a use resting on a CaseLimit record is its
+    // dependent.
     // An Unknown whose reading met a region with no answer yet (ValueIn's deferral fact) is no verdict: it depends on the body's binding
     // (SPEC 8.3.3 Finality: ReadBodyBinding), and the erasure that asked judges its Owned part once the body is bound (JudgeErasedOwned;
     // the owner's O-471 (a), O-481 (b)); the fact stays set for that asker. A function's scope judges in its body (JudgedAt): its literal
     // stands in the enclosing body, whose `let` regions are not its values (D-862's e-owsin).
     private ConstraintProof StaticOrigin(BoundOrigin? origin, BindingScope scope)
     {
-        var use = JudgedAt(scope);
-        if ((origin is null ? 0UL : this.VaryingBinders(use)) is not { } varying)
-        {
-            return ConstraintProof.Error;
-        }
-
         var held = this.readsUnboundedRegion;
         this.readsUnboundedRegion = false;
-        var proven = origin is not null;
+        var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
+        var definition = resolved is not null && this.CaseRegion(resolved, scope.Function) is { Binder: { } binder } ? Definition(binder) : null;
+        if (this.VaryingBinders(definition) is not { } varying)
+        {
+            this.readsUnboundedRegion = held;
+            return this.ReadVerdict(ConstraintProof.Error, this.NoCaseCause(definition!, scope), null);
+        }
+
+        var proven = resolved is not null;
         if (proven)
         {
-            var resolved = this.ResolveReceiver(this.CompletedOrigin(origin!));
+            var use = JudgedAt(scope);
             for (var cases = varying; ; cases = (cases - 1) & varying)
             {
-                var read = this.ValueIn(resolved, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
-                proven &= this.ProvesOriginOutlives(read, BoundOrigin.Static, use, varying & ~cases) || this.SolvedStatic(read, scope.Function);
+                var read = this.ValueIn(resolved!, scope.Function, varying == 0 ? null : cases); // no varying binder: the case-free value
+                proven = proven && (this.ProvesOriginOutlives(read, BoundOrigin.Static, use, varying & ~cases) || this.SolvedStatic(read, scope.Function));
                 if (cases == 0)
                 {
                     break;
