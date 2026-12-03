@@ -1851,7 +1851,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // where R4-M116 PQ-2's untracked rule carried them to E), is valid (SPEC 14.6.2, 15.6.4, S2-h13: the iterator keeps the Subject Loan
     // only while it or an escaped item needs it) and still rejected: `next`'s store steps past the iterator by its record ((b2): the
     // entry it names by the Type E, the `Loan<uniq/E during source>` Field's referent, read at `UniqRemainder.storage`'s raw
-    // layer) into the collection the Subject Loan names. Their records stay at A3b: PLAN G<A3b-row> (class 3, raw-c ruling 86).
+    // layer) into the collection the Subject Loan names. Their records stay at A3b: PLAN G1742 (class 3, raw-c ruling 86).
     [Fact]
     public void ACallStoreFollowsSpecsPerArgumentRule()
     {

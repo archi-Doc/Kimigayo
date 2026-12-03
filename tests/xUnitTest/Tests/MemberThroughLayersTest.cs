@@ -27,7 +27,7 @@ public class MemberThroughLayersTest
     // redesign's U6; R4-M120's untracked rule had carried the store to storage the body does not own). H5's (e) list (the owner,
     // 2026-11-03, 「推奨どおり」, board O-1): PLAN G148 (2), GXS adopted with its extension (exclusive-element collections), restores the
     // acceptance and re-points this test back to its run. The program is valid (SPEC 3.4.3, 14.6.2, 15.6.4, S2-h13: the iterator keeps
-    // the Subject Loan only while it or an escaped item needs it); its record stays at A3b: PLAN G<A3b-row> (class 3, raw-c ruling 86).
+    // the Subject Loan only while it or an escaped item needs it); its record stays at A3b: PLAN G1742 (class 3, raw-c ruling 86).
     [Fact]
     public void FieldsAndTupleElementsAreSelectedThroughLayers()
     {
