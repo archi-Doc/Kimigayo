@@ -31546,7 +31546,7 @@ Closure row of `MirCases.Branch`).
     related role now (Q2 (b), a catalog change: PLAN G1419); SPEC's `Stream` in this unit (Q4 (b): Unbounded Types along a projection
     path, a second structure; PLAN G563); the record at the forming clause, as SPEC's example marks it (C7: the text puts it "at each
     Contract on it"; the clause is a related location).
-  - Extended by R7-M<n> (G563): the associated node kind, identity passes with weights, the decided bit and the supplier's record.
+  - Extended by R7-M228 (G563): the associated node kind, identity passes with weights, the decided bit and the supplier's record.
 - **R7-M113 A place's common Type meets its parts' Origins; each element's adapted Type fits the place once (PLAN G1379)** (Back,
   2026-11-25; Q-796, D-1299; Major: design `back\notes\g1379\design.md` Revisions 1, 3 and 4, B's rulings 1, 7 and 10; the Front's
   design review C-567, ACCEPT WITH CONDITIONS C1-C7, its consent to Revision 3 and, as BU-223's owner, to Revision 4 (C1-C4); the
@@ -35170,7 +35170,7 @@ Replace with:
     adaptation off, and a call-less input to `CallEvaluation`'s about 20 `Call` readers); the reference's own arrays and the two Binding
     side fields (`perCallReferenceSlot`, `referenceSlotFailure`) beside the shared rows (a third row representation); a default
     comparison fact supplied by the record's reader for a row whose trial wrote none (the fact is written where the trial fails).
-- **R7-M<n> SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph** (Front, 2026-12-03; PLAN G563;
+- **R7-M228 SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph** (Front, 2026-12-03; PLAN G563;
   Major, an acceptance mover (Q17 class 1, five of its invalid forms at `Unsupported_Kd` without their Language record (class 4),
   and three valid forms to `Unsupported_Kd` (class 3), STATUS); R7 plan revision 69 class 1; designs
   `artifacts\units\g563\design-d0.md` to `design-d3.md`, check `check-d3.md`, review `review-impl.md`, F's rulings G563-1 to
@@ -35208,7 +35208,7 @@ Replace with:
     declaration's own supply instances (a clause supplied at Self.Next), which repeat a fact along longer paths; read, they made a
     decided set undecided (ps-mixed-grow) and gave a Contract that only names the erroneous one a record (Link, Base2). So a
     refiner reads no copy of an ancestor's clause, and an ancestor's clause that closes a growing cycle only in its refiner's view
-    stays accepted (r-inh-grow, r-inh-own-grow: PLAN G<g>, class 1; G563's d4 designs the rule, keeping every cell of this entry).
+    stays accepted (r-inh-grow, r-inh-own-grow: PLAN G1763, class 1; G563's d4 designs the rule, keeping every cell of this entry).
   - **Cost.** Linear as R7-M112, except the pair loop over a growing set (Σ in·out·|λ|, bounded by `PassPairLimit` per decision; RP8's hub row, G563-7 item 3) and the
     relaxation (one Bellman-Ford over every set holding an expanding and a shortening pass: O(max|S|·|E|) on accepted programs,
     O(Σ|S|·|E|) when one set grows; RP8's global-rounds row, G563-9 item 5). Call scratch only, warm 0 B.
