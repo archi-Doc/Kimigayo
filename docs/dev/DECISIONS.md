@@ -11646,7 +11646,8 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     edges and summary parts from the part and the summaries it reads alone, and a component's last round reads fixed summaries. The
     nodes are pooled across runs: a warm pass allocates nothing.
   - Open: N3, ProjectionSpecification publishing an inherited binding's source path with the base subject, so the walk loses its
-    inherited arm (PLAN G328; the source and its base are computed inside the path-level ResolveAssociated, not with the receiver);
+    inherited arm (PLAN G328; the source and its base are computed inside the path-level ResolveAssociated, not with the receiver):
+    closed by R7-M232 (the source and its original identity are published once, by `InheritedBindingSource`);
     a pair target's projection was also reported UnprovenConstraint_Kd at its Field (PLAN G327, SPEC 8.8.1) until R7-M220 (R7-C6 b).
   - Superseded in part by BU-128 (R7-V5b-1, the owner's O-70 (a)): "a cycle of binding nodes alone is its conformance's error" no longer holds; a binding-only inline cycle is judged at the binding, and `Binding.InlineLayouts.cs`' "no record for a binding node" is withdrawn.
   - Its inherited arm (the walk's re-resolution on the base clause's instance) is superseded by BU-141 (G631 part 1): an inherited path's
@@ -13968,7 +13969,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
   Supersedes in part BU-128's "every completed associated binding of a non-inherited conformance path is a root" and BU-65's inherited arm
   (the walk's re-resolution on the base clause's instance; PLAN G328's subject).
   - Rule (SPEC 6.2, 8.6.2, 8.8.2): every conformance path's binding is a node and a root; an inherited path's stores its source's binding
-    on the base clause's instance (`InlineBinding`).
+    on the base clause's instance (`InlineBinding`; from R7-M232 the heir node's edge to its source's node, `BindingNode`).
   - Site: a declared path's record is written by the judge at `SpecificationPart ?? its clause`; an inherited path's at its conformance's
     site, the heir's base clause (`Use`), after that clause's own checks (`ReportInheritedInlineCycles` after `ValidateBaseDeclarations`),
     dependent when the clause failed by itself.
@@ -35506,6 +35507,74 @@ Replace with:
   BindNode) pass the callee itself as `recorded`, which keeps dev's Fail; c2-call replaces it by each branch's own value.
 - Rejected: decoding the steps again for "recorded" (PublishPath removes them, so the Type re-reads cannot); a mode on FailUnselected
   (`recorded` is the lookup's output); an End test before Member's consultation (BU-286).
+- **R7-M232 An inherited binding's node is its source's under the base clause's instance, published once (BU-65 N3, PLAN G328)** (Front, 2026-12-04; R7-C6 c commit c-1; Major, B with no move; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r1.1 R6, r2 C and D; F's rulings C6C-10 to C6C-12) SPEC 6.2, 8.6.2, 8.9.2.
+  - `InheritedBindingSource(path, identity)` (Binding.AssociatedTypes.cs) is the one owner of an inherited path's source path and original
+    identity, with the binding its sources agree on, on the base clause's instance: agreeing sources give the first source, and none is
+    given where a source has no Type, the base clause substitutes none, or a source disagrees (that source's outcome, with no Type, is the
+    path's). The path-level `ResolveAssociated` reads it (its inherited loop, moved unchanged), the inline walk's heir node reads it, and
+    R7-C6 c's Owned binding nodes read it (R7-M233).
+  - The inline walk's heir node stays a node of its own (BU-141). Its walk is the edge to its source's node under the base clause's
+    instance (`BindingNode`, `WalkInlineStorage`), no longer the projection of `InheritedBase` re-resolved in the heir's Scope (ClassForm,
+    ProjectionSpecification's route conditions, PathsAgree). `InheritedProjection` and `InlineBinding` go.
+  - Kind B: the edge replaces a re-resolution that could read the base projection differently under the heir's premises. Moves: none
+    (InlineLayoutTest's inherited rows and its "inherited binding" order row equal dev's records; ih2, two agreeing sources, gives dev's
+    three records at D's base clause).
+  - Closes BU-65's Open N3; BU-141 stands.
+- **R7-M233 The Owned summary graph has a node per associated binding and remaining steps; a projection is read, never expanded (PLAN G369)** (Front, 2026-12-04; R7-C6 c commit c-3; Major, B; Q-1056, D-1636; design `artifacts/units/r7-c6c/design.md` r2 N1, N2, P, S, V, H with r2.1 S', N1', P', D', H'; F's rulings C6C-9 to C6C-14; the owner's 「O-642 は (i)」) SPEC 15.3.5 Fixed points, 8.3.3, 8.6.3, 8.8.2, 15.2.3, 6.2.
+  - Representation: Binding.ComponentSummaries keys a node by `OwnedNode(Declaration, Path, Identity, Steps)`: a struct or enum declaration, or
+    an associated binding by its conformance path and identity with the read projection's later steps applied to its binding (an interned
+    projection in the path's formals; none when no step remains). A projection whose root is constructed is read by its innermost step
+    (`ProjectionReading`, the step the inline walk shares: the one identity judge, then the specification) and, with a Path, as that
+    binding's node under the Subject; a later step's Contract reference is rebuilt over the binding by its unique anti-substitution from the
+    Subject (`Antisubstitute`). A node is read by its parts (`Parts`: formals, pair targets, formals' targets and projections based at one)
+    mapped through the Subject (`MapPart`); a declaration's instance also walks every argument, a binding node none. An inherited path's
+    node is its source's (`InheritedBindingSource`, R7-M232) under the base clause's instance. Termination: finite keys (at most
+    ProjectionBound steps), Subjects are subterms of met Types, monotone summaries.
+  - Premises: a binding node's proofs take its path's Scope (D + P); PremiseScope and `premiseUse` are unchanged. MapPart at a binding
+    node's own formal maps to that formal's target untested and leaves option 2 to the node's reader, at its Subject; else an owner-proven
+    argument maps exactly and any other is the reading node's site.
+  - Solve: every node, declaration or binding, is visited at its first read in a solve (Tarjan's visit, SummarizeInlineStorage's form,
+    copied, not shared); a declaration first read is discovered and its families marked over that discovery's links before its walk (a link
+    cycle through it stays among the declarations its discovery adds); a cyclic component is re-walked at its root while a summary grows
+    (`summaryGrowth`, as `inlineGrowth`). One walk per node per solve on an acyclic read graph; `SummaryWalks`, the most walks of one solve,
+    is linear on the chain and fan rows (TypeDagScalingTest.Instances.cs). Given the family marks fixed before a first walk, the order
+    changes no summary, except where ProjectionBound's family mark is read mid-walk (the whole suite checked it). Rounds in reverse
+    discovery order, `resolvingSteps`, `Reenters` and WalkSummary's return value go.
+  - Reading (R7-M216 R4 and V): Owned reads a binding only through a Proven route; Deferred, Pending, Held, Undecided or no Type is
+    Unknown. `ProjectionOutcome.Failed` (Binding.AssociatedTypes.Specification.cs, R7-M216's owner) is new: no Type because the binding of a
+    route the receiver meets is rejected (its conformance refused, its formation failed, an inferred one on an inline cycle, or its path's
+    conditions Error at the receiver), published by ResolveAssociated(path) and carried with Path and Identity by the receiver's loop; a
+    node reading it is Error resting on the binding's record place where that failed, else on its clause. A root path's Limit (G1585) and
+    OCC-X are limits carried in `Limits` (`Sites` -> `Limits`). `BindingSite(path, identity)` (Binding.InlineLayouts.cs) is the one owner of
+    a binding's record place (its specification, else its clause, an inherited path's heir base clause): the inline walk's two judges and a
+    binding node's sites read it.
+  - Named limit (「O-642 は (i)」): a later step's Contract reference with no unique anti-substitution into the binding's formals, none (an
+    abstract part in no Subject argument: mxq2) or several (a subterm equal to a closed, repeated or containing Subject argument: mxq3-mxq6),
+    is the located Unsupported_Kd at the reading node's site (a declaration's stored Type, a binding node's BindingSite), never Unknown and
+    never a chosen anti-substitution. A counted narrowing: dev accepted mxq2-mxq6 (V). Option (ii), a reading that keeps the reader's
+    equalities for such a reference, is the restoring unit's (PLAN G1775).
+  - A cause is one node: `ICheckCause.Next` and `ReentrySite` go with their implementers' members, CauseKey's two compares and its
+    ResolutionHops kind, `derivedUses`' third and fourth fields and SettleDerivedUses' candidate loop and site exception; ResolutionHops is
+    no ICheckCause (its class goes in c-4).
+  - Amends R7-M224's invariant (per node: a node's summary reads its own scope's premises only, a declaration node D's, a binding node its
+    path's D + P) and R7-M216's "The one reader" (Owned's binding node is a second proof reader, through a Proven route only, and reads
+    `Failed`; its "two 3-field deconstructions" lose ComponentSummaries').
+  - Supersedes BU-22's walk arm (the hop resolution, its re-entry test and the identity-step exception), R7-M94's "`Reenters` stays" and
+    BU-76's re-entry items (ResolutionHops as a cause, the candidate list, `ICheckCause.ReentrySite` and its implementers, the settle
+    exception).
+  - Rejected: the height test; a provenance re-entry test (mg); proof at the use (H on mg); the outer step specified first (Pending: mx1,
+    n4 rejected); the inner step completed at the instance (it expands: mx3r); the path's premises for a whole node walk (a second meaning of
+    a formal, against PremiseScope's contract); one node discovered per round (Θ(n²)); rounds in reverse discovery order (a cross edge costs
+    a round: Θ(n²) on the fan); one fixed anti-substitution (outermost first, or closed kept: an Unknown on a valid twin, mxq3-mxq6).
+  - Moves (ErasureOwnedDiagnosticTest's AMixedChainReadsEachBindingAsItsNode): mx2, mg, mx3r accepted by Binding (class 3 closed); mx2-m
+    MovedPlace_Kd at `a` only (class 4, the A5 mover); mxq2-mxq6 the named limit (class 3, 「O-642 は (i)」, PLAN G1775). Class 4,
+    counted (DECISIONS Q13; F's C6C-16): `UnprovenConstraint_Kd` -13, the capture's dependent record on rejected programs, which now rests
+    on the rejected binding's node (SPEC 8.3.2, 23.1.2; R7-C3 C3-1b's interim closed, PLAN G1169 (1)'s capture rows: AnOwnedFailureOnAConformanceUsingItselfIsDerived,
+    AnOwnedFailureOnAResolutionUsingItselfIsDerived's 11 rows, mg-inline); `UnprovenConstraint_Kd` +1, r4e's dependent record at
+    `need(s@move)` (ComponentSummaryTest); mg's and mx3r's `GenerationResourceLimit_Kd` moved to the capture, its first requester
+    (23:21 -> 24:27, 20:21 -> 21:27; R5-M170). h1's located Unsupported_Kd stays at FoldR's stored Type (a binding read past
+    ProjectionBound is the reader's family site). n2, r1p-r1p4, mx1, mx1-twin, n4, mx2-ctl, mx2-identity, mp rows, hp rows,
+    InlineLayoutTest: equal.
 - **R7-M234 The relation's walk publishes its parts and positions; the use-site fit forms its rows from them in one pass** (Back,
   2026-12-04; R7-T3 a/b R3, Q-1057; Major, one counted move (Q13: r3-d2, §4); design `artifacts/units/r7t3/design-ab.md` I6, I4, I8
   with Revision 1 and Part 2; reviews `review-design-ab.md`, `review-impl-r3.md`) SPEC 3.8, 15.3.5, 15.6.1, 23.1.2.
