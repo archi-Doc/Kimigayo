@@ -9218,7 +9218,7 @@ resumed by R4-M86 (2026-10-20).
   amended by R7-M117: it also carries a Refuted Contract answer's selected conformance, the R fact, and EndProof pops a scope's slot;
 amended by R7-M178: it also carries a Callable effect bound's answer, whose Unknown over cut rows is the declaration's refusal (L);
 amended by R7-C5 r3 (PLAN G207): a conformance's own parts (CheckConformance past its ancestors) are one scope, whose limits settle at
-its close)
+its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split lands with its first reader, Owned's summary of an owner-proven argument (c15), mapped exactly since G201's fix (R7-M220); F3, F4, the core reduction, ExcludesTransferable and the PairU site stay Transferable's (2b-4) under R4's Q1. This corrects a statement already wrong before R7-C6 b: an owner-proven projection or pair target already mapped to itself, so the site was reachable for Owned on valid programs (R7-C6 b's c13n and c15p))
   (2026-10-21; A5 step 2 plan 2b-4a under R4-M89 (OQ-F5-2 (b), OQ-F5-3 (a)), the contract of `draft/Sketches/A5 Step
   2/ComponentSummaryPrototype.md` revision 3; PLAN G174; DEC Q6 form 1) The per-declaration component summary is a canonical component
   (`Binding/Binding.ComponentSummaries.cs`, its contract at the file's head): for each struct or enum, what its storage adds, in its
@@ -9230,7 +9230,7 @@ its close)
   Unresolved, every Type argument, every Origin argument `static`, every projection substituted; Owned's stored walk is gone
   (`StoredCapability` keeps Copy's derivation). Rules: the owner's choice for 2x-P12 (2026-10-21, verbatim 「案2: その場で U (推奨)」): a
   component's obligation that would name outer(X) or target(X) of D's plain formal, projection or pair target passed whole is not
-  recorded and D's stored Type is a site (for Owned unreachable while Binding rejects such a Field, PLAN G201); the rulings: P < U < L
+  recorded and D's stored Type is a site (for Owned unreachable on valid programs: a Field naming E<X> for an X no premise proves owner is rejected, SPEC 8.1.1, 8.3.2); the rulings: P < U < L
   < R < E (N3-1), L an Unknown carrying its site; F5 (a): a projection link on a cycle of the projection-link graph stops its target's
   projections being mapped and makes the stored Type naming it a site; F3, F4, the core reduction (resting on SPEC 8.7.3's Object
   Target well-formedness: Binding rejects ill-formed object forms) and R2-1's owner-known split are Transferable's and move to 2b-4
@@ -35029,6 +35029,27 @@ Replace with:
     `keep<2>`) beside an independently typable source at a join position under a call's probe was a waiting Reference, so the two parts
     never met (10.5.1): `apply<F>(if c => t@move else => idg<i64>)` (r5b-ca) and its overload and Tuple-place forms (rv5b-ol) were
     accepted on dev; now `NoApplicableOverload_Kd` 4:12, as their non-generic controls (r5b-can, rv5b-oln). Fixed by `NeedsCallSignature`.
+- **R7-M224 R7-C6 b c2b: Owned's option 2 reads the owner-unknown argument; an abstract Type's capability is a leaf answer (PLAN
+  G369's c2a-limit part).** Decision: (1) The component summaries' option-2 test reads OuterSemanticsUnknown
+  (Binding.ComponentSummaries): SPEC 8.2.3's abstract Type that no premise proves owner (IsAbstractBinding: ObjectPayload, Sealed,
+  PrimitiveInteger or an owner-only binder), exactly OuterUnknown's set minus the owner-proven arguments, which DirectTarget maps
+  exactly (an owner-proven formal by R7-M220 (2), an owner-proven projection or pair target by its last arm, unchanged); OuterUnknown,
+  its static copy, is deleted; FormsUnder is unchanged. R2-1's owner-known split lands here with its first reader. (2) A capability of
+  SPEC 8.2.3's abstract Type (BoundType.IsAbstractType) is a leaf answer of the capability judge's request boundary (RequestCapability,
+  Binding.Capabilities), read with no work: Error for a failed operand context (as CapabilityByStructure gives a work), else Proven
+  when its premises refine the intrinsic (PremiseRefines, BU-199's leaf), else Unknown, inside the request's own proof frame
+  (BeginProof/EndProof), so a limit the premises rest on settles as a work's request did (SPEC 8.3.3 Limits, 23.1.2). So a reader
+  inside an evaluation, a component summary above all, reads its final verdict, and the summary's record no longer depends on which
+  work first asked (SPEC 8.7.3 Proof, 8.3.2, 8.3.3 Finality). SymbolicCapability judges a pair layer, and an abstract Type's
+  derivation, only (BU-228). The summary's inputs gain D's premises' owner reading of an abstract argument beside ContractType's
+  answer; it reads no capability work's verdict for an abstract argument. Responsibility moved: an abstract Type's capability moves
+  from a work's evaluation to the request boundary, in the same component. Record moves (Q13): accepted c15, c15d, c15s, c15p and c13n; counted c16 (Unsupported_Kd at `let e: EP2<X>` -> UnprovenConstraint_Kd at `need(d@move)`); none on the whole suite's or the snapshot's programs (c2b-1); c15mq4's S2 (PLAN G1550) unchanged. Rejected: solving again a
+  summary that read an unsettled work (BU-59's rejected Provisional node, a second scheduler); a nested drain (R7-M33's one fixed
+  point); a per-declaration owner-known column (a second store of the supply's kept rows); a premise read in ResultSemantics alone (a
+  second copy of the request boundary); an arm per intrinsic (against the intrinsic table's invariant, R7-M26); keeping OuterUnknown
+  with an owner test beside it (a second copy of IsAbstractBinding's reading); `!FormsUnder` as the option-2 test (true for every
+  plain formal through HasOwnSelector: it would silence the site for a formal no premise proves owner and narrow the owner's option
+  2). Amends R7-M33 ("Every work starts Unknown": an abstract Type's capability is no work) and supersedes BU-22 in part.
 - **R7-M222 G1667: a pair binder's owner case is judged by its own case: the reading-cycle pass answers one request, a
   lower-reading carried region has both ends of it, and an Owned judgment varies by case only through a `var` region's candidate**
   (2026-12-03; Middle; PLAN G1667, G1584, G1740; Q-1026, D-1599; Major; builds on R7-M185 and R7-M186; SPEC 8.1.2, 8.3.3, 8.15.2,
