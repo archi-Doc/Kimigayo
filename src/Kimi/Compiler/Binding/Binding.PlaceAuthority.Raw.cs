@@ -188,29 +188,6 @@ public sealed partial class Binding
         return innermost;
     }
 
-    // SPEC 3.4.3, 4.8.2, 5.2, 13.5.5 (G1615): how many layers a path step past a value of `prefix` dereferences, by Dereference's rule: a
-    // Follow's, PairFollow's or RawFollow's one layer where it is a raw, borrow or pair layer (an object handle's payload is an own step);
-    // each such layer of the prefix's own layers that a Member, BorrowedElement or InlinePart step selects through (InnermostLayer's), and
-    // a SliceElement's Slice besides; none for any other step.
-    private int DereferencedLayers(PathStep step, BoundType? prefix)
-    {
-        switch (step)
-        {
-            case PathStep.Follow or PathStep.PairFollow or PathStep.RawFollow:
-                return prefix is not null && this.IsDereferencedLayer(prefix) ? 1 : 0;
-            case PathStep.Member or PathStep.BorrowedElement or PathStep.InlinePart or PathStep.SliceElement:
-                var count = step == PathStep.SliceElement ? 1 : 0;
-                for (; BelowLayer(prefix) is { } below; prefix = below)
-                {
-                    count += this.IsDereferencedLayer(prefix!) ? 1 : 0;
-                }
-
-                return count;
-            default:
-                return 0;
-        }
-    }
-
     // Whether a path dereferences a layer it steps through (Dereferenced, InnermostLayer): a raw, borrow or pair layer; an object handle's
     // or another own step's is no dereference.
     private bool IsDereferencedLayer(BoundType layer)
