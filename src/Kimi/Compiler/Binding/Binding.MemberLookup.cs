@@ -180,7 +180,7 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: the member of a member access, selected and published. Where it selects none, `recorded` says where the failure is
-    // recorded, which the miss reads (FailUnselected; DECISIONS R7-M<n1d1>): the access itself, another node it rests on (the left, the
+    // recorded, which the miss reads (FailUnselected; DECISIONS R7-M231): the access itself, another node it rests on (the left, the
     // head's conflict, a projection, a failed clause, an emptied set), or none (null: the miss records).
     private BindingSymbol? Member(MemberAccessKoto member, BindingScope scope, out Koto? recorded, BoundType? expected = null)
     {

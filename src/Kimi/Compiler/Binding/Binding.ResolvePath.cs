@@ -57,7 +57,7 @@ internal enum LookupRole : byte
 // 8.5.2): the suffix `.(C)`, a Name its Core left may have an associated Type of and declares no member Type of, or any Name after a
 // projection; the reader forms it through BindAssociatedProjection. Refused: no selection, and the walk recorded its failure at its
 // failing step (an Unsupported step: Supported, ImportLimit; an AmbiguousRole step: ResolveAdaptationTarget), published like Unresolved;
-// Ambiguous is recorded from the end itself, Unresolved recorded nothing (DECISIONS R7-M<n1d1>).
+// Ambiguous is recorded from the end itself, Unresolved recorded nothing (DECISIONS R7-M231).
 internal enum PathEnd : byte
 {
     None,
