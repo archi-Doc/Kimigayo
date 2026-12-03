@@ -231,8 +231,8 @@ public partial class Project
     internal string? FilePath { get; private set; }
 
     // The project's input, derived as the summary states: publication writes it into the link manifest, every native build of the pair
-    // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and a unit's fault is located at it, in its
-    // load, its check and a command's results (PLAN G1730).
+    // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and every record of the unit about its whole
+    // input is located at it, in its load, its check and a command's results, its fault included (PLAN G1730, G1748).
     internal string? Input => this.FilePath ?? (this.kimiFiles.Count == 1 ? this.kimiFiles.First() : null);
 
     /// <summary>Gets the discovered source files.</summary>
@@ -409,7 +409,7 @@ public partial class Project
     /// <summary>The host rule of run and test (IMPL 20.3, 20.6.1; SPEC 22 ¶1: running or testing a program for a target whose executables
     /// this host does not run is Unsupported), before any build, generation or record write: the selected target is the host's row's
     /// (TargetProfile.Host). Otherwise the project's own result (Input partition) records the selection's failure or the location-only
-    /// Unsupported_Kd at the project. The rule observes no token, so it has no cancellation (DiagnosticFaults.IsCancellation).</summary>
+    /// Unsupported_Kd at the unit's input. The rule observes no token, so it has no cancellation (DiagnosticFaults.IsCancellation).</summary>
     /// <returns>Whether the project's program may run on this host.</returns>
     internal bool RunsOnHost()
         => this.OwnResult(0, null, CancellationToken.None, static (project, _, diagnostics) =>
@@ -457,20 +457,14 @@ public partial class Project
         return false;
     }
 
-    // Test sources were read without a handler; a failure is rethrown where the read used to happen.
+    // Reads the TestSources in ordinal order, keeping each read's content or failure.
     private static List<(string Path, SourceContent? Content, Exception? Failure)> ReadTestSources(CheckInputSource inputs, HashSet<string> testSources)
     {
         var reads = new List<(string Path, SourceContent? Content, Exception? Failure)>(testSources.Count);
         foreach (var path in testSources.Order(StringComparer.Ordinal))
         {
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
@@ -770,14 +764,8 @@ public partial class Project
                 continue;
             }
 
-            try
-            {
-                reads.Add((path, inputs.ReadSource(path), null));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                reads.Add((path, null, ex));
-            }
+            var (content, failure) = inputs.ReadSourceOrFailure(path);
+            reads.Add((path, content, failure));
         }
 
         return reads;
@@ -796,12 +784,12 @@ public partial class Project
     }
 
     private void Fail(DiagnosticOwner diagnostics, string message)
-        => diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, this.FilePath, note: message);
+        => diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, this.Input, note: message);
 
     // SPEC 22 ¶1, DIAGNOSTICS rule 3: a valid project whose target this implementation does not build, run or test: the location-only
-    // Unsupported_Kd at the project.
+    // Unsupported_Kd at the unit's input (SPEC 23.1.1: at its location).
     private void Unsupported(DiagnosticOwner diagnostics)
-        => diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.Unsupported_Kd, this.FilePath);
+        => diagnostics.Report(DiagnosticPartition.Input, DiagnosticCode.Unsupported_Kd, this.Input);
 
     // SPEC 23.1.2: each failure is its own record; true when there is one.
     private bool Reported(DiagnosticOwner diagnostics, IReadOnlyList<string> failures)

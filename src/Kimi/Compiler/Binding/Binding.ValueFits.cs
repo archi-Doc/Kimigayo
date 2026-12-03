@@ -303,7 +303,7 @@ public sealed partial class Binding
         for (var i = 0; i < actualParts.Types.Count; i++)
         {
             cursor.Failure = failure;
-            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, IsInvariantLayer(actual, this, use, default) ? OriginVariance.Invariant : ComposeVariance(polarity, this.PartVariance(actual, i, this, null, default)), ref cursor))
+            if (this.CheckTypeUseCore(actualParts.Types[i], expectedParts.Types[i], use, ComposeVariance(polarity, this.PartVariance(actual, i, this, use, default)), ref cursor))
             {
                 continue;
             }

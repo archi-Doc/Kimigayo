@@ -195,6 +195,14 @@ public sealed partial class Binding
     // marks the count before its judgments and reads a verdict that may rest on one (`heldPairs != mark`) as Unknown. Only grows.
     private int heldPairs;
 
+    // The pairs the relation's walks related in the latest pass: one per Relate entry, none for a repeat its tables answer (fittingParts,
+    // enteredParts).
+    private long relationVisits;
+
+    /// <summary>Gets the pairs the relation's walks (RelationWalk) related in the latest pass, one per Relate entry past their tables,
+    /// which the scaling checks read.</summary>
+    internal long RelationVisitWork => this.relationVisits;
+
     // Which Origin bindings a relation walk compares: every one (Judged), every one as a whole-contract comparison's Origin part, from the
     // premises alone, so a member that only an inferred or body-local region decides is no limit (Contract, SPEC 15.6.1, 15.3.7: a
     // Callable signature fit or a conversion's contract comparison; DECISIONS BU-93), none outside Function Types (Structural, SPEC
@@ -398,6 +406,7 @@ public sealed partial class Binding
 
         private bool Relate(BoundType actual, BoundType expected, bool invariant, bool skipOrigin, in CallableInstance instance)
         {
+            this.owner.relationVisits++;
             if (this.Discharged(actual, expected) || actual.Kind == BoundTypeKind.Open || expected.Kind == BoundTypeKind.Open)
             {
                 return true; // DECISIONS BU-240 (rule W): a position a split binding decides holds without a record, judged case by case.

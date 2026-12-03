@@ -2,6 +2,8 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.Json;
 using Kimi;
@@ -9,6 +11,7 @@ using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Diagnostics;
+using Kimi.Testing;
 using Kimi.Unit;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -28,11 +31,12 @@ public sealed class CommandExecutionTest : IDisposable
     // code, exit 1; an exception no result owns ends the command's own result as Faulted: one CheckFaulted_Kd (Exception), exit 1
     // (SPEC 23.2.3: an internal selection failure is Faulted; DIAGNOSTICS rule 9); cancellation returns 130. Rows, the expected record
     // first:
-    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build --Native,
-    //   restore's input, an unknown command), run's selection, the toolchain's calls (a missing manifest, run --no-build without a build
-    //   on a host that runs its Windows target, a missing executable), restore's lock write (an output failure naming the lock, then the
-    //   system's message, which is the host's: PLAN G1257), a malformed solution file and two files nested deeper than the configuration reader reads (the parse of a user's
-    //   file is the file's failure), and a project file check cannot read (the load's reason, PLAN G1010).
+    // - The message, no code: a missing input (build, check, restore), a directory without projects, the usage errors (build, build
+    //   --Native, restore's input), an unknown command (the reader's input error: PLAN G1703), run's selection, the toolchain's calls
+    //   (a missing manifest, run --no-build without a build on a host that runs its Windows target, a missing executable), restore's
+    //   lock write (an output failure naming the lock, then the system's message, which is the host's: PLAN G1257), a malformed
+    //   solution file and two files nested deeper than the configuration reader reads (the parse of a user's file is the file's
+    //   failure), and a project file check cannot read (the load's reason, PLAN G1010).
     // - CheckFaulted_Kd: the host's console throwing at the selected project's line (build with a type the toolchain's classification
     //   lists, which printed as a plain failure, and with one it does not, which escaped the command; check and emit), at the line after
     //   the projects (printed as a plain failure), at restore's lock line, and at the line that renders a toolchain failure (escaped).
@@ -617,6 +621,7 @@ public sealed class CommandExecutionTest : IDisposable
         // (the Middle's R4). Every word after a command's name is its reader's (R9-M20): --help is an option no command takes, help an
         // input, which the synopsis takes or reports (IMPL 20.3, 20.3.1). A | word is a word like any other, as a value, an input or the
         // command word (the owner's O-627 (a)), and lsp takes no option (IMPL 20.3: --debugwait is unknown).
+        // On kimi's own line the first word, an input, is an unknown command beside the invalid options (IMPL 20.3; PLAN G1703).
         // On a report row, the console is the row's whole text and standard output the row's output (test's summary line); standard
         // error is empty in every row, since the console is the host's.
         // A word that is not well-formed UTF-16 (<D800>, a lone surrogate; G1624, O-593 (a)) is an invalid option named by its position:
@@ -642,6 +647,7 @@ public sealed class CommandExecutionTest : IDisposable
         [InlineData("check <lib> --Debug", 1, "report", "Missing value: --Debug")]
         [InlineData("check <lib> --Debug yes", 1, "report", "Invalid value: --Debug yes")]
         [InlineData("--Target x", 1, "report", "Unknown option: --Target")]
+        [InlineData("bulid --Target x", 1, "report", "Unknown option: --Target\nUnknown command 'bulid'. Use kimi help to list the commands.")]
         [InlineData("tatara --Target x", 1, "report", "Unknown option: --Target\nUnexpected input: x. Use kimi help tatara.")]
         [InlineData("run <lib> -- --no-build", 1, "console", "Input not found")]
         [InlineData("check <lib> \"--Target\" <win>", 0, "console", "")]
@@ -1097,6 +1103,58 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
+            }
+        }
+
+        // Result retention's failure names the result root and the failure's type, never an entry it listed, which no read point checks
+        // (DECISIONS R9-M12; O-593 (a); PLAN G1720): over 11 marked runs, the oldest holding `name`, Prune fails at its deletion (a
+        // read-only file) or at its sizing (a subdirectory whose listing is denied) with one IOException, "<root>
+        // (UnauthorizedAccessException)", and no inner exception; RunnerFailed prefixes it with "Result retention failed: " as every
+        // runner step's. `Zq` is the well-formed twin. Fail-before: the runtime's UnauthorizedAccessException, which names `name` (the
+        // file's name, the subdirectory's full path). No production seam.
+        [Theory]
+        [InlineData("Zq<D800>", "deletion")]
+        [InlineData("Zq", "deletion")]
+        [InlineData("Zq<D800>", "sizing")]
+        [InlineData("Zq", "sizing")]
+        [SupportedOSPlatform("windows")]
+        public void RetentionNamesItsRootNeverAnEntryItListed(string name, string step)
+        {
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "A read-only file and an access rule fail a delete and a listing on Windows.");
+            name = name.Replace("<D800>", "\uD800", StringComparison.Ordinal);
+            var root = Path.Combine(this.directory, "results");
+            Action? allow = null;
+            try
+            {
+                for (var i = 0; i < 11; i++)
+                {
+                    var run = Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N")));
+                    File.WriteAllText(Path.Combine(run.FullName, ".kimi-test-run"), "1");
+                    if (i == 0 && step == "deletion")
+                    {
+                        File.WriteAllText(Path.Combine(run.FullName, name), "x");
+                        File.SetAttributes(Path.Combine(run.FullName, name), FileAttributes.ReadOnly);
+                    }
+                    else if (i == 0)
+                    {
+                        allow = TestFolder.Deny(run.CreateSubdirectory(name), FileSystemRights.ListDirectory);
+                    }
+
+                    run.CreationTimeUtc = DateTime.UtcNow.AddDays(i - 30);
+                }
+
+                var failure = Assert.Throws<IOException>(() => TestResultStore.Prune(root));
+                Assert.Equal(root + " (UnauthorizedAccessException)", failure.Message);
+                Assert.DoesNotContain(name, failure.Message, StringComparison.Ordinal);
+                Assert.Null(failure.InnerException);
+            }
+            finally
+            {
+                allow?.Invoke();
+                foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(entry, FileAttributes.Normal);
+                }
             }
         }
 

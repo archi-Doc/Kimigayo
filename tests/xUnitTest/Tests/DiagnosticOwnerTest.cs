@@ -73,6 +73,43 @@ public sealed partial class DiagnosticOwnerTest
         Assert.Equal("value", Assert.Single(TestDiagnostics.Of(c, later)).Text);
     }
 
+    // SPEC 23.2.3, 23.3, DIAGNOSTICS §4.1 (PLAN G1748): a result's source table has one entry per input path, so a whole-input record and
+    // the first document registered at its path share one entry, whichever comes first, in the place of its first registration, and the
+    // whole-input record orders before the document's located record. The entry is the document's: a text document is no read input.
+    // Fail-before: the path and the document were two entries, [main.kimi, other.kimi, main.kimi], in either order. A later snapshot
+    // keeps its own entry (ReadingTextByAPathWithTwoSnapshotsFailsExplicitly).
+    [Theory]
+    [InlineData("path first")]
+    [InlineData("document first")]
+    public void AWholeInputRecordSharesItsDocumentsEntry(string order)
+    {
+        var owner = new DiagnosticOwner();
+        var main = new SourceDocument("main.kimi", "abc");
+        var other = new SourceDocument("other.kimi", "xyz");
+        if (order == "path first")
+        {
+            Whole();
+            Located(other);
+            Located(main);
+        }
+        else
+        {
+            Located(main);
+            Located(other);
+            Whole();
+        }
+
+        var result = owner.Finalize();
+        Assert.Equal([("main.kimi", false), ("other.kimi", false)], result.Sources.Select(static x => (x.Path, x.IsInput)));
+        Assert.Equal(
+            [("ProjectPreparationFailed_Kd", 0, (SourceSpan?)null), ("IndentationLevelMismatch_Kd", 0, new SourceSpan(0, 1)), ("IndentationLevelMismatch_Kd", 1, new SourceSpan(0, 1))],
+            result.Diagnostics.Select(static x => (x.Code, x.Source, x.Span)));
+
+        void Whole() => owner.Report(DiagnosticPartition.Input, DiagnosticCode.ProjectPreparationFailed_Kd, "main.kimi", note: "whole input");
+
+        void Located(SourceDocument document) => owner.GetOrAddCollection(document.Path).For(document).Add(new(0, 1), DiagnosticCode.IndentationLevelMismatch_Kd);
+    }
+
     [Fact]
     public void ALongLineIsClippedAroundItsUnderline()
     {

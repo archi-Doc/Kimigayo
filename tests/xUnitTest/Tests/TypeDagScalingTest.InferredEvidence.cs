@@ -13,15 +13,19 @@ public partial class TypeDagScalingTest
     // part its anchor (ExtractAssociatedEvidence); each source's evidence pairs the anchor's diamond with its formed part
     // (InferredEvidence); the two positions' images, distinct diamonds, join (JoinEvidence). Invalid by SPEC 8.6.3's example (the result
     // compatibility normalizes `Box<S>.(K).X` through `T is C`, which rests on `S is C`) and accepted as dev, G629's: the row reads only the
-    // work, never the verdict.
+    // work, never the verdict. The relation's walks (RelationVisitWork) relate each distinct pair once (DECISIONS BU-19, fittingParts).
     [Fact]
     public void AnInferredBindingsWalksTakeEachDistinctPartOnce()
     {
         var (w30, w60, w120) = (Work(30), Work(60), Work(120));
-        Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
+        Assert.True(w30.Evidence < w60.Evidence && w120.Evidence - w60.Evidence <= 2 * (w60.Evidence - w30.Evidence), $"{w30} at 30, {w60} at 60, {w120} at 120");
+        Assert.True(w30.Relation < w60.Relation && w120.Relation - w60.Relation <= 2 * (w60.Relation - w30.Relation), $"{w30} at 30, {w60} at 60, {w120} at 120");
 
-        static int Work(int n)
-            => MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding.InferredEvidenceWork;
+        static (int Evidence, long Relation) Work(int n)
+        {
+            var binding = MinimalEmissionTest.Analyze(HeldHalves(n) + "public func main() -> ()\n    return\n").Binding;
+            return (binding.InferredEvidenceWork, binding.RelationVisitWork);
+        }
 
         static string HeldHalves(int n)
             => "contract M\ncontract K\n    associate X\ncontract D\n    associate Y\ncontract C\n    associate Item is M\n" +

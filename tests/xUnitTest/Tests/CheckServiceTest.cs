@@ -204,6 +204,32 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.All(reads, x => Assert.Equal(SourceIdentity.FromPath(failing), Location(output, x)));
     }
 
+    // SPEC 23.1.1, DIAGNOSTICS rule 3 and §4.1 (PLAN G1748): an implicit unit's own record about its whole input is at its input, the .kimi,
+    // as its load's records and its fault are (DECISIONS R9-M30): its target (IMPL 20.2.1), its language version (IMPL 20.2.2), the
+    // Unsupported test target (SPEC 22 ¶1) and its name (IMPL 20.1; the failing source is the input, which its unit names: DECISIONS
+    // R9-M27's amendment). The project file's twins stay at the project file (TextOnlyPreparationFailuresBecomeBlockedDiagnostics,
+    // ASourceWhoseNameFailsIsNotConsumed). Fail-before: each record had no source, and Sources was empty.
+    [Theory]
+    [InlineData("main.kimi", "unknown-none-elf", CheckMode.Product, null, nameof(DiagnosticCode.UnsupportedTarget_Kd))]
+    [InlineData("main.kimi", "x86_64-pc-windows-msvc", CheckMode.Product, "9.9.9", nameof(DiagnosticCode.UnsupportedLanguageVersion_Kd))]
+    [InlineData("main.kimi", "x86_64-unknown-linux-gnu", CheckMode.Test, null, nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("é.kimi", "x86_64-pc-windows-msvc", CheckMode.Product, null, nameof(DiagnosticCode.ProjectPreparationFailed_Kd))]
+    public void AnImplicitUnitsOwnRecordIsAtItsInput(string file, string target, CheckMode mode, string? languageVersion, string code)
+    {
+        var input = this.PathOf(file);
+        var inputs = new OverlayInputSource(new() { [input] = Valid });
+        Assert.Null(Project.Load(Kimigayo.CreateSilent(), null, input, inputs, target, out var project));
+        Assert.NotNull(project);
+        project.SolutionLanguageVersion = languageVersion;
+        var output = CheckService.Run(project, target, mode, false, inputs, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CheckOutcome.Blocked, output.Outcome);
+        var record = Assert.Single(output.Diagnostics);
+        Assert.Equal(code, record.Code);
+        Assert.Equal(SourceIdentity.FromPath(input), Location(output, record));
+        Assert.Equal([SourceIdentity.FromPath(input)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
+    }
+
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its cycle) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
@@ -604,6 +630,26 @@ public sealed partial class CheckServiceTest : IDisposable
         }
 
         Assert.True(this.Run(project, mode).Accepted);
+    }
+
+    // SPEC 23.2.1, 23.2.2, DIAGNOSTICS rule 9 (DECISIONS R9-M12, R9-M33; PLAN G1746): a source read the front end establishes keeps
+    // only an I/O or access failure as its input's failure, in a product check and in a graph (a Test-mode unit, whose resolution
+    // reads the sources); any other exception is the caller's broken contract, the check's fault at the project file. Fail-before:
+    // the Test row was Blocked, one SourceReadFailed_Kd at main.kimi.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void AnySourceReadExceptionButIOOrAccessIsTheChecksFault(CheckMode mode)
+    {
+        var project = this.WriteProject("ReadFault", ("main.kimi", Valid));
+        var main = this.PathOf("ReadFault", "main.kimi");
+        var output = this.Run(project, mode, inputs: new FailingInputSource(main, new ArgumentException("bad")));
+
+        Assert.Equal(CheckOutcome.Faulted, output.Outcome);
+        var fault = Assert.Single(output.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.CheckFaulted_Kd), fault.Code);
+        Assert.Equal("System.ArgumentException: bad", fault.Note);
+        Assert.Equal(SourceIdentity.FromPath(project), Location(output, fault));
     }
 
     // SPEC 23.1.2, 23.2.2 (DECISIONS R9-M33): a dependency's unreadable source leaves the graph resolved under a lock written while it
