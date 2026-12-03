@@ -510,8 +510,7 @@ public sealed partial class Binding
     }
 
     // A fixed total order on Causes (SettleCauses): by the source of the syntax a record rests on, its position, its syntax and the kind
-    // of Cause, then by the same key along what a record lists beside it, its next candidates and its re-entry site (DECISIONS BU-76), so
-    // two hop chains of one path differ by key; a missing Cause is above every Cause. Causes equal by key rest on the same nodes.
+    // of Cause (a cause is one node, DECISIONS R7-M233); a missing Cause is above every Cause. Causes equal by key rest on the same node.
     private static class CauseKey
     {
         internal static bool Less(ICheckCause? left, ICheckCause? right) => Compare(left, right) < 0;
@@ -531,13 +530,11 @@ public sealed partial class Binding
             var order = string.CompareOrdinal(left.Use.CodeContext.SourceName, right.Use.CodeContext.SourceName);
             order = order != 0 ? order : left.Use.Span.Start.CompareTo(right.Use.Span.Start);
             order = order != 0 ? order : left.Use.SyntaxId.CompareTo(right.Use.SyntaxId);
-            order = order != 0 ? order : Kind(left).CompareTo(Kind(right));
-            order = order != 0 ? order : Compare(left.Next, right.Next);
-            return order != 0 ? order : Compare(left.ReentrySite, right.ReentrySite);
+            return order != 0 ? order : Kind(left).CompareTo(Kind(right));
         }
 
         private static int Kind(ICheckCause cause)
-            => cause switch { ComponentSite => 0, ComponentSummary => 1, BoundConformancePath => 2, ResolutionHops => 3, _ => 4 };
+            => cause switch { ComponentSite => 0, ComponentSummary => 1, BoundConformancePath => 2, _ => 3 };
     }
 
     private void RequeueDependents(CapabilityWork work)

@@ -25,10 +25,10 @@ namespace Kimi.Compiler;
 // ReportOwnedConversion).
 public sealed partial class Binding
 {
-    // The uses FailDerived failed in this pass, each with its held cause's candidates at failure, its first and the rest (none for an
-    // operand context, recorded at once), and a re-entry's site, settled in Binding.Check's Final prologue (DECISIONS BU-76; removed
-    // once the erasure's Owned failure is decided after the prologue).
-    private List<(Koto Use, Koto? First, ICheckCause? Next, ICheckCause? ReentrySite)>? derivedUses;
+    // The uses FailDerived failed in this pass, each with its held cause's node at failure (none for an operand context, recorded at
+    // once), settled in Binding.Check's Final prologue (DECISIONS BU-76, R7-M233; removed once the erasure's Owned failure is decided
+    // after the prologue).
+    private List<(Koto Use, Koto? Cause)>? derivedUses;
 
     // SPEC 15.2.3, 7.7.4: the kind of the member an Owned record names, its Reason fact's row, with the member's ordinal above its byte: a
     // Closure's capture, an Item's bound Type argument (its component), or a nested definition's inherited Type argument or inherited
@@ -253,15 +253,16 @@ public sealed partial class Binding
 
     // SPEC 23.1.2 (DECISIONS BU-75, BU-76): a conversion whose own check failed because a part it judged failed is a derived failure, with
     // no record: the part is its prerequisite, and IsDerived's row (InvalidConstraint whose part is Invalid) classifies it. A held cause's
-    // use is listed and rests on its first candidate that failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
-    // cause's node fails only there (a Type node at the Definition deadline, a hop's clause at its binding's formation, a limit's Use when
-    // the prologue fails it), after the erasure ran in body binding. The candidates are read at failure: a summary re-solved in a later
-    // epoch may hold another cause by then. Beside a try's failure value (RecordErasure) it has no record and no listing.
+    // use is listed and rests on the cause's node once it failed by Binding.Check's Final prologue (SettleDerivedUses), since a held
+    // cause's node fails only there (a Type node at the Definition deadline, a binding's specification or clause at its formation or
+    // verification, a limit's Use when the prologue fails it), after the erasure ran in body binding. The node is read at failure: a
+    // summary re-solved in a later epoch may hold another cause by then. Beside a try's failure value (RecordErasure) it has no record
+    // and no listing.
     private void FailDerived(Koto use, ICheckCause held)
     {
         if (this.RecordErasure(use, BindingFailure.InvalidConstraint, []))
         {
-            (this.derivedUses ??= []).Add((use, held.Use, held.Next, held.ReentrySite));
+            (this.derivedUses ??= []).Add((use, held.Use));
         }
     }
 
@@ -281,37 +282,22 @@ public sealed partial class Binding
         else if (this.RecordErasure(use, failure, []) && part is not null)
         {
             this.AddPendingPrerequisite(use, part);
-            (this.derivedUses ??= []).Add((use, null, null, null));
+            (this.derivedUses ??= []).Add((use, null));
         }
     }
 
-    // DECISIONS BU-76: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed use with no
-    // recorded part rests on its held cause's first candidate that failed (a part another site recorded first is kept, BU-61); a use
+    // DECISIONS BU-76, R7-M233: after every producer's node has failed (Binding.Check's Final prologue, after FailNeededSites), a listed
+    // use with no recorded part rests on its held cause's node, which failed (a part another site recorded first is kept, BU-61); a use
     // whose part is not Invalid is a broken contract (BU-75), whose InternalInvariant_Kd replaces the use's own InvalidConstraint, which
-    // Fail keeps as a node's first failure, except a re-entry none of whose clauses failed: the depth test is no proof of growth, so the
-    // use rests on its site, failed here as FailNeededSites fails one (BU-22; removal condition: PLAN G369, an exact re-entry test). A
-    // site is a stored Type, which no other use's candidates name unless already Invalid. A resolution's candidates are the hops
-    // ContractTypes published, outermost first; a specification with no conformance path adds no hop and forwards its subject's.
+    // Fail keeps as a node's first failure. A cause is one node: no candidate list and no exception.
     private void SettleDerivedUses()
     {
         for (var i = 0; this.derivedUses is { } uses && i < uses.Count; i++)
         {
-            var (use, candidate, next, site) = uses[i];
-            while (candidate is not null && this.FirstRest(use) is null)
+            var (use, cause) = uses[i];
+            if (cause is { BindingState: BindingState.Invalid } && this.FirstRest(use) is null)
             {
-                if (candidate.BindingState == BindingState.Invalid)
-                {
-                    this.Rest(use, RestRole.Part, candidate);
-                }
-
-                candidate = next?.Use;
-                next = next?.Next;
-            }
-
-            if (site is not null && this.FirstRest(use) is null)
-            {
-                this.Fail(site.Use, BindingFailure.Unsupported);
-                this.Rest(use, RestRole.Part, site.Use);
+                this.Rest(use, RestRole.Part, cause);
             }
 
             if (this.FirstRest(use) is not { BindingState: BindingState.Invalid })

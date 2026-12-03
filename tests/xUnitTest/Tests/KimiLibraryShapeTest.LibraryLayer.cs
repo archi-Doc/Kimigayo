@@ -443,6 +443,8 @@ public partial class KimiLibraryShapeTest
             // (SettleViewSerials) and a frozen work is never active, so a later step's write to a library one is a difference.
             ["InlineSummary.Index"] = Rule.Number,
             ["InlineSummary.Low"] = Rule.Number,
+            ["ComponentSummary.Index"] = Rule.Number, // An Owned component summary's (R7-C6 c, DECISIONS R7-M233), as the inline summary's.
+            ["ComponentSummary.Low"] = Rule.Number,
 
             // A per-pass scratch, pool or cache both passes use (G949 S1-r1b; O9, rulings 152 and 178): the program pass's after a Bind.
             ["Binding.enumeratePool"] = Rule.Program, // Enumerate's lists of one outermost request, lent by position, all free at its end.
