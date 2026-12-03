@@ -552,15 +552,20 @@ public sealed partial class Binding
         // located limit (SPEC 15.6.5) where the relation judge refutes no failed direction and leaves none Unknown from the premises alone
         // (each holds, or is Unrepresentable, only through an inferred or body-local region), except in a whole-contract comparison
         // (Contract), which no region decides but a `let` region the comparison reads as the region (ComparedRegionLimit, O-400 (b),
-        // symmetric for `==`). The failure names the failed direction's longer end first where one direction fails, as an obligation's
-        // record does (JudgeOriginObligation).
+        // symmetric for `==`). A direction that held by leaving a row (LeavesBodyRows) counts as failed there: the failed comparison drops its rows
+        // (its one fact), so the judge decides it as it decides a failed one. The failure names the failed direction's longer end first
+        // where one direction fails, as an obligation's record does (JudgeOriginObligation).
         private readonly bool PositionFits(
             BoundOrigin longer, BoundOrigin shorter, bool equality, in CallableInstance instance, ulong condition, out ComparisonFailure failure)
         {
+            var rows = instance.Rows?.Count ?? 0;
             var forward = this.OriginFits(longer, shorter, instance, condition);
+            var forwardRows = instance.Rows?.Count ?? 0;
             var backward = !equality || this.OriginFits(shorter, longer, instance, condition);
             var kind = forward && backward ? ComparisonFailureKind.None
                 : instance.Expected is null ? ComparisonFailureKind.Position : ComparisonFailureKind.Origin;
+            forward &= forwardRows == rows;
+            backward &= (instance.Rows?.Count ?? 0) == forwardRows;
             if (kind == ComparisonFailureKind.Origin && this.binding is { } judge && this.use is { } at)
             {
                 var (a, b) = instance.Actual is null ? (longer, shorter) : (instance.Instantiate(longer), instance.Instantiate(shorter));
