@@ -45,7 +45,7 @@ public sealed partial class Binding
 
     // The states in which a walk met a part, one bit per state (DECISIONS BU-63): the existence walks OperandContexts,
     // ContainsAssociatedProjection, TypeAccessCovers, ProveTypeLengths, HasLocalRegion, HasRegionBounds, CarrierOf, TypeHole,
-    // InferenceTypeInScope and HasRuntimeTypeDependency, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
+    // InferenceTypeInScope, HasRuntimeTypeDependency and MentionsSlots, and the walks whose revisit only repeats what they add, CollectRequirementEdges, AddStoredPremises,
     // ClosureType's Collect, AbstractParts (a leaf recorded too), LocalBorrowType's MarkMerged (one query per opening, begun at its first
     // part met again), and AccumulateRequirements (a bit per polarity and StoragePosition), ClosureArgumentVariance's Occurrences and the
     // call positions' AddNames (a bit per polarity).

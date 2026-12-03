@@ -708,7 +708,7 @@ public sealed partial class Binding
         {
             var binding = this.Binding;
             var end = binding.positionParts.Count;
-            if (!MentionsSlots(pattern, this.SlotOwner, unsolved))
+            if (!this.Binding.MentionsSlots(pattern, this.SlotOwner, unsolved))
             {
                 return null;
             }
@@ -805,7 +805,7 @@ public sealed partial class Binding
         // SPEC 4.6.2: a literal-only boundary still unbound takes the other boundary's integer Type, else i32 (rules 2 and 3).
         private readonly Koto? DefaultBoundary(Koto? boundary, Koto? other, BoundType pattern, BoundType omitted, SlotSet unsolved, ref bool applied)
         {
-            if (boundary is null || !IsLiteralOnlyPosition(boundary) || boundary.BoundType is not null || !MentionsSlots(pattern, this.SlotOwner, unsolved))
+            if (boundary is null || !IsLiteralOnlyPosition(boundary) || boundary.BoundType is not null || !this.Binding.MentionsSlots(pattern, this.SlotOwner, unsolved))
             {
                 return null;
             }
