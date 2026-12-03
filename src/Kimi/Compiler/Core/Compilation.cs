@@ -217,7 +217,7 @@ public partial class Compilation
         this.Kimigayo = kimigayo;
         this.Diagnostics = diagnostics ?? new();
         this.Project = project;
-        this.KotonohaArray = project.ProjectFile.KotonohaArray?.ToArray() ?? [];
+        this.KotonohaArray = project.ProjectFile.KotonohaArray.ToArray();
         this.Kotonoha = new(this, this.Project.Name, string.Empty);
         this.SourceModules = [this.Kotonoha];
         this.kotonohaIdToKotonoha.AddOrUpdate(this.Kotonoha.Id, this.Kotonoha);
@@ -424,10 +424,10 @@ public partial class Compilation
     // IMPL 20.2.1: a module's CompileTimeSettings entry is an identifier that reuses no built-in Condition Name, with one value. The
     // Names are fixed (SPEC 19.2.1), so the rule reads no target; the root's and each dependency's entries follow it, each failure its
     // own record at its module's project file (SPEC 23.1.2).
-    private bool TryGetSetting(string? path, string name, CompileTimeSetting? setting, out BasicValue value)
+    private bool TryGetSetting(string? path, string name, CompileTimeSetting setting, out BasicValue value)
     {
         if (this.TryGetIdentifier(name, out _) && TokenHelper.GetKeywordOrIdentifierKind(name).IsIdentifierOrContextualKeyword() &&
-            !IsCondition(name) && setting is not null && setting.TryGetValue(out value))
+            !IsCondition(name) && setting.TryGetValue(out value))
         {
             return true;
         }
