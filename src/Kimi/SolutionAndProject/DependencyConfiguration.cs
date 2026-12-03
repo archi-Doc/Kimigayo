@@ -136,12 +136,6 @@ internal static class DependencyConfiguration
     // Each check below is independent of the others; a null map is reported once and only the checks that read it are left out.
     private static void Collect(ProjectFile file, ref List<string>? failures)
     {
-        if (file.KotonohaArray is { Length: > 0 })
-        {
-            (failures ??= []).Add(
-                "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.");
-        }
-
         if ((file.PackageId is not null || file.PackageVersion is not null) && (!ValidPackageId(file.PackageId) || !ValidPackageVersion(file.PackageVersion)))
         {
             (failures ??= []).Add("PackageId and PackageVersion must both be supplied with valid exact identity spellings.");

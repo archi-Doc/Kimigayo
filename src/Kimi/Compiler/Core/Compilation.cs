@@ -96,11 +96,6 @@ public partial class Compilation
     public IrTarget IrTarget { get; private set; } = IrTarget.Invalid;
 
     /// <summary>
-    /// Gets the configured external Kotonoha dependencies.
-    /// </summary>
-    public KotonohaIdentifier[] KotonohaArray { get; }
-
-    /// <summary>
     /// Gets the primary source unit for the project.
     /// </summary>
     public Kotonoha Kotonoha { get; }
@@ -217,7 +212,6 @@ public partial class Compilation
         this.Kimigayo = kimigayo;
         this.Diagnostics = diagnostics ?? new();
         this.Project = project;
-        this.KotonohaArray = project.ProjectFile.KotonohaArray?.ToArray() ?? [];
         this.Kotonoha = new(this, this.Project.Name, string.Empty);
         this.SourceModules = [this.Kotonoha];
         this.kotonohaIdToKotonoha.AddOrUpdate(this.Kotonoha.Id, this.Kotonoha);

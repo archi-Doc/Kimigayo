@@ -31,7 +31,7 @@ public partial record class ProjectFile
         ("NativeLibraries", Kind.Supplies, null),
         ("Optimization", Kind.Value, null),
         ("OutputPath", Kind.Value, null),
-        ("KotonohaArray", Kind.Array, null),
+        ("KotonohaArray", Kind.Removed, "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source."),
         ("NativeBindings", Kind.Removed, NativeConfiguration.SupersededBindings),
         ("LlvmBin", Kind.Removed, "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting."),
     ];
@@ -57,9 +57,6 @@ public partial record class ProjectFile
 
     /// <summary>Gets or sets the LLVM-style target triples built by the project.</summary>
     public string[] Targets { get; set; } = [];
-
-    /// <summary>Gets or sets legacy references, retained only for migration diagnostics.</summary>
-    public KotonohaIdentifier[] KotonohaArray { get; set; } = [];
 
     /// <summary>Gets or sets this module's optional package ID.</summary>
     public string? PackageId { get; set; }
@@ -162,18 +159,19 @@ public partial record class ProjectFile
             this.Targets.Contains(selected, StringComparer.Ordinal) ? (selected, null) :
             (null, "The selected target is not configured in this project.");
 
-    // The walk (PLAN G1606, G1642, G1643): every element of a container passes one sequence. Its key: a setting's or entry's name (an
-    // array element has none), a setting's row in Settings; a repeat against the container's own name set (one per occurrence, so a
-    // repeated setting's entries are compared only with each other) adds the container's duplicate note. Its value, by the row's kind
-    // (the member's type): a name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (the table's
-    // Array kind, a NativeLibraries target's record array) whose header is an array is a node of its elements; anything else (a nil,
-    // Test, a scalar, a header of the wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read
-    // alone over its path (the value read) when its value added no note. An element fails when its key repeats or, as a leaf, its value
-    // adds a note; Keep leaves out every occurrence of a failed name and a failed element without a name alone. Returns construction's
-    // input: the kept elements, a node's items under it.
+    // The walk (PLAN G1606, G1642, G1643, G1253): every element of a container passes one sequence. Its key: a setting's or entry's name
+    // (an array element has none), a setting's one verdict by its row in Settings, in KimiOptions.Read's order: a name that is not a
+    // setting (no row, or a Removed one) is its note and fails there; a setting's repeat (one per occurrence) adds the duplicate note, as
+    // an entry's repeat against its container's own name set does (so a repeated setting's entries are compared only with each other).
+    // Its value, by the row's kind (the member's type): a name-keyed map (a map setting, a native map or its target) is a node of its
+    // entries; an array (the table's Array kind, a NativeLibraries target's record array) whose header is an array is a node of its
+    // elements; anything else (a nil, Test, a scalar, a header of the wrong kind) is a leaf. A repeated element's value is walked as a
+    // first occurrence's. A leaf the walk does not read itself is read alone over its path (the value read) when its value added no
+    // note. An element fails when its key repeats or, as a leaf, its value adds a note; Keep leaves out every occurrence of a failed name
+    // and a failed element without a name alone. Returns construction's input: the kept elements, a node's items under it.
     private static List<Kept> ValidateMapNames(byte[] bytes, ref TinyhandReader reader, ref List<string>? failures)
     {
-        var settings = new HashSet<string>(StringComparer.Ordinal);
+        Span<bool> seen = stackalloc bool[Settings.Length];
         var entries = new List<(string? Name, Kept Item, bool Failed)>();
         var count = ReadSettingMap(ref reader, "The project file", ref failures);
         for (var i = 0; i < count; i++)
@@ -185,8 +183,19 @@ public partial record class ProjectFile
                 continue;
             }
 
+            var row = Row(key);
+            if (row < 0 || Settings[row].Kind == Kind.Removed)
+            {
+                // IMPL 20.2: not a setting; its note at each occurrence, whatever its value, which is never read.
+                (failures ??= []).Add(row < 0 ? $"Unknown setting: {key}" : Settings[row].Text!);
+                reader.Skip();
+                entries.Add((key, new(new(start, reader.Consumed), null, false), true));
+                continue;
+            }
+
             var at = reader.Consumed;
-            var repeated = !settings.Add(key);
+            var repeated = seen[row];
+            seen[row] = true;
             if (repeated)
             {
                 // IMPL 20.2: a setting written twice has no one value.
@@ -196,8 +205,7 @@ public partial record class ProjectFile
             var before = failures?.Count ?? 0;
             List<Kept>? items = null;
             var array = false;
-            var row = Row(key);
-            var kind = row < 0 ? Kind.Value : Settings[row].Kind;
+            var kind = Settings[row].Kind;
             if (kind == Kind.Test)
             {
                 ValidateTestMap(ref reader, ref failures);
@@ -269,11 +277,6 @@ public partial record class ProjectFile
                 }
 
                 items = Keep(elements);
-            }
-            else if (kind == Kind.Removed)
-            {
-                (failures ??= []).Add(Settings[row].Text!);
-                reader.Skip();
             }
             else
             {

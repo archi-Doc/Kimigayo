@@ -248,7 +248,6 @@ public partial class Project
         {
             Targets = DefaultProjectFile.Targets.ToArray(),
             Alias = DefaultProjectFile.Alias.ToArray(),
-            KotonohaArray = DefaultProjectFile.KotonohaArray.ToArray(),
         })
     {
     }
