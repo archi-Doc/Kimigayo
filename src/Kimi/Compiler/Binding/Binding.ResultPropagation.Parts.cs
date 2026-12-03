@@ -263,6 +263,23 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 4.3.1 (PLAN G1123 (a), R7-M<g1723>): whether a part of [start, end) holds a part (LiteralPart), through which a part reaches the
+    // position's child places. An empty literal holds none: it is no element evidence, and its element place takes its Type from its
+    // siblings or, at step 3, from the position's Type. At the shape row every literal part is an aggregate part (a typed one made the
+    // position typed; a failed one was removed).
+    private bool HoldsLiteralPart(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (LiteralPartCount(this.positionParts[i]) > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 14.9.2 step 2, 12.4.1: appends the parts that child `index` of the aggregate parts in [start, end) forms its Type from: each
     // part's child there (AddIndexedChild), but every element of an array, which has one element Type (ShapeChildren).
     private void AddPartsAt(int start, int end, int index)
@@ -334,9 +351,10 @@ public sealed partial class Binding
     private BoundType? TypedPositionPart(Koto part)
         => !IsUnfittedLiteral(part) && !this.IsAggregatePart(part) ? this.SuppliedType(part) : null;
 
-    // SPEC 14.9.2 step 2: the common Type at the position [start, end): its typed parts' (PositionType); without one, its aggregate
+    // SPEC 14.9.2 step 2, 4.3.1: the common Type at the position [start, end): its typed parts' (PositionType); without one, its aggregate
     // parts' formed by their child positions (Tuples by element, list literals by element as Array<T>, fills by element at their
-    // length, Dictionaries by key and value); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
+    // length, Dictionaries by key and value) where one holds a part (HoldsLiteralPart: an empty literal is no element evidence, but it is
+    // kind evidence, so SameShape judges it first); without one, its literals' defaults' (SPEC 10.2); with no part, Never. A failed part
     // (PartFailed) is removed from the position, `cause` receiving the first, and the formation runs over the others, every position
     // for its conflicts (SPEC 23.1.2), `failure` joining each typed conflict's kind and Shape for a shape that differs (JoinFailure).
     // Null when a conflict or a failed part prevents it, or a part is still unbound without waiting.
@@ -373,26 +391,29 @@ public sealed partial class Binding
                 return null;
             }
 
-            var count = ShapeChildren(shape);
-            var children = this.RentTypes(count);
-            try
+            if (this.HoldsLiteralPart(start, end))
             {
-                var formed = true;
-                for (var i = 0; i < count; i++)
+                var count = ShapeChildren(shape);
+                var children = this.RentTypes(count);
+                try
                 {
-                    var child = this.positionParts.Count;
-                    this.AddPartsAt(start, end, i);
-                    var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
-                    this.ClosePosition(child);
-                    formed &= part is not null;
-                    children[i] = part!;
-                }
+                    var formed = true;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var child = this.positionParts.Count;
+                        this.AddPartsAt(start, end, i);
+                        var part = this.CommonTypeByParts(child, this.positionParts.Count, scope, site, ref conflict, ref failure, ref cause);
+                        this.ClosePosition(child);
+                        formed &= part is not null;
+                        children[i] = part!;
+                    }
 
-                return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
-            }
-            finally
-            {
-                this.typeScratch.Return(children, clearArray: true);
+                    return formed ? this.ShapeType(shape, children.AsSpan(0, count)) : null;
+                }
+                finally
+                {
+                    this.typeScratch.Return(children, clearArray: true);
+                }
             }
         }
 

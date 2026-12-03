@@ -112,6 +112,18 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
     [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
+    // SPEC 4.3.1, 10.5.1, 14.9.2 step 3 (PLAN G1123 (a)): an empty list or Dictionary literal is a literal without a default: at a join it
+    // waits and step 3 binds it at the Type the other sources form (d2, d2d, gdv); it is no element evidence (ArrayBindingTest's rows),
+    // but it is kind evidence: beside a literal, a Tuple, a fill or a Dictionary literal it is the join's one shape mismatch (iel, ielt,
+    // ief, ead; F's ruling 195).
+    [InlineData("guard", "d2", "func rep<T>(v: T) -> Array<T> => [v@move]\nfunc k(c: bool) -> i32\n    let y = if c => rep(1) else => []\n    let z: Array<i32> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "d2d", "func one<T>(v: T) -> Dictionary<string, T> => [\"a\": v@move]\nfunc k(c: bool) -> i32\n    let y = if c => one(1) else => [:]\n    let z: Dictionary<string, i32> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "gdv", "func k(c: bool) -> i32\n    let y = if c => [\"a\": []] else => [\"b\": [1]]\n    let z: Dictionary<string, Array<i32>> = y@move\n    return 0\n", "")]
+    [InlineData("guard", "iel", "func k(c: bool) -> i32\n    let y = if c => 1 else => []\n    return 0\n", "TypeMismatch_Kd: let y = if c => 1 else => []")]
+    [InlineData("guard", "ielt", "func k(c: bool) -> i32\n    let y = if c => (1, 2) else => []\n    return 0\n", "TypeMismatch_Kd: let y = if c => (1, 2) else => []")]
+    [InlineData("guard", "ief", "func k(c: bool) -> i32\n    let y = if c => [2 of 1] else => []\n    return 0\n", "TypeMismatch_Kd: let y = if c => [2 of 1] else => []")]
+    [InlineData("guard", "ead", "func k(c: bool) -> i32\n    let y = if c => [] else => [:]\n    return 0\n", "TypeMismatch_Kd: let y = if c => [] else => [:]")]
+
     // SPEC 14.9.2 step 2: a source holding a literal default or a waiting part supplies no candidate, so the Type is formed part by part, each part as
     // the step finds one, the sentence above included.
     [InlineData("guard", "p46", Sources + SourcesBody + "    let t = identity(if c => (u@ref, 1) else => (y, 2))\n    return r\n", "")]

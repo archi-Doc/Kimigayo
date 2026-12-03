@@ -126,9 +126,10 @@ public sealed partial class Binding
         }
     }
 
-    // What an expression awaits its position for (SPEC 14.9.2 step 3): the Type of a part of Type Never, the Type or default of a literal
-    // that waits unbound, the Type of a part that awaits its call (Call: AwaitsCall, whatever its kind; SPEC 10.5.1; DECISIONS BU-43), or
-    // several; a literal bound once, or a part its call completed, is decided.
+    // What an expression awaits its position for (SPEC 14.9.2 step 3): the Type of a part of Type Never or of an unbound empty literal,
+    // neither of which has a default (Never: SPEC 3.8, 4.3.1, 10.5.1), the Type or default of a literal that waits unbound, the Type of a
+    // part that awaits its call (Call: AwaitsCall, whatever its kind; SPEC 10.5.1; DECISIONS BU-43), or several; a literal bound once, or a
+    // part its call completed, is decided.
     [Flags]
     internal enum Awaiting : byte
     {
@@ -141,8 +142,8 @@ public sealed partial class Binding
     // SPEC 14.9.2 step 3: whether an expression, bound or waiting, takes its position's Type once that is decided.
     private bool AwaitsPosition(Koto node) => this.AwaitsFor(node) != Awaiting.None;
 
-    // Whether a part that waits holds a literal, whose default it takes when no position decides its Type; one holding only Never parts
-    // has no default and takes the Type the others supply (AwaitsWithoutCandidate, DefaultWaitingPart).
+    // Whether a part that waits holds a literal, whose default it takes when no position decides its Type; one holding only Never parts or
+    // empty literals has no default and takes the Type the others supply (AwaitsWithoutCandidate, DefaultWaitingPart).
     private bool SuppliesDefault(Koto part) => (this.AwaitsFor(part) & Awaiting.Literal) != 0;
 
     private Awaiting AwaitsFor(Koto node)
@@ -161,11 +162,14 @@ public sealed partial class Binding
         };
     }
 
-    // A literal's parts (LiteralPart), each as AwaitsFor reads a part.
+    // A literal's parts (LiteralPart), each as AwaitsFor reads a part. An unbound literal with none, an empty collection (SPEC 10.5.1: a
+    // literal without a default), awaits its position as a part of Type Never does: no part reaches its element place (4.3.1), so it takes
+    // the Type the others supply (PLAN G1123 (a), R7-M<g1723>).
     private Awaiting PartsAwait(Koto aggregate)
     {
-        var awaiting = Awaiting.None;
-        for (int i = 0, count = LiteralPartCount(aggregate); i < count; i++)
+        var count = LiteralPartCount(aggregate);
+        var awaiting = count == 0 && aggregate.BoundType is null ? Awaiting.Never : Awaiting.None;
+        for (var i = 0; i < count; i++)
         {
             awaiting |= this.PartAwaits(LiteralPart(aggregate, i, out _));
         }
