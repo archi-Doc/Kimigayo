@@ -86,7 +86,7 @@ public sealed partial class Binding
     // a borrow case is admitted is unformed: its formation failure is recorded where it is declared, so the fit derives from that failure
     // instead of adding a mismatch. Any other difference in presence is structural.
     // It reads this Binding's premises, the binder's, whether or not the walk asking has a premises reader (PLAN G758).
-    // RelationWalk, CheckTypeUse, CollectCallRelations, FailedOriginRelation and a place (PlaceOuterOrigin) share this one decision; each states the comparison
+    // RelationWalk, CheckTypeUse, CollectCallRelations and a place (PlaceOuterOrigin) share this one decision; each states the comparison
     // its relation belongs to (InactiveOuterOrigin), `default` outside any comparison. A placing fit's walk passes its raw-fit sink
     // (`fits`, Binding.ValueFits.cs' rawFits; null where the fit places no value) and whether the position is invariant: at a raw layer,
     // outside a Callable comparison, the decision appends the raw fit by its one entry rule (AddRawFit; G147 rulings 75, 76); it is
