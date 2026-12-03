@@ -448,7 +448,7 @@ public class ArchitectureRulesTest
         "Binding.ValueCalls.cs:TryCallable=1 unchanged",
         "Binding.ValueContext.cs:DiscardsFunctionBody=1 kind",
         "Binding.ValueContext.cs:IsUnitType=1 kind",
-        "Binding.ValueFits.cs:CheckTypeUseCore=5 formed",
+        "Binding.ValueFits.cs:CheckTypeUseCore=3 formed",
         "Binding.ValueFits.cs:NeverFits=1 kind",
         "Binding.VirtualOverrides.cs:SelectVirtualCall=2 declared",
         "Binding.WellFormedPremises.cs:FirstMet=1 key",
