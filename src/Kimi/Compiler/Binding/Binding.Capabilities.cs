@@ -401,37 +401,41 @@ public sealed partial class Binding
     {
         while (this.capabilityQueue.TryDequeue(out var next))
         {
-            next.Queued = false;
-            next.Evaluated = true;
-            this.capabilityEvaluated.Add(next);
-            this.capabilityConsumer = next;
-            this.ScopeReads = default;
-            next.Parts?.Clear();
-            next.Reads.Clear();
-            var mark = this.BeginAnswer();
-            this.CapabilityEvaluationWork++;
-            var result = this.ComputeCapability(next);
-            var bodyBinding = this.dependence == BodyBinding;
-            next.Depends = this.EndAnswer(mark, result);
-            next.ReadsBodyBinding = next.Depends && bodyBinding;
-            if (next.Depends)
-            {
-                this.dependentCapabilities.Add(next);
-            }
-
-            next.OwnCause = this.ProofCause(result); // Payload of the final iteration, outside the fixpoint's equality, as Fact.
-            next.Fact = this.ProofFact(result);
-            next.Origin = result == ConstraintProof.Proven ? null : this.ScopeReads.Origin;
-            if (result == next.Result)
-            {
-                continue;
-            }
-
-            next.Result = result;
-            this.RequeueDependents(next);
+            this.EvaluateWork(next);
         }
 
         this.capabilityConsumer = null;
+    }
+
+    // One evaluation of a work from the committed verdicts, its consumer while it computes; a changed verdict requeues its readers.
+    private void EvaluateWork(CapabilityWork work)
+    {
+        work.Queued = false;
+        work.Evaluated = true;
+        this.capabilityEvaluated.Add(work);
+        this.capabilityConsumer = work;
+        this.ScopeReads = default;
+        work.Parts?.Clear();
+        work.Reads.Clear();
+        var mark = this.BeginAnswer();
+        this.CapabilityEvaluationWork++;
+        var result = this.ComputeCapability(work);
+        var bodyBinding = this.dependence == BodyBinding;
+        work.Depends = this.EndAnswer(mark, result);
+        work.ReadsBodyBinding = work.Depends && bodyBinding;
+        if (work.Depends)
+        {
+            this.dependentCapabilities.Add(work);
+        }
+
+        work.OwnCause = this.ProofCause(result); // Payload of the final iteration, outside the fixpoint's equality, as Fact.
+        work.Fact = this.ProofFact(result);
+        work.Origin = result == ConstraintProof.Proven ? null : this.ScopeReads.Origin;
+        if (result != work.Result)
+        {
+            work.Result = result;
+            this.RequeueDependents(work);
+        }
     }
 
     // The nominal obligations open (SPEC 8.3.3 Recursion's one table): an assumption is not read through one opened during the
