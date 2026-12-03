@@ -21260,6 +21260,7 @@ structure is recorded here by the unit that first implements it.
     operand operations remain (R7-P11d-3a, 3b).
   - Superseded in part by R7-M214 (2026-12-03, the owner's O-630 (A)): EvaluatedKoto (a range key's length receiver) and
     FormattingKoto's Storage and Capacity operations go at R9, not R7, when R9's ArgumentPart units land (`[Transitional("R9")]`).
+  - Progress (R7-P11e, 2026-12-03, Back; b1edb9d9fd): the `TryKoto` arms are deleted; a `try` binds through its try plan (R7-M227).
 - **R5-M10 Syntax data in the MIR builder** (owner, 2026-10-18; OQ14, as recommended) ARCH's two rules on syntax-class
   decisions in Mir/Build ("reach 0 by the end of R6"; "no Koto type test or KotoKind dispatch in Mir/Build after R6") are
   amended: an operator token or form read under its published `HirOp`, and a cast to read a child, are syntax data; after R6
@@ -35170,6 +35171,81 @@ Replace with:
     adaptation off, and a call-less input to `CallEvaluation`'s about 20 `Call` readers); the reference's own arrays and the two Binding
     side fields (`perCallReferenceSlot`, `referenceSlotFailure`) beside the shared rows (a third row representation); a default
     comparison fact supplied by the record's reader for a row whose trial wrote none (the fact is written where the trial fails).
+- **R7-M227 A `try` binds through a try plan, and MIR lowers `HirOp.Try` from it (R7-P11e)** (2026-12-03; Back; Major, a
+  record mover under Q13 and a code-generation change; B's rulings 1-4 of 12-02 on `artifacts/units/r7p11/design-p11e.md`, Revisions 1,
+  2, 2b, 2c and 2d; F's read of Revision 2c (A1-A4); census `census-p11e.md`; M's consent on the Try builder, the Transfer split and the four goldens; commits 637dcebfdf (P11e-0),
+  61f5743c2e (P11e-2 c1), b1edb9d9fd (P11e-2 c2), be9d252406 (P11e-2 c3)) SPEC 17.3, 17.5.1, 23.1.2.
+  - Before: the parser built a `try` as a MatchKoto with synthesized arms (`$try.value`, `$try.error`, `.None`, `Err(...)`, a
+    `return`), which Binding edited (`SelectOption`, a ReplaceChild), indexed late (`SemanticsIndexed`) and bound as a match; MIR
+    lowered it as Match's decision chain (a second Case test and an `unreachable` end).
+  - Now: TryKoto is an ExpressionKoto with one operand; MatchKoto is sealed. Binding.Try builds the **try plan** (`TryPlan`) from the
+    operand's normalized Type: the family's Case ordinals, the value Type `T`, `E`, the failure target (`TransferTarget`: a `return` at
+    the try's position) and the failure Type. It is TryKoto's plan-row `Plan` (slot map: "TryKoto: Plan, its TryPlan"), reused across
+    rebinds. SPEC 17.3 fixes the acquisitions (a by-case Move of the owned payload); the plan's one Adjust is the error's fit into F
+    (`ErrorFit`: a Move, or a Move and erasure, SPEC 7.7.4), decided as BindNode decides a value's: the fit, else `ErasesToFunction`
+    with the try as its use. That erasure is the failure path's own check: the plan names it (ErrorFit (Move, Erasure)) and withholds
+    FailureType until it passes; a consumer erases the try's value only after BindTry, the plan then settled or rejected. So
+    `ErasingFailurePath(use) is { FailureType: null }` tells the error's erasure from the value's by the plan's state, with no Type
+    compared and no mode. `RecordErasure`, the one recorder of an erasure's value-side failures (a limit, a condition, the Owned part,
+    a derived failure), reads it: it fails a use whose value is the erased value, and under the failure path's check records beside
+    the try and withdraws the plan's ErrorFit. JudgeErasedOwned judges each erasure a use published at Final through
+    `JudgeDeferredErasure`: a settled failure path's first, its FailureType withheld around the deferred Owned part and republished
+    while ErrorFit is still named, then the use's own (its ErasedFunctionType over its Type).
+  - One target rule: `KotoHelper.TransfersControl(node, out target)` answers whether a node transfers (a jump, or a try by its failure
+    return) and where, replacing `ResolveTransferTarget`; Binding's `TransferTarget`, the lint walk's jump row and the verification
+    message check read it. JumpKoto's target row has its typed accessor and writer (`HirTables.JumpTarget`, `WriteJumpTarget`;
+    R7-M167), which MIR's `TargetIndex(Koto plan, Koto node)` reads for a jump and a try's plan Target alike.
+  - The failure path is checked where a written `return .None` / `return .Err(e)` at the try's position is: at binding, against the
+    target's fixed result or its result context's Target (`ResultTypeOf`, the JumpKoto binding's lines); resting on a failed written
+    result it records nothing (`RestsOnSupplier`, BindExpected's test); in an anonymous function whose result is still inferred it has
+    no expected Type and fails (a written return there waits for the decided result, R7-M221; a try's failure value has no node to
+    wait with: open row G1761).
+  - Records, each one check of the plan at the try's span (SPEC 17.3; rule W): the operand, InvalidTry_Kd (the try fails); a missing
+    or restricted target, the lint walk's InvalidJumpTarget_Kd as a written `return` there; the target's Type, InvalidTryReturn_Kd;
+    the error's fit, the ordinary TypeMismatch_Kd; the payload, the use's fit at the try, TryPayloadMismatch_Kd. The failure path's
+    records are beside the try (RecordBeside), since the normal value depends on the operand alone; a failed erasure of the error
+    records its own part beside the try (RecordErasure) and rejects the failure path. A check reading a failed input of
+    the same try records nothing. TryFailure, InvalidTry_Kd's adapter row, reads the check from the problem's Reason fact (`TryCheck`),
+    not the node's kind or a report-time re-read.
+  - MIR: `MirBuilder.Try` holds the operand as the Subject, tests its Case once, moves the payload (and the error) into immutable Var
+    locals, each path in a Lexical scope of its own, uses the success value through Acquire, reads the error by its ErrorFit or, of
+    Type Never, by `NeverRead` (Acquire's Never-read rule, one function with two callers), and delivers the failure value through
+    `Deliver(node, index, value, rest, completes, source)`, the delivery half of `Transfer`; the check continuation goes to the join, or
+    aside for a Wanted destination, and `Hand` gives the try's value-less paths to its consumer; a rejected failure path (FailureType
+    null) is the derived-value gate's Try row: Derived over the Subject, a part built already (R4-M232's `SiteUses(MirPlace?)`), pinned
+    as a gate caller (Z17). Not an Opaque of the try's syntax: its site would name the operand's roots, which HoldSubject has moved (a
+    false MovedPlace_Kd, the class R4-M232 removed), and not the Subject the failed step goes below. No `unreachable` block. A try
+    passes no `input`: it writes its destination once, so R5-M72's "or `try`" no longer applies.
+  - A node's slot keeps the condition its record took (BindingReport's chain, `KeepSlot`), where `SlotProblem` reads it (`FindSlot`):
+    a try's own failure (its payload's TypeMismatch at the try) is numbered by `BindingReport.Condition` past a failure-path record
+    beside it of the same requirement, and SlotProblem's read at condition 0 would miss it and publish it twice. Condition's rule is
+    unchanged; RecordBeside's contract says so (B's ruling on c2's STOP 4, option (d)).
+  - Removed: TryKoto's arms, `Failure`, `SelectOption`, `SemanticsIndexed`, Indexing's deferred try arms (`IndexMatchArms`),
+    `BoundMatch.ExtractsValue`, the try's ReadSubjectTypeVerdict read, the JumpKoto binding's try clauses, TransferEvidence's try row,
+    ValueContext's two try rows, CodeOf's
+    `ReturnKoto { Parent: TryKoto }` clause, `KotoHelper.ResolveTransferTarget` and every `is not TryKoto` exclusion of a MatchKoto reader.
+  - Moves (Q13, named; cells on dev 63191a79c, equal on d5aa9e46e): 19 records on 16 rejected programs of the unit's twins (UnresolvedBinding_Kd ×11,
+    InvalidTryReturn_Kd ×8), each a dependent record of a synthesized node or of the failed error fit, and InvalidTryReturn_Kd's
+    report-time label on 2 where the result is decided after the check; errborrow-i's two escape records (ComparisonLoanConflict_Kd,
+    UnsatisfiedOriginRelation_Kd) become the error fit's TypeMismatch_Kd (a code move on a rejected program); both-i's two records are
+    published in key order (InvalidTryReturn_Kd first, dev the reverse: the payload mismatch is numbered past the beside Return
+    record, B's ruling on STOP 4 (d)), an order move on a rejected program; errerase-both-i and
+    errcond-both-i keep their other records, as dev; no acceptance or location moves. SyntaxIds after each try shift (its arms took pre-order ids): the semantic snapshot and
+    MirDumpTest's matches, calls, direct-lines and generics goldens change, compared with ids normalized (ruling S1 (a)); the four
+    goldens also change shape (one test, no `unreachable`, ruling S2 (b)).
+  - Reason: R5-M9 (the `TryKoto` arms go at R7); AGENTS Diagnostics (no record of a node no check needs; no report-time re-run). Closes
+    PLAN G1388.
+  - Rejected: keeping the synthesized nodes for their records; copying Match's chain for two fixed arms (a second copy of a rule,
+    ruling S2); a new HirOp, Koto or BindingFailure row; deciding the failure code by node kind at report time; failing the try node
+    on a failed failure path, including its error's erasure (it would hide the independent TryPayloadMismatch_Kd); a beside flag through
+    the erasure's recorders (a mode steering five functions); telling the error's erasure from the value's by Type (keyed by the
+    plan's Value: a try whose value and error are one Type was refused, a valid program dev accepts; B's ruling on A3's limit); an
+    obligation field naming the failure path (a new representation); checking the failure path after the Closure's
+    result is decided through a pooled ResultContext row (a node-less waiting source needs a representation of its own: open row
+    G1761); checking the error's fit by subtyping alone (a valid erased error rejected) or by the erasure's
+    structural probe (an environment never judged); a copy of Result's input route for the try; for the slot's problem, a mark that
+    makes Condition skip beside problems (a mode), Condition taking a free check condition (a shared rule changed for every program),
+    or the beside rows under a requirement of their own (a vocabulary entry).
 - **R7-M228 SPEC 8.3.3's Unbounded Types along a projection path join R7-M112's pass graph** (Front, 2026-12-03; PLAN G563;
   Major, an acceptance mover (Q17 class 1, five of its invalid forms at `Unsupported_Kd` without their Language record (class 4),
   and three valid forms to `Unsupported_Kd` (class 3), STATUS); R7 plan revision 69 class 1; designs
