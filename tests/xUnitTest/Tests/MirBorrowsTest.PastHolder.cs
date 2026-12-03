@@ -562,6 +562,20 @@ public sealed partial class MirBorrowsTest
                     kk = 2
                 let done = 0
             """,
+        ["lBorrowRefTypedNoPun"] = """
+            func sneakU(slot: uniq/(uniq/(raw/(raw/u8)) during o), value: raw/u8) => ()
+            func lBorrowRefTypedNoPun()
+                var kk: u8 = 1
+                let r = kk@uniq
+                var spare: raw/u8 = r@follow@raw
+                var w: raw/(raw/u8) = null
+                let p = w@raw
+                unsafe
+                    var h = (*p)@uniq
+                    sneakU(h@uniq, spare)
+                    kk = 2
+                let done = 0
+            """,
         ["lBorrowRefOk"] = """
             func sneakU1(slot: uniq/(uniq/(raw/u8) during o), value: raw/u8) => ()
             func lBorrowRefOk()
@@ -1244,8 +1258,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("uNarrowTwoBad", "uNarrowTwo: y = 5; uNarrowTwo: y2 = 6")] // I
     [InlineData("zIntMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zIntMixOk", "")] // V
-    [InlineData("lBorrowRefBad", "lBorrowRefBad: kk = 2")] // I, past a holder through a borrow layer, over a reference's bytes
-    [InlineData("lBorrowScalarPartBad", "lBorrowScalarPartBad: kk = 2")] // I, the same over an owner Scalar's bytes (the first clause)
+    [InlineData("lBorrowRefBad", "")] // V by S2-h2 (a raw layer is no borrow in an argument or in what may retain it), a named move from `kk = 2` at raw C A4 (G8; the pun rule is gone, S2-h17-h19): its twin lBorrowRefTypedNoPun is accepted, FIRST A4
+    [InlineData("lBorrowScalarPartBad", "")] // V, as lBorrowRefBad over an owner Scalar's bytes, a named move from `kk = 2` at raw C A4 (G8), FIRST A4
+    [InlineData("lBorrowRefTypedNoPun", "")] // V (S2-h2; S1: a borrow through a raw pointer makes no storage retain anything), lBorrowRefBad's twin with a typed raw Place in place of the pun (raw C A4 G8); must not move
     [InlineData("lBorrowRefOk", "")] // V, only a u8 is stored through the row
     [InlineData("kPastRawRefOk", "")] // V, p retains spare, not used after; h is not reached
     [InlineData("otherOriginNullOk", "")] // V by SPEC: the call's own pointer at c2's layer stores a ref/i32 during a, which v is not; accepted: stO's entry for that storage (G935's rule R, which rule 4 reads) no longer retains v

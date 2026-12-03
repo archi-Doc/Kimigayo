@@ -1575,7 +1575,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("zRecMixBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("kStatedPtrOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("kStatedVOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
-    [InlineData("kStatedPtrBad", "kStatedPtrBad: kk = 2")] // I, cell used after
+    [InlineData("kStatedPtrBad", "kStatedPtrBad: kk = 2")] // I at A4's text (15.6 Addresses: spare carries r's Loan; keepS may store value in a's referent cell, S2-h2); V by S1-h18, FIRST A3a; I by C1b's formation record (S1-h33)
     [InlineData("fObjPtrOk", "")] // V, review F2: a safe reference beside a raw pointer; the row raw/u8 stores only a u8
     [InlineData("fObjPtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("fRcPtrOk", "")] // V, review F2: a handle beside a raw pointer; its destruction observes nothing (15.6.6)

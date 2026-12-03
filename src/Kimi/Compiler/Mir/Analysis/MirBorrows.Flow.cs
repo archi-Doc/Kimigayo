@@ -170,8 +170,6 @@ internal sealed partial class MirBorrows
                 this.AddSlot(this.slotWrites[target], written, 0, Joined, issue: false); // Its write slot (MirBorrows.Holders' WriteSlots).
             }
         }
-
-        this.Punning(pointer, place, count, last); // The pun rule (MirBorrows.Puns).
     }
 
     // A Move of a whole root empties it.

@@ -764,6 +764,82 @@ public sealed partial class MirBorrowsTest
 
         """;
 
+    // Site 5's guard programs (AnErasedDestructionStoresItsPartsLoansWhereAParameterReaches), each complete.
+    private static readonly Dictionary<string, string> Site5Forms = new()
+    {
+        ["site5GuardBBad"] = """
+            func inspect<T>(value: ref/T) => ()
+            func consume<T>(x: T) => ()
+            func site5GuardBBad<T>(t: T, t2: T)
+                var y: i32 = 1
+                var w: i32 = 3
+                var z: i32 = 2
+                var h: ref/i32 = y@ref
+                var h2: ref/i32 = w@ref
+                var x = (t@move, h@uniq, z@ref)
+                x = (t2@move, h2@uniq, w@ref)
+                z = 5
+                inspect(h@ref)
+                consume(x@move)
+            public func main() => ()
+            """,
+        ["site5GuardBOk"] = """
+            func inspect<T>(value: ref/T) => ()
+            func consume<T>(x: T) => ()
+            func site5GuardBOk<T>(t: T, t2: T)
+                var y: i32 = 1
+                var w: i32 = 3
+                var z: i32 = 2
+                var h: ref/i32 = y@ref
+                var h2: ref/i32 = w@ref
+                var x = (t@move, h@uniq, z@ref)
+                x = (t2@move, h2@uniq, w@ref)
+                inspect(h@ref)
+                z = 5
+                consume(x@move)
+            public func main() => ()
+            """,
+        ["site5BHolderDiag"] = """
+            func consume<T>(x: T) => ()
+            func site5BHolderDiag<T>(t: T)
+                var y: i32 = 1
+                var z: i32 = 2
+                var h: ref/i32 = y@ref
+                var x = (t@move, h@uniq, z@ref)
+                z = 5
+                consume(x@move)
+            public func main() => ()
+            """,
+        ["site5ParamBad"] = """
+            func site5ParamBad<T>(t: T, t2: T, p: ref/i32)
+                var z: i32 = 2
+                var x = (t@move, z@ref)
+                x = (t2@move, p)
+                z = 5
+            public func main() => ()
+            """,
+        ["site5ParamCopyOk"] = """
+            func site5ParamCopyOk<T>(t: T, t2: T, p: ref/i32)
+                T is Copy
+                var z: i32 = 2
+                var x = (t@move, z@ref)
+                x = (t2@move, p)
+                z = 5
+            public func main() => ()
+            """,
+        ["site5ParamSplitOk"] = """
+            func inspect<T>(value: ref/T) => ()
+            func site5ParamSplitOk<T>(t: T, t2: T, p: ref/i32)
+                var z: i32 = 2
+                let r = z@ref
+                var x = (t@move, p)
+                x = (t2@move, p)
+                inspect(r)
+                z = 5
+            public func main() => ()
+            """,
+    };
+
     // SPEC 15.6.4, 16.3.1-16.3.3, 16.4, 4.9.6 and 15.6 (the owner's 「(B)」): each destruction site of the design's §5.2 composes the
     // drop of every destroyed part as a call over a `uniq/Self` receiver. A Writer from `Writer.init` reaches storage the body does not
     // own through every raw Field, so its drop stores q (which addresses w, which carries y's Loan) into slot and there, where it may be
@@ -1005,6 +1081,23 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(Rows(expected), DepthRecords(c, Analyze(c), form).Select(static x => $"{x.Line} {x.Code}"));
     }
 
+    // Site 5, an erased destruction of an abstract part (SPEC 16.3.3, T not proven Copy), keeps route 1 (15.6.4 item 1: it may write the
+    // holders the whole holder's exclusive Loans name, with a borrow formed through self) and item 2 (it stores the part's Loans, the
+    // holder's (15.6 Holders), in storage the body does not own that it reaches from a parameter, where a value stored there may be used
+    // after every point, 15.6). Every record is I (the Middle's raw C rulings 47 item 3, 48 and 50), and each storage end is an independent
+    // failure (23.1.2); `z = 5` ends z's Loan (15.6.3), so no `var z` record. site5ParamCopyOk (a Copy T has no drop) and
+    // site5ParamSplitOk (z's Loan is held by r, not by x) are V: a unit that stops item 2 at an erased destruction accepts site5ParamBad,
+    // and one that stores every live Loan rejects site5ParamSplitOk. Raw C A4 and A3a must not move any cell.
+    [Theory]
+    [InlineData("site5GuardBBad", "5:5; 7:5; 8:5; 11:5; 12:13")]
+    [InlineData("site5GuardBOk", "5:5; 7:5; 8:5; 11:13; 12:5")]
+    [InlineData("site5BHolderDiag", "5:5; 7:5")]
+    [InlineData("site5ParamBad", "5:5")]
+    [InlineData("site5ParamCopyOk", "")]
+    [InlineData("site5ParamSplitOk", "")]
+    public void AnErasedDestructionStoresItsPartsLoansWhereAParameterReaches(string form, string expected)
+        => Assert.Equal($"{form}: [{expected}]", $"{form}: [{Cells(Site5Forms[form])}]");
+
     // V16 (the design's §5.7; the owner's 「A) 原因を先に直す」 of 2026-10-31, with G342's rows): N locals whose drops store a parameter
     // referent's Loan through their raw slot, each destroyed by a reassignment (N = 8, 16, 32; SPEC 15.6.4's valid shape). Each Loan stays
     // live until `usep(slot)` (15.6.4's example), so the output is quadratic: the work grows at most 5 times as much from 16 to 32 as from 8
@@ -1024,7 +1117,8 @@ public sealed partial class MirBorrowsTest
     // destroying calls, a drop writing through a borrow Field and one through stated raw layers, and a Drop through an exclusive
     // reference, whose receiver is its Reborrow (D-918), also through two (D-935: the referent and the Remove nodes of rr2v, rr2td and
     // adX2v interned once); and a nested Function part's erased destruction taking route 1 at its receiver key (PLAN G1575), with the
-    // body's own store through the pointer it may pun (fnPairSiblingBodyBad: fnPairSiblingBad's call store retains nothing from B1a, S2-h3).
+    // body's own store through the pointer route 1 reaches and a later use of the holder it addresses (fnPairSiblingBodyLiveBad: raw C
+    // A4 leaves fnPairSiblingBodyBad no record, so its live twin keeps the record-forming path; A3a restates it without raw layers).
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmDestructionAllocatesNothing()
@@ -1033,7 +1127,7 @@ public sealed partial class MirBorrowsTest
             "baseBad", "tupleBad", "optionBad", "holderBad", "closureBad", "sealedLateBad", "erasedLateBad", "rcCellBad", "arrReassignBad",
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "replaceBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
-        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBodyBad")) })
+        foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSiblingBodyLiveBad")) })
         {
             var c = MirBuildTest.Compile(source);
             var program = c.BuildMir();

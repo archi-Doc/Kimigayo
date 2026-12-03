@@ -54,8 +54,6 @@ internal sealed partial class MirBorrows
                 return this.Issued(state, rvalue.Place, reborrow: false, this.loanAt[location]);
             case MirRvalueKind.Aggregate:
                 return (this.Indirect(value), 0); // Rule W: an aggregate holding a borrow is not the borrow.
-            case MirRvalueKind.BinaryOp when carried > 0:
-                return (this.Displaced(value, cases.TypeOf(this.body.Operands[rvalue.Start])), 0); // Δ off a grid (MirBorrows.Puns).
             case MirRvalueKind.Opaque:
                 return (this.escapedSet, 0);
             case MirRvalueKind.Use or MirRvalueKind.Adapt or MirRvalueKind.Cast or MirRvalueKind.BinaryOp or MirRvalueKind.UnaryOp or
@@ -324,7 +322,7 @@ internal sealed partial class MirBorrows
     private int RawAddress(ulong[] state, MirPlace place, int location)
     {
         var count = this.AddressWalk(place, location);
-        var parents = this.Interior(this.Prefix(state, place.Root, count).Parents, place, count); // Δ past a raw Deref (MirBorrows.Puns).
+        var parents = this.Prefix(state, place.Root, count).Parents;
         return this.loanAt[location] >= 0 ? this.sets.Add(parents, this.loanBase + this.loanAt[location]) : parents;
     }
 
@@ -333,13 +331,13 @@ internal sealed partial class MirBorrows
     private (int Value, int Own) Issued(ulong[] state, MirPlace place, bool reborrow, int loan)
     {
         var count = this.placeSteps.Walk(place, reborrow, ref this.walk);
-        var parents = this.Interior(this.Prefix(state, place.Root, count).Parents, place, count); // Δ past a raw Deref (MirBorrows.Puns).
+        var parents = this.Prefix(state, place.Root, count).Parents;
         return (parents, loan >= 0 ? this.sets.Add(0, this.loanBase + loan) : 0);
     }
 
     // The one step walk (A3 5, E3) over a Place's first end steps in the walk buffer: val of that prefix (its layer) and the parents a
-    // borrow of it follows, from the last shared layer on the values its Derefs go through; a Deref's layer is the pun rule's read
-    // (MirBorrows.Puns' PunRead: a raw pointer read punned over bytes no raw pointer wrote). Read, Issued and Store's prefix read it.
+    // borrow of it follows, from the last shared layer on the values its Derefs go through; a Deref's layer is its pointer's content (a
+    // punned reference adds no reach, SPEC 15.6 Holders). Read, Issued and Store's prefix read it.
     private (int Layer, int Parents) Prefix(ulong[] state, int root, int end)
     {
         var layer = this.Root(state, root);
@@ -349,9 +347,9 @@ internal sealed partial class MirBorrows
             var pointer = this.PointerOf(root, layer, parents, i);
             (parents, layer) = this.walk[i].Class switch
             {
-                MirStepClass.Shared => (pointer, this.PunRead(root, i, pointer, this.Content(state, pointer))),
-                MirStepClass.Raw => (pointer, this.PunRead(root, i, pointer, this.Indirect(this.Content(state, pointer)))), // A fresh anchor (5.2.2); no reference (rule W).
-                MirStepClass.Uniq => (this.sets.Union(parents, pointer), this.PunRead(root, i, pointer, this.Content(state, pointer))),
+                MirStepClass.Shared => (pointer, this.Content(state, pointer)),
+                MirStepClass.Raw => (pointer, this.Indirect(this.Content(state, pointer))), // A fresh anchor (5.2.2); no reference (rule W).
+                MirStepClass.Uniq => (this.sets.Union(parents, pointer), this.Content(state, pointer)),
                 _ => (parents, this.Indirect(layer)), // Rule W: a part of a holder is no Copy of a borrow it holds.
             };
         }
