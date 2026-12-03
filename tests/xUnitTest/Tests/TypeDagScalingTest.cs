@@ -708,8 +708,7 @@ public partial class TypeDagScalingTest
     // R7-T3 R1 (DECISIONS BU-19): the relation's walks (RelationVisitWork, one step per pair past fittingParts and enteredParts) take the
     // same steps at each level the rows above add, on the shapes where they grow: BindingWalksAreLinearInDistinctParts' and
     // WalksAreLinearInDistinctParts' chains, structs and enums, AUsedLetDagIsLinearInDistinctParts' meet and
-    // InstanceChainWalksAreLinearInDistinctParts' ref. The use, capture and originLets DAGs grow quadratically in their depth (95, 157,
-    // 235 at 8, 12 and 16 for use); their row waits with the Origin-carrying DAG's for C8's per-pair rule (R7-T3 design, C-b).
+    // InstanceChainWalksAreLinearInDistinctParts' ref. The `let` DAGs' row is below.
     [Theory]
     [InlineData("chain")]
     [InlineData("chainValues")]
@@ -722,6 +721,19 @@ public partial class TypeDagScalingTest
     {
         long[] work = [.. new[] { 8, 12, 16 }.Select(n => MirBuildTest.Compile(shape switch { "meet" => LetDagUse(shape, n), "ref" => InstanceChain(shape, n), _ => Source(shape, n) }).Binding.RelationVisitWork)];
         Assert.True(work[0] < work[1] && work[2] - work[1] == work[1] - work[0], string.Join(' ', work));
+    }
+
+    // R7-T3 part 2 (DECISIONS BU-19): the use, capture and originLets `let` DAGs: each `let`'s one fit is LocalBorrowType's use-site fit
+    // into its opened Type, which walks the pairs of its own regions once, so the steps grow by the same step at each level (the step
+    // itself, one more pair per level, is measured, not asserted).
+    [Theory]
+    [InlineData("use")]
+    [InlineData("capture")]
+    [InlineData("originLets")]
+    public void ALetDagsRelationWalkStepsGrowEquallyAtEachLevel(string shape)
+    {
+        long[] work = [.. new[] { 8, 12, 16, 20 }.Select(n => MirBuildTest.Compile(shape == "originLets" ? Source(shape, n) : LetDagUse(shape, n)).Binding.RelationVisitWork)];
+        Assert.True(work[0] < work[1] && work[3] - (2 * work[2]) + work[1] == work[2] - (2 * work[1]) + work[0], string.Join(' ', work));
     }
 
     // A warm rebind and a warm Analyze of a used `let` DAG allocate nothing: the opening's and the walks' tables keep their capacity.
