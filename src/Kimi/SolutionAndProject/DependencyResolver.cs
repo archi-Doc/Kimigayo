@@ -381,8 +381,9 @@ internal sealed class DependencyResolver
     // children depend on it). Each product source's read, its content or its failure, is kept in its DependencySource and the node is
     // created; the front end establishes it (DECISIONS R9-M33). A failed load is remembered, so a project that several references
     // reach is reported once (SPEC 23.1.2). Only the load's own calls are classified, each where it reads (SPEC 23.2.3, PLAN G1010): the
-    // path's naming and each read (CheckInputSource.IsReadFailure), and the configuration's parse and rules (ProjectFile.Load's one
-    // type); any other exception is the compiler's and ends the project's own result. A project's root is its loaded configuration
+    // path's naming, the project file's read and the listing (CheckInputSource.IsReadFailure), each source's read as the front end's
+    // other reads (CheckInputSource.ReadSourceOrFailure, DECISIONS R9-M33), and the configuration's parse and rules (ProjectFile.Load's
+    // one type); any other exception is the compiler's and ends the project's own result. A project's root is its loaded configuration
     // (Project.ProjectFile, given by Project.BuildTarget), neither read nor parsed again; restore's root is loaded here as every other
     // node is. The configuration's rules below run for every node.
     private DependencyInput? Load(string path, List<ResolutionFailure> failures)
@@ -454,15 +455,8 @@ internal sealed class DependencyResolver
             this.cancellationToken.ThrowIfCancellationRequested();
             if (tests?.Contains(source) != true)
             {
-                var name = Path.GetFileName(source);
-                try
-                {
-                    sources.Add(new(name, this.source.ReadSource(source), null));
-                }
-                catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-                {
-                    sources.Add(new(name, null, ex));
-                }
+                var (content, failure) = this.source.ReadSourceOrFailure(source);
+                sources.Add(new(Path.GetFileName(source), content, failure));
             }
         }
 

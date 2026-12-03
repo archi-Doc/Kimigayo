@@ -17,9 +17,9 @@ internal abstract class CheckInputSource
 
     /// <summary>Tells whether an exception is a failure to name, list or read a user's input (SPEC 23.2.1; IMPL 20.3.1): an I/O or
     /// access failure, or a path the host cannot name. Its readers apply it only around their own reads of an input, where it reports
-    /// the input's failure (the command's Input error, a dependency's project input failure, a graph source's failure carried in its
-    /// node, the language server's unestablished input); any other exception there is the compiler's. A missing input is decided by
-    /// each reader before it (absence is not a failure).</summary>
+    /// the input's failure (the command's Input error, a dependency's project input failure, the language server's unestablished
+    /// input); any other exception there is the compiler's. A missing input is decided by each reader before it (absence is not a
+    /// failure).</summary>
     /// <param name="ex">The exception a read raised.</param>
     /// <returns><see langword="true"/> for a read failure.</returns>
     public static bool IsReadFailure(Exception ex)
@@ -48,8 +48,8 @@ internal abstract class CheckInputSource
     /// <summary>Reads a source for the front end to establish (SPEC 23.2.2): its content, or its read failure kept as data, an I/O or
     /// access failure as <see cref="ReadSource"/> documents (a desynchronized document's included). The path is a full path already
     /// named (a listing's entry or a resolved TestSources entry), so any other exception is the caller's broken contract and
-    /// propagates, as a pending input does (SPEC 23.4; DECISIONS R9-M12, R9-M33). Readers: Project's product and TestSources
-    /// reads.</summary>
+    /// propagates, as a pending input does (SPEC 23.4; DECISIONS R9-M12, R9-M33). Readers: Project's product and TestSources reads and
+    /// a graph's resolution.</summary>
     /// <param name="path">The full path.</param>
     /// <returns>The content or the failure; exactly one is set.</returns>
     public (SourceContent? Content, Exception? Failure) ReadSourceOrFailure(string path)
