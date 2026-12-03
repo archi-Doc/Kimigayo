@@ -106,6 +106,10 @@ public class AssociatedPairFormationTest
     // SPEC 8.6.4: a Type function is called through the Type; its qualifier forms no value of Type T, so no role applies.
     [InlineData("guard", "g202-typecall", "contract Mk\n    func make() -> i32\nfunc f<s/T>(x: s/T) -> i32\n    T is Mk\n    return T.make()\n", "")]
 
+    // SPEC 8.1.3: a pair target has no Type slot, so a receiver writing Type arguments forms no Type and keeps its own record (C6B-F7).
+    [InlineData("guard", "g202-targs", HasOut + "struct EG<s/T>\n    T is Has\n    let v: T<i32>.(Has).Out\n", "InvalidTypeFormation_Kd: let v: T<i32>.(Has).Out")]
+    [InlineData("guard", "g202-targs-body", HasOut + "func f<s/T>(x: s/T) -> ()\n    s is owner\n    T is Has\n    let z: Option<T<i32>.(Has).Out> = .None\n    ()\n", "InvalidTypeFormation_Kd: let z: Option<T<i32>.(Has).Out> = .None")]
+
     // SPEC 8.3.2 Closed world, 10.6: a target with no path to the Contract is Refuted at the use, and the declaration stays valid.
     [InlineData("C6", "g327-bad", PairSource + "struct N\n    let x: i32\nstruct D\n    let w: W<rc/N>\n", "UnsatisfiedConstraint_Kd: let w: W<rc/N>")]
     public void APremiseOnAPairTargetProvesItsProjection(string unit, string form, string program, string records)
