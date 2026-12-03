@@ -9,13 +9,47 @@ namespace Kimi;
 [TinyhandObject(ImplicitMemberNameAsKey = true)]
 public partial record class ProjectFile
 {
-    // The removed settings, each with the note its load fails with, whatever its value (IMPL 20.2): ValidateMapNames reads it for every
-    // name it does not inspect, and the file is then discarded. A later removal adds a row.
-    private static readonly (string Name, string Note)[] Removed =
+    // The settings (IMPL 20.2, in its order) and the removed names: the walk's one dispatch (ValidateMapNames reads a name's row, then its
+    // value by the row's kind). A name without a row is not a setting. Each row but a Removed one names a member; Text is a Map row's
+    // entry noun and a Removed row's note. A new setting adds a row and its member, a removal a Removed row (as KimiOptions.Table).
+    private static readonly (string Name, Kind Kind, string? Text)[] Settings =
     [
-        ("NativeBindings", NativeConfiguration.SupersededBindings),
-        ("LlvmBin", "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting."),
+        ("OutputKind", Kind.Output, null),
+        ("Targets", Kind.Array, null),
+        ("PackageId", Kind.Value, null),
+        ("PackageVersion", Kind.Value, null),
+        ("LangVersion", Kind.Value, null),
+        ("Alias", Kind.Array, null),
+        ("CompileTimeSettings", Kind.Map, "compile-time setting"),
+        ("Dependencies", Kind.Map, "dependency reference"),
+        ("PackageSources", Kind.Array, null),
+        ("TestSources", Kind.Array, null),
+        ("TestDependencies", Kind.Map, "dependency reference"),
+        ("TestProjectId", Kind.Value, null),
+        ("Test", Kind.Test, null),
+        ("NativeRequirements", Kind.Native, null),
+        ("NativeLibraries", Kind.Supplies, null),
+        ("Optimization", Kind.Value, null),
+        ("OutputPath", Kind.Value, null),
+        ("KotonohaArray", Kind.Array, null),
+        ("NativeBindings", Kind.Removed, NativeConfiguration.SupersededBindings),
+        ("LlvmBin", Kind.Removed, "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting."),
     ];
+
+    // How the walk reads a setting's value, one arm each. Output and Supplies are the kinds whose read runs compiler code (OutputKind's
+    // setter, NativeLibraries' reader): the walk reads their values and the value read never does (DECISIONS R9-M15); a member whose
+    // read gains compiler code takes a kind the walk reads.
+    private enum Kind : byte
+    {
+        Value, // A leaf, read alone (the value read).
+        Array, // An array value is a node of its elements, each read alone; any other value is a leaf.
+        Map, // A name-keyed settings map: a node of its entries, each read alone.
+        Native, // A per-target map of native requirements (ValidateNativeMap).
+        Supplies, // A per-target map of native supplies (ValidateNativeMap), its records read by the walk.
+        Test, // The Test settings: the walk reads the map's own names (ValidateTestMap), then the value alone as a leaf.
+        Output, // OutputKind's text, read by the walk.
+        Removed, // Not a setting: its note, whatever its value (IMPL 20.2).
+    }
 
     /// <summary>Gets or sets whether startup is selected for an Application or excluded for a Library.</summary>
     [IgnoreMember]
@@ -76,10 +110,11 @@ public partial record class ProjectFile
     // The load (SPEC 23.1.2, 23.2.3; IMPL 20.1, 20.2; DECISIONS R9-M12, R9-M15): the file's failures leave only as
     // ProjectConfigurationException, one note per independent failure; any other exception is the compiler's (Faulted). The text's
     // parse is one library call (ConfigurationText). Then three steps: the walk (ValidateMapNames) reads the setting names, the map
-    // kinds and the settings whose read runs compiler code (WalkReadsValue); the value read reads each other element alone, a setting,
-    // a settings map's entry or an array's element; construction reads the kept tree (Kept), with no catch, so a failed element reads
-    // as absent (a setting as its default) and the configuration's rules still report. Prohibited: compiler code in a member's read (a
-    // custom formatter, a rule in a setter) outside the walk, since the value read's catch would hide its defect.
+    // kinds and the settings whose read runs compiler code (the table's Output and Supplies kinds); the value read reads each other
+    // element alone, a setting, a settings map's entry or an array's element; construction reads the kept tree (Kept), with no catch,
+    // so a failed element reads as absent (a setting as its default) and the configuration's rules still report. Prohibited: compiler
+    // code in a member's read (a custom formatter, a rule in a setter) outside the walk, since the value read's catch would hide its
+    // defect.
     internal static ProjectFile? Load(ReadOnlySpan<byte> utf8)
     {
         byte[] bytes;
@@ -128,11 +163,11 @@ public partial record class ProjectFile
             (null, "The selected target is not configured in this project.");
 
     // The walk (PLAN G1606, G1642, G1643): every element of a container passes one sequence. Its key: a setting's or entry's name (an
-    // array element has none); a repeat against the container's own name set (one per occurrence, so a repeated setting's entries are
-    // compared only with each other) adds the container's duplicate note. Its value, by the position's shape (the member's type): a
-    // name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (IsArraySetting, a NativeLibraries
-    // target's record array) whose header is an array is a node of its elements; anything else (a nil, Test, a scalar, a header of the
-    // wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read
+    // array element has none), a setting's row in Settings; a repeat against the container's own name set (one per occurrence, so a
+    // repeated setting's entries are compared only with each other) adds the container's duplicate note. Its value, by the row's kind
+    // (the member's type): a name-keyed map (a map setting, a native map or its target) is a node of its entries; an array (the table's
+    // Array kind, a NativeLibraries target's record array) whose header is an array is a node of its elements; anything else (a nil,
+    // Test, a scalar, a header of the wrong kind) is a leaf. A repeated element's value is walked as a first occurrence's. A leaf the walk does not read itself is read
     // alone over its path (the value read) when its value added no note. An element fails when its key repeats or, as a leaf, its value
     // adds a note; Keep leaves out every occurrence of a failed name and a failed element without a name alone. Returns construction's
     // input: the kept elements, a node's items under it.
@@ -161,24 +196,26 @@ public partial record class ProjectFile
             var before = failures?.Count ?? 0;
             List<Kept>? items = null;
             var array = false;
-            if (key == "Test")
+            var row = Row(key);
+            var kind = row < 0 ? Kind.Value : Settings[row].Kind;
+            if (kind == Kind.Test)
             {
                 ValidateTestMap(ref reader, ref failures);
             }
-            else if (key is "NativeRequirements" or "NativeLibraries")
+            else if (kind is Kind.Native or Kind.Supplies)
             {
-                items = ValidateNativeMap(bytes, new(start, at), ref reader, key, ref failures);
+                items = ValidateNativeMap(bytes, new(start, at), ref reader, Settings[row], ref failures);
             }
-            else if (key == "OutputKind")
+            else if (kind == Kind.Output)
             {
                 // Nil reads as absent (Application).
-                var kind = new TinyhandReader(reader.ReadRaw());
-                if (!kind.TryReadNil() && (kind.NextMessagePackType != MessagePackType.String || KindOf(kind.ReadString()) is null))
+                var output = new TinyhandReader(reader.ReadRaw());
+                if (!output.TryReadNil() && (output.NextMessagePackType != MessagePackType.String || KindOf(output.ReadString()) is null))
                 {
                     (failures ??= []).Add("OutputKind must be Application or Library.");
                 }
             }
-            else if (key is "CompileTimeSettings" or "Dependencies" or "TestDependencies")
+            else if (kind == Kind.Map)
             {
                 if (!reader.TryReadNil() && ReadSettingMap(ref reader, key, ref failures) is var settingCount && (failures?.Count ?? 0) == before)
                 {
@@ -196,7 +233,7 @@ public partial record class ProjectFile
 
                         if (!names.Add(name))
                         {
-                            (failures ??= []).Add($"Duplicate {(key == "CompileTimeSettings" ? "compile-time setting" : "dependency reference")} name: {name}");
+                            (failures ??= []).Add($"Duplicate {Settings[row].Text} name: {name}");
                         }
 
                         reader.Skip();
@@ -212,7 +249,7 @@ public partial record class ProjectFile
                     items = Keep(elements);
                 }
             }
-            else if (IsArraySetting(key) && reader.NextMessagePackType == MessagePackType.Array)
+            else if (kind == Kind.Array && reader.NextMessagePackType == MessagePackType.Array)
             {
                 array = true;
                 var length = reader.ReadArrayHeader();
@@ -233,21 +270,18 @@ public partial record class ProjectFile
 
                 items = Keep(elements);
             }
+            else if (kind == Kind.Removed)
+            {
+                (failures ??= []).Add(Settings[row].Text!);
+                reader.Skip();
+            }
             else
             {
-                foreach (var (name, note) in Removed)
-                {
-                    if (key == name)
-                    {
-                        (failures ??= []).Add(note);
-                    }
-                }
-
                 reader.Skip();
             }
 
             var element = new Kept(new(start, items is null ? reader.Consumed : at), items, array);
-            if (items is null && (failures?.Count ?? 0) == before && !WalkReadsValue(key) && !TryRead<ProjectFile>(Frame(bytes, [element]), out _))
+            if (items is null && (failures?.Count ?? 0) == before && kind is not (Kind.Output or Kind.Supplies) && !TryRead<ProjectFile>(Frame(bytes, [element]), out _))
             {
                 (failures ??= []).Add(IllTyped(key));
             }
@@ -271,15 +305,16 @@ public partial record class ProjectFile
     // Name (the key its target's dictionary reads), or a leaf: a nil or a header that fails. One target set per setting occurrence and
     // one name set per target occurrence: a repeated target or name would be silently overwritten by the dictionary formatter. A
     // shorthand record's rules are ValidateSupply's (its reader keeps it as read), so a shorthand record is only read.
-    private static List<Kept>? ValidateNativeMap(byte[] bytes, Range head, ref TinyhandReader reader, string map, ref List<string>? failures)
+    private static List<Kept>? ValidateNativeMap(byte[] bytes, Range head, ref TinyhandReader reader, (string Name, Kind Kind, string? Text) setting, ref List<string>? failures)
     {
+        var map = setting.Name;
         var before = failures?.Count ?? 0;
         if (reader.TryReadNil() || (ReadSettingMap(ref reader, map, ref failures) is var targets && (failures?.Count ?? 0) != before))
         {
             return null;
         }
 
-        var records = WalkReadsValue(map);
+        var records = setting.Kind == Kind.Supplies;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var elements = new List<(string? Name, Kept Item, bool Failed)>(targets);
         for (var i = 0; i < targets; i++)
@@ -448,13 +483,19 @@ public partial record class ProjectFile
         return 0;
     }
 
-    // The settings whose read runs compiler code (OutputKind's setter, NativeLibraries' reader), named once: the walk reads their values
-    // and the value read never does (DECISIONS R9-M15). A member whose read gains compiler code joins them.
-    private static bool WalkReadsValue(string setting) => setting is "OutputKind" or "NativeLibraries";
+    // A name's row in Settings, or -1 for a name that is not a setting: names compare ordinally, as the members' keys are read.
+    private static int Row(string name)
+    {
+        for (var i = 0; i < Settings.Length; i++)
+        {
+            if (Settings[i].Name == name)
+            {
+                return i;
+            }
+        }
 
-    // The settings whose member is an array, named once: the walk reads an array value of theirs as a node of its elements (PLAN
-    // G1642). A new array member joins them.
-    private static bool IsArraySetting(string setting) => setting is "Targets" or "KotonohaArray" or "PackageSources" or "TestSources" or "Alias";
+        return -1;
+    }
 
     // The value read (IMPL 20.2): Tinyhand alone reads the value, so its failure is the value's own, an ill-typed value. The members it
     // reaches are Tinyhand's formatters and plain records (DECISIONS R9-M15); a member whose read runs compiler code is the walk's.
