@@ -10,22 +10,17 @@ namespace Kimi.Compiler.Parsing;
 /// </summary>
 public sealed class GenericsKoto : ApplicationKoto
 {
-    internal GenericsKoto(Koto root, Koto identifier, IReadOnlyList<Koto> arguments)
-        : base(root, identifier, arguments)
-    {
-    }
-
     /// <inheritdoc/>
     public override KotoKind Akind => KotoKind.Generics;
 
     /// <inheritdoc/>
-    internal override int TypeComponentCount => (this.Identifier is null ? 0 : 1) + this.TypeArguments.Count;
+    internal override int TypeComponentCount => 1 + this.TypeArguments.Count;
 
     /// <inheritdoc/>
-    internal override Koto TypeComponent(int index) => this.Identifier is { } head ? (index == 0 ? head : this.TypeArguments[index - 1]) : this.TypeArguments[index];
+    internal override Koto TypeComponent(int index) => index == 0 ? this.Identifier : this.TypeArguments[index - 1];
 
     /// <summary>Gets the generic identifier.</summary>
-    public Koto? Identifier => this.Target;
+    public Koto Identifier => this.Target!; // Its one constructor takes the identifier; only a pinned call has no target.
 
     /// <summary>Gets the generic type arguments.</summary>
     public IReadOnlyList<Koto> TypeArguments => this.ArgumentNodes;
@@ -43,7 +38,7 @@ public sealed class GenericsKoto : ApplicationKoto
     /// <inheritdoc/>
     public override void WriteTo(ref IndentedStringBuilder builder)
     {
-        this.Identifier?.WriteTo(ref builder);
+        this.Identifier.WriteTo(ref builder);
         this.WriteArgumentsTo(ref builder, Constants.LessThanChar, Constants.GreaterThanChar);
     }
 }

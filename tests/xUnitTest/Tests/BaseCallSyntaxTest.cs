@@ -89,7 +89,7 @@ public class BaseCallSyntaxTest(ITestOutputHelper output)
     {
         var tree = ParseSuccess("open struct Base\n    init(n: i32) => ()\nstruct Derived : Base\n    init(n: i32) : base(n) => ()\n    func f(self: objref/Self) => base.read()");
         var constructor = KotoTree.Walk(tree.RootKoto).OfType<FunctionKoto>().Single(x => x.BaseInitializer is not null);
-        Assert.Equal(KotoKind.ConstructorReference, constructor.BaseInitializer!.Method.Akind);
+        Assert.Equal(KotoKind.ConstructorReference, constructor.BaseInitializer!.Method!.Akind);
         Assert.Single(KotoTree.Walk(tree.RootKoto), x => x.Akind == KotoKind.BaseReference);
     }
 

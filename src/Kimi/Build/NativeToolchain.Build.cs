@@ -18,23 +18,56 @@ internal static partial class NativeToolchain
     // evicted, one per distinct staged input per process. A build of an input already kept reads no archive and no stored facts.
     internal static readonly ConcurrentDictionary<string, LinkInput> LinkInputs = new(StringComparer.Ordinal);
 
-    // A project's native build. A build reads no toolchain root and no LlvmBin: the options --ToolchainRoot and --LlvmBin (B6b4), a
-    // project's LlvmBin and a link manifest's toolchain member (B6b5) are errors, and Kimi reads KIMI_TOOLCHAIN_ROOT nowhere (B6b3)
-    // (Tatara designs A4 §2.1, B6b1).
+    // build --Native's failure kind: its last line's (BuildForCaller, Relay).
+    private const string Failure = "Failure";
+
+    // A project's native build, in a process whose Tatara is alive (IMPL 20.3.2, Fatal errors; PLAN G1411, DECISIONS T-M69): this one
+    // until one of its calls returned 2 (Tatara.FirstRefusal; tatara.h: every later call returns 2), then a fresh compiler process per
+    // build (InFreshProcess). The build whose call returned 2 failed as itself and is never retried. A build reads no toolchain root
+    // and no LlvmBin: the options --ToolchainRoot and --LlvmBin (B6b4), a project's LlvmBin and a link manifest's toolchain member
+    // (B6b5) are errors, and Kimi reads KIMI_TOOLCHAIN_ROOT nowhere (B6b3) (Tatara designs A4 §2.1, B6b1).
     internal static async Task Build(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
+        if (Tatara.FirstRefusal() is not null)
+        {
+            await InFreshProcess(project, paths, report, cancellationToken);
+            return;
+        }
+
         using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(paths.Manifest, cancellationToken));
         var row = ValidateManifest(document.RootElement);
         new NativeBuild(project, row, paths, document.RootElement, project.Directory, project.ProjectFile.Optimization, report, cancellationToken).Run();
     }
 
+    // build --Native <Name.link.json> <input> (IMPL 20.3.2, Fatal errors; started only by InFreshProcess): the native build of a pair
+    // that its caller generated and whose record's lock its caller holds. It takes no lock and runs Build on this process's fresh
+    // Tatara, with the pair's paths named as BuildManifest names them (IMPL 20.3.2: the files of OutputPath Name.ll); its manifest is
+    // full (BuildCommand, Solution.FullPath). Its standard output carries only its reports, each one line [severity, message]
+    // (JsonArray's text, which escapes every non-ASCII character), and on failure the last line [Failure, message]. Returns 0, or 1
+    // after a failure.
+    internal static async Task<int> BuildForCaller(Project project, string manifest, CancellationToken cancellationToken)
+    {
+        static void Write(string kind, string message) => Console.Out.WriteLine(new JsonArray(kind, message).ToJsonString());
+        try
+        {
+            using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest, cancellationToken));
+            var paths = ArtifactPaths.Create(ArtifactPaths.IrOf(manifest), project.ProjectFile.Optimization, ValidateManifest(document.RootElement));
+            await Build(project, paths, (severity, message) => Write(severity.ToString(), message), cancellationToken);
+            return 0;
+        }
+        catch (Exception ex) when (IsToolchainFailure(ex))
+        {
+            Write(Failure, ex.Message);
+            return 1;
+        }
+    }
+
     // Both CLI entry points consume the same checked artifact pair and native pipeline. A standalone
     // manifest carries expanded user-library assertions; no project reload or compiler initialization is needed. It builds the pair as
     // emit writes it: every path is named from the manifest's own name (ArtifactPaths), so its IR is the Name.ll beside it (CheckPair).
-    // It holds its record's lock (Begin) from its first write to its end.
+    // It holds its record's lock (Begin) from its first write to its end. The path is full (its command made it so, Solution.FullPath).
     internal static async Task BuildManifest(string path, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        path = Path.GetFullPath(path);
         var ir = ArtifactPaths.IrOf(path);
         using var output = await Begin(ArtifactPaths.RecordOf(ir), report, cancellationToken);
         using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(path, cancellationToken));
@@ -215,6 +248,92 @@ internal static partial class NativeToolchain
         return facts.Sha256 == sha256 ? LinkInput.Read(Tatara.Facts(facts.Inspection)) : throw new InvalidDataException($"The compiler's {subject} facts do not describe its bytes.");
     }
 
+    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): Kimi.exe beside this assembly, as tatara.dll is (IMPL
+    // 20.3.2: PATH is never searched; in tests this process is the test host, so not Environment.ProcessPath), a JobProcess (DECISIONS
+    // T-M12) running build --Native (BuildForCaller) in this process's directory under this caller's lock. It ends with this build: at
+    // the cancellation (killed, its exit awaited, the cancellation rethrown) and when this process ends (kill-on-close); its hidden
+    // console leaves Ctrl+C to this process. Its reports reach report in order after its exit; its failure is rethrown as the
+    // toolchain's IOException with its message, which the caller renders once, as an in-process failure. A start's failure is
+    // JobProcess's (a toolchain failure naming Kimi.exe, not this directory: PLAN G1652); any other exit, or a line outside the form,
+    // is an InvalidOperationException (a fault).
+    private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
+    {
+        using var child = new JobProcess(Path.Combine(AppContext.BaseDirectory, "Kimi.exe"), ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
+        using var stdout = new StreamReader(child.Stdout);
+        using var stderr = new StreamReader(child.Stderr);
+        var output = stdout.ReadToEndAsync(CancellationToken.None);
+        var errors = stderr.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await child.Exited.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            child.Kill();
+            await child.Exited;
+            await Task.WhenAll((Task)output, errors).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+
+        child.Kill(); // The descendants it left end with the build, as RunExecutable's do.
+        var text = await output;
+        var all = text + await errors;
+        string? failure = null;
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var (severity, message) = Relay(line, all);
+            if (failure is not null)
+            {
+                throw new InvalidOperationException("The native build's child process wrote after its failure: " + all);
+            }
+
+            if (severity is { } reported)
+            {
+                report(reported, message);
+            }
+            else
+            {
+                failure = message;
+            }
+        }
+
+        switch (child.ExitCode)
+        {
+            case 0 when failure is null:
+                return;
+            case 1 when failure is not null:
+                throw new IOException(failure);
+            default:
+                throw new InvalidOperationException($"The native build's child process exited with {child.ExitCode}: {all}");
+        }
+    }
+
+    // One line of build --Native's output: a JSON array of two strings [kind, message], the kind a DiagnosticSeverity's name (a report)
+    // or Failure (null: the build's failure).
+    private static (DiagnosticSeverity? Severity, string Message) Relay(string line, string output)
+    {
+        try
+        {
+            if (JsonNode.Parse(line) is JsonArray and [JsonValue kind, JsonValue message] && kind.TryGetValue(out string? name) && message.TryGetValue(out string? text))
+            {
+                if (name == Failure)
+                {
+                    return (null, text);
+                }
+
+                if (Enum.TryParse<DiagnosticSeverity>(name, out var severity))
+                {
+                    return (severity, text);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        throw new InvalidOperationException("The native build's child process broke its output's form: " + output);
+    }
+
     // IMPL 20.4's reuse rule and the hold's start in one step (StagedHold; DECISIONS T-M17's structural start): the staged copy the hash
     // names, <stem>.native/<hash><extension>, is opened for reading with read sharing only and hashed from that handle; when its bytes still have
     // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
@@ -390,7 +509,7 @@ internal static partial class NativeToolchain
                 {
                     Replace(executable, this.paths.Executable);
                 }
-                catch (Exception move) when (IsOutputFailure(move))
+                catch (Exception move) when (FileFailures.IsOutputFailure(move))
                 {
                     // Two output failures are one output failure naming both. Invalidate raises only output failures (WriteRecord's
                     // file writes and Replace), so any other failure there comes from a defect and propagates as itself, a fault no
@@ -399,7 +518,7 @@ internal static partial class NativeToolchain
                     {
                         Invalidate(this.paths.Record);
                     }
-                    catch (Exception invalidation) when (IsOutputFailure(invalidation))
+                    catch (Exception invalidation) when (FileFailures.IsOutputFailure(invalidation))
                     {
                         throw new IOException($"{move.Message} The build record was not invalidated again: {invalidation.Message}", move);
                     }

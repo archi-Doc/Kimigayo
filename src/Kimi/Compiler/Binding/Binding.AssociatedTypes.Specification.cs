@@ -16,9 +16,11 @@ public sealed partial class Binding
     // conformance binding, ResolveAssociated, an inherited conformance's under the base clause's arguments, in the subject declaration's
     // terms with the associated Type's Origin parameters bound to the projection's arguments, for the caller to instantiate under the
     // Subject: as a view, ContractTypeCore, or as a kept part, CompleteProjections); no Type is pending while the pass's evidence is
-    // incomplete or the projection has an abstract part (a use scope may carry a premise the declaration's lacks: `T is PrimitiveInteger`
-    // for `Wrapping<T>.Output`), else none, final, whatever the reason: the projection names no Type, and the records are the
-    // declarations' and the use's (SPEC 23.1.2). No subject-kind test decides pending or none.
+    // incomplete, the projection has an abstract part (a use scope may carry a premise the declaration's lacks: `T is PrimitiveInteger`
+    // for `Wrapping<T>.Output`), or its subject or Contract reference names an input, an Origin included (NamesInputs; SPEC 6.1.4: the
+    // input is assumed in the definition and the projection is selected once its substitution closes it), else none, final, whatever the
+    // reason: the projection names no Type, and the records are the declarations' and the use's (SPEC 23.1.2). No subject-kind test
+    // decides pending or none.
     // W5 (ContractSolver's Completion): Complete only where no route applies (each route's static gate, no chain path naming the
     // receiver, no registered conformance for it), Provisional past any gate.
     private ProjectionOutcome ProjectionSpecification(BoundType projection, BindingScope scope, QuerySite site)
@@ -44,8 +46,8 @@ public sealed partial class Binding
             // Not yet inferred and not held: an image formed over it holds for its call only (unkeyedReads; design R3.1.4, CC-50 N1).
             this.unkeyedReads += resolved.Pending && !resolved.Held ? 1 : 0;
 
-            // A projection is itself abstract.
-            return resolved with { Pending = resolved.Pending || subject.HasAbstractPart || qualifier is { HasAbstractPart: true }, Completion = completion };
+            // A projection is itself abstract, and one naming an input (an Origin included) waits for its substitution (SPEC 6.1.4).
+            return resolved with { Pending = resolved.Pending || subject.HasAbstractPart || qualifier is { HasAbstractPart: true } || this.NamesInputs(subject) || this.NamesInputs(qualifier), Completion = completion };
         }
 
         return resolved with { Type = this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments) };

@@ -6,15 +6,15 @@ namespace Kimi.Compiler.Mir;
 
 // A5's accesses at a location (A3 5's access, E13 (1)): the accesses of borrowed roots that the location's uses make, each classified by
 // what it does (KindOf, MirBorrows.Checks' AccessKind) and with the check set it takes, and a Call's or Drop's effect access after them
-// (MirBorrows.Effects); every write also goes to R26-access before the borrowed-root filter (MirBorrows.Defaults). Its classifier KindOf is
-// also read by MirBorrows.OwnSteps' MayDepart, Dropping by MirBorrows.Holders (drop slots), Dropping and Destruction by MirBorrows.Liveness
-// and MirBorrows.Activations, and Dropping and its Types (Droppings, one walk per Drop and view) by MirBorrows.Destructions' receivers and
-// stores.
+// (MirBorrows.Effects); every write also goes to R26-access before the borrowed-root filter (MirBorrows.Defaults). Dropping is read by
+// MirBorrows.Holders (drop slots), Dropping and Destruction by MirBorrows.Liveness and MirBorrows.Activations, Dropping and its Types
+// (Droppings, one walk per Drop and view) by MirBorrows.Destructions' receivers and stores, and Destruction by its DestroyedInput (a
+// Call's receiver gate, Receivers).
 // Must not compare an access with a Loan (MirBorrows.Checks) or record a problem (MirBorrows.Reports).
 internal sealed partial class MirBorrows
 {
     private readonly Dictionary<BoundType, byte> entered = new(ReferenceEqualityComparer.Instance); // Observation's scratch.
-    // Destruction's, by case Type and the view's cases of the binders it mentions (TyCtxt.CasesOf), both by reference.
+    // Destruction's, by case Type and the view's cases of the binders it reads (TyCtxt.CasesOf), both by reference.
     private readonly Dictionary<(BoundType Type, PairCase[] Cases), MirOutcome> destructions = [];
     private readonly List<MirDropStep> dropSteps = []; // MirDropTable.Destroyed's steps of the Drop being read (Droppings).
     private readonly List<BoundType> droppedTypes = []; // The Types the view's Drops destroy whole, each Drop's range once (droppings).
@@ -60,7 +60,7 @@ internal sealed partial class MirBorrows
     // How a block's Drop under the view destroys its Place (A3 5's access, R4-M6), as Droppings found it.
     private AccessKind Dropping(int block) => this.droppings[block].Kind;
 
-    // How each of the view's Drops destroys its Place (pre-pass, before the addresses, whose own-step departures read it): by what A2's
+    // How each of the view's Drops destroys its Place (pre-pass, before the addresses): by what A2's
     // group destroys (MirDropTable.Destroyed, as A4's Dropped reads it; SPEC 16.3.2: only the remaining parts), shallowly where no part
     // is destroyed whole (an Elide group), else as the strongest destruction among the Types destroyed whole: unclassified, then
     // observing (Destruction). Each Drop lists those Types once (droppedTypes, for its stores: Destroyed); a Drop without a row (a body
@@ -78,7 +78,9 @@ internal sealed partial class MirBorrows
             }
 
             var site = this.OpenAt(this.Location(block, this.body.Blocks[block].Count));
-            var (start, type, kind) = (this.droppedTypes.Count, cases.TypeOf(place), AccessKind.Destroy);
+            var start = this.droppedTypes.Count;
+            var type = cases.TypeOf(place);
+            var kind = AccessKind.Destroy;
             var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
             if (group < 0)
             {
@@ -220,8 +222,9 @@ internal sealed partial class MirBorrows
 
         public void Place(MirPlace place, MirAccess access, MirRefKind kind)
         {
-            var (taking, reborrows) = (this.inOperand ? this.operands - 1 : TakesStores, this.inOperand && this.operand.Kind == MirOperandKind.PairAcquire &&
-                reborrow != MirRefKind.Raw && this.operand.Place == place);
+            var taking = this.inOperand ? this.operands - 1 : TakesStores;
+            var reborrows = this.inOperand && this.operand.Kind == MirOperandKind.PairAcquire &&
+                reborrow != MirRefKind.Raw && this.operand.Place == place;
             this.inOperand &= this.operand.Place != place; // An operand's index locals precede its Place.
             if (!MirDescriptors.IsUndecided(access) &&
                 owner.KindOf(at, place, reborrows ? access | MirAccess.Borrows : access, reborrows ? reborrow : kind) is { } known)
@@ -231,7 +234,15 @@ internal sealed partial class MirBorrows
                     owner.DefaultWrite(place, at);
                 }
 
-                taking = known == AccessKind.Observe ? TakesValue : reborrows || (access & MirAccess.Borrows) != 0 ? TakesParents : taking;
+                if (known == AccessKind.Observe)
+                {
+                    taking = TakesValue;
+                }
+                else if (reborrows || (access & MirAccess.Borrows) != 0)
+                {
+                    taking = TakesParents;
+                }
+
                 owner.Accessed(new(place, known, reborrows, taking));
             }
         }

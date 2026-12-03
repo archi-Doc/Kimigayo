@@ -383,7 +383,9 @@ public class PatternBindingTest
     // is, since the premise failed by UnresolvedBinding_Kd leaves no cause at the decision (an open issue, Back). R7-N6 (G52, rule W, Q13):
     // a Case leaf's unread payload position whose payload Type failed rests on that failure, so its InvalidPattern_Kd goes (casefail..
     // casenestleaf, and casefailqual's `.Some` 5:8); a read payload Pattern's own record stays (casefailsibnope 5:8, casefailsiblit
-    // 5:8). R7-P10 A (Q13, R7-M145): casearityqual's and casefailqual's nested qualifiers keep their records.
+    // 5:8). R7-P10 A (Q13, R7-M145): casearityqual's and casefailqual's nested qualifiers keep their records. PLAN G1555 (F's G1555-3;
+    // Q13; SPEC 9.5, 23.1.2): o1's unread payload Pattern `Zq.C` names no enum, a failure reading no payload Type, so its record 5:8
+    // stands beside `Missing`'s (R7-N6 rested it); o1twin's `E.B` names E, so its check reads the failed Type and rests.
     [Theory]
     [InlineData("nope", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .Nope => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "InvalidPattern_Kd 6:13 | UnresolvedBinding_Kd 6:13")]
     [InlineData("mismatch", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnprovenConstraint_Kd 6:33")] // PLAN G1356, Q13: was TypeMismatch_Kd 6:42 (SPEC 13.3.4: no provider)
@@ -435,6 +437,7 @@ public class PatternBindingTest
     [InlineData("n5guard", "struct W\n    public var o: Option<Missing> = .None\n    public init() => ()\nfunc f(w: W) -> i32\n    var n = 0\n    loop\n        match w.o\n            .Some(let v) if v > 0 => n += 1\n            .None => exit\n    return n\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:26")]
     [InlineData("casearityqual", "enum E\n    A(Option<i32>, i32)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(Missing.B, _, _) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "InvalidPattern_Kd 5:5 | InvalidPattern_Kd 5:8")]
     [InlineData("casefailqual", "enum E\n    A(Missing)\n    B(i32)\nfunc g(e: E) -> i32 => match e\n    .A(.Some(Other.C)) => 1\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7 | InvalidPattern_Kd 5:14")]
+    [InlineData("o1", "enum E\n    A(Missing)\n    B\nfunc g(e: E) => match e\n    .A(Zq.C) => ()\n    _ => ()\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7 | InvalidPattern_Kd 5:8")]
     [InlineData("nopetwin", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) => total += v\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"\\(sum(.None))\")\n", "")]
     [InlineData("twin", "func drain<I>(iterator: uniq/I) -> i64\n    I is Iterator\n    I.(Iterator).Item is i64\n    var total: i64 = 0\n    loop\n        match iterator.next()\n            .Some(let value) => total += value\n            .None => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
     [InlineData("guardtwin", "func sum(o: Option<i32>) -> i32\n    var total = 0\n    loop\n        match o\n            .Some(let v) if v > 0 => total += v\n            _ => exit\n    return total\n\npublic func main()\n    Console.writeLine(\"x\")\n", "")]
@@ -456,6 +459,7 @@ public class PatternBindingTest
     [InlineData("armfittwin", "func f(o: Option<i32>) -> i32\n    let r: i32 = match o\n        .Some(_) => \"s\"\n        .None => 0\n    return r\n\npublic func main()\n    Console.writeLine(\"x\")\n", "TypeMismatch_Kd 2:18")]
     [InlineData("gsubjmovetwin", "struct R\n    public var n: i32 = 0\n    public init() => ()\nfunc take(r: R) -> i32 => 0\nfunc f(a: R, o: Option<i32>) -> i32\n    return match o\n        .Some(_) if take(a@move) > 0 => 1\n        _ => take(a@move)\n\npublic func main()\n    Console.writeLine(\"x\")\n", "MovedPlace_Kd 8:19")]
     [InlineData("casefailmovetwin", "struct R\n    public var n: i32 = 0\n    public init() => ()\nfunc take(r: R) -> i32 => 0\nenum E\n    A(i32)\n    B(i32)\nfunc g(e: E, a: R) -> i32 => match e\n    .A(_) => take(a@move) + take(a@move)\n    .B(let y) => y\n\npublic func main()\n    Console.writeLine(\"x\")\n", "MovedPlace_Kd 9:34")]
+    [InlineData("o1twin", "enum E\n    A(Missing)\n    B\nfunc g(e: E) => match e\n    .A(E.B) => ()\n    _ => ()\n\npublic func main()\n    Console.writeLine(\"x\")\n", "UnresolvedBinding_Kd 2:7")]
     public void AFailedPartOfAMatchIsItsOwnAndItsArmsAreBuilt(string row, string source, string records)
         => Assert.Equal(row + ": " + records, row + ": " + LocatedCodes(source));
 

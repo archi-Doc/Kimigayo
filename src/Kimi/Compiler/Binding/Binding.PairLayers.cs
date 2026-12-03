@@ -181,11 +181,11 @@ public sealed partial class Binding
     // SPEC 7.3, 13.5.5: a ref/Self or uniq/Self receiver selected through a pair layer is acquired as p@follow@ref or
     // p@follow@uniq; an exclusive receiver needs the weakest admitted Write capability. SPEC 9.6.1: a receiver whose member a base
     // declares (`projection`, the base, as for a receiver through a reference layer: AdaptInput) is the layer's target, where member
-    // selection found that base (a receiver below further layers is read through ReceiverThroughLayers' reference, which ReceiverElement
-    // records), and lends the base
-    // subobject (PLAN G1122).
-    private bool TryPairReceiver(Koto source, BoundType pattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
+    // selection found that base, and lends the base subobject (PLAN G1122). A receiver below further layers is the through-layers row's
+    // (AdaptInput).
+    private bool TryPairReceiver(Koto source, in FixedPattern fixedPattern, BoundType actual, BindingScope scope, BoundType? projection, out BoundType adapted, out ArgumentOperationKind kind, bool record)
     {
+        var pattern = fixedPattern.Type;
         adapted = actual;
         kind = ArgumentOperationKind.Value;
         if (pattern.SafeReferent is not { } referent)
@@ -196,27 +196,15 @@ public sealed partial class Binding
         var exclusive = pattern.Semantics == SemanticsKind.Uniq;
         // A layer admitting no case selects no receiver here (stopped: the call, not the receiver, would have to rest; PLAN G750).
         var admitted = this.FollowablePair(actual, scope, out var target) ?? SemanticsMask.None;
-        if (admitted != SemanticsMask.None && projection is null && !this.ReceiverTarget(target, referent, scope))
-        {
-            target = this.PairTerminal(target, scope, exclusive); // A receiver is also selected below further layers (s/(t/U)).
-        }
-
         if (admitted == SemanticsMask.None || target is null || !this.PairCapability(admitted, source, this.LendFold(source, scope, exclusive)))
         {
             return false;
         }
 
-        if (projection is not null || this.ReceiverTarget(target, referent, scope))
+        if (projection is not null || (!fixedPattern.NamesOpenSlot && this.ReceiverTarget(target, referent, scope)))
         {
             adapted = this.types.Reference(pattern.Semantics, projection ?? target, this.PairOrigin(source, actual, admitted));
             kind = projection is null ? ArgumentOperationKind.Borrow : ArgumentOperationKind.BaseBorrow;
-        }
-        else if (!exclusive && target is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Ref } &&
-            this.SharedReferenceThroughLayers(target, referent, scope, out _) is { } inner)
-        {
-            // The inner shared reference Copies in every admitted case and keeps only its own dependencies.
-            adapted = inner;
-            kind = ArgumentOperationKind.ReferenceRead;
         }
         else
         {
@@ -225,7 +213,7 @@ public sealed partial class Binding
 
         if (record)
         {
-            this.implicitPairFollows[source] = admitted;
+            this.RecordLayersFollow(source, admitted);
         }
 
         return true;
@@ -259,19 +247,13 @@ public sealed partial class Binding
         return this.types.Reference(exclusive ? SemanticsKind.Uniq : SemanticsKind.Ref, target, this.PairOrigin(node, type, admitted));
     }
 
-    // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. Following for Write needs Write
-    // through every layer, so an inner layer admitting ref ends an exclusive walk (the outer layer's capability is checked
-    // at its operand). The outer layer's Origin bounds the result in every case: each inner Origin outlives it.
-    private BoundType? PairTerminal(BoundType target, BindingScope scope, bool exclusive = false)
+    // SPEC 13.5.5: the Type below every further qualifying pair layer of a pair target. The outer layer's Origin bounds the
+    // result in every case: each inner Origin outlives it.
+    private BoundType? PairTerminal(BoundType target, BindingScope scope)
     {
         while (this.FollowablePair(target, scope, out var next) is { } admitted && admitted != SemanticsMask.None)
         {
             this.termWalks++;
-            if (exclusive && (admitted & SemanticsMask.Ref) != 0)
-            {
-                return null;
-            }
-
             target = next;
         }
 

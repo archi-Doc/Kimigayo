@@ -216,7 +216,7 @@ public sealed partial class Binding
         }
 
         var stored = this.StoredType(this.WithUnstatedOrigins(declared), owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
-        return stored is { ContainsNested: true } && this.types.Instantiates(owner.Symbol) ? this.CloseHeldNested(stored, owner) : stored;
+        return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
 
     // The read form of a member's declared Type under an instance (StoredType's): KeptType without its marks.
@@ -319,14 +319,14 @@ public sealed partial class Binding
 
             var parts = components.AsSpan(0, part.Components.Count);
             var completed = changed ? this.types.Rebuild(part, parts, part.Origin, (BoundOrigin[])part.OriginArguments) : part;
-            if (TyCtxt.HeldType(part) is { } held)
+            if (this.types.HeldInstance(part) is { } held)
             {
                 if (this.CompletedPart(held, declaration, query) is not { } image)
                 {
                     return null;
                 }
 
-                completed = ReferenceEquals(image, held) ? completed : this.WithContext(completed, this.types.HeldContext(part.Symbol!, image));
+                completed = this.WithContext(completed, this.types.MapHeld(part, image));
             }
 
             return completed.Kind == BoundTypeKind.AssociatedProjection ? this.CompletedProjection(completed, declaration) : completed;
@@ -928,8 +928,9 @@ public sealed partial class Binding
         }
 
         var length = correspondingBinder is null ? type.LengthExpression : this.CorrespondingLength(type.LengthExpression, binder, correspondingBinder);
-        var components = this.RentTypes(type.Components.Count);
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
         var lengths = correspondingBinder is null ? type.LengthArguments : this.lengthScratch.Rent(type.LengthArguments.Length);
         try
         {
@@ -943,19 +944,19 @@ public sealed partial class Binding
                 }
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.StoredOriginPart(type.Components[i], binder, arguments, images, correspondingBinder, query);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.StoredOriginPart(parts.Types[i], binder, arguments, images, correspondingBinder, query);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.SubstituteStoredOrigin(type.OriginArguments[i], binder, arguments, images);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.SubstituteStoredOrigin(parts.Origins[i], binder, arguments, images);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            return changed ? this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, origins.AsSpan(0, type.OriginArguments.Count), length, type.InstanceContext, lengths.AsSpan(0, type.LengthArguments.Length), type.Binder) : type;
+            return changed ? this.RebuildParts(type, this.types.Intern(type.Kind, type.Symbol, type.Semantics, components.AsSpan(0, type.Components.Count), type.Length, origin, origins.AsSpan(0, type.OriginArguments.Count), length, type.InstanceContext, lengths.AsSpan(0, type.LengthArguments.Length), type.Binder), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {

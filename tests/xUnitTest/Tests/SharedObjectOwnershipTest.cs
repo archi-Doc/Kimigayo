@@ -158,10 +158,11 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 13.5.5, 13.6.2, 16.2.2: a payload follow, a Field borrow and a receiver-borrow result keep a Loan on the handle,
-    // and a handle whose payload borrows a local keeps that local's Loan wherever it goes. Each row: the records in result order, by
-    // code and text. The MIR's conflict is at the access statement or the destroyed root's declaration (H5, the flip); a returned
-    // handle's relation is Binding's record with A5's twin at `return X` (H0b §5.4, twins until R7).
+    // SPEC 13.5.5, 13.6.2, 16.2.2: a payload follow, a Field borrow and a receiver-borrow result keep a Loan on the handle, also
+    // through the layers a receiver reaches it by, and a handle whose payload borrows a local keeps that local's Loan wherever it
+    // goes. Each row: the records in result order, by code and text. The MIR's conflict is at the access statement or the destroyed
+    // root's declaration (H5, the flip); a returned handle's relation is Binding's record with A5's twin at `return X` (H0b §5.4,
+    // twins until R7).
     [Theory]
     [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())\nlet payload = owner@follow@ref\nlet moved = owner@move\nrequire payload.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd owner")]
     [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())\nlet payload = owner@follow@ref\nsink(owner@move)\nrequire payload.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd owner")]
@@ -169,6 +170,7 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())\nlet payload = owner@follow@ref\nlet slot = owner@uniq\nrequire payload.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd owner@uniq")]
     [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())\nlet field = owner.value@ref\nlet moved = owner@move\nrequire field == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd owner")]
     [InlineData("var owner = Kimi.Intrinsics.makeRc(Item.init())\nlet result = owner.view()\nlet moved = owner@move\nrequire result == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd owner")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func g() -> i32\n    var owner = Node.init(1)@obj\n    let u = owner@uniq\n    let w = u@ref\n    let v = w.view()\n    owner = Node.init(2)@obj\n    return v@follow\npublic func main() => ()", "ComparisonLoanConflict_Kd owner = Node.init(2)@obj")]
     [InlineData("let kept = label out: do\n    let owner = Kimi.Intrinsics.makeRc(Item.init())\n    exit to out owner@follow@ref\nrequire kept.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd let owner = Kimi.Intrinsics.makeRc(Item.init())")]
     [InlineData("let kept = label out: do\n    let n = 7\n    exit to out Kimi.Intrinsics.makeRc(View.init(n@ref))\nrequire kept.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd let n = 7")]
     [InlineData("let kept = label out: do\n    let n = 7\n    let local = Kimi.Intrinsics.makeRc(View.init(n@ref))\n    exit to out Kimi.Intrinsics.clone(local@ref)\nrequire kept.value == 7 else => $abort(\"live\")", "ComparisonLoanConflict_Kd let n = 7")]

@@ -14,6 +14,8 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string RefSources = "func identity<T>(v: T) -> T => v@move\nfunc one(v: i64) -> i32 => 0\nfunc fo(v: i64) -> i32 => 0\nfunc fo(v: bool) -> i32 => 1\nfunc ft(v: (i64, i32)) -> i32 => 0\nfunc ft(v: (bool, i32)) -> i32 => 1\nfunc inspect<T>(value: ref/T) -> i32 => 0\nfunc g<T>(x: T) -> i32 => 0\nfunc h2<T>(a: T, b: T) -> i32 => 0\nfunc k(c: bool, d: bool, w: ref/i64, x: i64, s: i64) -> i32\n";
 
+    private const string ReadSources = "func id<T>(v: T) -> T => v@move\nfunc make<T>() -> T => $abort(\"make\")\nfunc one(v: i64) -> i32 => 0\nfunc bump(q: uniq/i64) -> () => ()\nfunc k(c: bool, d: bool, w: ref/i64, v: ref/i64, u: uniq/i64, x: i64, o: Option<i64>) -> i32\n";
+
     private const string FlowSources = "func identity<T>(value: T) -> T => value@move\nfunc keep<T>(value: T) -> T => value@move\nfunc stop() -> Never => $abort(\"stop\")\nfunc first<T>(value: (T, i64)) -> () => ()\nfunc takeT(value: (i64, i64)) -> () => ()\nfunc applyArg<F>(value: (F, i64)) -> ()\n    F is Callable<(i64) -> i64>\n    return ()\nfunc k(c: bool, d: bool, x: i64) -> i32\n";
 
     private const string LengthSources = "func zeros<length N>() -> [N of i64] => [N of 0]\nfunc takeN<length M>(x: [M of i64]) -> i32 => 0\nfunc g<T>(x: T) -> i32 => 0\nfunc consume<T>(x: Array<T>) -> i32 => 0\nfunc consume<length N, T>(x: [N of T]) -> i32 => 1\nfunc k(c: bool, x: i64) -> i32\n";
@@ -45,6 +47,8 @@ public partial class ApplicabilityChainRegressionTest
     private const string FixedItems = "func zero() -> u32 => 0\nfunc one() -> u32 => 1\nfunc inc(value: u32) -> u32 => value + 1\nunsafe func raw() -> u32 => 0\nfunc keep<T>(value: T) -> T => value@move\nfunc both<T>(a: T, b: T) -> T => a@move\nfunc pair<T, U>(first: T, second: U) -> T => first@move\nfunc look<T>(value: ref/T) -> () => ()\nstruct Box<T>\n    public let value: T\n    public init(value: T) => self.value = value@move\n";
 
     private const string FunctionContracts = "func kg(c: bool, y: i32, s: ref/i32 during j, t: ref/i32 during k, fa: (ref/i32 during j) -> ref/i32 during j, fb: (ref/i32 during k) -> ref/i32 during k) -> i32\n";
+
+    private const string OriginResult = "func f(c: bool, y: i32, u: ref/i32, v: ref/i32) -> (i32, ref/i32 during u)\n";
 
     private const string JoinPositions = "func pt(p: (i32, i32)) -> i32 => p.0\nfunc pn(p: ((i32, i32), i32)) -> i32 => p.1\nfunc pr(p: (ref/i32 during a, i32)) -> i32 => p.1\nfunc pu(p: (uniq/i32 during a, i32)) -> i32 => p.1\nfunc gr<T>(p: (ref/T during a, i32)) -> i32 => p.1\nfunc gu<T>(p: (uniq/T during a, i32)) -> i32 => p.1\nfunc p2<T>(x: (T, T)) -> i32 => 0\nfunc fdt(p: (Dictionary<i32, i32>, i32)) -> i32 => p.1\nfunc pick(p: (ref/i32 during a, i32)) -> ref/i32 during a => p.0\nfunc k(c: bool, n: ref/i32, m: ref/i32, v: i32, r: ref/i64, s: ref/i64, u: uniq/i32, w: uniq/i32, o: Option<i32>) -> i32\n";
 
@@ -85,6 +89,28 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "r_one", RefSources + "    return one(if c => w else => w)\n", "")]
     [InlineData("guard", "q1n", RefSources + "    return one(if c => w else => true)\n", "*: return one(if c => w else => true) | ...")]
     [InlineData("guard", "q1fl", RefSources + "    let j = if c => w else => 2.5\n    return 0\n", "*: let j = if c => w else => 2.5 | ...")]
+
+    // SPEC 14.9.2 steps 1-2, 3.5.3, 10.5.1 (DECISIONS R7-M212): a join that decides at step 2 with no source awaiting its position forms
+    // the common Type and each reference source is value-read at it: in a `let`, as an argument, in a Tuple element, as an anonymous
+    // function's result, in a `match`, a `loop` and a nested selection, and from a `uniq` source, which adds no borrow (r2-dl ... rv3-uql;
+    // before, the reference was lowered unread). Under a call's argument probe beside a part awaiting its call, the sources meet step 1's
+    // Type under each candidate (r2-m1 ... r2-m8); an anonymous function fits no i64 (r2-m6).
+    [InlineData("guard", "r2-dl", ReadSources + "    let y = if c => w else => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "r2-dp", ReadSources + "    return one(if c => w else => id(x))\n", "")]
+    [InlineData("guard", "r2-dt", ReadSources + "    let t = (if c => w else => id(x), 1)\n    return one(t.0)\n", "")]
+    [InlineData("guard", "r2-dr", ReadSources + "    let f = func [c, w, x] () => if c => w else => id(x)\n    return one(f())\n", "")]
+    [InlineData("guard", "rv3-mt", ReadSources + "    let y = match o\n        .Some(let n) => n\n        .None => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-lp", ReadSources + "    let y = loop\n        if c => exit w\n        exit id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-nj", ReadSources + "    let y = if c => (if d => w else => v) else => id(x)\n    return one(y)\n", "")]
+    [InlineData("guard", "rv3-uql", ReadSources + "    let y = if c => u else => id(x)\n    bump(u)\n    return one(y)\n", "")]
+    [InlineData("guard", "r2-m1", ReadSources + "    return one(if c => w else if d => x else => make())\n", "")]
+    [InlineData("guard", "r2-m2", "func h(v: i64) -> bool => true\nfunc h(v: i32) -> i32 => 0\n" + ReadSources + "    let y = h(if c => w else if d => x else => make())\n    let z: bool = y\n    return 0\n", "")]
+    [InlineData("guard", "r2-m3", ReadSources + "    return one(if c => w else => (if d => x else => make()))\n", "")]
+    [InlineData("guard", "r2-m4", "func fq(p: (i64, i32)) -> i32 => 0\n" + ReadSources + "    return fq((if c => w else if d => x else => make(), 1))\n", "")]
+    [InlineData("guard", "r2-m5", "func fq(p: (i64, i32)) -> bool => true\nfunc fq(p: (i32, i32)) -> i32 => 0\n" + ReadSources + "    let y = fq((if c => w else if d => x else => make(), 1))\n    let z: bool = y\n    return 0\n", "")]
+    [InlineData("guard", "r2-m7", ReadSources + "    return one(if c => w else if d => x else => id(1))\n", "")]
+    [InlineData("guard", "r2-m8", "func make<T>() -> T => $abort(\"make\")\nfunc fq(p: (i32, i32)) -> bool => true\nfunc fq(p: (ref/i32 during a, i32)) -> i32 => 0\nfunc k(c: bool, d: bool, n: ref/i32, v: i32) -> i32\n    let q = fq((if c => n else if d => v else => make(), 1))\n    let z: bool = q\n    return 0\n", "")]
+    [InlineData("guard", "r2-m6", ReadSources + "    return one(if c => w else if d => x else => func [] () => 1)\n", "NoApplicableOverload_Kd: return one(if c => w else if d => x else => func [] () => 1)")]
 
     // SPEC 14.9.2 step 2: a source holding a literal default or a waiting part supplies no candidate, so the Type is formed part by part, each part as
     // the step finds one, the sentence above included.
@@ -280,6 +306,22 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("guard", "g586h12", Sources + SourcesBody + "    let j = if c => (y, u@uniq) else => (2, v)\n    return r\n", "ExclusiveBorrowRequired_Kd: let j = if c => (y, u@uniq) else => (2, v)")]
     [InlineData("guard", "g586h13", Sources + SourcesBody + "    let j = if c => (y, u@ref) else => (2, b)\n    return r\n", "TypeMismatch_Kd: let j = if c => (y, u@ref) else => (2, b)")]
     [InlineData("guard", "g586h14", FunctionContracts + "    let w = if c => (y, fa@move) else => (2, fb@move)\n    return 0\n", "UnprovenOriginContract_Kd: let w = if c => (y, fa@move) else => (2, fb@move)")]
+    // SPEC 14.9.2 steps 2 and 4 (PLAN G360, R7-I2 d3): step 4 fits every waited source at the join's Type whoever bound it, so one step 3
+    // bound whole (a `match` arm, an `exit` or `yield` operand) is checked as an `if` branch is: its structural misfit is the join's record
+    // (la-m, la-m3 a middle arm, la-mr the first, la-lp, la-y, la-yr, la-mg as its `if` twin la-mgi: the call reading the failed argument
+    // adds none, SPEC 23.1.2), never an internal fault. r-tt, r-ttm and r-sc are the Proof record (SPEC 15.6.1) that
+    // ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443's o-mret forms take from typed sources.
+    [InlineData("guard", "la-m", Sources + SourcesBody + "    let j = match c\n        true => (y, y)\n        false => (2, b)\n    return r\n", "TypeMismatch_Kd: let j = match c")]
+    [InlineData("guard", "la-m3", Sources + SourcesBody + "    let j = match x\n        0 => (y, y)\n        1 => (2, b)\n        _ => (y, y)\n    return r\n", "TypeMismatch_Kd: let j = match x")]
+    [InlineData("guard", "la-mr", Sources + SourcesBody + "    let j = match c\n        true => (2, b)\n        false => (y, y)\n    return r\n", "TypeMismatch_Kd: let j = match c")]
+    [InlineData("guard", "la-lp", Sources + SourcesBody + "    let j = loop\n        exit (y, y)\n        exit (2, b)\n    return r\n", "TypeMismatch_Kd: let j = loop")]
+    [InlineData("guard", "la-mg", Sources + SourcesBody + "    r = g(match c\n        true => (y, y)\n        false => (2, b)\n    )\n    return r\n", "TypeMismatch_Kd: r = g(match c")]
+    [InlineData("guard", "la-mgi", Sources + SourcesBody + "    r = g(if c => (y, y) else => (2, b))\n    return r\n", "TypeMismatch_Kd: r = g(if c => (y, y) else => (2, b))")]
+    [InlineData("guard", "la-y", Sources + SourcesBody + "    let j = if c\n        yield (y, y)\n    else\n        yield (2, b)\n    return r\n", "TypeMismatch_Kd: let j = if c")]
+    [InlineData("guard", "la-yr", Sources + SourcesBody + "    let j = if c\n        yield (2, b)\n    else\n        yield (y, y)\n    return r\n", "TypeMismatch_Kd: let j = if c")]
+    [InlineData("guard", "r-tt", OriginResult + "    let j = if c => (y, u) else => (y, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    [InlineData("guard", "r-ttm", OriginResult + "    let j = match c\n        true => (y, u)\n        false => (y, v)\n    return j\n", "UnprovenOriginRelation_Kd: return j")]
+    [InlineData("guard", "r-sc", OriginResult + "    let j = if c => u else => v\n    return (y, j)\n", "UnprovenOriginRelation_Kd: return (y, j)")]
 
     // SPEC 14.9.2 steps 2-4 (PLAN G540): x13o's other order, and its invalid twin, where no source supplies a Type.
     [InlineData("I2", "x13r", "func k(c: bool, w: ref/i32) -> i32\n    let j = if c => Option.None else => Option.Some(w)\n    return 0\n", "", Explicit = true)]
@@ -451,6 +493,20 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("G924", "t-nev3r", Wholes + "    let r = put([y], [y, stop()])\n    return 0\n", "")]
     public void AWholeHoldingNeverGivesNoEvidence(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // SPEC 10.5.1, 10.8 (WholeEvidence; PLAN G1516): in a self-call a whole at the callee's unbound slot is still gathered and binds
+    // T' := (i32, i32) (t9-w0, V), and a slot another argument binds (T' := T) meets the whole as its other evidence, so they conflict
+    // (t9-w1, I). An explicit own `T` fixes the slot, which `(1, 2)` does not fit (t9-w2, I). A Parameter that is no slot of the call
+    // (Box's T at n's `a`, fixed by the receiver) gives the whole its expected Type, which `(1, 2)` does not fit, inferred or with n's
+    // explicit U (t9-w3, t9-w3e, I). Guards of BU-294 (b)'s gather by slot: each row unchanged from dev.
+    [Theory]
+    [InlineData("G1516", "t9-w0", "func f<T>(b: T) -> i32\n    return f((1, 2))\n", "")]
+    [InlineData("G1516", "t9-w1", "func f<T>(a: ref/T, b: T) -> i32\n    return f(a, (1, 2))\n", "NoApplicableOverload_Kd: return f(a, (1, 2))")]
+    [InlineData("G1516", "t9-w2", "func f<T>(b: T) -> i32\n    return f<T>((1, 2))\n", "NoApplicableOverload_Kd: return f<T>((1, 2))")]
+    [InlineData("G1516", "t9-w3", "struct Box<T>\n    init() => ()\n    func n<U>(self: ref/Self, a: T, u: ref/U) -> i32 => 0\n    func m(self: ref/Self, k: ref/i32) -> i32\n        return self.n((1, 2), k)\n", "NoApplicableOverload_Kd: return self.n((1, 2), k)")]
+    [InlineData("G1516", "t9-w3e", "struct Box<T>\n    init() => ()\n    func n<U>(self: ref/Self, a: T, u: ref/U) -> i32 => 0\n    func m(self: ref/Self, k: ref/i32) -> i32\n        return self.n<i32>((1, 2), k)\n", "NoApplicableOverload_Kd: return self.n<i32>((1, 2), k)")]
+    public void ASelfCallsWholeMeetsItsSlotsOtherEvidence(string unit, string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
     // SPEC 10.8.1, 12.3.1 (PLAN G924 s-b1): at an expected `ref/U` the expected result of a construction or call whose result is an owner Type
     // is U, which inverts nothing: `inspectBox(Box.init(1))` takes T = i64 (10.8.1's own example), as `wrap(1)` does; an argument's
@@ -754,6 +810,26 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("g586h5", Sources + SourcesBody + "    let j = if c => (y, u@uniq) else => (2, v@uniq)\n    return r\n", "Unsupported_Kd: let j = if c => (y, u@uniq) else => (2, v@uniq)")]
     [InlineData("g586h6", Sources + SourcesBody + "    let j = if c => (identity(1), u@ref) else => (2, y)\n    return r\n", "Unsupported_Kd: let j = if c => (identity(1), u@ref) else => (2, y)")]
     [InlineData("g586h7", Sources + SourcesBody + "    let j = if c => (y, u@ref) else => (2, u@ref)\n    return r\n", "Unsupported_Kd: let j = if c => (y, u@ref) else => (2, u@ref)")]
+    // SPEC 14.9.2 step 4 (PLAN G360, R7-I2 d3): a source step 3 bound whole (a `match` arm, an `exit` or `yield` operand) is fitted as its
+    // `if` twin's branch is (o-iret-t), so its Origins-only misfit is this interim at it: Proof errors (SPEC 15.6.1) are no longer accepted
+    // (o-mret, o-mretr, o-mret-t and o-mret-tr beside a typed `let`, o-yret), and, interim until PLAN G360's row, valid forms (o-m, o-mr,
+    // p-m, p-mr, p-mg, v-rw, v-rwr, h4-nestm) and Loan conflicts resting on it (o-mu, o-lpu; SPEC 23.1.2) take it too.
+    [InlineData("o-mret", OriginResult + "    let j = match c\n        true => (y, u)\n        false => (2, v)\n    return j\n", "Unsupported_Kd: false => (2, v)")]
+    [InlineData("o-mretr", OriginResult + "    let j = match c\n        true => (2, v)\n        false => (y, u)\n    return j\n", "Unsupported_Kd: true => (2, v)")]
+    [InlineData("o-mret-t", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => t\n        false => (2, v)\n    return j\n", "Unsupported_Kd: false => (2, v)")]
+    [InlineData("o-mret-tr", OriginResult + "    let t = (y, u)\n    let j = match c\n        true => (2, v)\n        false => t\n    return j\n", "Unsupported_Kd: true => (2, v)")]
+    [InlineData("o-iret-t", OriginResult + "    let t = (y, u)\n    let j = if c => t else => (2, v)\n    return j\n", "Unsupported_Kd: let j = if c => t else => (2, v)")]
+    [InlineData("o-yret", OriginResult + "    let j = if c\n        yield (y, u)\n    else\n        yield (2, v)\n    return j\n", "Unsupported_Kd: yield (2, v)")]
+    [InlineData("o-m", Sources + SourcesBody + "    let j = match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    return r\n", "Unsupported_Kd: false => (2, v@ref)")]
+    [InlineData("o-mr", Sources + SourcesBody + "    let j = match c\n        true => (2, v@ref)\n        false => (y, u@ref)\n    return r\n", "Unsupported_Kd: true => (2, v@ref)")]
+    [InlineData("o-mu", Sources + SourcesBody + "    let j = match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    v = 5\n    r = g(j)\n    return r\n", "Unsupported_Kd: false => (2, v@ref)")]
+    [InlineData("o-lpu", Sources + SourcesBody + "    let j = loop\n        if c => exit (y, u@ref)\n        exit (2, v@ref)\n    v = 5\n    r = g(j)\n    return r\n", "Unsupported_Kd: exit (2, v@ref)")]
+    [InlineData("p-m", "func fp(x: (i32, ref/i32 during p)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    )\n    return r\n", "Unsupported_Kd: false => (2, v@ref)")]
+    [InlineData("p-mr", "func fp(x: (i32, ref/i32 during p)) -> i32 => 0\n" + Sources + SourcesBody + "    r = fp(match c\n        true => (2, v@ref)\n        false => (y, u@ref)\n    )\n    return r\n", "Unsupported_Kd: true => (2, v@ref)")]
+    [InlineData("p-mg", Sources + SourcesBody + "    r = g(match c\n        true => (y, u@ref)\n        false => (2, v@ref)\n    )\n    return r\n", "Unsupported_Kd: false => (2, v@ref)")]
+    [InlineData("v-rw", Sources + SourcesBody + "    let j = match c\n        true => (u@ref, u@ref)\n        false => (y, 1)\n    return r\n", "Unsupported_Kd: false => (y, 1)")]
+    [InlineData("v-rwr", Sources + SourcesBody + "    let j = match c\n        true => (y, 1)\n        false => (u@ref, u@ref)\n    return r\n", "Unsupported_Kd: true => (y, 1)")]
+    [InlineData("h4-nestm", Sources + SourcesBody + "    let j = match c\n        true => (if d => (y, u@ref) else => (y, u@ref))\n        false => (2, y)\n    return r\n", "Unsupported_Kd: false => (2, y)")]
     public void ALateSourceDifferingInOriginsAloneIsUnsupportedUntilG443(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 }

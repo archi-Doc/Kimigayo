@@ -7,8 +7,9 @@
 // step to drop glue (DropGlue.Destroyed, DropGlue.Level) and states no order of its own.
 // Input: a row of a body's drop table and the row's Type in the reader's view of it (the view's case Type for A4 and A5, an instance's closed
 // Type for the Backend), or a Type alone; the reader's TyCtxt, whose instances' stored Types the walk reads, never kept.
-// Output: the steps in destruction order, each part named by its move-path step from its
-// level's Type with the Type MirBody.SelectsPart gives it, under its governing row or, without one, its parent's own bit.
+// Output: the steps in destruction order, each part named by its move-path step from its level's Type with the Type the walk's one
+// reading of a part gives it (Part: MirBody.SelectsPart's part in the reader's cases), under its governing row or, without one, its
+// parent's own bit.
 // Invariants: a level with rows and the level without rows are one enumeration (Walker.Level over MirTypes.LevelPart), so a group that
 // moved nothing out of a level and a glue function's level give the same parts in the same order; no order is stated here: the index
 // of a walk is keyed by the part's step and argument, not by its rank, and a part's child row is found by its key (Child); a walk
@@ -19,7 +20,7 @@
 // trusts it and checks nothing); every Run has an element (First <= Last): a fixed array's level has one, since a `[0 of T]` destroys
 // nothing (MirTypes.Parts, SPEC 4.1: no glue function's level) and no Move Path names an element of it (no Open row).
 // Must not: state the order of a level's parts (MirTypes.LevelPart); decide a verdict (A2's rows state it; this walk and the readers
-// of a group's first row, FunctionCodegen.Drops and A5's Storing's Elides, read it), whether a part needs a drop (MirTypes.MayNeedDrop, the
+// of a group's first row, FunctionCodegen.Drops, read it), whether a part needs a drop (MirTypes.MayNeedDrop, the
 // reader's), or a part's glue, position or layout, a declared destructor, a collection's elements or a handle's payload (the Backend's).
 
 #pragma warning disable SA1402 // The step and its kind belong to the walk.
@@ -108,6 +109,24 @@ internal sealed partial class MirDropTable
     /// <param name="into">The list the steps are appended to.</param>
     internal static void Level(TyCtxt types, BoundType type, ReadOnlySpan<PairCase> cases, List<MirDropStep> into)
         => new Walker(types, default, default, cases, into).Level(type, -1, -1, default, -1);
+
+    /// <summary>Gets whether a step names a part of a level's Type, and the part's Type, as the walk reads every part: the part the one
+    /// projection rule's body-free arms give (<see cref="MirBody.SelectsPart"/>), read in the reader's view's cases
+    /// (<see cref="TyCtxt.CaseType"/>).</summary>
+    /// <param name="types">The reader's Type context, whose instances' stored Types the walk reads.</param>
+    /// <param name="type">The level's Type.</param>
+    /// <param name="kind">The step.</param>
+    /// <param name="arg">Its argument.</param>
+    /// <param name="cases">The reader's view's cases (`[]` for a closed Type).</param>
+    /// <param name="part">The part's Type in the cases: null where the Type does not have the part, or for a stored Field whose own slot
+    /// failed (<see cref="MirBody.SelectsPart"/>'s part of no Type).</param>
+    /// <returns>Whether the Type has the part.</returns>
+    internal static bool Part(TyCtxt types, BoundType type, MirProjectionKind kind, int arg, ReadOnlySpan<PairCase> cases, out BoundType? part)
+    {
+        var has = MirBody.SelectsPart(types, type, kind, arg, out part);
+        part = part is null ? null : types.CaseType(part, cases);
+        return has;
+    }
 
     /// <summary>Appends the walk of what destroying a value by a row of a body's drop table destroys, in destruction order: a Keep or a
     /// Flag row the value Whole; an Elide row no step; an Open row an Open step, each direct part of its Type by the part's child row
@@ -206,9 +225,9 @@ internal sealed partial class MirDropTable
             for (var rank = 0L; rank < count; rank++)
             {
                 var (kind, at) = MirTypes.LevelPart(types, type, rank);
-                if (MirBody.SelectsPart(types, type, kind, (int)at, out var part) && part is not null)
+                if (Part(types, type, kind, (int)at, this.cases, out var part) && part is not null)
                 {
-                    this.Step(types.CaseType(part, this.cases), row, this.Child(row, kind, at), kind, at);
+                    this.Step(part, row, this.Child(row, kind, at), kind, at);
                 }
             }
 
@@ -237,7 +256,8 @@ internal sealed partial class MirDropTable
         // no level of one is walked (the header's invariant).
         private void Elements(BoundType type, int row, long count)
         {
-            var element = types.CaseType(type.Components[0], this.cases);
+            _ = Part(types, type, MirProjectionKind.ConstIndex, 0, this.cases, out var part);
+            var element = part!; // Every element's, read at position 0, in range: a walked level has an element.
             var children = this.Children(row);
             var end = MirTypes.LevelPart(types, type, count - 1).Arg - 1; // Below the last position destroyed.
             for (var at = MirTypes.LevelPart(types, type, 0).Arg; ; at--)

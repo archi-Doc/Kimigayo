@@ -246,6 +246,7 @@ internal sealed partial class MirBuilder
         var symbol = HirTables.Symbol(variable)!;
         var local = this.Live(
             this.body.AddLocal(
+                compilation.Types,
                 new(
                 symbol.Type,
                 MirLocalKind.Var,

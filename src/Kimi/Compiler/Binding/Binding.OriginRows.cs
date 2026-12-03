@@ -33,8 +33,6 @@ public sealed partial class Binding
     private readonly List<List<OriginRowDraft>> originUnits = [];
     private readonly Dictionary<ExecutableBody, int> originSliceIndex = [];
     private readonly List<OriginRowSet> originSlices = [];
-    private readonly List<PairBinder> originUseBinders = [];
-    private readonly List<PairBinder> originBodyBinders = [];
     private int originUnitCount;
     private int originSliceCount;
     private ulong originRowsVersion;
@@ -91,7 +89,7 @@ public sealed partial class Binding
 
     // MIR keys a Getter or Setter by the function its calls target; the formation context names the accessor itself.
     private static ExecutableBody AccessorBody(ExecutableBody body)
-        => body.Definition?.Declaration is FunctionKoto { Accessor.SignatureSymbol: { } accessor } ? new(accessor) : body;
+        => body.Definition?.Declaration is FunctionKoto view && HirTables.Accessor(view)?.SignatureSymbol is { } accessor ? new(accessor) : body;
 
     // The declaration a body's premises and pair binders start from: its definition's, a layer's struct, a module's generated function.
     private Koto? BodyRoot(ExecutableBody body)
@@ -143,7 +141,7 @@ public sealed partial class Binding
             if (!ReferenceEquals(longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
-                var mask = this.BodyCaseMask(obligation);
+                var mask = this.BodyCaseMask(obligation.Condition, obligation.Use, obligation.Body);
                 var unit = this.OriginUnit(obligation.Body);
                 unit.Add(new(obligation.Site ?? obligation.Use, longer, shorter, obligation.Equality, source, obligation.Clause, obligation.Type, mask, obligation.FixedBy, supplier));
                 this.AddRegionValueRows(unit, longer, obligation, mask);
@@ -190,47 +188,6 @@ public sealed partial class Binding
         unit.Clear();
         this.originUnitIndex.Add(body, this.originUnitCount++);
         return unit;
-    }
-
-    // An obligation's Condition (bits of the pair binders in scope of its Use) renumbered to its body's binders, MirBody.Binders' order; a
-    // binder outside the body is a broken contract.
-    private ulong BodyCaseMask(in BindingObligation obligation)
-    {
-        if (obligation.Condition == 0)
-        {
-            return 0;
-        }
-
-        this.PairBinders(obligation.Use, this.originUseBinders);
-        this.PairBinders(this.BodyRoot(obligation.Body)!, this.originBodyBinders);
-        var mask = 0UL;
-        for (var bits = obligation.Condition; bits != 0; bits &= bits - 1)
-        {
-            var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
-            var at = bit < this.originUseBinders.Count ? this.BodyBinder(this.originUseBinders[bit].Target) : -1;
-            if (at < 0)
-            {
-                this.BrokenContract(obligation.Use);
-                continue;
-            }
-
-            mask |= 1UL << at;
-        }
-
-        return mask;
-    }
-
-    private int BodyBinder(BindingSymbol target)
-    {
-        for (var i = 0; i < this.originBodyBinders.Count; i++)
-        {
-            if (ReferenceEquals(this.originBodyBinders[i].Target, target))
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     private void AddOriginRows(OriginRowSet slice, ExecutableBody unit, byte part)

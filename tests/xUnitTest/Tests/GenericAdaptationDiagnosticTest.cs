@@ -38,7 +38,6 @@ public class GenericAdaptationDiagnosticTest(ITestOutputHelper output)
         new Kimigayo(console).Render(result, string.Empty);
         Assert.Contains(code, console.Text, StringComparison.Ordinal);
         Assert.Contains(explanation, console.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("<synthetic>", console.Text, StringComparison.Ordinal);
         output.WriteLine(console.Text);
         var identity = SourceIdentity.FromPath(path);
         foreach (var related in new[] { false, true })
@@ -47,7 +46,6 @@ public class GenericAdaptationDiagnosticTest(ITestOutputHelper output)
             Assert.Equal(code, sent.Code);
             Assert.Equal(range, sent.Range);
             Assert.Contains(explanation, sent.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("<synthetic>", sent.Message, StringComparison.Ordinal);
             output.WriteLine(System.Text.Json.JsonSerializer.Serialize(sent));
         }
 

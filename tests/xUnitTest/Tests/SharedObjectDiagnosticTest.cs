@@ -50,19 +50,22 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
         }
     }
 
+    // SPEC 13.5.5, 13.6.2, 15.6.2: an `objuniq/Self` receiver of a counted payload, a generic container's included, is denied at the
+    // handle as its written twin `value@objuniq` is, with the payload's authority (PLAN G453 (c); R7-M171 did so for `uniq/Self`).
     [Theory]
-    [InlineData("rc")]
-    [InlineData("arc")]
-    public void ExclusiveReceiversRetainTheirRequiredType(string mode)
+    [InlineData("rc", "Item", "Item")] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
+    [InlineData("arc", "Item", "Item")] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
+    [InlineData("rc", "Item<T>", "Item<i32>")] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
+    [InlineData("arc", "Item<T>", "Item<i32>")] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd at value.edit()
+    public void ACountedPayloadDeniesAnExclusiveObjectReceiverAtItsHandle(string mode, string declaration, string receiver)
     {
-        var text = $"struct Item\n    public func edit(self: uniq/Self) => ()\nfunc run(value: {mode}/Item) => value.edit()";
+        var text = $"struct {declaration}\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: {mode}/{receiver}) => value.edit()";
         var result = Report(text);
         var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("NoApplicableOverload_Kd", error.Code);
-        Assert.Equal("value.edit()", text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
-        Assert.Contains(mode + "/Item", error.Note, StringComparison.Ordinal);
-        Assert.Contains("uniq/Item", error.Note, StringComparison.Ordinal);
+        Assert.Equal("SharedPathAccess_Kd", error.Code);
+        Assert.Equal("value", text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         Assert.Contains("shared payload access only", error.Note, StringComparison.Ordinal);
+        Assert.Contains("strong count of one", error.Note, StringComparison.Ordinal);
         this.CheckOutputs(result);
     }
 
@@ -83,14 +86,33 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
         Assert.Equal("NoApplicableOverload_Kd", error.Code);
     }
 
+    // The denial names the handle and the payload's authority, never the long Type (R7-M209, Q13 (recode): was NoApplicableOverload_Kd
+    // at value.edit(), its note naming arc/ and objuniq/).
     [Fact]
     public void AuthorityFactsSurviveLongTypeNames()
     {
         var name = "Payload" + new string('x', 180);
-        var error = Assert.Single(Report($"struct {name}\n    public func edit(self: uniq/Self) => ()\nfunc run(value: arc/{name}) => value.edit()").Diagnostics);
-        Assert.Contains("arc/", error.Note, StringComparison.Ordinal);
-        Assert.Contains("uniq/", error.Note, StringComparison.Ordinal);
+        var text = $"struct {name}\n    public func edit(self: objuniq/Self) => ()\nfunc run(value: arc/{name}) => value.edit()";
+        var error = Assert.Single(Report(text).Diagnostics);
+        Assert.Equal("SharedPathAccess_Kd", error.Code);
+        Assert.Equal("value", text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
         Assert.Contains("shared payload access only", error.Note, StringComparison.Ordinal);
+        Assert.Contains("objuniq or uniq/Self authority", error.Note, StringComparison.Ordinal);
+    }
+
+    // SPEC 7.3.3, 13.5.5, 15.6.2 (PLAN G453 (d)): an `objuniq/Self` receiver reached through a shared layer or an objref view is denied
+    // at its receiver Place as its written twin `r@follow@objuniq` is (R7-M209, Q13 (recode): the implicit forms were
+    // NoApplicableOverload_Kd at the call). The rc handle's form is ACountedPayloadDeniesAnExclusiveObjectReceiverAtItsHandle's.
+    [Theory]
+    [InlineData("r: ref/(obj/Item)", "r.edit()", "r")]
+    [InlineData("r: ref/(obj/Item)", "r@follow@objuniq.edit()", "r@follow")]
+    [InlineData("r: objref/Item during a", "r.edit()", "r")]
+    public void AnExclusiveObjectReceiverOnASharedPathIsDeniedAtItsPlace(string parameter, string call, string target)
+    {
+        var text = $"struct Item\n    public func edit(self: objuniq/Self) => ()\nfunc run({parameter}) => {call}";
+        var error = Assert.Single(Report(text).Diagnostics);
+        Assert.Equal("SharedPathAccess_Kd", error.Code);
+        Assert.Equal(target, text.Substring(error.Span!.Value.Start, error.Span.Value.Length));
     }
 
     [Theory]

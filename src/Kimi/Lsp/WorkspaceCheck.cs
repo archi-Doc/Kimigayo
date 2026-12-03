@@ -7,6 +7,7 @@ using System.Text;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
+using Kimi.Compiler.Helper;
 using Kimi.Diagnostics;
 
 #pragma warning disable SA1402 // The worker protocol is one vocabulary.
@@ -287,24 +288,15 @@ internal sealed class WorkspaceCheck
     /// <returns>The output.</returns>
     public static CheckOutput RunCheck(Kimigayo kimigayo, UnitPlan plan, bool debug, CheckInputSource source, CancellationToken cancellationToken)
     {
-        Project project;
-        if (plan.Project?.Project is { } loaded)
+        // An implicit unit (no loaded project) is the one loader's for the unit's target (Project.Load: its source in the snapshot, the
+        // host rule and the load's fault).
+        var project = plan.Project?.Project;
+        if (project is null && Project.Load(kimigayo, null, plan.Key.Owner.Value, source, plan.Key.Target, out project) is { } failed)
         {
-            project = loaded;
-        }
-        else
-        {
-            try
-            {
-                project = Project.CreateFromSource(kimigayo, plan.Key.Owner.Value, new KimiOptions { Target = plan.Key.Target, Debug = debug });
-            }
-            catch (PlatformNotSupportedException ex)
-            {
-                return CheckOutput.Blocked(DiagnosticCode.ProjectPreparationFailed_Kd, plan.Display, ex.Message);
-            }
+            return failed;
         }
 
-        return CheckService.Run(project, plan.Key.Target, plan.Mode, debug, source, cancellationToken, collectHover: true);
+        return CheckService.Run(project!, plan.Key.Target, plan.Mode, debug, source, cancellationToken, collectHover: true);
     }
 
     /// <summary>Runs the check to completion; every product goes to the state owner's queue.</summary>
@@ -438,12 +430,16 @@ internal sealed class WorkspaceCheck
         };
     }
 
+    // The project files discovery follows: only references the configuration accepts (DependencyConfiguration.ValidateReference, which the
+    // load applies to Dependencies and test resolution to TestDependencies), so every path discovery loads is a project file.
     private static string[] References(Dictionary<string, DependencyReference> references, string directory)
     {
         var paths = new List<string>(references.Count);
-        foreach (var reference in references.Values)
+        foreach (var (name, reference) in references)
         {
-            if (reference.Project is { } project)
+            List<string>? invalid = null;
+            DependencyConfiguration.ValidateReference(name, reference, ref invalid);
+            if (invalid is null && reference.Project is { } project)
             {
                 try
                 {
@@ -459,8 +455,9 @@ internal sealed class WorkspaceCheck
         return paths.ToArray();
     }
 
-    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable,
-    // which leaves membership undetermined, so it cannot establish an implicit project.
+    // Lists the project files in a directory and in every ancestor; false when a listing is pending or unreadable, or lists a name that
+    // is not well-formed UTF-16 (DECISIONS R9-M12's G1624 amendment; SPEC 23.4: that name is no candidate), which leaves membership
+    // undetermined, so it cannot establish an implicit project.
     private static bool TryListCandidates(SnapshotInputSource record, string directory, List<SourceIdentity> list)
     {
         var determined = true;
@@ -470,6 +467,12 @@ internal sealed class WorkspaceCheck
             {
                 foreach (var path in record.GetFiles(current, InputKey.ProjectPattern))
                 {
+                    if (!UnicodeNameHelper.IsWellFormed(path))
+                    {
+                        determined = false;
+                        continue;
+                    }
+
                     list.Add(SourceIdentity.FromPath(path));
                 }
             }
@@ -698,7 +701,7 @@ internal sealed class WorkspaceCheck
                 var members = item.Members.ToArray();
                 var targets = item.Project.ProjectFile.Targets;
                 var productTargets = settings.AllTargets ? targets : settings.Target is { } target ? [target] :
-                    targets.Length == 1 ? [targets[0]] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
+                    item.Project.ProjectFile.SelectTarget(null).Target is { } sole ? [sole] : TargetProfile.Host is { } host && targets.Contains(host.Target, StringComparer.Ordinal) ? [host.Target] : [];
                 if (productTargets.Length == 0)
                 {
                     var key = new UnitKey(path, UnitKind.Product, string.Empty);
@@ -714,7 +717,9 @@ internal sealed class WorkspaceCheck
                     plans.Add(new(key, item, path, CheckMode.Product, members));
                 }
 
-                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? string.Empty);
+                // SPEC 23.4: the Test unit takes the first product target with a row, else the first; test preparation records the
+                // selection's failure or the row's Unsupported_Kd (PLAN G1617).
+                var testKey = new UnitKey(path, UnitKind.Test, Array.Find(productTargets, static x => TargetProfile.Find(x) is not null) ?? productTargets[0]);
                 plans.Add(new(testKey, item, path, CheckMode.Test, members));
                 if (item.HasTestSources)
                 {
@@ -738,11 +743,11 @@ internal sealed class WorkspaceCheck
                 continue;
             }
 
-            var target = settings.Target ?? TargetProfile.Host?.Target ?? string.Empty;
+            var target = Project.ImplicitTarget(settings.Target) ?? string.Empty;
             var product = new UnitKey(document, UnitKind.Product, target);
             required.Add(product);
             plans.Add(new(product, null, document, CheckMode.Product, [document]));
-            plans.Add(new(new(document, UnitKind.Test, TargetProfile.Find(target) is not null ? target : string.Empty), null, document, CheckMode.Test, [document]));
+            plans.Add(new(new(document, UnitKind.Test, target), null, document, CheckMode.Test, [document]));
         }
 
         this.start.Post(new DerivationDone
@@ -805,7 +810,7 @@ internal sealed class WorkspaceCheck
         LoadedProject item;
         try
         {
-            var failed = CheckService.Load(this.start.Kimigayo, path, source, out var project);
+            var failed = Project.Load(this.start.Kimigayo, null, path.Value, source, null, out var project);
             item = project is not null ? CreateLoaded(path, project, source) : new LoadedProject { Path = path, Failed = failed, Inputs = source.GetRecorded() };
         }
         catch (PendingInputException)
@@ -914,13 +919,6 @@ internal sealed class WorkspaceCheck
         if (plan.Project?.Failed is { } failed)
         {
             return failed; // A failed root's unit and each earlier unit of a project that no longer loads (SPEC 23.2.3).
-        }
-
-        if (plan.Key.Target.Length == 0)
-        {
-            return plan.Mode == CheckMode.Test
-                ? CheckOutput.Blocked(DiagnosticCode.TestTargetUnavailable_Kd, plan.Display)
-                : CheckOutput.Blocked(DiagnosticCode.TargetSelectionRequired_Kd, plan.Display);
         }
 
         return this.start.Runner(inputs.Snapshot, inputs, plan, source, this.start.CancellationToken);

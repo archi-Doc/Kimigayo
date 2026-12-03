@@ -27,8 +27,9 @@ namespace Kimi.Compiler;
 //   own premise clauses holding its group records (HoldsGroupRecord), whose declaration's frame is their own check: its failures and
 //   reads of them are no prerequisites (ChecksOwnSite, read by Fail, Consulted and VerifyConformance's conformance use alike), though
 //   its proofs read the error as their limit while its records stand at its clauses or its supplier (IdentityPremiseErrorRead); for a
-//   declaration resting on its records, their site (IdentityErrorSite, the cause queries' one answer for it): a declaration rests on
-//   its own premise error only through that site, and only until it has a record of its own (R7-C3 C3d, F's rulings C3d-R1, C3d-R2); a
+//   declaration resting on its records, their site (its identity rest, R7-E5 rest-0, the cause queries' one answer for it): a declaration
+//   rests on its own premise error only through that site, and only until it has a record of its own (R7-C3 C3d, F's rulings C3d-R1,
+//   C3d-R2; IsUnresolvedRest); a
 //   Type's key in a table (ClassKey: a parameter's or projection's class's least parameter or projection by a total structural order,
 //   Representative, or the Type over its components' keys; c2-4: a constructed member keys to its class's Representative, so
 //   every member's premise rows are the class's, joined with the Member's closed world by polarity), which relates only what Proven relates (a class in state One with complete meets, whatever the
@@ -58,8 +59,8 @@ public sealed partial class Binding
     // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder) before its first
     // record, once per pass: whether it is the owner's failure (the owner had none before it), whether an own class reached the closure
     // limit, and the site of its first record when the owner rests on its records (R7-C3 C3d: no record at the owner and no failure of
-    // its own; an own clause or the supplier, the owner's published cause, IdentityErrorSite, and the owner's own checks are its
-    // readers), else null; and its own premise clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
+    // its own; an own clause or the supplier, the owner's published cause, written as its identity rest, and the owner's own checks are
+    // its readers), else null; and its own premise clauses holding a group record, a range of identityClauses (HoldsGroupRecord).
     private readonly Dictionary<BindingScope, (bool Own, bool Limited, Koto? Site, (int Start, int Count) Clauses)> identityRecorded = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Group, byte State)> identityGroups = new(); // OwnError's own error groups (R7-C3 C3d), a stack of ranges
     private readonly List<Koto> identityClauses = new(); // identityRecorded's clause ranges, reused between passes
@@ -273,13 +274,18 @@ public sealed partial class Binding
     // key spent as well and holds the key's limit where its own frame wrote none. An entry other than its key past
     // PremiseClosureLimit is filed alone, Limited, with no rows, and its key is not filed: the key's own closure has its own budget, so
     // what is filed is a function of (entry, G) whichever reader closes first (SPEC 8.3.3). Otherwise the key, unless filed, is filed
-    // with E, its last round's rows that join its class in that round's table (R3.1: a prefix closure's E is empty), and its spending
-    // (an unfiled key is the entry itself: CloseRoot closes a key other than its root first), Limited past the budget, and each
-    // abstract member of E's rows not yet filed is filed under it (G1406-55 S3: a member reads its key's closure); a Limited
-    // closure is filed for the publication as a Complete one is (G1406-19). An entry other than the key is filed with the key's rows and
+    // with E, its last round's rows with a side in a class of Dec(key) in that round's table (IdentityClasses.Deciding, R7-C2c3 Dec;
+    // R3.1: a prefix closure's E is empty), and its spending (an unfiled key is the entry itself: CloseRoot closes a key other than its
+    // root first), Limited past the budget, and each abstract member of E's rows that join the key's class, not yet filed, is filed
+    // under it (G1406-55 S3: a member reads its key's closure; a row E keeps for another class of Dec(key) files nothing); a Limited
+    // closure is filed for the publication as a Complete one is (G1406-19). Row (5) at the key walks the projection members of Dec(key)
+    // in `goals` (CloseRoot's T(G); IdentityClasses.DecidingProjections), so a key on their chains closes as they do: each other link of
+    // their chains that is abstract, not yet filed, a key of T(G) in the key's part (IdentityClasses.SamePart: the same rows bound)
+    // and its own key in the last round's table is filed with the key's closure under its own key, with its own S3 (R7-C2c3 k32fix:
+    // one walk and one budget per component, part and view scope). An entry other than the key is filed with the key's rows and
     // the pair row `entry is key`, read with the request's Completion: the link its re-rootings rest on, which the restart's cleared rows
     // held (SPEC 8.3.3: the identities obtained before it are kept).
-    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion)
+    private int FileClosure(BindingScope scope, BoundType entry, BoundType key, int spent, int serial, Completion completion, IdentityClasses? goals)
     {
         var known = this.identityRoots.TryGetValue((scope, key), out var closure);
         spent += known ? this.identityClosures[closure].Spent : 0;
@@ -292,31 +298,53 @@ public sealed partial class Binding
         if (!known)
         {
             var start = this.identityClosed.Count;
+            var last = this.enumerateClasses;
+            last?.Deciding(key);
             foreach (var row in this.enumerateIdentities)
             {
-                if (this.enumerateClasses is { } last && (last.Joins(row.Fact.Subject!, key) || last.Joins(row.Fact.RequiredType!, key)))
+                // R7-C2c3 Dec (C2C3-11 item 2, C2C3-17, amending C2C3-6 item 2): E is the rows with a side whose class is in Dec(key) in
+                // the last round's table, the classes that decide the key's class, so whichever Type is the key, the rows that join it by
+                // replacement or Decomposition are kept.
+                if (last is not null && (last.Decided(row.Fact.Subject!) || last.Decided(row.Fact.RequiredType!)))
                 {
                     this.identityClosed.Add(row with { Availability = this.enumerateCompletion });
                 }
             }
 
             closure = File(key, new(key, -1, start, this.identityClosed.Count - start, spent, spent > PremiseClosureLimit, serial, limit));
-
-            // G1406-55 S3 (G1406-49 (4)): each abstract member E's rows hold is filed under the key's closure, as CloseAsked files a part
-            // read through its T(G) key, so a later entry at a member reads this closure and closes its class no second time.
-            for (var i = start; i < this.identityClosed.Count; i++)
+            FileMembers(closure, last);
+            var (members, on) = (this.enumerateMates.Count, false);
+            goals?.DecidingProjections(key, this.enumerateMates); // goals is a round's table, so the last round's is set (ExtendRound)
+            for (var m = members; m < this.enumerateMates.Count && !on; m++)
             {
-                var fact = this.identityClosed[i].Fact;
-                if (fact.Subject is { IsAbstractType: true } subject)
+                for (var link = this.enumerateMates[m]; !on; link = link.Components[0])
                 {
-                    this.identityRoots.TryAdd((scope, subject), closure);
-                }
-
-                if (fact.RequiredType is { IsAbstractType: true } required)
-                {
-                    this.identityRoots.TryAdd((scope, required), closure);
+                    on = ReferenceEquals(link, key);
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
                 }
             }
+
+            for (var m = members; on && m < this.enumerateMates.Count; m++)
+            {
+                for (var link = this.enumerateMates[m]; ; link = link.Components[0])
+                {
+                    if (link.IsAbstractType && !this.identityRoots.ContainsKey((scope, link)) && goals!.SamePart(link, key) &&
+                        ReferenceEquals(this.ClassKey(link, goals), link) && ReferenceEquals(this.ClassKey(link, last!), link))
+                    {
+                        FileMembers(File(link, this.identityClosures[closure] with { Key = link }), last);
+                    }
+
+                    if (link.Kind != BoundTypeKind.AssociatedProjection)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            this.enumerateMates.RemoveRange(members, this.enumerateMates.Count - members);
         }
 
         if (ReferenceEquals(entry, key))
@@ -332,6 +360,33 @@ public sealed partial class Binding
         {
             this.identityClosures.Add(filing);
             return this.identityRoots[(scope, part)] = this.identityClosures.Count - 1;
+        }
+
+        // G1406-55 S3 (G1406-49 (4)): each abstract member of the filed key's rows E that join its class in the last round's table is
+        // filed under its closure, as CloseAsked files a part read through its T(G) key, so a later entry at a member reads this
+        // closure and closes its class no second time; a row E keeps for another class of Dec(key) files nothing (its sides have their
+        // own keys).
+        void FileMembers(int at, IdentityClasses? last)
+        {
+            var (own, start, count) = (this.identityClosures[at].Key, this.identityClosures[at].Start, this.identityClosures[at].Count);
+            for (var i = start; i < start + count; i++)
+            {
+                var fact = this.identityClosed[i].Fact;
+                if (!last!.Joins(fact.Subject!, own) && !last.Joins(fact.RequiredType!, own))
+                {
+                    continue;
+                }
+
+                if (fact.Subject is { IsAbstractType: true } subject)
+                {
+                    this.identityRoots.TryAdd((scope, subject), at);
+                }
+
+                if (fact.RequiredType is { IsAbstractType: true } required)
+                {
+                    this.identityRoots.TryAdd((scope, required), at);
+                }
+            }
         }
     }
 
@@ -642,7 +697,7 @@ public sealed partial class Binding
     // answer resting on a premise error (IdentityPremiseErrorRead: the error, not the limit). Its readers are the judges (IdentityProven,
     // IdentityRefuted), whose verdicts read the table itself, and the mismatch writer (RecordTypeMismatch).
     private IdentityClasses? IdentityRead(BindingScope scope, BoundType? a, BoundType b, IdentityClasses? classes)
-        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(a, b)) ||
+        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading (ClassesOf over a and b)
@@ -673,20 +728,20 @@ public sealed partial class Binding
     }
 
     // SPEC 8.2.3 (Refuted), 8.3.2 ("absence of proof is not enough"; "Unbound Types ... are never negative results"): whether two
-    // Types are known to differ at a corresponding position in the view, `a` in the terms of the conforming Type `self` (a
-    // conformance's instance: a Contract's Self is `self`, SPEC 8.4) and `b` in the scope's (a required reference: a Contract's Self is
-    // the scope's own), completed projections first (ContractType); the view's classes judge it by their one table (Refuted). A judge
+    // Types are known to differ at a corresponding position in the view, both in the scope's terms (a conformance's instance reads its
+    // declaration's Self as the conforming Type already, ConformanceInstance, so a Self it carries from the scope stays the scope's, SPEC
+    // 8.4, 8.6.1), completed projections first (ContractType); the view's classes judge it by their one table (Refuted). A judge
     // refutes two Types' agreement only so; a pair with no known difference that it cannot prove is Unknown (the Contract judge's
     // paths, the Callable judge's signature), and so is any pair while the view's table is being built, and any pair at a Limited root
     // (SPEC 8.3.3: no Refuted rests on the limited analysis; G1406-11 N1) unless known heads differ (IdentityClasses.Distinct: the
     // answer reads no closure, G1406-26 D1): its judge left Unknown reads the limit of `read`, the answer's reading for the limit
     // (IdentityRead, ReadIdentityLimit; G1406-62: none under a premise error too, which the verdict does not read).
-    private bool IdentityRefuted(BoundType a, BoundType b, BindingScope scope, BoundType? self, out IdentityClasses? read)
+    private bool IdentityRefuted(BoundType a, BoundType b, BindingScope scope, out IdentityClasses? read)
     {
-        var (left, right) = (this.ContractType(a, scope, self), this.ContractType(b, scope));
+        var (left, right) = (this.ContractType(a, scope), this.ContractType(b, scope));
         var classes = this.ClassesOf(scope, [left, right], out _);
         read = this.IdentityRead(scope, left, right, classes);
-        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(left, right)) && classes.Refuted(left, right);
+        return classes is not null && (!classes.Limited || IdentityClasses.Distinct(this.types, left, right)) && classes.Refuted(left, right);
     }
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
@@ -837,27 +892,19 @@ public sealed partial class Binding
             }
         }
 
-        // F's C2/C3 ruling 331 (B): an owner with no failure and no record of its own is Invalid with no failure and no part, and its
-        // cause is the first record's site (IdentityErrorSite), which the cause queries read: a use whose proof rests on the declaration
-        // stays dependent (SPEC 8.2.3: never again at uses), and the context reader reads no part, so the owner keeps its context. A
-        // record at the owner is its own cause: no site.
+        // F's C2/C3 ruling 331 (B): an owner with no failure and no record of its own is Invalid with no failure and no part, and it rests
+        // on the first record's site (its identity rest, R7-E5 rest-0), which the cause queries read while the declaration has no failure
+        // of its own and the site is not resolved (IsUnresolvedRest): a use whose proof rests on the declaration stays dependent (SPEC
+        // 8.2.3: never again at uses), and the context reader reads no rest, so the owner keeps its context. A record at the owner is its
+        // own cause: no site.
         var rest = owned && !atOwner ? first : null;
         this.identityRecorded[scope] = (owned, limited, rest, (clauses, this.identityClauses.Count - clauses));
         if (rest is not null)
         {
             this.SetRecordedState(scope.Owner, BindingState.Invalid);
+            this.Rest(scope.Owner, RestRole.Identity, rest);
         }
     }
-
-    // R7-C3 C3d (F's C2/C3 ruling 331 (B)): the site a declaration's premise error stands at when no record stands at the declaration
-    // itself (its first own clause's record or its supplier), while that site is not resolved: the published cause of the declaration's
-    // Invalid state, which the cause queries read (HasFailureCauses and the prerequisite walk, PushPrerequisites). The context reader
-    // (InvalidDeclarationCause) reads no site, so the declaration keeps its context (KeepsPremiseErrorContext), as on dev. A declaration
-    // that records a failure of its own later (another check's) has that record as its cause: its own record's derivation reads its own
-    // inputs (RestsOnReported), not the site.
-    private Koto? IdentityErrorSite(Koto declaration)
-        => this.identityRecorded.Count != 0 && this.RecordedFailure(declaration) == BindingFailure.None && this.scopes.TryGetValue(declaration, out var scope) &&
-            this.identityRecorded.TryGetValue(scope, out var recorded) && recorded.Site is { } site && this.IsUnresolvedPrerequisite(site) ? site : null;
 
     // R7-C3 C3d (F's ruling C3d-R1 (A)): whether `clause` is an own premise clause of `declaration` holding a record of its scope's error
     // group (identityRecorded's clause range), so the declaration's frame is that record's own check (ChecksOwnSite), as it is where the
@@ -1072,7 +1119,7 @@ public sealed partial class Binding
             return false;
         }
 
-        var agree = this.EntailsOrigin(a, b, owner, default, 0) && this.EntailsOrigin(b, a, owner, default, 0);
+        var agree = this.EntailsOrigin(a, b, owner, this.formingBody, default, 0) && this.EntailsOrigin(b, a, owner, this.formingBody, default, 0);
         provisional |= !agree && incomplete;
         return agree;
     }

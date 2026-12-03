@@ -244,7 +244,9 @@ public class EnumBindingTest
     // element by element, then the Literal defaults; under the argument probe a construction with an unbound slot waits for its call.
     // An anonymous payload's written header is evidence at a callable position (SPEC 10.5.4), and a waiting callable at an F binds it and
     // is completed once every other slot is bound (SPEC 10.5). A Field's inferred Type, bound with its header, constructs a Case whose
-    // payload Types are bound before every header (G381), also of an enum declared later.
+    // payload Types are bound before every header (G381), also of an enum declared later. An enum's own inferred Case construction
+    // inside the enum leaves T open and takes T' := T from its payload part by part (c2-case, PLAN G1516, SPEC 10.8: V,
+    // UnresolvedBinding_Kd before, a Q13 named class 1 acceptance move), as at the expected `Wrap<T>` (c2-casee).
     [Theory]
     [InlineData("struct S\n    public let x = Option.Some(1)")]
     [InlineData("struct S\n    public var x = P.Pair(1, (2, 3))\nenum P<T>\n    Pair(T, (T, T))")]
@@ -270,6 +272,8 @@ public class EnumBindingTest
     [InlineData("enum E\n    A((i32) -> i32)\n    B\nstruct S\n    public let e: E = E.A(func (x: i32) -> i32 => x)")]
     [InlineData("enum E\n    A((i32) -> i32)\n    B\nfunc f()\n    let e = E.A(func (x: i32) -> i32 => x)")]
     [InlineData("enum E\n    A((i32) -> i32)\n    B\ngroup K\n    public func idg<T>(x: i32) -> i32 => x\nstruct S\n    public let e: E = E.A(K.idg<i32>)")]
+    [InlineData("enum Wrap<T>\n    One(Option<T>)\n    Zero\n    func again(self: ref/Self, x: Option<T>) -> i32\n        let w = Wrap.One(x@move)\n        return 0")] // c2-case
+    [InlineData("enum Wrap<T>\n    One(Option<T>)\n    Zero\n    func again(self: ref/Self, x: Option<T>) -> i32\n        let w: Wrap<T> = Wrap.One(x@move)\n        return 0")] // c2-casee
     public void ACaseConstructionSolvesItsSlotsFromItsPayloads(string source)
     {
         var c = CompilationTestHelper.ParseSuccess(source);
@@ -321,6 +325,8 @@ public class EnumBindingTest
     [InlineData("func f(x: ref/i32 during a, y: ref/i32 during c) -> Option<ref/i32 during c>\n    origin a outlives c\n    return Option<uniq/i32 during a>.None\n", nameof(DiagnosticCode.TypeMismatch_Kd), "Option<uniq/i32 during a>.None")]
     [InlineData("func f(x: uniq/(ref/i32 during a) during u, y: ref/i32 during c) -> Option<uniq/(ref/i32 during c) during u>\n    origin a outlives c\n    return Option<uniq/(ref/i32 during a) during u>.Some(x)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<uniq/(ref/i32 during a) during u>.Some(x)")]
     [InlineData("struct Slot<T> {w}\n    public let value: uniq/T during w\n\nfunc f(x: Slot<ref/i32 during a> during u, y: ref/i32 during c) -> Option<Slot<ref/i32 during c> during u>\n    origin a outlives c\n    return Option<Slot<ref/i32 during a> during u>.Some(x@move)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "Option<Slot<ref/i32 during a> during u>.Some(x@move)")]
+    [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(1), mk(true)))\n\n", nameof(DiagnosticCode.TypeMismatch_Kd), "1")]
+    [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(nope), mk(2)))\n\n", nameof(DiagnosticCode.UnresolvedBinding_Kd), "nope")]
     public void ACaseConstructionReportsItsOwnFailure(string source, string code, string at)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source + "public func main() -> () => ()\n").Diagnostics);
@@ -333,6 +339,8 @@ public class EnumBindingTest
     [Theory]
     [InlineData("func identity<T>(value: T) -> T => value@move\nfunc f()\n    let o = Option.Some(identity(1))\n")]
     [InlineData("func takeGeneric<T>(value: Option<T>) => ()\nfunc f() => takeGeneric(Option.Some(1))\n")]
+    [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc id<U>(u: U) -> U\n    return u@move\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g(c: bool) -> i32\n    return f(W.Make(if c => id(1) else => id(3), id(2)))\n\n")]
+    [InlineData("enum W<T>\n    Make(T, T)\n    Empty\n\nfunc mk<U>(u: U) -> Option<U>\n    return Option.Some(u@move)\n\nfunc f<T>(w: W<T>) -> i32\n    return 0\n\nfunc g() -> i32\n    return f(W.Make(.Some(1), mk(2)))\n\n")]
     public void ANestedPartAtAnUnboundSlotTakesItsOwnType(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source + "public func main() -> () => ()\n").Diagnostics);
 

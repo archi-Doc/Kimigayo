@@ -142,21 +142,22 @@ public sealed partial class Binding
             return common;
         }
 
-        var components = this.RentTypes(common.Components.Count);
-        var origins = this.originScratch.Rent(common.OriginArguments.Count);
+        var (commonParts, expectedParts) = (this.PartsOf(common), this.PartsOf(expected));
+        var components = this.RentTypes(commonParts.Types.Count);
+        var origins = this.originScratch.Rent(commonParts.Origins.Count);
         try
         {
-            for (var i = 0; i < common.Components.Count; i++)
+            for (var i = 0; i < commonParts.Types.Count; i++)
             {
-                components[i] = this.StatedPlaceType(common.Components[i], expected.Components[i]);
+                components[i] = this.StatedPlaceType(commonParts.Types[i], expectedParts.Types[i]);
             }
 
-            for (var i = 0; i < common.OriginArguments.Count; i++)
+            for (var i = 0; i < commonParts.Origins.Count; i++)
             {
-                origins[i] = Stated(expected.OriginArguments[i]) ?? common.OriginArguments[i];
+                origins[i] = Stated(expectedParts.Origins[i]) ?? commonParts.Origins[i];
             }
 
-            return this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count));
+            return this.RebuildParts(common, this.types.Rebuild(common, components.AsSpan(0, common.Components.Count), Stated(expected.Origin) ?? common.Origin, origins.AsSpan(0, common.OriginArguments.Count)), components.AsSpan(0, commonParts.Types.Count), origins.AsSpan(0, commonParts.Origins.Count));
         }
         finally
         {
@@ -178,7 +179,7 @@ public sealed partial class Binding
         }
 
         if (left.Kind == BoundTypeKind.Primitive || right.Kind == BoundTypeKind.Primitive || left.Kind != right.Kind || left.Symbol != right.Symbol || left.Semantics != right.Semantics || left.Length != right.Length ||
-            !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !ReferenceEquals(left.InstanceContext, right.InstanceContext) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
+            !ReferenceEquals(left.LengthExpression, right.LengthExpression) || !this.types.SameContext(left, right) || !left.LengthArguments.AsSpan().SequenceEqual(right.LengthArguments) || left.Components.Count != right.Components.Count ||
             left.OriginArguments.Count != right.OriginArguments.Count)
         {
             failure = ComparisonFailure.Shape;
@@ -192,13 +193,14 @@ public sealed partial class Binding
             return null;
         }
 
-        var components = this.RentTypes(left.Components.Count);
-        var origins = this.originScratch.Rent(left.OriginArguments.Count);
+        var (leftParts, rightParts) = (this.PartsOf(left), this.PartsOf(right));
+        var components = this.RentTypes(leftParts.Types.Count);
+        var origins = this.originScratch.Rent(leftParts.Origins.Count);
         try
         {
-            for (var i = 0; i < left.Components.Count; i++)
+            for (var i = 0; i < leftParts.Types.Count; i++)
             {
-                if (this.PlaceCommonType(left.Components[i], right.Components[i], ComposeVariance(polarity, ComponentVariance(left, i, this)), site, out failure) is not { } part)
+                if (this.PlaceCommonType(leftParts.Types[i], rightParts.Types[i], ComposeVariance(polarity, this.PartVariance(left, i, this, null, default)), site, out failure) is not { } part)
                 {
                     return null;
                 }
@@ -206,9 +208,9 @@ public sealed partial class Binding
                 components[i] = part;
             }
 
-            for (var i = 0; i < left.OriginArguments.Count; i++)
+            for (var i = 0; i < leftParts.Origins.Count; i++)
             {
-                if (this.PlaceCandidate(left.OriginArguments[i], right.OriginArguments[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), ref failure) is not { } met)
+                if (this.PlaceCandidate(leftParts.Origins[i], rightParts.Origins[i], ComposeVariance(polarity, this.OriginArgumentVariance(left, i, this)), ref failure) is not { } met)
                 {
                     return null;
                 }
@@ -216,7 +218,7 @@ public sealed partial class Binding
                 origins[i] = met;
             }
 
-            return this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder);
+            return this.RebuildParts(left, this.types.Intern(left.Kind, left.Symbol, left.Semantics, components.AsSpan(0, left.Components.Count), left.Length, origin, origins.AsSpan(0, left.OriginArguments.Count), left.LengthExpression, left.InstanceContext, left.LengthArguments, left.Binder), components.AsSpan(0, leftParts.Types.Count), origins.AsSpan(0, leftParts.Origins.Count));
         }
         finally
         {

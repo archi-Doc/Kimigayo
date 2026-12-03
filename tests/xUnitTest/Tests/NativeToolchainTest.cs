@@ -1,18 +1,19 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Kimi;
 using Kimi.Build;
+using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
 using Kimi.Compiler.Backend;
@@ -656,6 +657,21 @@ public sealed class NativeToolchainTest : IDisposable
         await this.AssertRunRefused(project, "The latest build failed or the binary was changed. Run 'kimi build' first.");
     }
 
+    // PLAN G1652: a start failure names the file JobProcess starts by its file name, never its directory, for every caller, so host text
+    // that no read point checks (the compiler's own directory, for a native build's fresh process) reaches no output. RunExecutable on a
+    // file that is no image fails at CreateProcessW; the system's text, which the OS localizes, is not asserted. Fail-before (dev
+    // cbf33b4de): the message names the file's full path.
+    [Fact]
+    public async Task AStartFailureNamesOnlyTheExecutablesFileName()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "JobProcess runs on Windows.");
+        var executable = Path.Combine(this.directory, "x.exe");
+        File.WriteAllText(executable, "not an image");
+        var error = await Assert.ThrowsAsync<Win32Exception>(() => NativeToolchain.RunExecutable(executable, this.directory, TestContext.Current.CancellationToken));
+        Assert.StartsWith("Cannot start x.exe: CreateProcessW failed: ", error.Message);
+        Assert.DoesNotContain(Path.GetFileName(this.directory), error.Message);
+    }
+
     // PLAN G1188: run's program and every descendant end with the run. Kimi is a child process, the test apphost's "run" probe
     // (TestProcessRecoveryTest.ProcessProbe), which runs RunExecutable on the apphost in the row's probe mode; the row writes Kimi's
     // input and reads its output and exit code, which are the run's: each output line the program's TEMP, each error line a process of
@@ -1168,7 +1184,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.All(staged, static x => Assert.Equal(x.Sha256, ArtifactFiles.Hash(x.Path)));
-        var allow = DenyCreatingFiles(new DirectoryInfo(paths.Native));
+        var allow = TestFolder.Deny(new DirectoryInfo(paths.Native), FileSystemRights.CreateFiles);
         try
         {
             Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -1200,7 +1216,7 @@ public sealed class NativeToolchainTest : IDisposable
         var project = await this.Codec("codec", true);
         Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
         var folder = ArtifactPaths.Create(project, TargetProfile.Windows).Native;
-        var allow = DenyCreatingFiles(new DirectoryInfo(folder));
+        var allow = TestFolder.Deny(new DirectoryInfo(folder), FileSystemRights.CreateFiles);
         try
         {
             Assert.False(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
@@ -1309,7 +1325,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(hooked, "LLVM reported no stack-size warning.");
-        Assert.True(refused is not null && ArtifactFiles.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
+        Assert.True(refused is not null && FileFailures.IsOutputFailure(refused), $"The {change} of the staged kernel32 was not refused: {error?.Message ?? "the build succeeded."}");
         Assert.Null(error?.Message);
         using (var record = JsonDocument.Parse(File.ReadAllText(paths.Record)))
         {
@@ -1404,7 +1420,7 @@ public sealed class NativeToolchainTest : IDisposable
         }
 
         Assert.True(
-            refused is not null && ArtifactFiles.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
+            refused is not null && FileFailures.IsOutputFailure(refused) && read.StartsWith(file == "obj" ? "Held" : "; ModuleID = '/_/project", StringComparison.Ordinal),
             $"The {file}'s last change was {(refused is null ? "accepted" : "refused")}, and the build read \"{read}\".");
         Change();
 
@@ -2081,23 +2097,6 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.False(File.Exists(Path.Combine(this.directory, "out", "Hello.O2.exe")));
     }
 
-    // Denies the current user creating files in the folder, by a rule its files do not inherit, and returns the action that removes the
-    // rule again (LC3 S1's row 3 and C-508 M1).
-    [SupportedOSPlatform("windows")]
-    private static Action DenyCreatingFiles(DirectoryInfo folder)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
-        var security = folder.GetAccessControl();
-        security.AddAccessRule(rule);
-        folder.SetAccessControl(security);
-        return () =>
-        {
-            security.RemoveAccessRule(rule);
-            folder.SetAccessControl(security);
-        };
-    }
-
     // The pair's IR asks LLVM to warn of every stack frame ("warn-stack-size"="0" in the functions' attribute group) and its manifest
     // takes the edited IR's hash, so Tatara's emit reports a Warning on the build's report after the staging and before the link, when
     // emit has returned and before the build writes the object (StagedHold's and Intermediates' hook).
@@ -2724,17 +2723,12 @@ public sealed class NativeToolchainTest : IDisposable
         return project;
     }
 
-    // A selected input in the test's directory, as resolution gives it: a .kimi file's implicit project, or a project file's project.
+    // A selected input in the test's directory, loaded as every command loads it (Project.Load): a .kimi file's implicit project, or a
+    // project file's project.
     private Project Load(string input)
     {
-        var path = Path.Combine(this.directory, input);
-        if (input.EndsWith(".kimi", StringComparison.OrdinalIgnoreCase))
-        {
-            return Project.CreateFromSource(new Kimigayo(this.console), path, new KimiOptions());
-        }
-
-        Assert.True(Project.TryCreate(new Kimigayo(this.console), null, path, out var project));
-        return project;
+        Assert.Null(Project.Load(new Kimigayo(this.console), null, Path.Combine(this.directory, input), CheckInputSource.Disk, null, out var project));
+        return project!;
     }
 
     private Project Create(string source = "::Kimi.Console.writeLine(\"Hello\")")

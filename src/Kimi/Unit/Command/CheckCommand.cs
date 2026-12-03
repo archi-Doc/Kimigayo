@@ -4,7 +4,7 @@ using SimpleCommandLine;
 
 namespace Kimi.Command;
 
-[SimpleCommand(CheckCommand.Name)]
+[SimpleCommand(CheckCommand.Name, IsCommandGroup = true)]
 public sealed class CheckCommand : ISimpleCommand
 {
     public const string Name = "check";
@@ -22,7 +22,7 @@ public sealed class CheckCommand : ISimpleCommand
 
     public async Task Execute(string[] arguments, CancellationToken cancellationToken)
     {
-        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, async (options, args) =>
+        Environment.ExitCode = await CommandExecution.Execute(this.kimigayo, Name, arguments, cancellationToken, async (options, args) =>
         {
             if (options.Format == "json")
             {

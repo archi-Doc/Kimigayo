@@ -257,7 +257,7 @@ public sealed partial class Binding
                 // comparison): the two are compared in the implementation's view, each in its form there (8.2.3); the parameter keeps
                 // its Type as bound and a record names the Types as written.
                 var (required, bound) = (this.ClassForm(pattern, scope, out _), actual is null ? null : this.ClassForm(actual, scope, out _));
-                var fits = ReferenceEquals(required, bound) || (bound is not null && SameExceptRawOrigins(required, bound) && this.IsSubtype(required, bound));
+                var fits = ReferenceEquals(required, bound) || (bound is not null && this.SameExceptRawOrigins(required, bound) && this.IsSubtype(required, bound));
                 valid &= fits;
                 if (actual is not null && !fits)
                 {
@@ -281,7 +281,7 @@ public sealed partial class Binding
             function.BoundSymbol!.Type = actualResult;
             var (requiredResult, boundResult) = (this.ClassForm(result, scope, out _), actualResult is null ? null : this.ClassForm(actualResult, scope, out _));
             var resultFits = ReferenceEquals(requiredResult, boundResult) ||
-                (boundResult is not null && SameExceptRawOrigins(requiredResult, boundResult) && this.IsSubtype(boundResult, requiredResult));
+                (boundResult is not null && this.SameExceptRawOrigins(requiredResult, boundResult) && this.IsSubtype(boundResult, requiredResult));
             if (actualResult is not null && !resultFits)
             {
                 incompatible ??= ImplementationOriginMismatch(function.ReturnType ?? function, definition, result, actualResult, "the result");
@@ -416,7 +416,7 @@ public sealed partial class Binding
     // SPEC 15.3.7, 23.1.2 (DECISIONS Q13 rule W; PLAN G739): an implementation's claim is proven from the original's environment, or
     // holds by an end that rests on a failed part of the original (HoldsResting), which gives no evidence against it.
     private bool ClaimHolds(BoundOrigin longer, BoundOrigin shorter, FunctionKoto function)
-        => this.ProvesOriginOutlives(longer, shorter, function) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
+        => this.ProvesOriginOutlives(longer, shorter, function, this.formingBody) || this.HoldsResting(longer, shorter, 0, new ProofLeaf(this, function, default));
 
     /// <summary>The `inheritedOriginTypes` family's one accessor (DECISIONS BU-220): a pass family, the inherited contract's Type whose
     /// Origins an omitted Origin at a syntax node takes (InheritOriginContract), kept in the node's module's NodeColumns at its SyntaxId;

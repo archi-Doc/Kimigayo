@@ -127,8 +127,8 @@ public sealed class TataraCommandTest : IDisposable
         Assert.Equal(1, code);
     }
 
-    // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on standard error and the line's exit code 1;
-    // the next line builds, and the session returns 1.
+    // A removed option fails its line alone (Tatara B6b4, design §5.2 row 3): its text on the session's console (standard error;
+    // R9-M25) before the line's exit code 1; the next line builds, and the session returns 1.
     [Fact]
     public async Task ARemovedOptionFailsItsLineAlone()
     {
@@ -142,13 +142,16 @@ public sealed class TataraCommandTest : IDisposable
             Assert.Equal(1, code);
             Assert.Equal(1, Count(text, "Exit code: 1"));
             Assert.Equal(1, Count(text, "Project: Lib (Lib.kimiproj)"));
+            const string removal = "--ToolchainRoot was removed: Kimi carries its toolchain.\n";
+            Assert.Equal(1, Count(text, removal));
+            Assert.True(text.IndexOf(removal, StringComparison.Ordinal) < text.IndexOf("Exit code: 1", StringComparison.Ordinal), text);
         }
         finally
         {
             Console.SetError(error);
         }
 
-        Assert.Equal("--ToolchainRoot was removed: Kimi carries its toolchain.", stderr.ToString().TrimEnd());
+        Assert.Equal(string.Empty, stderr.ToString());
     }
 
     // The Ctrl+C action (§2.4): the session replaces Program.CancelKey and restores it at its end; a press during a line cancels that
@@ -316,7 +319,7 @@ public sealed class TataraCommandTest : IDisposable
         try
         {
             Environment.ExitCode = 0;
-            var code = await CommandExecution.Execute(provider.GetRequiredService<Kimigayo>(), TataraCommand.Name, [], (_, _) => command.Run(input, cancellationToken));
+            var code = await CommandExecution.Execute(provider.GetRequiredService<Kimigayo>(), TataraCommand.Name, [], cancellationToken, (_, _) => command.Run(input, cancellationToken));
             Assert.Equal(0, Environment.ExitCode);
             return (code, console.Text);
         }

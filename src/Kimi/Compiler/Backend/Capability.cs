@@ -4,9 +4,8 @@
 // generate on windows-x64, IMPL 21.3.3's operation rows and the decided D2 rows of the R5 plan's PD27 list, each with its removal condition;
 // the capability check of COMPILER_ARCHITECTURE's closed vocabularies, which the instance collector reads, at the definition stage (A3b) and
 // per instance.
-// Rows: the instance gaps of a nested function called without its enclosing instance (until PLAN G149) or a Closure no instance closed
-// (a held instance with an Origin position until PLAN G300's per-use opening, a generic container's group static until P42; DECISIONS
-// R5-M157, BU-60), and of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67);
+// Rows: the instance gaps of a Closure no instance closed (a generic container's group static, until P42; DECISIONS R5-M157, BU-60)
+// and of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67);
 // the declaration row of a static whose storage P42 has not brought, a generic
 // container's included (DECISIONS R5-M82, superseding R5-M60's access row); the operation rows of IMPL
 // 21.3.3's 128-bit subset, division and remainder of i128 and u128 (a compound form builds as the same operation) and numeric conversions
@@ -23,14 +22,12 @@ namespace Kimi.Compiler.Backend;
 /// <summary>A row of the capability table: a form or instance the backend does not generate (IMPL 21.3.3).</summary>
 internal enum CapabilityGap : byte
 {
-    // A function nested in a body (a block of a generic function, a function nested in one, a method or a specialization of a generic
-    // container, or one level into a function with a length slot, whose declaring Type holds no length, PLAN G149-w) called by a
-    // substitution that does not carry the enclosing instance, so no key holds the enclosing arguments (SPEC 8.13.3; DECISIONS R5-M40,
-    // R5-M43), a function declared in a Field initializer or a getter included; and a Closure that no instance
-    // closed, so its body is requested in its own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a Field or static
-    // initializer whose held instance has an Origin position (TyCtxt.NestedInstance), until PLAN G300's per-use opening, and one in a
-    // generic container's group static, whose group has no instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage.
-    [Transitional("R7", Reason = "G149: a call's enclosing-instance chain (PD27, R5-M146); G300: Origin-carrying owners opened per use; P42: group statics.")]
+    // A definition generic in its context whose substitution does not carry the enclosing instance, so no key holds the enclosing
+    // arguments (SPEC 8.13.3; DECISIONS R5-M40, R5-M43, R7-M153): a Closure that no instance closed, so its body is requested in its
+    // own identity (TyCtxt.SubstOfClosure; DECISIONS R5-M157, BU-60): one in a generic container's group static, whose group has no
+    // instance (R5-M82's static-storage row, X33 (a)), until P42 keys that storage. P7a's chain and the held row carry every other
+    // form (R7-M153, R7-M191; R5-M157's R7-P7d amendment).
+    [Transitional("P42", Reason = "P42: group statics.")]
     EnclosingInstance,
 
     // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive

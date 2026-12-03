@@ -130,7 +130,7 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName[ArithmeticContractSyntax.Method(id)][0];
-        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, requirement.Symbol, scope);
+        plan.Call = this.BindSelectedRequirement(binary, plan.Call, [binary.Left, binary.Right], self, requirement.Contract, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         // A compound assignment's route gives its result; BindBinary completes the assignment at its destination (CompleteRoutedUpdate).
         result = plan.Active ? plan.Call.BoundType : null;
@@ -183,7 +183,7 @@ public sealed partial class Binding
         }
 
         var requirement = selected.Contract!.MembersByName["negated"][0];
-        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, scope);
+        plan.Call = this.BindSelectedRequirement(unary, plan.Call, [unary.Operand], self, requirement.Contract, requirement.Symbol, null, scope);
         plan.Active = this.CallOf(plan.Call) is not null;
         result = Complete(unary, plan.Active ? plan.Call.BoundType : null);
         return true;
@@ -193,29 +193,31 @@ public sealed partial class Binding
     {
         plan.Candidates.Clear();
         plan.Sources.Clear();
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current.Constraints is not { } environment)
-            {
-                continue;
-            }
 
-            foreach (var fact in environment.Facts)
+        // SPEC 8.3.2, 13.3.4: the applicable conformances the premises supply for the provider are the available non-Alias Contract rows of
+        // Enumerate's rows (PremiseRows, the candidate readers' read; RequirementMember's). A refined Contract's ancestor is a row of its own,
+        // at Self = the row's prefix (ContractSupply).
+        var start = this.premiseRows.Count;
+        this.PremiseRows(self, scope, this.premiseRows);
+        for (var i = start; i < this.premiseRows.Count; i++)
+        {
+            if (this.premiseRows[i] is { Alias: false, Available: true, Symbol: { } contract } row)
             {
-                if (fact.Kind == ConstraintKind.Contract && AssociatedIdentityMatches(fact.Subject, self) && fact.Contract is { } contract && this.AvailableConstraintFact(environment, fact, out _))
-                {
-                    Add(this.AppliedAssociatedContract(fact, self), this.PremiseUse(fact, current));
-                }
+                Candidate(contract, this.PremiseUse(row, scope));
             }
         }
 
+        this.premiseRows.RemoveRange(start, this.premiseRows.Count - start);
+
+        // SPEC 8.6, 8.4.3: the provider's declared conformances, each identity at the provider (ConformanceInstance); a refined Contract's
+        // ancestor is an identity of its own (registered with its refinement), so it is read here as every other.
         if (self.Symbol is { } owner && this.ConformancesOf(owner) is { } identities)
         {
             for (var i = 0; i < identities.Count; i++)
             {
-                if (identities[i].Contract.Type is { } reference && this.StoredType(reference, self) is { } bound)
+                if (identities[i].Contract.Type is { } reference && this.ConformanceInstance(reference, self) is { } bound)
                 {
-                    Add(this.BoundContractReference(bound), identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration);
+                    Candidate(this.BoundContractReference(bound), identities[i].DirectClause ?? (Koto)this.impls.PathsOf(identities[i])[0].Declaration);
                 }
             }
         }
@@ -258,24 +260,12 @@ public sealed partial class Binding
 
         return selected;
 
-        void Add(BindingSymbol reference, Koto source)
+        void Candidate(BindingSymbol reference, Koto source)
         {
             if (ArithmeticContractSyntax.Identity(reference) == id && !plan.Candidates.Contains(reference))
             {
                 plan.Candidates.Add(reference);
                 plan.Sources.Add(source);
-            }
-
-            if (reference.Contract is { } shape)
-            {
-                for (var i = 0; i < shape.Ancestors.Count; i++)
-                {
-                    if (ArithmeticContractSyntax.Identity(shape.Ancestors[i]) == id && !plan.Candidates.Contains(shape.Ancestors[i]))
-                    {
-                        plan.Candidates.Add(shape.Ancestors[i]);
-                        plan.Sources.Add(source);
-                    }
-                }
             }
         }
     }

@@ -25,11 +25,14 @@ namespace Kimi.Compiler;
 // - Invariants: a header is its declaration's, never the body that demands it (BindHeader binds it outside any body). FnSig copies
 //   nothing: a function's parameter Types are its parameter symbols' (BindFunctionHeader's: the Types BindType published on its
 //   parameters, BindType's partial value while a pending associated Type keeps the header open), its result the symbol's Type (likewise),
-//   its receiver index the declaration's `self` parameter (Binding.Indexing); an accessor's are its BoundAccessor's (BindPropertyHeader).
+//   its receiver index the declaration's `self` parameter (Binding.Indexing); an accessor's are its BoundAccessor's (BindPropertyHeader);
+//   a Case construction's are its Case's payload Types (BoundEnumCase.Payload).
 // - Prohibitions: no call is selected and no overload ranked here; ValidateSignatures only fails declarations; no signature
 //   comparison reads a function's parameter Types, receiver index, result or generic count other than through FnSig; SignatureHash
 //   reads nothing SignatureEquals does not compare, and both classify a Type's kind only by SignaturePartsCompared and
-//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes.
+//   SignatureSymbolBySlot, so two functions of one Signature never have different hashes. A value call's FnSig (its callee's
+//   Function Type) is read only as FunctionType: its other members, Parameter included, read a function's or an accessor's header
+//   or a Case's payloads.
 public sealed partial class Binding
 {
     // SPEC 9.1: the member group being checked, its functions in chain order, each with its SignatureHash (null: an unbound parameter Type)
@@ -392,16 +395,27 @@ public sealed partial class Binding
 
     // A callable's declared signature (SPEC 9.1, 8.6.3): a view over a function's or an accessor's published header (no temporary
     // FunctionKoto or copied parameter lists). An accessor has no generic parameter and two inputs, its receiver and its value input.
+    // A value call's row holds its callee's Function Type (SPEC 7.7, 8.10), read only as FunctionType: the value form's steps read
+    // the Type whole (DECISIONS R7-M132), and no shared step reads a value row's view. A Case construction's signature is its Case's
+    // payload Types in order, with the enum's slots and Origins and no receiver (SPEC 6.5.2, 10.8.1).
     private readonly struct FnSig
     {
         private readonly FunctionKoto? function;
         private readonly BoundAccessor? accessor;
+        private readonly BoundType? functionType;
+        private readonly BoundEnumCase? enumCase;
 
         internal FnSig(FunctionKoto function) => this.function = function;
 
         internal FnSig(BoundAccessor accessor) => this.accessor = accessor;
 
-        internal Koto Binder => (Koto?)this.function ?? this.accessor!.Binder;
+        internal FnSig(BoundType functionType) => this.functionType = functionType;
+
+        internal FnSig(BoundEnumCase enumCase) => this.enumCase = enumCase;
+
+        internal BoundType? FunctionType => this.functionType;
+
+        internal Koto Binder => (Koto?)this.function ?? (Koto?)this.accessor?.Binder ?? this.enumCase!.Owner.Declaration;
 
         // The function or the accessor viewed, for the signature's parts as written (WrittenSignaturePart).
         internal FunctionKoto? Function => this.function;
@@ -410,17 +424,25 @@ public sealed partial class Binding
 
         internal int GenericCount => this.function?.GenericArguments.Count ?? 0;
 
-        internal int OriginCount => this.function?.Origins.Count ?? this.accessor?.Declaration?.Origins.Count ?? 0;
+        internal int OriginCount => this.enumCase is not null ? CallOriginCount(this.Binder) : this.function?.Origins.Count ?? this.accessor?.Declaration?.Origins.Count ?? 0;
 
-        internal int InputCount => this.function?.Parameters.Count ?? 2;
+        internal int InputCount => this.enumCase?.Payload.Length ?? this.function?.Parameters.Count ?? 2;
 
-        internal int ReceiverIndex => this.function is { } f ? f.BoundSymbol!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
+        internal int ReceiverIndex => this.enumCase is not null ? -1 : this.function is { } f ? f.BoundSymbol!.ReceiverIndex : this.accessor!.Receiver is null ? -1 : 0;
 
         internal BoundType? Result => this.function is { } f ? f.BoundSymbol?.Type : this.accessor!.Result;
+
+        // SPEC 6.5.2, 9.7: a construction's result is its owner's Type over all its slots (a constructor's, a Case's).
+        internal bool ResultHoldsEverySlot => this.function is { IsConstructor: true } || this.enumCase is not null;
 
         // A function's input is its parameter symbol's Type (BindFunctionHeader's): the Type published on the parameter, or while a pending
         // associated Type keeps the header open its partial value, as Result reads the symbol's (R7-C4 design R4: a run reads the header
         // bound before its request).
-        internal BoundType? Input(int index) => this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+        internal BoundType? Input(int index) => this.enumCase is { } c ? c.Payload[index].BoundType : this.function is { } f ? DeclaredSymbols.Parameter(f, index).Type : index == 0 ? this.accessor!.Receiver : this.accessor!.Input;
+
+        // SPEC 11.3: the input a call's parameter `index` binds, in the executed function's order (CallPlan's mapping, an operation's
+        // ParameterIndex; FunctionKoto(BoundAccessor)): a function's or a Case's Input; an accessor's receiver, then its value input,
+        // a static accessor having no receiver. Input keeps the signature's two positions (SPEC 9.1, the Origin inputs).
+        internal BoundType? Parameter(int index) => this.accessor is { Receiver: null } ? this.Input(index + 1) : this.Input(index);
     }
 }

@@ -254,10 +254,13 @@ public static partial class Parser
                     return ParseType(ref reader, TypeContext.Type);
                 }
 
+                // A grouped requirement is a delimiter region of its own, as a grouped expression is (SPEC F.4.4).
+                var region = reader.EnterRegion();
                 var openRange = reader.CurrentTokenRange;
                 reader.Advance();
                 var operand = ParseCondition(ref reader);
                 reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
+                reader.RestoreRegion(region);
                 return new ParenthesizedKoto(ref reader, SourceSpan.FromBounds(openRange.Start, Math.Max(operand.Span.End, closeRange.End)), operand);
             }
 
@@ -423,7 +426,7 @@ public static partial class Parser
             // PathQualifier heads (F.5): Unit, a Tuple, a FixedArray `[N of T]`, and a BoundContainerQualifier the expression parser reads
             // as a Type. `(FunctionType)` has no expression node: its group fails as an expression and stays one (a named limit).
             UnitLiteralKoto or TupleLiteralKoto or ArrayLiteralKoto { FillLength: not null } or ParenthesizedTypeKoto or TupleTypeKoto => true,
-            GenericsKoto { Identifier: { } head } => IsTypeQualifier(head),
+            GenericsKoto { Identifier: var head } => IsTypeQualifier(head),
             MemberAccessKoto { Right: IdentifierNameKoto or ParenthesizedTypeKoto } member => IsTypeQualifier(member.Left),
             _ => false,
         };

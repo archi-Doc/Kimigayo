@@ -306,8 +306,11 @@ func firstIndex<T, F>(values: Slice<T>, matching: ref/F) -> Option<isize>
   on `raw/u8`; convert to the element pointer with `@raw/T` only where elements are accessed
   ([SPEC §5](spec/05-raw-pointers-and-unsafe-memory.md)).
 - `[Kimi]` Declare a function `unsafe`, including a `#LibraryImport`, only when its callers carry obligations
-  that its signature cannot express, and state each one under `- safety:`. A foreign function whose access
-  the signature states, such as a borrow of a C-exchangeable referent, is a safe declaration
+  that its signature cannot express, and state each one under `- safety:`. A safe function or constructor in
+  an access domain `D` states under `- safety:` each precondition that the code of `D` answers for
+  ([SPEC §5.2.1](spec/05-raw-pointers-and-unsafe-memory.md#521-access-conditions), Unsafe bodies keep their
+  contracts). A foreign function whose access the signature states, such as a borrow of a C-exchangeable
+  referent, is a safe declaration
   ([SPEC §22.6](spec/22-core-execution-and-foreign-functions.md#226-foreign-function-imports)).
 - `[Kimi]` Enclose only the operations that need an unsafe context in an `unsafe` block, and lend the result
   of a raw Place access to safe code as a borrow with a declared Origin.
@@ -380,7 +383,7 @@ func firstIndex<T, F>(values: Slice<T>, matching: ref/F) -> Option<isize>
 | `- name:` | A parameter's meaning is not obvious; replace `name` with its actual name |
 | `- return:` | The result needs explanation, including retained dependencies |
 | `- abort:` | The operation has a function-specific Abort condition |
-| `- safety:` | An unsafe declaration imposes caller obligations |
+| `- safety:` | An unsafe declaration imposes caller obligations, or a safe function or constructor in an access domain `D` has a precondition that the code of `D` answers for |
 | `# example` with a fenced `kimi` block | A usage example clarifies the API |
 
 `[Kimi]` Explain ownership, effects, copying, allocation and nonconstant complexity where relevant.

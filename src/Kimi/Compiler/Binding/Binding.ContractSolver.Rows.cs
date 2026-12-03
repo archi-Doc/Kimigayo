@@ -84,12 +84,16 @@ public sealed partial class Binding
     // the keepers' rows (PremiseRefines and FirstRows, KeepRows) and a closure's filing (CloseRoot, FileClosure's serial).
     private bool WalkComplete => this.enumerateCompletion == Completion.Complete;
 
-    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`.
-    private static bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract)
+    // SPEC 8.3.2's refinement row over Enumerate's rows: an available one is a refinement of `contract`. A row's Contract reference and
+    // `contract`'s are one Contract where the request's classes make their Types one Type (SPEC 8.2.3, 8.3.1: `Two<T.A, T.B>` is
+    // `Two<T.A, T.A>` under `T.A is T.B`), by the identity judge as FormAliases asks it (IdentityClasses.Same): the request is J1's form
+    // and a row is as its supply writes it (ContractTypeCore: no identity step), so they meet in the classes, never by reference (R7-C2c3 P4).
+    private static bool RowsRefine(List<PremiseRow>? rows, BindingSymbol contract, IdentityClasses? classes)
     {
         for (var i = 0; rows is not null && i < rows.Count; i++)
         {
-            if (rows[i] is { Available: true, Symbol: { } row } && IsRefinement(row, contract))
+            if (rows[i] is { Available: true, Symbol: { } row } && (IsRefinement(row, contract) ||
+                (classes is not null && IsBoundContractReference(row) && IsBoundContractReference(contract) && classes.Same(row.Type!, contract.Type!))))
             {
                 return true;
             }
@@ -144,14 +148,14 @@ public sealed partial class Binding
             entry.Rows.TryGetValue(subject, out var kept) && (ReferenceEquals(key, subject) || entry.Rows.TryGetValue(key, out keyed)))
         {
             this.ScopeReads.Limit ??= kept.Limit ?? keyed.Limit; // W6: the limit the kept rows' walk wrote (Not replayed)
-            return RowsRefine(kept.Rows, contract) || RowsRefine(keyed.Rows, contract);
+            return RowsRefine(kept.Rows, contract, classes) || RowsRefine(keyed.Rows, contract, classes);
         }
 
         var (index, prepared, enclosing) = this.EnterRows(subject, view, serial, classes, final);
         try
         {
-            var (rows, keyRows, limit) = this.EnumerateClosed(subject, key, view, index);
-            var refines = RowsRefine(rows, contract) || RowsRefine(keyRows, contract);
+            var (rows, keyRows, limit) = this.EnumerateClosed(subject, key, view, index, this.enumerateMates.Count);
+            var refines = RowsRefine(rows, contract, classes) || RowsRefine(keyRows, contract, classes);
             if (!refines && this.enumerateDepth == 1)
             {
                 this.ReadIdentityLimit(null, scope, classes);
@@ -277,7 +281,10 @@ public sealed partial class Binding
     // a round's root is its own key in the round's table, ExtendRound re-roots otherwise), when Complete (KeepRows' rule), is kept with
     // a Kept entry as the root's whole walk: it started with no identity row, so the rows it recorded are the root's exactly, and its
     // first proof limit is kept with them (W6, CC-66's form: the root's alone, never a nested link's, recorded against its walk's
-    // earlier rows). A later walk over the entry replays it at its memo miss on the root (Enumerate; G1406-43 (3)).
+    // earlier rows). A later walk over the entry replays it at its memo miss on the root (Enumerate; G1406-43 (3)). The whole walk
+    // includes row (5)'s walks of the root's Dec members (R7-C2c3 β), and a replay records nothing the replaying root's own walk would
+    // not: every link a root R2's walk reaches (a chain link, a mate, a Dec member or a subject of one) has its class in Dec(R2), so for
+    // such a link R1, Dec(R1) is contained in Dec(R2) over the same T(G).
     // Returns the closure.
     private int CloseRoot(BindingScope scope, int serial, BoundType root)
     {
@@ -293,6 +300,7 @@ public sealed partial class Binding
             BoundType key;
             Completion completion;
             int kept; // the serial the closure is kept for, -1: not kept (FileClosure)
+            IdentityClasses? goals = null; // T(G), the first round's table: Dec's domain (β (B), the goal's own Types; FileClosure's too)
             try
             {
                 this.extendRoots.Add(root);
@@ -300,7 +308,10 @@ public sealed partial class Binding
                 while (this.ExtendRound(ref closure, scope, serial, view, grounds, own) is { } round)
                 {
                     var at = this.extendRoots[0];
-                    var (rows, _, limit) = this.EnumerateClosed(at, this.ClassKey(at, round.Table), view, round.Entry);
+                    var deciding = this.enumerateMates.Count;
+                    goals ??= round.Table;
+                    goals.DecidingProjections(at, this.enumerateMates); // row (5) for the root: Dec(at) in T(G) (β (B))
+                    var (rows, _, limit) = this.EnumerateClosed(at, this.ClassKey(at, round.Table), view, round.Entry, deciding);
                     if (ReferenceEquals(round.Entry, grounds) && grounds.Kept && this.WalkComplete && rows is { } walked)
                     {
                         grounds.KeepWalk(at, walked, limit, this.enumerateIdentities); // e2-7 (ii): the root's whole walk over T(G)
@@ -313,7 +324,7 @@ public sealed partial class Binding
                 // Rooted 0: no re-rooting, so the key is the root.
                 if (closure.Rooted == 0 || this.identityRoots.ContainsKey((scope, key)))
                 {
-                    return this.FileClosure(scope, root, key, closure.Spent, kept, completion);
+                    return this.FileClosure(scope, root, key, closure.Spent, kept, completion, goals);
                 }
             }
             finally
@@ -323,7 +334,7 @@ public sealed partial class Binding
             }
 
             this.CloseRoot(scope, serial, key); // 5e': an unfiled key's own closure, with its own budget: a function of (key, G)
-            return this.FileClosure(scope, root, key, closure.Spent, kept, completion);
+            return this.FileClosure(scope, root, key, closure.Spent, kept, completion, goals);
         }
         finally
         {
@@ -398,8 +409,12 @@ public sealed partial class Binding
     }
 
     // PLAN G881b (SPEC 8.2.3 Cycles, 8.3.3): the rows of a request's subject and of its class key as the walk's least fixpoint, the
-    // requests' one entry to the walk. A round walks the subject and its key, then each mate row (5) deferred (its chain held an
-    // open link: a cycle), from the top, where no link is open; a deferred mate's walk may defer others and records no identity row.
+    // requests' one entry to the walk. A round walks the subject and its key, then the members of `enumerateMates` from `deciding`
+    // (row (5) for a closure's root, R7-C2c3 β: the projection members of Dec(root), CloseRoot's range; none for any other request,
+    // which passes the stack's top), then each mate row (5) deferred (its chain held an open link: a cycle), from the top, where no
+    // link is open. A Dec member's walk adds no row to the subject's or any link's, only the identity rows its own links record
+    // (RecordLinkIdentities), and, like any walk, it may defer a cyclic mate, which the deferred walks below then take in the same
+    // round. A deferred mate's walk may defer others and records no identity row.
     // A round that deferred a mate is walked again, its links' rows the seed a deferred mate supplies, until no link closes with
     // rows that are not its own last round's (the per-link stop test: Enumerate compares each link with its own seed). A round
     // that deferred none is exact, so a request through no cycle walks once. Each round visits the same links in the same order and
@@ -407,15 +422,21 @@ public sealed partial class Binding
     // fixpoint of the links' equations: its rows are a function of (link, view) and are kept as a single walk's (KeepRows). Bound:
     // the (link, row) pairs of the request plus one. Also returns the walk's own first proof limit (W6, SetAsideLimit; the class
     // header's Not replayed), which KeepRows keeps with the rows.
-    private (List<PremiseRow>? Rows, List<PremiseRow>? KeyRows, ICheckCause? Limit) EnumerateClosed(BoundType subject, BoundType key, EvidenceView view, ViewIndex index)
+    private (List<PremiseRow>? Rows, List<PremiseRow>? KeyRows, ICheckCause? Limit) EnumerateClosed(BoundType subject, BoundType key, EvidenceView view, ViewIndex index, int deciding)
     {
         var outer = this.SetAsideLimit();
+        var decided = this.enumerateMates.Count; // a nested walk's mates are above it and gone when it returns
         while (true)
         {
             this.enumerateMoved = false;
             this.enumerateDeferred.Clear();
             var rows = this.Enumerate(subject, view, index);
             var keyRows = ReferenceEquals(key, subject) ? null : this.Enumerate(key, view, index);
+            for (var m = deciding; m < decided; m++)
+            {
+                this.IdentityMateWork++;
+                this.Enumerate(this.enumerateMates[m], view, index);
+            }
 
             // A deferred mate's walk keeps the identity rows it records (R1.1's cycle stop bounds them; R1.4 C5).
             for (var d = 0; d < this.enumerateDeferred.Count; d++)
@@ -427,6 +448,7 @@ public sealed partial class Binding
             if (this.enumerateDeferred.Count == 0 || !this.enumerateMoved)
             {
                 this.enumerateSeed.Clear();
+                this.enumerateMates.RemoveRange(deciding, decided - deciding);
                 return (rows, keyRows, this.TakeOwnLimit(outer));
             }
 
@@ -494,7 +516,7 @@ public sealed partial class Binding
         var (index, prepared, enclosing) = this.EnterRows(subject, view, serial, classes, final);
         try
         {
-            var (rows, keyRows, limit) = this.EnumerateClosed(subject, key, view, index);
+            var (rows, keyRows, limit) = this.EnumerateClosed(subject, key, view, index, this.enumerateMates.Count);
             if (keep && prepared && this.WalkComplete)
             {
                 this.KeepRows(index, view, serial, subject, key, limit);

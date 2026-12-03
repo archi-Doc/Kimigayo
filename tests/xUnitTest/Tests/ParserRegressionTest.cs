@@ -657,7 +657,7 @@ public class ParserRegressionTest
         Assert.Equal("call(value,)", Source.AsSpan(invocation.Span.Start, invocation.Span.Length).ToString());
         Assert.Same(field, field.NameKoto.Parent);
         Assert.Same(field, invocation.Parent);
-        Assert.Same(invocation, invocation.Method.Parent);
+        Assert.Same(invocation, invocation.Method!.Parent);
         Assert.Same(invocation, invocation.Arguments[0].Parent);
     }
 
@@ -774,7 +774,7 @@ public class ParserRegressionTest
         var attribute = Assert.IsType<AttributeKoto>(function.AttributeChain);
         var invocation = Assert.IsType<InvocationKoto>(attribute.Operand);
         Assert.Same(attribute, invocation.Parent);
-        Assert.Same(invocation, invocation.Method.Parent);
+        Assert.Same(invocation, invocation.Method!.Parent);
     }
 
     [Fact]
@@ -787,7 +787,7 @@ public class ParserRegressionTest
 
         Assert.Empty(TestDiagnostics.Of(kotonoha));
         var field = Assert.IsType<FieldKoto>(GetChildren(kotonoha.RootKoto).Single());
-        Assert.Equal(CompileTimeConditionResult.False, CompileTimeConditionEvaluator.Evaluate(compilation, field.InitializerKoto!));
+        Assert.Equal(CompileTimeConditionResult.False, CompileTimeConditionEvaluator.Evaluate(compilation, field.InitializerKoto!, out _));
     }
 
     [Fact]

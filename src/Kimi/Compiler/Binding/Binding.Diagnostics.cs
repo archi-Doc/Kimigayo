@@ -46,8 +46,8 @@ public sealed partial class Binding
     internal static string TransferDestination(Koto place)
         => Destination(place) switch
         {
-            InvocationKoto call when ReferenceEquals(KotoHelper.UnwrapParentheses(call.Method), KotoHelper.UnwrapParentheses(place)) => "its call",
-            InvocationKoto call => call.Method is MemberAccessKoto member ? member.Right.ToString() : call.Method.ToString(),
+            InvocationKoto { Method: { } method } when ReferenceEquals(KotoHelper.UnwrapParentheses(method), KotoHelper.UnwrapParentheses(place)) => "its call",
+            InvocationKoto { Method: { } method } => method is MemberAccessKoto member ? member.Right.ToString() : method.ToString(), // A pinned call names none.
             VariableKoto variable => $"the binding {variable.NameKoto.IdentifierName}",
             ReturnKoto => "the result",
             ArrayLiteralKoto or TupleLiteralKoto or DictionaryLiteralKoto => "the element",
@@ -285,6 +285,7 @@ public sealed partial class Binding
     // container that declares it: that declaration (Related) and its declared and written counts (Count, in that order).
     private BoundType? RecordArity(Koto node, BindingSymbol declaration, int declared, int written)
     {
+        this.ReadForFailure(node, declaration.Declaration); // The count read the declaration: one SyntaxNesting emptied rests it.
         var subject = SourceRef.Of(node);
         return this.Record(
             node,
@@ -452,6 +453,25 @@ public sealed partial class Binding
         }
 
         return this.RecordNumbered(node, failure, [new(ProblemFactKind.Related, this.FactSite(target), 0)]);
+    }
+
+    // SPEC 5.7 J4: the one recorder of an exclusive borrow at a borrow-final site (an explicit borrow's conversion, its case row, a selected
+    // input's implicit Borrow, a `uniq` match binding): PlaceAuthority's verdict over the borrowed Place's stored part (OwningLayerBorrow),
+    // recorded beside `at` (RecordBeside), which stays Resolved, with the Place (`Related` role 0, "place") and what holds the layer (role 1,
+    // "layer": the stored Field's name, or the Case of a payload position, which has no Field).
+    private void RecordOwningLayerBorrow(BoundType? stored, Koto place, Koto? layer, Koto at)
+    {
+        if (this.OwningLayerBorrow(stored) is { } denial)
+        {
+            this.RecordBeside(at, denial, [new(ProblemFactKind.Related, this.FactSite(place), 0), new(ProblemFactKind.Related, this.FactSite(layer!), 1)]);
+        }
+    }
+
+    // An expression Place's: its stored part in its stored Field (PathOrigin).
+    private void RecordOwningLayerBorrow(Koto place, Koto at)
+    {
+        var path = this.PathOrigin(place);
+        this.RecordOwningLayerBorrow(path.Stored, place, path.Field?.Accessor, at);
     }
 
     // The one recorder of a bare Place that needs its acquisition spelled (TransferRequired or ExclusiveBorrowRequired; SPEC 15.1.5),
@@ -656,7 +676,7 @@ public sealed partial class Binding
         this.duplicateOrder.Clear();
         this.specificationLinks?.Clear();
         this.derivedUses?.Clear();
-        this.prerequisiteStore.Clear();
+        this.restStore.Clear();
         this.derivedIssues.Clear();
         this.consulted.Clear();
         this.consultationStart = -1;
@@ -669,11 +689,11 @@ public sealed partial class Binding
     // limit, not a missing Name (DIAGNOSTICS.md rule 3): a Property requirement whose combined identities or access path are not yet
     // supported. A declaration this implementation does not support is written `#Unsupported` and never missed (UnsupportedUses).
     private BindingFailure MissingFailure(Koto name, BindingFailure missing)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
+        => this.requirementGroups.TryGetValue(name, out var group) && group.PropertyRequirement ? BindingFailure.Unsupported : missing;
 
     // The premise rows' reading of a requirement member's miss (RequirementGroup.Read), which the miss's record reads.
     private IdentityClasses? RequirementRead(Koto name)
-        => name is MemberAccessKoto member && this.requirementGroups.TryGetValue(member, out var group) ? group.Read : null;
+        => this.requirementGroups.TryGetValue(name, out var group) ? group.Read : null;
 
     // A Name that no lookup selects, at a Type position (MissingType) or as a value member (MissingName): an inaccessible qualifier
     // explains the miss, a Limited reading of the search's rows (`read`: a requirement's or an associated Type's) is the limit's
@@ -689,7 +709,7 @@ public sealed partial class Binding
     {
         if (syntax is GenericsKoto generic)
         {
-            return this.ReportUnavailableQualifier(generic.Identifier!, scope);
+            return this.ReportUnavailableQualifier(generic.Identifier, scope);
         }
 
         if (syntax is not MemberAccessKoto member)
@@ -754,7 +774,7 @@ public sealed partial class Binding
 
         // SPEC 23.1.1, 23.1.2 (rule W; R7-C3 b, F's ruling 5): a cause whose failure rests on a part that is missing information (a
         // conformance on its unsupported specification, RestOnSpecification) carries that part's record, which this record then rests on.
-        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.partPrerequisites.TryGetValue(diagnosticCause, out var part) &&
+        if (!IsMissingInformation(diagnosticCause) && diagnosticCause is not null && this.FirstRest(diagnosticCause) is { } part &&
             IsMissingInformation(part))
         {
             diagnosticCause = part;
@@ -767,7 +787,8 @@ public sealed partial class Binding
 
         // SPEC 8.3, 23.1.2: an invalid Constraint, with the part its check named as the cause it rests on (a Cause fact, Value -1: a Binding
         // cause at the site, never shown); a cause whose own record is missing information makes this record derived from that one
-        // (ReportConstraint). Later validators still see an invalid node. The guard above leaves RecordConstraint's read always passing.
+        // (CollectProblem, MissingInformationCause). Later validators still see an invalid node. The guard above leaves RecordConstraint's
+        // read always passing.
         this.RecordConstraint(use, ConstraintProof.Error, diagnosticCause is null ? [] : [new(ProblemFactKind.Cause, this.FactSite(diagnosticCause), -1)]);
     }
 
@@ -778,20 +799,18 @@ public sealed partial class Binding
         return problem >= 0 && this.FactOf(problem, ProblemFactKind.Cause) is { } cause ? this.compilation.SyntaxOf(cause.Site) : null;
     }
 
-    // The adapter's InvalidConstraint row (F's C2 ruling 306): derived from a cause that is missing information, else direct; a
-    // declaration's premise error relates the premises that linked it (SPEC 8.2.3), read from their published Failed state
-    // (FailedPremiseClauses), never proved again.
-    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition, Koto? cause)
-    {
-        if (cause is not null && IsMissingInformation(cause))
-        {
-            node.ReportDerivedIn(store, requirement, [cause.KeyIn(this.compilation.StoreOf(cause), DiagnosticRequirement.Binding(cause.BindingFailure))]);
-        }
-        else
-        {
-            node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
-        }
-    }
+    // R7-M62 (F's C2 ruling 306): an Error outcome's record whose one fact names its cause (FailConstraint's record, a requirement's named
+    // part, Constraints.Requirements) is derived from that cause when the cause's own record is missing information: that cause; null for
+    // any other problem. CollectProblem tests it after IsDerived, and ReportDerived keys such a record by it.
+    private Koto? MissingInformationCause(in BindingIssue issue)
+        => issue.Failure == BindingFailure.InvalidConstraint && issue.Problem >= 0 && this.report.Facts(issue.Problem) is [{ Kind: ProblemFactKind.Cause } named] &&
+            this.compilation.SyntaxOf(named.Site) is { } cause && IsMissingInformation(cause) ? cause : null;
+
+    // The adapter's InvalidConstraint row (F's C2 ruling 306), a direct record (a missing-information cause's derived record is
+    // ReportDerived's, MissingInformationCause): a declaration's premise error relates the premises that linked it (SPEC 8.2.3), read
+    // from their published Failed state (FailedPremiseClauses), never proved again.
+    private void ReportConstraint(Koto node, DiagnosticCollection? store, DiagnosticRequirement requirement, DiagnosticCode code, ushort condition)
+        => node.ReportIn(store, requirement, code, condition: condition, related: this.FailedPremiseClauses(node)?.ToArray());
 
     private Koto? ConformanceDiagnosticCause(Koto owner)
         => owner is StructKoto or EnumKoto && this.RecordedFailure(owner) == BindingFailure.InvalidConstraint ? this.ConstraintCause(owner) : null;

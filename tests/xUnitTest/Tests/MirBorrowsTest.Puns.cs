@@ -155,6 +155,16 @@ public sealed partial class MirBorrowsTest
             punPast(p@raw, heap()@usize)
             stash(q, spare)
             kk = 2
+        func pastPunBodyBad()
+            var kk: u8 = 1
+            let r = kk@uniq
+            var spare: raw/u8 = r@follow@raw
+            var other: raw/u8 = null
+            var q: raw/(raw/u8) = other@raw
+            var p = q@raw@raw/usize
+            punPast(p@raw, heap()@usize)
+            unsafe => *q = spare
+            kk = 2
         func arrayMidBad()
             var kk: u8 = 1
             let r = kk@uniq
@@ -3085,12 +3095,10 @@ public sealed partial class MirBorrowsTest
     // (5.2.1 Retained dependencies), and stores spare where that pointer points, other's holder, in either layout. Whether other is
     // live at kk = 2 then rests on the write, so the check is a located Unsupported_Kd (closureMixedRests; closurePtrBad, whose only
     // part every layout puts the write on, is limit (a)'s); where other is used later, the conflict holds in either layout
-    // (closureMixedLiveBad) (PLAN G775), and so where the call reaches the written holder through a fresh Loan without Φ_M, a decided
-    // entry, at whose tier its own pointer's write lands (borrowedTupleRests; DECISIONS R4-M252). Without the write the call is invalid as well (closureMixedNoWriteOk,
-    // selfStoreNoWriteOk; A5 value redesign U3c): the `let` capture q's layer is one the Closure states in its own Fields (SPEC 5.7 Calls,
-    // the owner's O-254 Q1 D), so through it the call may store what a raw layer it writes retains; `other`, which it writes, is a raw
-    // layer without an Origin, so the call may write its own pointer there and store spare, or keep other's address, in storage the body
-    // does not own (15.6.4's composition). The same holds
+    // (closureMixedLiveBad) (PLAN G775). Where the call reaches the written holder through a fresh Loan without Φ_M (borrowedTupleRests),
+    // S2-h3 removes the call's own-pointer write, and the rested pun entry leaves the located Unsupported_Kd until A4 (V, FIRST A2).
+    // Without the write the call is valid (closureMixedNoWriteOk, selfStoreNoWriteOk): `other`, a raw layer without an Origin the call
+    // writes, retains nothing stored through it (S2-h2/h3; V, FIRST A2). The same holds
     // for a location's own store into a holder used after it only through such a write: storing into other a pointer carrying a Loan of
     // other and writing other is valid in every layout (5.2.1: a self-link; 5.5), at most the limit, never a Language error
     // (selfStoreRests); with other's address in storage the body does not own it conflicts (selfStoreEscBad). A decided route stays
@@ -3106,26 +3114,28 @@ public sealed partial class MirBorrowsTest
     // that value is taken once per tier (selfStoreLiveBad; tookPerTierBad and tookPerTierSwapBad, the same records in both orders, their
     // second record at `var p` resting on E's content).
     [Theory]
-    [InlineData("storePunBad", "storePunBad: kk = 2")]
-    [InlineData("readPunBad", "readPunBad: kk = 2")]
-    [InlineData("retainedPunBad", "retainedPunBad: kk = 2")]
-    [InlineData("callPunBad", "callPunBad: kk = 2")]
-    [InlineData("pastPunBad", "pastPunBad: kk = 2")]
-    [InlineData("arrayMidBad", "arrayMidBad: kk = 2 Unsupported_Kd")]
-    [InlineData("wholeTupleRests", "wholeTupleRests: kk = 2 Unsupported_Kd")]
-    [InlineData("wholeTupleCallRests", "wholeTupleCallRests: kk = 2 Unsupported_Kd")]
-    [InlineData("kLayoutFieldRests", "kLayoutFieldRests: kk = 2")]
-    [InlineData("otherTypeRests", "otherTypeRests: kk = 2 Unsupported_Kd")]
-    [InlineData("otherTypeCallRests", "otherTypeCallRests: kk = 2 Unsupported_Kd")]
-    [InlineData("closureMixedRests", "closureMixedRests: kk = 2 Unsupported_Kd")]
-    [InlineData("closureMixedNoWriteOk", "closureMixedNoWriteOk: kk = 2")] // Invalid without the pun write (U3c; SPEC 5.7 Calls, the owner's O-254 Q1 D).
-    [InlineData("closureMixedLiveBad", "closureMixedLiveBad: kk = 2")]
-    [InlineData("closurePtrBad", "closurePtrBad: kk = 2 Unsupported_Kd")]
-    [InlineData("borrowedTupleRests", "borrowedTupleRests: kk = 2")] // Reached through `h@uniq`, a fresh Loan without Φ_M (DECISIONS R4-M252).
-    [InlineData("selfStoreRests", "selfStoreRests: other = r@follow@raw@raw/u8 Unsupported_Kd")]
+    [InlineData("storePunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("readPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("retainedPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("callPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("pastPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    // I by the pun rule (5.2, 5.2.1 condition 1; A4's S2-h17-h19): the body's own store through q, past both layers punPast may pun.
+    [InlineData("pastPunBodyBad", "pastPunBodyBad: kk = 2")]
+    [InlineData("arrayMidBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("wholeTupleRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("wholeTupleCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kLayoutFieldRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("otherTypeRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("otherTypeCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("closureMixedRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("closureMixedNoWriteOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
+    [InlineData("closureMixedLiveBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("closurePtrBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("borrowedTupleRests", "")] // V by S2-h3; accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, and with it the rested pun entry's Unsupported_Kd that A2 left for A4: an early match of A4's).
+    [InlineData("selfStoreRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("selfStoreEscBad", "selfStoreEscBad: other = r@follow@raw@raw/u8")]
     [InlineData("selfStoreNoEscOk", "")]
-    [InlineData("selfStoreNoWriteOk", "selfStoreNoWriteOk: other = r@follow@raw@raw/u8")] // Invalid without the pun write (U3c; as closureMixedNoWriteOk).
+    [InlineData("selfStoreNoWriteOk", "")] // V by S2-h3 (no call stores through a pointer of its own at a raw layer without an Origin), FIRST A2.
     [InlineData("viasRestedFirstBad", "viasRestedFirstBad: kk = 2")]
     [InlineData("viasDecidedFirstBad", "viasDecidedFirstBad: kk = 2")]
     [InlineData("ownRestedViasBad", "ownRestedViasBad: kk = 2")]
@@ -3135,39 +3145,39 @@ public sealed partial class MirBorrowsTest
     [InlineData("cutNoWriteBad", "cutNoWriteBad: kk = 2")]
     [InlineData("cutTwoViasBad", "cutTwoViasBad: kk = 2")]
     [InlineData("selfStoreLiveBad", "selfStoreLiveBad: other = r@follow@raw@raw/u8")]
-    [InlineData("tookPerTierBad", "tookPerTierBad: *p = rp@follow@raw@raw/u8; tookPerTierBad: var p: raw/(raw/u8) = b@raw Unsupported_Kd")]
-    [InlineData("tookPerTierSwapBad", "tookPerTierSwapBad: *p = rp@follow@raw@raw/u8; tookPerTierSwapBad: var p: raw/(raw/u8) = b@raw Unsupported_Kd")]
+    [InlineData("tookPerTierBad", "tookPerTierBad: *p = rp@follow@raw@raw/u8")]
+    [InlineData("tookPerTierSwapBad", "tookPerTierSwapBad: *p = rp@follow@raw@raw/u8")]
     [InlineData("escBesideRestedBad", "escBesideRestedBad: kk = 2")]
-    [InlineData("cLayoutSecondFieldBad", "cLayoutSecondFieldBad: kk = 2")]
+    [InlineData("cLayoutSecondFieldBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zeroArrayOk", "")]
-    [InlineData("lengthArrayRests", "lengthArrayRests: kk = 2 Unsupported_Kd")]
+    [InlineData("lengthArrayRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("lengthHolderElemOk", "")]
-    [InlineData("lengthHolderRests", "lengthHolderRests: kk = 2 Unsupported_Kd")]
+    [InlineData("lengthHolderRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zeroHolderBranchOk", "")]
     [InlineData("zeroHolderUseOk", "")]
     [InlineData("zeroHolderCallOk", "")]
-    [InlineData("lengthZeroExprRests", "lengthZeroExprRests: kk = 2 Unsupported_Kd")]
-    [InlineData("lengthMulZeroRests", "lengthMulZeroRests: kk = 2 Unsupported_Kd")]
-    [InlineData("lengthZeroCondRests", "lengthZeroCondRests: kk = 2 Unsupported_Kd")]
-    [InlineData("lengthZeroExprHolderRests", "lengthZeroExprHolderRests: kk = 2 Unsupported_Kd")]
+    [InlineData("lengthZeroExprRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lengthMulZeroRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lengthZeroCondRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("lengthZeroExprHolderRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("zeroPayloadBranchOk", "")]
     [InlineData("zeroInTupleHolderOk", "")]
     [InlineData("zeroNestBranchOk", "")]
     [InlineData("lengthZeroNestOk", "")]
-    [InlineData("cLayoutNoWrite", "cLayoutNoWrite: kk = 2")]
-    [InlineData("cLayoutFirstFieldTyped", "cLayoutFirstFieldTyped: kk = 2")]
-    [InlineData("cLayoutFirstFieldCallTyped", "cLayoutFirstFieldCallTyped: kk = 2")]
-    [InlineData("optCastObjTyped", "optCastObjTyped: kk = 2")]
-    [InlineData("optMatchObjTyped", "optMatchObjTyped: kk = 2")]
-    [InlineData("kOptCastRests", "kOptCastRests: kk = 2")]
-    [InlineData("kOptMatchRests", "kOptMatchRests: kk = 2")]
-    [InlineData("optOptCastRests", "optOptCastRests: kk = 2")]
-    [InlineData("sharedOptTyped", "sharedOptTyped: kk = 2")]
-    [InlineData("sharedOptNoWrite", "sharedOptNoWrite: kk = 2")]
-    [InlineData("sharedOptCallTyped", "sharedOptCallTyped: kk = 2")]
-    [InlineData("sharedKOptRests", "sharedKOptRests: kk = 2")]
-    [InlineData("sharedEnumRests", "sharedEnumRests: kk = 2")]
-    [InlineData("sharedOptOptRests", "sharedOptOptRests: kk = 2")]
+    [InlineData("cLayoutNoWrite", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("cLayoutFirstFieldTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("cLayoutFirstFieldCallTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("optCastObjTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("optMatchObjTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kOptCastRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("kOptMatchRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("optOptCastRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptNoWrite", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptCallTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedKOptRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedEnumRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptOptRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("wholeTupleLoanOk", "")]
     [InlineData("wholeTupleNoLoanOk", "")]
     [InlineData("wholeTupleCallLoanOk", "")]
@@ -3175,7 +3185,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("kLayoutFieldLoanOk", "")]
     [InlineData("cLayoutFieldStoreLoanOk", "")]
     [InlineData("cLayoutFieldCallLoanOk", "")]
-    [InlineData("nullPunFalseError", "nullPunFalseError: kk = 2")]
+    [InlineData("nullPunFalseError", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("castBackStoreOk", "")]
     [InlineData("castBackCallOk", "")]
     [InlineData("mixedOk", "")]
@@ -3184,36 +3194,36 @@ public sealed partial class MirBorrowsTest
     [InlineData("statedOk", "")]
     [InlineData("sliceReadOk", "")]
     [InlineData("volatileReadOk", "")] // SPEC 5.6: Raw.readVolatile stores nothing through its storage (its NoStore row).
-    [InlineData("volatileWriteBad", "volatileWriteBad: kk = 2")] // Raw.writeVolatile stores its integer there, a pun.
-    [InlineData("absTakeBackBad", "absTakeBackBad: kk = 2")]
-    [InlineData("absCallBad", "absCallBad: kk = 2")]
-    [InlineData("absOnTupleRests", "absOnTupleRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absOnTupleCopyRests", "absOnTupleCopyRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absOnTupleCallRests", "absOnTupleCallRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absWideArrayRests", "absWideArrayRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absWideArrayU8Rests", "absWideArrayU8Rests: kk = 2 Unsupported_Kd")]
-    [InlineData("absArray13Rests", "absArray13Rests: kk = 2 Unsupported_Kd")]
-    [InlineData("absEnumNumRests", "absEnumNumRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absEnumNumU16Rests", "absEnumNumU16Rests: kk = 2 Unsupported_Kd")]
+    [InlineData("volatileWriteBad", "")] // Raw.writeVolatile stores its integer there, a pun; V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absTakeBackBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absCallBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOnTupleRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOnTupleCopyRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOnTupleCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absWideArrayRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absWideArrayU8Rests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absArray13Rests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absEnumNumRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absEnumNumU16Rests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("absEnumNoWriteOk", "")]
-    [InlineData("absEnumPtrRests", "absEnumPtrRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absDropThenCallRests", "absDropThenCallRests: kk = 2 Unsupported_Kd")] // O-205 (a), as absOnTupleCallRests.
-    [InlineData("absOtherSourceRests", "absOtherSourceRests: kk = 2")]
-    [InlineData("absCallThenStoreRests", "absCallThenStoreRests: kk = 2 Unsupported_Kd")] // O-205 (a), as absOnTupleCallRests.
-    [InlineData("absOffTupleRests", "absOffTupleRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absOffTupleCallRests", "absOffTupleCallRests: kk = 2 Unsupported_Kd")]
+    [InlineData("absEnumPtrRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absDropThenCallRests", "")] // O-205 (a), as absOnTupleCallRests; V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOtherSourceRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absCallThenStoreRests", "")] // O-205 (a), as absOnTupleCallRests; V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOffTupleRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absOffTupleCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("absOffTupleNoWriteOk", "")]
-    [InlineData("absOffGridBad", "absOffGridBad: kk = 2")]
-    [InlineData("absLengthRests", "absLengthRests: kk = 2 Unsupported_Kd")]
+    [InlineData("absOffGridBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absLengthRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("absLengthNoWriteOk", "")]
-    [InlineData("absZeroExprRests", "absZeroExprRests: kk = 2 Unsupported_Kd")]
-    [InlineData("absTupleStoreBad", "absTupleStoreBad: kk = 2")]
-    [InlineData("absArrayStoreBad", "absArrayStoreBad: kk = 2")]
-    [InlineData("absArrayCallBad", "absArrayCallBad: kk = 2")]
-    [InlineData("absFieldStoreBad", "absFieldStoreBad: kk = 2")]
-    [InlineData("absFieldCallBad", "absFieldCallBad: kk = 2")]
+    [InlineData("absZeroExprRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absTupleStoreBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absArrayStoreBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absArrayCallBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absFieldStoreBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("absFieldCallBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("absWholeStructOk", "")]
-    [InlineData("absUniqBorrowBad", "absUniqBorrowBad: kk = 2")]
+    [InlineData("absUniqBorrowBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("absReadRefOk", "")]
     [InlineData("absReadCopyOk", "")]
     [InlineData("absZeroTakeBackOk", "")]
@@ -3239,8 +3249,8 @@ public sealed partial class MirBorrowsTest
     // at each tier that reaches it (MirBorrows.Reach's Reads): t, first reached rested through vU (a read through the punned g.1), is
     // read on decided where y reaches it, so t2 past it receives the call's store decided and conflicts in every layout
     // (walkOrderDecidedBad; walkOrderShapeBad, RestedEntriesScaleLinearly's shape at n = 1, where x0's decided entry is reached only after
-    // the rested reach of t0); without t2's later use the call's own pointer, written at the decided node y reaches t through, takes that
-    // node's tier (S5 (c)) and stores spare in storage the body does not own: the conflict too (walkOrderRests, SPEC 15.6.4); each Ok
+    // the rested reach of t0); without t2's later use, S2-h3 removes the call's own-pointer
+    // write and the rested reach leaves the located Unsupported_Kd until A4 (walkOrderRests; V, FIRST A2); each Ok
     // twin, spare null, is valid. The design review's twins: a receipt through the punned pointer is decided (rcvM*), Chain
     // carries past a holder whose state holds Φ_M (chainPastM*; its Rests twin reads through it), and a call through it may retain hh's
     // value, which carries r's Loan, in storage the body does not own (SPEC 15.6.4), which Through's Φ_M clause rests, the allowed
@@ -3262,19 +3272,19 @@ public sealed partial class MirBorrowsTest
     [InlineData("rTwoHopStoreRests", "rTwoHopStoreRests: kk = 2 Unsupported_Kd")]
     [InlineData("rTwoHopStoreOk", "")]
     [InlineData("cutHolderFirstOk", "")]
-    [InlineData("walkOrderDecidedBad", "walkOrderDecidedBad: kk = 2")]
+    [InlineData("walkOrderDecidedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("walkOrderDecidedOk", "")]
-    [InlineData("walkOrderRests", "walkOrderRests: kk = 2")] // OwnPointer's write at its decided node (S5 (c)); limit (a) is keepU's.
+    [InlineData("walkOrderRests", "")] // V by S2-h3; accepted from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A, and with it the rested pun entry's Unsupported_Kd that A2 left for A4: an early match of A4's).
     [InlineData("walkOrderRestsOk", "")]
-    [InlineData("walkOrderShapeBad", "walkOrderShapeBad: kk = 2")]
+    [InlineData("walkOrderShapeBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("walkOrderShapeOk", "")]
     [InlineData("rcvMBad", "rcvMBad: kk = 2")]
     [InlineData("rcvMOk", "")]
     [InlineData("chainPastMBad", "chainPastMBad: kk = 2")]
-    [InlineData("chainPastMCallRests", "chainPastMCallRests: kk = 2 Unsupported_Kd")] // I by SPEC 15.6.4; the U is the precision limit.
+    [InlineData("chainPastMCallRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("chainPastMNoStore", "")]
     [InlineData("chainPastMRests", "chainPastMRests: kk = 2 Unsupported_Kd")]
-    [InlineData("rLaterWriteOk", "rLaterWriteOk: kk = 2 Unsupported_Kd")] // V under 5.5, R under G1 (pun part); PLAN G788 stays open.
+    [InlineData("rLaterWriteOk", "")] // V under 5.5, R under G1 (pun part); PLAN G788 stays open.
     [InlineData("rLaterWriteBad", "rLaterWriteBad: kk = 2")]
     [InlineData("sSeedRestedOk", "")]
     [InlineData("sSeedRestedRests", "sSeedRestedRests: kk = 2 Unsupported_Kd")]
@@ -3285,11 +3295,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("cycRestDecidedBad", "cycRestDecidedBad: kk = 2")]
     [InlineData("cycRestDecidedOk", "")]
     [InlineData("cycRestOnlyRests", "cycRestOnlyRests: kk = 2")] // Invalid in every layout: hold.1 uses b and so a (15.6 Live).
-    [InlineData("storeThenCallBad", "storeThenCallBad: kk = 2")]
+    // V by S2-h3 (the stash call retains nothing); the rested pun entry (A4's S2-h17-h19) leaves a located Unsupported_Kd until A4.
+    [InlineData("storeThenCallBad", "storeThenCallBad: kk = 2 Unsupported_Kd")]
     [InlineData("storeThenCallOk", "")]
-    [InlineData("closureReadRestBad", "closureReadRestBad: kk = 2")]
+    [InlineData("closureReadRestBad", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
     [InlineData("closureReadRestOk", "")]
-    [InlineData("closureReadRestOnlyRests", "closureReadRestOnlyRests: kk = 2")] // Invalid in every layout: c's result retains *gp's read (15.6.4).
+    [InlineData("closureReadRestOnlyRests", "")] // V from B1a (S2-h2: a result or storage holds a value through a raw layer only at an owning raw layer's pointee)
     [InlineData("fForkParam", "fForkParam: k = 2")]
     [InlineData("fForkParamOk", "")]
     [InlineData("fForkParamOnly", "")]
@@ -3325,7 +3336,7 @@ public sealed partial class MirBorrowsTest
     // accepted, and volatileWriteBad keeps its pun, on the none row, where the member is declared.
     [Theory]
     [InlineData("volatileReadOk", "")]
-    [InlineData("volatileWriteBad", "volatileWriteBad: kk = 2")]
+    [InlineData("volatileWriteBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AnInstructionStoresNothingThroughItsRawOperand(string form, string expected)
     {
         var body = Form(PunForms, form).Replace("_ = Raw.readVolatile(q@raw@raw/usize)", "X86.loadInterruptTable(q@raw@raw/u8)", StringComparison.Ordinal);
@@ -3354,13 +3365,13 @@ public sealed partial class MirBorrowsTest
     // Binding's Limit (Nest<u64>) or with an unbound Field (US), is undecided and keeps its published rows, so its Scalar Field still puns
     // beside the other part's own record. Each Ok twin writes over a Tuple holding no raw pointer.
     [Theory]
-    [InlineData("uSliceBad4", "src: uniq/[4 of u8] during a", "UniqSlice<u8> during a", "", "uSliceBad4: kk = 2")]
+    [InlineData("uSliceBad4", "src: uniq/[4 of u8] during a", "UniqSlice<u8> during a", "", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uSliceOk4", "src: uniq/[4 of u8] during a", "UniqSlice<u8> during a", "", "")]
-    [InlineData("uSliceBad3", "", "UniqSlice<u8> during static", "InvalidOriginBinding_Kd", "uSliceBad3: kk = 2")]
+    [InlineData("uSliceBad3", "", "UniqSlice<u8> during static", "InvalidOriginBinding_Kd", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("uSliceOk3", "", "UniqSlice<u8> during static", "InvalidOriginBinding_Kd", "")]
-    [InlineData("nNestBad", "", "Nest<u64>", "", "nNestBad: kk = 2; nNestBad: viaW(q@raw@raw/(Nest<u64>)) OwnershipDepthLimit_Kd")]
-    [InlineData("nNestOk", "", "Nest<u64>", "", "nNestOk: viaW(w@raw@raw/(Nest<u64>)) OwnershipDepthLimit_Kd")]
-    [InlineData("bUnboundFieldBad", "", "US", "UnresolvedBinding_Kd", "bUnboundFieldBad: kk = 2")]
+    [InlineData("nNestBad", "", "Nest<u64>", "", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("nNestOk", "", "Nest<u64>", "", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("bUnboundFieldBad", "", "US", "UnresolvedBinding_Kd", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("bUnboundFieldOk", "", "US", "UnresolvedBinding_Kd", "")]
     public void AWholeWriteWritesTheWrittenTypesRawPlaces(string form, string parameters, string written, string bound, string expected)
     {
@@ -3387,11 +3398,11 @@ public sealed partial class MirBorrowsTest
     // where a holder built by a call keeps E's decided Φ_E entry, so a store through a part of it is decided past the pun, the conflict
     // (SPEC 15.6 Holders, 15.6.4; DECISIONS R4-M252).
     [Theory]
-    [InlineData("sharedOptTyped", "sharedOptTyped: kk = 2")]
-    [InlineData("sharedOptCallTyped", "sharedOptCallTyped: kk = 2")]
-    [InlineData("sharedEnumRests", "sharedEnumRests: kk = 2")]
-    [InlineData("sharedKOptRests", "sharedKOptRests: kk = 2")]
-    [InlineData("sharedOptOptRests", "sharedOptOptRests: kk = 2")]
+    [InlineData("sharedOptTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptCallTyped", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedEnumRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedKOptRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("sharedOptOptRests", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void APayloadBorrowedInPlacePastARawDerefKeepsLeadingsStep(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + PunForms[..PunForms.IndexOf("func storePunBad(", StringComparison.Ordinal)] + Form(PunForms, form));
@@ -3412,8 +3423,8 @@ public sealed partial class MirBorrowsTest
     // pun, the conflict (hEnumMatch; SPEC 15.6 Holders, 15.6.4; DECISIONS R4-M252). The binding's Ref stays, a borrow no store goes
     // through, so each verdict is the store's.
     [Theory]
-    [InlineData("hOptMatch", "hOptMatch: kk = 2")]
-    [InlineData("hEnumMatch", "hEnumMatch: kk = 2")]
+    [InlineData("hOptMatch", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("hEnumMatch", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void APayloadStoredInPlacePastARawDerefKeepsLeadingsStep(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + PunForms[..PunForms.IndexOf("func storePunBad(", StringComparison.Ordinal)] + Form(PunForms, form));
@@ -3433,9 +3444,9 @@ public sealed partial class MirBorrowsTest
     // pun, and so is its Loan's other end: both records of fieldPunBad's Cell.init, the conflict at kk = 2 and spare's (SPEC 15.6 Holders,
     // 15.6.4; DECISIONS R4-M252).
     [Theory]
-    [InlineData("fieldPunBad", "fieldPunBad: kk = 2; fieldPunBad: var spare: raw/u8 = r@follow@raw")]
-    [InlineData("tuplePunnedBad", "tuplePunnedBad: kk = 2 Unsupported_Kd; tuplePunnedBad: var spare: raw/u8 = r@follow@raw Unsupported_Kd")]
-    [InlineData("tupleCopiedPunBad", "tupleCopiedPunBad: kk = 2 Unsupported_Kd; tupleCopiedPunBad: var spare: raw/u8 = r@follow@raw Unsupported_Kd")]
+    [InlineData("fieldPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tuplePunnedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("tupleCopiedPunBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void AScalarOverAStatedLayersHolderRestsOnItsLayout(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + StatedForms[..StatedForms.IndexOf("func endOk(", StringComparison.Ordinal)] + Form(StatedForms, form));
@@ -3472,7 +3483,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("uHandleBytesBodyBad", "uHandleBytesBodyBad: kk = 2")] // I, a handle's bytes
     [InlineData("uScalarBytesBodyBad", "uScalarBytesBodyBad: kk = 2")] // I, a lone u64's bytes
     [InlineData("uPtrBytesBodyBad", "uPtrBytesBodyBad: kk = 2")] // I, a raw pointer's bytes: its provenance, other used after
-    [InlineData("uPtrFieldBodyOk", "uPtrFieldBodyOk: kk = 2")] // I, PS.init()'s untied raw layer (15.6.4)
+    [InlineData("uPtrFieldBodyOk", "uPtrFieldBodyOk: kk = 2 Unsupported_Kd")] // V (S2-h4: PS.init()'s raw layer p reaches no storage the body does not own; `*q = spare` adds spare's Loan to other, unused after); the pun reader's located layout limit, as uPtrTupleBodyOk's, a raw C B1b class 4 named move from a Language error (RC-F56 item 3)
     [InlineData("uReborrowFieldBad", "uReborrowFieldBad: kk = 2")] // I, other holds spare and is used after
     [InlineData("uRefBytesBodyOk", "")] // V, nothing stored through q
     [InlineData("uScalarPartBodyOk", "")] // V, as uRefBytesBodyOk
@@ -3494,7 +3505,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("sOriginGenSpareBad", "sOriginGenSpareBad: kk = 2")] // I, a punned read at a Type stating an Origin
     [InlineData("oqPartRefBodyBad", "oqPartRefBodyBad: kk = 2")] // I, a non-holder's u64 bytes
     [InlineData("uReborrowChainBad", "uReborrowChainBad: kk = 2")] // I, other holds spare and is used after
-    [InlineData("absEnumUniqBad", "absEnumUniqBad: kk = 2")] // I, the same through a match binding
+    [InlineData("absEnumUniqBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("sOriginGenReadOk", "")] // V, the read at a Type stating an Origin, no store
     [InlineData("uReborrowChainOk", "")] // V, a typed reborrow chain
     [InlineData("uReborrowFieldCopyOk", "")] // V, a Copy of a typed reborrow
@@ -3538,30 +3549,30 @@ public sealed partial class MirBorrowsTest
     // I (relabelled: R4-M221 held viaCarriedMixedPOk valid, the repeated review viaCarriedMixedReplacedOk) but the V rows marked:
     // viaCarriedPinOk, viaParamQPinOk and placedStatedFirstNoneOk.
     [Theory]
-    [InlineData("viaCarriedMixedPOk", "viaCarriedMixedPOk: kk = 2; viaCarriedMixedPOk: var slot: raw/u8 = null")] // I, mx.p carries mx.q's
-    [InlineData("viaCarriedMixedBad", "viaCarriedMixedBad: kk = 2; viaCarriedMixedBad: var slot: raw/u8 = null")] // I, through mx.q
-    [InlineData("viaCarriedMixedQFirstPOk", "viaCarriedMixedQFirstPOk: kk = 2; viaCarriedMixedQFirstPOk: var slot: raw/u8 = null")] // I, Field order
-    [InlineData("viaCarriedMixedQFirstBad", "viaCarriedMixedQFirstBad: kk = 2; viaCarriedMixedQFirstBad: var slot: raw/u8 = null")] // I
-    [InlineData("viaCarriedMixedSPOk", "viaCarriedMixedSPOk: kk = 2")] // I, s `during static`
-    [InlineData("viaCarriedMixedTPOk", "viaCarriedMixedTPOk: kk = 2; viaCarriedMixedTPOk: var slot: raw/u8 = null")] // I, an abstract part
-    [InlineData("viaCarriedDeepBad", "viaCarriedDeepBad: kk = 2; viaCarriedDeepBad: var hop: raw/(raw/u8) = cell@raw")] // I, past p to hop
-    [InlineData("viaCarriedMixedQCopyBad", "viaCarriedMixedQCopyBad: kk = 2; viaCarriedMixedQCopyBad: var slot: raw/u8 = null")] // I, a Copy
+    [InlineData("viaCarriedMixedPOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedQFirstPOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedQFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedSPOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedTPOk", "viaCarriedMixedTPOk: var slot: raw/u8 = null")] // I, an abstract part
+    [InlineData("viaCarriedDeepBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaCarriedMixedQCopyBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     // I: UnknownWrite gives mx its pun, but take's u8 write through c.w, off mx's Position, is the judge's undecided one (CallWrite);
     // mx, built by a call, keeps E's decided Φ_E entry, so the store through a part of it is decided past the pun at kk = 2, and so is
     // slot's Loan's other end, as in viaCarriedMixedBad (SPEC 15.6 Holders, 15.6.4; DECISIONS R4-M252).
-    [InlineData("unknownMixedBad", "unknownMixedBad: kk = 2; unknownMixedBad: var slot: raw/u8 = null")]
+    [InlineData("unknownMixedBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     // V, a u8 store at mx's first byte, the stated p (PlacedAt's partly stated arm: t's abstract part; T is PrimitiveInteger, so no
     // binding holds a reference, 8.7.4). Accepted without the store; a Language record at kk = 2 without the arm.
-    [InlineData("placedStatedFirstNoneOk", "placedStatedFirstNoneOk: kk = 2 Unsupported_Kd")]
+    [InlineData("placedStatedFirstNoneOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     // I (route M, 15.6 Holders), the store at the unstated q: the same arm; at kk = 2 and at slot, as unknownMixedBad, decided past the
     // pun through E's decided Φ_E entry of the call-built mx (15.6.4; DECISIONS R4-M252).
-    [InlineData("placedUnstatedFirstBad", "placedUnstatedFirstBad: kk = 2; placedUnstatedFirstBad: var slot: raw/u8 = null")]
-    [InlineData("viaParamQBad", "viaParamQBad: kk = 2; viaParamQBad: var slot: raw/u8 = null")] // I, mx.q holds a parameter's pointer
-    [InlineData("viaParamQPOk", "viaParamQPOk: kk = 2; viaParamQPOk: var slot: raw/u8 = null")] // I, mx.p carries it
+    [InlineData("placedUnstatedFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaParamQBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
+    [InlineData("viaParamQPOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("viaCarriedPinOk", "")] // V, every layer stated: f leaves at pin.p only what a admits
     [InlineData("viaParamQPinOk", "")] // V, no unstated layer
     // I, as on dev: no V control at OwnWrite's site.
-    [InlineData("viaCarriedMixedReplacedOk", "viaCarriedMixedReplacedOk: kk = 2; viaCarriedMixedReplacedOk: var slot2: raw/u8 = null; viaCarriedMixedReplacedOk: var slot: raw/u8 = null")]
+    [InlineData("viaCarriedMixedReplacedOk", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     public void ACallsWriteAtPartlyStatedLayersTakesItsOwnVerdict(string form, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + CarriedForms[..CarriedForms.IndexOf("func via", StringComparison.Ordinal)] + Form(CarriedForms, form));
@@ -3579,7 +3590,7 @@ public sealed partial class MirBorrowsTest
     public void ThePunRuleAllocatesNothingWarm()
     {
         var head = PunForms[..PunForms.IndexOf("func storePunBad(", StringComparison.Ordinal)];
-        var c = MirBuildTest.Compile(Prelude + head + Form(PunForms, "storePunBad") + Form(PunForms, "pastPunBad") + Form(PunForms, "arrayMidBad") +
+        var c = MirBuildTest.Compile(Prelude + head + Form(PunForms, "storePunBad") + Form(PunForms, "pastPunBodyBad") + Form(PunForms, "arrayMidBad") +
             Form(PunForms, "statedOk") + Form(PunForms, "sliceReadOk") + Form(PunForms, "closureMixedRests") + Form(PunForms, "selfStoreRests") +
             BodyRead("uRefBytesBodyBad") + BodyRead("uRefBytesBorrowBad") + BodyRead("uRefBytesReborrowBad") + BodyRead("uReborrowFieldOk") +
             BodyRead("uReborrowFieldTwiceOk"));
@@ -3591,7 +3602,7 @@ public sealed partial class MirBorrowsTest
             c.Binding.Bind(BindingMode.Final);
             stratum.Run(program = c.BuildMir());
         }));
-        Assert.Contains("pastPunBad: kk = 2", Problems(c, program!, LoanCodes));
+        Assert.Contains("pastPunBodyBad: kk = 2", Problems(c, program!, LoanCodes));
         Assert.Contains("uRefBytesBorrowBad: kk = 2", Problems(c, program!, LoanCodes));
         Assert.Contains("uRefBytesReborrowBad: kk = 2", Problems(c, program!, LoanCodes));
     }
@@ -3606,7 +3617,7 @@ public sealed partial class MirBorrowsTest
     private static MirBody InPlace(TyCtxt types, MirBody built, int local)
     {
         var borrowed = built.Statements.ToArray().Single(x => x.Place == new MirPlace(local) && x.Rvalue.Kind == MirRvalueKind.Ref).Rvalue.Place;
-        return Copied(built, body => place => Map(body, place));
+        return Copied(types, built, body => place => Map(body, place));
 
         // The Place's projections, root first, re-made in the copy; past the local's Deref, onto the borrowed Place.
         MirPlace Map(MirBody body, MirPlace place)

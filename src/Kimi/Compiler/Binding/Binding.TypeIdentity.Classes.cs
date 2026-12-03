@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -50,6 +51,10 @@ public sealed partial class Binding
         private readonly HashSet<BoundType> groupSeen = new(ReferenceEqualityComparer.Instance); // InGroup's and TypesWith's walk (R7-C3 C3d)
         private readonly List<BoundType> groupWalk = new();
         private readonly List<int> reach = new(); // TypesWith's connected parts of the nodes (Reach): a node's parent, a part's root minus its size
+        private readonly List<int> holders = new(); // Dec's up step (Holders): per class root, its first holder link, else -1; built at the first Deciding after Open
+        private readonly List<(int Node, int Next)> holderLinks = new(); // each node, constructor or projection, with a component in the class, chained per root
+        private readonly HashSet<int> decided = new(); // Deciding's marks: the last Deciding's Dec(C), by class root (Decided); Open clears them
+        private readonly List<int> deciding = new(); // the same roots in the order Deciding reached them (its walk; DecidingProjections)
         private BindingScope? scope;
         private bool provisional;
         private bool meetProvisional;
@@ -74,21 +79,21 @@ public sealed partial class Binding
         // known, which no premise can change (a premise joining them is itself an erroneous class, IdentityPremiseErrorRead), so such an
         // answer reads no class and no closure (8.3.3: it depends on no limited analysis). An abstract Type, a pair layer or an open
         // position decides nothing here; SameHead reads no length arguments.
-        internal static bool Distinct(BoundType a, BoundType b)
+        internal static bool Distinct(TyCtxt types, BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b) || !Known(a) || !Known(b))
             {
                 return false;
             }
 
-            if (!SameHead(a, b))
+            if (!SameHead(types, a, b))
             {
                 return true;
             }
 
             for (var i = 0; i < a.Components.Count; i++)
             {
-                if (Distinct(a.Components[i], b.Components[i]))
+                if (Distinct(types, a.Components[i], b.Components[i]))
                 {
                     return true;
                 }
@@ -153,6 +158,10 @@ public sealed partial class Binding
             this.forms.Clear();
             this.forming.Clear();
             this.reach.Clear();
+            this.holders.Clear();
+            this.holderLinks.Clear();
+            this.decided.Clear();
+            this.deciding.Clear();
         }
 
         internal void Premise(BoundType a, BoundType b, Completion availability)
@@ -367,6 +376,65 @@ public sealed partial class Binding
         // e2-7 (R3.1): whether two Types are in one class of the table, whatever its state (Same is Proven's): the rows of a closure that
         // join its key's class (E, Binding.FileClosure). No judgment.
         internal bool Joins(BoundType a, BoundType b) => this.ClassOf(a) is var x && x >= 0 && x == this.ClassOf(b);
+
+        // R7-C2c3 Dec (C2C3-11 item 2, C2C3-16, C2C3-17; SPEC 8.2.3 replacement and Decomposition): Deciding(type) marks Dec(C), C being
+        // `type`'s class in this closed table: the least set of classes holding C and closed under two steps. Down: from a class to the
+        // classes of its members' components (Arity and Component, as Add files them: a constructor's arguments; a projection's subject
+        // and Contract reference). Up, its converse: from a class to each class holding a node, constructor or projection, with a
+        // component in the set (Holders). A projection's class is decided by its subject's and arguments' classes (8.2.3 replacement), so
+        // a class that up reaches is one whose membership C's class decides. Dec(C) is C's connected component in the table's undirected
+        // class graph, decided by classes alone (ContractSolver's Identity: a round's links are decided by chains and classes, never by
+        // rows). Deciding asserts a closed table, resets its marks on each
+        // call and traverses classes whatever their states (as Joins); a Type of no class has none. Decided(t) answers for t's class.
+        // Decomposition stays MeetMembers' (Constructs). Breadth-first over the holder index, linear in Dec(C) and its members'
+        // components. Read by a closure's filing (E in the last round's table, Binding.FileClosure) and by row (5) at a closure's root
+        // (DecidingProjections, ContractSolver's CloseRoot: R7-C2c3 β).
+        internal void Deciding(BoundType type)
+        {
+            if (!this.closed)
+            {
+                throw new InvalidOperationException("Dec was read over an identity table that is not closed (InternalInvariant; R7-C2c3 Dec).");
+            }
+
+            this.decided.Clear();
+            this.deciding.Clear();
+            this.Holders();
+            this.Decide(this.ClassOf(type));
+            for (var w = 0; w < this.deciding.Count; w++)
+            {
+                var at = this.deciding[w];
+                for (var m = this.head[at]; m >= 0; m = this.next[m])
+                {
+                    for (var i = 0; i < Arity(this.types[m]); i++)
+                    {
+                        this.Decide(this.ComponentClass(Component(this.types[m], i))); // down
+                    }
+                }
+
+                for (var h = this.holders[at]; h >= 0; h = this.holderLinks[h].Next)
+                {
+                    this.Decide(this.Find(this.holderLinks[h].Node)); // up
+                }
+            }
+        }
+
+        // Whether `side`'s class is in the last Deciding's Dec(C).
+        internal bool Decided(BoundType side) => this.ClassOf(side) is var root && root >= 0 && this.decided.Contains(root);
+
+        // Row (5) at a closure's root (ContractSolver's CloseRoot; R7-C2c3 β): the projection members of each class of Dec(`type`'s
+        // class) that Members lists (ProjectionMembers' condition: Dec walks every class, this lists the final One ones), appended to
+        // `into` in Order.
+        internal void DecidingProjections(BoundType type, List<BoundType> into)
+        {
+            this.Deciding(type);
+            var start = into.Count;
+            for (var w = 0; w < this.deciding.Count; w++)
+            {
+                this.ProjectionMembers(this.types[this.deciding[w]], into);
+            }
+
+            CollectionsMarshal.AsSpan(into).Slice(start, into.Count - start).Sort(static (x, y) => Order(x, y));
+        }
 
         // Verdict's Proven: one final class in state One, or one head and agreeing attributes over Proven parts.
         internal bool Same(BoundType a, BoundType b)
@@ -616,24 +684,24 @@ public sealed partial class Binding
             return false;
         }
 
-        private static bool SameHead(BoundType x, BoundType y)
+        private static bool SameHead(TyCtxt types, BoundType x, BoundType y)
             => x.Kind == y.Kind && ReferenceEquals(x.Symbol, y.Symbol) && x.Semantics == y.Semantics && x.Components.Count == y.Components.Count &&
-            ReferenceEquals(x.InstanceContext, y.InstanceContext) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
+            types.SameContext(x, y) && (x.Kind != BoundTypeKind.Primitive || ReferenceEquals(x, y)) &&
             x.OriginArguments.Count == y.OriginArguments.Count &&
             (x.LengthExpression is not null || y.LengthExpression is not null || x.Length == y.Length);
 
         // Whether `part` is `type` up to structure or is reached from it by steps into components, a pair layer's target included; an
         // abstract Type and a family end a route (ProperPart's walk).
-        private static bool Reaches(BoundType part, BoundType type)
+        private bool Reaches(BoundType part, BoundType type)
         {
-            if (SameStructure(part, type))
+            if (this.SameStructure(part, type))
             {
                 return true;
             }
 
             if (TryPairLayer(type, out _, out var target))
             {
-                return Reaches(part, target);
+                return this.Reaches(part, target);
             }
 
             if (type.IsAbstractType || type.Kind == BoundTypeKind.SemanticsAdaptation)
@@ -643,7 +711,7 @@ public sealed partial class Binding
 
             for (var i = 0; i < type.Components.Count; i++)
             {
-                if (Reaches(part, type.Components[i]))
+                if (this.Reaches(part, type.Components[i]))
                 {
                     return true;
                 }
@@ -653,21 +721,21 @@ public sealed partial class Binding
         }
 
         // SPEC 8.2.3, 3.8: two Types of one structure, their Origins aside (SameExceptOrigins at every layer).
-        private static bool SameStructure(BoundType a, BoundType b)
+        private bool SameStructure(BoundType a, BoundType b)
         {
             if (ReferenceEquals(a, b))
             {
                 return true;
             }
 
-            if (!a.SameExceptOrigins(b))
+            if (!binding.types.SameExceptOrigins(a, b))
             {
                 return false;
             }
 
             for (var i = 0; i < a.Components.Count; i++)
             {
-                if (!SameStructure(a.Components[i], b.Components[i]))
+                if (!this.SameStructure(a.Components[i], b.Components[i]))
                 {
                     return false;
                 }
@@ -770,9 +838,10 @@ public sealed partial class Binding
                 return true;
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            var origins = binding.PartsOf(type).Origins;
+            for (var i = 0; i < origins.Count; i++)
             {
-                if (Quantifies(type.OriginArguments[i]))
+                if (Quantifies(origins[i]))
                 {
                     return true;
                 }
@@ -825,18 +894,20 @@ public sealed partial class Binding
         private int Signature(BoundType type)
         {
             var hash = this.FamilyKey(type);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            var origins = binding.PartsOf(type).Origins;
+            for (var i = 0; i < origins.Count; i++)
             {
-                hash = HashCode.Combine(hash, type.OriginArguments[i]);
+                hash = HashCode.Combine(hash, origins[i]);
             }
 
             return hash;
         }
 
-        // Signature without the Origin arguments (R7-C3 R1: a family's key, SameFamily's hash).
+        // Signature without the Origin arguments (R7-C3 R1: a family's key, SameFamily's hash); a held instance by its erased form, as
+        // SameContext compares it (SPEC 8.2.3, R7-P7b-2).
         private int FamilyKey(BoundType type)
         {
-            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, type.Origin, type.InstanceContext);
+            var hash = HashCode.Combine(type.Kind, type.Symbol, type.Semantics, type.Length, type.LengthExpression, type.Origin, binding.types.HeldInstance(type) is { } x ? binding.types.Erase(x) : (object?)type.InstanceContext);
             for (var i = 0; i < type.Components.Count; i++)
             {
                 hash = HashCode.Combine(hash, this.ComponentClass(type.Components[i]));
@@ -1162,9 +1233,10 @@ public sealed partial class Binding
                 return false;
             }
 
-            for (var i = 0; i < x.OriginArguments.Count; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count; i++)
             {
-                if (!ReferenceEquals(x.OriginArguments[i], y.OriginArguments[i]))
+                if (!ReferenceEquals(left[i], right[i]))
                 {
                     return false;
                 }
@@ -1178,7 +1250,7 @@ public sealed partial class Binding
         {
             if (x.Kind != y.Kind || !ReferenceEquals(x.Symbol, y.Symbol) || x.Components.Count != y.Components.Count || !ReferenceEquals(x.Origin, y.Origin) ||
                 !ReferenceEquals(x.LengthExpression, y.LengthExpression) || x.Length != y.Length || x.Semantics != y.Semantics ||
-                !ReferenceEquals(x.InstanceContext, y.InstanceContext) || x.OriginArguments.Count != y.OriginArguments.Count)
+                !binding.types.SameContext(x, y) || x.OriginArguments.Count != y.OriginArguments.Count)
             {
                 return false;
             }
@@ -1202,7 +1274,7 @@ public sealed partial class Binding
                 return this.PairMeet(x, y);
             }
 
-            if (!SameHead(x, y))
+            if (!SameHead(binding.types, x, y))
             {
                 return Conflict;
             }
@@ -1286,12 +1358,12 @@ public sealed partial class Binding
 
             if (TryPairLayer(whole, out _, out var target))
             {
-                return MayBeItsTarget(this.Admitted(whole)) ? this.ProperPart(part, target) : Reaches(part, target);
+                return MayBeItsTarget(this.Admitted(whole)) ? this.ProperPart(part, target) : this.Reaches(part, target);
             }
 
             for (var i = 0; i < whole.Components.Count; i++)
             {
-                if (Reaches(part, whole.Components[i]))
+                if (this.Reaches(part, whole.Components[i]))
                 {
                     return true;
                 }
@@ -1317,9 +1389,10 @@ public sealed partial class Binding
             }
 
             var meet = ReferenceEquals(x.LengthExpression, y.LengthExpression) ? this.OriginMeet(x.Origin, y.Origin) : Unproven;
-            for (var i = 0; i < x.OriginArguments.Count && meet != Unproven; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count && meet != Unproven; i++)
             {
-                meet = Math.Max(meet, this.OriginMeet(x.OriginArguments[i], y.OriginArguments[i]));
+                meet = Math.Max(meet, this.OriginMeet(left[i], right[i]));
             }
 
             return meet;
@@ -1351,15 +1424,16 @@ public sealed partial class Binding
                 return !paired ? Conflict : x.IsAbstractType || y.IsAbstractType ? Unsupported : this.CorrespondPair(x, y);
             }
 
-            if (!SameHead(x, y))
+            if (!SameHead(binding.types, x, y))
             {
                 return Conflict;
             }
 
             var meet = !ReferenceEquals(x.LengthExpression, y.LengthExpression) ? Unproven : this.SlotMeet(x, y);
-            for (var i = 0; i < x.OriginArguments.Count && meet != Conflict; i++)
+            var (left, right) = (binding.PartsOf(x).Origins, binding.PartsOf(y).Origins);
+            for (var i = 0; i < left.Count && meet != Conflict; i++)
             {
-                meet = Math.Max(meet, this.Pair(x.OriginArguments[i], y.OriginArguments[i]));
+                meet = Math.Max(meet, this.Pair(left[i], right[i]));
             }
 
             for (var i = 0; i < x.Components.Count && meet != Conflict; i++)
@@ -1564,6 +1638,41 @@ public sealed partial class Binding
 
             this.Work++;
             return n;
+        }
+
+        private void Decide(int root)
+        {
+            if (root >= 0 && this.decided.Add(root))
+            {
+                this.deciding.Add(root);
+            }
+        }
+
+        // Holders(c): each node, constructor or projection, with a component in the class c: up's step (Deciding). Built once per closed
+        // table (Open clears it).
+        private void Holders()
+        {
+            if (this.holders.Count == this.types.Count)
+            {
+                return;
+            }
+
+            this.holders.Clear();
+            this.holderLinks.Clear();
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                this.holders.Add(-1);
+            }
+
+            for (var n = 0; n < this.types.Count; n++)
+            {
+                for (var i = 0; i < Arity(this.types[n]); i++)
+                {
+                    var root = this.ComponentClass(Component(this.types[n], i)); // a component is a node (Add)
+                    this.holderLinks.Add((n, this.holders[root]));
+                    this.holders[root] = this.holderLinks.Count - 1;
+                }
+            }
         }
 
         // The connected parts of the nodes (G1406-27), read by TypesWith (a closure's measure) and SamePart (G1406-74's link sets, the

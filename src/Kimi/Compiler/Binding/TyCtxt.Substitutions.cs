@@ -8,7 +8,11 @@
 // with its Formation (Apply); a substitution in an instance by the substitution alone, with its Formation (Compose); a Type in an
 // instance with its storage verdict (Instance: Apply, then Binding's one storage query, Binding.PrepareTypeStorage; DECISIONS BU-36,
 // BU-38, R4-M139); Binding's completeness, the premise of a Rejected verdict's contract (BindingComplete); and the instance a reader of
-// an instance's storage reads (ReadableInstance: Instance, then Binding.Readable's guard; R4-M139).
+// an instance's storage reads (ReadableInstance: Instance, then Binding.Readable's guard; R4-M139); the held row's accessors (R7-P7b-2):
+// the instance a Type-held definition is read in (HeldInstance), its context once a rewrite maps that instance (MapHeld), and the identity
+// of two Types' contexts and of their own layers but their Origins (SameContext, SameExceptOrigins). By the owner's O-560 (a), a held
+// definition's context keeps its held instance's Origins (HeldContext), so every reader reads that instance through the context, and only
+// keys erase it (TyCtxt.Erase).
 // Formation, this file's representation: whether a substitution formed its instance, the cause travelling with a null one (Apply's
 // Type, Compose's Subst): Formed (and only then an instance), Incomplete (a step that does not complete; read as a broken contract in a
 // complete compilation, R5-M151), HeightLimit (Binding.TypeHeight's
@@ -21,7 +25,13 @@
 // is the innermost after-run owner's: the frame's, R7-T1's broken contract the collector's run throws after its close (N1), or a site's mark.
 // Invariants: one Subst per (target, Self, declaring Type, Types, lengths, Origins, inputs) over the library layer's frozen level and the
 // compilation's (PLAN G949 Stage 2 U4: the one find, Binding.PassPart.Levels), with one length entry per slot; the scratch arrays Fit
-// grows are reused.
+// grows are reused. Two kinds of substitution, one meaning each (DECISIONS R7-M153): one Binding builds for a call or a frame (SubstOf,
+// Identity, Synthesized, InView, SubstOfClosure's unclosed frame, Binding's CallSubstitutions) holds its target's own columns only, a
+// missing chain column being the identity; an instance of a definition nested in a body holds its own columns, then each enclosing
+// function or accessor level's, innermost first (Chain), its declaring Type the chain's Container occurrence. Compose completes an inner
+// substitution's chain from the outer instance's holder instance, SubstOfItem from the Item's context; HolderInstance is the one producer
+// of a holder's instance from a nested one, the suffix of its columns. No chain level has an Origin slot (SPEC 15.3): a representative's
+// chain columns hold what its holder's hold, and keys erase every column (EraseBindings).
 // Must not: clear its interning, resolve source expressions, or construct a Subst outside Intern.
 
 using System.Runtime.CompilerServices;
@@ -38,8 +48,9 @@ internal sealed partial class TyCtxt
     private BoundLength?[] composedLengths = [];
     private BoundOrigin[] composedOrigins = [];
 
-    // A function item's own Type arguments before interning, reused.
+    // A function item's Type arguments and lengths before interning, its own and its context's chain, reused.
     private BoundType?[] itemTypes = [];
+    private BoundLength?[] itemLengths = [];
 
     // The lengths of a substitution whose binder has no length slot; never written, so every entry is null.
     private BoundLength?[] noLengths = [];
@@ -75,13 +86,59 @@ internal sealed partial class TyCtxt
     internal static BoundType? HeldType(BoundType nested)
         => nested.InstanceContext is { Declaring: { } held } context && ReferenceEquals(context.Target, nested.Symbol) ? held : null;
 
-    // SPEC 6.1.3, 15.8.2 (DECISIONS BU-60): the substitution a nested definition's Type's readers apply, the one view of its context that
-    // a Closure's signature (Binding.ClosureDefinitionSignature), environment (ClosureEnvironment) and body (SubstOfClosure), an Item's
-    // declaring Type (Binding.ItemDeclaringType) and the inherited arguments (Binding.InheritedArguments) read: the context, except a
-    // held instance with an Origin position (HasOriginPosition), which is closed in no instance, the EnclosingInstance gap until PLAN G300's
-    // per-use opening. A reader reads a Type after its closing step, so the gate is decided on the closed, normalized instance.
-    internal static Subst? NestedInstance(BoundType nested)
-        => HeldType(nested) is { } held && HasOriginPosition(held) ? null : nested.InstanceContext;
+    // SPEC 6.1.3 (R7-P7b-2): the instance a Type-held definition is read in, the one accessor of the held row: its held instance
+    // (HeldType), or its own frame (OwnFrame); null for any other Type. Every reader that maps or reads that instance reads it here
+    // (Binding.PartsOf, SameContext, MapHeld's callers).
+    internal BoundType? HeldInstance(BoundType nested) => HeldType(nested) ?? this.OwnFrame(nested.Kind, nested.Symbol, nested.InstanceContext);
+
+    // SPEC 6.1.3, 3.2.1 (R7-P7b-3): the own frame of a Closure or an Item with no context whose declaring Type is a Type: that Type's own
+    // instance (SelfType); null otherwise. A function of Intern's key, so Intern gives it to the constructor once (BoundType's
+    // CarriesOriginOrSlot summarizes it) and HeldInstance reads it for PartsOf: one rule for both.
+    internal BoundType? OwnFrame(BoundTypeKind kind, BindingSymbol? symbol, Subst? context)
+        => context is null && kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && symbol is not null &&
+            this.EnclosingDeclaration(symbol) is { Kind: BindingSymbolKind.Type } declaration ? binding.SelfType(declaration) : null;
+
+    // SPEC 6.1.3 (R7-P7b-2, O-560 (a)): the context of a Type-held definition whose held instance a rewrite mapped to `image`
+    // (HeldInstance): the context itself where the image is the held instance; else HeldContext's, so an own-frame definition mapped into
+    // another instance gets that instance's context.
+    internal Subst? MapHeld(BoundType type, BoundType image)
+        => ReferenceEquals(image, this.HeldInstance(type)) ? type.InstanceContext : this.HeldContext(type.Symbol!, image);
+
+    // SPEC 8.2.3 (R7-P7b-2, O-560 (a)): whether two Types' contexts are one for their identity: the same context, or two held instances
+    // equal modulo Origins (Erase), whose Origins the held rows relate (Binding.PartsOf).
+    internal bool SameContext(BoundType a, BoundType b)
+        => ReferenceEquals(a.InstanceContext, b.InstanceContext) ||
+            (this.HeldInstance(a) is { } x && this.HeldInstance(b) is { } y && ReferenceEquals(this.Erase(x), this.Erase(y)));
+
+    // Whether two Types agree in every part of their own layer but their Origin and Origin arguments, which each identity compares in
+    // its own way (exactly, modulo open Origins, except omitted ones). The Name is a primitive's whole layer (SPEC 3.1, 3.8: `i32` and
+    // `i64`, `Wrapping<T>` and `T` differ), and a part of any other layer its Symbol or Kind already decides; their contexts are one
+    // (SameContext). A raw layer's Origin is compared here: no identity treats it as open, omitted or inferred (DECISIONS BU-24).
+    internal bool SameExceptOrigins(BoundType a, BoundType b)
+        => a.Kind == b.Kind && ReferenceEquals(a.Symbol, b.Symbol) && a.Name == b.Name && a.Semantics == b.Semantics && a.Length == b.Length &&
+            ReferenceEquals(a.LengthExpression, b.LengthExpression) && this.SameContext(a, b) &&
+            a.LengthArguments.AsSpan().SequenceEqual(b.LengthArguments) && a.Components.Count == b.Components.Count &&
+            a.OriginArguments.Count == b.OriginArguments.Count && ReferenceEquals(a.RawOrigin, b.RawOrigin);
+
+    // SPEC 6.1.3, 8.13.1, 8.13.3 (DECISIONS R7-M153, BU-60): the one producer of a holder's instance from an instance of a definition
+    // nested in it at any depth (Chain), or of the function whose closed key selects the holder (Implementation: a specialization
+    // declares no slot and runs under its original's instance): the instance itself where it is the holder's; else the suffix of its
+    // columns from the holder's base, past its last column for a selected specialization, with its declaring Type, the chain's Container
+    // occurrence, and no Self, Origins or inputs: a holder's instance is read only through its Origin-erased key (KD1, SPEC 8.13.3), so
+    // the two agree modulo Origins, a specialization's inherited binders (8.13.2) included; null where the holder is neither a function
+    // or accessor level of the instance's chain nor its selected specialization, or the instance does not hold the whole chain.
+    internal Subst? HolderInstance(Subst instance, BindingSymbol holder)
+    {
+        if (ReferenceEquals(instance.Target, holder))
+        {
+            return instance;
+        }
+
+        var chain = this.Chain(instance.Target);
+        var at = chain.Base(holder) is >= 0 and var level && instance.Types.Length == chain.Width ? level
+            : ReferenceEquals(this.Implementation(instance.Target, instance, 0), holder) ? instance.Types.Length : -1;
+        return at < 0 ? null : this.Intern(holder, null, instance.Declaring, instance.Types[at..], instance.Lengths[at..], [], []);
+    }
 
     // DECISIONS R4-M139: a declared Type in the instance a substitution makes, as every reader of an instance's storage reads one
     // (retention, Binding.CapabilityParts, Binding.ClosureInstances, A4, A5's call rows, MirCases): Instance, then Binding.Readable
@@ -95,13 +152,13 @@ internal sealed partial class TyCtxt
     internal Subst? SubstOf(CallPlan call) => call.Kind == CalleeKind.Value ? null
         : call is { Kind: CalleeKind.Virtual, VirtualIsDirect: true, VirtualImplementation.BoundSymbol: { } implementation }
             ? this.Intern(implementation, null, call.VirtualImplementingType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins)
-            : this.Intern(call.Target, call.ConformingType, call.DeclaringType ?? BoundContract(call), call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
+            : this.Intern(call.Target, call.ConformingType, call.DeclaringType, call.TypeArguments, call.LengthArguments, call.Origins, call.InputOrigins);
 
-    // SPEC 6.1.3, 8.1.3: a closure's substitution, the context of the instance that closed it as its readers see it (NestedInstance); a
-    // closure no instance closed is in the identity of the declaration whose instance it holds (EnclosingDeclaration), a function or a
-    // Type, else in its own, as a held instance its readers do not see is (DECISIONS BU-60) and a generic container's group static is,
-    // whose group has no instance (R5-M82, X33 (a)), so the instance collector reports either as the EnclosingInstance gap (R5-M157). The
-    // closure is the Type's definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
+    // SPEC 6.1.3, 8.1.3: a closure's substitution, the context of the instance that closed it (a held context keeps its instance's
+    // Origins, O-560 (a)); a closure no instance closed is in the identity of the declaration whose instance it holds
+    // (EnclosingDeclaration), a function or a Type, else in its own, as a generic container's group static is, whose group has no
+    // instance (R5-M82, X33 (a)), so the instance collector reports it as the EnclosingInstance gap (R5-M157). The closure is the Type's
+    // definition (BoundClosure.Of; DECISIONS R5-M63, R4-M152).
     internal Subst? SubstOfClosure(BoundType closure)
     {
         if (closure is not { Symbol: { Declaration: FunctionKoto { ClosureDefinition: not null } } symbol })
@@ -109,7 +166,7 @@ internal sealed partial class TyCtxt
             return null;
         }
 
-        if (NestedInstance(closure) is { } instance)
+        if (closure.InstanceContext is { } instance)
         {
             return instance;
         }
@@ -119,23 +176,22 @@ internal sealed partial class TyCtxt
         return this.Identity(frame.Declaration);
     }
 
-    // DECISIONS BU-60: the one producer of the context of a closure a Type's instance holds (a Field initializer's): the instance modulo
-    // Origins (Erase), as the declaring Type of a substitution whose target is the closure itself; none where it is the erased identity of
-    // the closure's declaring Type (EnclosingDeclaration), the identity test, so every read in that Type's own frame keeps its identity. A
-    // function of the erased instance alone, so every order of steps that reaches one closed, normalized instance gives one context. Open
-    // while the instance is, a part of the Closure Type that each walk rewriting a binder's slots, projections, identities or Semantics
-    // cases rewrites (HeldType) and gives back here.
-    internal Subst? HeldContext(BindingSymbol closure, BoundType instance)
-    {
-        var erased = this.Erase(instance);
-        return ReferenceEquals(erased, this.Erase(binding.SelfType(this.EnclosingDeclaration(closure)!))) ? null
-            : this.Intern(closure, null, erased, [], [], [], []);
-    }
+    // DECISIONS BU-60 under the owner's O-560 (a) (R7-P7b-2): the one producer of the context of a closure a Type's instance holds (a
+    // Field initializer's): the instance with its Origins, as the declaring Type of a substitution whose target is the closure itself;
+    // none where it is the identity of the closure's declaring Type (EnclosingDeclaration), the exact test, so every read in that Type's
+    // own frame keeps its identity. A function of the instance alone, so every order of steps that reaches one closed, normalized instance
+    // gives one context; keys erase it (TyCtxt.Erase: a held context whose instance erases to the own frame's erases to null). Open while
+    // the instance is, a part of the Closure Type that each walk rewriting a binder's slots, projections, identities or Semantics cases
+    // rewrites (HeldInstance, MapHeld) and gives back here.
+    internal Subst? HeldContext(BindingSymbol closure, BoundType instance) => ReferenceEquals(instance, binding.SelfType(this.EnclosingDeclaration(closure)!)) ? null : this.Intern(closure, null, instance, [], [], [], []);
 
     // SPEC 7.3: a function item's substitution, the context its Item Type binds: its function's own Type arguments, the declaring Type its
     // last Component holds and its length arguments, without Origins (an Item keeps its per-call Origins in place); a function of the Type
-    // alone, which caches and prepares nothing (DECISIONS R5-M43). A requirement Item's is its context's call (Binding's), the
-    // requirement's on the Item's Self; what it runs is Witness(item), which A4 reads through Require (R5-M70).
+    // alone, which caches and prepares nothing (DECISIONS R5-M43). The Item of a function declared in a function's body whose context
+    // that function's instance made (ClosePartCore: the holder's instance, HolderInstance) is an instance of its chain (R7-M153): the own
+    // columns, then the context's, with the context's declaring Type (Binding.ItemDeclaringType); an open Item, or one holding a Type's
+    // instance, keeps its own columns. A requirement Item's is its context's call (Binding's), the requirement's on the Item's Self; what it
+    // runs is Witness(item), which A4 reads through Require (R5-M70).
     internal Subst? SubstOfItem(BoundType item)
     {
         if (item is not { Kind: BoundTypeKind.FunctionItem, Symbol: { Declaration: FunctionKoto function } target })
@@ -149,9 +205,16 @@ internal sealed partial class TyCtxt
         }
 
         var count = function.GenericArguments.Count;
-        _ = Fit(ref this.itemTypes, count);
+        var made = item.InstanceContext is { } nested && HeldType(item) is null ? nested : null; // A function-made context: the holder's instance.
+        var chainTypes = made is null ? [] : made.Types;
+        var types = Fit(ref this.itemTypes, count + chainTypes.Length);
+        var lengths = Fit(ref this.itemLengths, types.Length);
         Binding.CopyItemArguments(item, function, this.itemTypes);
-        return this.Intern(target, null, Binding.ItemDeclaringType(item, function), this.itemTypes.AsSpan(0, count), item.LengthArguments, [], []);
+        chainTypes.CopyTo(types[count..]);
+        lengths.Clear();
+        item.LengthArguments.CopyTo(lengths);
+        (made is null ? [] : made.Lengths).CopyTo(lengths[count..]);
+        return this.Intern(target, null, Binding.ItemDeclaringType(item, function), types, lengths, [], []);
     }
 
     // The substitution that binds none of a binder's slots: its own body's.
@@ -169,11 +232,15 @@ internal sealed partial class TyCtxt
     internal Subst InView(Subst call, BoundType self, BoundType? reference)
         => this.Intern(call.Target, self, reference, call.Types, call.Lengths, [], []);
 
-    // A call of a requirement on a Self through a Contract reference that a compiler function or a requirement's function item makes (a
-    // comparison's Requirement leaf, a compiler function's call of a user witness, an Item's call): a bound reference is its declaring Type
-    // (F fact 5, as SubstOf holds a call's), a Contract's own Type binds nothing; its Origins are the analyses' to relate.
-    internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType reference)
-        => this.Intern(requirement, self, ReferenceEquals(reference.Symbol?.Type, reference) ? null : reference, [], [], [], []);
+    // SPEC 8.6.4, 9.7.1 (selfcall F1, SF-14, SF-15): a call of a requirement on a Self that no call plan holds, its declaring Type the
+    // Contract reference its caller has, as a call plan's is (ContractReferenceType), else null; its Origins are the analyses' to relate.
+    // The callers decide by what they have: an Item's call passes the Item's reference (Dispatch's Witness(item)); a comparison's
+    // Requirement leaf (TyCtxt.Comparison) and the instance collector's witnesses (InstanceCollector.Witnesses, two) pass their
+    // Contract's Type, a non-generic Contract's, where only the key moves; a premise's signatures (Retention.Calls' RequirementSignatures)
+    // pass the bound reference BoundContracts publishes, null for a declaration; a call-less requirement (MirEffects.Solve) and a tuple
+    // operator (MirBuilder.Calls.Comparisons), each run by declaration, pass null.
+    internal Subst Synthesized(BindingSymbol requirement, BoundType self, BoundType? reference)
+        => this.Intern(requirement, self, reference, [], [], [], []);
 
     // SPEC 4.4.1, 8.1.3: a length in the instance a substitution makes, Binding.InstanceLength, the one statement of an instance's length
     // (Compose's lengths), which a default's copy and code generation's Length constant read (MirBuilder.Instantiates and Inline,
@@ -268,18 +335,25 @@ internal sealed partial class TyCtxt
             return (inner, Formation.Formed);
         }
 
+        // R7-M153: an inner substitution holding only its target's own columns (Binding's) is completed by the outer instance's holder
+        // instance (HolderInstance), whose columns are already in the outer instance's terms; none completes it where that is null, the
+        // missing columns being the identity until a later composition under the caller.
         var cause = Formation.Formed;
-        var types = Fit(ref this.composedTypes, inner.Types.Length);
-        var lengths = Fit(ref this.composedLengths, inner.Lengths.Length);
+        var chain = this.Chain(inner.Target);
+        var own = inner.Types.Length;
+        var held = chain.Holder is { } holder && own < chain.Width && this.HolderInstance(outer, holder) is { } suffix &&
+            own + suffix.Types.Length == chain.Width ? suffix : null;
+        var types = Fit(ref this.composedTypes, held is null ? own : chain.Width);
+        var lengths = Fit(ref this.composedLengths, types.Length);
         var origins = Fit(ref this.composedOrigins, inner.Origins.Length + inner.Inputs.Length);
         var self = inner.Self is { } conforming ? Part(conforming) : null;
         var declaring = inner.Declaring is { } owner ? Part(owner) : null;
-        for (var i = 0; i < types.Length; i++)
+        for (var i = 0; i < own; i++)
         {
             types[i] = inner.Types[i] is { } type ? Part(type) : null;
         }
 
-        for (var i = 0; i < lengths.Length; i++)
+        for (var i = 0; i < own; i++)
         {
             lengths[i] = inner.Lengths[i] is { } length ? binding.InstanceLength(length, outer) : null;
             if (lengths[i] is null && inner.Lengths[i] is not null)
@@ -291,6 +365,12 @@ internal sealed partial class TyCtxt
         if (cause != Formation.Formed)
         {
             return (null, cause);
+        }
+
+        if (held is not null)
+        {
+            held.Types.CopyTo(types[own..]);
+            held.Lengths.CopyTo(lengths[own..]);
         }
 
         for (var i = 0; i < origins.Length; i++)
@@ -309,11 +389,6 @@ internal sealed partial class TyCtxt
             return instance;
         }
     }
-
-    // SPEC 8.4.1, 8.6.4: the bound Contract reference a requirement call dispatches through (Indexable<isize>), which declares the requirement as a
-    // generic container's instance declares a member; null for a reference to the requirement's own Contract or another call.
-    private static BoundType? BoundContract(CallPlan call)
-        => call is { Kind: CalleeKind.Requirement, RequirementContract: { Type: { } bound } contract } && !ReferenceEquals(bound.Symbol, contract) ? bound : null;
 
     private static Span<T> Fit<T>(ref T[] scratch, int length)
     {

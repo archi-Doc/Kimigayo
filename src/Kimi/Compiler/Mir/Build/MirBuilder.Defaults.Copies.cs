@@ -92,7 +92,7 @@ internal sealed partial class MirBuilder
             return;
         }
 
-        var through = new MirPlace(this.body.AddLocal(new(view.Rvalue.Type!, MirLocalKind.Temp, view.Source with { StatementStart = false })));
+        var through = new MirPlace(this.body.AddLocal(compilation.Types, new(view.Rvalue.Type!, MirLocalKind.Temp, view.Source with { StatementStart = false })));
         this.body.Push(this.current, MirStatement.Of(MirStatementKind.StorageLive, through, this.body.Locals[through.Root].Source));
         this.First(this.current, view, start, starts, key, through);
         this.body.Push(this.current, MirStatement.Of(MirStatementKind.StorageDead, through, view.Source with { StatementStart = false }));
@@ -156,7 +156,7 @@ internal sealed partial class MirBuilder
             else
             {
                 var role = local.Role == MirLocalRole.Result ? MirLocalRole.None : local.Role;
-                mapped = this.body.AddLocal(local with { Type = this.FoldType(local.Type, subst), Source = this.FoldInfo(local.Source), Role = role });
+                mapped = this.body.AddLocal(compilation.Types, local with { Type = this.FoldType(local.Type, subst), Source = this.FoldInfo(local.Source), Role = role });
             }
 
             map.Add(mapped);
@@ -301,10 +301,13 @@ internal sealed partial class MirBuilder
         // A constant in the call's instance: its Type, and a Length's term, of LengthOperand's form there (SPEC 4.4.1). A call without a
         // substitution copies a Length unchanged, as FoldType keeps its Type: its callee has no slot of its own, so the term names only an
         // enclosing slot the caller shares.
-        MirOperand FoldOperand(in MirOperand operand) => operand.Kind != MirOperandKind.Const ? operand with { Place = FoldPlace(operand.Place) }
-            : template.Consts[operand.Arg] is { Kind: MirConstKind.Length, Value: BoundLength length } && subst is not null
-            ? this.LengthOperand(compilation.Types.InstanceLength(length, subst)!)
-            : MirOperand.Const(this.body.Const(template.Consts[operand.Arg] with { Type = this.FoldType(template.Consts[operand.Arg].Type, subst) }));
+        MirOperand FoldOperand(in MirOperand operand) => operand.Kind switch
+        {
+            not MirOperandKind.Const => operand with { Place = FoldPlace(operand.Place) },
+            _ when template.Consts[operand.Arg] is { Kind: MirConstKind.Length, Value: BoundLength length } && subst is not null
+                => this.LengthOperand(compilation.Types.InstanceLength(length, subst)!),
+            _ => MirOperand.Const(this.body.Const(template.Consts[operand.Arg] with { Type = this.FoldType(template.Consts[operand.Arg].Type, subst) })),
+        };
 
         // A template that did not fail has no Opaque value.
         MirRvalue FoldRvalue(in MirRvalue rvalue)

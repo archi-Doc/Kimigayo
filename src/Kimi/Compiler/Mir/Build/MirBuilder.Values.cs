@@ -121,7 +121,7 @@ internal sealed partial class MirBuilder
                 this.Set(destination, this.Ref(this.Place(Child(node), input), TypeOf(node), input), node);
                 break;
             case HirOp.Convert:
-                this.Convert(destination, (BinaryKoto)node, TypeOf(node), input);
+                this.Convert(destination, (ConversionKoto)node, TypeOf(node), input);
                 break;
             case HirOp.Aggregate:
                 this.Aggregate(destination, node, TypeOf(node));
@@ -326,7 +326,7 @@ internal sealed partial class MirBuilder
             var property = KotoHelper.UnwrapParentheses(assignment.Left);
             if ((CallPlan.Of(compilation.Binding, property, 1) ?? CallPlan.Of(compilation.Binding, property)) is { } setter)
             {
-                this.Call(destination, setter, assignment, assignment.Right);
+                this.Call(destination, setter, assignment, assignment.Right, prepared: null);
             }
             else
             {

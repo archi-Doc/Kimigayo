@@ -30,7 +30,7 @@ public sealed partial class Binding
 
     // Whether the lexer, the parser or Binding rejected a node: a recovery, a #switch that selected no arm (SPEC 19.3), a failure, a
     // literal the lexer could not read, which keeps its Type and lacks only its value (its published absence, CharLiteralKoto.Value), or
-    // the value of an admitted misfit (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure.
+    // the value of a misfit write (MisfitWrite), whose fit Binding rejected: the write places a value derived from that failure.
     private static bool Rejected(Koto node) => IsRecovery(node, out _) || node is CompileTimeSwitchKoto or CharLiteralKoto { Value: null } ||
         node.BindingFailure != BindingFailure.None || MisfitWrite(node) is not null;
 
@@ -76,8 +76,8 @@ public sealed partial class Binding
 
     // A node's evaluated Op: a declaration's Body (with its slots stated, HasFacts, else Error) or Syntax; Syntax for a form nothing
     // evaluates (a Type, a name it declares, an attribute, an Origin clause or effect bound); Error for a node the lexer, the parser or
-    // Binding rejected but an admitted misfit, which places (AdmittedMisfit, SPEC 13.7.1, 23.1.2: its value is the Error); else its form's
-    // Op, published only with the facts it guarantees (HasFacts).
+    // Binding rejected but an undecided placement, which places (HirTables.UndecidedPlacement, SPEC 13.7.1, 23.1.2: its value is the
+    // Error); else its form's Op, published only with the facts it guarantees (HasFacts).
     private HirOp OpOf(Koto node)
     {
         if (node is FunctionKoto { IsAnonymous: false } or PropertyKoto or PropertyAccessorKoto)
@@ -85,13 +85,13 @@ public sealed partial class Binding
             return !this.HasBody(node) ? HirOp.Syntax : this.HasFacts(node, HirOp.Body) ? HirOp.Body : HirOp.Error;
         }
 
-        if (node is TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or
+        if (node is TypeKoto or AttributeKoto or OriginRelationKoto or EffectBoundKoto or CaptureKoto or
             DeclarationKoto and not (FieldKoto or FunctionKoto) or SyntaxFormKoto { Akind: not (KotoKind.InferredCase or KotoKind.RootName) })
         {
             return HirOp.Syntax;
         }
 
-        if (Rejected(node) && !AdmittedMisfit(node))
+        if (Rejected(node) && !HirTables.UndecidedPlacement(node))
         {
             return HirOp.Error;
         }
@@ -144,7 +144,7 @@ public sealed partial class Binding
         RangeKoto or FromEndIndexKoto => CallPlan.Of(this, node) is null ? HirOp.Range : HirOp.Call,
         // A Case construction is an application Binding takes as one (ConstructsCase, over the Case it selected at the callee, which a
         // construction that failed keeps too; SPEC 6.5.1, 6.5.2); an application of any other callee, a construction's value included, is a call.
-        InvocationKoto invocation => CallPlan.Of(this, node) is null && ConstructsCase(invocation, invocation.Method.BoundSymbol) ? HirOp.Aggregate : HirOp.Call,
+        InvocationKoto invocation => CallPlan.Of(this, node) is null && ConstructsCase(invocation, invocation.Method?.BoundSymbol) ? HirOp.Aggregate : HirOp.Call,
         MemberAccessKoto { Right: NumberLiteralKoto } => HirOp.Field,
         MemberAccessKoto or IdentifierNameKoto or GenericsKoto or SyntaxFormKoto => this.NameOp(node),
         UnaryKoto { Akind: KotoKind.PrefixPlusPlus or KotoKind.PrefixMinusMinus or KotoKind.PostfixIncrement or KotoKind.PostfixDecrement } or

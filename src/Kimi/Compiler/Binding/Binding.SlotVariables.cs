@@ -45,11 +45,11 @@ public sealed partial class Binding
     // Origin the evidence fixed there (OpensAsSlotRegion), the caller's pair outer Origin `o` included, which is fixed in its body (G147
     // ruling 43), other than a nested Function Type's per-call input, which that Type binds (SPEC 15.3.4) and which bounds no variable
     // (CollectOriginInference's quantifiers). So no binding's order decides whether a position is solved.
-    private static bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index)
+    private bool BecomesSlotVariable(ReadOnlySpan<BoundType> parts, int index)
     {
         foreach (var part in parts)
         {
-            if ((index < 0 ? part.Origin : index < part.OriginArguments.Count ? part.OriginArguments[index] : null) is { } origin &&
+            if ((index < 0 ? part.Origin : this.PartsOf(part) is var row && index < row.Origins.Count ? row.Origins[index] : null) is { } origin &&
                 OpensAsSlotRegion(origin) && origin is not { Kind: OriginKind.Input, Binder: FunctionTypeKoto })
             {
                 return true;
@@ -123,31 +123,32 @@ public sealed partial class Binding
 
         this.slotWalks++;
 
-        var origin = BecomesSlotVariable(parts, -1) ? this.NewSlotVariable(call, inference) : type.Origin;
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
-        var components = this.RentTypes(type.Components.Count);
+        var origin = this.BecomesSlotVariable(parts, -1) ? this.NewSlotVariable(call, inference) : type.Origin;
+        var typeParts = this.PartsOf(type);
+        var origins = this.originScratch.Rent(typeParts.Origins.Count);
+        var components = this.RentTypes(typeParts.Types.Count);
         var below = this.RentTypes(parts.Length);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < typeParts.Origins.Count; i++)
             {
-                origins[i] = BecomesSlotVariable(parts, i) ? this.NewSlotVariable(call, inference) : type.OriginArguments[i];
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.BecomesSlotVariable(parts, i) ? this.NewSlotVariable(call, inference) : typeParts.Origins[i];
+                changed |= !ReferenceEquals(origins[i], typeParts.Origins[i]);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < typeParts.Types.Count; i++)
             {
                 for (var j = 0; j < parts.Length; j++)
                 {
-                    below[j] = i < parts[j].Components.Count ? parts[j].Components[i] : type.Components[i];
+                    below[j] = this.PartsOf(parts[j]) is var row && i < row.Types.Count ? row.Types[i] : typeParts.Types[i];
                 }
 
                 components[i] = this.SkeletonOf(below.AsSpan(0, parts.Length), this.ComponentPolarity(type, i, polarity, default), call, inference);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                changed |= !ReferenceEquals(components[i], typeParts.Types[i]);
             }
 
-            var skeleton = changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            var skeleton = changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, typeParts.Types.Count), origins.AsSpan(0, typeParts.Origins.Count)) : type;
             this.slotSkeletons[(tuple, polarity)] = skeleton;
             return skeleton;
         }
@@ -193,24 +194,25 @@ public sealed partial class Binding
         this.slotWalks++;
 
         var origin = type.Origin is { } outer ? this.SlotValue(outer, inference, slotValues) : null;
-        var origins = this.originScratch.Rent(type.OriginArguments.Count);
-        var components = this.RentTypes(type.Components.Count);
+        var parts = this.PartsOf(type);
+        var origins = this.originScratch.Rent(parts.Origins.Count);
+        var components = this.RentTypes(parts.Types.Count);
         try
         {
             var changed = !ReferenceEquals(origin, type.Origin);
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                origins[i] = this.SlotValue(type.OriginArguments[i], inference, slotValues);
-                changed |= !ReferenceEquals(origins[i], type.OriginArguments[i]);
+                origins[i] = this.SlotValue(parts.Origins[i], inference, slotValues);
+                changed |= !ReferenceEquals(origins[i], parts.Origins[i]);
             }
 
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.SlotValuesOf(type.Components[i], inference, slotValues);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.SlotValuesOf(parts.Types[i], inference, slotValues);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            var result = changed ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)) : type;
+            var result = changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, origins.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), origins.AsSpan(0, parts.Origins.Count)) : type;
             this.slotSubstituted[type] = result;
             return result;
         }

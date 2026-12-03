@@ -1534,6 +1534,58 @@ on the round's F3, 「以下で決定します。(b) BU-28 を SPEC の読みに
   C3-1 and C3d (DECISIONS R7-M63, R7-M108)"; the census row "source-state `Invalid` writers" reads "stay (the validation's
   published verdict, read by the consult; R7-M63)"; the proof census row reads `PathEvidence` (R7-M63) in place of
   `ResolveConformance`'s Invalid walk. No SPEC or IMPL text. Nothing frozen.
+- Revision 131 (2026-11-29, plan §14; the Middle's R7-C7, `artifacts/units/m-c579/design-c7.md`): §5.1's C7 row records its
+  landing (DECISIONS R7-M133). No SPEC or IMPL text. Nothing frozen.
+- Revision 132 (2026-11-29, plan §14; the Middle's D-1408, R7-C9's re-census `artifacts/units/m-c579/census-c9.md` on dev
+  c53e811d84, K's rulings 11-29 05:31 and 07:14): §5.0's and §5.1's C9 rows replace part a ("`BoundContracts` folded", moot:
+  G705's canonical reference path) with V2f's `EffectBounds` DeclQuery kind on Contract declarations, a bound reference keeping
+  no table, after C7; part b's design places the collision unifier; §5.1's counts follow dev (14 of 15 entries; 5 of 8 cycle
+  guards gone and 2 no guards, so `normalizingAssociated` is the one left; the fixed points no one memo, each loop going in or
+  after its named part; `IdentityPremise`'s closure gone), and its Prereq cell adds C6 b/c and D2 d3 and f; §6's `ImplTable`
+  row names the three folded files. No SPEC or IMPL text. Nothing frozen.
+- Revision 133 (2026-11-29, plan §14; the Middle's R7-C9 census row 7, Q-898, `artifacts/units/m-c579/d-row-ct.md`): §5.1's C9
+  row records that `batch.CheckedTypes` became a `visitedParts` query (a209f8d440). No SPEC or IMPL text. Nothing frozen.
+- Revision 134 (2026-11-29, plan §14; the Middle's Q-903, R7-C9 V2f's landing, `artifacts/units/m-c579/design-c9v2f.md` r2): §5.1's
+  C9 row marks V2f's part landed (DECISIONS R7-M164); §1.1's R7 row and §5.1's V2 row read `EffectBoundTable` as the `EffectBounds`
+  DeclQuery kind's output, no longer an R2b-D3 view waiting for readers. No SPEC or IMPL text. Nothing frozen.
+- Revision 135 (2026-11-28, plan §14; R7-P3's core design, `artifacts/units/r7p3/design-core.md` r2.1, independent review ACCEPT
+  WITH CONDITIONS, F's agreement): §5.0's P3 row names the parts (a2-0 to a2-3, a3, b-k, e2, m; l dropped); §5.1's P3 row gets the
+  step order (SPEC 7.4.4's call contract before completion) and I2 d1 as the prerequisite of a2-3 and the later parts only; the
+  order rows P3 against C5 and I2 against P3 follow (DECISIONS R7-M132). No SPEC or IMPL text. Nothing frozen.
+- Revision 136 (2026-11-29, plan §14; R7-N6's remainder moves to the Back, the Front's census and the Back's agreement): the
+  phase row A/B and the Next row list N6 (N6b, N6c) under the Back; N6a landed as Q-875. No SPEC or IMPL text. Nothing frozen.
+- Revision 137 (2026-12-01, plan §14; R7-P3's empty parts and the closed units, B's censuses `artifacts/units/r7p3/census-rest.md` §1
+  and §5 and `artifacts/units/b-census-1130/startable.md`): §5.0's P3 family row records b, f, h, i and k closed empty with no seat, c
+  folded into a3, e into e2, d as P3's base part and l dropped; §5.1's P2, P6, P10, E2, T1 and T2 rows record their landings
+  (DECISIONS R7-M52, R5-M36, R7-M145, R7-M156, R7-M61, R7-M62, R7-M54, R7-M56, R7-M70). No SPEC or IMPL text. Nothing frozen.
+- Revision 138 (2026-12-01, plan §14; R7-V2b withdrawn, F's ruling V2B-1 `artifacts/units/r7-v2b/f-ruling.md`): §5.1's V2 row
+  records V2 done with V2b withdrawn (its state part R7-D2 d3's verdict row, no `Kind`, the record keeps SPEC's name, path, not
+  `ImplDecl`); §5.0's D2 row gives d3 the verdict row; §6's row names `ImplTable` (paths); DECISIONS R7-M16 amended. No SPEC or
+  IMPL text. Nothing frozen.
+- Revision 139 (2026-12-01, plan §14; R7-C2 c3's K stack landed as Dec, Q-949, F's draft `artifacts/units/r7-c2c3/docs-draft-k16.md`):
+  §5.0's C2 row records c3-1 and c3-2a landed with Dec (R7-M187), c3-2b's fills 1, 2 and 8 moved into c3-3 (F's C2C3-42) and c3-3 as
+  c3's next step; DECISIONS R7-M187; PLAN G1633-G1635. No SPEC or IMPL text. Nothing frozen.
+- Revision 140 (2026-12-01, plan §14; R7-I2 d1 landed, Q-953, F's rulings I2D1-2 S1 and I2D1-3 `artifacts/units/r7-i2d1/f-ruling.md`):
+  RP2, §5.5's I2 row and §6's `InferCtxt` row name J as `JoinFormation`'s `Target` (one writer), not an `InferCtxt` variable, and
+  `Awaiting` as the published fact each binder of held parts republishes; DECISIONS R7-M189 (BU-87 and R7-M18 superseded in part,
+  BU-254 amended); BU-156's Removal names O2. No SPEC or IMPL text. Nothing frozen.
+- Revision 141 (2026-12-02, plan §14; the C plan before new R7 units, O-604 (B), the owner, verbatim 「(B) F と M は新規 R7 単位を始めず、C 計画の全単位を今進める。」):
+  revision 69 (B)'s hold gains a pause: the Front and the Middle start no new R7 unit until the C plan (PLAN G1136) completes;
+  units already started land; the Back's R7 units continue; PLAN §3 item 4 and G1136. No SPEC or IMPL text. Nothing frozen.
+- Revision 142 (2026-12-02, plan §14; R7-P11's census and re-cut, `artifacts/units/r7p11/census.md`, `design-recut.md`): §5.1's P11
+  row is re-cut into P11a (a pinned requirement callee's group), P11b (the call's target as a pipeline input), P11d (the synthesized
+  call and its classes go) and P11e (TryKoto's arms), with P11-D's E2 staged (`design-p11d.md`); its Prereq cell orders them after the
+  C plan's C1a, C1b and B1a where they share files, and it carries U7's sentence on one receiver column. No SPEC or IMPL text. Nothing
+  frozen.
+- Revision 143 (2026-12-02, plan §14; R7-T3 c closed by a read, `artifacts/units/r7t3/t3c-read.md`): §5.0's and §5.1's T3 rows mark
+  c closed with nothing to remove; PLAN10's mutable caches on `BoundType` went with R2a U9b (fb5903f300) before the plan. No SPEC or
+  IMPL text. Nothing frozen.
+- Revision 144 (2026-12-03, plan §14; R7-P11d's stage 2 and 3 ruling, `artifacts/units/r7p11/design-p11d-s3.md`, B's ruling on S1):
+  §5.1's P11 row's P11d sentence drops stage 3's record carriage (`design-p11d.md` §6 step 3: the call node keeps its records) and
+  splits P11d into P11d-1 (Type arguments and group to the pin), P11d-2 (the Method-less pinned call; the callee classes go) and
+  P11d-3 (prepared operands); DECISIONS R7-M210. No SPEC or IMPL text. Nothing frozen.
+- Revision 145 (2026-12-03, plan §14; R7-P8c landed, Q-1003): §5.1's P8 row closes G356 gt3, G957 and G1596 (DECISIONS R7-M212); P8
+  is done. No SPEC or IMPL text. Nothing frozen.
 - R7-SP1 (2026-11-22; the Front's D-1042, F's P1 ruling 1; R7-P1's census
   `artifacts/handoff/2026-11-13-weekly-pause/front/notes/P1/sp1-census.md` on dev 43fc18f6c, its forms run on dev a763e10f7;
   independent review under RQ10, ACCEPT WITH CONDITIONS, applied): T1-T3 are absorbed with no SPEC text, already stated on dev: T1
@@ -1949,3 +2001,22 @@ B8 は O-479 で保留のままで結構です。」 `Changes/2026-11-19 Tatara 
 - Links: COMPILER_ARCHITECTURE (the sessions paragraph and the Tatara row of the stage ledger, which now reads Complete), DECISIONS
   (the Tatara entries' preface) and PLAN's Tatara item point at `draft/Changes/`. This file's earlier entries keep their
   `Proposals/` path, read at the commit before this move.
+
+## 2026-12-02 — Untracked raw pointers plan (the C plan; PLAN G1136)
+
+- [Untracked Raw Pointers](Proposals/2026-12-01%20Untracked%20Raw%20Pointers.md): 一部取り込み (open). A working plan, not yet a
+  specification revision. The owner chose its C plan (2026-12-01, verbatim 「C案で決定します。」), decided Q1-Q5 and the reviews'
+  proposals (2026-12-02, verbatim 「推奨案でOKです。」「また、他の推奨提案も全て採用します。」; Q3's supplement 「削ってください」) and
+  ordered its application (2026-12-02, verbatim 「計画書を適用し、設計・実装を進めてください。」; O-603). Raw pointers leave ownership
+  analysis; the SPEC text comes by its units S1-S3, each an explicit revision with an independent review and the owner's approval,
+  landed in the window of the unit implementing it (the plan's §6.2). Nothing is integrated or frozen yet; only the status line
+  was edited at intake. DECISIONS R7-M195 lands with the first implementing unit; PLAN G1136 (G1648 merged). Adoption implies no
+  implementation support.
+- O-604 (B) (2026-12-02, the owner, verbatim 「(B) F と M は新規 R7 単位を始めず、C 計画の全単位を今進める。」): Q4 (a)'s order is replaced: every unit
+  runs now with window priority (S3, B2, L1, L2 and C1 no longer wait for R7's end; C1a follows the Front's order of its C
+  units), while the Front and the Middle start no new R7 unit (R7 plan revision 141). The plan's text stays as adopted; its §6.2
+  and Q4 read with this line.
+- O-626 (2026-12-03, the owner, verbatim 「所有層の記法は、raw{own}/T です。」): after the brace notation
+  (`2026-11-29 Origin Brace Notation.md`) the owning mark is written `raw{own}/T`, not `raw{self}/T`; the plan's §3 table,
+  §4.4 and §10 Q5 notes read with this line. `own` is a keyword inside braces, so no Origin slot is named `own`, and `ref{own}/T`
+  is an error. Until the brace notation lands, the SPEC spelling stays `raw/T during self`.

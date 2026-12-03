@@ -3,7 +3,8 @@
 // A Closure's inferred result as its signature publishes it (SPEC 15.8.2, 15.6.1, 15.6.5, 23.1; DECISIONS R4-M126 P8, R4-M152).
 // - Responsibility: PublishedResult, the inferred result once the Closure is classified: each Origin position the meet of its admissible
 //   sources, its receiver resolved (`env_i -> ρ` under a borrowed receiver, `ρ -> static` under `owner/Self`, ResolveReceiver), a
-//   body-local source left out (BodyLocalIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes),
+//   source the body formed left out (FormedIn: a local, a parameter's own storage, a temporary, an environment binding the call consumes,
+//   a raw anchor),
 //   the Closure's call result atom where a source was left out and none remains or one rests on a failure (an Unbound one), and static
 //   where the position has no source; FitResultSources, each returned value fitted to it in the Closure's body, so a left-out source is
 //   Refuted at the returned value, A5's record (R7-O1); CallResultOrigin, that call result atom, a per-call Origin which each call
@@ -62,28 +63,27 @@ public sealed partial class Binding
             return type;
         }
 
-        var components = this.RentTypes(type.Components.Count);
-        var arguments = this.originScratch.Rent(type.OriginArguments.Count);
+        var parts = this.PartsOf(type);
+        var components = this.RentTypes(parts.Types.Count);
+        var arguments = this.originScratch.Rent(parts.Origins.Count);
         try
         {
             var changed = false;
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < parts.Types.Count; i++)
             {
-                components[i] = this.PublishedPart(function, body, type.Components[i], query);
-                changed |= !ReferenceEquals(components[i], type.Components[i]);
+                components[i] = this.PublishedPart(function, body, parts.Types[i], query);
+                changed |= !ReferenceEquals(components[i], parts.Types[i]);
             }
 
-            for (var i = 0; i < type.OriginArguments.Count; i++)
+            for (var i = 0; i < parts.Origins.Count; i++)
             {
-                arguments[i] = this.PublishedOrigin(function, body, type.OriginArguments[i]);
-                changed |= !ReferenceEquals(arguments[i], type.OriginArguments[i]);
+                arguments[i] = this.PublishedOrigin(function, body, parts.Origins[i]);
+                changed |= !ReferenceEquals(arguments[i], parts.Origins[i]);
             }
 
             var origin = type.Origin is { } outer ? this.PublishedOrigin(function, body, outer) : null;
             changed |= !ReferenceEquals(origin, type.Origin);
-            return changed
-                ? this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count))
-                : type;
+            return changed ? this.RebuildParts(type, this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), origin, arguments.AsSpan(0, type.OriginArguments.Count)), components.AsSpan(0, parts.Types.Count), arguments.AsSpan(0, parts.Origins.Count)) : type;
         }
         finally
         {
@@ -93,7 +93,9 @@ public sealed partial class Binding
     }
 
     // One published position (R4-M126 P8): the meet of the admissible operands; the call result atom when one was left out and none
-    // remains, or when one rests on a failure; static when there is no source.
+    // remains, or when one rests on a failure; static when there is no source. A source the body formed is left out (FormedIn: a Borrow of
+    // a local, of a parameter's own storage, of a temporary or of a consumed environment binding, or a raw anchor): the published Origin
+    // is a fixed Origin outside the body (SPEC 15.8.2).
     private BoundOrigin PublishedOrigin(FunctionKoto function, ExecutableBody body, BoundOrigin origin)
     {
         origin = this.ResolveReceiver(this.CompletedOrigin(origin));
@@ -119,7 +121,7 @@ public sealed partial class Binding
                 continue; // A region of the Closure's body that kept no source.
             }
 
-            if (BodyLocalIn(operand, body))
+            if (FormedIn(operand, body))
             {
                 omitted = true;
                 continue;

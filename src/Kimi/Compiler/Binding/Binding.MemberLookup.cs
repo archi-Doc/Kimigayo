@@ -36,7 +36,7 @@ public sealed partial class Binding
                 var type = this.BindType(syntax, scope);
                 if (mode is { } bindingMode && type is not null)
                 {
-                    this.RequireConstraint(syntax, this.CheckTypeConstraints(type, scope, syntax), bindingMode);
+                    this.RequireBaseClauseConstraints(syntax, type, scope, bindingMode);
                 }
             }
         }
@@ -51,6 +51,13 @@ public sealed partial class Binding
             }
         }
     }
+
+    // The base clause's own check, Validity's for one struct (R7-D2 R-a): a Type its base clause names, the clause's own or a retained
+    // projection's qualifier, has its constraints proven in the struct's scope (`scope`), recorded at the clause (`clause`, the struct's
+    // BaseClause) in `mode`. ValidateBaseDeclarations and ValidateBaseProjections call it in their walks' order; the SPEC 9.5 base rule
+    // (ValidateBaseDeclaration) is not this check.
+    private void RequireBaseClauseConstraints(Koto clause, BoundType type, BindingScope scope, BindingMode mode)
+        => this.RequireConstraint(clause, this.CheckTypeConstraints(type, scope, clause), mode);
 
     private bool ValidateBaseDeclaration(StructKoto structure)
     {
@@ -98,11 +105,7 @@ public sealed partial class Binding
     // record and gains no read: its failure did not read this one.
     private void FailBaseRule(Koto node, Koto? read)
     {
-        if (read is not null && this.RecordedFailure(node) == BindingFailure.None && this.IsUnresolvedPrerequisite(read))
-        {
-            this.RecordRead(node, read);
-        }
-
+        this.ReadForFailure(node, read);
         this.Fail(node, BindingFailure.InvalidTypeFormation);
     }
 
@@ -213,6 +216,9 @@ public sealed partial class Binding
                 return null;
         }
 
+        // SPEC 23.1.2 (G144-8): the Type path reads its left as the value path does (ValueSideMember), so a left that did not resolve
+        // is the access's prerequisite (Consulted's filter).
+        this.Consulted(UseNode(member.Left));
         var qualifier = qualifierPath.Symbol;
         if (qualifierPath.End == PathEnd.Projection && UseNode(member.Left) is MemberAccessKoto projection && this.BindAssociatedProjection(projection, scope) is { } projected)
         {
@@ -384,6 +390,11 @@ public sealed partial class Binding
             {
                 this.CompleteDependent(member, restsOn); // A failed clause of the bound's supply might give it: the use rests on it.
             }
+            else
+            {
+                // SPEC 23.1.2 (G144-6): the value lookup read the qualifier's container (a Type path's: PublishUse).
+                this.ReadForFailure(member, qualifier?.Declaration);
+            }
 
             return null;
         }
@@ -402,14 +413,15 @@ public sealed partial class Binding
             this.PublishType(member.Left, completeType);
         }
 
-        // The Type side's verdict is TypePathFailure's, which PickReading reads too; the value side's access is checked against its receiver.
-        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _)
-            : selected.Kind != BindingSymbolKind.Function && !this.Accessible(selected, scope, receiverType: member.Left.BoundType) ? BindingFailure.Access : BindingFailure.None;
+        // Each side's verdict is its path's (TypePathFailure, ValuePathFailure), which PickReading reads too.
+        var failure = typeMember is not null ? this.TypePathFailure(typeSide, scope, out _) : this.ValuePathFailure(valueSide, member, member.Left.BoundType, scope);
         if (failure == BindingFailure.QualificationRequired)
         {
-            // SPEC 9.6 (F's N1c rulings 38, 41, 44): an instance member a Type path reaches has no receiver: QualificationRequired_Kd at the
-            // access with its own cause, TypePath, its Container the Type declaring the member, with no qualifying repair (the use is qualified).
-            this.qualificationFailures[member] = new(selected.Scope, scope, selected, selected.Name, LookupRole.Value, 0, member, Cause: QualificationCause.TypePath);
+            // SPEC 9.6 ¶2 (F's N1c rulings 38, 41, 44; O-569 (a)): a member its path cannot use, an instance member a Type path reaches (no
+            // receiver) or a Type function group a value path reaches (a receiver none takes): QualificationRequired_Kd at the access with its
+            // path's cause, TypePath or ValuePath, its Container the scope declaring the member, with no repair (the use is qualified, and a
+            // value path's receiver is evaluated).
+            this.qualificationFailures[member] = new(selected.Scope, scope, selected, selected.Name, LookupRole.Value, 0, member, Cause: typeMember is not null ? QualificationCause.TypePath : QualificationCause.ValuePath);
         }
         else if (failure == BindingFailure.Access)
         {
@@ -448,6 +460,19 @@ public sealed partial class Binding
             : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope) ? BindingFailure.Access
             : BindingFailure.None;
     }
+
+    // SPEC 9.6 ¶2, 7.3.2 (O-569 (a)): a value path's verdict at a member step over `receiver`, the Type of the step's left (published or
+    // declared), the one rule ValueStepMember (PickReading's, LeftValue's and ValueWalk's evaluation) and SelectMember's value branch
+    // read: the failure the path stops at, else None. An ambiguous member (Ambiguous), none (MissingName), a function group with no
+    // receiver shape (its static use through a receiver, which none of its candidates takes, called or not: QualificationRequired; the
+    // group the use's call measures, never its head alone), an inaccessible member that is no function (Access, against the receiver).
+    // A group with a receiver shape passes uncalled too: SPEC 7.3.4's bound method is ValueStepMember's arm and FunctionItems' record.
+    private BindingFailure ValuePathFailure(SideSelection side, MemberAccessKoto step, BoundType? receiver, BindingScope scope)
+        => side.Selection.Ambiguous ? BindingFailure.Ambiguous
+            : side.Member is not { } found ? BindingFailure.MissingName
+            : found.Kind == BindingSymbolKind.Function && this.GroupOf(step, found).ReceiverShape is null ? BindingFailure.QualificationRequired
+            : found.Kind != BindingSymbolKind.Function && !this.Accessible(found, scope, receiverType: receiver) ? BindingFailure.Access
+            : BindingFailure.None;
 
     // SPEC 8.3.2, 8.4, 8.5.3 (O-441 (a)'s L1 class; F's N1c rulings 42-44): whether a Type path's receiver is a projection `S.(Q).X` still
     // in its class form whose identity a declared Contract bound of its subject may give but this use's evaluation does not read: S is an

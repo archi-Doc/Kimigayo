@@ -167,7 +167,7 @@ public sealed partial class Binding
                 // SPEC 7.7.3, 8.10: the closure argument's minimum call receiver is the candidate's only refuted condition (TryCandidate);
                 // the receiver Note reads that parameter's own syntax.
                 var parameter = function.Parameters[receiverParameter];
-                var pattern = parameter.Type.BoundType;
+                var pattern = this.ParameterOf(new FnSig(function), receiverParameter);
                 var slot = (pattern is { Kind: BoundTypeKind.Semantics, Components.Count: 1 } ? pattern.Components[0] : pattern)?.Symbol?.Name ?? "F";
                 label = $"{function.Name}: closure requires {((SemanticsKind)closureReceiver).ToString().ToLowerInvariant()}; Callable requires {((SemanticsKind)callableReceiver).ToString().ToLowerInvariant()}";
                 shapeNote ??= $"{label}. The closure argument of {parameter.InternalName} needs {CallReceiverText((SemanticsKind)closureReceiver)}, and the Callable Constraint of {slot} permits {PermittedCallsText((SemanticsKind)callableReceiver)} (SPEC 7.7.3, 8.10)";
@@ -220,8 +220,9 @@ public sealed partial class Binding
         }
 
         // A synthesized formatting write spans its whole literal; its failure is located at the value it writes, so the writes of one
-        // literal are distinct problems at distinct locations (SPEC 23.3, 23.1).
-        var at = node is InvocationKoto { Method: FormattingKoto or GenericsKoto { Identifier: FormattingKoto }, ArgumentNodes: [_, var value] } ? value : null;
+        // literal are distinct problems at distinct locations (SPEC 23.3, 23.1). The write is its target's: a call pinned to Utf8Writer's
+        // write, the literal's writes and $tryWrite's acquisition (DECISIONS R7-M210).
+        var at = node is InvocationKoto { ArgumentNodes: [_, var value] } call && call.CallStorage?.Pin?.Symbol?.LibraryDeclaration == KimiDeclarationId.WriterWrite ? value : null;
         node.ReportIn(store, problem.Requirement, problem.Code, evidence: [parties], related: candidates, note: shapeNote, at: at, condition: problem.Condition);
     }
 

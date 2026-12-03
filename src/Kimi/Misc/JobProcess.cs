@@ -8,8 +8,10 @@
 // (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE): at Dispose, and when this process ends, by TerminateProcess too (a second Ctrl+C). Its host
 // check is the launcher's own Win32 precondition (CreateJobObjectW and the process attribute list), not a target rule: run and test
 // refuse a target whose executables this host does not run before they reach it (TargetProfile.Host; IMPL 20.3, 20.6.1).
-// Readers: Testing's TestProcess (a test case, IMPL 20.6.3) and Build's NativeToolchain.RunExecutable (run's program, IMPL 20.3).
-// Input: the executable, its working directory, its environment block (null: this process's), whether it shares this process's
+// Readers: Testing's TestProcess (a test case, IMPL 20.6.3), Build's NativeToolchain.RunExecutable (run's program, IMPL 20.3) and
+// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2).
+// Input: the executable, its arguments (none for TestProcess and RunExecutable), its working directory, its environment block
+// (null: this process's), whether it shares this process's
 // standard input (the reader's decision: run's, Tatara decision 15; a test case's is closed, IMPL 20.6.3) and the handles it inherits
 // besides (each inheritable). A shared input is an inheritable duplicate of this process's own, read after the host check; when this
 // process has none (no handle, or a value that is no open handle of it) the child gets a closed one, as a child that does not share it
@@ -18,10 +20,11 @@
 // Output: the child's standard output and error, each a pipe this process reads; its exit, the one awaitable of it (Exited: a task the
 // thread pool's registered wait on the process completes, so no thread blocks and nothing polls), and its exit code once it has exited;
 // whether the job's processes have all ended (IsRecovered). A failure is an exception naming the failed call, and for a start the
-// executable, beside the system's text: PlatformNotSupportedException ("Running a program requires Windows x64.") off a Windows x64
-// host, else Win32Exception.
+// executable's file name (never its directory, which can be host text no read point checks: PLAN G1652), beside the system's text:
+// PlatformNotSupportedException ("Running a program requires Windows x64.") off a Windows x64 host, else Win32Exception.
 // Invariants: the child inherits exactly its standard handles and the listed ones (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so concurrent
-// launches never hold each other's pipes; it has a hidden console (CREATE_NO_WINDOW) and its quoted path as its command line; an
+// launches never hold each other's pipes; it has a hidden console (CREATE_NO_WINDOW) and its command line is its quoted path and its
+// arguments, each quoted as CommandLineToArgvW reads it; an
 // unhandled exception in the job ends its process without the error dialog (JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION); a failed
 // start ends the job, so nothing it started runs on.
 // Must not: decide what the child's streams carry or when its tree ends; its readers do.
@@ -30,6 +33,7 @@ using System.ComponentModel;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace Kimi;
@@ -44,11 +48,12 @@ internal unsafe class JobProcess : IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="JobProcess"/> class: starts the child.</summary>
     /// <param name="executable">The executable's full path.</param>
+    /// <param name="arguments">The arguments after the executable's path (CommandLine quotes them).</param>
     /// <param name="directory">The working directory.</param>
     /// <param name="environment">The environment block, or null for this process's environment.</param>
     /// <param name="sharesInput">Whether the child shares this process's standard input (else, or when it has none, a closed one).</param>
     /// <param name="inherited">The inheritable handles the child inherits besides its standard ones.</param>
-    internal JobProcess(string executable, string directory, string? environment, bool sharesInput, params ReadOnlySpan<nint> inherited)
+    internal JobProcess(string executable, ReadOnlySpan<string> arguments, string directory, string? environment, bool sharesInput, params ReadOnlySpan<nint> inherited)
     {
         // The host check precedes every handle the start takes and the input it reads (PLAN G1244).
         if (!OperatingSystem.IsWindows() || RuntimeInformation.OSArchitecture != Architecture.X64)
@@ -122,9 +127,9 @@ internal unsafe class JobProcess : IDisposable
                 Error = handles[1],
                 Attributes = attributes,
             };
-            // The command line is the quoted path, writable as CreateProcessW requires; the flags are EXTENDED_STARTUPINFO_PRESENT,
+            // The command line is CommandLine's, writable as CreateProcessW requires; the flags are EXTENDED_STARTUPINFO_PRESENT,
             // CREATE_UNICODE_ENVIRONMENT and CREATE_NO_WINDOW.
-            var commandLine = ("\"" + executable + "\"\0").ToCharArray();
+            var commandLine = CommandLine(executable, arguments);
             fixed (char* line = commandLine)
             {
                 fixed (char* env = environment)
@@ -246,14 +251,41 @@ internal unsafe class JobProcess : IDisposable
         }
     }
 
-    // A failed call's exception: the call (and, by StartError, the executable it was starting) beside the system's text.
+    // A failed call's exception: the call (and, by StartError, the executable's file name) beside the system's text.
     private static Win32Exception Error(string call)
     {
         var code = Marshal.GetLastPInvokeError();
         return new(code, $"{call} failed: {new Win32Exception(code).Message}");
     }
 
-    private static Win32Exception StartError(string executable, string call) => Error($"Cannot start {executable}: {call}");
+    private static Win32Exception StartError(string executable, string call) => Error($"Cannot start {Path.GetFileName(executable)}: {call}");
+
+    // The command line, terminated: the quoted path, then each argument quoted as CommandLineToArgvW reads it (backslashes doubled
+    // before a quote, which is escaped, and before the closing quote).
+    private static char[] CommandLine(string executable, ReadOnlySpan<string> arguments)
+    {
+        var line = new StringBuilder("\"").Append(executable).Append('"');
+        foreach (var argument in arguments)
+        {
+            line.Append(" \"");
+            var slashes = 0;
+            foreach (var c in argument)
+            {
+                if (c == '\\')
+                {
+                    slashes++;
+                    continue;
+                }
+
+                line.Append('\\', c == '"' ? (2 * slashes) + 1 : slashes).Append(c);
+                slashes = 0;
+            }
+
+            line.Append('\\', 2 * slashes).Append('"');
+        }
+
+        return line.Append('\0').ToString().ToCharArray();
+    }
 
     // A closed input: the read end of an anonymous pipe whose write end is closed. The read end is exposed before the server's
     // disposal (which closes the write end), so it survives it.

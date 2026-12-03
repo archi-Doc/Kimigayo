@@ -79,15 +79,15 @@ public sealed partial class MirBorrowsTest
     // `h@uniq` Loan, as G264's Setter rows read it); wpNoCall, the same lines without the call, is valid.
     [Theory]
     [InlineData("call", "")]
-    [InlineData("callBad", "callBad: y@follow = 5")]
+    [InlineData("callBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("callNoSlot", "")]
-    [InlineData("callNoSlotBad", "callNoSlotBad: y@follow = 5")]
+    [InlineData("callNoSlotBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("inline", "")]
     [InlineData("inlineBad", "inlineBad: y@follow = 5")]
     [InlineData("twoHop", "")]
-    [InlineData("twoHopBad", "twoHopBad: y@follow = 5")]
+    [InlineData("twoHopBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("callFirstOk", "")]
-    [InlineData("callFirstBad", "callFirstBad: y0@follow = 5")]
+    [InlineData("callFirstBad", "")] // V from B1a (S2-h3: a raw argument retains nothing; S1-h12 removes rule A)
     [InlineData("writingPlaces", "")]
     [InlineData("wpBad", "wpBad: leaf.value = 5; wpBad: h0")]
     [InlineData("wpLastBad", "wpLastBad: leaf.value = 5; wpLastBad: h3")]
@@ -99,27 +99,27 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]))}]");
     }
 
-    // V16: A5 on a program version it checked before allocates nothing on the call form and its Bad twin (N = 8).
+    // V16: A5 on a program version it checked before allocates nothing on the inline form and its Bad twin (N = 8), whose direct store
+    // keeps its record. The call forms retain nothing from B1a (S2-h3: a raw argument retains nothing), so callBad gives no record.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmChainPastUnownedStorageAllocatesNothing()
     {
-        var c = MirBuildTest.Compile(UnownedShapes + UnownedForm("call", 8) + UnownedForm("callBad", 8) + "public func main() => ()\n");
+        var c = MirBuildTest.Compile(UnownedShapes + UnownedForm("inline", 8) + UnownedForm("inlineBad", 8) + "public func main() => ()\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
-        Assert.Equal(["callBad: y@follow = 5"], Problems(c, program, LoanCodes));
+        Assert.Equal(["inlineBad: y@follow = 5"], Problems(c, program, LoanCodes));
     }
 
-    // SPEC 15.6 Holders, 15.6.4 (D-914's design review S1, rows pq01 and pq02, both invalid): a `for` over `rr@follow`, rr borrowing q
-    // and q holding a parameter's reference, lets `next` store rr's Loan of q in the storage p refers to, which the body does not own
-    // and whose value may be used after every point; so q's storage end conflicts with that Loan (both rows), and so does the later write
-    // through q (pq01, at the write and at its Place). The Loan of q reaches that storage through `next`'s call store: Keep's W walk over
-    // the parents of the iterator's value (MirBorrows.Values' Prefix); the records are dev's.
+    // SPEC 15.6 Holders, 15.6.4 (D-914's design review S1, rows pq01 and pq02): a `for` over `rr@follow`, rr borrowing q and q holding a
+    // parameter's reference to raw pointers, calls `next`, whose call store reached the storage p refers to past two Derefs (Keep's W
+    // walk over the parents of the iterator's value, MirBorrows.Values' Prefix), so rr's Loan of q stayed live there. V from B1a (S2-h2:
+    // a raw layer is no borrow in an argument or in what may retain it; S2-h3: a raw argument retains nothing): the raw elements keep
+    // nothing `next` stores, so q's storage end and the later write through q are valid.
     [Fact]
-    public void ALoanStoredPastTwoDerefsInUnownedStorageStaysLive()
-        => Assert.Equal(
-            ["pq01: q[0]", "pq01: q[0] = null", "pq01: var q = p@move", "pq02: var q = p@move"],
+    public void AForOverRawPointersPastTwoDerefsRetainsNothing()
+        => Assert.Empty(
             Problems("""
                 func pq01(p: uniq/[2 of raw/u8])
                     var q = p@move

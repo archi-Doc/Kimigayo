@@ -417,7 +417,7 @@ inspect(escaped)            // Error: the temporary has expired.
 
 ### 4.8.2. Slice operations
 
-Slice members take the handle by value, and results retain `s.source`.
+Slice members take the handle by value; a result that states `during source` retains `s.source`.
 
 | Operation | Contract |
 | --- | --- |

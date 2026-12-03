@@ -124,7 +124,9 @@ public class AssociatedOriginBindingTest
         => Assert.False(MinimalEmissionTest.Analyze(source).Binding.Result.IsComplete);
 
     // SPEC 2.3, F.8, 8.5.4: `_`, `static` and `b.c` are no Names, so a binder written with one as an Origin parameter is a syntax error, its
-    // one record, also with an attached clause, a conformance (G686) or a use of the family; the named twin is valid (PLAN G614).
+    // one record, also with an attached clause, a conformance (G686) or a use of the family; the named twin is valid (PLAN G614). The
+    // clause's failed condition reaches a Contract's own premises, a refinement's and a function's `where` as a supplied Error premise,
+    // judged before or after the clause's declaration: the judgment reads the clause, so its record rests on the syntax record (23.1.2).
     [Theory]
     [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\nstruct S\n    Self is L<i32>\n", "ExpectedSyntax_Kd")]
     [InlineData("contract L<E>\n    associate View(a) is ref/E during a\nstruct S\n    Self is L<i32>\n", "")]
@@ -134,6 +136,10 @@ public class AssociatedOriginBindingTest
     [InlineData("contract L<E>\n    associate View(a, b, _) is ref/E during a\n        origin b outlives a\n", "ExpectedSyntax_Kd")]
     [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View(static, static)) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
     [InlineData("contract L<E>\n    associate View(a, b) is ref/E during a\n        origin a == static\nfunc use<T>(v: T.(L<i32>).View(static, static)) -> i32\n    T is L<i32>\n    return 0\n", "")]
+    [InlineData("contract L<E>\n    associate View(a, _) is ref/E during a\nfunc use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\n", "ExpectedSyntax_Kd")]
+    [InlineData("func use<T>(v: T) -> i32\n    T is L<i32>\n    return 0\ncontract L<E>\n    associate View(a, _) is ref/E during a\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract A\n    associate View(a, _) is ref/i32 during a\ncontract L : A\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
+    [InlineData("contract L : A\ncontract A\n    associate View(a, _) is ref/i32 during a\nstruct S\n    Self is L\n", "ExpectedSyntax_Kd")]
     public void RejectedOriginParameterIsTheBindersOneRecord(string source, string codes)
     {
         var records = ContextualCaptureTest.PublishedRecords(source + "public func main() => ()\n");

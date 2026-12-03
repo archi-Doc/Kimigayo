@@ -143,8 +143,7 @@ internal sealed class MirProgram
     internal MirDropTable Drops { get; } = new();
 
     /// <summary>Gets or sets the work of the builder's layer walks in this version (PLAN G647): one per iteration of a walk (a layer's
-    /// step and a targeted walk's agreement test together), and a premising as the premised Type's height plus one, the parts premising
-    /// visits on a layer spine and fewer than it visits on a wide Type; the walks' scaling rows read it, and <see cref="Clear"/> and
+    /// step and a targeted walk's agreement test together); the walks' scaling rows read it, and <see cref="Clear"/> and
     /// <see cref="ClearProgram"/> reset it.</summary>
     internal long LayerWalkWork { get; set; }
 
@@ -215,9 +214,12 @@ internal sealed class MirProgram
     /// (MirAnalysis.Run), Sealed at the end of Compilation's <c>BuildMir</c>. A Sealed version stays Sealed; only <see cref="Open"/> opens a
     /// version; any other step is a broken contract.</summary>
     /// <param name="phase">The row.</param>
-    internal void Enter(Phase phase) => this.Demands = this.Demands == Phase.Sealed ? Phase.Sealed
-        : phase == Phase.Sealed || (phase == Phase.Judging) == (this.Demands == Phase.Open) ? phase
-        : throw new InvalidOperationException($"The demand table has no step from {this.Demands} to {phase} (InternalInvariant).");
+    internal void Enter(Phase phase) => this.Demands = this.Demands switch
+    {
+        Phase.Sealed => Phase.Sealed,
+        _ when phase == Phase.Sealed || (phase == Phase.Judging) == (this.Demands == Phase.Open) => phase,
+        _ => throw new InvalidOperationException($"The demand table has no step from {this.Demands} to {phase} (InternalInvariant)."),
+    };
 
     /// <summary>Reserves the library's ordinal range for a library segment, after its templates and its walk (MirBuilder.Library), which
     /// numbers the walk's definitions: <c>[0, ordinals)</c> is the library's, and the bodies this class numbers next follow it. A range

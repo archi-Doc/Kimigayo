@@ -40,7 +40,7 @@ fn area @52
       StorageDead(_6) @68 s1
       StorageDead(_4) @59 s1
       StorageDead(_3) @58 s1
-      goto bb17 check bb18 @56 s1
+      goto bb18 check bb19 @56 s1
   bb2:
       StorageLive(_6) @68 s1
       _6 = discriminant((*_3)) @68 s1
@@ -103,13 +103,17 @@ fn area @52
       _0 = move _14 @52
       goto bb14 @52
   bb16:
-      StorageDead(_2) @57 s1
+      StorageDead(_1) @53
       goto bb15 @52
   bb17:
-      _14 = move _2 @56 s1
-      goto bb16 @56 s1
-  bb18:
       StorageDead(_2) @57 s1
+      goto bb16 @52
+  bb18:
+      _14 = move _2 @56 s1
+      goto bb17 @56 s1
+  bb19:
+      StorageDead(_2) @57 s1
+      StorageDead(_1) @53
       unreachable @55
 fn classify @95
   _0: i32 return @99
@@ -140,7 +144,7 @@ fn classify @95
       StorageDead(_5) @108 s1
       StorageDead(_4) @107 s1
       StorageDead(_3) @103 s1
-      goto bb14 check bb15 @101 s1
+      goto bb15 check bb16 @101 s1
   bb2:
       StorageLive(_6) @111 s1
       _6 = Eq(copy _3.0, const -1_i32) proven @111 s1
@@ -178,13 +182,17 @@ fn classify @95
       _0 = move _9 @95
       goto bb11 @95
   bb13:
-      StorageDead(_2) @102 s1
+      StorageDead(_1) @96
       goto bb12 @95
   bb14:
-      _9 = move _2 @101 s1
-      goto bb13 @101 s1
-  bb15:
       StorageDead(_2) @102 s1
+      goto bb13 @95
+  bb15:
+      _9 = move _2 @101 s1
+      goto bb14 @101 s1
+  bb16:
+      StorageDead(_2) @102 s1
+      StorageDead(_1) @96
       unreachable @100
 fn code @122
   _0: i32 return @124
@@ -230,6 +238,7 @@ fn code @122
   bb9:
       drop _1 -> bb10 [keep] @123
   bb10:
+      StorageDead(_1) @123
       goto bb8 @122
   bb11:
       StorageDead(_2) @127 s1
@@ -241,12 +250,14 @@ fn code @122
       StorageDead(_2) @127 s1
       drop _1 -> bb14 [keep] @123
   bb14:
+      StorageDead(_1) @123
       unreachable @125
 fn accepts @133
   _0: bool return @136
   _1: ref/string arg data @134
   bb0:
     * _0 = const true @137
+      StorageDead(_1) @134
       return @137
 fn guarded @138
   _0: i32 return @140
@@ -311,6 +322,7 @@ fn guarded @138
   bb9:
       drop _1 -> bb10 [elide] @139
   bb10:
+      StorageDead(_1) @139
       goto bb8 @138
   bb11:
       StorageDead(_2) @142 s1
@@ -406,6 +418,7 @@ fn guarded @138
       StorageDead(_2) @142 s1
       drop _1 -> bb42 [elide] @139
   bb42:
+      StorageDead(_1) @139
       unreachable @141
 fn half @175
   _0: Option<i32> return @177
@@ -431,14 +444,14 @@ fn half @175
       StorageDead(_2) @182 s1
       StorageLive(_8) @197 s1
     * _8 = Adt case 1(): Option<i32> @197 s1
-      goto bb11 check bb12 @196 s1
+      goto bb12 check bb13 @196 s1
   bb2:
       StorageDead(_3) @183 s1
       StorageLive(_5) @190 s2
       StorageLive(_6) @193 s2
     * _6 = Div(copy _1, const 2_i32) proven @193 s2
       _5 = Adt case 0(move _6): Option<i32> @190 s2
-      goto bb8 check bb9 @189 s2
+      goto bb9 check bb10 @189 s2
   bb3:
       StorageDead(_3) @183 s1
       _2 = const () @182 s1
@@ -449,27 +462,31 @@ fn half @175
       _0 = move _7 @175
       goto bb4 @175
   bb6:
-      StorageDead(_2) @182 s1
+      StorageDead(_1) @176
       goto bb5 @175
   bb7:
-      StorageDead(_6) @193 s2
-      StorageDead(_5) @190 s2
+      StorageDead(_2) @182 s1
       goto bb6 @175
   bb8:
-      _7 = move _5 @189 s2
-      goto bb7 @189 s2
+      StorageDead(_6) @193 s2
+      StorageDead(_5) @190 s2
+      goto bb7 @175
   bb9:
+      _7 = move _5 @189 s2
+      goto bb8 @189 s2
+  bb10:
       StorageDead(_6) @193 s2
       StorageDead(_5) @190 s2
       unreachable @188 s1
-  bb10:
-      StorageDead(_8) @197 s1
-      goto bb5 @175
   bb11:
-      _7 = move _8 @196 s1
-      goto bb10 @196 s1
-  bb12:
       StorageDead(_8) @197 s1
+      goto bb6 @175
+  bb12:
+      _7 = move _8 @196 s1
+      goto bb11 @196 s1
+  bb13:
+      StorageDead(_8) @197 s1
+      StorageDead(_1) @176
       unreachable @181
 fn quarter @199
   _0: Option<i32> return @201
@@ -498,7 +515,7 @@ fn quarter @199
       StorageDead(_4) @212 s1
       StorageDead(_3) @209 s1
       StorageLive(_9) @235 s1
-    * _9 = half(copy _2) -> bb14 @235 s1
+    * _9 = half(copy _2) -> bb15 @235 s1
   bb3:
       StorageLive(_6) @719 s1
       _6 = discriminant(_3) @719 s1
@@ -514,40 +531,44 @@ fn quarter @199
   bb6:
       StorageLive(_7) @723 s3
     * _7 = Adt case 1(): Option<i32> @723 s3
-      goto bb12 check bb13 @227 s3
+      goto bb13 check bb14 @227 s3
   bb7:
       return @199
   bb8:
       _0 = move _8 @199
       goto bb7 @199
   bb9:
-      StorageDead(_2) @206 s1
+      StorageDead(_1) @200
       goto bb8 @199
   bb10:
+      StorageDead(_2) @206 s1
+      goto bb9 @199
+  bb11:
       StorageDead(_6) @719 s1
       StorageDead(_4) @212 s1
       StorageDead(_3) @209 s1
-      goto bb9 @199
-  bb11:
-      StorageDead(_7) @723 s3
       goto bb10 @199
   bb12:
-      _8 = move _7 @227 s3
-      goto bb11 @227 s3
+      StorageDead(_7) @723 s3
+      goto bb11 @199
   bb13:
+      _8 = move _7 @227 s3
+      goto bb12 @227 s3
+  bb14:
       StorageDead(_7) @723 s3
       unreachable check bb2 @227 s1
-  bb14:
-      goto bb16 check bb17 @234 s1
   bb15:
-      StorageDead(_9) @235 s1
-      goto bb9 @199
+      goto bb17 check bb18 @234 s1
   bb16:
-      _8 = move _9 @234 s1
-      goto bb15 @234 s1
+      StorageDead(_9) @235 s1
+      goto bb10 @199
   bb17:
+      _8 = move _9 @234 s1
+      goto bb16 @234 s1
+  bb18:
       StorageDead(_9) @235 s1
       StorageDead(_2) @206 s1
+      StorageDead(_1) @200
       unreachable @205
 fn isLeaf @238
   _0: bool return @241
@@ -559,6 +580,7 @@ fn isLeaf @238
       _0 = intrinsic TypeTest(move _2, const type Leaf) -> bb1 @242
   bb1:
       StorageDead(_2) @242
+      StorageDead(_1) @239
       return @242
 fn echo @245
   _0: string return @247
@@ -567,6 +589,7 @@ fn echo @245
     * _0 = move _1 @249
       drop _1 -> bb1 [elide] @246
   bb1:
+      StorageDead(_1) @246
       return @248
 fn guardCleanup @251
   _0: () return @251
@@ -965,6 +988,7 @@ fn intactSubject @352
       _0 = const () @354
       drop _1 -> bb10 [elide] @353
   bb10:
+      StorageDead(_1) @353
       return @354
 fn copyBinding @377
   _0: i32 return @382
@@ -985,6 +1009,7 @@ fn copyBinding @377
       StorageDead(_5) @394
       StorageDead(_3) @387
       StorageDead(_2) @384
+      StorageDead(_1) @378
       return @383
   bb2:
       StorageLive(_5) @394
@@ -1039,6 +1064,7 @@ fn reverseCleanup @398
       _0 = const () @400
       drop _1 -> bb6 [elide] @399
   bb6:
+      StorageDead(_1) @399
       return @400
 fn nestedCleanup @412
   _0: () return @412
@@ -1098,6 +1124,7 @@ fn nestedCleanup @412
       _0 = const () @414
       drop _1 -> bb9 [elide] @413
   bb9:
+      StorageDead(_1) @413
       return @414
 fn loopSubject @438
   _0: () return @438
@@ -1145,6 +1172,7 @@ fn loopSubject @438
   bb4:
       StorageDead(_2) @441 s1
       _0 = const () @440 s1
+      StorageDead(_1) @439
       return @440
   bb5:
       StorageDead(_12) @466 s2
@@ -1287,6 +1315,8 @@ fn returnTransfer @499
   bb6:
       drop _2 -> bb7 [elide] @501
   bb7:
+      StorageDead(_2) @501
+      StorageDead(_1) @500
       goto bb5 @499
   bb8:
       StorageDead(_4) @507
@@ -1328,6 +1358,8 @@ fn returnTransfer @499
       StorageDead(_3) @504
       drop _2 -> bb22 [elide] @501
   bb22:
+      StorageDead(_2) @501
+      StorageDead(_1) @500
       unreachable @503
 fn yieldTransfer @522
   _0: string return @525
@@ -1398,6 +1430,8 @@ fn yieldTransfer @522
       StorageDead(_3) @527
       drop _2 -> bb17 [elide] @524
   bb17:
+      StorageDead(_2) @524
+      StorageDead(_1) @523
       return @526
 fn makeOuter @545
   _0: string return @546
@@ -1416,8 +1450,10 @@ fn consumeTexts @548
       _0 = const () @551
       drop _2 -> bb1 [keep] @550
   bb1:
+      StorageDead(_2) @550
       drop _1 -> bb2 [keep] @549
   bb2:
+      StorageDead(_1) @549
       return @551
 fn deepReturn @552
   _0: () return @552
@@ -1485,6 +1521,8 @@ fn deepReturn @552
   bb10:
       drop _2 -> bb11 [elide] @554
   bb11:
+      StorageDead(_2) @554
+      StorageDead(_1) @553
       goto bb9 @552
   bb12:
       StorageDead(_5) @560 s1
@@ -1559,6 +1597,8 @@ fn deepReturn @552
       _0 = const () @555 s1
       drop _2 -> bb37 [elide] @554
   bb37:
+      StorageDead(_2) @554
+      StorageDead(_1) @553
       return @555
 fn nestedSubjects @583
   _0: string return @586
@@ -1614,8 +1654,10 @@ fn nestedSubjects @583
   bb9:
       drop _2 -> bb10 [elide] @585
   bb10:
+      StorageDead(_2) @585
       drop _1 -> bb11 [elide] @584
   bb11:
+      StorageDead(_1) @584
       goto bb8 @583
   bb12:
       StorageDead(_4) @591
@@ -1666,8 +1708,10 @@ fn nestedSubjects @583
       StorageDead(_3) @588
       drop _2 -> bb29 [elide] @585
   bb29:
+      StorageDead(_2) @585
       drop _1 -> bb30 [elide] @584
   bb30:
+      StorageDead(_1) @584
       unreachable @587
 fn loopContinue @614
   _0: () return @614
@@ -1713,6 +1757,7 @@ fn loopContinue @614
   bb4:
       StorageDead(_2) @617 s1
       _0 = const () @616 s1
+      StorageDead(_1) @615
       return @616
   bb5:
       StorageDead(_10) @638 s2
@@ -1782,6 +1827,8 @@ fn consumeNumbers @646
     * _3 = const () @649
       StorageDead(_3) @649
       _0 = const () @649
+      StorageDead(_2) @648
+      StorageDead(_1) @647
       return @649
 fn subjectTemporaries @650
   _0: () return @650
@@ -1886,6 +1933,7 @@ fn abortAfterAcquisition @664
       StorageDead(_2) @669
       drop _1 -> bb10 [elide] @665
   bb10:
+      StorageDead(_1) @665
       unreachable @669
 fn precedes @686
   _0: () return @686
@@ -1927,6 +1975,7 @@ fn precedes @686
       StorageDead(_3) @691 s1
       StorageDead(_2) @689 s1
       _0 = const () @688 s1
+      StorageDead(_1) @687
       return @688
 fn bodyBindings @698
   _0: () return @698
@@ -1972,6 +2021,7 @@ fn bodyBindings @698
       _0 = const () @700
       drop _1 -> bb7 [elide] @699
   bb7:
+      StorageDead(_1) @699
       return @700
 fn init @713
   _0: Base return (Receiver) @713
